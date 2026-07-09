@@ -40,7 +40,14 @@ export function LoginForm() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setLoading(false)
     if (error) {
-      setMessage('الإيميل أو كلمة السر غير صحيحة.')
+      const reason = error.message.toLowerCase()
+      if (reason.includes('not confirmed')) {
+        setMessage('الحساب مش مؤكَّد. فعّل "Auto Confirm" للمستخدم في Supabase، أو ادخل برابط الإيميل.')
+      } else if (reason.includes('invalid')) {
+        setMessage('الإيميل أو كلمة السر غير صحيحة.')
+      } else {
+        setMessage(`فشل الدخول: ${error.message}`)
+      }
       return
     }
     router.push(params.get('redirectedFrom') ?? '/overview')
@@ -75,6 +82,7 @@ export function LoginForm() {
                 type="email"
                 required
                 dir="ltr"
+                autoComplete="email"
                 className="input-base text-left"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -92,6 +100,7 @@ export function LoginForm() {
                   type="password"
                   required
                   dir="ltr"
+                  autoComplete="current-password"
                   className="input-base text-left"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
