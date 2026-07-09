@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { Badge, Card, CardBody, EmptyState, PageHeader, SectionTitle } from '@/components/ui'
 import { Money } from '@/components/currency-provider'
+import { FadeIn, MotionCard, Stagger, StaggerItem } from '@/components/motion/primitives'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,30 +18,34 @@ export default async function ToolsPage() {
 
   return (
     <div>
-      <PageHeader
-        title="الأدوات والتكاليف"
-        description="كل الأدوات اللازمة للمصنع + سيناريوهات الميزانية."
-      />
+      <FadeIn>
+        <PageHeader
+          title="الأدوات والتكاليف"
+          description="كل الأدوات اللازمة للمصنع + سيناريوهات الميزانية."
+        />
+      </FadeIn>
 
       {scenarios && scenarios.length > 0 && (
         <div className="mb-8">
           <SectionTitle>سيناريوهات التكلفة</SectionTitle>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {scenarios.map((s) => (
-              <Card key={s.id}>
-                <CardBody>
-                  <h3 className="font-semibold">{s.name}</h3>
-                  {s.description && <p className="mt-1 text-xs text-muted">{s.description}</p>}
-                  <p className="mt-3 text-lg font-bold text-brand">
-                    <span className="ltr inline-block">
-                      <Money amountUsd={s.low} /> – <Money amountUsd={s.high} />
-                    </span>
-                  </p>
-                  <p className="text-xs text-muted">شهريًا</p>
-                </CardBody>
-              </Card>
+              <StaggerItem key={s.id}>
+                <Card>
+                  <CardBody>
+                    <h3 className="font-semibold">{s.name}</h3>
+                    {s.description && <p className="mt-1 text-xs text-muted">{s.description}</p>}
+                    <p className="mt-3 text-lg font-bold text-brand">
+                      <span className="ltr inline-block">
+                        <Money amountUsd={s.low} /> – <Money amountUsd={s.high} />
+                      </span>
+                    </p>
+                    <p className="text-xs text-muted">شهريًا</p>
+                  </CardBody>
+                </Card>
+              </StaggerItem>
             ))}
-          </div>
+          </Stagger>
         </div>
       )}
 
@@ -52,11 +57,11 @@ export default async function ToolsPage() {
           {Object.entries(grouped).map(([category, items]) => (
             <div key={category}>
               <h3 className="mb-2 text-sm font-semibold text-muted">{category}</h3>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              <Stagger className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {items.map((tool) => (
-                  <Link key={tool.id} href={`/tools/${tool.id}`}>
-                    <Card className="h-full transition hover:-translate-y-0.5 hover:shadow-pop">
-                      <CardBody className="p-4">
+                  <StaggerItem key={tool.id}>
+                    <Link href={`/tools/${tool.id}`} className="block h-full">
+                      <MotionCard className="h-full p-4">
                         <div className="flex items-start justify-between gap-2">
                           <h4 className="font-semibold">{tool.name}</h4>
                           <span className="whitespace-nowrap text-sm font-semibold text-brand">
@@ -78,11 +83,11 @@ export default async function ToolsPage() {
                         {tool.purpose && (
                           <p className="mt-1 line-clamp-2 text-xs text-muted">{tool.purpose}</p>
                         )}
-                      </CardBody>
-                    </Card>
-                  </Link>
+                      </MotionCard>
+                    </Link>
+                  </StaggerItem>
                 ))}
-              </div>
+              </Stagger>
             </div>
           ))}
         </div>

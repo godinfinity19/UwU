@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { motion } from 'framer-motion'
 import {
   BarChart3,
   Calendar,
@@ -57,14 +58,19 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               className={cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition',
-                active
-                  ? 'bg-brand-soft text-brand'
-                  : 'text-muted hover:bg-bg hover:text-fg',
+                'relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition',
+                active ? 'text-brand' : 'text-muted hover:bg-bg hover:text-fg',
               )}
             >
-              <Icon className="h-[18px] w-[18px]" />
-              {item.label}
+              {active && (
+                <motion.span
+                  layoutId="activeNavPill"
+                  className="absolute inset-0 rounded-lg bg-brand-soft"
+                  transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                />
+              )}
+              <Icon className="relative z-10 h-[18px] w-[18px]" />
+              <span className="relative z-10">{item.label}</span>
             </Link>
           )
         })}

@@ -12,7 +12,7 @@ import { KpiCard } from '@/components/kpi-card'
 import { Money } from '@/components/currency-provider'
 import { Card, CardBody, EmptyState, PageHeader, SectionTitle } from '@/components/ui'
 import { CostBarChart } from '@/components/charts/cost-bar-chart'
-import { formatNumber } from '@/lib/utils'
+import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,101 +33,104 @@ export default async function OverviewPage() {
 
   return (
     <div>
-      <PageHeader
-        title="نظرة عامة"
-        description="ملخص سريع للمصنع — كل رقم بيوصّلك لصفحته."
-      />
+      <FadeIn>
+        <PageHeader title="نظرة عامة" description="ملخص سريع للمصنع — كل رقم بيوصّلك لصفحته." />
+      </FadeIn>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <KpiCard
-          label="أفكار المحتوى"
-          value={formatNumber(ideasCount)}
-          href="/ideas"
-          icon={Lightbulb}
-          tone="brand"
-        />
-        <KpiCard
-          label="الأدوات المتاحة"
-          value={formatNumber(toolsCount)}
-          href="/tools"
-          icon={Wrench}
-          tone="success"
-        />
-        <KpiCard
-          label="الميزانية الشهرية"
-          value={<Money amountUsd={budget} />}
-          href="/profile"
-          icon={Wallet}
-          tone="warning"
-        />
-        <KpiCard
-          label="مسودات في الانتظار"
-          value="0"
-          hint="يبدأ في المرحلة 2 — خط الإنتاج"
-          href="/pipeline"
-          icon={Clapperboard}
-          tone="brand"
-        />
-        <KpiCard
-          label="مجدول هذا الأسبوع"
-          value="0"
-          hint="يبدأ في المرحلة 3 — النشر"
-          href="/calendar"
-          icon={CalendarClock}
-          tone="brand"
-        />
-        <KpiCard
-          label="إجمالي المشاهدات"
-          value="0"
-          hint="يبدأ في المرحلة 3 — التحليلات"
-          href="/analytics"
-          icon={Eye}
-          tone="success"
-        />
-      </div>
+      <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StaggerItem>
+          <KpiCard label="أفكار المحتوى" count={ideasCount} href="/ideas" icon={<Lightbulb className="h-5 w-5" />} tone="brand" />
+        </StaggerItem>
+        <StaggerItem>
+          <KpiCard label="الأدوات المتاحة" count={toolsCount} href="/tools" icon={<Wrench className="h-5 w-5" />} tone="success" />
+        </StaggerItem>
+        <StaggerItem>
+          <KpiCard
+            label="الميزانية الشهرية"
+            value={<Money amountUsd={budget} />}
+            href="/profile"
+            icon={<Wallet className="h-5 w-5" />}
+            tone="warning"
+          />
+        </StaggerItem>
+        <StaggerItem>
+          <KpiCard
+            label="مسودات في الانتظار"
+            count={0}
+            hint="يبدأ في المرحلة 2 — خط الإنتاج"
+            href="/pipeline"
+            icon={<Clapperboard className="h-5 w-5" />}
+            tone="brand"
+          />
+        </StaggerItem>
+        <StaggerItem>
+          <KpiCard
+            label="مجدول هذا الأسبوع"
+            count={0}
+            hint="يبدأ في المرحلة 3 — النشر"
+            href="/calendar"
+            icon={<CalendarClock className="h-5 w-5" />}
+            tone="brand"
+          />
+        </StaggerItem>
+        <StaggerItem>
+          <KpiCard
+            label="إجمالي المشاهدات"
+            count={0}
+            hint="يبدأ في المرحلة 3 — التحليلات"
+            href="/analytics"
+            icon={<Eye className="h-5 w-5" />}
+            tone="success"
+          />
+        </StaggerItem>
+      </Stagger>
 
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardBody>
-            <SectionTitle>مقارنة سيناريوهات التكلفة</SectionTitle>
-            {scenarios.length > 0 ? (
-              <CostBarChart data={scenarios} />
-            ) : (
-              <EmptyState title="لا توجد سيناريوهات بعد" description="طبّق ملف الـ seed لعرض التكاليف." />
-            )}
-          </CardBody>
-        </Card>
+        <FadeIn delay={0.15} className="lg:col-span-2">
+          <Card>
+            <CardBody>
+              <SectionTitle>مقارنة سيناريوهات التكلفة</SectionTitle>
+              {scenarios.length > 0 ? (
+                <CostBarChart data={scenarios} />
+              ) : (
+                <EmptyState title="لا توجد سيناريوهات بعد" description="طبّق ملف الـ seed لعرض التكاليف." />
+              )}
+            </CardBody>
+          </Card>
+        </FadeIn>
 
-        <Card>
-          <CardBody>
-            <SectionTitle>ابدأ من هنا</SectionTitle>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <Link href="/profile" className="text-brand hover:underline">
-                  ← املأ ملف المحتوى (النيتش، الهدف، الميزانية)
-                </Link>
-              </li>
-              <li>
-                <Link href="/settings" className="text-brand hover:underline">
-                  ← اضبط الإعدادات (مستوى الأتمتة، المنصات)
-                </Link>
-              </li>
-              <li>
-                <Link href="/ideas" className="text-brand hover:underline">
-                  ← اطّلع على أفكار المحتوى الجاهزة
-                </Link>
-              </li>
-              <li>
-                <Link href="/tools" className="text-brand hover:underline">
-                  ← راجع الأدوات والتكاليف
-                </Link>
-              </li>
-            </ul>
-          </CardBody>
-        </Card>
+        <FadeIn delay={0.22}>
+          <Card>
+            <CardBody>
+              <SectionTitle>ابدأ من هنا</SectionTitle>
+              <ul className="space-y-2 text-sm">
+                <li>
+                  <Link href="/profile" className="text-brand hover:underline">
+                    ← املأ ملف المحتوى (النيتش، الهدف، الميزانية)
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/settings" className="text-brand hover:underline">
+                    ← اضبط الإعدادات (مستوى الأتمتة، المنصات)
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/ideas" className="text-brand hover:underline">
+                    ← اطّلع على أفكار المحتوى الجاهزة
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/tools" className="text-brand hover:underline">
+                    ← راجع الأدوات والتكاليف
+                  </Link>
+                </li>
+              </ul>
+            </CardBody>
+          </Card>
+        </FadeIn>
       </div>
 
-      <div className="mt-6">
+      <FadeIn delay={0.3} className="mt-6 block">
         <Card>
           <CardBody>
             <SectionTitle>آخر النشاط</SectionTitle>
@@ -137,7 +140,7 @@ export default async function OverviewPage() {
             />
           </CardBody>
         </Card>
-      </div>
+      </FadeIn>
     </div>
   )
 }

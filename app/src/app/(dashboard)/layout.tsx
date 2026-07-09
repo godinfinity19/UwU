@@ -5,6 +5,7 @@ import { CurrencyProvider } from '@/components/currency-provider'
 import { Sidebar } from '@/components/sidebar'
 import { Topbar } from '@/components/topbar'
 import { SetupNotice } from '@/components/setup-notice'
+import { PageTransition } from '@/components/motion/page-transition'
 
 // Dashboard reads live per-request data → always dynamic.
 export const dynamic = 'force-dynamic'
@@ -38,7 +39,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Sidebar />
         <div className="flex min-h-screen flex-1 flex-col">
           <Topbar userName={displayName} email={email} />
-          <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6 lg:p-8">{children}</main>
+          <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6 lg:p-8">
+            <PageTransition>{children}</PageTransition>
+          </main>
         </div>
       </div>
     </CurrencyProvider>

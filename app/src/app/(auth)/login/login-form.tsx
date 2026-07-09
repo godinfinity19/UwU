@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
+import { motion } from 'framer-motion'
 import { Loader2, LogIn, Mail } from 'lucide-react'
 import { loginAction, type LoginState } from './actions'
 import { isSupabaseConfigured } from '@/lib/env'
@@ -35,11 +36,21 @@ export function LoginForm() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-md">
+      <motion.div
+        className="w-full max-w-md"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      >
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white">
+          <motion.div
+            className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white"
+            initial={{ scale: 0.6, rotate: -12, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.1 }}
+          >
             <span className="text-2xl">🎬</span>
-          </div>
+          </motion.div>
           <h1 className="text-2xl font-bold">Reels Factory</h1>
           <p className="mt-1 text-sm text-muted">مركز أتمتة المحتوى — سجّل دخولك</p>
         </div>
@@ -115,7 +126,7 @@ export function LoginForm() {
         <p className="mt-6 text-center text-xs text-muted">
           محمي بالكامل — كل الصفحات تتطلب تسجيل الدخول.
         </p>
-      </div>
+      </motion.div>
     </main>
   )
 }

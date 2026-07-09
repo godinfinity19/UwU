@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { Badge, Card, CardBody, EmptyState, PageHeader } from '@/components/ui'
+import { Badge, EmptyState, PageHeader } from '@/components/ui'
 import { Money } from '@/components/currency-provider'
+import { FadeIn, MotionCard, Stagger, StaggerItem } from '@/components/motion/primitives'
 import { IDEA_STATUS_LABELS, IDEA_STATUS_TONE } from '@/lib/constants'
 
 export const dynamic = 'force-dynamic'
@@ -15,16 +16,18 @@ export default async function IdeasPage() {
 
   return (
     <div>
-      <PageHeader title="أفكار المحتوى" description="أفكار جاهزة للتنفيذ — اضغط على أي فكرة للتفاصيل." />
+      <FadeIn>
+        <PageHeader title="أفكار المحتوى" description="أفكار جاهزة للتنفيذ — اضغط على أي فكرة للتفاصيل." />
+      </FadeIn>
 
       {!ideas || ideas.length === 0 ? (
         <EmptyState title="لا توجد أفكار بعد" description="طبّق ملف الـ seed أو أضف فكرة جديدة." />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {ideas.map((idea) => (
-            <Link key={idea.id} href={`/ideas/${idea.id}`}>
-              <Card className="h-full transition hover:-translate-y-0.5 hover:shadow-pop">
-                <CardBody>
+            <StaggerItem key={idea.id}>
+              <Link href={`/ideas/${idea.id}`} className="block h-full">
+                <MotionCard className="h-full p-5">
                   <div className="mb-2 flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-2xl">{idea.emoji ?? '💡'}</span>
@@ -44,11 +47,11 @@ export default async function IdeasPage() {
                       </span>
                     )}
                   </div>
-                </CardBody>
-              </Card>
-            </Link>
+                </MotionCard>
+              </Link>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       )}
     </div>
   )
