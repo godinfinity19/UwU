@@ -35,7 +35,7 @@ Governance session complete. Next: Phase 1 (Foundation & Scaffold) — awaiting 
 - [ ] Define n8n integration contract (webhooks vs REST vs both) — Phase 4 — M
 
 ## Done log (newest first)
-- 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/commitlint/.env.example/package.json/Makefile — commit: <first>
+- 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
 - 2026-07-09 — Governance and the memory loop are set up before any feature code, so every future session starts by reading `CLAUDE.md` + `ROADMAP.md` + `DECISIONS.md` and ends by updating them. Keep this discipline; it is what keeps the codebase coherent.
