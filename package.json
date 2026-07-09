@@ -1,0 +1,23 @@
+{
+  "name": "zac-erp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Short-form video automation ERP/CRM with an AI agent, integrated with n8n.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "setup": "pnpm install",
+    "dev": "echo \"No app yet — the Next.js app is scaffolded in the build session (see ROADMAP Phase 1).\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  }
+}
