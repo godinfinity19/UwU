@@ -35,10 +35,15 @@ Phase 1 (Skeleton & data spine) implemented. Awaiting owner review + Supabase ke
 - [ ] Define n8n integration contract (webhooks vs REST vs both) — Phase 4 — M
 
 ## Done log (newest first)
+- 2026-07-10 — UX pass: rich framer-motion animations across the dashboard + loading skeletons; verified live (login → dashboard) with 0 console errors — `app/src/components/motion/*`, pages, `loading.tsx` — commit: 3dda092
+- 2026-07-10 — Security & resilience: server-side auth + DoH resilient fetch (works under any DNS), AES-256-GCM encryption, guardrails + security headers; verified logout/login live — `app/src/lib/{net,crypto,guardrails}/*`, `SECURITY.md` — commit: adc2472
+- 2026-07-09 — Live end-to-end: applied schema+RLS+seed to the owner's Supabase, created owner user, verified dashboard with real data via Playwright — commit: c1858b7
 - 2026-07-09 — Phase 1 (Skeleton & data spine): Next.js RTL app in `app/`, Supabase schema+RLS+seed, auth, Content Profile & Settings wired, Docker/Caddy. Verified typecheck/lint/build green — `app/**`, `supabase/**`, `docker-compose.yml`, `Caddyfile` — commit: 344f59f
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- 2026-07-10 — **Server→Client props:** a Server Component cannot pass a function/component (e.g. a Lucide icon) to a Client Component — pass a rendered element (`<Icon/>` as ReactNode) instead. Typecheck/build pass but it crashes at runtime, so verify in the browser (Playwright), not just `next build`.
+- 2026-07-10 — **Perceived perf:** most "clicking a page hangs" in `next dev` is on-demand route compilation (gone in production). Add `loading.tsx` skeletons for instant feedback regardless.
 - 2026-07-09 — **Resilience under flaky DNS:** the owner's network intermittently fails to resolve `*.supabase.co`. Fix = (a) server-side auth so the browser only talks to localhost, (b) a resilient server fetch that resolves via **DNS-over-HTTPS (Cloudflare 443)** + retry, wired into the Supabase server client. No user-side DNS change needed. Gotcha: a custom undici `connect.lookup` MUST honour `options.all` (return `[{address,family}]`) or you get `ERR_INVALID_IP_ADDRESS: undefined`.
 - 2026-07-09 — **Middleware must be refresh-only.** Redirecting from middleware based on a possibly-failing `getUser()` causes redirect loops under flaky networking. Enforce auth in the server layout instead.
 - 2026-07-09 — **supabase-js typing:** declare DB row shapes as `type` aliases, not `interface`. Interfaces are not assignable to `Record<string, unknown>`, so `GenericSchema` inference silently degrades every row to `any`. Adding `Relationships: []` per table is also required.

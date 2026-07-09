@@ -32,7 +32,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - Guardrails: publish-confirmation/daily-limit policy (`lib/guardrails/policy.ts`), brute-force rate limiting on login (`lib/guardrails/rate-limit.ts`), and HTTP security headers (CSP, HSTS, X-Frame-Options…) in `next.config.mjs`. Documented in `SECURITY.md`. (2026-07-09)
 - Middleware is refresh-only (no redirects) → loop-proof under flaky auth checks. (2026-07-09)
 
+### UI
+- Rich motion with framer-motion: staggered + counting KPIs, spring-hover cards, page transitions, a sliding sidebar active pill, and a login entrance. (2026-07-10)
+- `(dashboard)/loading.tsx` skeleton for instant navigation feedback (the dev-mode compile lag disappears in production builds). (2026-07-10)
+
 ### Fixed
+- KPI icons passed as rendered elements (ReactNode), not component functions — a Server Component can't pass a function to a Client Component. (2026-07-10)
 - Row types declared as `type` (not `interface`) so supabase-js infers Row shapes instead of `any`.
 - Login page wrapped in a Suspense boundary (fixes `useSearchParams` prerender).
 - Login form surfaces the real auth error (email not confirmed vs invalid credentials).
