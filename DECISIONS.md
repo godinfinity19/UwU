@@ -92,3 +92,27 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Decision: Env is validated lazily; when Supabase vars are absent, middleware passes through and the dashboard renders a `SetupNotice` with setup steps instead of throwing.
 - Alternatives considered: Fail hard at boot (worse DX); mock data (misleading).
 - Consequences: The app always boots; DB-backed pages clearly signal the missing setup.
+
+## ADR-012: Server-side auth + resilient networking (works under any DNS)
+- Date: 2026-07-09
+- Status: accepted
+- Context: The owner's network has intermittent DNS for `*.supabase.co` (ERR_NAME_NOT_RESOLVED), which broke browser-side login. Requirement: the app must work without the user changing their OS DNS.
+- Decision: Move authentication to a Server Action so the browser only posts to the same-origin Next.js server. The server reaches Supabase via a resilient fetch (`lib/net/resilient-fetch.ts`) that forces DNS through Cloudflare/Google resolvers (with cache + OS fallback) and retries transient errors. Middleware fails open on network blips; the server-rendered layout re-checks auth.
+- Alternatives considered: Tell the user to switch to Cloudflare DNS (rejected — must not require user-side changes); browser-side retry only (rejected — browser can't override DNS); full Supabase proxy for all data (unneeded — data is already server-rendered).
+- Consequences: The browser never calls Supabase directly. Depends on `undici` for a custom DNS dispatcher (server-only). Middleware is non-authoritative by design.
+
+## ADR-013: Secrets in env + AES-256-GCM encryption at rest
+- Date: 2026-07-09
+- Status: accepted
+- Context: The owner wants sensitive keys/passwords stored securely and encrypted, and confirmation that nothing leaked.
+- Decision: App infrastructure secrets live only in env (`.env.local` dev / deployment env), gitignored — never in the DB or git (audited clean, no GitHub remote). Per-tenant platform OAuth tokens are encrypted at rest with AES-256-GCM (`lib/crypto/encryption.ts`) using a 32-byte `TOKEN_ENCRYPTION_KEY`. RLS scopes all rows by org.
+- Alternatives considered: Store app secrets in the DB "encrypted" (rejected — circular, weaker than env isolation); Supabase Vault (heavier; revisit later); plaintext tokens (rejected — §8).
+- Consequences: Two secret tiers (env for app, encrypted DB column for tokens). Key rotation requires re-encrypting stored ciphertext.
+
+## ADR-014: Guardrails framework + HTTP hardening
+- Date: 2026-07-09
+- Status: accepted
+- Context: The owner wants professional guardrails on risky/public actions.
+- Decision: Central guard policy (`lib/guardrails/policy.ts`) returning allow/needs_confirmation/blocked, driven by `require_publish_confirmation` + `daily_post_limit`; guarded agent tools always route through it (enforced in Phase 3/4, audited in `agent_actions`). In-memory rate limiting (`lib/guardrails/rate-limit.ts`) guards brute-force (wired into login). Security headers (CSP, X-Frame-Options, HSTS, etc.) on every response. Full posture documented in `SECURITY.md`.
+- Alternatives considered: Ad-hoc checks per action (rejected — inconsistent); no rate limiting (rejected — brute-force risk).
+- Consequences: A single place to reason about risky actions. Rate limiter is per-process (needs a shared store for multi-instance); CSP is a permissive baseline pending nonce-based tightening.

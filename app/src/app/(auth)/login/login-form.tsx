@@ -1,58 +1,37 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useFormState, useFormStatus } from 'react-dom'
 import { Loader2, LogIn, Mail } from 'lucide-react'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { loginAction, type LoginState } from './actions'
 import { isSupabaseConfigured } from '@/lib/env'
 
 type Mode = 'password' | 'magic'
 
-export function LoginForm() {
-  const router = useRouter()
-  const params = useSearchParams()
-  const [mode, setMode] = useState<Mode>('password')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState<string | null>(
-    params.get('error') ? 'حصل خطأ في تسجيل الدخول، جرّب تاني.' : null,
+function SubmitButton({ mode }: { mode: Mode }) {
+  const { pending } = useFormStatus()
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand/90 disabled:opacity-60"
+    >
+      {pending ? (
+        <Loader2 className="h-4 w-4 animate-spin" />
+      ) : mode === 'magic' ? (
+        <Mail className="h-4 w-4" />
+      ) : (
+        <LogIn className="h-4 w-4" />
+      )}
+      {mode === 'magic' ? 'ابعت رابط الدخول' : 'دخول'}
+    </button>
   )
+}
+
+export function LoginForm() {
+  const [mode, setMode] = useState<Mode>('password')
+  const [state, formAction] = useFormState<LoginState, FormData>(loginAction, null)
   const configured = isSupabaseConfigured()
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!configured) return
-    setLoading(true)
-    setMessage(null)
-    const supabase = createSupabaseBrowserClient()
-
-    if (mode === 'magic') {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-      })
-      setLoading(false)
-      setMessage(error ? error.message : 'بعتنا لك رابط دخول على الإيميل ✉️')
-      return
-    }
-
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    setLoading(false)
-    if (error) {
-      const reason = error.message.toLowerCase()
-      if (reason.includes('not confirmed')) {
-        setMessage('الحساب مش مؤكَّد. فعّل "Auto Confirm" للمستخدم في Supabase، أو ادخل برابط الإيميل.')
-      } else if (reason.includes('invalid')) {
-        setMessage('الإيميل أو كلمة السر غير صحيحة.')
-      } else {
-        setMessage(`فشل الدخول: ${error.message}`)
-      }
-      return
-    }
-    router.push(params.get('redirectedFrom') ?? '/overview')
-    router.refresh()
-  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg px-4">
@@ -72,20 +51,21 @@ export function LoginForm() {
             </div>
           )}
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form action={formAction} className="space-y-4">
+            <input type="hidden" name="mode" value={mode} />
+
             <div>
               <label className="label-base" htmlFor="email">
                 الإيميل
               </label>
               <input
                 id="email"
+                name="email"
                 type="email"
                 required
                 dir="ltr"
                 autoComplete="email"
                 className="input-base text-left"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
               />
             </div>
@@ -97,32 +77,18 @@ export function LoginForm() {
                 </label>
                 <input
                   id="password"
+                  name="password"
                   type="password"
                   required
                   dir="ltr"
                   autoComplete="current-password"
                   className="input-base text-left"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                 />
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading || !configured}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand/90 disabled:opacity-60"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : mode === 'magic' ? (
-                <Mail className="h-4 w-4" />
-              ) : (
-                <LogIn className="h-4 w-4" />
-              )}
-              {mode === 'magic' ? 'ابعت رابط الدخول' : 'دخول'}
-            </button>
+            <SubmitButton mode={mode} />
           </form>
 
           <button
@@ -133,8 +99,16 @@ export function LoginForm() {
             {mode === 'password' ? 'الدخول برابط على الإيميل بدلًا من كلمة السر' : 'الدخول بكلمة السر'}
           </button>
 
-          {message && (
-            <p className="mt-4 rounded-lg bg-brand-soft p-3 text-center text-sm text-fg">{message}</p>
+          {state && (
+            <p
+              className={
+                state.ok
+                  ? 'mt-4 rounded-lg bg-success/10 p-3 text-center text-sm text-success'
+                  : 'mt-4 rounded-lg bg-danger/10 p-3 text-center text-sm text-danger'
+              }
+            >
+              {state.message}
+            </p>
           )}
         </div>
 

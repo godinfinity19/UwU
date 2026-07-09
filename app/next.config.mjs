@@ -1,14 +1,44 @@
 /** @type {import('next').NextConfig} */
+
+// Security headers applied to every response (professional hardening, §8/§9).
+const ContentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  // Next injects inline bootstrap scripts; 'unsafe-eval' is needed in dev/HMR.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  // Browser only talks to same-origin; Supabase kept for any client-side use.
+  "connect-src 'self' https://*.supabase.co",
+].join('; ')
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: ContentSecurityPolicy },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+  {
+    key: 'Strict-Transport-Security',
+    value: 'max-age=63072000; includeSubDomains; preload',
+  },
+]
+
 const nextConfig = {
-  // Lean, self-contained server bundle for the Docker image.
   output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
-    // Server Actions are stable in Next 14 but we keep the body-size limit explicit.
     serverActions: {
       bodySizeLimit: '2mb',
     },
+  },
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }]
   },
 }
 

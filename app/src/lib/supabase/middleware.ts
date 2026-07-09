@@ -3,11 +3,14 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getClientEnv } from '@/lib/env'
 import type { Database } from '@/types/db'
 
-const PUBLIC_PREFIXES = ['/login', '/auth', '/_next', '/favicon.ico', '/api/health']
-
 /**
- * Refreshes the auth session on every request and protects dashboard routes.
- * Returns a response with updated auth cookies (Constitution §8).
+ * Refreshes the Supabase auth session cookie on every request.
+ *
+ * It intentionally does NOT redirect. Routing/auth enforcement lives in the
+ * server-rendered layouts (dashboard → /login when signed out; /login →
+ * /overview when signed in), which use the resilient client. Deciding routes
+ * here from a possibly-flaky `getUser()` caused redirect loops under intermittent
+ * DNS, so the middleware is refresh-only and loop-proof.
  */
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   let response = NextResponse.next({ request })
@@ -33,25 +36,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     },
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  const { pathname } = request.nextUrl
-  const isPublic = PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
-
-  if (!user && !isPublic) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/login'
-    url.searchParams.set('redirectedFrom', pathname)
-    return NextResponse.redirect(url)
-  }
-
-  if (user && pathname === '/login') {
-    const url = request.nextUrl.clone()
-    url.pathname = '/overview'
-    return NextResponse.redirect(url)
-  }
+  // Touch the session so an expired access token gets refreshed into the cookie.
+  await supabase.auth.getUser()
 
   return response
 }

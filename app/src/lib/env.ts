@@ -46,3 +46,16 @@ export function getServiceRoleKey(): string {
   }
   return parsed.data.SUPABASE_SERVICE_ROLE_KEY
 }
+
+/** Server-only 32-byte key for AES-256-GCM secret encryption at rest. */
+export function getEncryptionKey(): Buffer {
+  const raw = process.env.TOKEN_ENCRYPTION_KEY
+  if (!raw) {
+    throw new Error('TOKEN_ENCRYPTION_KEY is missing (server-only, see .env.example).')
+  }
+  const key = Buffer.from(raw, 'base64')
+  if (key.length !== 32) {
+    throw new Error('TOKEN_ENCRYPTION_KEY must decode to 32 bytes (base64).')
+  }
+  return key
+}

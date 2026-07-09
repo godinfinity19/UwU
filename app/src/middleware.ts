@@ -8,7 +8,14 @@ export async function middleware(request: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.next()
   }
-  return updateSession(request)
+  try {
+    return await updateSession(request)
+  } catch {
+    // Transient network/DNS blip talking to Supabase from the edge runtime.
+    // Fail open — the (server-rendered) dashboard layout re-checks auth with the
+    // resilient client, so unauthenticated users are still redirected there.
+    return NextResponse.next()
+  }
 }
 
 export const config = {

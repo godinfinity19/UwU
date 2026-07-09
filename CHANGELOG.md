@@ -24,9 +24,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - `README.md` rewritten for Reels Factory with run instructions.
 - Bumped Next.js to 14.2.35 (security patch, advisory 2025-12-11).
 
+### Security
+- **Audited: no secrets in git or on GitHub** (no remote; `.env.local` gitignored). (2026-07-09)
+- Server-side auth: login is a Server Action; the browser only talks to localhost. (2026-07-09)
+- **Resilient networking** (`lib/net/resilient-fetch.ts`): Supabase calls resolve DNS over DNS-over-HTTPS (Cloudflare 443) with cache + OS fallback + retry — the app works even when the host's DNS is flaky, **no user-side DNS change needed**. (2026-07-09)
+- AES-256-GCM encryption at rest for secrets/tokens (`lib/crypto/encryption.ts`) + `TOKEN_ENCRYPTION_KEY`. (2026-07-09)
+- Guardrails: publish-confirmation/daily-limit policy (`lib/guardrails/policy.ts`), brute-force rate limiting on login (`lib/guardrails/rate-limit.ts`), and HTTP security headers (CSP, HSTS, X-Frame-Options…) in `next.config.mjs`. Documented in `SECURITY.md`. (2026-07-09)
+- Middleware is refresh-only (no redirects) → loop-proof under flaky auth checks. (2026-07-09)
+
 ### Fixed
 - Row types declared as `type` (not `interface`) so supabase-js infers Row shapes instead of `any`.
 - Login page wrapped in a Suspense boundary (fixes `useSearchParams` prerender).
+- Login form surfaces the real auth error (email not confirmed vs invalid credentials).
+- Custom DNS lookup returns the array shape undici expects with `{ all: true }` (fixes `ERR_INVALID_IP_ADDRESS`).
 
 ### Removed
 - _none yet_
