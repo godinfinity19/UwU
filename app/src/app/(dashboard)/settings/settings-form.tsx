@@ -1,0 +1,180 @@
+'use client'
+
+import { useFormState } from 'react-dom'
+import { ShieldCheck } from 'lucide-react'
+import { saveSettings, type FormState } from './actions'
+import { SubmitButton } from '@/components/submit-button'
+import { Card, CardBody, SectionTitle } from '@/components/ui'
+import {
+  AI_PROVIDER_LABELS,
+  AUTOMATION_LEVEL_LABELS,
+  PLATFORM_LABELS,
+  PLATFORMS,
+  TIMEZONES,
+} from '@/lib/constants'
+import type { AiProvider, AutomationLevel, Settings } from '@/types/db'
+
+const AUTOMATION_LEVELS: AutomationLevel[] = ['manual', 'review', 'auto']
+const PROVIDERS: AiProvider[] = ['nim', 'ollama', 'gemini']
+
+export function SettingsForm({ settings }: { settings: Settings | null }) {
+  const [state, formAction] = useFormState<FormState, FormData>(saveSettings, null)
+  const selectedPlatforms = new Set(settings?.default_platforms ?? [])
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <Card>
+        <CardBody className="space-y-4">
+          <SectionTitle>الأتمتة والنشر</SectionTitle>
+
+          <div>
+            <label className="label-base" htmlFor="automation_level">
+              مستوى الأتمتة
+            </label>
+            <select
+              id="automation_level"
+              name="automation_level"
+              defaultValue={settings?.automation_level ?? 'manual'}
+              className="input-base"
+            >
+              {AUTOMATION_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {AUTOMATION_LEVEL_LABELS[level]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="label-base" htmlFor="daily_post_limit">
+              الحد الأقصى للنشر اليومي
+            </label>
+            <input
+              id="daily_post_limit"
+              name="daily_post_limit"
+              type="number"
+              min={0}
+              max={100}
+              dir="ltr"
+              defaultValue={settings?.daily_post_limit ?? 5}
+              className="input-base text-left"
+            />
+          </div>
+
+          <div>
+            <span className="label-base">المنصات الافتراضية</span>
+            <div className="flex flex-wrap gap-3">
+              {PLATFORMS.map((platform) => (
+                <label
+                  key={platform}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    name="default_platforms"
+                    value={platform}
+                    defaultChecked={selectedPlatforms.has(platform)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  {PLATFORM_LABELS[platform]}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="label-base" htmlFor="timezone">
+              المنطقة الزمنية
+            </label>
+            <select
+              id="timezone"
+              name="timezone"
+              defaultValue={settings?.timezone ?? 'Africa/Cairo'}
+              className="input-base"
+            >
+              {TIMEZONES.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </select>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardBody className="space-y-4">
+          <SectionTitle>الذكاء الاصطناعي</SectionTitle>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="label-base" htmlFor="ai_primary_provider">
+                المزوّد الأساسي
+              </label>
+              <select
+                id="ai_primary_provider"
+                name="ai_primary_provider"
+                defaultValue={settings?.ai_primary_provider ?? 'nim'}
+                className="input-base"
+              >
+                {PROVIDERS.map((p) => (
+                  <option key={p} value={p}>
+                    {AI_PROVIDER_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label-base" htmlFor="ai_fallback_provider">
+                المزوّد الاحتياطي
+              </label>
+              <select
+                id="ai_fallback_provider"
+                name="ai_fallback_provider"
+                defaultValue={settings?.ai_fallback_provider ?? 'gemini'}
+                className="input-base"
+              >
+                {PROVIDERS.map((p) => (
+                  <option key={p} value={p}>
+                    {AI_PROVIDER_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardBody className="space-y-3">
+          <SectionTitle>الأمان والحواجز</SectionTitle>
+          <label className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/5 p-3">
+            <input
+              type="checkbox"
+              name="require_publish_confirmation"
+              defaultChecked={settings?.require_publish_confirmation ?? true}
+              className="mt-0.5 h-4 w-4 accent-success"
+            />
+            <span className="text-sm">
+              <span className="flex items-center gap-1.5 font-semibold text-success">
+                <ShieldCheck className="h-4 w-4" /> طلب تأكيد قبل أي نشر
+              </span>
+              <span className="mt-0.5 block text-muted">
+                لما يكون مفعّل، أي إجراء نشر (من المساعد أو الأتمتة) بيتحوّل لطلب تأكيد بدل ما يتنفّذ فورًا.
+                يُفضَّل إبقاؤه مفعّلًا.
+              </span>
+            </span>
+          </label>
+        </CardBody>
+      </Card>
+
+      <div className="flex items-center gap-3">
+        <SubmitButton>حفظ الإعدادات</SubmitButton>
+        {state && (
+          <span className={state.ok ? 'text-sm text-success' : 'text-sm text-danger'}>
+            {state.message}
+          </span>
+        )}
+      </div>
+    </form>
+  )
+}

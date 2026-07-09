@@ -1,0 +1,6 @@
+# Auto HTTPS reverse proxy → Next.js web service.
+# Set APP_DOMAIN in .env (e.g. reels.example.com). Defaults to localhost for dev.
+{$APP_DOMAIN:localhost} {
+	encode gzip zstd
+	reverse_proxy web:3000
+}

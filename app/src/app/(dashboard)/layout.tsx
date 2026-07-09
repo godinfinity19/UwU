@@ -1,0 +1,46 @@
+import { redirect } from 'next/navigation'
+import { isSupabaseConfigured } from '@/lib/env'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { CurrencyProvider } from '@/components/currency-provider'
+import { Sidebar } from '@/components/sidebar'
+import { Topbar } from '@/components/topbar'
+import { SetupNotice } from '@/components/setup-notice'
+
+// Dashboard reads live per-request data → always dynamic.
+export const dynamic = 'force-dynamic'
+
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  if (!isSupabaseConfigured()) {
+    return <SetupNotice />
+  }
+
+  const supabase = createSupabaseServerClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    redirect('/login')
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('display_name, email, role')
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  const displayName = profile?.display_name ?? user.email ?? 'المالك'
+  const email = profile?.email ?? user.email ?? ''
+
+  return (
+    <CurrencyProvider>
+      <div className="flex min-h-screen">
+        <Sidebar />
+        <div className="flex min-h-screen flex-1 flex-col">
+          <Topbar userName={displayName} email={email} />
+          <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6 lg:p-8">{children}</main>
+        </div>
+      </div>
+    </CurrencyProvider>
+  )
+}

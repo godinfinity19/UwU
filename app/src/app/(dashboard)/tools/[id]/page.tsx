@@ -1,0 +1,107 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { ArrowRight, ExternalLink } from 'lucide-react'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { Badge, Card, CardBody, PageHeader, SectionTitle } from '@/components/ui'
+import { Money } from '@/components/currency-provider'
+
+export const dynamic = 'force-dynamic'
+
+export default async function ToolDetailPage({ params }: { params: { id: string } }) {
+  const supabase = createSupabaseServerClient()
+  const { data: tool } = await supabase.from('tools').select('*').eq('id', params.id).maybeSingle()
+
+  if (!tool) notFound()
+
+  const isFree = tool.price_low === 0 && tool.price_high === 0
+
+  return (
+    <div>
+      <Link href="/tools" className="mb-4 inline-flex items-center gap-1 text-sm text-brand hover:underline">
+        <ArrowRight className="h-4 w-4" /> رجوع للأدوات
+      </Link>
+
+      <PageHeader
+        title={tool.name}
+        description={tool.category ?? undefined}
+        action={
+          isFree ? (
+            <Badge tone="success">مجاني</Badge>
+          ) : (
+            <span className="text-lg font-bold text-brand">
+              <span className="ltr inline-block">
+                <Money amountUsd={tool.price_low ?? 0} />
+                {tool.price_high && tool.price_high !== tool.price_low ? (
+                  <>
+                    {' – '}
+                    <Money amountUsd={tool.price_high} />
+                  </>
+                ) : null}
+              </span>
+              {tool.unit && <span className="text-sm text-muted"> / {tool.unit}</span>}
+            </span>
+          )
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          {tool.purpose && (
+            <Card>
+              <CardBody>
+                <SectionTitle>الغرض</SectionTitle>
+                <p className="text-sm text-fg">{tool.purpose}</p>
+              </CardBody>
+            </Card>
+          )}
+          {tool.when_needed && (
+            <Card>
+              <CardBody>
+                <SectionTitle>إمتى تحتاجها</SectionTitle>
+                <p className="text-sm text-fg">{tool.when_needed}</p>
+              </CardBody>
+            </Card>
+          )}
+          {tool.note && (
+            <Card>
+              <CardBody>
+                <SectionTitle>ملاحظة</SectionTitle>
+                <p className="text-sm text-fg">{tool.note}</p>
+              </CardBody>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <CardBody>
+              <SectionTitle>بدائل</SectionTitle>
+              {tool.alts.length > 0 ? (
+                <ul className="space-y-1 text-sm text-fg">
+                  {tool.alts.map((alt) => (
+                    <li key={alt} className="rounded-md bg-bg px-2 py-1">
+                      {alt}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">لا توجد بدائل مسجّلة.</p>
+              )}
+            </CardBody>
+          </Card>
+
+          {tool.url && (
+            <a
+              href={tool.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-brand transition hover:bg-brand-soft"
+            >
+              <ExternalLink className="h-4 w-4" /> زيارة الموقع
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -60,3 +60,35 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Decision: Enforce Conventional Commits via `commitlint.config.js`.
 - Alternatives considered: Freeform messages (rejected — no automation, inconsistent history).
 - Consequences: Slight authoring discipline; enables changelog automation and clear history.
+
+## ADR-008: Package manager — npm (supersedes ADR-004 pnpm, for now)
+- Date: 2026-07-09
+- Status: accepted
+- Context: The build machine has Node 24 + npm 11 but no pnpm installed. The owner wants momentum without an extra install step.
+- Decision: Use **npm** for the app (`app/package.json` + `package-lock.json`). Docker and scripts use npm.
+- Alternatives considered: Install pnpm via corepack (extra step now); keep pnpm from ADR-004 (blocked by environment).
+- Consequences: ADR-004 is superseded in practice. Switching back to pnpm later is trivial (regenerate lockfile). Governance root configs that referenced pnpm are updated.
+
+## ADR-009: Reels Factory app lives in `/app` (monorepo-style layout)
+- Date: 2026-07-09
+- Status: accepted
+- Context: The master prompt specifies infra files at the repo root and the Next.js app under `/app`, alongside `/supabase` and `/n8n`.
+- Decision: Root holds governance docs + infra (`docker-compose.yml`, `Caddyfile`, `.env.example`). The self-contained Next.js app is in `/app` with its own `package.json`, config, and Dockerfile. Root `package.json` delegates scripts into `app`.
+- Alternatives considered: App at repo root (simpler but deviates from the spec and mixes infra with app); npm/pnpm workspaces (adds complexity, complicates the Docker build context).
+- Consequences: Clean Docker context (`build: ./app`); two `package.json` files (root orchestrator + app).
+
+## ADR-010: Multi-tenant-ready schema, single-tenant v1 via a demo org
+- Date: 2026-07-09
+- Status: accepted
+- Context: v1 is single-tenant but must be designed for multi-tenancy (org isolation) from day 1.
+- Decision: Every table carries `org_id`. RLS scopes rows by org via `auth_org_id()` (SECURITY DEFINER, reads the caller's `profiles.org_id`). A `handle_new_user` trigger auto-creates a `profiles` row and assigns every new user to the demo org `00000000-…-000000000001`, so seeded data is visible immediately.
+- Alternatives considered: No org_id in v1 (costly migration later); a real `orgs` table now (unneeded for v1).
+- Consequences: v2 multi-tenancy is a policy/onboarding change, not a schema rewrite. Seed data is tied to the demo org.
+
+## ADR-011: Graceful degradation when Supabase is unconfigured
+- Date: 2026-07-09
+- Status: accepted
+- Context: The owner runs the app before wiring Supabase; a hard crash is a poor first experience.
+- Decision: Env is validated lazily; when Supabase vars are absent, middleware passes through and the dashboard renders a `SetupNotice` with setup steps instead of throwing.
+- Alternatives considered: Fail hard at boot (worse DX); mock data (misleading).
+- Consequences: The app always boots; DB-backed pages clearly signal the missing setup.

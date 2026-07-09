@@ -1,23 +1,20 @@
 {
-  "name": "zac-erp",
-  "version": "0.0.0",
+  "name": "reels-factory",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Short-form video automation ERP/CRM with an AI agent, integrated with n8n.",
-  "license": "UNLICENSED",
+  "description": "Reels Factory — Content Automation Command Center (monorepo root).",
   "engines": {
     "node": ">=20"
   },
-  "packageManager": "pnpm@9.12.0",
   "scripts": {
-    "setup": "pnpm install",
-    "dev": "echo \"No app yet — the Next.js app is scaffolded in the build session (see ROADMAP Phase 1).\"",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "setup": "npm --prefix app install",
+    "dev": "npm --prefix app run dev",
+    "build": "npm --prefix app run build",
+    "start": "npm --prefix app run start",
+    "lint": "npm --prefix app run lint",
+    "typecheck": "npm --prefix app run typecheck",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down"
   }
 }
