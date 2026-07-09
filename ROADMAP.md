@@ -35,7 +35,7 @@ Phase 1 (Skeleton & data spine) implemented. Awaiting owner review + Supabase ke
 - [ ] Define n8n integration contract (webhooks vs REST vs both) — Phase 4 — M
 
 ## Done log (newest first)
-- 2026-07-09 — Phase 1 (Skeleton & data spine): Next.js RTL app in `app/`, Supabase schema+RLS+seed, auth, Content Profile & Settings wired, Docker/Caddy. Verified typecheck/lint/build green — `app/**`, `supabase/**`, `docker-compose.yml`, `Caddyfile` — commit: <phase1>
+- 2026-07-09 — Phase 1 (Skeleton & data spine): Next.js RTL app in `app/`, Supabase schema+RLS+seed, auth, Content Profile & Settings wired, Docker/Caddy. Verified typecheck/lint/build green — `app/**`, `supabase/**`, `docker-compose.yml`, `Caddyfile` — commit: 344f59f
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
