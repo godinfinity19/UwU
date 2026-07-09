@@ -1,6 +1,8 @@
 # Supabase — schema, RLS & seed
 
-Apply order: `migrations/0001_schema.sql` → `migrations/0002_rls.sql` → `seed.sql`.
+Apply order: `migrations/0001_schema.sql` → `migrations/0002_rls.sql` →
+`migrations/0003_n8n_connections.sql` → `seed.sql`.
+(0003 adds the per-org `n8n_connections` table for connecting each client's n8n.)
 
 ## Option A — Supabase Cloud (default, easiest)
 1. Create a free project at [supabase.com](https://supabase.com).

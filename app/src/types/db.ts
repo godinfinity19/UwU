@@ -14,6 +14,7 @@ export type AutomationLevel = 'manual' | 'review' | 'auto'
 export type AiProvider = 'nim' | 'ollama' | 'gemini'
 export type IdeaStatus = 'new' | 'active' | 'paused' | 'archived'
 export type UserRole = 'owner' | 'member'
+export type N8nStatus = 'disconnected' | 'connected' | 'error'
 
 export type IdeaPlatformDetails = {
   format?: string
@@ -128,6 +129,18 @@ export type CostScenario = {
   updated_at: string
 }
 
+export type N8nConnection = {
+  id: string
+  org_id: string
+  base_url: string | null
+  secret_ciphertext: string | null
+  status: N8nStatus
+  last_tested_at: string | null
+  last_error: string | null
+  created_at: string
+  updated_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -147,6 +160,7 @@ export type Database = {
       idea_platforms: Table<IdeaPlatform>
       tools: Table<Tool>
       cost_scenarios: Table<CostScenario>
+      n8n_connections: Table<N8nConnection>
     }
     Views: Record<string, never>
     Functions: Record<string, never>

@@ -32,6 +32,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - Guardrails: publish-confirmation/daily-limit policy (`lib/guardrails/policy.ts`), brute-force rate limiting on login (`lib/guardrails/rate-limit.ts`), and HTTP security headers (CSP, HSTS, X-Frame-Options…) in `next.config.mjs`. Documented in `SECURITY.md`. (2026-07-09)
 - Middleware is refresh-only (no redirects) → loop-proof under flaky auth checks. (2026-07-09)
 
+### Added
+- **Phase 2 start — per-client n8n connection:** each org connects its own n8n server. `n8n_connections` table (migration `0003`, RLS, unique per org), Settings UI (n8n URL + shared secret + **Test connection** via `/healthz`), secret stored **encrypted** (AES-256-GCM). Verified: save encrypts (`v1.…`, not plaintext) and persists. (2026-07-10)
+
 ### UI
 - Rich motion with framer-motion: staggered + counting KPIs, spring-hover cards, page transitions, a sliding sidebar active pill, and a login entrance. (2026-07-10)
 - `(dashboard)/loading.tsx` skeleton for instant navigation feedback (the dev-mode compile lag disappears in production builds). (2026-07-10)
