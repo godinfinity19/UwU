@@ -15,6 +15,8 @@ const PORT = Number(process.env.PORT || 8080)
 const SECRET = process.env.WORKER_SECRET || ''
 const DATA = process.env.DATA_DIR || '/data'
 const COOKIES = process.env.COOKIES_FILE || path.join(DATA, 'cookies.txt')
+// Live cookies from the persistent Chromium profile (logged in once by the owner).
+const BROWSER_PROFILE = process.env.BROWSER_PROFILE || ''
 // bgutil PO-token provider (bypasses YouTube's datacenter-IP "are you a bot"
 // check by generating the same Proof-of-Origin token a real browser would).
 const POT_BASE_URL = process.env.POT_BASE_URL || ''
@@ -25,8 +27,12 @@ function ytBase() {
   if (POT_BASE_URL) {
     args.push('--extractor-args', `youtubepot-bgutilhttp:base_url=${POT_BASE_URL}`)
   }
-  // Optional: cookies for age/region-restricted or private videos.
-  if (existsSync(COOKIES)) args.push('--cookies', COOKIES)
+  // Prefer live cookies from the persistent browser; fall back to a cookies file.
+  if (BROWSER_PROFILE && existsSync(path.join(BROWSER_PROFILE, 'Default', 'Cookies'))) {
+    args.push('--cookies-from-browser', `chromium:${BROWSER_PROFILE}`)
+  } else if (existsSync(COOKIES)) {
+    args.push('--cookies', COOKIES)
+  }
   return args
 }
 
