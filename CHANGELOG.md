@@ -33,6 +33,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - Middleware is refresh-only (no redirects) → loop-proof under flaky auth checks. (2026-07-09)
 
 ### Added
+- **media-worker** (`media-worker/`): a secure Node HTTP service around **yt-dlp + ffmpeg** (download ≤1080p + auto-subtitles → transcript, cut+crop to 9:16, cleanup). No shell (execFile with arg arrays), shared-secret auth — safer than the community "Execute Command" workflows. Deployed as a Docker container on the n8n network. (2026-07-10)
 - **"الاتصال والحسابات" (Connections & Accounts) page:** dedicated sidebar page where each client connects their own n8n with just **URL + n8n API key**. Save & Test validates via the n8n public API (`/api/v1/workflows` with `X-N8N-API-KEY`); the webhook shared secret is **auto-generated** and stored encrypted; API key stored encrypted. Migration `0004` adds `api_key_ciphertext` + `workflows_installed`. Platform-account cards (YouTube/TikTok/Facebook) placeholdered for Phase 3. The n8n card moved here out of Settings. Verified live end-to-end (renders, 0 console errors, n8n gone from Settings). (2026-07-10)
 - **Phase 2 start — per-client n8n connection:** each org connects its own n8n server. `n8n_connections` table (migration `0003`, RLS, unique per org), UI (n8n URL + **Test connection**), secrets stored **encrypted** (AES-256-GCM). Owner's live n8n (`https://n8n.srv1818288.hstgr.cloud`) provisioned (Hostinger KVM2), firewalled (ufw), and connected. (2026-07-10)
 

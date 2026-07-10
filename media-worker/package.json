@@ -1,0 +1,10 @@
+{
+  "name": "rf-media-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Secure HTTP API around yt-dlp + ffmpeg for the Reels Factory pipeline.",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}
