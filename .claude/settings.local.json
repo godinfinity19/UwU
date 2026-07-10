@@ -6,7 +6,8 @@
       "mcp__playwright__browser_console_messages",
       "mcp__playwright__browser_take_screenshot",
       "mcp__playwright__browser_snapshot",
-      "WebSearch"
+      "WebSearch",
+      "WebFetch(domain:api.n8n.io)"
     ]
   }
 }
