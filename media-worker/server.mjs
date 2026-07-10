@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 
@@ -13,7 +14,16 @@ const run = promisify(execFile)
 const PORT = Number(process.env.PORT || 8080)
 const SECRET = process.env.WORKER_SECRET || ''
 const DATA = process.env.DATA_DIR || '/data'
+const COOKIES = process.env.COOKIES_FILE || path.join(DATA, 'cookies.txt')
 const EXEC_LIMIT = { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }
+
+// YouTube blocks datacenter IPs without auth → pass the owner's exported cookies
+// when available. yt-dlp also gets a browser-like UA.
+function ytBase() {
+  const args = ['--no-warnings', '--no-playlist']
+  if (existsSync(COOKIES)) args.push('--cookies', COOKIES)
+  return args
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -61,7 +71,7 @@ function parseVtt(vtt) {
 async function download({ url }) {
   if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new HttpError(400, 'bad url')
 
-  const { stdout } = await run('yt-dlp', ['-J', '--no-warnings', url], EXEC_LIMIT)
+  const { stdout } = await run('yt-dlp', [...ytBase(), '-J', url], EXEC_LIMIT)
   const meta = JSON.parse(stdout)
   const id = meta.id
   if (!isId(id)) throw new HttpError(400, 'bad video id')
@@ -72,6 +82,7 @@ async function download({ url }) {
   await run(
     'yt-dlp',
     [
+      ...ytBase(),
       '-f',
       'bv*[height<=1080]+ba/b[height<=1080]/b',
       '--merge-output-format',
@@ -81,8 +92,6 @@ async function download({ url }) {
       'ar.*,en.*',
       '--sub-format',
       'vtt',
-      '--no-playlist',
-      '--no-warnings',
       '-o',
       path.join(dir, 'source.%(ext)s'),
       url,
