@@ -9,6 +9,7 @@ import {
   Clapperboard,
   LayoutDashboard,
   Lightbulb,
+  PlugZap,
   Settings,
   Sparkles,
   UserRound,
@@ -31,6 +32,7 @@ const NAV: NavItem[] = [
   { href: '/analytics', label: 'التحليلات', icon: BarChart3 },
   { href: '/tools', label: 'الأدوات والتكاليف', icon: Wrench },
   { href: '/profile', label: 'ملف المحتوى', icon: UserRound },
+  { href: '/connections', label: 'الاتصال والحسابات', icon: PlugZap },
   { href: '/settings', label: 'الإعدادات', icon: Settings },
   { href: '/assistant', label: 'المساعد الذكي', icon: Sparkles },
 ]

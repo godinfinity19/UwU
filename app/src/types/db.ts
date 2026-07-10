@@ -134,6 +134,9 @@ export type N8nConnection = {
   org_id: string
   base_url: string | null
   secret_ciphertext: string | null
+  api_key_ciphertext: string | null
+  workflows_installed: boolean
+  workflows_installed_at: string | null
   status: N8nStatus
   last_tested_at: string | null
   last_error: string | null
