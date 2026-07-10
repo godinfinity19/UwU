@@ -26,7 +26,7 @@ behind an interface without touching the core.
   - _Acceptance:_ deployed environment, documented runbook, monitored, tests green.
 
 ## Current focus
-Phase 1 (Skeleton & data spine) implemented. Awaiting owner review + Supabase keys to run end-to-end. Next: Phase 2 (Pipeline & drafts via n8n).
+Phase 2: **n8n live and connected.** Owner's Hostinger KVM 2 (Ubuntu 24.04, n8n via Traefik/HTTPS at `https://n8n.srv1818288.hstgr.cloud`) is connected to the dashboard — Test connection verified ✅, ufw firewall active. Next: finish server hardening (disable SSH password auth), add the media-worker (yt-dlp + ffmpeg), and build the first workflow (YouTube URL → draft clips).
 
 ## Backlog (prioritized)
 - [ ] Choose DB + ORM (candidates: Postgres + Drizzle/Prisma) — needed before Phase 1 data layer — S
@@ -35,6 +35,8 @@ Phase 1 (Skeleton & data spine) implemented. Awaiting owner review + Supabase ke
 - [ ] Define n8n integration contract (webhooks vs REST vs both) — Phase 4 — M
 
 ## Done log (newest first)
+- 2026-07-10 — n8n live: owner's Hostinger KVM 2 provisioned, SSH'd in (key-based), ufw firewall enabled, and n8n (`https://n8n.srv1818288.hstgr.cloud`) connected to the dashboard — Test connection ✅ verified via Playwright. Secret stored encrypted. (server-side; no repo change)
+- 2026-07-10 — Phase 2 start: per-client n8n connection — `n8n_connections` table (migration 0003, RLS), Settings UI (URL + encrypted secret + Test connection). Applied 0003 to live DB; verified save encrypts + persists — `supabase/migrations/0003_*`, `app/src/app/(dashboard)/settings/n8n-*` — commit: 00506df
 - 2026-07-10 — UX pass: rich framer-motion animations across the dashboard + loading skeletons; verified live (login → dashboard) with 0 console errors — `app/src/components/motion/*`, pages, `loading.tsx` — commit: 3dda092
 - 2026-07-10 — Security & resilience: server-side auth + DoH resilient fetch (works under any DNS), AES-256-GCM encryption, guardrails + security headers; verified logout/login live — `app/src/lib/{net,crypto,guardrails}/*`, `SECURITY.md` — commit: adc2472
 - 2026-07-09 — Live end-to-end: applied schema+RLS+seed to the owner's Supabase, created owner user, verified dashboard with real data via Playwright — commit: c1858b7
