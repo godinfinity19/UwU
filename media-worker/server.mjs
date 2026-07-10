@@ -23,7 +23,9 @@ const POT_BASE_URL = process.env.POT_BASE_URL || ''
 const EXEC_LIMIT = { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }
 
 function ytBase() {
-  const args = ['--no-warnings', '--no-playlist']
+  // --remote-components ejs:github lets yt-dlp fetch the official signature/nsig
+  // challenge-solver scripts (run via Deno). Required for YouTube formats now.
+  const args = ['--no-warnings', '--no-playlist', '--remote-components', 'ejs:github']
   if (POT_BASE_URL) {
     args.push('--extractor-args', `youtubepot-bgutilhttp:base_url=${POT_BASE_URL}`)
   }
