@@ -1,12 +1,15 @@
-# Reels Factory media-worker: Node + ffmpeg + yt-dlp (self-contained binary).
+# Reels Factory media-worker: Node (HTTP API) + ffmpeg + yt-dlp (pip) +
+# bgutil PO-token plugin + Deno (yt-dlp's JS runtime for YouTube challenges).
 FROM node:20-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl \
-  && curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
-       -o /usr/local/bin/yt-dlp \
-  && chmod a+rx /usr/local/bin/yt-dlp \
-  && apt-get purge -y curl \
+  && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates curl unzip \
+  && pip3 install --break-system-packages --no-cache-dir -U yt-dlp bgutil-ytdlp-pot-provider \
+  && curl -fsSL https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip -o /tmp/deno.zip \
+  && unzip -o /tmp/deno.zip -d /usr/local/bin \
+  && chmod +x /usr/local/bin/deno \
+  && rm /tmp/deno.zip \
+  && apt-get purge -y curl unzip \
   && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
 

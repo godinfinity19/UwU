@@ -15,12 +15,17 @@ const PORT = Number(process.env.PORT || 8080)
 const SECRET = process.env.WORKER_SECRET || ''
 const DATA = process.env.DATA_DIR || '/data'
 const COOKIES = process.env.COOKIES_FILE || path.join(DATA, 'cookies.txt')
+// bgutil PO-token provider (bypasses YouTube's datacenter-IP "are you a bot"
+// check by generating the same Proof-of-Origin token a real browser would).
+const POT_BASE_URL = process.env.POT_BASE_URL || ''
 const EXEC_LIMIT = { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }
 
-// YouTube blocks datacenter IPs without auth → pass the owner's exported cookies
-// when available. yt-dlp also gets a browser-like UA.
 function ytBase() {
   const args = ['--no-warnings', '--no-playlist']
+  if (POT_BASE_URL) {
+    args.push('--extractor-args', `youtubepot-bgutilhttp:base_url=${POT_BASE_URL}`)
+  }
+  // Optional: cookies for age/region-restricted or private videos.
   if (existsSync(COOKIES)) args.push('--cookies', COOKIES)
   return args
 }

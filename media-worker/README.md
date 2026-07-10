@@ -18,13 +18,18 @@ professional.
   returns `{ path, duration }`.
 - `POST /cleanup` `{ id }` → deletes that video's working files.
 
+## YouTube on a datacenter IP
+YouTube blocks server IPs with "Sign in to confirm you're not a bot". We solve it
+**for free, no login/cookies** using the **bgutil PO-token provider** — a sidecar
+container that generates the Proof-of-Origin token a real browser would (BotGuard).
+yt-dlp fetches the token via the `bgutil-ytdlp-pot-provider` plugin (pip) pointed
+at `POT_BASE_URL` (e.g. `http://bgutil-provider:4416`). Cookies remain optional for
+age/region-restricted or private videos (`/data/cookies.txt`).
+
 ## Deploy (on the n8n server)
+`deploy.sh` runs the PO-token provider **and** the media-worker on the n8n network:
 ```bash
-docker build -t rf-media-worker /docker/media-worker
-docker run -d --name rf-media-worker --restart unless-stopped \
-  --network <n8n-network> \
-  -e WORKER_SECRET=<shared-secret> -e DATA_DIR=/data \
-  -v rf_media_data:/data \
-  rf-media-worker
+bash /docker/media-worker/deploy.sh   # builds + runs bgutil-provider + rf-media-worker
 ```
-n8n reaches it at `http://rf-media-worker:8080`.
+n8n reaches the worker at `http://rf-media-worker:8080`; the worker reaches the
+token provider at `http://bgutil-provider:4416`.
