@@ -84,6 +84,15 @@ came back stronger after injustice" (resilience-after-injustice). No names, no a
 - **Solution (free, permanent):** persistent Chromium (owner logs in once) → live cookies via `yt-dlp --cookies-from-browser` **+** bgutil PO-token provider **+** Deno **+** `--remote-components ejs:github` (signature/nsig solving). Verified working end-to-end.
 - **Requirement/maintenance:** keep the browser logged in (session is long-lived); if it ever logs out, re-open `https://browser.srv…hstgr.cloud` and sign in again.
 
+## n8n credentials (created via API, live in n8n's encrypted vault) — 2026-07-10
+- `RF media-worker` (httpHeaderAuth, `x-worker-secret`) → id **GcSCWEKaNHBNCpew**
+- `RF Gemini` (httpQueryAuth, `?key=`) → id **uWjDpgJwwaNaqLXV**
+- `RF Supabase` (httpCustomAuth, apikey+Bearer) → id **z4lsCKzUHC8cEwDU**
+- n8n API key + webhook shared secret are stored (encrypted) in `n8n_connections`;
+  decrypt helper: `scratchpad/db/getn8n.mjs` (uses `TOKEN_ENCRYPTION_KEY`).
+- **Next:** build the workflow JSON referencing these credential IDs → install via
+  `POST /api/v1/workflows` → test with a manual YouTube URL.
+
 ## Live components on the server
 | Container | Role | Reachable at |
 |---|---|---|
