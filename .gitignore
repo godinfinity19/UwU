@@ -46,3 +46,12 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 .idea/
+
+# Secrets saved at the owner's request — never commit
+R2-CREDENTIALS.txt
+
+# Standalone site (own git repo, deployed separately to Vercel)
+uwumat9-site/
+
+# Ad-hoc visual QA screenshots
+*.jpeg
