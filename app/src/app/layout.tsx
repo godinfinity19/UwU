@@ -18,14 +18,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
-        {/* Apply the persisted theme before paint so light-mode users never
-            flash dark (ThemeToggle owns the value; default is dark). */}
+        {/* Apply the persisted theme + Appearance (glass/background) before
+            paint so nothing flashes. ThemeToggle + AppearancePanel own these
+            values; defaults are dark theme + the animated aurora background. */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{if(localStorage.getItem('rf-theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}",
+              "try{var d=document.documentElement;if(localStorage.getItem('rf-theme')==='light')d.setAttribute('data-theme','light');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'aurora');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
           }}
         />
         {/* Cairo via <link> (not next/font) to keep builds fast and offline-safe;

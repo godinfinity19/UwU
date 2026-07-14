@@ -24,14 +24,27 @@
   --warning: 255 159 10; /* systemOrange dark (#FF9F0A) */
   --danger: 255 69 58; /* systemRed dark (#FF453A) */
 
-  /* Material system: one white base + per-mode alphas. .card and every glass
-     surface read these, so light/dark differ by overriding the alphas only. */
+  /* Material system: one white base + per-mode alphas. Every glass surface
+     reads these, so light/dark differ by overriding the *base* alphas only —
+     and a single user-controllable multiplier `--glass` scales them all in
+     proportion (the Appearance panel writes it live). 1 = default; lower =
+     more see-through, higher = more frosted/opaque. */
+  --glass: 1;
   --mat: 255 255 255; /* material tint base (white) */
-  --mat-fill-a: 0.06; /* Thin material fill (dark) */
-  --mat-border-a: 0.1; /* specular edge */
-  --mat-highlight-a: 0.16; /* inset top sheen */
-  --mat-hover-a: 0.1; /* slightly denser fill on hover */
-  --mat-hover-border-a: 0.22; /* brighter edge on hover */
+  --mat-fill-base: 0.06; /* Thin material fill (dark) */
+  --mat-border-base: 0.1; /* specular edge */
+  --mat-highlight-base: 0.16; /* inset top sheen */
+  --mat-hover-base: 0.1; /* slightly denser fill on hover */
+  --mat-hover-border-base: 0.22; /* brighter edge on hover */
+  --surface-base: 0.72; /* sidebar/topbar chrome fill */
+  /* Derived once — var() substitution is lazy, so overriding a *-base in the
+     light theme (or --glass at runtime) re-resolves these automatically. */
+  --mat-fill-a: calc(var(--mat-fill-base) * var(--glass));
+  --mat-border-a: calc(var(--mat-border-base) * var(--glass));
+  --mat-highlight-a: calc(var(--mat-highlight-base) * var(--glass));
+  --mat-hover-a: calc(var(--mat-hover-base) * var(--glass));
+  --mat-hover-border-a: calc(var(--mat-hover-border-base) * var(--glass));
+  --surface-a: calc(var(--surface-base) * var(--glass));
 
   /* Neutral "gradient companions" — kept so any bg-brand-sky / brand-violet
      utility resolves to a gray (systemGray / systemGray2), never a hue. */
@@ -70,12 +83,14 @@
   --warning: 255 149 0; /* systemOrange (#FF9500) */
   --danger: 255 59 48; /* systemRed (#FF3B30) */
 
-  /* Frost material: frosted-white panels over the pale canvas. */
-  --mat-fill-a: 0.7;
-  --mat-border-a: 0.85;
-  --mat-highlight-a: 0.9;
-  --mat-hover-a: 0.82;
-  --mat-hover-border-a: 0.95;
+  /* Frost material: frosted-white panels over the pale canvas. Override the
+     *base* alphas only — the derived --*-a (and thus --glass scaling) follow. */
+  --mat-fill-base: 0.7;
+  --mat-border-base: 0.85;
+  --mat-highlight-base: 0.9;
+  --mat-hover-base: 0.82;
+  --mat-hover-border-base: 0.95;
+  --surface-base: 0.85;
 
   /* Light-mode primary button = near-black graphite (Apple), white text reads. */
   --gradient-brand: linear-gradient(135deg, #3a3a3c 0%, #1d1d1f 100%);
@@ -104,6 +119,12 @@
      refract (Apple Liquid Glass frosts the wallpaper). A fixed layer + a scrim
      keeps it pinned while the page scrolls and keeps text legible over the
      marble. The scrim is dark in the default (Graphite) theme. */
+  /* The backdrop image layer. `--app-bg-image` defaults to the bundled marble
+     but the Appearance panel can swap it for a custom upload (a data: URL). The
+     scrim keeps text legible. `data-bg` on <html> picks the mode:
+       image  → the picture, lightly dimmed (default)
+       aurora → the picture, dimmed harder so the animated aurora reads on top
+       solid  → no picture, just the flat --bg color. */
   body::before {
     content: '';
     position: fixed;
@@ -111,13 +132,29 @@
     z-index: -3; /* below the animated aurora layer (-2) and all content */
     pointer-events: none;
     background:
-      linear-gradient(180deg, rgb(8 8 10 / 0.66) 0%, rgb(8 8 10 / 0.52) 45%, rgb(8 8 10 / 0.72) 100%),
-      url('/bg.jpg') center center / cover no-repeat;
+      linear-gradient(180deg, rgb(8 8 10 / 0.6) 0%, rgb(8 8 10 / 0.46) 45%, rgb(8 8 10 / 0.66) 100%),
+      var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
+  }
+  [data-bg='aurora'] body::before {
+    background:
+      linear-gradient(180deg, rgb(8 8 10 / 0.74) 0%, rgb(8 8 10 / 0.64) 45%, rgb(8 8 10 / 0.8) 100%),
+      var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
+  }
+  [data-bg='solid'] body::before {
+    background: none;
   }
   [data-theme='light'] body::before {
     background:
-      linear-gradient(180deg, rgb(242 242 247 / 0.82) 0%, rgb(242 242 247 / 0.74) 45%, rgb(242 242 247 / 0.86) 100%),
-      url('/bg.jpg') center center / cover no-repeat;
+      linear-gradient(180deg, rgb(242 242 247 / 0.76) 0%, rgb(242 242 247 / 0.68) 45%, rgb(242 242 247 / 0.82) 100%),
+      var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
+  }
+  [data-theme='light'][data-bg='aurora'] body::before {
+    background:
+      linear-gradient(180deg, rgb(242 242 247 / 0.86) 0%, rgb(242 242 247 / 0.8) 45%, rgb(242 242 247 / 0.9) 100%),
+      var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
+  }
+  [data-theme='light'][data-bg='solid'] body::before {
+    background: none;
   }
 
   /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
@@ -247,6 +284,27 @@
   /* Frosted panel over the dark page (popovers, floating layers). */
   .glass-dark {
     @apply rounded-2xl border border-white/10 bg-card/80 backdrop-blur-xl;
+  }
+
+  /* Chrome Material for the bars (sidebar/topbar): a translucent surface fill
+     that scales with --glass just like the cards, so the transparency knob
+     moves the whole app in proportion. */
+  .surface-chrome {
+    background: rgb(var(--surface) / var(--surface-a));
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .surface-chrome {
+      background: rgb(var(--surface));
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .surface-chrome {
+      background: rgb(var(--surface));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   /* Consistent lift for non-card interactive elements (buttons, nav rows,

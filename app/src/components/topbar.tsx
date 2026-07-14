@@ -9,7 +9,7 @@ import { signOut } from '@/lib/auth/actions'
 
 export function Topbar({ userName, email }: { userName: string; email: string }) {
   return (
-    <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-surface/80 px-3 py-3 backdrop-blur sm:gap-3 sm:px-6">
+    <header className="surface-chrome sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border px-3 py-3 sm:gap-3 sm:px-6">
       <div className="flex items-center gap-2 sm:gap-3">
         <MobileNav userName={userName} email={email} />
         <ProgressButton />

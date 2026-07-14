@@ -14,6 +14,7 @@
 
 import dynamic from 'next/dynamic'
 import { useEffect, useState } from 'react'
+import { useAppearance } from '@/components/appearance/appearance-context'
 
 // ogl stays out of the initial bundle; it loads only once this island mounts.
 const Aurora = dynamic(() => import('./aurora').then((m) => m.Aurora), { ssr: false })
@@ -22,9 +23,18 @@ const Aurora = dynamic(() => import('./aurora').then((m) => m.Aurora), { ssr: fa
 const STOPS: [string, string, string] = ['#8fa6ad', '#cfd9dd', '#8fa6ad']
 
 export function AuroraBackdrop(): JSX.Element {
+  const { bgMode } = useAppearance()
   const [active, setActive] = useState(false)
+  const auroraChosen = bgMode === 'aurora'
 
   useEffect(() => {
+    // The aurora only runs when it's the chosen background AND the device/prefs
+    // make it worthwhile. When another background is picked, tear it down.
+    if (!auroraChosen) {
+      setActive(false)
+      return
+    }
+
     const desktop = window.matchMedia('(min-width: 1024px)')
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
     let idleId: number | undefined
@@ -64,7 +74,7 @@ export function AuroraBackdrop(): JSX.Element {
       }
       if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
-  }, [])
+  }, [auroraChosen])
 
   return (
     <div

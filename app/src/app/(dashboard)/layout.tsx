@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { isSupabaseConfigured } from '@/lib/env'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { CurrencyProvider } from '@/components/currency-provider'
+import { AppearanceProvider } from '@/components/appearance/appearance-context'
 import { AuroraBackdrop } from '@/components/aurora/aurora-backdrop'
 import { Sidebar } from '@/components/sidebar'
 import { Topbar } from '@/components/topbar'
@@ -35,17 +36,19 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const email = profile?.email ?? user.email ?? ''
 
   return (
-    <CurrencyProvider>
-      <AuroraBackdrop />
-      <div className="flex min-h-screen">
-        <Sidebar userName={displayName} />
-        <div className="flex min-h-screen flex-1 flex-col">
-          <Topbar userName={displayName} email={email} />
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 lg:p-8">
-            <PageTransition>{children}</PageTransition>
-          </main>
+    <AppearanceProvider>
+      <CurrencyProvider>
+        <AuroraBackdrop />
+        <div className="flex min-h-screen">
+          <Sidebar userName={displayName} />
+          <div className="flex min-h-screen flex-1 flex-col">
+            <Topbar userName={displayName} email={email} />
+            <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 lg:p-8">
+              <PageTransition>{children}</PageTransition>
+            </main>
+          </div>
         </div>
-      </div>
-    </CurrencyProvider>
+      </CurrencyProvider>
+    </AppearanceProvider>
   )
 }

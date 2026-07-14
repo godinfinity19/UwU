@@ -7,6 +7,7 @@ import { motion } from 'framer-motion'
 import { Clapperboard, Rocket, Settings, Sparkles } from 'lucide-react'
 import { NAV } from '@/components/nav-items'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { AppearancePanel } from '@/components/appearance/appearance-panel'
 import { cn } from '@/lib/utils'
 
 /** Live Cairo date line ("الإثنين، ١٣ يوليو"). Client-only to avoid SSR mismatch. */
@@ -89,7 +90,7 @@ export function Sidebar({ userName = 'المالك' }: { userName?: string }) {
     // The aside is sticky + full-height; the padding creates the floating margin
     // so the panel reads as a rounded, contained card — not an edge-to-edge rail.
     <aside className="sticky top-0 hidden h-screen shrink-0 p-3 md:flex md:w-[17.5rem]">
-      <div className="flex h-full w-full flex-col overflow-hidden rounded-[1.75rem] border border-white/10 bg-surface/70 shadow-card backdrop-blur-2xl">
+      <div className="surface-chrome flex h-full w-full flex-col overflow-hidden rounded-[1.75rem] border border-white/10 shadow-card">
         <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <span className="gradient-brand flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-glow">
             <Clapperboard className="h-[18px] w-[18px]" />
@@ -140,8 +141,9 @@ export function Sidebar({ userName = 'المالك' }: { userName?: string }) {
 
         <ProCtaCard />
 
-        <div className="mx-3 mb-3">
+        <div className="mx-3 mb-3 space-y-2">
           <ThemeToggle />
+          <AppearancePanel />
         </div>
 
         <div className="px-5 pb-4">
