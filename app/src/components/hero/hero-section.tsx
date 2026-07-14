@@ -50,8 +50,9 @@ export function HeroSection({
     <section
       className={cn(
         'relative isolate overflow-hidden rounded-[1.75rem] border border-white/10',
-        // Dark, brand-tinted gradient stage (not the bright marketing gradient).
-        'bg-[linear-gradient(135deg,#1C1C1E_0%,#0A0A0B_52%,#2C2C2E_100%)]',
+        // Translucent glass stage so the Light Pillar behind it shows through;
+        // a soft dark tint keeps the white hero text readable over the beam.
+        'bg-[rgb(8_8_10/0.34)] backdrop-blur-2xl',
         'p-6 shadow-glow sm:p-9 lg:p-12',
         className,
       )}

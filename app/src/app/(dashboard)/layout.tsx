@@ -3,7 +3,7 @@ import { isSupabaseConfigured } from '@/lib/env'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { CurrencyProvider } from '@/components/currency-provider'
 import { AppearanceProvider } from '@/components/appearance/appearance-context'
-import { AuroraBackdrop } from '@/components/aurora/aurora-backdrop'
+import { AppBackdrop } from '@/components/appearance/app-backdrop'
 import { Sidebar } from '@/components/sidebar'
 import { Topbar } from '@/components/topbar'
 import { SetupNotice } from '@/components/setup-notice'
@@ -34,13 +34,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const displayName = profile?.display_name ?? user.email ?? 'المالك'
   const email = profile?.email ?? user.email ?? ''
+  // The Appearance controls are admin-only.
+  const isAdmin = email.trim().toLowerCase() === 'hawser122@gmail.com'
 
   return (
     <AppearanceProvider>
       <CurrencyProvider>
-        <AuroraBackdrop />
+        <AppBackdrop />
         <div className="flex min-h-screen">
-          <Sidebar userName={displayName} />
+          <Sidebar userName={displayName} isAdmin={isAdmin} />
           <div className="flex min-h-screen flex-1 flex-col">
             <Topbar userName={displayName} email={email} />
             <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 lg:p-8">

@@ -11,7 +11,7 @@
  */
 
 import { useRef, useState } from 'react'
-import { ImageIcon, RotateCcw, Sliders, Sparkles, SquareDashed, Upload, X } from 'lucide-react'
+import { ImageIcon, RotateCcw, Sliders, SquareDashed, Upload, Wand2, X } from 'lucide-react'
 import {
   GLASS_MAX,
   GLASS_MIN,
@@ -36,8 +36,8 @@ async function fileToScaledDataUrl(file: File, maxWidth = 1920, quality = 0.72):
   return canvas.toDataURL('image/jpeg', quality)
 }
 
-const BG_OPTIONS: { mode: BgMode; label: string; icon: typeof Sparkles }[] = [
-  { mode: 'aurora', label: 'أورورا', icon: Sparkles },
+const BG_OPTIONS: { mode: BgMode; label: string; icon: typeof Wand2 }[] = [
+  { mode: 'pillar', label: 'عمود الضوء', icon: Wand2 },
   { mode: 'image', label: 'صورة', icon: ImageIcon },
   { mode: 'solid', label: 'سادة', icon: SquareDashed },
 ]

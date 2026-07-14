@@ -9,6 +9,7 @@ import { Clapperboard, Loader2, LogIn, Mail, UserPlus } from 'lucide-react'
 import { loginAction, signupAction, type LoginState } from './actions'
 import { isSupabaseConfigured } from '@/lib/env'
 import { GlowBackdrop } from '@/components/decor'
+import { LightPillarBackdrop } from '@/components/light-pillar/light-pillar-backdrop'
 import { cn } from '@/lib/utils'
 
 type Tab = 'login' | 'signup'
@@ -167,7 +168,8 @@ export function LoginForm() {
   const configured = isSupabaseConfigured()
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg px-4">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+      <LightPillarBackdrop enabled />
       <GlowBackdrop tone="brand" />
       <motion.div
         className="relative w-full max-w-md"

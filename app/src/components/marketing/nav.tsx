@@ -33,7 +33,7 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
       className={cn(
         'fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,box-shadow] duration-300',
         isScrolled
-          ? 'border-b border-border/70 bg-bg/80 shadow-card backdrop-blur-xl'
+          ? 'surface-chrome border-b border-border/70 shadow-card'
           : 'border-b border-transparent bg-transparent',
       )}
     >

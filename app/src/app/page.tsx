@@ -10,6 +10,7 @@ import {
   MarketingNav,
   StatsBand,
 } from '@/components/marketing'
+import { LightPillarBackdrop } from '@/components/light-pillar/light-pillar-backdrop'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +28,8 @@ export default async function HomePage() {
   const isAuthed = await getIsAuthenticated()
 
   return (
-    <div className="relative overflow-x-clip bg-bg">
+    <div className="relative overflow-x-clip">
+      <LightPillarBackdrop enabled />
       <MarketingNav isAuthed={isAuthed} />
       <main>
         <Hero isAuthed={isAuthed} />

@@ -21,7 +21,7 @@ import {
   type ReactNode,
 } from 'react'
 
-export type BgMode = 'aurora' | 'image' | 'solid'
+export type BgMode = 'pillar' | 'image' | 'solid'
 
 export interface AppearanceState {
   /** Glass transparency multiplier. 1 = default, <1 more see-through, >1 more frosted. */
@@ -42,7 +42,7 @@ interface AppearanceContextValue extends AppearanceState {
 
 export const GLASS_MIN = 0.3
 export const GLASS_MAX = 1.6
-const DEFAULTS: AppearanceState = { glass: 1, bgMode: 'aurora', bgImage: null }
+const DEFAULTS: AppearanceState = { glass: 1, bgMode: 'pillar', bgImage: null }
 
 const KEY_GLASS = 'rf-glass'
 const KEY_BG_MODE = 'rf-bg-mode'
@@ -56,7 +56,7 @@ function clampGlass(value: number): number {
 }
 
 function isBgMode(value: string | null): value is BgMode {
-  return value === 'aurora' || value === 'image' || value === 'solid'
+  return value === 'pillar' || value === 'image' || value === 'solid'
 }
 
 /** Apply one field to <html> so CSS reflects it immediately. */

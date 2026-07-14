@@ -84,7 +84,13 @@ function ProCtaCard() {
   )
 }
 
-export function Sidebar({ userName = 'المالك' }: { userName?: string }) {
+export function Sidebar({
+  userName = 'المالك',
+  isAdmin = false,
+}: {
+  userName?: string
+  isAdmin?: boolean
+}) {
   const pathname = usePathname()
   return (
     // The aside is sticky + full-height; the padding creates the floating margin
@@ -143,7 +149,7 @@ export function Sidebar({ userName = 'المالك' }: { userName?: string }) {
 
         <div className="mx-3 mb-3 space-y-2">
           <ThemeToggle />
-          <AppearancePanel />
+          {isAdmin && <AppearancePanel />}
         </div>
 
         <div className="px-5 pb-4">

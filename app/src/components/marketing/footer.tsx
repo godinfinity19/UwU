@@ -11,7 +11,7 @@ const FOOTER_LINKS = [
 /** Minimal landing footer: brand, anchors, and rights line. */
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-surface">
+    <footer className="surface-chrome border-t border-border">
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 py-10 sm:px-6 md:flex-row md:justify-between">
         <Link href="/" className="flex items-center gap-2.5">
           <span className="gradient-brand flex h-8 w-8 items-center justify-center rounded-lg text-white">

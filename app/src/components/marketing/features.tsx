@@ -53,7 +53,7 @@ const CARD_REVEAL_GAP_S = 0.06
 /** Six-card features grid with gradient icon tiles. */
 export function Features() {
   return (
-    <section id="features" className="scroll-mt-24 bg-surface py-20">
+    <section id="features" className="scroll-mt-24 py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <RevealOnScroll className="mx-auto max-w-2xl text-center">
           <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
@@ -67,7 +67,7 @@ export function Features() {
         <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feature, index) => (
             <RevealOnScroll key={feature.title} delay={index * CARD_REVEAL_GAP_S}>
-              <div className="card h-full bg-card p-6">
+              <div className="card h-full p-6">
                 <span className="gradient-brand flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-glow">
                   <feature.icon className="h-5 w-5" />
                 </span>
