@@ -1,5 +1,6 @@
 'use client'
 
+import { MotionConfig } from 'framer-motion'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { formatCurrency, type Currency } from '@/lib/utils'
 
@@ -27,7 +28,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 
   return (
     <CurrencyContext.Provider value={{ currency, setCurrency }}>
-      {children}
+      {/* Global motion policy: honor the OS "reduce motion" setting for every
+          framer-motion animation in the app (CSS media query can't reach JS). */}
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </CurrencyContext.Provider>
   )
 }

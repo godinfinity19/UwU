@@ -37,7 +37,11 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
         'rounded-card border bg-card shadow-card transition-colors',
         isConnected ? 'border-success/40' : status === 'error' ? 'border-warning/40' : 'border-border',
       )}
-      whileHover={isConnected ? { y: -3, boxShadow: '0 12px 32px rgb(16 24 40 / 0.12)' } : undefined}
+      whileHover={
+        isConnected
+          ? { y: -3, boxShadow: '0 2px 6px rgb(0 0 0 / 0.45), 0 18px 40px -14px rgb(45 212 168 / 0.35)' }
+          : undefined
+      }
       transition={{ type: 'spring', stiffness: 360, damping: 26 }}
     >
       <CardBody className="space-y-4">

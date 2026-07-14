@@ -1,63 +1,59 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { Badge, Card, CardBody, PageHeader, SectionTitle } from '@/components/ui'
-import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { PLATFORM_LABELS, PLATFORMS } from '@/lib/constants'
+import { getOrgId } from '@/lib/data/org'
+import { getPlatformStatuses } from '@/lib/platforms'
+import { PLATFORM_ORDER } from '@/lib/platforms/registry'
+import type { PlatformStatus } from '@/lib/platforms/types'
+import { Badge, PageHeader, SectionTitle } from '@/components/ui'
+import { FadeIn } from '@/components/motion/primitives'
+import { PlatformGrid } from '@/components/platforms/platform-grid'
 import { N8nConnectForm } from './n8n-connect-form'
 
 export const dynamic = 'force-dynamic'
 
-const PLATFORM_EMOJI: Record<string, string> = {
-  youtube: '▶️',
-  tiktok: '🎵',
-  facebook: '📘',
-}
-
 export default async function ConnectionsPage() {
   const supabase = createSupabaseServerClient()
   const { data: n8n } = await supabase.from('n8n_connections').select('*').maybeSingle()
+
+  // First paint gets server-side statuses; the grid keeps them live afterwards.
+  let statuses: PlatformStatus[] = []
+  try {
+    const orgId = await getOrgId(supabase)
+    statuses = await getPlatformStatuses(orgId)
+  } catch {
+    /* unauthenticated edge — layout redirects; render empty statuses */
+  }
+
+  const connectedCount = statuses.filter((s) => s.state === 'connected').length
 
   return (
     <div>
       <FadeIn>
         <PageHeader
           title="الاتصال والحسابات"
-          description="اربط سيرفر n8n الخاص بيك وحساباتك على المنصات."
+          description="اربط سيرفر n8n وحسابات المنصات — كل المفاتيح بتتخزن مشفّرة في الخزنة."
         />
       </FadeIn>
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         <FadeIn delay={0.05}>
           <N8nConnectForm connection={n8n} />
         </FadeIn>
 
-        <FadeIn delay={0.12}>
-          <Card>
-            <CardBody className="space-y-3">
+        <FadeIn delay={0.1}>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <SectionTitle>حسابات المنصات</SectionTitle>
-              <p className="text-sm text-muted">
-                ربط الحسابات للنشر التلقائي بيتفعّل في المرحلة 3.
-              </p>
-              <Stagger className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {PLATFORMS.map((platform) => (
-                  <StaggerItem key={platform}>
-                    <div className="flex items-center justify-between rounded-lg border border-border p-4">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">{PLATFORM_EMOJI[platform]}</span>
-                        <span className="text-sm font-semibold">{PLATFORM_LABELS[platform]}</span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled
-                        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted opacity-70"
-                      >
-                        المرحلة 3
-                      </button>
-                    </div>
-                  </StaggerItem>
-                ))}
-              </Stagger>
-            </CardBody>
-          </Card>
+              <Badge tone={connectedCount > 0 ? 'success' : 'muted'}>
+                <span className="ltr">{connectedCount}/{PLATFORM_ORDER.length}</span>
+                <span className="ms-1">متصلة</span>
+              </Badge>
+            </div>
+            <p className="-mt-1 text-sm text-muted">
+              كل منصة ليها حاوية بحالتها اللحظية — اضغط على أي منصة للربط اليدوي بالمفاتيح (حسب وثائق
+              المنصة الرسمية) ولعرض التحليلات وأفضل أوقات النشر.
+            </p>
+            <PlatformGrid initialStatuses={statuses} />
+          </div>
         </FadeIn>
       </div>
     </div>

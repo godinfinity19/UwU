@@ -36,10 +36,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <CurrencyProvider>
       <div className="flex min-h-screen">
-        <Sidebar />
+        <Sidebar userName={displayName} />
         <div className="flex min-h-screen flex-1 flex-col">
           <Topbar userName={displayName} email={email} />
-          <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6 lg:p-8">
+          <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 lg:p-8">
             <PageTransition>{children}</PageTransition>
           </main>
         </div>

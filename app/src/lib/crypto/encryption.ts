@@ -3,7 +3,8 @@ import { getEncryptionKey } from '@/lib/env'
 
 /**
  * Authenticated encryption for secrets at rest (AES-256-GCM).
- * Used for platform OAuth tokens in `platform_accounts` (Constitution §8).
+ * Used by the secrets vault (`org_secrets`) and the n8n connection
+ * (`n8n_connections.*_ciphertext`) to protect API keys / tokens (Constitution §8).
  * Ciphertext format: `v1.<iv>.<authTag>.<data>` (each part base64url).
  * Server-only — never import from client components.
  */
@@ -34,9 +35,4 @@ export function decryptSecret(payload: string): string {
   decipher.setAuthTag(fromB64(tagPart))
   const data = Buffer.concat([decipher.update(fromB64(dataPart)), decipher.final()])
   return data.toString('utf8')
-}
-
-/** True if a stored value looks like our ciphertext (vs legacy plaintext). */
-export function isEncrypted(value: string): boolean {
-  return value.startsWith(`${VERSION}.`)
 }

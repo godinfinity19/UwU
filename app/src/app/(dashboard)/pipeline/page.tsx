@@ -1,20 +1,83 @@
 import { Clapperboard } from 'lucide-react'
-import { EmptyState, PageHeader } from '@/components/ui'
+import { PageHeader, EmptyState, Badge } from '@/components/ui'
+import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
+import { GlowBackdrop } from '@/components/decor'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getOrgId } from '@/lib/data/org'
+import { getN8nConnection } from '@/lib/data/connections'
+import { getDashboardClips } from '@/lib/data/clips'
+import { PipelineControls } from './pipeline-controls'
+import { ClipCard } from './clip-card'
 
 export const dynamic = 'force-dynamic'
 
-export default function PipelinePage() {
+export default async function PipelinePage() {
+  const supabase = createSupabaseServerClient()
+
+  let orgId: string | null = null
+  try {
+    orgId = await getOrgId(supabase)
+  } catch {
+    orgId = null
+  }
+
+  if (!orgId) {
+    return (
+      <div>
+        <PageHeader title="خط الإنتاج والمسودات" description="من فيديو طويل ← مقاطع رأسية جاهزة." />
+        <EmptyState
+          icon={<Clapperboard className="h-10 w-10" />}
+          title="سجّل الدخول للاستمرار"
+          description="محتاجين نعرف حسابك لعرض مسوداتك."
+        />
+      </div>
+    )
+  }
+
+  const [conn, clips] = await Promise.all([getN8nConnection(orgId), getDashboardClips(orgId)])
+  const connected = Boolean(conn?.base_url)
+
+  const counts = {
+    draft: clips.filter((c) => c.status === 'draft').length,
+    approved: clips.filter((c) => c.status === 'approved').length,
+  }
+
   return (
-    <div>
-      <PageHeader
-        title="خط الإنتاج والمسودات"
-        description="من فيديو طويل ← مقاطع رأسية جاهزة للنشر."
-      />
-      <EmptyState
-        icon={<Clapperboard className="h-10 w-10" />}
-        title="خط الإنتاج يبدأ في المرحلة 2"
-        description="هنا هتلصق رابط يوتيوب، والنظام (عبر n8n) ينزّل الفيديو، يختار أفضل اللحظات، ويقصّها 9:16. المسودات هتظهر كبطاقات بمعاينة ودرجة انتشار وأزرار (اعتماد / تعديل / جدولة / نشر)."
-      />
+    <div className="relative">
+      <GlowBackdrop tone="brand" />
+
+      <div className="relative space-y-6">
+        <PageHeader
+          title="خط الإنتاج والمسودات"
+          description="شغّل النظام، راجع المقاطع، واعتمد أو ارفض قبل النشر."
+          action={
+            <div className="flex gap-2">
+              <Badge tone="brand">{counts.draft} مسودة</Badge>
+              <Badge tone="success">{counts.approved} معتمد</Badge>
+            </div>
+          }
+        />
+
+        <FadeIn>
+          <PipelineControls connected={connected} />
+        </FadeIn>
+
+        {clips.length === 0 ? (
+          <EmptyState
+            icon={<Clapperboard className="h-10 w-10" />}
+            title="لسه مفيش مقاطع"
+            description="اضغط «معالجة آخر فيديو» أو الصق رابط يوتيوب فوق — المسودات هتظهر هنا كبطاقات بمعاينة وكابشن ودرجة انتشار."
+          />
+        ) : (
+          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {clips.map((clip) => (
+              <StaggerItem key={clip.id}>
+                <ClipCard clip={clip} />
+              </StaggerItem>
+            ))}
+          </Stagger>
+        )}
+      </div>
     </div>
   )
 }

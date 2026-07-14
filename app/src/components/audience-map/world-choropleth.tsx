@@ -51,10 +51,10 @@ const WORLD_ASPECT = 2.0253
 const DEFAULT_HEIGHT = 340
 
 /** Countries the caller gave no data for: a muted base tile + a faint hairline. */
-const NO_DATA_FILL = 'rgb(48 29 100)' // --card-2 (violet)
+const NO_DATA_FILL = 'rgb(44 44 46)' // --card-2 (neutral graphite)
 const NO_DATA_STROKE = 'rgb(255 255 255 / 0.04)'
 /** Countries with data get a near-page-bg hairline so shapes stay legible. */
-const DATA_STROKE = 'rgb(14 1 40 / 0.55)' // --bg (violet)
+const DATA_STROKE = 'rgb(10 10 11 / 0.55)' // --bg (neutral)
 
 /** Sequential low→high ramp: brand blue → sky → teal (rising luminance). */
 const RAMP = [CHART.brand, CHART.sky, CHART.teal] as const

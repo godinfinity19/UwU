@@ -144,6 +144,69 @@ export type N8nConnection = {
   updated_at: string
 }
 
+export type ClipStatus = 'draft' | 'approved' | 'scheduled' | 'published' | 'failed' | 'rejected'
+
+export type SourceVideo = {
+  id: string
+  org_id: string
+  source_id: string | null
+  platform_video_id: string | null
+  title: string | null
+  url: string | null
+  duration_s: number | null
+  downloaded: boolean
+  storage_path: string | null
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+export type Clip = {
+  id: string
+  org_id: string
+  source_video_id: string | null
+  title: string | null
+  start_s: number | null
+  end_s: number | null
+  duration_s: number | null
+  vertical_path: string | null
+  thumb_path: string | null
+  storage_path: string | null
+  thumb_storage_path: string | null
+  virality_score: number | null
+  caption: string | null
+  hashtags: string[]
+  status: ClipStatus
+  created_at: string
+  updated_at: string
+}
+
+export type Post = {
+  id: string
+  org_id: string
+  clip_id: string | null
+  platform: Platform
+  platform_account_id: string | null
+  scheduled_at: string | null
+  published_at: string | null
+  external_post_id: string | null
+  status: string
+  error: string | null
+  created_at: string
+  updated_at: string
+}
+
+// Encrypted secrets vault (service-role only). `value_ciphertext` is AES-256-GCM.
+export type OrgSecret = {
+  id: string
+  org_id: string
+  key: string
+  value_ciphertext: string
+  meta: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -164,6 +227,10 @@ export type Database = {
       tools: Table<Tool>
       cost_scenarios: Table<CostScenario>
       n8n_connections: Table<N8nConnection>
+      org_secrets: Table<OrgSecret>
+      source_videos: Table<SourceVideo>
+      clips: Table<Clip>
+      posts: Table<Post>
     }
     Views: Record<string, never>
     Functions: Record<string, never>

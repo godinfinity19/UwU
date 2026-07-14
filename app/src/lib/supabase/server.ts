@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { getClientEnv } from '@/lib/env'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
@@ -10,7 +11,7 @@ import type { Database } from '@/types/db'
  * Runs over the resilient fetch (forced DNS + retry) so the app keeps working
  * even when the host's DNS is flaky — the browser only ever talks to this server.
  */
-export function createSupabaseServerClient() {
+export function createSupabaseServerClient(): SupabaseClient<Database> {
   const cookieStore = cookies()
   const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = getClientEnv()
 

@@ -4,20 +4,23 @@
  * mirror the dark tokens in globals.css. Keep them in sync if the palette moves.
  */
 
+/* Neutral Apple data-viz palette: series are a grayscale ramp (light→dark
+   silver), and the ONLY hues are Apple's semantics (green/amber/red) reserved
+   for genuine status. No brand hue on charts. */
 export const CHART = {
-  brand: '#8B5CF6', // Figma violet (--brand)
-  brandLight: '#A78BFA', // brighter violet for gradient tops
-  violet: '#7C3AED', // deeper violet companion
-  sky: '#3E7BFA', // Figma badge blue (--brand-3)
-  cyan: '#22D3EE',
-  teal: '#2DD4A8',
-  rose: '#F472B6',
-  success: '#2DD4A8',
-  warning: '#FBBF24',
-  danger: '#FB6E5B',
-  slate: '#94A3B8',
-  grid: 'rgb(255 255 255 / 0.05)',
-  axis: '#A49BC8',
+  brand: '#E5E5EA', // primary series — bright silver
+  brandLight: '#F5F5F7', // gradient top — near-white
+  violet: '#AEAEB2', // 2nd series — systemGray2
+  sky: '#8E8E93', // 3rd series — systemGray
+  cyan: '#C7C7CC', // 4th series — light graphite
+  teal: '#636366', // 5th series — dark graphite
+  rose: '#48484A', // 6th series — graphite
+  success: '#30D158', // systemGreen — status only
+  warning: '#FF9F0A', // systemOrange — status only
+  danger: '#FF453A', // systemRed — status only
+  slate: '#98989D', // neutral gray
+  grid: 'rgb(255 255 255 / 0.06)',
+  axis: '#98989D',
 } as const
 
 /** Tooltip surface shared by every recharts `<Tooltip>` — reads the theme
@@ -34,14 +37,15 @@ export const TOOLTIP_STYLE = {
 export const TOOLTIP_ITEM_STYLE = { color: 'rgb(var(--fg))' } as const
 export const TOOLTIP_LABEL_STYLE = { color: 'rgb(var(--muted))', fontWeight: 600 } as const
 
-/** Clip-status → color (vibrant, multi-hue like the reference donut). */
+/** Clip-status → color: neutral grayscale ramp, with Apple semantics only for
+ * the states that genuinely signal outcome (published = green, failed = red). */
 export const CLIP_STATUS_COLOR: Record<string, string> = {
-  published: CHART.teal,
-  approved: CHART.brand,
-  scheduled: CHART.warning,
-  draft: CHART.violet,
-  rejected: CHART.slate,
-  failed: CHART.danger,
+  published: CHART.success, // positive outcome → systemGreen
+  approved: CHART.brand, // silver
+  scheduled: CHART.warning, // pending → systemOrange
+  draft: CHART.sky, // neutral gray
+  rejected: CHART.rose, // graphite
+  failed: CHART.danger, // systemRed
 }
 
 /** Arabic labels for clip statuses (chart legends, badges). */

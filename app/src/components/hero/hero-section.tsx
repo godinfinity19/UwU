@@ -51,7 +51,7 @@ export function HeroSection({
       className={cn(
         'relative isolate overflow-hidden rounded-[1.75rem] border border-white/10',
         // Dark, brand-tinted gradient stage (not the bright marketing gradient).
-        'bg-[linear-gradient(135deg,#22144A_0%,#0E0128_52%,#2B0C6B_100%)]',
+        'bg-[linear-gradient(135deg,#1C1C1E_0%,#0A0A0B_52%,#2C2C2E_100%)]',
         'p-6 shadow-glow sm:p-9 lg:p-12',
         className,
       )}

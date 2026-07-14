@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/lib/guardrails/rate-limit'
 
@@ -9,6 +10,9 @@ export type LoginState = { ok: boolean; message: string } | null
 
 const LOGIN_LIMIT = 10
 const LOGIN_WINDOW_MS = 5 * 60 * 1000
+const SIGNUP_LIMIT = 5
+const SIGNUP_WINDOW_MS = 10 * 60 * 1000
+const PASSWORD_MIN_LENGTH = 8
 
 /**
  * Server-side login. The browser only posts to this same-origin action, so
@@ -24,8 +28,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!email) return { ok: false, message: 'اكتب الإيميل.' }
 
   // Brute-force guardrail (Constitution §8).
-  const clientId = headers().get('x-forwarded-for') ?? 'local'
-  const limit = rateLimit(`login:${email.toLowerCase()}:${clientId}`, LOGIN_LIMIT, LOGIN_WINDOW_MS)
+  const limit = rateLimit(rateLimitKey('login', email), LOGIN_LIMIT, LOGIN_WINDOW_MS)
   if (!limit.allowed) {
     return { ok: false, message: 'محاولات كتير أوي — استنى شوية وحاول تاني.' }
   }
@@ -37,14 +40,70 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       email,
       options: { emailRedirectTo: `${getOrigin()}/auth/callback` },
     })
-    if (error) return { ok: false, message: friendly(error.message) }
+    if (error) return { ok: false, message: friendlyLoginError(error.message) }
     return { ok: true, message: 'بعتنا لك رابط دخول على الإيميل ✉️' }
   }
 
   const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) return { ok: false, message: friendly(error.message) }
+  if (error) return { ok: false, message: friendlyLoginError(error.message) }
 
   redirect('/overview')
+}
+
+const signupSchema = z.object({
+  email: z.string().trim().email('اكتب إيميل صحيح.'),
+  password: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `كلمة السر لازم تكون ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`),
+})
+
+/**
+ * Server-side signup (email + password). Same guardrails as login: validated
+ * with zod at the boundary and rate-limited per email+IP. If email confirmation
+ * is enabled in Supabase, the caller shows a "check your inbox" state; when
+ * auto-confirm is on, the session is live and we go straight to the dashboard.
+ */
+export async function signupAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const parsed = signupSchema.safeParse({
+    email: String(formData.get('email') ?? ''),
+    password: String(formData.get('password') ?? ''),
+  })
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? 'بيانات غير صالحة.' }
+  }
+  const { email, password } = parsed.data
+
+  const limit = rateLimit(rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
+  if (!limit.allowed) {
+    return { ok: false, message: 'محاولات كتير أوي — استنى شوية وحاول تاني.' }
+  }
+
+  const supabase = createSupabaseServerClient()
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${getOrigin()}/auth/callback` },
+  })
+  if (error) return { ok: false, message: friendlySignupError(error.message) }
+
+  // With confirmations enabled, Supabase "succeeds" for an existing email but
+  // returns a user with no identities — surface it instead of a silent no-op.
+  if (data.user && data.user.identities?.length === 0) {
+    return { ok: false, message: 'الإيميل ده مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.' }
+  }
+
+  // Auto-confirm is on → session is live, go straight to the dashboard.
+  if (data.session) redirect('/overview')
+
+  return {
+    ok: true,
+    message: 'تم إنشاء الحساب! 🎉 راجع بريدك واضغط على رابط التأكيد لتفعيل حسابك ✉️',
+  }
+}
+
+function rateLimitKey(action: string, email: string): string {
+  const clientId = headers().get('x-forwarded-for') ?? 'local'
+  return `${action}:${email.toLowerCase()}:${clientId}`
 }
 
 function getOrigin(): string {
@@ -54,14 +113,28 @@ function getOrigin(): string {
   return `${proto}://${host}`
 }
 
-function friendly(message: string): string {
+function friendlyLoginError(message: string): string {
   const m = message.toLowerCase()
   if (m.includes('not confirmed')) {
-    return 'الحساب مش مؤكَّد. فعّل "Auto Confirm" للمستخدم في Supabase، أو ادخل برابط الإيميل.'
+    return 'الحساب مش مؤكَّد. راجع بريدك وفعّله من رابط التأكيد، أو ادخل برابط الإيميل.'
   }
   if (m.includes('invalid')) return 'الإيميل أو كلمة السر غير صحيحة.'
   if (m.includes('rate') || m.includes('too many')) {
     return 'محاولات كتير أوي — استنى شوية وحاول تاني.'
   }
   return `فشل الدخول: ${message}`
+}
+
+function friendlySignupError(message: string): string {
+  const m = message.toLowerCase()
+  if (m.includes('already registered') || m.includes('already exists')) {
+    return 'الإيميل ده مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.'
+  }
+  if (m.includes('password')) {
+    return `كلمة السر ضعيفة — استخدم ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`
+  }
+  if (m.includes('rate') || m.includes('too many')) {
+    return 'محاولات كتير أوي — استنى شوية وحاول تاني.'
+  }
+  return `فشل إنشاء الحساب: ${message}`
 }

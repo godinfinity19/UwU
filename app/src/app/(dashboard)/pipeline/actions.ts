@@ -1,0 +1,115 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getOrgId } from '@/lib/data/org'
+import { createPipelineTrigger } from '@/lib/n8n'
+import type { PipelineTrigger, TriggerResult } from '@/lib/n8n'
+import { CLIP_ACTIONS, setClipStatus, setClipStatusIfCurrent, deleteClipCompletely } from '@/lib/data/clips'
+import { UserFacingError } from '@/lib/errors'
+
+export type ActionState = { ok: boolean; message: string } | null
+
+const youtubeUrl = z
+  .string()
+  .trim()
+  .url()
+  .refine((u) => /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)/.test(u), {
+    message: 'رابط يوتيوب غير صالح.',
+  })
+const clipId = z.string().uuid()
+
+async function resolveOrg(): Promise<{ orgId: string } | { error: ActionState }> {
+  const supabase = createSupabaseServerClient()
+  try {
+    return { orgId: await getOrgId(supabase) }
+  } catch {
+    return { error: { ok: false, message: 'سجّل الدخول من جديد.' } }
+  }
+}
+
+/** Turn an internal error into a safe user message + a server-side log (§6). */
+function toUserMessage(e: unknown, fallback: string): string {
+  console.error('[pipeline]', e instanceof Error ? e.message : e)
+  return e instanceof UserFacingError ? e.message : fallback
+}
+
+/** Shared create-trigger → run → revalidate scaffold for the "start" actions. */
+async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): Promise<ActionState> {
+  const org = await resolveOrg()
+  if ('error' in org) return org.error
+  try {
+    const trigger = await createPipelineTrigger(org.orgId)
+    const result = await fn(trigger)
+    revalidatePath('/pipeline')
+    return result
+  } catch (e) {
+    return { ok: false, message: toUserMessage(e, 'تعذّر بدء التشغيل — راجع اتصال n8n.') }
+  }
+}
+
+/** Start the clip pipeline for a pasted YouTube URL. */
+export async function startClipJob(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = youtubeUrl.safeParse(String(formData.get('url') ?? ''))
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'رابط غير صالح.' }
+  return runTrigger((t) => t.startClipJob(parsed.data))
+}
+
+/** Ask the resolver to process the channel's latest landscape video. */
+export async function processLatest(_prev: ActionState, _formData: FormData): Promise<ActionState> {
+  return runTrigger((t) => t.processLatest())
+}
+
+/** Publish an approved clip to YouTube via n8n (uploads as a private Short). */
+export async function publishClip(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = clipId.safeParse(String(formData.get('id') ?? ''))
+  if (!parsed.success) return { ok: false, message: 'مقطع غير صالح.' }
+
+  const org = await resolveOrg()
+  if ('error' in org) return org.error
+
+  try {
+    const trigger = await createPipelineTrigger(org.orgId)
+    // Enforce the approval gate server-side: only an *approved* clip flips to the
+    // optimistic 'scheduled' state (UI gating alone is not trusted, §5/§8).
+    const gated = await setClipStatusIfCurrent(org.orgId, parsed.data, 'approved', 'scheduled')
+    if (!gated) {
+      revalidatePath('/pipeline')
+      return { ok: false, message: 'لازم تعتمد المقطع الأول.' }
+    }
+    const result = await trigger.publishClip(parsed.data)
+    // If n8n rejected/was unreachable, revert so the clip isn't stuck publishing.
+    if (!result.ok) await setClipStatus(org.orgId, parsed.data, 'approved')
+    revalidatePath('/pipeline')
+    return result
+  } catch (e) {
+    return { ok: false, message: toUserMessage(e, 'تعذّر النشر — راجع اتصال n8n.') }
+  }
+}
+
+/** Delete a clip everywhere: platform + Storage + DB (org-scoped). */
+export async function deleteClip(formData: FormData): Promise<void> {
+  const parsed = clipId.safeParse(String(formData.get('id') ?? ''))
+  if (!parsed.success) return
+
+  const org = await resolveOrg()
+  if ('error' in org) return
+
+  await deleteClipCompletely(org.orgId, parsed.data)
+  revalidatePath('/pipeline')
+}
+
+/** Approve / reject / reset a draft clip (org-scoped, validated at the boundary). */
+export async function updateClipStatus(formData: FormData): Promise<void> {
+  const parsed = z
+    .object({ id: z.string().uuid(), action: z.enum(['approve', 'reject', 'reset']) })
+    .safeParse({ id: formData.get('id'), action: formData.get('action') })
+  if (!parsed.success) return
+
+  const org = await resolveOrg()
+  if ('error' in org) return
+
+  await setClipStatus(org.orgId, parsed.data.id, CLIP_ACTIONS[parsed.data.action])
+  revalidatePath('/pipeline')
+}

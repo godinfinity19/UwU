@@ -1,9 +1,10 @@
 'use client'
 
-import { useFormState } from 'react-dom'
+import { useFormState, useFormStatus } from 'react-dom'
+import { Loader2, Save } from 'lucide-react'
 import { saveContentProfile, type FormState } from './actions'
-import { SubmitButton } from '@/components/submit-button'
-import { Card, CardBody } from '@/components/ui'
+import { Card, CardBody, SectionTitle } from '@/components/ui'
+import { FadeIn } from '@/components/motion/primitives'
 import { DEVICE_LABELS } from '@/lib/constants'
 import type { ContentProfile, Device } from '@/types/db'
 
@@ -14,38 +15,78 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
 
   return (
     <form action={formAction} className="space-y-4">
-      <Card>
-        <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Text name="niche" label="النيتش / المجال" defaultValue={profile?.niche} placeholder="مثال: ريادة أعمال، طبخ، تقنية" />
-          <Text name="target_audience" label="الجمهور المستهدف" defaultValue={profile?.target_audience} placeholder="مثال: شباب 18–30 مهتمين بالتقنية" />
-          <TextArea name="content_description" label="وصف المحتوى" defaultValue={profile?.content_description} className="md:col-span-2" placeholder="اكتب باختصار المحتوى اللي بتعمله" />
-          <Text name="main_goal" label="الهدف الأساسي" defaultValue={profile?.main_goal} placeholder="مثال: زيادة المتابعين، مبيعات، وعي بالبراند" />
-          <Number name="budget_monthly" label="الميزانية الشهرية (دولار)" defaultValue={profile?.budget_monthly} placeholder="50" />
-          <Select name="device" label="الأجهزة المتاحة" defaultValue={profile?.device ?? ''}>
-            <option value="">— اختر —</option>
-            {DEVICES.map((d) => (
-              <option key={d} value={d}>
-                {DEVICE_LABELS[d]}
-              </option>
-            ))}
-          </Select>
-          <Text name="languages" label="اللغات" defaultValue={profile?.languages} placeholder="عربي، إنجليزي" />
-          <Text name="tone" label="نبرة المحتوى" defaultValue={profile?.tone} placeholder="مثال: ودّي، احترافي، كوميدي" />
-          <Text name="posting_frequency" label="معدّل النشر" defaultValue={profile?.posting_frequency} placeholder="مثال: 3 مقاطع يوميًا" />
-          <TextArea name="current_plan" label="الخطة الحالية" defaultValue={profile?.current_plan} className="md:col-span-2" placeholder="إيه اللي بتعمله دلوقتي؟" />
-          <TextArea name="notes" label="ملاحظات إضافية" defaultValue={profile?.notes} className="md:col-span-2" placeholder="أي حاجة تحب المساعد الذكي يعرفها" />
-        </CardBody>
-      </Card>
+      <FadeIn>
+        <Card>
+          <CardBody className="space-y-4">
+            <SectionTitle>الأساسيات</SectionTitle>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Text name="niche" label="النيتش / المجال" defaultValue={profile?.niche} placeholder="مثال: ريادة أعمال، طبخ، تقنية" />
+              <Text name="target_audience" label="الجمهور المستهدف" defaultValue={profile?.target_audience} placeholder="مثال: شباب 18–30 مهتمين بالتقنية" />
+              <TextArea name="content_description" label="وصف المحتوى" defaultValue={profile?.content_description} className="md:col-span-2" placeholder="اكتب باختصار المحتوى اللي بتعمله" />
+            </div>
+          </CardBody>
+        </Card>
+      </FadeIn>
 
-      <div className="flex items-center gap-3">
-        <SubmitButton>حفظ الملف</SubmitButton>
+      <FadeIn delay={0.08}>
+        <Card>
+          <CardBody className="space-y-4">
+            <SectionTitle>الأهداف والموارد</SectionTitle>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Text name="main_goal" label="الهدف الأساسي" defaultValue={profile?.main_goal} placeholder="مثال: زيادة المتابعين، مبيعات، وعي بالبراند" />
+              <Number name="budget_monthly" label="الميزانية الشهرية" defaultValue={profile?.budget_monthly} placeholder="50" hint="بالدولار الأمريكي — يوجّه المساعد لاختيار الأدوات المناسبة." />
+              <Select name="device" label="الأجهزة المتاحة" defaultValue={profile?.device ?? ''}>
+                <option value="">— اختر —</option>
+                {DEVICES.map((d) => (
+                  <option key={d} value={d}>
+                    {DEVICE_LABELS[d]}
+                  </option>
+                ))}
+              </Select>
+              <Text name="posting_frequency" label="معدّل النشر" defaultValue={profile?.posting_frequency} placeholder="مثال: 3 مقاطع يوميًا" />
+            </div>
+          </CardBody>
+        </Card>
+      </FadeIn>
+
+      <FadeIn delay={0.16}>
+        <Card>
+          <CardBody className="space-y-4">
+            <SectionTitle>الأسلوب والسياق</SectionTitle>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Text name="languages" label="اللغات" defaultValue={profile?.languages} placeholder="عربي، إنجليزي" />
+              <Text name="tone" label="نبرة المحتوى" defaultValue={profile?.tone} placeholder="مثال: ودّي، احترافي، كوميدي" />
+              <TextArea name="current_plan" label="الخطة الحالية" defaultValue={profile?.current_plan} className="md:col-span-2" placeholder="إيه اللي بتعمله دلوقتي؟" />
+              <TextArea name="notes" label="ملاحظات إضافية" defaultValue={profile?.notes} className="md:col-span-2" placeholder="أي حاجة تحب المساعد الذكي يعرفها" />
+            </div>
+          </CardBody>
+        </Card>
+      </FadeIn>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <SaveButton />
         {state && (
-          <span className={state.ok ? 'text-sm text-success' : 'text-sm text-danger'}>
+          <span className={state.ok ? 'text-sm font-medium text-success' : 'text-sm font-medium text-danger'}>
             {state.message}
           </span>
         )}
       </div>
     </form>
+  )
+}
+
+/** Gradient primary action with an inline pending spinner (matches the Overview CTA). */
+function SaveButton() {
+  const { pending } = useFormStatus()
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="gradient-brand inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-glow transition-transform hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-60"
+    >
+      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+      حفظ الملف
+    </button>
   )
 }
 
@@ -75,11 +116,13 @@ function Number({
   label,
   defaultValue,
   placeholder,
+  hint,
 }: {
   name: string
   label: string
   defaultValue?: number | null
   placeholder?: string
+  hint?: string
 }) {
   return (
     <div>
@@ -97,6 +140,7 @@ function Number({
         placeholder={placeholder}
         className="input-base text-left"
       />
+      {hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
     </div>
   )
 }
