@@ -99,13 +99,25 @@
   }
   body {
     @apply bg-bg text-fg font-sans antialiased;
-    /* Neutral Apple canvas: a soft achromatic light from the top and a fainter
-       one at the base give the Materials something to refract — no color, ever.
-       The glass gets its depth from light, not from a brand hue. */
-    background-image:
-      radial-gradient(95% 60% at 50% -15%, rgb(255 255 255 / 0.05), transparent 60%),
-      radial-gradient(75% 50% at 50% 116%, rgb(255 255 255 / 0.03), transparent 60%);
-    background-attachment: fixed;
+  }
+  /* Photographic wallpaper behind everything so the Materials have something to
+     refract (Apple Liquid Glass frosts the wallpaper). A fixed layer + a scrim
+     keeps it pinned while the page scrolls and keeps text legible over the
+     marble. The scrim is dark in the default (Graphite) theme. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgb(8 8 10 / 0.66) 0%, rgb(8 8 10 / 0.52) 45%, rgb(8 8 10 / 0.72) 100%),
+      url('/bg.jpg') center center / cover no-repeat;
+  }
+  [data-theme='light'] body::before {
+    background:
+      linear-gradient(180deg, rgb(242 242 247 / 0.82) 0%, rgb(242 242 247 / 0.74) 45%, rgb(242 242 247 / 0.86) 100%),
+      url('/bg.jpg') center center / cover no-repeat;
   }
 
   /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
