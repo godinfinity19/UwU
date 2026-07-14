@@ -5,44 +5,236 @@
 :root {
   --font-sans: 'Cairo', system-ui, 'Segoe UI', sans-serif;
 
-  /* Light, card-based palette (rgb channels for <alpha-value> support). */
-  --bg: 245 247 250;
+  /* «Violet Aurora» palette — matched to the owner's Figma reference
+     (Dashboard Design – Light/Dark, node 4-11): a deep cosmic-violet canvas
+     with an aurora wash, translucent violet panels, and a violet→blue accent.
+     rgb channels (space-separated) so the Tailwind <alpha-value> syntax keeps
+     working. Retinting the whole app is a one-block change here. */
+  --bg: 14 1 40; /* page background — deep cosmic violet (#0E0128) */
+  --surface: 20 13 45; /* sidebar / topbar / inputs (#140D2D) */
+  --card: 34 20 74; /* card surface (#22144A) */
+  --card-2: 48 29 100; /* elevated inner tile (#301D64) */
+  --border: 62 41 122; /* violet hairline borders (#3E297A) */
+  --muted: 164 155 200; /* secondary text — violet gray (#A49BC8) */
+  --fg: 236 231 255; /* primary text — violet white (#ECE7FF) */
+  --brand: 139 92 246; /* Figma violet (#8B5CF6) */
+  --brand-soft: 46 26 92; /* deep-violet tint for pills / icon tiles (#2E1A5C) */
+  --success: 45 212 168; /* teal-green (#2DD4A8) */
+  --warning: 251 191 36; /* amber-400 */
+  --danger: 251 110 91; /* coral (#FB6E5B) */
+
+  /* Brand gradient system (violet → indigo → blue), from the Figma aurora.
+     Single source of truth: every gradient surface/text utility reads this. */
+  --brand-2: 91 44 209;
+  --brand-3: 62 123 250;
+  --gradient-brand: linear-gradient(
+    135deg,
+    rgb(var(--brand)) 0%,
+    rgb(var(--brand-2)) 55%,
+    rgb(var(--brand-3)) 100%
+  );
+
+  /* One shared easing curve for the whole motion system (CSS + JS mirror it). */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Elevation tuned for a dark canvas: near-black ambient + a restrained
+     brand halo only on hover. Kept as vars so cards/tiles read one truth. */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 16px -6px rgb(0 0 0 / 0.5);
+  --shadow-card-hover: 0 2px 6px rgb(0 0 0 / 0.45), 0 18px 40px -14px rgb(var(--brand) / 0.35);
+}
+
+/* «Frost» light theme — Figma light mode: white floating panels + dark text on
+   a pale-lavender canvas with a pastel aurora. Toggled by ThemeToggle via
+   data-theme on <html> (default = dark, set pre-paint to avoid FOUC).
+   MUST stay un-layered like :root above — un-layered CSS always beats @layer,
+   so putting this inside @layer base would silently lose the cascade. */
+[data-theme='light'] {
+  --bg: 240 238 250; /* pale lavender (#F0EEFA) */
   --surface: 255 255 255;
   --card: 255 255 255;
-  --border: 226 232 240;
-  --muted: 100 116 139;
-  --fg: 15 23 42;
-  --brand: 99 102 241;
-  --brand-soft: 238 242 255;
-  --success: 22 163 74;
-  --warning: 217 119 6;
-  --danger: 220 38 38;
+  --card-2: 244 242 252;
+  --border: 226 221 243; /* soft violet hairline (#E2DDF3) */
+  --muted: 106 99 138; /* violet-gray text (#6A638A) */
+  --fg: 22 16 43; /* near-black violet (#16102B) */
+  --brand-soft: 237 232 253; /* pale violet tint (#EDE8FD) */
+  --shadow-card: 0 1px 2px rgb(31 24 80 / 0.06), 0 6px 16px -6px rgb(31 24 80 / 0.1);
+  --shadow-card-hover: 0 2px 6px rgb(31 24 80 / 0.08), 0 18px 40px -14px rgb(var(--brand) / 0.28);
+}
+
+[data-theme='light'] body {
+  background-image:
+    radial-gradient(85% 65% at 85% -10%, rgb(139 92 246 / 0.14), transparent 62%),
+    radial-gradient(70% 55% at -10% 110%, rgb(62 123 250 / 0.12), transparent 60%);
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-bg text-fg font-sans antialiased;
+    /* Figma aurora canvas: a violet nebula sweeping from the top corner plus a
+       deep indigo answer low on the other side — static, restrained, so panels
+       and text always sit on a readable base. */
+    background-image:
+      radial-gradient(85% 65% at 85% -10%, rgb(64 7 146 / 0.55), transparent 62%),
+      radial-gradient(70% 55% at -10% 110%, rgb(43 12 130 / 0.5), transparent 60%),
+      radial-gradient(45% 40% at 55% 45%, rgb(124 58 237 / 0.16), transparent 66%);
+    background-attachment: fixed;
   }
+
   /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
   .ltr {
     direction: ltr;
     unicode-bidi: embed;
   }
+  /* Slim dark scrollbars everywhere (premium feel on dark surfaces). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--border)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgb(var(--border));
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--muted) / 0.5);
+  }
+
+  /* Accessibility + calm: honor the OS "reduce motion" setting everywhere.
+     Kills ambient float/shimmer and collapses transitions to a blink. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
+  /* Card: dark surface, hairline border, restrained depth. Hover = a small
+     lift + brand-tinted border + a soft top sheen (::after). This is THE hover
+     language for the whole app — everything interactive echoes it. */
   .card {
-    @apply rounded-card border border-border bg-card shadow-card;
+    @apply relative rounded-card border border-border bg-card;
+    box-shadow: var(--shadow-card);
+    transition:
+      transform 0.32s var(--ease-out-quint),
+      border-color 0.32s var(--ease-out-quint),
+      box-shadow 0.32s var(--ease-out-quint);
   }
+  .card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.055), transparent 42%);
+    opacity: 0;
+    transition: opacity 0.32s var(--ease-out-quint);
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: rgb(var(--brand) / 0.32);
+    box-shadow: var(--shadow-card-hover);
+  }
+  .card:hover::after {
+    opacity: 1;
+  }
+  /* Opt out of the hover choreography for static/among-many surfaces. */
+  .card-static:hover {
+    transform: none;
+    border-color: rgb(var(--border));
+    box-shadow: var(--shadow-card);
+  }
+  .card-static:hover::after {
+    opacity: 0;
+  }
+
   .input-base {
     @apply w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg
       outline-none transition placeholder:text-muted
-      focus:border-brand focus:ring-2 focus:ring-brand/20;
+      focus:border-brand focus:ring-2 focus:ring-brand/25;
   }
   .label-base {
     @apply mb-1.5 block text-sm font-medium text-fg;
+  }
+
+  /* Premium hero surface — pair with white text and .glass children. */
+  .gradient-brand {
+    background-image: var(--gradient-brand);
+  }
+  /* Glass-morphism tile for use on gradient/photo surfaces. */
+  .glass {
+    @apply rounded-2xl bg-white/10 ring-1 ring-inset ring-white/20 backdrop-blur-md;
+  }
+  /* Frosted panel over the dark page (popovers, floating layers). */
+  .glass-dark {
+    @apply rounded-2xl border border-white/10 bg-card/80 backdrop-blur-xl;
+  }
+
+  /* Consistent lift for non-card interactive elements (buttons, nav rows,
+     list items). Same curve + feel as .card so hover reads as one system. */
+  .hover-lift {
+    transition:
+      transform 0.24s var(--ease-out-quint),
+      background-color 0.24s var(--ease-out-quint),
+      border-color 0.24s var(--ease-out-quint),
+      color 0.24s var(--ease-out-quint);
+  }
+  .hover-lift:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@layer utilities {
+  /* Gradient headline text for key headings. */
+  .text-gradient-brand {
+    background-image: var(--gradient-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Tabular figures for stats/tables so digits align in columns. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Moving sheen for AI-insight surfaces / progress bars. */
+  .animate-shimmer {
+    background-size: 200% 100%;
+    animation: shimmer 2.6s linear infinite;
+  }
+  /* Intentional focal glow — a soft brand halo behind a *specific* element
+     (hero orb, AI chip). Use sparingly; this is the "correct" glow, never a
+     wash under body text. */
+  .glow-focal {
+    box-shadow: 0 0 0 1px rgb(var(--brand) / 0.15), 0 12px 60px -12px rgb(var(--brand) / 0.55);
+  }
+  /* Corner-notch mask: carves a rounded bite out of the bottom-end corner so a
+     floating action button can nest in it (see AiInsightCard). Size via
+     --notch (default 44px). RTL-safe: uses the physical bottom-right; cards
+     that need bottom-left flip with .notch-start. */
+  .notch-end {
+    --notch: 46px;
+    -webkit-mask:
+      radial-gradient(var(--notch) at 100% 100%, transparent 98%, #000) 0 0 / 100% 100% no-repeat;
+    mask: radial-gradient(var(--notch) at 100% 100%, transparent 98%, #000) 0 0 / 100% 100% no-repeat;
+  }
+  .notch-start {
+    --notch: 46px;
+    -webkit-mask:
+      radial-gradient(var(--notch) at 0% 100%, transparent 98%, #000) 0 0 / 100% 100% no-repeat;
+    mask: radial-gradient(var(--notch) at 0% 100%, transparent 98%, #000) 0 0 / 100% 100% no-repeat;
   }
 }

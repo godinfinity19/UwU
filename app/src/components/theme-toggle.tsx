@@ -1,0 +1,74 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Moon, Sun } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+/**
+ * Light/Dark segmented toggle (Figma reference: the pill at the sidebar's
+ * bottom). Default is dark; the choice persists in localStorage and is applied
+ * pre-paint by the inline script in the root layout (no FOUC). Toggling sets
+ * `data-theme="light"` on <html>, which flips the token block in globals.css.
+ */
+
+type Theme = 'dark' | 'light'
+const STORAGE_KEY = 'rf-theme'
+
+function applyTheme(theme: Theme): void {
+  if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light')
+  else document.documentElement.removeAttribute('data-theme')
+}
+
+export function ThemeToggle({ className }: { className?: string }): JSX.Element {
+  const [theme, setTheme] = useState<Theme>('dark')
+
+  // Hydrate from the persisted choice (the html attribute is already correct).
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(STORAGE_KEY) === 'light') setTheme('light')
+    } catch {
+      /* storage blocked — stay on dark */
+    }
+  }, [])
+
+  const choose = (next: Theme): void => {
+    setTheme(next)
+    applyTheme(next)
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next)
+    } catch {
+      /* storage blocked — theme still applies for this session */
+    }
+  }
+
+  const segment = (value: Theme, label: string, Icon: typeof Sun) => (
+    <button
+      type="button"
+      onClick={() => choose(value)}
+      aria-pressed={theme === value}
+      className={cn(
+        'flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors duration-200',
+        theme === value
+          ? 'bg-card text-fg shadow-card ring-1 ring-inset ring-border'
+          : 'text-muted hover:text-fg',
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </button>
+  )
+
+  return (
+    <div
+      role="group"
+      aria-label="مظهر الواجهة"
+      className={cn(
+        'flex items-center gap-1 rounded-full bg-black/10 p-1 ring-1 ring-inset ring-border',
+        className,
+      )}
+    >
+      {segment('light', 'فاتح', Sun)}
+      {segment('dark', 'داكن', Moon)}
+    </div>
+  )
+}
