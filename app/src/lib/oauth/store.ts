@@ -1,0 +1,35 @@
+import { getSecret, setSecret } from '@/lib/secrets'
+import type { OAuthProvider, OAuthTokenResult } from './types'
+
+/**
+ * Persist an OAuth token result into the encrypted vault (server-only). The
+ * access token goes under the provider's `tokenKey`; refresh token, expiry and
+ * identity ride in the row's non-secret `meta` jsonb so status/refresh logic can
+ * read them without a second secret. (Constitution §8 — encrypted at rest.)
+ */
+export async function storeOAuthToken(
+  orgId: string,
+  provider: OAuthProvider,
+  token: OAuthTokenResult,
+): Promise<void> {
+  await setSecret(orgId, provider.tokenKey, token.accessToken, {
+    ...token.meta,
+    refreshToken: token.refreshToken,
+    expiresAt: token.expiresAt,
+    identity: token.identity,
+    connectedAt: new Date().toISOString(),
+  })
+}
+
+/** Read the owner-entered App credentials (client id/secret) for a provider. */
+export async function getAppCredentials(
+  orgId: string,
+  provider: OAuthProvider,
+): Promise<{ clientId: string; clientSecret: string } | null> {
+  const [clientId, clientSecret] = await Promise.all([
+    getSecret(orgId, provider.appKeys.clientId),
+    getSecret(orgId, provider.appKeys.clientSecret),
+  ])
+  if (!clientId || !clientSecret) return null
+  return { clientId, clientSecret }
+}

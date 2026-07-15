@@ -9,6 +9,7 @@ import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platform
 import { PlatformIcon } from './platform-icons'
 import { InsightsPanel } from './insights-panel'
 import { ManualConnectForm } from './manual-connect-form'
+import { OAuthConnect, isOAuthPlatform } from './oauth-connect'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -41,6 +42,7 @@ export function PlatformDrawer({
   const meta = platformId ? PLATFORM_REGISTRY[platformId] : null
   const connected = status?.state === 'connected'
   const showInsightsTab = meta?.hasInsights ?? false
+  const isOAuth = platformId != null && isOAuthPlatform(platformId)
 
   // Land on the most useful tab for this platform's current state.
   useEffect(() => {
@@ -77,7 +79,7 @@ export function PlatformDrawer({
           />
 
           <motion.aside
-            className="overlay-glass absolute inset-y-0 left-0 flex w-full max-w-md flex-col overflow-hidden rounded-none border-e border-white/10 shadow-pop sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[1.5rem] sm:border"
+            className="overlay-glass absolute inset-y-0 left-0 flex w-full max-w-md flex-col overflow-hidden rounded-e-[1.5rem] border-e border-white/10 shadow-pop sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[1.5rem] sm:border"
             initial={{ x: '-101%', opacity: 0.6 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: '-101%', opacity: 0.6 }}
@@ -127,7 +129,7 @@ export function PlatformDrawer({
                 </TabButton>
               )}
               <TabButton active={tab === 'connect'} onClick={() => setTab('connect')}>
-                <KeyRound className="h-4 w-4" /> الربط اليدوي
+                <KeyRound className="h-4 w-4" /> {isOAuth ? 'تسجيل الدخول' : 'الربط اليدوي'}
               </TabButton>
             </div>
 
@@ -147,6 +149,8 @@ export function PlatformDrawer({
                     اربط المنصة بالمفاتيح عشان تشوف التحليلات وأفضل أوقات النشر.
                   </p>
                 )
+              ) : isOAuthPlatform(platformId) ? (
+                <OAuthConnect platformId={platformId} meta={meta} status={status} />
               ) : (
                 <div className="space-y-3">
                   <ManualConnectForm meta={meta} status={status} />

@@ -31,12 +31,12 @@
      more see-through, higher = more frosted/opaque. */
   --glass: 1;
   --mat: 255 255 255; /* material tint base (white) */
-  --mat-fill-base: 0.028; /* Thin material fill (dark) — near-clear so the ocean gradient reads through */
-  --mat-border-base: 0.09; /* specular edge */
-  --mat-highlight-base: 0.13; /* inset top sheen */
-  --mat-hover-base: 0.06; /* slightly denser fill on hover */
-  --mat-hover-border-base: 0.2; /* brighter edge on hover */
-  --surface-base: 0.35; /* sidebar/topbar chrome fill — far more see-through so the ocean shows through the bars */
+  --mat-fill-base: 0.016; /* Thin material fill (dark) — glassier still; the ocean reads clearly through cards */
+  --mat-border-base: 0.14; /* specular edge — raised so near-clear cards keep a crisp, luminous rim */
+  --mat-highlight-base: 0.18; /* inset top sheen — stronger so the glass still catches light */
+  --mat-hover-base: 0.05; /* slightly denser fill on hover */
+  --mat-hover-border-base: 0.26; /* brighter edge on hover */
+  --surface-base: 0.24; /* sidebar/topbar chrome fill — very see-through so the ocean shows through the bars */
   /* Derived once — var() substitution is lazy, so overriding a *-base in the
      light theme (or --glass at runtime) re-resolves these automatically. */
   --mat-fill-a: calc(var(--mat-fill-base) * var(--glass));
@@ -223,8 +223,10 @@
     @apply relative rounded-card;
     background: rgb(var(--mat) / var(--mat-fill-a));
     border: 1px solid rgb(var(--mat) / var(--mat-border-a));
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    backdrop-filter: blur(22px) saturate(180%);
+    /* Blur raised to 26px: with the near-clear fill, the blur (not the fill) is
+       what gives the glass depth and keeps text legible over the ocean gradient. */
+    -webkit-backdrop-filter: blur(26px) saturate(185%);
+    backdrop-filter: blur(26px) saturate(185%);
     box-shadow:
       inset 0 1px 0 rgb(var(--mat) / var(--mat-highlight-a)),
       var(--shadow-card);

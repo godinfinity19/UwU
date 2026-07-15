@@ -62,6 +62,26 @@ async function signPaths(paths: Array<string | null>): Promise<Map<string, strin
   return getObjectStore().presignGet(paths, SIGN_TTL_SECONDS)
 }
 
+/**
+ * Presigned read URL for a single clip's media (org-scoped). WHY it lives here:
+ * publishing to platforms that ingest via a URL (e.g. TikTok's PULL_FROM_URL)
+ * needs a signed link to the private object, and the storage_path→URL mapping is
+ * this module's job — the n8n adapter must not reach into Storage directly (§A2).
+ * Returns null when the clip has no media yet or isn't the caller's.
+ */
+export async function getClipPresignedUrl(orgId: string, clipId: string): Promise<string | null> {
+  const admin = createSupabaseAdminClient()
+  const { data: clip } = await admin
+    .from('clips')
+    .select('storage_path')
+    .eq('id', clipId)
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (!clip?.storage_path) return null
+  const signed = await getObjectStore().presignGet([clip.storage_path], SIGN_TTL_SECONDS)
+  return signed.get(clip.storage_path) ?? null
+}
+
 /** Load an org's clips for the Pipeline page — a thin orchestrator over helpers. */
 export async function getDashboardClips(orgId: string): Promise<DashboardClip[]> {
   const admin = createSupabaseAdminClient()

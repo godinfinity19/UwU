@@ -94,22 +94,24 @@ export const fetchFacebookInsights: InsightsAdapter = async (
   ])
   if (!pageId || !pageToken) throw new UserFacingError('اربط فيسبوك الأول')
 
-  const page = await fetchGraphJson(
-    pageId,
-    { fields: 'followers_count,fan_count', access_token: pageToken },
-    pageSchema,
-  )
-
-  const posts = await fetchGraphJson(
-    `${pageId}/published_posts`,
-    {
-      fields:
-        'id,message,created_time,permalink_url,full_picture,likes.summary(true),comments.summary(true)',
-      limit: String(POSTS_LIMIT),
-      access_token: pageToken,
-    },
-    postsSchema,
-  )
+  // Page fields and published posts have no data dependency — fetch in parallel.
+  const [page, posts] = await Promise.all([
+    fetchGraphJson(
+      pageId,
+      { fields: 'followers_count,fan_count', access_token: pageToken },
+      pageSchema,
+    ),
+    fetchGraphJson(
+      `${pageId}/published_posts`,
+      {
+        fields:
+          'id,message,created_time,permalink_url,full_picture,likes.summary(true),comments.summary(true)',
+        limit: String(POSTS_LIMIT),
+        access_token: pageToken,
+      },
+      postsSchema,
+    ),
+  ])
 
   const recentPosts: PostInsight[] = (posts.data ?? []).map((post) => ({
     id: post.id,

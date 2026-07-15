@@ -6,7 +6,13 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
 import { createPipelineTrigger } from '@/lib/n8n'
 import type { PipelineTrigger, TriggerResult } from '@/lib/n8n'
-import { CLIP_ACTIONS, setClipStatus, setClipStatusIfCurrent, deleteClipCompletely } from '@/lib/data/clips'
+import {
+  CLIP_ACTIONS,
+  setClipStatus,
+  setClipStatusIfCurrent,
+  deleteClipCompletely,
+  getClipPresignedUrl,
+} from '@/lib/data/clips'
 import { UserFacingError } from '@/lib/errors'
 
 export type ActionState = { ok: boolean; message: string } | null
@@ -19,6 +25,8 @@ const youtubeUrl = z
     message: 'رابط يوتيوب غير صالح.',
   })
 const clipId = z.string().uuid()
+/** Kept in sync with the DB `Platform` union; validated at the form boundary (§5). */
+const publishPlatform = z.enum(['youtube', 'tiktok', 'facebook'])
 
 async function resolveOrg(): Promise<{ orgId: string } | { error: ActionState }> {
   const supabase = createSupabaseServerClient()
@@ -61,10 +69,12 @@ export async function processLatest(_prev: ActionState, _formData: FormData): Pr
   return runTrigger((t) => t.processLatest())
 }
 
-/** Publish an approved clip to YouTube via n8n (uploads as a private Short). */
+/** Publish an approved clip to the chosen platform via the unified n8n publish webhook. */
 export async function publishClip(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = clipId.safeParse(String(formData.get('id') ?? ''))
   if (!parsed.success) return { ok: false, message: 'مقطع غير صالح.' }
+  const platform = publishPlatform.safeParse(String(formData.get('platform') ?? ''))
+  if (!platform.success) return { ok: false, message: 'منصة غير صالحة.' }
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
@@ -78,7 +88,9 @@ export async function publishClip(_prev: ActionState, formData: FormData): Promi
       revalidatePath('/pipeline')
       return { ok: false, message: 'لازم تعتمد المقطع الأول.' }
     }
-    const result = await trigger.publishClip(parsed.data)
+    // Presigned media URL so URL-ingesting platforms (TikTok PULL_FROM_URL) can pull.
+    const storageUrl = await getClipPresignedUrl(org.orgId, parsed.data)
+    const result = await trigger.publishClip({ clipId: parsed.data, platform: platform.data, storageUrl })
     // If n8n rejected/was unreachable, revert so the clip isn't stuck publishing.
     if (!result.ok) await setClipStatus(org.orgId, parsed.data, 'approved')
     revalidatePath('/pipeline')

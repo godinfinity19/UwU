@@ -9,7 +9,8 @@ import { CHART } from '@/components/charts/theme'
 
 const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 
-const fmt = (n: number | null): string => (n == null ? '—' : new Intl.NumberFormat('en-US', { notation: n >= 10000 ? 'compact' : 'standard' }).format(n))
+const fmt = (n: number | null): string =>
+  n == null ? '—' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 const hourAr = (h: number): string => `${((h + 11) % 12) + 1} ${h < 12 ? 'ص' : 'م'}`
 
 const CAIRO_MMDD = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', month: '2-digit', day: '2-digit' })
@@ -37,10 +38,10 @@ const STAT_TONE: Record<StatTone, string> = {
 /** KpiCard-like tile: tinted icon square + tabular value + muted label. */
 function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: StatTone }) {
   return (
-    <div className="flex-1 rounded-xl border border-border bg-white/5 p-3 ring-1 ring-inset ring-white/5">
-      <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg', STAT_TONE[tone])}>{icon}</span>
-      <p className="ltr tnum mt-2 text-lg font-bold leading-none text-fg">{value}</p>
-      <p className="mt-1 text-[10px] text-muted">{label}</p>
+    <div className="input-glass flex min-w-0 flex-1 flex-col rounded-xl border border-border p-3">
+      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', STAT_TONE[tone])}>{icon}</span>
+      <p className="ltr tnum mt-2 min-w-0 truncate text-base font-bold leading-tight text-fg sm:text-lg">{value}</p>
+      <p className="mt-1 truncate text-[10px] text-muted">{label}</p>
     </div>
   )
 }
@@ -48,7 +49,7 @@ function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: 
 /** Bordered wrapper for a mini chart, with a small captioned header. */
 function ChartTile({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-border bg-white/5 p-3">
+    <div className="input-glass min-w-0 rounded-xl border border-border p-3">
       <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-fg">
         {icon}
         {title}
@@ -78,10 +79,10 @@ function PostRow({ post, badge }: { post: PostInsight; badge?: string }) {
           )}
           <p className="truncate text-[11px] font-medium text-fg">{post.title ?? 'بدون عنوان'}</p>
         </div>
-        <div className="ltr mt-0.5 flex items-center gap-3 text-[10px] text-muted">
-          <span className="inline-flex items-center gap-0.5"><Eye className="h-3 w-3" /> {fmt(post.views)}</span>
-          <span className="inline-flex items-center gap-0.5"><Heart className="h-3 w-3" /> {fmt(post.likes)}</span>
-          <span className="inline-flex items-center gap-0.5"><MessageCircle className="h-3 w-3" /> {fmt(post.comments)}</span>
+        <div className="ltr mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-muted">
+          <span className="inline-flex min-w-0 items-center gap-0.5"><Eye className="h-3 w-3 shrink-0" /> {fmt(post.views)}</span>
+          <span className="inline-flex min-w-0 items-center gap-0.5"><Heart className="h-3 w-3 shrink-0" /> {fmt(post.likes)}</span>
+          <span className="inline-flex min-w-0 items-center gap-0.5"><MessageCircle className="h-3 w-3 shrink-0" /> {fmt(post.comments)}</span>
         </div>
       </div>
     </div>
@@ -119,25 +120,67 @@ function BestTimes({ slots, basis }: { slots: BestTimeSlot[]; basis: string }) {
   )
 }
 
-/** Live insights body: fetched on open, cached by the parent per platform. */
+/**
+ * Session-lived, per-platform insights cache. Keyed by the 5 platform ids, so
+ * the map is naturally bounded — reopening a drawer paints the last data
+ * instantly instead of re-showing a spinner. It survives drawer close/reopen
+ * because it lives at module scope, outside the component tree.
+ */
+const insightsCache = new Map<PlatformId, PlatformInsights>()
+/** De-dupes concurrent fetches for the same platform (e.g. rapid reopen). */
+const inflight = new Map<PlatformId, Promise<PlatformInsights>>()
+
+/** Fetch fresh insights, throwing a user-facing Arabic message on failure. */
+async function fetchInsights(platform: PlatformId): Promise<PlatformInsights> {
+  const res = await fetch(`/api/connections/${platform}/insights`, { cache: 'no-store' })
+  const body: unknown = await res.json().catch(() => null)
+  if (!res.ok || body == null) {
+    const msg = (body as { error?: string } | null)?.error
+    throw new Error(msg ?? 'تعذّر جلب التحليلات.')
+  }
+  return body as PlatformInsights
+}
+
+/** Fetch through the inflight map so parallel opens share one request + cache write. */
+function loadInsights(platform: PlatformId): Promise<PlatformInsights> {
+  const existing = inflight.get(platform)
+  if (existing) return existing
+  const promise = fetchInsights(platform)
+    .then((insights) => {
+      insightsCache.set(platform, insights)
+      return insights
+    })
+    .finally(() => inflight.delete(platform))
+  inflight.set(platform, promise)
+  return promise
+}
+
+/**
+ * Live insights body. Paints cached data instantly on reopen (stale-while-
+ * revalidate): the cache is read synchronously on mount, then a background
+ * fetch refreshes it. Only shows the spinner on the very first open.
+ */
 export function InsightsPanel({ platform }: { platform: PlatformId }) {
-  const [data, setData] = useState<PlatformInsights | null>(null)
+  const [data, setData] = useState<PlatformInsights | null>(() => insightsCache.get(platform) ?? null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
-    fetch(`/api/connections/${platform}/insights`, { cache: 'no-store' })
-      .then(async (res) => {
-        const body: unknown = await res.json().catch(() => null)
+    // Paint whatever the cache holds now (covers a platform switch on the same mount).
+    setData(insightsCache.get(platform) ?? null)
+    setError(null)
+    // Revalidate in the background; loadInsights de-dupes if a fetch is inflight.
+    loadInsights(platform)
+      .then((fresh) => {
+        if (alive) setData(fresh)
+      })
+      .catch((e: unknown) => {
         if (!alive) return
-        if (!res.ok || body == null) {
-          const msg = (body as { error?: string } | null)?.error
-          setError(msg ?? 'تعذّر جلب التحليلات.')
-        } else {
-          setData(body as PlatformInsights)
+        // Keep any cached data visible; only surface an error when there's nothing to show.
+        if (!insightsCache.has(platform)) {
+          setError(e instanceof Error ? e.message : 'تعذّر الاتصال بالخادم.')
         }
       })
-      .catch(() => alive && setError('تعذّر الاتصال بالخادم.'))
     return () => {
       alive = false
     }

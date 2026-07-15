@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpLeft, ChartNoAxesCombined } from 'lucide-react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowUpLeft, ChartNoAxesCombined, CheckCircle2, X, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from '@/lib/platforms/registry'
 import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
@@ -9,6 +11,70 @@ import { PlatformIcon } from './platform-icons'
 import { PlatformDrawer } from './platform-drawer'
 
 const STATUS_POLL_MS = 15000
+
+/** Friendly Arabic message per OAuth-callback failure reason. */
+const OAUTH_ERROR_AR: Record<string, string> = {
+  app_credentials_missing: 'أدخل Client ID و Secret الأول من «إعدادات المطوّر».',
+  denied: 'أُلغي تسجيل الدخول من صفحة المنصة.',
+  state_mismatch: 'فشل الربط — جرّب تاني.',
+  pkce_missing: 'فشل الربط — جرّب تاني.',
+  exchange_failed: 'فشل الربط — جرّب تاني.',
+  unknown_platform: 'منصة غير معروفة.',
+}
+
+function platformLabel(platform: string): string {
+  return (PLATFORM_REGISTRY as Record<string, { labelAr: string }>)[platform]?.labelAr ?? platform
+}
+
+type Toast = { ok: boolean; text: string }
+
+/**
+ * Reads ?oauth_ok / ?oauth_error+reason left by the OAuth callback, surfaces a
+ * glassy banner, then strips the params so a refresh won't re-show it.
+ */
+function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const [toast, setToast] = useState<Toast | null>(null)
+
+  const ok = searchParams.get('oauth_ok')
+  const err = searchParams.get('oauth_error')
+  const reason = searchParams.get('reason')
+
+  useEffect(() => {
+    if (!ok && !err) return
+    if (ok) {
+      setToast({ ok: true, text: `تم ربط ${platformLabel(ok)} ✅` })
+    } else if (err) {
+      const text = (reason && OAUTH_ERROR_AR[reason]) || 'فشل الربط — جرّب تاني.'
+      setToast({ ok: false, text: `${platformLabel(err)}: ${text}` })
+    }
+    router.replace(pathname, { scroll: false }) // clear params, keep scroll
+  }, [ok, err, reason, router, pathname])
+
+  return { toast, dismiss: () => setToast(null) }
+}
+
+function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      className={cn(
+        'overlay-glass mb-3 flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold',
+        toast.ok ? 'border-success/30 text-success' : 'border-danger/30 text-danger',
+      )}
+    >
+      {toast.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <XCircle className="h-4 w-4 shrink-0" />}
+      <span className="flex-1">{toast.text}</span>
+      <button type="button" onClick={onDismiss} aria-label="إغلاق" className="text-muted hover:text-fg">
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </motion.div>
+  )
+}
 
 const STATE_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
   connected: { label: 'متصل', dot: 'bg-success', text: 'text-success' },
@@ -100,8 +166,14 @@ function PlatformTile({
 /** The platform containers grid + a detail slide-over (one open at a time). */
 export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformStatus[] }) {
   const { statuses, refresh } = useLiveStatuses(initialStatuses)
+  const { toast, dismiss } = useOAuthToast()
   const [active, setActive] = useState<PlatformId | null>(null)
   const byId = new Map(statuses.map((s) => [s.id, s]))
+
+  // A fresh OAuth connect just changed the vault — pull the new statuses now.
+  useEffect(() => {
+    if (toast?.ok) refresh()
+  }, [toast, refresh])
 
   const activeStatus: PlatformStatus | null = active
     ? byId.get(active) ?? { id: active, state: 'disconnected', setKeys: [], missingKeys: [], noteAr: null }
@@ -109,6 +181,10 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
 
   return (
     <>
+      <AnimatePresence>
+        {toast && <OAuthToast toast={toast} onDismiss={dismiss} />}
+      </AnimatePresence>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {PLATFORM_ORDER.map((id) => {
           const status: PlatformStatus =
@@ -118,10 +194,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
               key={id}
               id={id}
               status={status}
-              onOpen={() => {
-                setActive(id)
-                refresh()
-              }}
+              onOpen={() => setActive(id)}
             />
           )
         })}

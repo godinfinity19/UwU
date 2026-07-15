@@ -1,8 +1,26 @@
 import { getN8nConnection } from '@/lib/data/connections'
-import { getSecret, SECRET_KEYS } from '@/lib/secrets'
+import { getSecret, SECRET_KEYS, type SecretKey } from '@/lib/secrets'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { UserFacingError } from '@/lib/errors'
-import type { PipelineTrigger, TriggerResult } from './types'
+import type { Platform } from '@/types/db'
+import type { PipelineTrigger, PublishRequest, TriggerResult } from './types'
+
+/** Arabic platform names for user-facing publish messages (no hardcoded "يوتيوب"). */
+const PLATFORM_LABELS_AR: Record<Platform, string> = {
+  youtube: 'يوتيوب',
+  tiktok: 'تيك توك',
+  facebook: 'فيسبوك',
+}
+
+/**
+ * Which vault-stored access token each platform's n8n branch needs handed to it.
+ * YouTube publishes via n8n's own OAuth credential, so it needs no token from us
+ * (null). TikTok/Facebook ingest by URL and need the decrypted token in-payload.
+ */
+const PLATFORM_TOKEN_KEY: Partial<Record<Platform, SecretKey>> = {
+  tiktok: SECRET_KEYS.tiktokAccessToken,
+  facebook: SECRET_KEYS.facebookPageToken,
+}
 
 /**
  * n8n adapter for the {@link PipelineTrigger} port (Constitution §A2 — SDKs/
@@ -17,6 +35,8 @@ class N8nPipelineTrigger implements PipelineTrigger {
   constructor(
     private readonly baseUrl: string,
     private readonly secret: string,
+    /** Resolves a platform's decrypted access token (null when none is stored). */
+    private readonly getPlatformToken: (platform: Platform) => Promise<string | null>,
   ) {}
 
   private async post(path: string, body: unknown, successMessage: string): Promise<TriggerResult> {
@@ -48,8 +68,17 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post('latest', {}, 'بدأ التشغيل ✅ — بنجيب آخر فيديو ونقصّه، المسودات هتظهر قريب.')
   }
 
-  publishClip(clipId: string): Promise<TriggerResult> {
-    return this.post('publish', { clipId }, 'جارٍ الرفع على يوتيوب ✅ — هيظهر «منشور» خلال لحظات.')
+  async publishClip({ clipId, platform, storageUrl }: PublishRequest): Promise<TriggerResult> {
+    // One unified webhook; the workflow Switches on `platform`. `storageUrl` lets
+    // URL-ingesting platforms (TikTok PULL_FROM_URL) pull the media directly, and
+    // `platformToken` hands n8n the decrypted token it can't decrypt from the vault.
+    const label = PLATFORM_LABELS_AR[platform]
+    const platformToken = await this.getPlatformToken(platform)
+    return this.post(
+      'publish',
+      { clipId, platform, storageUrl, platformToken },
+      `جارٍ الرفع على ${label} ✅ — هيظهر «منشور» خلال لحظات.`,
+    )
   }
 }
 
@@ -66,5 +95,11 @@ export async function createPipelineTrigger(orgId: string): Promise<PipelineTrig
   if (!secret) {
     throw new UserFacingError('سر تشغيل الـ pipeline غير موجود — أعد الربط أو تواصل مع الدعم.')
   }
-  return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret)
+  // n8n can't decrypt the vault, so we resolve a platform's token here (lazily,
+  // only for the platform being published to) and pass it in the webhook payload.
+  const getPlatformToken = (platform: Platform): Promise<string | null> => {
+    const key = PLATFORM_TOKEN_KEY[platform]
+    return key ? getSecret(orgId, key) : Promise.resolve(null)
+  }
+  return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret, getPlatformToken)
 }

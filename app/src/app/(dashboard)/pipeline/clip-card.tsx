@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { useFormStatus, useFormState } from 'react-dom'
-import { Check, X, RotateCcw, Send, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2 } from 'lucide-react'
+import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui'
-import type { ClipStatus } from '@/types/db'
+import { PlatformIcon } from '@/components/platforms/platform-icons'
+import type { ClipStatus, Platform } from '@/types/db'
 import type { DashboardClip } from '@/lib/data/clips'
 import { updateClipStatus, publishClip, deleteClip } from './actions'
 
@@ -51,14 +52,41 @@ function PendingButton({ className, children }: { className?: string; children: 
   )
 }
 
-function PublishButton({ clipId }: { clipId: string }) {
+/**
+ * Publish targets shown for an approved clip. Open/closed (§4): adding a platform
+ * is a new entry here — no edit to the button/form logic. `labelAr`/`watchAr` keep
+ * the UI copy generic instead of hardcoding "يوتيوب"; `buttonClass` carries brand styling.
+ */
+type PublishTarget = { platform: Platform; labelAr: string; watchAr: string; buttonClass: string }
+
+const PUBLISH_TARGETS: readonly PublishTarget[] = [
+  {
+    platform: 'youtube',
+    labelAr: 'نشر على يوتيوب',
+    watchAr: 'مشاهدة على يوتيوب',
+    buttonClass: 'bg-[#FF0000] text-white shadow-glow hover:opacity-90',
+  },
+  {
+    platform: 'tiktok',
+    labelAr: 'نشر على تيك توك',
+    watchAr: 'مشاهدة على تيك توك',
+    buttonClass: 'bg-black text-white shadow-glow hover:opacity-90',
+  },
+]
+
+const PUBLISH_TARGET_BY_PLATFORM: Record<Platform, PublishTarget | undefined> = Object.fromEntries(
+  PUBLISH_TARGETS.map((t) => [t.platform, t]),
+) as Record<Platform, PublishTarget | undefined>
+
+function PublishButton({ clipId, target }: { clipId: string; target: PublishTarget }) {
   const [state, action] = useFormState(publishClip, null)
   return (
     <div className="w-full">
       <form action={action}>
         <input type="hidden" name="id" value={clipId} />
-        <PendingButton className="gradient-brand w-full text-white shadow-glow hover:opacity-90">
-          <Send className="h-4 w-4" /> نشر على يوتيوب
+        <input type="hidden" name="platform" value={target.platform} />
+        <PendingButton className={`w-full ${target.buttonClass}`}>
+          <PlatformIcon platform={target.platform} className="h-4 w-4" /> {target.labelAr}
         </PendingButton>
       </form>
       {state && !state.ok && <p className="mt-1 text-xs text-danger">{state.message}</p>}
@@ -190,7 +218,9 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
 
           {clip.status === 'approved' && (
             <>
-              <PublishButton clipId={clip.id} />
+              {PUBLISH_TARGETS.map((target) => (
+                <PublishButton key={target.platform} clipId={clip.id} target={target} />
+              ))}
               <ActionButton action="reset" clipId={clip.id} className="bg-muted/10 text-muted hover:bg-muted/20">
                 <RotateCcw className="h-4 w-4" /> رجوع لمسودة
               </ActionButton>
@@ -200,7 +230,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           {clip.status === 'scheduled' && (
             <>
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-warning/10 px-3 py-2 text-sm font-medium text-warning">
-                <Loader2 className="h-4 w-4 animate-spin" /> جارٍ الرفع على يوتيوب…
+                <Loader2 className="h-4 w-4 animate-spin" /> جارٍ الرفع…
               </span>
               <ActionButton action="reset" clipId={clip.id} className="bg-muted/10 text-muted hover:bg-muted/20">
                 <RotateCcw className="h-4 w-4" /> إلغاء
@@ -215,7 +245,8 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               rel="noreferrer"
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-success/10 px-3 py-2 text-sm font-medium text-success hover:bg-success/20"
             >
-              <ExternalLink className="h-4 w-4" /> مشاهدة على يوتيوب
+              <ExternalLink className="h-4 w-4" />{' '}
+              {(clip.post_platform && PUBLISH_TARGET_BY_PLATFORM[clip.post_platform]?.watchAr) ?? 'مشاهدة المنشور'}
             </a>
           )}
 

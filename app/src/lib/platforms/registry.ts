@@ -24,7 +24,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     labelAr: 'يوتيوب',
     brandColor: '#FF0000',
     docsUrl: 'https://developers.google.com/youtube/v3',
-    descriptionAr: 'نشر الفيديوهات وقراءة إحصائيات القناة عبر YouTube Data API v3.',
+    descriptionAr: 'سجّل الدخول من الداشبورد لنشر الفيديوهات وقراءة إحصائيات القناة عبر YouTube Data API v3.',
     hasInsights: true,
     fields: [
       {
@@ -50,7 +50,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     labelAr: 'فيسبوك',
     brandColor: '#1877F2',
     docsUrl: 'https://developers.facebook.com/docs/video-api/guides/reels-publishing',
-    descriptionAr: 'نشر الـ Reels وقراءة تفاعل الصفحة عبر Graph API.',
+    descriptionAr: 'سجّل الدخول من الداشبورد لنشر الـ Reels وقراءة تفاعل الصفحة عبر Graph API.',
     hasInsights: true,
     fields: [
       {
@@ -91,7 +91,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     brandColor: '#E4405F',
     docsUrl: 'https://developers.facebook.com/docs/instagram-platform/instagram-graph-api',
     descriptionAr:
-      'بيستخدم توكن صفحة فيسبوك نفسه — اربط فيسبوك الأول، وبعدها ضيف معرف حساب الأعمال هنا.',
+      'سجّل الدخول من الداشبورد بنفس تطبيق Meta بتاع فيسبوك — بيرجّع توكن إنستجرام مستقل ويخزّنه مشفّرًا.',
     hasInsights: false,
     fields: [
       {
@@ -136,7 +136,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     brandColor: '#010101',
     docsUrl: 'https://developers.tiktok.com/doc/content-posting-api-get-started',
     descriptionAr:
-      'نشر الفيديوهات عبر Content Posting API — نبدأ برفع كمسودة، ونترقّى لنشر عام تلقائي بعد اعتماد التطبيق (App Audit). التفويض عبر OAuth من n8n.',
+      'سجّل الدخول من الداشبورد لنشر الفيديوهات عبر Content Posting API — نبدأ برفع كمسودة، ونترقّى لنشر عام تلقائي بعد اعتماد التطبيق (App Audit).',
     hasInsights: false,
     fields: [
       {
@@ -151,7 +151,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
         vaultKey: 'tiktok_client_secret',
         labelAr: 'سر العميل (Client Secret)',
         hintAr:
-          'نفس صفحة التطبيق → Client Secret. اضبط Redirect URI على: https://n8n.srv1818288.hstgr.cloud/rest/oauth2-credential/callback — التوكن نفسه بيتولّد ويتجدّد تلقائيًا في n8n (مش بيتلزق هنا).',
+          'نفس صفحة التطبيق → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/tiktok/callback (وللتجربة محليًا: http://localhost:3000/auth/tiktok/callback) — بعد الحفظ اضغط «تسجيل الدخول بتيك توك» والتوكن بيتخزّن مشفّرًا تلقائيًا.',
         secret: true,
         required: true,
       },

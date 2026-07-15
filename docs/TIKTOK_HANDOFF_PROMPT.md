@@ -14,10 +14,17 @@
 - عندي تطبيق TikTok developer اسمه "UwUMat9" مسجّل.
 - الاستراتيجية: Sandbox أولًا — سكوب video.upload (رفع مسودّات) بيشتغل من غير App Audit؛
   نترقّى لـ video.publish (نشر مباشر عام) بعد المراجعة.
+- ملاحظة مهمة: نشر مسودّة بيشتغل بسكوب video.upload لوحده — الفيديو بينزل في
+  الـ Inbox بتاع تيك توك كـ مسودّة للمراجعة، من غير App Audit. أما video.publish
+  (نشر مباشر عام) فده اللي محتاج المراجعة (App Audit).
 - السكوبات: user.info.basic, video.upload, video.publish.
 - الدومين بتاعي: uwumat9.com (على Cloudflare). صفحات الشروط والخصوصية:
   https://uwumat9.com/terms  و  https://uwumat9.com/privacy  (شغّالة).
-- الـ Redirect URI للـ OAuth: https://n8n.srv1818288.hstgr.cloud/rest/oauth2-credential/callback
+- تسجيل الدخول (OAuth) بيتم من الداشبورد نفسه — مش من n8n. زرار
+  "تسجيل الدخول بتيك توك" في صفحة الاتصالات بالداشبورد هو اللي بيبدأ الـ OAuth.
+- الـ Redirect URI للـ OAuth: https://dashboard.uwumat9.com/auth/tiktok/callback
+  (وللتطوير المحلي: http://localhost:3000/auth/tiktok/callback — بس تيك توك بيطلب
+  HTTPS، فالـ localhost محتاج tunnel زي ngrok/cloudflared عشان يشتغل).
 - الـ Client Key و Client Secret موجودين في صفحة التطبيق عندي (لسه مش متسجّلين في أي مكان).
 
 المطلوب منك دلوقتي بالترتيب:
@@ -34,8 +41,12 @@
    - قوللي إيه اللي يخلّي التطبيق جاهز يشتغل في Sandbox (رفع مسودّة) من غير App Audit.
 
 3) تجهيز المفاتيح للربط (من غير ما أكشفها هنا):
-   - اشرحلي إن الـ Client Key/Secret هيتحطّوا في "خزنة الأسرار المشفّرة" في الداشبورد
-     (مش في الكود ولا في الشات)، وإن الـ Redirect URI فوق هو اللي هيتسجّل في إعداد الـ OAuth.
+   - اشرحلي إني هسجّل الـ Redirect URI بتاع الداشبورد
+     (https://dashboard.uwumat9.com/auth/tiktok/callback) في الـ Login Kit بتاع تطبيق
+     TikTok — ده مكان تسجيل الـ OAuth دلوقتي (مش n8n).
+   - اشرحلي إن الـ Client Key/Secret هيتحطّوا مرة واحدة في صفحة الاتصالات بالداشبورد
+     (درج "إعدادات المطوّر (مرة واحدة)") — بيتخزّنوا في "خزنة الأسرار المشفّرة"
+     (مش في الكود ولا في الشات)، وبعدها أي مستخدم يقدر يضغط "تسجيل الدخول بتيك توك".
    - جهّزلي تشيك-ليست نهائية بالخطوات المتبقية قبل أول رفع تجريبي لفيديو على TikTok.
 
 قواعد:
@@ -49,7 +60,12 @@
 ## ملاحظات للمطوّر (Claude Code) — مش جزء من البرومبت
 
 - التوثيق أسهل عبر **DNS TXT** دلوقتي إن الدومين على Cloudflare.
-- بعد ما المالك يجيب الـ Client Key/Secret: يتحطّوا في **خزنة الأسرار المشفّرة**
-  (`org_secrets`, service-role only) وإعداد OAuth في n8n بنفس الـ Redirect URI أعلاه.
-- Sandbox = `video.upload` (مسودّات) شغّال بدون App Audit؛ الترقية لـ `video.publish`
-  تحتاج App Review + غالبًا حساب Business لتحليلات النشر.
+- الـ OAuth بيتم **من الداشبورد** (مش n8n): زرار "تسجيل الدخول بتيك توك" في صفحة
+  الاتصالات بيبدأ الـ flow، والـ Redirect URI المسجّل في Login Kit هو
+  `https://dashboard.uwumat9.com/auth/tiktok/callback` (وللتطوير المحلي
+  `http://localhost:3000/auth/tiktok/callback` عبر tunnel لأن TikTok بيطلب HTTPS).
+- بعد ما المالك يجيب الـ Client Key/Secret: يتحطّوا مرة واحدة في **خزنة الأسرار المشفّرة**
+  (`org_secrets`, service-role only) من درج "إعدادات المطوّر (مرة واحدة)" في الداشبورد،
+  وبعدها أي مستخدم يضغط "تسجيل الدخول بتيك توك" يربط حسابه.
+- Sandbox = `video.upload` (مسودّات → Inbox للمراجعة) شغّال بدون App Audit؛ الترقية لـ
+  `video.publish` (نشر مباشر عام) تحتاج App Review + غالبًا حساب Business لتحليلات النشر.
