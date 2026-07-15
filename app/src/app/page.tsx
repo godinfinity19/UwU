@@ -10,7 +10,7 @@ import {
   MarketingNav,
   StatsBand,
 } from '@/components/marketing'
-import { SideRaysBackdrop } from '@/components/side-rays/side-rays-backdrop'
+import { GradientBackdrop } from '@/components/appearance/gradient-backdrop'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +29,7 @@ export default async function HomePage() {
 
   return (
     <div className="relative overflow-x-clip">
-      <SideRaysBackdrop enabled />
+      <GradientBackdrop />
       <MarketingNav isAuthed={isAuthed} />
       <main>
         <Hero isAuthed={isAuthed} />

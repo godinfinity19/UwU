@@ -31,12 +31,12 @@
      more see-through, higher = more frosted/opaque. */
   --glass: 1;
   --mat: 255 255 255; /* material tint base (white) */
-  --mat-fill-base: 0.045; /* Thin material fill (dark) — more see-through so the pillar reads */
+  --mat-fill-base: 0.028; /* Thin material fill (dark) — near-clear so the ocean gradient reads through */
   --mat-border-base: 0.09; /* specular edge */
-  --mat-highlight-base: 0.15; /* inset top sheen */
-  --mat-hover-base: 0.08; /* slightly denser fill on hover */
+  --mat-highlight-base: 0.13; /* inset top sheen */
+  --mat-hover-base: 0.06; /* slightly denser fill on hover */
   --mat-hover-border-base: 0.2; /* brighter edge on hover */
-  --surface-base: 0.55; /* sidebar/topbar chrome fill — thinner so the beam shows through the bars */
+  --surface-base: 0.35; /* sidebar/topbar chrome fill — far more see-through so the ocean shows through the bars */
   /* Derived once — var() substitution is lazy, so overriding a *-base in the
      light theme (or --glass at runtime) re-resolves these automatically. */
   --mat-fill-a: calc(var(--mat-fill-base) * var(--glass));
@@ -85,12 +85,12 @@
 
   /* Frost material: frosted-white panels over the pale canvas. Override the
      *base* alphas only — the derived --*-a (and thus --glass scaling) follow. */
-  --mat-fill-base: 0.7;
-  --mat-border-base: 0.85;
-  --mat-highlight-base: 0.9;
-  --mat-hover-base: 0.82;
-  --mat-hover-border-base: 0.95;
-  --surface-base: 0.85;
+  --mat-fill-base: 0.52;
+  --mat-border-base: 0.75;
+  --mat-highlight-base: 0.85;
+  --mat-hover-base: 0.64;
+  --mat-hover-border-base: 0.9;
+  --surface-base: 0.65;
 
   /* Light-mode primary button = near-black graphite (Apple), white text reads. */
   --gradient-brand: linear-gradient(135deg, #3a3a3c 0%, #1d1d1f 100%);
@@ -120,7 +120,7 @@
      keeps it pinned while the page scrolls and keeps text legible over the
      marble. The scrim is dark in the default (Graphite) theme. */
   /* The backdrop stack. `data-bg` on <html> picks the mode:
-       pillar → nothing here; <SideRaysBackdrop> paints its own WebGL bg
+       pillar → the pure-CSS .ocean-bg layer (historical mode name, kept for stored prefs)
        image  → a picture (custom upload via --app-bg-image, or the bundled one)
        solid  → nothing, just the flat --bg color.
      So body::before only paints in `image` mode; the scrim keeps text legible. */
@@ -128,7 +128,7 @@
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -4; /* behind the pillar layer (-3) and all content */
+    z-index: -4; /* behind the ocean layer (-3) and all content */
     pointer-events: none;
     background: none;
   }
@@ -141,6 +141,41 @@
     background:
       linear-gradient(180deg, rgb(242 242 247 / 0.76) 0%, rgb(242 242 247 / 0.68) 45%, rgb(242 242 247 / 0.82) 100%),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
+  }
+
+  /* «Deep Ocean» backdrop — pure-CSS recreation of the owner's reference image
+     (royal-blue edges, silvery top light, sea-green core, teal floor glow).
+     Zero JS / zero image bytes / zero WebGL — it paints in the first frame, so
+     it costs nothing on LCP / Core Web Vitals. The static uwumat9-site carries
+     the exact same layer stack in its styles.css — keep them in lock-step. */
+  .ocean-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -3; /* same slot the WebGL layer used; body::before (image mode) is -4 */
+    pointer-events: none;
+    background-color: #1e2f8e;
+    background-image:
+      /* top-center silvery light */
+      radial-gradient(ellipse 50% 34% at 50% -4%, rgb(190 208 224 / 0.95) 0%, rgb(150 180 205 / 0.5) 40%, transparent 72%),
+      /* sea-green core */
+      radial-gradient(ellipse 56% 42% at 49% 30%, rgb(72 154 120 / 0.65) 0%, rgb(60 140 115 / 0.35) 48%, transparent 76%),
+      /* teal "floor" glow */
+      radial-gradient(ellipse 52% 20% at 50% 81%, rgb(66 152 180 / 0.5) 0%, transparent 70%),
+      /* bottom-center deep teal-green */
+      radial-gradient(ellipse 64% 38% at 50% 108%, rgb(31 105 112 / 0.85) 0%, transparent 72%),
+      /* corner/edge vignette (deep indigo) */
+      radial-gradient(ellipse 130% 100% at 50% 45%, transparent 55%, rgb(16 28 90 / 0.55) 100%);
+  }
+  /* Readability scrim — deliberately light-handed so the backdrop stays vivid
+     behind the (now very transparent) glass. */
+  .ocean-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(6 10 30 / 0.3) 0%, rgb(6 10 30 / 0.16) 45%, rgb(6 10 30 / 0.38) 100%);
+  }
+  [data-theme='light'] .ocean-bg::after {
+    background: linear-gradient(180deg, rgb(242 244 250 / 0.55) 0%, rgb(242 244 250 / 0.42) 45%, rgb(242 244 250 / 0.62) 100%);
   }
 
   /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
@@ -324,7 +359,7 @@
   }
 
   /* Glass form control — translucent replacement for opaque `bg-surface`
-     inputs/selects/segmented controls so the pillar reads behind them too. */
+     inputs/selects/segmented controls so the ocean gradient reads behind them too. */
   .input-glass {
     background: rgb(var(--mat) / calc((var(--mat-fill-base) + 0.03) * var(--glass)));
     border: 1px solid rgb(var(--mat) / var(--mat-border-a));

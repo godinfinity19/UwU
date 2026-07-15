@@ -9,7 +9,7 @@ import { Clapperboard, Loader2, LogIn, Mail, UserPlus } from 'lucide-react'
 import { loginAction, signupAction, type LoginState } from './actions'
 import { isSupabaseConfigured } from '@/lib/env'
 import { GlowBackdrop } from '@/components/decor'
-import { SideRaysBackdrop } from '@/components/side-rays/side-rays-backdrop'
+import { GradientBackdrop } from '@/components/appearance/gradient-backdrop'
 import { cn } from '@/lib/utils'
 
 type Tab = 'login' | 'signup'
@@ -169,7 +169,7 @@ export function LoginForm() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
-      <SideRaysBackdrop enabled />
+      <GradientBackdrop />
       <GlowBackdrop tone="brand" />
       <motion.div
         className="relative w-full max-w-md"

@@ -50,8 +50,8 @@ export function HeroSection({
     <section
       className={cn(
         'relative isolate overflow-hidden rounded-[1.75rem] border border-white/10',
-        // Translucent glass stage so the Side Rays behind it show through;
-        // a soft dark tint keeps the white hero text readable over the beam.
+        // Translucent glass stage so the ocean gradient behind it shows through;
+        // a soft dark tint keeps the white hero text readable over the backdrop.
         'bg-[rgb(8_8_10/0.34)] backdrop-blur-2xl',
         'p-6 shadow-glow sm:p-9 lg:p-12',
         className,
