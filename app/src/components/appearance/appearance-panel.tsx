@@ -37,7 +37,7 @@ async function fileToScaledDataUrl(file: File, maxWidth = 1920, quality = 0.72):
 }
 
 const BG_OPTIONS: { mode: BgMode; label: string; icon: typeof Wand2 }[] = [
-  { mode: 'pillar', label: 'عمود الضوء', icon: Wand2 },
+  { mode: 'pillar', label: 'أشعة جانبية', icon: Wand2 },
   { mode: 'image', label: 'صورة', icon: ImageIcon },
   { mode: 'solid', label: 'سادة', icon: SquareDashed },
 ]

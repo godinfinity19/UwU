@@ -120,7 +120,7 @@
      keeps it pinned while the page scrolls and keeps text legible over the
      marble. The scrim is dark in the default (Graphite) theme. */
   /* The backdrop stack. `data-bg` on <html> picks the mode:
-       pillar → nothing here; <LightPillarBackdrop> paints its own WebGL bg
+       pillar → nothing here; <SideRaysBackdrop> paints its own WebGL bg
        image  → a picture (custom upload via --app-bg-image, or the bundled one)
        solid  → nothing, just the flat --bg color.
      So body::before only paints in `image` mode; the scrim keeps text legible. */

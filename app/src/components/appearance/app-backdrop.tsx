@@ -7,12 +7,14 @@
  * component just owns the WebGL pillar's mount.
  */
 
-import { LightPillarBackdrop } from '@/components/light-pillar/light-pillar-backdrop'
+import { SideRaysBackdrop } from '@/components/side-rays/side-rays-backdrop'
 import { useAppearance } from '@/components/appearance/appearance-context'
 
 export function AppBackdrop(): JSX.Element {
   const { bgMode } = useAppearance()
-  return <LightPillarBackdrop enabled={bgMode === 'pillar'} />
+  // `pillar` is the historical value for "the animated WebGL background" mode
+  // (kept to avoid churning the stored preference); it now drives Side Rays.
+  return <SideRaysBackdrop enabled={bgMode === 'pillar'} />
 }
 
 export default AppBackdrop

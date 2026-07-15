@@ -10,7 +10,7 @@ import {
   MarketingNav,
   StatsBand,
 } from '@/components/marketing'
-import { LightPillarBackdrop } from '@/components/light-pillar/light-pillar-backdrop'
+import { SideRaysBackdrop } from '@/components/side-rays/side-rays-backdrop'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +29,7 @@ export default async function HomePage() {
 
   return (
     <div className="relative overflow-x-clip">
-      <LightPillarBackdrop enabled />
+      <SideRaysBackdrop enabled />
       <MarketingNav isAuthed={isAuthed} />
       <main>
         <Hero isAuthed={isAuthed} />
