@@ -11,6 +11,9 @@ build/
 out/
 *.tsbuildinfo
 
+# Deploy artifacts (temporary upload bundles — never commit)
+*.zip
+
 # Environment / secrets — NEVER commit real values (Constitution §8)
 .env
 .env.local

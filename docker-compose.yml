@@ -1,5 +1,8 @@
-# Reels Factory — Phase 1 stack: Next.js web + Caddy (auto HTTPS).
-# n8n / ollama / media-worker are added in Phase 2 (stubs commented below).
+# Reels Factory — Next.js dashboard, served behind the server's existing Traefik.
+# The VPS already runs Traefik (from the n8n stack) holding ports 80/443, so we
+# do NOT run our own Caddy — instead the `web` service joins Traefik's network
+# (n8n_default) and declares Traefik labels so `dashboard.uwumat9.com` routes to
+# it with automatic HTTPS via the same Let's Encrypt resolver n8n uses.
 name: reels-factory
 
 services:
@@ -27,52 +30,22 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-    networks: [rf]
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    ports:
-      - '80:80'
-      - '443:443'
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:-localhost}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - web
-    networks: [rf]
-
-  # ---- Phase 2 (uncomment when ready) ---------------------------------------
-  # n8n:
-  #   image: n8nio/n8n:latest
-  #   restart: unless-stopped
-  #   environment:
-  #     N8N_HOST: n8n
-  #     N8N_PORT: 5678
-  #     WEBHOOK_URL: ${N8N_WEBHOOK_BASE}
-  #   volumes: [n8n_data:/home/node/.n8n]
-  #   networks: [rf]
-  #
-  # ollama:
-  #   image: ollama/ollama:latest
-  #   restart: unless-stopped
-  #   volumes: [ollama_data:/root/.ollama]
-  #   networks: [rf]
-  #
-  # media-worker:
-  #   build: ./media-worker   # yt-dlp + ffmpeg
-  #   restart: unless-stopped
-  #   networks: [rf]
-
-volumes:
-  caddy_data:
-  caddy_config:
-  # n8n_data:
-  # ollama_data:
+    networks: [rf, edge]
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=n8n_default'
+      # Route dashboard.uwumat9.com → this container's port 3000.
+      - 'traefik.http.routers.rf-dashboard.rule=Host(`dashboard.uwumat9.com`)'
+      - 'traefik.http.routers.rf-dashboard.entrypoints=web,websecure'
+      - 'traefik.http.routers.rf-dashboard.tls=true'
+      - 'traefik.http.routers.rf-dashboard.tls.certresolver=mytlschallenge'
+      - 'traefik.http.services.rf-dashboard.loadbalancer.server.port=3000'
 
 networks:
+  # Our private network (kept for any future internal-only services).
   rf:
     driver: bridge
+  # Traefik's network, created by the n8n stack — join it so Traefik sees us.
+  edge:
+    external: true
+    name: n8n_default
