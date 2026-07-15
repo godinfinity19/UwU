@@ -31,12 +31,12 @@
      more see-through, higher = more frosted/opaque. */
   --glass: 1;
   --mat: 255 255 255; /* material tint base (white) */
-  --mat-fill-base: 0.06; /* Thin material fill (dark) */
-  --mat-border-base: 0.1; /* specular edge */
-  --mat-highlight-base: 0.16; /* inset top sheen */
-  --mat-hover-base: 0.1; /* slightly denser fill on hover */
-  --mat-hover-border-base: 0.22; /* brighter edge on hover */
-  --surface-base: 0.72; /* sidebar/topbar chrome fill */
+  --mat-fill-base: 0.045; /* Thin material fill (dark) — more see-through so the pillar reads */
+  --mat-border-base: 0.09; /* specular edge */
+  --mat-highlight-base: 0.15; /* inset top sheen */
+  --mat-hover-base: 0.08; /* slightly denser fill on hover */
+  --mat-hover-border-base: 0.2; /* brighter edge on hover */
+  --surface-base: 0.55; /* sidebar/topbar chrome fill — thinner so the beam shows through the bars */
   /* Derived once — var() substitution is lazy, so overriding a *-base in the
      light theme (or --glass at runtime) re-resolves these automatically. */
   --mat-fill-a: calc(var(--mat-fill-base) * var(--glass));
@@ -287,6 +287,58 @@
   }
   @media (prefers-reduced-transparency: reduce) {
     .surface-chrome {
+      background: rgb(var(--surface));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* Overlay Material — for layers that OPEN OVER content (menus, popovers,
+     drawers, dropdowns, mobile sheet). Same glass as .card but a touch denser
+     for legibility, and it MUST clip its own blur: `overflow-hidden` +
+     `rounded-*` means the backdrop-blur of the layer beneath ends exactly at
+     this panel's rounded edges — which is the "blur ends at the edges" behavior
+     the design calls for. Always pair with a rounded corner + overflow-hidden. */
+  .overlay-glass {
+    background: rgb(var(--mat) / calc((var(--mat-fill-base) + 0.05) * var(--glass)));
+    border: 1px solid rgb(var(--mat) / var(--mat-border-a));
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    backdrop-filter: blur(28px) saturate(190%);
+    box-shadow:
+      inset 0 1px 0 rgb(var(--mat) / var(--mat-highlight-a)),
+      var(--shadow-card-hover);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .overlay-glass {
+      background: rgb(var(--card));
+      border-color: rgb(var(--border));
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .overlay-glass {
+      background: rgb(var(--card));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border-color: rgb(var(--border));
+    }
+  }
+
+  /* Glass form control — translucent replacement for opaque `bg-surface`
+     inputs/selects/segmented controls so the pillar reads behind them too. */
+  .input-glass {
+    background: rgb(var(--mat) / calc((var(--mat-fill-base) + 0.03) * var(--glass)));
+    border: 1px solid rgb(var(--mat) / var(--mat-border-a));
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .input-glass {
+      background: rgb(var(--surface));
+      border-color: rgb(var(--border));
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .input-glass {
       background: rgb(var(--surface));
       -webkit-backdrop-filter: none;
       backdrop-filter: none;

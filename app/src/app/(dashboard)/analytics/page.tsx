@@ -202,7 +202,7 @@ export default async function AnalyticsPage() {
               <p className="mt-1 text-sm text-muted">أداء مقاطعك — الإنتاج، قابلية الانتشار، وأفضل اللحظات.</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted">
+              <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-white/5 px-3 py-2 text-xs font-medium text-muted">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand" />
                 آخر {TREND_DAYS} يوم
               </span>

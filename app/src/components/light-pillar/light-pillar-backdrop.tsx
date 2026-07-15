@@ -75,9 +75,26 @@ export function LightPillarBackdrop({ enabled = true }: LightPillarBackdropProps
 
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-[3] overflow-hidden bg-black">
-      {/* CSS poster — a static beam, always painted (mobile / pre-mount / reduced-motion). */}
-      <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_50%_60%,rgba(82,39,255,0.45),transparent_60%),radial-gradient(38%_60%_at_50%_100%,rgba(255,159,252,0.4),transparent_65%)]" />
-      {active && <LightPillar quality="medium" intensity={1.0} rotationSpeed={0.3} pillarWidth={3.0} />}
+      {/* CSS poster — a static beam tilted ~25° like the real pillar, always
+          painted (mobile / pre-mount / reduced-motion). Screen-blended violet
+          glow up top fading to pink at the base, matching mixBlendMode="screen". */}
+      <div className="absolute inset-0 rotate-[25deg] scale-150 bg-[linear-gradient(180deg,rgba(82,39,255,0.5)_0%,rgba(123,80,255,0.34)_45%,rgba(255,159,252,0.42)_100%)] blur-3xl [mask-image:radial-gradient(42%_120%_at_50%_50%,#000_0%,transparent_72%)]" />
+      {active && (
+        <LightPillar
+          topColor="#5227FF"
+          bottomColor="#FF9FFC"
+          intensity={1}
+          rotationSpeed={0.3}
+          glowAmount={0.002}
+          pillarWidth={3}
+          pillarHeight={0.4}
+          noiseIntensity={0.5}
+          pillarRotation={25}
+          interactive={false}
+          mixBlendMode="screen"
+          quality="high"
+        />
+      )}
       {/* Scrim: keep text/content readable over the beam. */}
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(6,6,10,0.5),rgba(6,6,10,0.32)_45%,rgba(6,6,10,0.55))]" />
     </div>

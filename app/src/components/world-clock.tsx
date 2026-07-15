@@ -43,7 +43,7 @@ export function WorldClock() {
         aria-label="التوقيتات"
         aria-expanded={open}
         className={cn(
-          'inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-fg transition hover:border-brand/40 hover:shadow-card',
+          'inline-flex items-center gap-2 rounded-lg border border-border input-glass px-3 py-1.5 text-xs font-semibold text-fg transition hover:border-brand/40 hover:shadow-card',
           open && 'border-brand/40',
         )}
       >
@@ -59,7 +59,7 @@ export function WorldClock() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute start-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-card border border-border bg-card shadow-pop"
+            className="absolute start-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-card overlay-glass shadow-pop"
           >
             <div className="border-b border-border px-4 py-2.5">
               <p className="text-sm font-bold text-fg">توقيتات المنطقة</p>

@@ -37,7 +37,7 @@ const STAT_TONE: Record<StatTone, string> = {
 /** KpiCard-like tile: tinted icon square + tabular value + muted label. */
 function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: StatTone }) {
   return (
-    <div className="flex-1 rounded-xl border border-border bg-card2 p-3 ring-1 ring-inset ring-white/5">
+    <div className="flex-1 rounded-xl border border-border bg-white/5 p-3 ring-1 ring-inset ring-white/5">
       <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg', STAT_TONE[tone])}>{icon}</span>
       <p className="ltr tnum mt-2 text-lg font-bold leading-none text-fg">{value}</p>
       <p className="mt-1 text-[10px] text-muted">{label}</p>
@@ -48,7 +48,7 @@ function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: 
 /** Bordered wrapper for a mini chart, with a small captioned header. */
 function ChartTile({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-border bg-card2/60 p-3">
+    <div className="rounded-xl border border-border bg-white/5 p-3">
       <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-fg">
         {icon}
         {title}

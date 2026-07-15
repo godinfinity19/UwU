@@ -69,7 +69,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
                 {PLATFORMS.map((platform) => (
                   <label
                     key={platform}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg transition hover:border-brand/40 hover:bg-white/5 has-[:checked]:border-brand/60 has-[:checked]:bg-brand-soft has-[:checked]:text-fg"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border input-glass px-3 py-2 text-sm text-fg transition hover:border-brand/40 hover:bg-white/5 has-[:checked]:border-brand/60 has-[:checked]:bg-brand-soft has-[:checked]:text-fg"
                   >
                     <input
                       type="checkbox"

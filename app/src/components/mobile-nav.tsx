@@ -38,7 +38,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
         type="button"
         onClick={() => setOpen(true)}
         aria-label="فتح القائمة"
-        className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-fg transition hover:border-brand/40"
+        className="card flex h-9 w-9 items-center justify-center rounded-lg text-fg transition hover:border-brand/40"
       >
         <Menu className="h-5 w-5" />
       </button>
@@ -54,7 +54,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
               onClick={() => setOpen(false)}
             />
             <motion.aside
-              className="fixed right-0 top-0 z-50 flex h-[100dvh] w-[86%] max-w-[300px] flex-col border-s border-border bg-surface"
+              className="overlay-glass fixed right-0 top-0 z-50 flex h-[100dvh] w-[86%] max-w-[300px] flex-col overflow-hidden rounded-s-2xl border-s border-border"
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -82,7 +82,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                 </button>
               </div>
 
-              <div className="mx-3 rounded-2xl border border-border bg-card p-3">
+              <div className="card mx-3 rounded-2xl p-3">
                 <p className="truncate text-sm font-bold text-fg">أهلًا، {userName.split(' ')[0]} 👋</p>
                 {email && <p className="ltr truncate text-[11px] text-muted">{email}</p>}
               </div>

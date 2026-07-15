@@ -77,7 +77,7 @@ export function PlatformDrawer({
           />
 
           <motion.aside
-            className="glass-dark absolute inset-y-0 left-0 flex w-full max-w-md flex-col rounded-none border-e border-white/10 shadow-pop sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[1.5rem] sm:border"
+            className="overlay-glass absolute inset-y-0 left-0 flex w-full max-w-md flex-col overflow-hidden rounded-none border-e border-white/10 shadow-pop sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[1.5rem] sm:border"
             initial={{ x: '-101%', opacity: 0.6 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: '-101%', opacity: 0.6 }}
@@ -143,7 +143,7 @@ export function PlatformDrawer({
                 showInsightsTab && connected ? (
                   <InsightsPanel platform={platformId} />
                 ) : (
-                  <p className="rounded-xl border border-dashed border-border bg-surface px-4 py-10 text-center text-xs text-muted">
+                  <p className="rounded-xl border border-dashed border-border bg-white/5 px-4 py-10 text-center text-xs text-muted">
                     اربط المنصة بالمفاتيح عشان تشوف التحليلات وأفضل أوقات النشر.
                   </p>
                 )
@@ -180,7 +180,7 @@ function TabButton({
         'hover-lift inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold',
         active
           ? 'border-brand/40 bg-brand-soft text-brand'
-          : 'border-border bg-surface text-muted hover:text-fg',
+          : 'border-border input-glass text-muted hover:text-fg',
       )}
     >
       {children}

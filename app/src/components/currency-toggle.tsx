@@ -9,7 +9,7 @@ const OPTIONS: Currency[] = ['USD', 'EGP']
 export function CurrencyToggle() {
   const { currency, setCurrency } = useCurrency()
   return (
-    <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+    <div className="inline-flex rounded-lg border border-border input-glass p-0.5">
       {OPTIONS.map((option) => (
         <button
           key={option}

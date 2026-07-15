@@ -160,18 +160,18 @@ function toneFor(state: ServerState | 'loading'): Tone {
     case 'error':
       return { button: 'border-danger/30 bg-danger/10 text-danger', dot: 'bg-danger', pulse: false, spin: false, Icon: AlertTriangle }
     case 'disconnected':
-      return { button: 'border-border bg-surface text-muted', dot: 'bg-muted', pulse: false, spin: false, Icon: PlugZap }
+      return { button: 'border-border input-glass text-muted', dot: 'bg-muted', pulse: false, spin: false, Icon: PlugZap }
     case 'loading':
-      return { button: 'border-border bg-surface text-muted', dot: 'bg-muted', pulse: false, spin: true, Icon: Loader2 }
+      return { button: 'border-border input-glass text-muted', dot: 'bg-muted', pulse: false, spin: true, Icon: Loader2 }
     default:
-      return { button: 'border-border bg-surface text-muted', dot: 'bg-success', pulse: false, spin: false, Icon: Activity }
+      return { button: 'border-border input-glass text-muted', dot: 'bg-success', pulse: false, spin: false, Icon: Activity }
   }
 }
 
 // ── subcomponents ───────────────────────────────────────────────────────────
 function StatChip({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex-1 rounded-lg border border-border bg-bg/60 px-2 py-1.5 text-center">
+    <div className="flex-1 rounded-lg border border-border bg-white/5 px-2 py-1.5 text-center">
       <p className="text-base font-bold leading-none text-fg">
         <Num>{value}</Num>
       </p>
@@ -220,7 +220,7 @@ function StepList({ pipeline }: { pipeline: ActivePipeline }) {
 
 function ActiveCard({ pipeline }: { pipeline: ActivePipeline }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-3 shadow-card">
+    <div className="card rounded-xl p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand">
@@ -385,7 +385,7 @@ export function ProgressButton() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute end-0 top-[calc(100%+8px)] z-50 w-[360px] max-w-[92vw] overflow-hidden rounded-card border border-border bg-card shadow-pop"
+            className="overlay-glass absolute end-0 top-[calc(100%+8px)] z-50 w-[360px] max-w-[92vw] overflow-hidden rounded-card"
           >
             {/* header */}
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">

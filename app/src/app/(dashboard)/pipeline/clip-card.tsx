@@ -85,7 +85,7 @@ function ClipMenu({ clipId }: { clipId: string }) {
         <MoreVertical className="h-4 w-4" />
       </button>
       {open && (
-        <div className="absolute start-0 top-9 z-20 w-44 overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
+        <div className="absolute start-0 top-9 z-20 w-44 overflow-hidden rounded-lg overlay-glass">
           <form action={deleteClip}>
             <input type="hidden" name="id" value={clipId} />
             <button

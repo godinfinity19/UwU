@@ -46,7 +46,7 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
   const anySet = status.setKeys.length > 0
 
   return (
-    <div className="rounded-xl border border-border bg-bg/50 p-3">
+    <div className="rounded-xl border border-border bg-white/5 p-3">
       <form action={saveAction} className="space-y-2.5">
         <input type="hidden" name="platform" value={meta.id} />
         {meta.fields.map((f) => {

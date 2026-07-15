@@ -115,7 +115,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-card border border-dashed border-border bg-surface px-6 py-16 text-center">
+    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-card border border-dashed border-border card px-6 py-16 text-center">
       {/* Faint brand halo keeps the empty space from feeling flat. */}
       <div
         aria-hidden

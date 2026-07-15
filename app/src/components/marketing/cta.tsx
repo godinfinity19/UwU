@@ -46,7 +46,7 @@ export function GhostCta({
       href={href}
       className={cn(
         CTA_BASE,
-        'border border-border bg-surface font-semibold text-fg hover:border-brand/40 hover:text-brand',
+        'border border-border input-glass font-semibold text-fg hover:border-brand/40 hover:text-brand',
         className,
       )}
     >

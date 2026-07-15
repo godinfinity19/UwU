@@ -31,7 +31,7 @@ function ProfileCard({ userName }: { userName: string }) {
   const initial = userName.slice(0, 1).toUpperCase()
   const firstName = userName.split(' ')[0]
   return (
-    <div className="mx-3 rounded-2xl border border-border bg-card p-4">
+    <div className="card mx-3 rounded-2xl p-4">
       <div className="flex items-start justify-between">
         <span className="gradient-brand flex h-11 w-11 items-center justify-center rounded-full text-base font-bold text-white shadow-glow">
           {initial}

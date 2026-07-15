@@ -34,7 +34,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
   return (
     <motion.div
       className={cn(
-        'rounded-card border bg-card shadow-card transition-colors',
+        'card rounded-card transition-colors',
         isConnected ? 'border-success/40' : status === 'error' ? 'border-warning/40' : 'border-border',
       )}
       whileHover={
@@ -202,7 +202,7 @@ function Field({
           <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
           إزاي أجيبه؟
         </summary>
-        <div className="rounded-lg border border-border bg-bg/50 p-3 leading-relaxed">{help}</div>
+        <div className="rounded-lg border border-border bg-white/5 p-3 leading-relaxed">{help}</div>
       </details>
     </div>
   )

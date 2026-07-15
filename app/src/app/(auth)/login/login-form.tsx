@@ -199,7 +199,7 @@ export function LoginForm() {
             </div>
           )}
 
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-bg p-1">
+          <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl input-glass p-1">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -207,7 +207,7 @@ export function LoginForm() {
                 onClick={() => setTab(t.id)}
                 className={cn(
                   'rounded-lg py-2 text-sm font-semibold transition-all duration-200',
-                  tab === t.id ? 'bg-card text-fg shadow-card' : 'text-muted hover:text-fg',
+                  tab === t.id ? 'bg-white/10 text-fg shadow-card' : 'text-muted hover:text-fg',
                 )}
               >
                 {t.label}

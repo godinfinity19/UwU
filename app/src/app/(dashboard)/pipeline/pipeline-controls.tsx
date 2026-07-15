@@ -54,7 +54,7 @@ export function PipelineControls({ connected }: { connected: boolean }) {
               type="url"
               dir="ltr"
               placeholder="https://www.youtube.com/watch?v=..."
-              className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-fg outline-none transition focus:border-brand focus:ring-1 focus:ring-inset focus:ring-brand/40"
+              className="min-w-0 flex-1 rounded-lg border border-border input-glass px-3 py-2.5 text-sm text-fg outline-none transition focus:border-brand focus:ring-1 focus:ring-inset focus:ring-brand/40"
             />
             <SubmitButton>ابدأ</SubmitButton>
           </form>
