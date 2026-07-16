@@ -6,6 +6,7 @@ import {
   clearOAuthSession,
   getAppCredentials,
   getOAuthProvider,
+  getPublicOrigin,
   readOAuthSession,
   safeEqual,
   storeOAuthToken,
@@ -30,7 +31,10 @@ function back(origin: string, platform: string, ok: boolean, reason?: string): N
 }
 
 export async function GET(request: Request, context: RouteContext): Promise<NextResponse> {
-  const { origin, searchParams } = new URL(request.url)
+  const { searchParams } = new URL(request.url)
+  // Same public origin the start route used — the token exchange must send the
+  // IDENTICAL redirect_uri or the platform rejects it.
+  const origin = getPublicOrigin(request)
   const provider = getOAuthProvider(context.params.platform)
   if (!provider) return back(origin, context.params.platform, false, 'unknown_platform')
   const platformId = provider.id as OAuthProviderId

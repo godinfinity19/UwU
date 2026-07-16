@@ -7,6 +7,7 @@ import {
   createCodeVerifier,
   getAppCredentials,
   getOAuthProvider,
+  getPublicOrigin,
   randomToken,
   setOAuthSession,
   type OAuthProviderId,
@@ -29,7 +30,9 @@ function fail(origin: string, platform: string, reason: string): NextResponse {
 }
 
 export async function GET(request: Request, context: RouteContext): Promise<NextResponse> {
-  const { origin } = new URL(request.url)
+  // Public origin (through the proxy) — NOT the internal 0.0.0.0:3000 address,
+  // or TikTok/Meta reject the redirect_uri as unregistered.
+  const origin = getPublicOrigin(request)
   const provider = getOAuthProvider(context.params.platform)
   if (!provider) return fail(origin, context.params.platform, 'unknown_platform')
 

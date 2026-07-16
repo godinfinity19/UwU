@@ -48,7 +48,9 @@ async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
 // Login Kit + Content Posting API. Requires PKCE (S256). `client_key` (not
 // client_id). Access 24h + refresh 365d (refresh token rotates).
 
-const TIKTOK_SCOPES = ['user.info.basic', 'video.upload', 'video.publish']
+// `video.publish` (direct public post) needs App Audit — omit it so sandbox /
+// pre-audit sign-in works. `video.upload` (draft/inbox) is enough for review.
+const TIKTOK_SCOPES = ['user.info.basic', 'video.upload']
 
 const tiktokTokenSchema = z.object({
   access_token: z.string(),
