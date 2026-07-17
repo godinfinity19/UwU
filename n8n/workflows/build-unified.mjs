@@ -484,10 +484,8 @@ return [{ json: {
   title,
   description,
   platform,
-  // TikTok pulls the media from a URL it can reach itself (PULL_FROM_URL), so the
-  // dashboard must pass a resolvable storageUrl (public or signed). It also passes
-  // the decrypted TikTok access token (see README — vault value is encrypted and
-  // n8n can't decrypt it inline).
+  // A presigned clip URL that n8n itself downloads the media from. It never
+  // leaves our side: TikTok receives the bytes, not this URL.
   storageUrl: String(body.storageUrl || ''),
   // The dashboard sends the decrypted platform access token as platformToken
   // (the vault value is AES-256-GCM encrypted; n8n can't decrypt it inline).
@@ -655,6 +653,12 @@ function publishNodes() {
     },
 
     // ---- TikTok branch (output 1 of the Switch) — Content Posting API (inbox) --
+    // Transfer method is FILE_UPLOAD (we push the bytes), NOT PULL_FROM_URL:
+    // PULL_FROM_URL makes TikTok fetch the media itself, which requires verified
+    // ownership of the URL's domain. Our media lives on a Cloudflare R2 host we
+    // can't verify with TikTok, so pulls are rejected 403 url_ownership_unverified.
+    // FILE_UPLOAD has no domain requirement and the media never needs to be
+    // publicly reachable — n8n downloads it with the presigned URL and PUTs it.
     {
       // Guard the TikTok-specific inputs loudly before hitting TikTok's API: a
       // missing token or media URL must fail here with a clear message, not as an
@@ -675,18 +679,78 @@ if (!g.platformToken) {
   throw new Error('TikTok publish requires body.platformToken (the decrypted access token from the dashboard).');
 }
 if (!g.storageUrl) {
-  throw new Error('TikTok PULL_FROM_URL requires body.storageUrl (a URL TikTok can fetch the media from).');
+  throw new Error('TikTok upload requires body.storageUrl (the presigned clip URL n8n downloads the media from).');
 }
 return [{ json: g }];
 `.trim(),
       },
     },
     {
-      // TikTok Content Posting API — init an INBOX (draft) upload via PULL_FROM_URL.
+      // Pull the clip into n8n as binary. TikTok never sees this URL — it only
+      // needs to be reachable from the n8n box for the length of this request.
+      id: 'tiktok-download',
+      name: 'TikTok: download clip',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      position: pos(),
+      parameters: {
+        method: 'GET',
+        url: '={{ $json.storageUrl }}',
+        options: { response: { response: { responseFormat: 'file', outputPropertyName: 'data' } }, timeout: 300000 },
+      },
+    },
+    {
+      // video_size MUST be the real byte length of what we are about to PUT: it is
+      // asserted twice (init's source_info and the PUT's Content-Range), and any
+      // mismatch fails the upload. Measure the buffer — never trust a metadata field.
+      id: 'tiktok-measure',
+      name: 'TikTok: measure clip',
+      type: 'n8n-nodes-base.code',
+      typeVersion: 2,
+      position: pos(),
+      parameters: {
+        language: 'javaScript',
+        jsCode: `
+const g = $('TikTok guard').first().json;
+const buf = await this.helpers.getBinaryDataBuffer(0, 'data');
+const videoSize = buf.length;
+if (!videoSize) throw new Error('TikTok upload: the downloaded clip is empty (0 bytes).');
+
+// Chunk plan. TikTok's rules: chunk_size must be 5MB..64MB; anything larger than
+// 64MB MUST genuinely be split into multiple chunks (a single chunk absorbing the
+// remainder is rejected with "The chunk size is invalid" — verified live); and
+// total_chunk_count is derived as floor(video_size / chunk_size), a floor, so the
+// LAST chunk absorbs the remainder instead of getting an index of its own.
+// Files <=64MB go whole (<5MB MUST go whole). Max 1000 chunks.
+const MIN_CHUNK = 5 * 1024 * 1024;
+const MAX_CHUNK = 64 * 1024 * 1024;
+let chunkSize, totalChunkCount;
+if (videoSize <= MAX_CHUNK) {
+  chunkSize = videoSize;
+  totalChunkCount = 1;
+} else {
+  // Split evenly into the fewest chunks that keeps each one <= 64MB.
+  const parts = Math.ceil(videoSize / MAX_CHUNK);
+  chunkSize = Math.max(MIN_CHUNK, Math.floor(videoSize / parts));
+  // Mirror TikTok's own derivation so our count can never disagree with theirs.
+  totalChunkCount = Math.floor(videoSize / chunkSize);
+}
+if (totalChunkCount < 1 || totalChunkCount > 1000) {
+  throw new Error('TikTok upload: cannot plan chunks for ' + videoSize + ' bytes (count=' + totalChunkCount + ').');
+}
+return [{
+  json: { ...g, videoSize, chunkSize, totalChunkCount },
+  binary: $input.first().binary,
+}];
+`.trim(),
+      },
+    },
+    {
+      // TikTok Content Posting API — init an INBOX (draft) upload via FILE_UPLOAD.
       // The token comes from the webhook payload (see README token-wiring note),
       // NOT a static n8n credential, because it is per-org and short-lived. We
       // therefore send the Authorization header explicitly rather than via a
-      // credential. Response body: { data: { publish_id }, error: { code } }.
+      // credential. Response: { data: { publish_id, upload_url }, error: { code } }.
       id: 'tiktok-init',
       name: 'TikTok: init inbox upload',
       type: 'n8n-nodes-base.httpRequest',
@@ -705,13 +769,15 @@ return [{ json: g }];
         sendBody: true,
         contentType: 'json',
         specifyBody: 'json',
-        jsonBody: '={{ JSON.stringify({ source_info: { source: "PULL_FROM_URL", video_url: $json.storageUrl } }) }}',
+        jsonBody: '={{ JSON.stringify({ source_info: { source: "FILE_UPLOAD", video_size: $json.videoSize, chunk_size: $json.chunkSize, total_chunk_count: $json.totalChunkCount } }) }}',
         options: { timeout: 120000 },
       },
     },
     {
       // Fail loudly if TikTok returned an error object (HTTP can be 200 with a
-      // non-'ok' error code), then surface publish_id as the external_post_id.
+      // non-'ok' error code), then carry publish_id + upload_url forward AND
+      // re-attach the clip binary — the HTTP node above replaced the item with
+      // its response, and the splitter downstream reads the binary off its input.
       id: 'tiktok-parse',
       name: 'TikTok: parse init',
       type: 'n8n-nodes-base.code',
@@ -726,11 +792,79 @@ if (err.code && err.code !== 'ok') {
   throw new Error('TikTok init failed: ' + err.code + ' — ' + (err.message || '') + ' (log_id=' + (err.log_id || '') + ')');
 }
 const publishId = r.data && r.data.publish_id;
-if (!publishId) {
-  throw new Error('TikTok init returned no publish_id: ' + JSON.stringify(r).slice(0, 300));
+const uploadUrl = r.data && r.data.upload_url;
+if (!publishId || !uploadUrl) {
+  throw new Error('TikTok init returned no publish_id/upload_url: ' + JSON.stringify(r).slice(0, 300));
 }
-return [{ json: { publishId } }];
+const m = $('TikTok: measure clip').first();
+return [{ json: { publishId, uploadUrl }, binary: m.binary }];
 `.trim(),
+      },
+    },
+    {
+      // Slice the clip into the planned chunks — ONE n8n item per chunk, each
+      // carrying its own binary slice and Content-Range. The HTTP node downstream
+      // runs once per item, in order, which is exactly TikTok's "chunks must be
+      // uploaded sequentially" requirement — no loop node needed.
+      // The last chunk absorbs the remainder (TikTok's floor() rule).
+      id: 'tiktok-split',
+      name: 'TikTok: split chunks',
+      type: 'n8n-nodes-base.code',
+      typeVersion: 2,
+      position: pos(),
+      parameters: {
+        language: 'javaScript',
+        jsCode: `
+const plan = $('TikTok: measure clip').first().json;
+const { uploadUrl } = $('TikTok: parse init').first().json;
+const buf = await this.helpers.getBinaryDataBuffer(0, 'data');
+const { videoSize, chunkSize, totalChunkCount } = plan;
+if (buf.length !== videoSize) {
+  throw new Error('TikTok upload: buffer/plan size mismatch (' + buf.length + ' vs ' + videoSize + ').');
+}
+const out = [];
+for (let i = 0; i < totalChunkCount; i++) {
+  const start = i * chunkSize;
+  const end = i === totalChunkCount - 1 ? videoSize - 1 : (i + 1) * chunkSize - 1;
+  const slice = buf.subarray(start, end + 1);
+  out.push({
+    json: {
+      uploadUrl,
+      chunkIndex: i,
+      totalChunkCount,
+      contentRange: 'bytes ' + start + '-' + end + '/' + videoSize,
+    },
+    binary: { data: await this.helpers.prepareBinaryData(slice, 'chunk' + i + '.mp4', 'video/mp4') },
+  });
+}
+return out;
+`.trim(),
+      },
+    },
+    {
+      // PUT each chunk to the pre-authorized upload_url. It carries its own
+      // upload_id/upload_token, so NO Authorization header goes here. Content-Range
+      // is mandatory and n8n won't infer it. 206 = chunk accepted, more expected;
+      // 201 = final chunk received, TikTok starts processing.
+      id: 'tiktok-upload',
+      name: 'TikTok: upload bytes',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      position: pos(),
+      parameters: {
+        method: 'PUT',
+        url: '={{ $json.uploadUrl }}',
+        sendHeaders: true,
+        headerParameters: {
+          parameters: [
+            { name: 'Content-Type', value: 'video/mp4' },
+            { name: 'Content-Range', value: '={{ $json.contentRange }}' },
+          ],
+        },
+        sendBody: true,
+        contentType: 'binaryData',
+        inputDataFieldName: 'data',
+        options: { timeout: 600000 },
       },
     },
     {
@@ -740,6 +874,8 @@ return [{ json: { publishId } }];
       name: 'TikTok: save post',
       type: 'n8n-nodes-base.httpRequest',
       typeVersion: 4.2,
+      // The uploader emits one item per chunk; the post is recorded ONCE.
+      executeOnce: true,
       position: pos(),
       parameters: {
         method: 'POST',
@@ -749,7 +885,9 @@ return [{ json: { publishId } }];
         sendBody: true,
         contentType: 'json',
         specifyBody: 'json',
-        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "tiktok", external_post_id: $json.publishId, published_at: $now.toISO(), status: "published" }) }}`,
+        // publish_id comes from the init response, not from $json — the PUT node
+        // above replaced the item with TikTok's (empty) upload response.
+        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "tiktok", external_post_id: $("TikTok: parse init").first().json.publishId, published_at: $now.toISO(), status: "published" }) }}`,
         sendHeaders: true,
         headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
         options: {},
@@ -765,6 +903,7 @@ return [{ json: { publishId } }];
       name: 'TikTok: mark clip published',
       type: 'n8n-nodes-base.httpRequest',
       typeVersion: 4.2,
+      executeOnce: true,
       position: pos(),
       parameters: {
         method: 'PATCH',
@@ -804,10 +943,14 @@ const publishConnections = {
   'Download clip': { main: [[{ node: 'Upload to YouTube', type: 'main', index: 0 }]] },
   'Upload to YouTube': { main: [[{ node: 'Save post', type: 'main', index: 0 }]] },
   'Save post': { main: [[{ node: 'Mark clip published', type: 'main', index: 0 }]] },
-  // TikTok chain
-  'TikTok guard': { main: [[{ node: 'TikTok: init inbox upload', type: 'main', index: 0 }]] },
+  // TikTok chain (FILE_UPLOAD: download → measure → init → parse → PUT bytes → record)
+  'TikTok guard': { main: [[{ node: 'TikTok: download clip', type: 'main', index: 0 }]] },
+  'TikTok: download clip': { main: [[{ node: 'TikTok: measure clip', type: 'main', index: 0 }]] },
+  'TikTok: measure clip': { main: [[{ node: 'TikTok: init inbox upload', type: 'main', index: 0 }]] },
   'TikTok: init inbox upload': { main: [[{ node: 'TikTok: parse init', type: 'main', index: 0 }]] },
-  'TikTok: parse init': { main: [[{ node: 'TikTok: save post', type: 'main', index: 0 }]] },
+  'TikTok: parse init': { main: [[{ node: 'TikTok: split chunks', type: 'main', index: 0 }]] },
+  'TikTok: split chunks': { main: [[{ node: 'TikTok: upload bytes', type: 'main', index: 0 }]] },
+  'TikTok: upload bytes': { main: [[{ node: 'TikTok: save post', type: 'main', index: 0 }]] },
   'TikTok: save post': { main: [[{ node: 'TikTok: mark clip published', type: 'main', index: 0 }]] },
 }
 

@@ -8,9 +8,20 @@
   API on the n8n server; `/download` (+ Arabic transcript), `/clip` (9:16),
   `/cleanup` all pass end-to-end.
 - ✅ **YouTube datacenter-IP block SOLVED, free & permanent** (see Problem #1).
-- ⏳ **Now building:** the n8n workflow (the "brain" that orchestrates everything).
-- ⛔ **Blocked on owner input:** YouTube channel URL + Data API v3 key (needed only
-  at the "latest video from channel" node — the social-media step).
+- ✅ **Workflow "YouTube → Reels (draft)" LIVE & verified end-to-end.** 10 nodes,
+  produced 3 real Arabic-captioned 9:16 draft clips from a live YouTube download;
+  **dedup verified** (re-running the same video creates 0 duplicates).
+- ✅ **Secrets vault live** (`org_secrets`, service-role only) — Gemini + YouTube
+  Data API + YouTube OAuth client + webhook secret seeded encrypted.
+- ✅ **Auto-latest LIVE & verified on the owner's channel** (`@fardousnashaat`):
+  resolver "YouTube: latest → clip-job" picks the newest landscape upload
+  (uploads playlist + Data API v3, ≥5min filter) → authenticated dispatch → the
+  latest 51-min tarot video produced 3 Arabic-captioned 9:16 draft clips.
+- ✅ **Pipeline hardened:** landscape guard (rejects vertical) + webhook
+  header-auth (`x-rf-secret`; unauth → `403`).
+- ⏭ **Next:** cleanup workflow (manual) + dashboard Pipeline UI (list drafts +
+  preview + "Start clip job"/"Process latest") + optional Schedule trigger +
+  rotate the chat-exposed secrets.
 
 ## Target pipeline
 ```
@@ -78,6 +89,47 @@ came back stronger after injustice" (resilience-after-injustice). No names, no a
   latest-video, cleanup, draft-only). Do NOT run the template as-is.
 
 ## Problems & solutions
+### Problem #2 — Gemini model `gemini-2.5-flash` retired mid-build (HTTP 404)
+- **Symptom:** "AI: pick moments" failed — `models/gemini-2.5-flash is no longer available to new users`.
+- **Fix:** switched to `gemini-flash-latest` (an alias that tracks the current stable free flash → future-proof against the next retirement).
+
+### Problem #3 — YouTube rate-limited subtitle downloads (HTTP 429), killing the job
+- **Symptom:** the whole `/download` failed on `Unable to download video subtitles … 429 Too Many Requests` even though the video downloaded fine. Root cause: `--sub-langs ar.*,en.*` fetched ~13 subtitle tracks → rate-limit.
+- **Fix (media-worker):** decoupled — download the **video** first (must succeed), then fetch subtitles as a **best-effort** second call (`.catch`), narrowed to `ar,en` (2 tracks) + `--sleep-requests 1 --retries 5`. A subtitle failure can never break the pipeline now.
+
+### Problem #4 — Gemini returned truncated JSON → 0 moments (silent success)
+- **Symptom:** "Parse moments" produced 0 items, the workflow reported *success*, and 0 drafts were written — a silent skip.
+- **Fixes:** (a) `responseSchema` (typed ARRAY of {start,end,score,caption}) + `maxOutputTokens:2048` + `thinkingConfig.thinkingBudget:0` → Gemini always returns a complete, well-formed array; (b) Parse node made **resilient** (repairs a truncated array) and **fails loudly** if it can't produce ≥1 valid moment (no more fake success); (c) the prompt now pins start/end within `[0, duration]` so the AI can't hallucinate timestamps past the video.
+
+### Problem #5 — n8n "invalid syntax" building the Gemini request
+- **Symptom:** "AI: pick moments" threw `invalid syntax` before sending — a large object literal (with `responseSchema`) inline in an `={{ }}` expression doesn't parse.
+- **Fix:** assemble the full Gemini request body in the **"Build prompt" Code node** (reliable JS) and let the HTTP node send just `={{ JSON.stringify($json.geminiBody) }}`.
+
+### Problem #6 — Enhanced-clip pipeline death-spiral (clips uploaded but never saved)
+- **Symptom:** after adding the video enhancement, every run errored at the **Clip**
+  node with *"connection aborted, perhaps the server is offline"* after ~15 min;
+  the 3 clips got cut + uploaded to Storage but **no rows were saved** to the DB,
+  and the server `load average` climbed to **17× on 2 vCPU**.
+- **Root cause (found by measurement, not guessing):** the n8n HTTP node fires the
+  **3 /clip requests CONCURRENTLY**, so 3 `ffmpeg` encodes fought over 2 cores.
+  Under that contention each clip blew past the node timeout; when n8n aborted the
+  request, the media-worker's `ffmpeg` **kept running** (orphan), and orphans
+  accumulated into a thrash spiral. `smartblur` (the "AI-look" skin smooth) made it
+  far worse — ~24 min/clip alone.
+- **Fixes (all in `media-worker/server.mjs` + `build-workflow.mjs`):**
+  1. **Encode mutex** (`withEncodeLock`) — one `ffmpeg` at a time regardless of how
+     many /clip requests arrive concurrently. This is the key fix (load → ~2-3).
+  2. **Orphan kill** (`killOrphans` at each `/download`) — a new video clears any
+     leftover `ffmpeg` from a prior failed job, so encodes never pile up.
+  3. **Dropped `smartblur`** (too heavy for 2 vCPU); lighter/faster chain
+     (`bicubic` scale + `hqdn3d` + `cas` + grade, preset `veryfast`, CRF 20) ≈
+     5 min/clip.
+  4. **Retry** on the AI + Download nodes (Gemini returns transient 503s).
+  5. **30-min** timeout on the Clip/Download HTTP nodes (margin for 3 serial clips).
+- **Verified:** a full video ran clean (`ffmpeg`=1, load ~3) and saved 3
+  previewable draft clips. **Constraint learned:** on 2 vCPU the enhancement MUST
+  stay light + serialized; heavier looks (smartblur/AI) need a bigger box or GPU.
+
 ### Problem #1 — YouTube blocks the datacenter IP ("Sign in to confirm you're not a bot")
 - **Tried & failed (free):** all yt-dlp player clients (tv/android/ios/mweb/web_safari/web_embedded); PO-token provider alone; Deno alone.
 - **Root cause:** Hostinger IP is hard-flagged → players return `LOGIN_REQUIRED` → an authenticated session (cookies) is mandatory.

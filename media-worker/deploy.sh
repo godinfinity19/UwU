@@ -39,12 +39,18 @@ docker run -d --name rf-browser --restart unless-stopped --network "$NET" \
 cd "$DIR"
 docker build -t rf-media-worker .
 SECRET="$(secret_or_new "$DIR/.worker-secret" 24)"
+# Supabase Storage creds (clip preview) live in a gitignored server-side file:
+#   $DIR/.supabase.env  ->  SUPABASE_URL=... / SUPABASE_SERVICE_KEY=... / STORAGE_BUCKET=clips
+[ -f "$DIR/.supabase.env" ] && set -a && . "$DIR/.supabase.env" && set +a
 docker rm -f rf-media-worker >/dev/null 2>&1 || true
 docker run -d --name rf-media-worker --restart unless-stopped \
   --network "$NET" -p 127.0.0.1:8099:8080 \
   -e WORKER_SECRET="$SECRET" -e DATA_DIR=/data \
   -e POT_BASE_URL="http://bgutil-provider:4416" \
   -e BROWSER_PROFILE="/browser/.config/chromium" \
+  -e SUPABASE_URL="${SUPABASE_URL:-}" \
+  -e SUPABASE_SERVICE_KEY="${SUPABASE_SERVICE_KEY:-}" \
+  -e STORAGE_BUCKET="${STORAGE_BUCKET:-clips}" \
   -v rf_media_data:/data \
   -v rf_browser_config:/browser:ro \
   rf-media-worker

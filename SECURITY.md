@@ -13,15 +13,42 @@ requirement (Constitution §8) — this document is kept current with the code.
   - Supabase **service_role/secret** key → server-only env, never shipped to the client (Phase 2+).
   - Platform OAuth tokens (YouTube/TikTok/Facebook) → **encrypted at rest** in the DB (below).
   - `TOKEN_ENCRYPTION_KEY` → server-only env; the master key for at-rest encryption.
-- **Rule:** app infrastructure secrets belong in **env**, not the database. Only
-  per-tenant/user sensitive data (platform tokens) is stored in the DB, encrypted.
-- **Rotation:** if a secret is ever exposed, rotate it in Supabase/provider and
-  update the env. Re-encrypt stored ciphertext when rotating `TOKEN_ENCRYPTION_KEY`.
+- **Rule:** only the **bootstrap** keys needed to *reach* the vault live in env
+  (Supabase URL + anon key, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`).
+  Every other secret (provider API keys, OAuth client secrets, per-tenant platform
+  tokens) lives in the encrypted **secrets vault** (below).
+- **Rotation:** if a secret is ever exposed, rotate it at the provider and
+  overwrite it in the vault via `setSecret()`. Re-encrypt stored ciphertext when
+  rotating `TOKEN_ENCRYPTION_KEY`.
+  - ⚠️ **Pending rotation (exposed in chat during setup):** Gemini/Google key,
+    YouTube Data API v3 key, YouTube OAuth client secret, n8n API access token,
+    Supabase DB password. Regenerate each at the provider, then `setSecret()`.
+
+## Secrets vault (`org_secrets`) — three-layer model
+1. **DB (source of truth):** `org_secrets` (migration `0005`) — org-bound key→value.
+   Each value is **AES-256-GCM** encrypted *before* it reaches Postgres. The table
+   is **service-role only**: RLS enabled, **zero grants** to `anon`/`authenticated`.
+   Verified: an `anon` SELECT returns `401 permission denied`. A stolen DB dump is
+   useless without `TOKEN_ENCRYPTION_KEY` (env-only). No policy, no client path in.
+2. **Dashboard backend:** `app/src/lib/secrets/` (`getSecret`/`setSecret`/`hasSecret`/
+   `listSecretKeys`/`deleteSecret`) is the only sanctioned door — server-only, uses
+   the service-role admin client (`lib/supabase/admin.ts`) + the crypto module.
+   `SECRET_KEYS` is a typed registry so a key can't be mistyped at runtime.
+3. **n8n:** operational secrets the workflows call live in n8n's own encrypted
+   credential vault (media-worker secret, Gemini key, Supabase service key, YouTube
+   Data key, YouTube OAuth, `x-rf-secret` webhook secret) — n8n encrypts them with
+   its own `N8N_ENCRYPTION_KEY`.
+
+The **media-worker** also holds the Supabase service key (server-side env, gitignored
+`/docker/media-worker/.supabase.env`) so it can upload clips to the private `clips`
+Storage bucket. Same trust tier as n8n; never exposed to any client. Clip media is
+served to the browser only via **short-lived signed URLs** minted server-side.
 
 ## Encryption at rest
 - `app/src/lib/crypto/encryption.ts` — **AES-256-GCM** authenticated encryption.
   Ciphertext format `v1.<iv>.<authTag>.<data>` (base64url). Key = 32-byte
-  `TOKEN_ENCRYPTION_KEY`. Used for `platform_accounts.access_token/refresh_token`.
+  `TOKEN_ENCRYPTION_KEY`. Used for the secrets vault (`org_secrets.value_ciphertext`),
+  `platform_accounts.access_token/refresh_token`, and `n8n_connections.*_ciphertext`.
 - Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
 
 ## Row Level Security

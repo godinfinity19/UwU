@@ -15,7 +15,7 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY package.json ./
-COPY server.mjs ./
+COPY server.mjs s3.mjs ./
 
 ENV NODE_ENV=production
 ENV DATA_DIR=/data

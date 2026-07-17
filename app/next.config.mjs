@@ -7,12 +7,16 @@ const ContentSecurityPolicy = [
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-  "img-src 'self' data: blob:",
+  // Clip thumbnails load from the active storage backend (Cloudflare R2 / Supabase);
+  // platform-insight thumbnails come from YouTube/Meta CDNs.
+  "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com https://*.ytimg.com https://*.fbcdn.net https://*.cdninstagram.com",
+  // 9:16 clip previews are streamed from the private bucket via signed URLs (R2/Supabase).
+  "media-src 'self' blob: https://*.supabase.co https://*.r2.cloudflarestorage.com",
   "font-src 'self' https://fonts.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // Next injects inline bootstrap scripts; 'unsafe-eval' is needed in dev/HMR.
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  // Browser only talks to same-origin; Supabase kept for any client-side use.
+  // Browser only talks to same-origin; Supabase kept for signed-URL media + APIs.
   "connect-src 'self' https://*.supabase.co",
 ].join('; ')
 

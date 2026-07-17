@@ -1,9 +1,9 @@
 'use client'
 
 import { LogOut } from 'lucide-react'
+import { ActivityCentre } from '@/components/activity/activity-centre'
 import { CurrencyToggle } from '@/components/currency-toggle'
 import { MobileNav } from '@/components/mobile-nav'
-import { ProgressButton } from '@/components/progress-button'
 import { WorldClock } from '@/components/world-clock'
 import { signOut } from '@/lib/auth/actions'
 
@@ -12,7 +12,7 @@ export function Topbar({ userName, email }: { userName: string; email: string })
     <header className="surface-chrome sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border px-3 py-3 sm:gap-3 sm:px-6">
       <div className="flex items-center gap-2 sm:gap-3">
         <MobileNav userName={userName} email={email} />
-        <ProgressButton />
+        <ActivityCentre />
         <div className="hidden sm:block">
           <WorldClock />
         </div>

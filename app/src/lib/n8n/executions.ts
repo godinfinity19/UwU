@@ -38,6 +38,8 @@ export type N8nExecutionDetail = {
   executedNodes: string[]
   lastNodeExecuted: string | null
   downloadJson: Record<string, unknown> | null
+  /** The body the webhook that started this execution was called with. */
+  triggerBody: Record<string, unknown> | null
   errorMessage: string | null
 }
 
@@ -139,9 +141,26 @@ function nodeJson(runData: Record<string, unknown>, node: string): Record<string
 }
 
 /**
+ * The `body` a webhook node was called with. WHY it scans for the webhook *shape*
+ * instead of naming the trigger nodes: this adapter must stay free of pipeline
+ * knowledge (§A2) — mapping a trigger to meaning is the caller's job. The full
+ * `{ headers, params, query, body }` envelope is required so an ordinary node that
+ * happens to output a `body` field can't impersonate a trigger.
+ */
+function webhookBody(runData: Record<string, unknown>): Record<string, unknown> | null {
+  for (const node of Object.keys(runData)) {
+    const json = nodeJson(runData, node)
+    const body = asRecord(json?.body)
+    if (body && asRecord(json?.headers)) return body
+  }
+  return null
+}
+
+/**
  * Fetch one execution with data and reduce it to the fields the dashboard needs:
  * which nodes have finished, the last one executed, the Download node's metadata
- * (video title/id), and any error message. Returns null if the call fails.
+ * (video title/id), the body its webhook was triggered with, and any error
+ * message. Returns null if the call fails.
  */
 export async function fetchExecutionDetail(
   creds: N8nCredentials,
@@ -157,6 +176,7 @@ export async function fetchExecutionDetail(
       executedNodes: Object.keys(runData),
       lastNodeExecuted: typeof lastNode === 'string' ? lastNode : null,
       downloadJson: nodeJson(runData, 'Download'),
+      triggerBody: webhookBody(runData),
       errorMessage: typeof errorMessage === 'string' ? errorMessage : null,
     }
   } catch {

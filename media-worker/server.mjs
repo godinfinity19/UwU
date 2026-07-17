@@ -4,12 +4,38 @@
 import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, statfs } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { r2PutFile } from './s3.mjs'
 
-const run = promisify(execFile)
+// Every external tool run is tied to its HTTP request's AbortSignal: when the
+// caller disconnects, ONLY that request's child is killed immediately (no CPU
+// wasted on work nobody will read, no blanket-kill that could hit a healthy
+// sibling encode). execFile's native `signal` option does the SIGTERM for us.
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { ...EXEC_LIMIT, ...opts }, (err, stdout, stderr) => {
+      if (err) reject(err)
+      else resolve({ stdout, stderr })
+    })
+  })
+}
+
+// Serialize CPU-heavy encodes. n8n fires the 3 /clip requests CONCURRENTLY, but a
+// 2-vCPU box must run ONE ffmpeg at a time or it thrashes into a death spiral.
+// This mutex queues encodes so they run back-to-back (each still finishes well
+// inside the request timeout).
+let encodeLock = Promise.resolve()
+function withEncodeLock(task) {
+  const result = encodeLock.then(task, task)
+  encodeLock = result.then(
+    () => {},
+    () => {},
+  )
+  return result
+}
 
 const PORT = Number(process.env.PORT || 8080)
 const SECRET = process.env.WORKER_SECRET || ''
@@ -21,6 +47,55 @@ const BROWSER_PROFILE = process.env.BROWSER_PROFILE || ''
 // check by generating the same Proof-of-Origin token a real browser would).
 const POT_BASE_URL = process.env.POT_BASE_URL || ''
 const EXEC_LIMIT = { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }
+
+// Object storage for clip media (dashboard previews via signed URLs). Two backends
+// behind one door: Cloudflare R2 (S3, big files, free egress) is preferred when
+// configured; Supabase Storage is the fallback. Same object-key scheme either way,
+// so the dashboard reads the stored key against whichever backend is active.
+const R2 =
+  process.env.R2_ACCOUNT_ID &&
+  process.env.R2_ACCESS_KEY_ID &&
+  process.env.R2_SECRET_ACCESS_KEY &&
+  process.env.R2_BUCKET
+    ? {
+        accountId: process.env.R2_ACCOUNT_ID,
+        accessKeyId: process.env.R2_ACCESS_KEY_ID,
+        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+        bucket: process.env.R2_BUCKET,
+      }
+    : null
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '')
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || ''
+const STORAGE_BUCKET = process.env.STORAGE_BUCKET || 'clips'
+const STORAGE_ENABLED = Boolean(R2) || Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY)
+
+// ---- Clip enhancement (free, CPU): denoise + contrast-adaptive sharpen + a moody
+//      cinematic grade + clean, loudness-normalized audio. Tunable via env.
+const ENHANCE = process.env.ENHANCE !== '0' // on by default
+// High quality is safe now that the encode mutex serializes ffmpeg (no thrash).
+// At a FIXED CRF the x264 preset changes speed/size, not visual quality — so
+// `faster` renders ~2x quicker than `medium` at the same CRF-17 target (files
+// come out ~20% larger; R2 absorbs that). Big timeout headroom on 2 vCPU.
+const ENC_PRESET = process.env.ENC_PRESET || 'faster'
+const ENC_CRF = process.env.ENC_CRF || '17' // visually high quality (near-lossless at 1080)
+// Crop the 9:16 window FIRST, then scale — lanczos processes ~3x fewer pixels
+// than scale-then-crop on a 16:9 source, sampling the exact same source region
+// (quality-neutral, big speedup). min() handles any orientation exactly.
+const VF_BASE = "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920:flags=lanczos,setsar=1"
+// Clean + vibrant grade: light denoise (preserves detail) → contrast-adaptive
+// sharpen (crisp) → natural, punchy colors (no dull/desaturated cast, no vignette).
+const VF_ENHANCE =
+  ',hqdn3d=1.5:1.2:4:4,cas=0.5' +
+  ',eq=contrast=1.04:brightness=0.01:saturation=1.14:gamma=0.98'
+// Clear, clean VOICE: de-rumble → gentle denoise (hiss/hum) → cut mud → boost
+// presence + air (fixes the "muffled" sound) → gentle compression → EBU R128
+// loudness → true-peak limit. (Steady background hiss is removed; overlapping
+// human speech can't be fully removed by any filter.)
+const AF_ENHANCE =
+  'highpass=f=90,afftdn=nr=10:nf=-25,' +
+  'equalizer=f=200:t=q:w=1:g=-2.5,equalizer=f=3500:t=q:w=1.4:g=3.5,equalizer=f=9000:t=h:g=2,' +
+  'acompressor=threshold=-18dB:ratio=3:attack=15:release=200,' +
+  'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.97'
 
 function ytBase() {
   // --remote-components ejs:github lets yt-dlp fetch the official signature/nsig
@@ -81,10 +156,11 @@ function parseVtt(vtt) {
   return cues.filter((c, i) => i === 0 || c.text !== cues[i - 1].text)
 }
 
-async function download({ url }) {
+async function download({ url }, ctx = {}) {
   if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new HttpError(400, 'bad url')
+  await ensureDiskSpace()
 
-  const { stdout } = await run('yt-dlp', [...ytBase(), '-J', url], EXEC_LIMIT)
+  const { stdout } = await run('yt-dlp', [...ytBase(), '-J', url], { signal: ctx.signal })
   const meta = JSON.parse(stdout)
   const id = meta.id
   if (!isId(id)) throw new HttpError(400, 'bad video id')
@@ -92,29 +168,61 @@ async function download({ url }) {
   const dir = path.join(DATA, id)
   await mkdir(dir, { recursive: true })
 
+  // 1) Video (+audio) — this MUST succeed. No subtitles here so a subtitle
+  //    rate-limit can never fail the download.
   await run(
     'yt-dlp',
     [
       ...ytBase(),
       '-f',
-      'bv*[height<=1080]+ba/b[height<=1080]/b',
+      'bv*[height<=1440]+ba/b[height<=1440]/b',
       '--merge-output-format',
       'mp4',
-      '--write-auto-subs',
-      '--sub-langs',
-      'ar.*,en.*',
-      '--sub-format',
-      'vtt',
       '-o',
       path.join(dir, 'source.%(ext)s'),
       url,
     ],
-    EXEC_LIMIT,
+    { signal: ctx.signal },
   )
+
+  // 2) Subtitles / transcript — BEST-EFFORT. A 429 (too many requests) or a
+  //    video with no captions must never break the pipeline; the transcript is
+  //    a bonus. Narrowed to ar,en (2 tracks, not ~13) + gentle pacing to avoid
+  //    the rate-limit that was aborting the whole job.
+  await run(
+    'yt-dlp',
+    [
+      ...ytBase(),
+      '--skip-download',
+      '--write-auto-subs',
+      '--write-subs',
+      '--sub-langs',
+      'ar,en',
+      '--sub-format',
+      'vtt',
+      '--sleep-requests',
+      '1',
+      '--retries',
+      '5',
+      '-o',
+      path.join(dir, 'source.%(ext)s'),
+      url,
+    ],
+    // Bounded tighter than the main download: a subtitle rate-limit must not
+    // inflate /download latency toward the ceiling.
+    { signal: ctx.signal, timeout: 3 * 60 * 1000 },
+  ).catch((e) => {
+    console.warn('subtitles best-effort failed:', String(e.message || e).split('\n').pop())
+  })
 
   const files = await readdir(dir)
   const video = files.find((f) => f.startsWith('source') && f.endsWith('.mp4'))
-  const vttFile = files.find((f) => f.endsWith('.vtt'))
+  // Deterministic transcript pick: Arabic first (the content language), then
+  // English — never "whichever readdir returned first".
+  const vttFile =
+    files.find((f) => f.endsWith('.ar.vtt')) ??
+    files.find((f) => f.endsWith('.en.vtt')) ??
+    files.find((f) => f.endsWith('.vtt'))
   if (!video) throw new HttpError(500, 'download produced no mp4')
   const transcript = vttFile ? parseVtt(await readFile(path.join(dir, vttFile), 'utf8')) : []
 
@@ -132,7 +240,93 @@ async function download({ url }) {
   }
 }
 
-async function clip({ id, start, end, index }) {
+// A transient 5xx/429 must not discard a multi-minute encode: uploads are
+// idempotent overwrites (PUT / x-upsert), so a bounded backoff retry is safe.
+async function withUploadRetry(task) {
+  const delays = [500, 3000, 10000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await task()
+    } catch (e) {
+      const status = e?.status ?? 0
+      const retriable = status === 429 || status >= 500 || status === 0
+      if (!retriable || attempt >= delays.length) throw e
+      console.warn(`upload retry ${attempt + 1} after: ${String(e.message || e).slice(0, 120)}`)
+      await new Promise((r) => setTimeout(r, delays[attempt]))
+    }
+  }
+}
+
+async function uploadToStorage(localPath, objectPath, contentType) {
+  if (!STORAGE_ENABLED) return null
+
+  // Preferred backend: Cloudflare R2 — STREAMED (constant memory, no OOM on
+  // big max-quality clips).
+  if (R2) {
+    try {
+      await withUploadRetry(() => r2PutFile(R2, objectPath, localPath, contentType))
+      return objectPath
+    } catch (e) {
+      throw new HttpError(502, `storage upload failed: ${String(e.message || e).slice(0, 200)}`)
+    }
+  }
+
+  // Fallback backend: Supabase Storage.
+  const bytes = await readFile(localPath)
+  return withUploadRetry(async () => {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${objectPath}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+        apikey: SUPABASE_SERVICE_KEY,
+        'Content-Type': contentType,
+        'x-upsert': 'true',
+      },
+      body: bytes,
+    })
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '')
+      throw new HttpError(502, `storage upload failed (${res.status}): ${detail.slice(0, 200)}`)
+    }
+    return objectPath
+  })
+}
+
+// Cut the 9:16 clip and (optionally) enhance it: denoise + sharpen + vibrant
+// grade + clean audio. Falls back to a plain fast cut when ENHANCE=0.
+async function renderClip(srcPath, outPath, s, e, signal) {
+  const vf = ENHANCE ? VF_BASE + VF_ENHANCE : VF_BASE
+  const preset = ENHANCE ? ENC_PRESET : 'veryfast'
+  const crf = ENHANCE ? ENC_CRF : '23'
+  // Duration-aware ceiling: ~8x realtime covers the worst observed encode ratio,
+  // so a short clip fails fast while a long one is never timeout-killed mid-way.
+  const timeout = Math.max(5 * 60 * 1000, (e - s) * 1000 * 8)
+  await run(
+    'ffmpeg',
+    [
+      '-y', '-ss', String(s), '-i', srcPath, '-t', String(e - s),
+      '-vf', vf,
+      ...(ENHANCE ? ['-af', AF_ENHANCE] : []),
+      '-c:v', 'libx264', '-preset', preset, '-crf', crf,
+      // loudnorm internally resamples to 192k and would emit 96kHz AAC; pin the
+      // platform-standard 48kHz instead.
+      '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-movflags', '+faststart',
+      outPath,
+    ],
+    { signal, timeout },
+  )
+}
+
+// Poster thumbnail (best-effort) — a single frame ~2s into the clip.
+async function renderThumbnail(clipPath, thumbPath, len, signal) {
+  await run(
+    'ffmpeg',
+    ['-y', '-ss', String(Math.min(2, len / 2)), '-i', clipPath, '-vframes', '1', '-vf', 'scale=540:960', thumbPath],
+    { signal, timeout: 60 * 1000 },
+  ).catch(() => {})
+}
+
+async function clip({ id, start, end, index }, ctx = {}) {
   if (!isId(id)) throw new HttpError(400, 'bad id')
   const s = Number(start)
   const e = Number(end)
@@ -145,42 +339,72 @@ async function clip({ id, start, end, index }) {
   if (!src) throw new HttpError(404, 'source not found — download first')
 
   const out = path.join(dir, `clip_${idx}.mp4`)
-  await run(
-    'ffmpeg',
-    [
-      '-y',
-      '-ss',
-      String(s),
-      '-i',
-      path.join(dir, src),
-      '-t',
-      String(e - s),
-      '-vf',
-      'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'veryfast',
-      '-crf',
-      '23',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '128k',
-      '-movflags',
-      '+faststart',
-      out,
-    ],
-    EXEC_LIMIT,
-  )
+  const thumb = path.join(dir, `thumb_${idx}.jpg`)
+  // One encode at a time (see withEncodeLock). Extension point: a GPU AI-upscale
+  // pass can post-process `out` here later, behind an env flag.
+  await withEncodeLock(async () => {
+    // The caller may have disconnected while this task sat in the queue — do
+    // not burn 5+ minutes of CPU on a response nobody will read.
+    if (ctx.signal?.aborted) throw new HttpError(499, 'client disconnected')
+    await renderClip(path.join(dir, src), out, s, e, ctx.signal)
+    await renderThumbnail(out, thumb, e - s, ctx.signal)
+  })
 
-  return { id, index: idx, path: out, duration: e - s }
+  const storage_path = await uploadToStorage(out, `${id}/clip_${idx}.mp4`, 'video/mp4')
+  let thumb_storage_path = null
+  if (existsSync(thumb)) {
+    thumb_storage_path = await uploadToStorage(thumb, `${id}/thumb_${idx}.jpg`, 'image/jpeg').catch(() => null)
+  }
+
+  return { id, index: idx, path: out, storage_path, thumb_storage_path, duration: e - s }
 }
 
 async function cleanup({ id }) {
   if (!isId(id)) throw new HttpError(400, 'bad id')
   await rm(path.join(DATA, id), { recursive: true, force: true })
   return { id, cleaned: true }
+}
+
+// ── disk hygiene: /data must never fill the box ─────────────────────────────
+const REAP_AGE_MS = Number(process.env.REAP_AGE_HOURS || 12) * 60 * 60 * 1000
+const MIN_FREE_BYTES = Number(process.env.MIN_FREE_GB || 5) * 1024 * 1024 * 1024
+
+/** Delete job dirs untouched for REAP_AGE_MS — sources/clips are already in
+ *  object storage + DB by then; /data is only a working area. */
+async function reapOldJobs() {
+  try {
+    const entries = await readdir(DATA, { withFileTypes: true })
+    const cutoff = Date.now() - REAP_AGE_MS
+    for (const ent of entries) {
+      if (!ent.isDirectory() || !isId(ent.name)) continue
+      const dir = path.join(DATA, ent.name)
+      const info = await stat(dir).catch(() => null)
+      if (info && info.mtimeMs < cutoff) {
+        await rm(dir, { recursive: true, force: true }).catch(() => {})
+        console.warn(`reaped stale job dir ${ent.name}`)
+      }
+    }
+  } catch (e) {
+    console.warn('reaper failed:', String(e.message || e).slice(0, 120))
+  }
+}
+setInterval(reapOldJobs, 30 * 60 * 1000).unref()
+
+/** Refuse new downloads when the disk is nearly full (force-reap first). */
+async function ensureDiskSpace() {
+  try {
+    const fs = await statfs(DATA)
+    if (fs.bavail * fs.bsize < MIN_FREE_BYTES) {
+      await reapOldJobs()
+      const after = await statfs(DATA)
+      if (after.bavail * after.bsize < MIN_FREE_BYTES) {
+        throw new HttpError(507, 'insufficient disk space on worker')
+      }
+    }
+  } catch (e) {
+    if (e instanceof HttpError) throw e
+    /* statfs unsupported → skip the guard rather than block downloads */
+  }
 }
 
 const ROUTES = {
@@ -214,13 +438,30 @@ const server = createServer(async (req, res) => {
     const handler = ROUTES[key]
     if (!handler) return send(404, { error: 'not found' })
 
+    // Tie all child processes to this request's lifetime: if the caller
+    // disconnects, abort exactly this request's work (nothing else).
+    // NOTE: must be the RESPONSE 'close' — `req.on('close')` fires as soon as
+    // the request body is fully read (Node ≥16), which would abort every job
+    // instantly. `res` closes only on completion or a torn connection.
+    const ac = new AbortController()
+    res.on('close', () => {
+      if (!res.writableEnded) ac.abort()
+    })
+
     const body = req.method === 'POST' ? JSON.parse((await readBody(req)) || '{}') : {}
-    const result = await handler(body)
+    const result = await handler(body, { signal: ac.signal })
     send(200, result)
   } catch (err) {
     const status = err instanceof HttpError ? err.status : 500
     send(status, { error: err.message ?? 'error' })
   }
 })
+
+// n8n fires the 3 /clip requests at once but the mutex serializes them, so the
+// LAST request stays open for (2 prior encodes + its own) ≈ up to ~24 min. Lift
+// the request timeout well past that (and past the 15-min per-ffmpeg EXEC_LIMIT)
+// so a queued /clip is never aborted mid-wait ("connection aborted").
+server.requestTimeout = 40 * 60 * 1000
+server.headersTimeout = 0
 
 server.listen(PORT, () => console.warn(`media-worker listening on :${PORT}`))
