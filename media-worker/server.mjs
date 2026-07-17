@@ -407,10 +407,96 @@ async function ensureDiskSpace() {
   }
 }
 
+// ── TikTok upload ────────────────────────────────────────────────────────────
+// WHY this lives in the worker and not in n8n: n8n's HTTP node streams a binary
+// field from disk, which leaves the PUT without a byte-accurate Content-Length,
+// and TikTok's range checker rejects the chunk (416; 500 on the final chunk once
+// a Code node sets the header by hand). Replaying the identical chunk plan with
+// plain fetch is accepted — 206 per chunk, 201 on the last. So the bytes belong
+// where a real fetch exists, which is here; pushing media is this service's job
+// anyway. n8n now makes one call and gets a publish_id back.
+const TIKTOK_INIT_URL = 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
+const TIKTOK_MIN_CHUNK = 5 * 1024 * 1024
+const TIKTOK_MAX_CHUNK = 64 * 1024 * 1024
+
+/**
+ * TikTok derives total_chunk_count as floor(video_size / chunk_size), so the LAST
+ * chunk absorbs the remainder rather than getting an index of its own. Files that
+ * fit in one chunk go whole; anything over 64MB MUST genuinely split (a lone chunk
+ * swallowing the rest is rejected with "The chunk size is invalid").
+ */
+function planChunks(videoSize) {
+  if (videoSize <= TIKTOK_MAX_CHUNK) return { chunkSize: videoSize, totalChunkCount: 1 }
+  const parts = Math.ceil(videoSize / TIKTOK_MAX_CHUNK)
+  const chunkSize = Math.max(TIKTOK_MIN_CHUNK, Math.floor(videoSize / parts))
+  return { chunkSize, totalChunkCount: Math.floor(videoSize / chunkSize) }
+}
+
+async function tiktokUpload({ storageUrl, token }, { signal } = {}) {
+  if (!storageUrl) throw new HttpError(400, 'storageUrl is required')
+  if (!token) throw new HttpError(400, 'token is required')
+
+  const media = await fetch(storageUrl, { signal })
+  if (!media.ok) throw new HttpError(502, `clip fetch failed: ${media.status}`)
+  const buf = Buffer.from(await media.arrayBuffer())
+  const videoSize = buf.length
+  if (!videoSize) throw new HttpError(502, 'the downloaded clip is empty (0 bytes)')
+
+  const { chunkSize, totalChunkCount } = planChunks(videoSize)
+  if (totalChunkCount < 1 || totalChunkCount > 1000) {
+    throw new HttpError(400, `cannot plan chunks for ${videoSize} bytes (count=${totalChunkCount})`)
+  }
+
+  const initRes = await fetch(TIKTOK_INIT_URL, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify({
+      source_info: { source: 'FILE_UPLOAD', video_size: videoSize, chunk_size: chunkSize, total_chunk_count: totalChunkCount },
+    }),
+    signal,
+  })
+  const init = await initRes.json().catch(() => ({}))
+  // TikTok answers 200 with a non-'ok' error code — status alone proves nothing.
+  if (init?.error?.code && init.error.code !== 'ok') {
+    throw new HttpError(502, `TikTok init failed: ${init.error.code} — ${init.error.message ?? ''}`)
+  }
+  const publishId = init?.data?.publish_id
+  const uploadUrl = init?.data?.upload_url
+  if (!publishId || !uploadUrl) throw new HttpError(502, 'TikTok init returned no publish_id/upload_url')
+
+  for (let i = 0; i < totalChunkCount; i++) {
+    const start = i * chunkSize
+    const end = i === totalChunkCount - 1 ? videoSize - 1 : (i + 1) * chunkSize - 1
+    const slice = buf.subarray(start, end + 1)
+    // The upload_url carries its own upload_id/upload_token — NO Authorization here.
+    const res = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'video/mp4',
+        'content-length': String(slice.length),
+        'content-range': `bytes ${start}-${end}/${videoSize}`,
+      },
+      body: slice,
+      signal,
+    })
+    // 206 = stored, more expected. 201 = final chunk in, TikTok starts processing.
+    if (res.status !== 206 && res.status !== 201) {
+      const body = await res.text().catch(() => '')
+      throw new HttpError(
+        502,
+        `TikTok chunk ${i + 1}/${totalChunkCount} (bytes ${start}-${end}/${videoSize}) rejected with ${res.status} — ${body.slice(0, 200)}`,
+      )
+    }
+  }
+
+  return { publishId, videoSize, chunkSize, totalChunkCount }
+}
+
 const ROUTES = {
   'POST /download': download,
   'POST /clip': clip,
   'POST /cleanup': cleanup,
+  'POST /tiktok-upload': tiktokUpload,
 }
 
 function readBody(req) {

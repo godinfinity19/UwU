@@ -686,191 +686,21 @@ return [{ json: g }];
       },
     },
     {
-      // Pull the clip into n8n as binary. TikTok never sees this URL — it only
-      // needs to be reachable from the n8n box for the length of this request.
-      id: 'tiktok-download',
-      name: 'TikTok: download clip',
-      type: 'n8n-nodes-base.httpRequest',
-      typeVersion: 4.2,
-      position: pos(),
-      parameters: {
-        method: 'GET',
-        url: '={{ $json.storageUrl }}',
-        options: { response: { response: { responseFormat: 'file', outputPropertyName: 'data' } }, timeout: 300000 },
-      },
-    },
-    {
-      // video_size MUST be the real byte length of what we are about to PUT: it is
-      // asserted twice (init's source_info and the PUT's Content-Range), and any
-      // mismatch fails the upload. Measure the buffer — never trust a metadata field.
-      id: 'tiktok-measure',
-      name: 'TikTok: measure clip',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: pos(),
-      parameters: {
-        language: 'javaScript',
-        jsCode: `
-const g = $('TikTok guard').first().json;
-const buf = await this.helpers.getBinaryDataBuffer(0, 'data');
-const videoSize = buf.length;
-if (!videoSize) throw new Error('TikTok upload: the downloaded clip is empty (0 bytes).');
-
-// Chunk plan. TikTok's rules: chunk_size must be 5MB..64MB; anything larger than
-// 64MB MUST genuinely be split into multiple chunks (a single chunk absorbing the
-// remainder is rejected with "The chunk size is invalid" — verified live); and
-// total_chunk_count is derived as floor(video_size / chunk_size), a floor, so the
-// LAST chunk absorbs the remainder instead of getting an index of its own.
-// Files <=64MB go whole (<5MB MUST go whole). Max 1000 chunks.
-const MIN_CHUNK = 5 * 1024 * 1024;
-const MAX_CHUNK = 64 * 1024 * 1024;
-let chunkSize, totalChunkCount;
-if (videoSize <= MAX_CHUNK) {
-  chunkSize = videoSize;
-  totalChunkCount = 1;
-} else {
-  // Split evenly into the fewest chunks that keeps each one <= 64MB.
-  const parts = Math.ceil(videoSize / MAX_CHUNK);
-  chunkSize = Math.max(MIN_CHUNK, Math.floor(videoSize / parts));
-  // Mirror TikTok's own derivation so our count can never disagree with theirs.
-  totalChunkCount = Math.floor(videoSize / chunkSize);
-}
-if (totalChunkCount < 1 || totalChunkCount > 1000) {
-  throw new Error('TikTok upload: cannot plan chunks for ' + videoSize + ' bytes (count=' + totalChunkCount + ').');
-}
-return [{
-  json: { ...g, videoSize, chunkSize, totalChunkCount },
-  binary: $input.first().binary,
-}];
-`.trim(),
-      },
-    },
-    {
-      // TikTok Content Posting API — init an INBOX (draft) upload via FILE_UPLOAD.
-      // The token comes from the webhook payload (see README token-wiring note),
-      // NOT a static n8n credential, because it is per-org and short-lived. We
-      // therefore send the Authorization header explicitly rather than via a
-      // credential. Response: { data: { publish_id, upload_url }, error: { code } }.
-      id: 'tiktok-init',
-      name: 'TikTok: init inbox upload',
-      type: 'n8n-nodes-base.httpRequest',
-      typeVersion: 4.2,
-      position: pos(),
-      parameters: {
-        method: 'POST',
-        url: TIKTOK_INBOX_INIT,
-        sendHeaders: true,
-        headerParameters: {
-          parameters: [
-            { name: 'Authorization', value: '=Bearer {{ $json.platformToken }}' },
-            { name: 'Content-Type', value: 'application/json; charset=UTF-8' },
-          ],
-        },
-        sendBody: true,
-        contentType: 'json',
-        specifyBody: 'json',
-        jsonBody: '={{ JSON.stringify({ source_info: { source: "FILE_UPLOAD", video_size: $json.videoSize, chunk_size: $json.chunkSize, total_chunk_count: $json.totalChunkCount } }) }}',
-        options: { timeout: 120000 },
-      },
-    },
-    {
-      // Fail loudly if TikTok returned an error object (HTTP can be 200 with a
-      // non-'ok' error code), then carry publish_id + upload_url forward AND
-      // re-attach the clip binary — the HTTP node above replaced the item with
-      // its response, and the splitter downstream reads the binary off its input.
-      id: 'tiktok-parse',
-      name: 'TikTok: parse init',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: pos(),
-      parameters: {
-        language: 'javaScript',
-        jsCode: `
-const r = $json || {};
-const err = r.error || {};
-if (err.code && err.code !== 'ok') {
-  throw new Error('TikTok init failed: ' + err.code + ' — ' + (err.message || '') + ' (log_id=' + (err.log_id || '') + ')');
-}
-const publishId = r.data && r.data.publish_id;
-const uploadUrl = r.data && r.data.upload_url;
-if (!publishId || !uploadUrl) {
-  throw new Error('TikTok init returned no publish_id/upload_url: ' + JSON.stringify(r).slice(0, 300));
-}
-const m = $('TikTok: measure clip').first();
-return [{ json: { publishId, uploadUrl }, binary: m.binary }];
-`.trim(),
-      },
-    },
-    {
-      // PUT every chunk to the pre-authorized upload_url, sequentially, with fetch.
-      //
-      // WHY a Code node and not the HTTP Request node: the HTTP node streams a
-      // binary field from disk, which leaves the request without a byte-accurate
-      // Content-Length. TikTok's range checker then can't reconcile the body with
-      // the Content-Range and rejects the second chunk with 416 Range Not
-      // Satisfiable — the first still lands, so the failure looks like a chunk-math
-      // bug and isn't. Proved by replaying this exact plan (2 x 41257037 of
-      // 82514074) against TikTok with plain fetch: 206 then 201, accepted. The
-      // chunk plan was never wrong; the transport was.
-      //
-      // The upload_url carries its own upload_id/upload_token, so NO Authorization
-      // header goes here. 206 = chunk stored, more expected; 201 = final chunk in,
-      // TikTok starts processing. Ordering is explicit: this loop awaits each PUT.
-      id: 'tiktok-upload',
-      name: 'TikTok: upload bytes',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: pos(),
-      parameters: {
-        language: 'javaScript',
-        jsCode: `
-const plan = $('TikTok: measure clip').first().json;
-const { publishId, uploadUrl } = $('TikTok: parse init').first().json;
-const buf = await this.helpers.getBinaryDataBuffer(0, 'data');
-const { videoSize, chunkSize, totalChunkCount } = plan;
-if (buf.length !== videoSize) {
-  throw new Error('TikTok upload: buffer/plan size mismatch (' + buf.length + ' vs ' + videoSize + ').');
-}
-
-// NOTE: the Code sandbox has no global fetch — this.helpers.httpRequest is the
-// only way out, and it sends a Buffer body with a byte-accurate Content-Length,
-// which is exactly what the HTTP node's disk stream failed to do.
-for (let i = 0; i < totalChunkCount; i++) {
-  const start = i * chunkSize;
-  // The last chunk absorbs the remainder — TikTok derives the count with floor().
-  const end = i === totalChunkCount - 1 ? videoSize - 1 : (i + 1) * chunkSize - 1;
-  const slice = buf.subarray(start, end + 1);
-  const res = await this.helpers.httpRequest({
-    method: 'PUT',
-    url: uploadUrl,
-    headers: {
-      // Content-Length is mandatory: without it the request goes out
-      // Transfer-Encoding: chunked and TikTok rejects it with 413 (execution 50).
-      'Content-Type': 'video/mp4',
-      'Content-Length': String(slice.length),
-      'Content-Range': 'bytes ' + start + '-' + end + '/' + videoSize,
-    },
-    body: slice,
-    json: false,
-    returnFullResponse: true,
-    // Judge the status ourselves so a rejection reports which chunk and why,
-    // instead of a bare axios throw.
-    ignoreHttpStatusErrors: true,
-    timeout: 600000,
-  });
-  // 206 = more expected, 201 = final chunk accepted. Anything else is fatal.
-  if (res.statusCode !== 206 && res.statusCode !== 201) {
-    throw new Error(
-      'TikTok upload: chunk ' + (i + 1) + '/' + totalChunkCount +
-      ' (bytes ' + start + '-' + end + '/' + videoSize + ') rejected with ' +
-      res.statusCode + ' — ' + String(res.body).slice(0, 200)
-    );
-  }
-}
-
-return [{ json: { publishId, videoSize, totalChunkCount, uploaded: true } }];
-`.trim(),
-      },
+      // ONE call replaces the old download -> measure -> init -> parse -> PUT chain.
+      // The worker owns the whole TikTok transfer because it has a real fetch; n8n's
+      // HTTP layer could not send a chunk TikTok would accept (416 streaming a binary
+      // field, 500 on the final chunk from a Code node). Same chunk plan, proven
+      // transport. Returns { publishId, videoSize, chunkSize, totalChunkCount }.
+      ...http({
+        name: 'TikTok: upload bytes',
+        url: `${MW}/tiktok-upload`,
+        authType: 'httpHeaderAuth',
+        cred: CRED.worker,
+        jsonBody: '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken }) }}',
+        pos,
+      }),
+      // No retryOnFail: a rejected chunk is deterministic (bad token, bad plan),
+      // and a retry would burn another of TikTok's 5 pending shares per day.
     },
     {
       // Mirror the YouTube branch's "Save post" — record a posts row (platform
@@ -893,7 +723,7 @@ return [{ json: { publishId, videoSize, totalChunkCount, uploaded: true } }];
         specifyBody: 'json',
         // publish_id comes from the init response, not from $json — the PUT node
         // above replaced the item with TikTok's (empty) upload response.
-        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "tiktok", external_post_id: $("TikTok: parse init").first().json.publishId, published_at: $now.toISO(), status: "published" }) }}`,
+        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "tiktok", external_post_id: $("TikTok: upload bytes").first().json.publishId, published_at: $now.toISO(), status: "published" }) }}`,
         sendHeaders: true,
         headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
         options: {},
@@ -950,11 +780,7 @@ const publishConnections = {
   'Upload to YouTube': { main: [[{ node: 'Save post', type: 'main', index: 0 }]] },
   'Save post': { main: [[{ node: 'Mark clip published', type: 'main', index: 0 }]] },
   // TikTok chain (FILE_UPLOAD: download → measure → init → parse → PUT bytes → record)
-  'TikTok guard': { main: [[{ node: 'TikTok: download clip', type: 'main', index: 0 }]] },
-  'TikTok: download clip': { main: [[{ node: 'TikTok: measure clip', type: 'main', index: 0 }]] },
-  'TikTok: measure clip': { main: [[{ node: 'TikTok: init inbox upload', type: 'main', index: 0 }]] },
-  'TikTok: init inbox upload': { main: [[{ node: 'TikTok: parse init', type: 'main', index: 0 }]] },
-  'TikTok: parse init': { main: [[{ node: 'TikTok: upload bytes', type: 'main', index: 0 }]] },
+  'TikTok guard': { main: [[{ node: 'TikTok: upload bytes', type: 'main', index: 0 }]] },
   'TikTok: upload bytes': { main: [[{ node: 'TikTok: save post', type: 'main', index: 0 }]] },
   'TikTok: save post': { main: [[{ node: 'TikTok: mark clip published', type: 'main', index: 0 }]] },
 }
@@ -987,25 +813,30 @@ const workflow = {
   settings: { executionOrder: 'v1' },
 }
 
+/**
+ * Install the workflow, replacing any prior copy of the same name.
+ *
+ * Order matters and is the point: CREATE FIRST, delete the old one only once the
+ * new one exists. Deleting first meant a rejected payload (n8n validates on
+ * create) left the org with NO workflow at all and every webhook 404ing — which
+ * is exactly what one stray property did. n8n tolerates the brief overlap because
+ * the old copy is deactivated before the new one is activated, so the two never
+ * hold the same webhook path at once.
+ */
 async function main() {
-  // Idempotent: remove any prior copy with the same name so the three webhook
-  // paths never collide with a stale active workflow.
   const list = await fetch(`${N8N}/api/v1/workflows?limit=100`, {
     headers: { 'X-N8N-API-KEY': API },
   }).then((r) => r.json())
-  for (const w of list.data || []) {
-    if (w.name === workflow.name) {
-      await fetch(`${N8N}/api/v1/workflows/${w.id}/deactivate`, {
-        method: 'POST',
-        headers: { 'X-N8N-API-KEY': API },
-      }).catch(() => {})
-      const del = await fetch(`${N8N}/api/v1/workflows/${w.id}`, {
-        method: 'DELETE',
-        headers: { 'X-N8N-API-KEY': API },
-      })
-      console.log('DELETED old id=' + w.id + ' status=' + del.status)
-    }
+  const stale = (list.data || []).filter((w) => w.name === workflow.name)
+
+  // Free the webhook paths, but keep the old copy recoverable until the new one is up.
+  for (const w of stale) {
+    await fetch(`${N8N}/api/v1/workflows/${w.id}/deactivate`, {
+      method: 'POST',
+      headers: { 'X-N8N-API-KEY': API },
+    }).catch(() => {})
   }
+
   const create = await fetch(`${N8N}/api/v1/workflows`, {
     method: 'POST',
     headers: { 'X-N8N-API-KEY': API, 'content-type': 'application/json' },
@@ -1013,16 +844,41 @@ async function main() {
   })
   const cj = await create.json()
   if (!create.ok) {
-    console.log('CREATE FAILED', create.status, JSON.stringify(cj).slice(0, 800))
+    console.error('CREATE FAILED', create.status, JSON.stringify(cj).slice(0, 800))
+    // Put the old copy back — a failed install must not leave the org workflow-less.
+    for (const w of stale) {
+      const back = await fetch(`${N8N}/api/v1/workflows/${w.id}/activate`, {
+        method: 'POST',
+        headers: { 'X-N8N-API-KEY': API },
+      })
+      console.error('ROLLED BACK to id=' + w.id + ' status=' + back.status)
+    }
+    process.exitCode = 1
     return
   }
   const id = cj.id
   console.log('CREATED id=' + id)
+
   const act = await fetch(`${N8N}/api/v1/workflows/${id}/activate`, {
     method: 'POST',
     headers: { 'X-N8N-API-KEY': API },
   })
   console.log('ACTIVATE status=' + act.status)
+  if (!act.ok) {
+    console.error('ACTIVATE FAILED — the new workflow exists but is not live')
+    process.exitCode = 1
+    return
+  }
+
+  // Only now is the old copy provably redundant.
+  for (const w of stale) {
+    const del = await fetch(`${N8N}/api/v1/workflows/${w.id}`, {
+      method: 'DELETE',
+      headers: { 'X-N8N-API-KEY': API },
+    })
+    console.log('DELETED old id=' + w.id + ' status=' + del.status)
+  }
+
   console.log('CLIP_JOB_WEBHOOK=' + N8N + '/webhook/clip-job')
   console.log('LATEST_WEBHOOK=' + N8N + '/webhook/latest')
   console.log('PUBLISH_WEBHOOK=' + N8N + '/webhook/publish')

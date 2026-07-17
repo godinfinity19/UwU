@@ -56,20 +56,17 @@ const RESOLVER_STEPS: readonly StepSpec[] = [
  * and we resolve the step without ever needing to know which branch ran. That
  * removes the branch-detection problem instead of solving it.
  *
- * The branches' purely-internal nodes (`TikTok guard`, `TikTok: measure clip`,
- * `TikTok: init inbox upload`, `TikTok: parse init`) are
- * deliberately UNMAPPED: `currentStepIndex` advances on the furthest *known*
- * node, so an unmapped node correctly leaves the bar parked on the stage it
- * belongs to (all of TikTok's are prep between "fetch the file" and "send the
- * bytes") rather than jumping it forward. This is also what keeps the two
- * unequal-length chains aligned on the same indices.
+ * `TikTok guard` is deliberately UNMAPPED: `currentStepIndex` advances on the
+ * furthest *known* node, so an unmapped node correctly leaves the bar parked on
+ * the stage it belongs to rather than jumping it forward. This is also what keeps
+ * the two unequal-length chains aligned on the same indices.
  */
 const PUBLISH_STEPS: readonly StepSpec[] = [
   { nodes: ['Trigger (publish)'], label: 'استلام الطلب' },
   { nodes: ['Get clip'], label: 'جلب المقطع' },
   { nodes: ['Guard'], label: 'تجهيز' },
   { nodes: ['Route by platform'], label: 'توجيه حسب المنصة' },
-  { nodes: ['Download clip', 'TikTok: download clip'], label: 'تجهيز الملف' },
+  { nodes: ['Download clip'], label: 'تجهيز الملف' },
   { nodes: ['Upload to YouTube', 'TikTok: upload bytes'], label: 'رفع على المنصة' },
   { nodes: ['Save post', 'TikTok: save post'], label: 'تسجيل المنشور' },
   { nodes: ['Mark clip published', 'TikTok: mark clip published'], label: 'تحديث الحالة' },
