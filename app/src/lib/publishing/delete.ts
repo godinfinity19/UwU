@@ -18,8 +18,13 @@ const DELETERS: Partial<Record<Platform, Deleter>> = {
       { method: 'DELETE', signal: AbortSignal.timeout(10000) },
     )
   },
-  // youtube / instagram / tiktok / threads: their tokens live in n8n's credential
-  // vault, so their deletion is routed through n8n alongside their publish flow.
+  // NOT IMPLEMENTED — deleting a clip leaves these platforms' posts live:
+  //   youtube  — its token is n8n's OAuth credential, which we can't read here.
+  //   instagram/threads — no publish path exists yet, so nothing to delete.
+  //   tiktok   — nothing to delete by design: we upload to the INBOX, so what we
+  //              store is a publish_id, not a post. Until the owner finishes
+  //              posting it in the app there IS no post; afterwards it's an
+  //              ordinary video we never learn the id of.
 }
 
 /** Best-effort remove a published post from its platform. Never throws. */

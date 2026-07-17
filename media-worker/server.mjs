@@ -416,8 +416,15 @@ async function ensureDiskSpace() {
 // where a real fetch exists, which is here; pushing media is this service's job
 // anyway. n8n now makes one call and gets a publish_id back.
 const TIKTOK_INIT_URL = 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
+const TIKTOK_STATUS_URL = 'https://open.tiktokapis.com/v2/post/publish/status/fetch/'
 const TIKTOK_MIN_CHUNK = 5 * 1024 * 1024
 const TIKTOK_MAX_CHUNK = 64 * 1024 * 1024
+// TikTok processes AFTER the bytes land, so the upload's own 201 proves nothing
+// about the video. Poll until it commits to an answer. 60s was not enough: a 77MB
+// clip was still PROCESSING_UPLOAD at the cutoff and only reached
+// SEND_TO_USER_INBOX shortly after (measured). 4 minutes covers it with room.
+const TIKTOK_STATUS_TRIES = 80
+const TIKTOK_STATUS_INTERVAL_MS = 3000
 
 /**
  * TikTok derives total_chunk_count as floor(video_size / chunk_size), so the LAST
@@ -489,7 +496,45 @@ async function tiktokUpload({ storageUrl, token }, { signal } = {}) {
     }
   }
 
-  return { publishId, videoSize, chunkSize, totalChunkCount }
+  const status = await tiktokAwaitStatus(publishId, token, { signal })
+  return { publishId, videoSize, chunkSize, totalChunkCount, status }
+}
+
+/**
+ * Wait for TikTok's verdict on an uploaded video.
+ *
+ * WHY: the final chunk's 201 only means the bytes arrived. TikTok then transcodes
+ * and validates asynchronously and can reject the video outright — so reporting
+ * "published" off the 201 tells the owner it worked when nothing reached their
+ * account. Terminal states: SEND_TO_USER_INBOX (delivered — it appears as a
+ * NOTIFICATION in the TikTok mobile app's Inbox tab, NOT in Drafts) and FAILED.
+ * PROCESSING_* means keep waiting.
+ */
+async function tiktokAwaitStatus(publishId, token, { signal } = {}) {
+  let last = 'UNKNOWN'
+  for (let i = 0; i < TIKTOK_STATUS_TRIES; i++) {
+    const res = await fetch(TIKTOK_STATUS_URL, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ publish_id: publishId }),
+      signal,
+    })
+    const j = await res.json().catch(() => ({}))
+    if (j?.error?.code && j.error.code !== 'ok') {
+      throw new HttpError(502, `TikTok status check failed: ${j.error.code} — ${j.error.message ?? ''}`)
+    }
+    last = j?.data?.status ?? 'UNKNOWN'
+    if (last === 'SEND_TO_USER_INBOX' || last === 'PUBLISH_COMPLETE') return last
+    if (last === 'FAILED') {
+      const reason = j?.data?.fail_reason ?? 'no reason given'
+      throw new HttpError(502, `TikTok rejected the video: ${reason}`)
+    }
+    await new Promise((r) => setTimeout(r, TIKTOK_STATUS_INTERVAL_MS))
+  }
+  // Still processing after the window: the bytes are TikTok's now and it usually
+  // lands, so don't fail the run — report the last state and let the owner see it.
+  console.warn(`TikTok status still ${last} after ${TIKTOK_STATUS_TRIES} polls (publish_id=${publishId})`)
+  return last
 }
 
 const ROUTES = {

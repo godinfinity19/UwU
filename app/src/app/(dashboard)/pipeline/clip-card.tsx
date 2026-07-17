@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useFormStatus, useFormState } from 'react-dom'
-import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2 } from 'lucide-react'
+import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2, Inbox } from 'lucide-react'
 import { Badge } from '@/components/ui'
 import { PlatformIcon } from '@/components/platforms/platform-icons'
 import type { ClipStatus, Platform } from '@/types/db'
@@ -248,6 +248,17 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               <ExternalLink className="h-4 w-4" />{' '}
               {(clip.post_platform && PUBLISH_TARGET_BY_PLATFORM[clip.post_platform]?.watchAr) ?? 'مشاهدة المنشور'}
             </a>
+          )}
+
+          {/* A delivered TikTok draft has no URL to open — it lands as a
+              notification inside the mobile app. Say where it is, because
+              "published" with no link reads as "nothing happened". */}
+          {clip.status === 'published' && !clip.post_url && clip.post_platform === 'tiktok' && (
+            <p className="rounded-lg bg-success/10 px-3 py-2 text-xs leading-relaxed text-success">
+              <Inbox className="ms-0 me-1 inline h-3.5 w-3.5 align-[-2px]" />
+              وصل تيك توك ✅ — هتلاقيه إشعار في تبويب <strong>Inbox</strong> جوّه <strong>تطبيق الموبايل</strong> (مش في
+              Drafts ولا على الويب). افتحه من هناك وكمّل النشر.
+            </p>
           )}
 
           {(clip.status === 'rejected' || clip.status === 'failed') && (

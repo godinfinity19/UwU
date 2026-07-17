@@ -18,11 +18,21 @@ type Admin = SupabaseClient<Database>
 const SIGN_TTL_SECONDS = 60 * 60 // 1h — long enough to review, short enough to expire.
 const MAX_CLIPS = 100
 
-/** Open/closed: register a platform's public post-URL builder here — adding a new
- *  platform is a registration, not an edit to the query/URL logic (§4). */
-const POST_URL_BUILDERS: Record<Platform, (externalId: string) => string> = {
+/**
+ * Open/closed: register a platform's public post-URL builder here — adding a new
+ * platform is a registration, not an edit to the query/URL logic (§4).
+ *
+ * A builder returns null when the platform has no public URL to link to, and the
+ * card then shows no link rather than a broken one.
+ */
+const POST_URL_BUILDERS: Record<Platform, (externalId: string) => string | null> = {
   youtube: (id) => `https://www.youtube.com/shorts/${id}`,
-  tiktok: (id) => `https://www.tiktok.com/@me/video/${id}`,
+  // TikTok deliberately has NO link. We upload to the inbox, so what we store is a
+  // publish_id, not a video id — `/@me/video/<publish_id>` was a dead page. An
+  // inbox draft has no public URL at all: it arrives as a NOTIFICATION in the
+  // TikTok mobile app's Inbox tab (not in Drafts) and only gets a URL once the
+  // owner finishes posting it there.
+  tiktok: () => null,
   facebook: (id) => `https://www.facebook.com/reel/${id}`,
 }
 
@@ -50,9 +60,9 @@ async function loadPostLinks(
   if (error) throw new Error(`loadPostLinks failed: ${error.message}`)
   for (const p of data ?? []) {
     const build = POST_URL_BUILDERS[p.platform]
-    if (p.clip_id && p.external_post_id && build) {
-      links.set(p.clip_id, { url: build(p.external_post_id), platform: p.platform })
-    }
+    if (!p.clip_id || !p.external_post_id || !build) continue
+    const url = build(p.external_post_id)
+    if (url) links.set(p.clip_id, { url, platform: p.platform })
   }
   return links
 }
