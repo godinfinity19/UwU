@@ -101,18 +101,39 @@ async function getJson(creds: N8nCredentials, path: string): Promise<unknown> {
   return res.json()
 }
 
-/** Recent executions, newest first. `limit` caps the page (n8n default 20). */
-export async function fetchExecutions(creds: N8nCredentials, limit = 25): Promise<N8nExecution[]> {
-  const raw = await getJson(creds, `/api/v1/executions?limit=${limit}&includeData=false`)
-  const parsed = executionList.parse(raw)
-  return parsed.data.map((e) => ({
+function toExecution(e: z.infer<typeof executionItem>): N8nExecution {
+  return {
     id: e.id,
     status: normalizeStatus(e.status),
     workflowId: e.workflowId,
     startedAt: e.startedAt,
     stoppedAt: e.stoppedAt,
     finished: e.finished,
-  }))
+  }
+}
+
+async function listExecutions(creds: N8nCredentials, query: string): Promise<N8nExecution[]> {
+  const raw = await getJson(creds, `/api/v1/executions?${query}&includeData=false`)
+  return executionList.parse(raw).data.map(toExecution)
+}
+
+/**
+ * Recent executions, newest first, INCLUDING any still in flight.
+ *
+ * WHY two calls: n8n's default execution list silently omits running executions —
+ * verified live, a publish stayed invisible for its whole 57-second run and only
+ * appeared once it had already failed. `status=running` is the only way to see one.
+ * Polling the default list alone is why the dashboard could never show live
+ * progress: by the time work was visible, it was over. Running ones are listed
+ * first so the newest-first order survives the merge.
+ */
+export async function fetchExecutions(creds: N8nCredentials, limit = 25): Promise<N8nExecution[]> {
+  const [running, recent] = await Promise.all([
+    listExecutions(creds, `limit=${limit}&status=running`).catch(() => [] as N8nExecution[]),
+    listExecutions(creds, `limit=${limit}`),
+  ])
+  const seen = new Set(running.map((e) => e.id))
+  return [...running, ...recent.filter((e) => !seen.has(e.id))]
 }
 
 /** Map of workflowId → workflow (to label executions with a human name). */

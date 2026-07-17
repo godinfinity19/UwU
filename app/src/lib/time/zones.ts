@@ -40,6 +40,20 @@ export function cairoTime(date: Date | number | string): string {
   return timeInZone(HOME_ZONE, d)
 }
 
+/** The Cairo calendar day of an instant, as `YYYY-MM-DD` — for same-day comparisons. */
+export function cairoDayKey(date: Date | number | string): string {
+  const d = typeof date === 'string' || typeof date === 'number' ? new Date(date) : date
+  if (Number.isNaN(d.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', { timeZone: HOME_ZONE }).format(d)
+}
+
+/** `12 يوليو` in Cairo — the date half of an event stamp, no year. */
+export function cairoDate(date: Date | number | string): string {
+  const d = typeof date === 'string' || typeof date === 'number' ? new Date(date) : date
+  if (Number.isNaN(d.getTime())) return '—'
+  return new Intl.DateTimeFormat('ar-EG', { timeZone: HOME_ZONE, day: 'numeric', month: 'long' }).format(d)
+}
+
 /** Current UTC offset of a zone, e.g. "+02:00" (DST-aware, computed not hardcoded). */
 export function zoneOffset(zone: string, date = new Date()): string {
   const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })

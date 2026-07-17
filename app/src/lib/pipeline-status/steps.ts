@@ -57,7 +57,7 @@ const RESOLVER_STEPS: readonly StepSpec[] = [
  * removes the branch-detection problem instead of solving it.
  *
  * The branches' purely-internal nodes (`TikTok guard`, `TikTok: measure clip`,
- * `TikTok: init inbox upload`, `TikTok: parse init`, `TikTok: split chunks`) are
+ * `TikTok: init inbox upload`, `TikTok: parse init`) are
  * deliberately UNMAPPED: `currentStepIndex` advances on the furthest *known*
  * node, so an unmapped node correctly leaves the bar parked on the stage it
  * belongs to (all of TikTok's are prep between "fetch the file" and "send the

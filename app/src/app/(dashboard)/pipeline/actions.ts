@@ -88,7 +88,8 @@ export async function publishClip(_prev: ActionState, formData: FormData): Promi
       revalidatePath('/pipeline')
       return { ok: false, message: 'لازم تعتمد المقطع الأول.' }
     }
-    // Presigned media URL so URL-ingesting platforms (TikTok PULL_FROM_URL) can pull.
+    // Presigned media URL: the clip bucket is private, so this is how n8n reads the
+    // bytes to push to the platform. The URL itself never leaves n8n.
     const storageUrl = await getClipPresignedUrl(org.orgId, parsed.data)
     const result = await trigger.publishClip({ clipId: parsed.data, platform: platform.data, storageUrl })
     // If n8n rejected/was unreachable, revert so the clip isn't stuck publishing.

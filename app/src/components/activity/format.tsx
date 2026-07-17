@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import { cairoTime } from '@/lib/time/zones'
+import { cairoDate, cairoDayKey, cairoTime } from '@/lib/time/zones'
 
 /**
  * Arabic/RTL formatting for the activity centre. Kept pure and in one place so
@@ -65,7 +65,15 @@ export function etaParts(sec: number | null): EtaParts {
 /**
  * Every event time renders in Cairo time (the product's home zone) rather than
  * the viewer's, so timestamps mean the same thing wherever the dashboard opens.
+ *
+ * A bare clock is only honest for today. n8n's feed reaches back days, so an
+ * older run showed "01:09:32" and read as an hour ago — the owner saw five-day-old
+ * runs and took them for live activity. Anything not from today carries its date.
  */
 export function clockText(iso: string | null): string {
-  return iso ? cairoTime(iso) : '—'
+  if (!iso) return '—'
+  const time = cairoTime(iso)
+  if (time === '—') return '—'
+  const isToday = cairoDayKey(iso) === cairoDayKey(new Date())
+  return isToday ? time : `${cairoDate(iso)} · ${time}`
 }

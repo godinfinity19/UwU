@@ -802,13 +802,22 @@ return [{ json: { publishId, uploadUrl }, binary: m.binary }];
       },
     },
     {
-      // Slice the clip into the planned chunks — ONE n8n item per chunk, each
-      // carrying its own binary slice and Content-Range. The HTTP node downstream
-      // runs once per item, in order, which is exactly TikTok's "chunks must be
-      // uploaded sequentially" requirement — no loop node needed.
-      // The last chunk absorbs the remainder (TikTok's floor() rule).
-      id: 'tiktok-split',
-      name: 'TikTok: split chunks',
+      // PUT every chunk to the pre-authorized upload_url, sequentially, with fetch.
+      //
+      // WHY a Code node and not the HTTP Request node: the HTTP node streams a
+      // binary field from disk, which leaves the request without a byte-accurate
+      // Content-Length. TikTok's range checker then can't reconcile the body with
+      // the Content-Range and rejects the second chunk with 416 Range Not
+      // Satisfiable — the first still lands, so the failure looks like a chunk-math
+      // bug and isn't. Proved by replaying this exact plan (2 x 41257037 of
+      // 82514074) against TikTok with plain fetch: 206 then 201, accepted. The
+      // chunk plan was never wrong; the transport was.
+      //
+      // The upload_url carries its own upload_id/upload_token, so NO Authorization
+      // header goes here. 206 = chunk stored, more expected; 201 = final chunk in,
+      // TikTok starts processing. Ordering is explicit: this loop awaits each PUT.
+      id: 'tiktok-upload',
+      name: 'TikTok: upload bytes',
       type: 'n8n-nodes-base.code',
       typeVersion: 2,
       position: pos(),
@@ -816,55 +825,51 @@ return [{ json: { publishId, uploadUrl }, binary: m.binary }];
         language: 'javaScript',
         jsCode: `
 const plan = $('TikTok: measure clip').first().json;
-const { uploadUrl } = $('TikTok: parse init').first().json;
+const { publishId, uploadUrl } = $('TikTok: parse init').first().json;
 const buf = await this.helpers.getBinaryDataBuffer(0, 'data');
 const { videoSize, chunkSize, totalChunkCount } = plan;
 if (buf.length !== videoSize) {
   throw new Error('TikTok upload: buffer/plan size mismatch (' + buf.length + ' vs ' + videoSize + ').');
 }
-const out = [];
+
+// NOTE: the Code sandbox has no global fetch — this.helpers.httpRequest is the
+// only way out, and it sends a Buffer body with a byte-accurate Content-Length,
+// which is exactly what the HTTP node's disk stream failed to do.
 for (let i = 0; i < totalChunkCount; i++) {
   const start = i * chunkSize;
+  // The last chunk absorbs the remainder — TikTok derives the count with floor().
   const end = i === totalChunkCount - 1 ? videoSize - 1 : (i + 1) * chunkSize - 1;
   const slice = buf.subarray(start, end + 1);
-  out.push({
-    json: {
-      uploadUrl,
-      chunkIndex: i,
-      totalChunkCount,
-      contentRange: 'bytes ' + start + '-' + end + '/' + videoSize,
+  const res = await this.helpers.httpRequest({
+    method: 'PUT',
+    url: uploadUrl,
+    headers: {
+      // Content-Length is mandatory: without it the request goes out
+      // Transfer-Encoding: chunked and TikTok rejects it with 413 (execution 50).
+      'Content-Type': 'video/mp4',
+      'Content-Length': String(slice.length),
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + videoSize,
     },
-    binary: { data: await this.helpers.prepareBinaryData(slice, 'chunk' + i + '.mp4', 'video/mp4') },
+    body: slice,
+    json: false,
+    returnFullResponse: true,
+    // Judge the status ourselves so a rejection reports which chunk and why,
+    // instead of a bare axios throw.
+    ignoreHttpStatusErrors: true,
+    timeout: 600000,
   });
+  // 206 = more expected, 201 = final chunk accepted. Anything else is fatal.
+  if (res.statusCode !== 206 && res.statusCode !== 201) {
+    throw new Error(
+      'TikTok upload: chunk ' + (i + 1) + '/' + totalChunkCount +
+      ' (bytes ' + start + '-' + end + '/' + videoSize + ') rejected with ' +
+      res.statusCode + ' — ' + String(res.body).slice(0, 200)
+    );
+  }
 }
-return out;
+
+return [{ json: { publishId, videoSize, totalChunkCount, uploaded: true } }];
 `.trim(),
-      },
-    },
-    {
-      // PUT each chunk to the pre-authorized upload_url. It carries its own
-      // upload_id/upload_token, so NO Authorization header goes here. Content-Range
-      // is mandatory and n8n won't infer it. 206 = chunk accepted, more expected;
-      // 201 = final chunk received, TikTok starts processing.
-      id: 'tiktok-upload',
-      name: 'TikTok: upload bytes',
-      type: 'n8n-nodes-base.httpRequest',
-      typeVersion: 4.2,
-      position: pos(),
-      parameters: {
-        method: 'PUT',
-        url: '={{ $json.uploadUrl }}',
-        sendHeaders: true,
-        headerParameters: {
-          parameters: [
-            { name: 'Content-Type', value: 'video/mp4' },
-            { name: 'Content-Range', value: '={{ $json.contentRange }}' },
-          ],
-        },
-        sendBody: true,
-        contentType: 'binaryData',
-        inputDataFieldName: 'data',
-        options: { timeout: 600000 },
       },
     },
     {
@@ -874,7 +879,8 @@ return out;
       name: 'TikTok: save post',
       type: 'n8n-nodes-base.httpRequest',
       typeVersion: 4.2,
-      // The uploader emits one item per chunk; the post is recorded ONCE.
+      // Belt-and-braces: the uploader emits a single item, so this would run once
+      // anyway — but a post must never be double-recorded if that ever changes.
       executeOnce: true,
       position: pos(),
       parameters: {
@@ -948,8 +954,7 @@ const publishConnections = {
   'TikTok: download clip': { main: [[{ node: 'TikTok: measure clip', type: 'main', index: 0 }]] },
   'TikTok: measure clip': { main: [[{ node: 'TikTok: init inbox upload', type: 'main', index: 0 }]] },
   'TikTok: init inbox upload': { main: [[{ node: 'TikTok: parse init', type: 'main', index: 0 }]] },
-  'TikTok: parse init': { main: [[{ node: 'TikTok: split chunks', type: 'main', index: 0 }]] },
-  'TikTok: split chunks': { main: [[{ node: 'TikTok: upload bytes', type: 'main', index: 0 }]] },
+  'TikTok: parse init': { main: [[{ node: 'TikTok: upload bytes', type: 'main', index: 0 }]] },
   'TikTok: upload bytes': { main: [[{ node: 'TikTok: save post', type: 'main', index: 0 }]] },
   'TikTok: save post': { main: [[{ node: 'TikTok: mark clip published', type: 'main', index: 0 }]] },
 }
