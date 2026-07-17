@@ -1,0 +1,49 @@
+# Live-edit dashboard at dev.uwumat9.com — `next dev` with hot reload.
+#
+# Run on the VPS alongside the production stack:
+#   docker compose -f docker-compose.dev.yml up -d --build
+#
+# It is a SEPARATE compose project (`name:` below), so it can never recreate or
+# disturb the production `web` container. It shares the same .env — including the
+# same database — so treat what you do here as real: this is a live-edit surface,
+# not an isolated sandbox.
+name: reels-factory-dev
+
+services:
+  dev:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: development
+      # OAuth redirect_uri must match the host the browser actually used, and
+      # behind Traefik the request's own origin is the container's bind address.
+      APP_URL: https://dev.uwumat9.com
+      # Poll for changes: bind-mount writes from a synced file don't always raise
+      # an inotify event the watcher sees.
+      WATCHPACK_POLLING: 'true'
+    volumes:
+      # The whole point: the source is the host's, so a synced file is live.
+      - ./app:/app
+      # Anonymous volumes keep the image's node_modules and the container's own
+      # .next — a host node_modules (built on Windows) would break the runtime.
+      - /app/node_modules
+      - /app/.next
+    expose:
+      - '3000'
+    networks: [edge]
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=n8n_default'
+      - 'traefik.http.routers.rf-dev.rule=Host(`dev.uwumat9.com`)'
+      - 'traefik.http.routers.rf-dev.entrypoints=web,websecure'
+      - 'traefik.http.routers.rf-dev.tls=true'
+      - 'traefik.http.routers.rf-dev.tls.certresolver=mytlschallenge'
+      - 'traefik.http.services.rf-dev.loadbalancer.server.port=3000'
+
+networks:
+  edge:
+    external: true
+    name: n8n_default
