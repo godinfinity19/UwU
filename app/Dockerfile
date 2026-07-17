@@ -8,7 +8,7 @@ RUN apk add --no-cache libc6-compat
 # ---- deps ----
 FROM base AS deps
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 # ---- builder ----
 FROM base AS builder
@@ -20,7 +20,9 @@ ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# Persist Next's compiler cache across builds — `COPY . .` invalidates this layer
+# on every code change, so without the mount each deploy recompiles from scratch.
+RUN --mount=type=cache,target=/app/.next/cache npm run build
 
 # ---- runner ----
 FROM base AS runner

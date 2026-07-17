@@ -60,7 +60,7 @@ if (-not $SkipWorkflow) {
 if ($LASTEXITCODE -ne 0) { throw 'scp failed' }
 
 # ---- 4. rebuild + install ---------------------------------------------------
-Write-Host '==> rebuilding on the VPS (3-7 min)' -ForegroundColor Cyan
+Write-Host '==> rebuilding on the VPS (~1 min)' -ForegroundColor Cyan
 $flag = if ($SkipWorkflow) { 'skip-workflow' } else { 'with-workflow' }
 & ssh -i $Key $Host_ "sed -i 's/\r$//' $Remote/remote-deploy.sh; sh $Remote/remote-deploy.sh $flag"
 if ($LASTEXITCODE -ne 0) { throw 'remote deploy failed' }

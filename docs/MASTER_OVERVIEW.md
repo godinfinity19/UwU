@@ -135,7 +135,7 @@ flowchart TD
 
 ### ٣.١ الجداول
 
-فيه **١٩ جدول** في ٧ migrations. بس **١١ بس منهم بيتلمسوا من الكود**. الباقي سكيما فاضية.
+فيه **١٩ جدول** في ٧ migrations. بس **١٢ منهم بيتلمسوا من الكود**. الباقي (٧) سكيما فاضية.
 
 | الجدول | الملف | بيستخدم؟ | بيعمل إيه |
 |---|---|---|---|
@@ -865,7 +865,7 @@ flowchart TD
 ### ٩.٢ النشر بأمر واحد
 
 ```
-pwsh scripts/deploy.ps1
+powershell -File scripts/deploy.ps1
 ```
 
 | الخطوة | بتعمل إيه | السطر |
@@ -877,6 +877,8 @@ pwsh scripts/deploy.ps1
 | ٥ | فك الضغط → `docker compose up -d --build web` | `remote-deploy.sh:14-22` |
 | ٦ | تثبيت الـ workflow (بشرط) | `:30-37` |
 | ٧ | انتظار `healthy` — **٤٠ محاولة × ٣ ثواني** | `:41-49` |
+
+**الوقت الحقيقي (مقيس 2026-07-17):** **~٦٣ ثانية** لتغيير كود حقيقي · **~١٨ ثانية** لو `app/` متغيّرش. الفضل لـ BuildKit cache mounts على `/app/.next/cache` (كاش مترجم Next) و`/root/.npm` — من غيرهم كل نشرة كانت بتترجم من الصفر (٣–٧ دقايق).
 
 > **الـ `.env` الحقيقي بره `app/` وعمره ما بيتلمس** (`remote-deploy.sh:7`).
 >
@@ -923,7 +925,7 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 | قفل الترميز حلّ الـ load 17× | `docs/PHASE2_WORKFLOW.md:108-131` |
 | قواعد chunks تيك توك | «verified live» (`build-unified.mjs:721`) |
 | قفل الخزنة (JWT مسروب = 401) | `SECURITY.md:31` |
-| **الـ workflow الموحّد لايف** | **متأكّد منه على n8n (2026-07-17):** `lPgPUJwLxRgNwI7L` «Reels Factory — Unified» = **ACTIVE**، والـ ٣ القدام (`E2IP9kqrWqz2YXKx`, `gCYURlgurODF7M0V`, `n8KR8Cymp7rMtipM`) = **off**. **مفيش webhook paths مكرّرة.** |
+| **الـ workflow الموحّد لايف** | **متأكّد منه على n8n (2026-07-17):** «Reels Factory — Unified» = **ACTIVE**، والـ ٣ القدام (`E2IP9kqrWqz2YXKx`, `gCYURlgurODF7M0V`, `n8KR8Cymp7rMtipM`) = **off**. **مفيش webhook paths مكرّرة.** ⚠️ **الـ ID بتاع الموحّد بيتغيّر كل نشرة** — `build-unified.mjs` بيمسح وبيعيد الإنشاء، فمتعتمدش عليه في أي سكربت |
 | **شغل الجلسة الأخيرة منشور** | OAuth-first + Deep Ocean + مركز النشاط + نشر تيك توك — الكونتينر `Up (healthy)` بعد آخر `deploy.ps1` |
 | **تسجيل دخول تيك توك** | **اتأكّد لايف** — شاشة الموافقة بتظهر والتوكن بيتخزّن (بعد إصلاح `getPublicOrigin`) |
 
@@ -934,7 +936,7 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 | ⚠️ **نشر تيك توك (متعدّد الـ chunks)** | **منشور بس عمره ما نجح end-to-end.** إصلاح التقسيم (٢ × ٣٨.١MB لكليب ٧٢.٨MB) لايف — **ولسه محتاج تجربة حقيقية واحدة** |
 | ⚠️ **موقع `uwumat9.com`** | التصميم الجديد **مش لايف** — `DECISIONS.md:214` بيقول «محتاج رفع يدوي لـ Pages» |
 | ⚠️ **أي منصة متصلة فعلاً** | **مش قابل للتحديد من الكود** — الحالة في صفوف `org_secrets` مش في الريبو. (تيك توك: تسجيل الدخول **اتأكّد لايف**) |
-| ⚠️ **أسماء الهيدرز** | `x-rf-secret` / `x-worker-secret` **مش قابلين للتحقق من الريبو** — القيم في مخزن credentials بتاع n8n |
+| ⚠️ **قيم الهيدرز** | **الأسماء في الكود** (`n8n-pipeline.ts:31` · `server.mjs:436`) — بس **القيم** وهل credential بتاع n8n بيبعت الاسم الصح **مش قابلين للتحقق من الريبو** |
 
 ### ١٠.٣ 🔴 ناقص تماماً
 
@@ -974,7 +976,7 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 
 | الملف | المشكلة |
 |---|---|
-| `ARCHITECTURE.md` | **خيالي بالكامل** — بيوصف `ContentRepository`, `LlmProvider`, `MediaGenerator`, طبقة domain… **ولا واحدة موجودة**. الحقيقي بس: zod على الحدود + `ObjectStore` port |
+| `ARCHITECTURE.md` | **الأسماء اللي فيه خيالية** — `ContentRepository`, `LlmProvider`, `MediaGenerator` (`:39-41`) **ولا واحدة موجودة**. بس **الـ ports الحقيقية موجودة فعلاً**: `ObjectStore` · `PipelineTrigger` (`n8n/types.ts:23-30`) · `OAuthProvider` (`oauth/providers.ts:253`) · `InsightsAdapter` (`insights/index.ts:10-13`) · `Deleter` (`publishing/delete.ts:10-12`) — **الملف محتاج يتكتب على الحقيقة، مش إن المعمارية غلط** |
 | `n8n/README.md` | **١٠٠٪ خيالي** — بيقول n8n في `docker-compose.yml` (مش موجود)، وبيعدّد ٦ workflows (مفيش ولا واحد)، وبيقول `N8N_WEBHOOK_BASE` (**صفر كود بيقراه**) |
 | `docs/PHASE2_WORKFLOW.md` | **كل رقم فيه قديم**: بيقول `veryfast`/CRF 20 (الحقيقي `faster`/CRF 17)، ٣٠ دقيقة timeout (الحقيقي ٤٥)، «٣-٥ لحظات» (الحقيقي ٣ مقفولة)، وبيوثّق `killOrphans` **اللي مش موجود** |
 | `SECURITY.md` | `:51` بيقول التشفير لـ `platform_accounts` — **الجدول ده مالوش أي كود**. `:83` بيقول التدقيق في `agent_actions` — **محدش بيكتبه**. `:91` بيقول Caddy — **اتشال (ADR-025)** |
@@ -1006,7 +1008,7 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 
 | # | المهمة | الحالة |
 |---|---|---|
-| ~~١~~ | ~~`pwsh scripts/deploy.ps1`~~ | ✅ **اتعمل** — الكونتينر `Up (healthy)` |
+| ~~١~~ | ~~`powershell -File scripts/deploy.ps1`~~ | ✅ **اتعمل** — الكونتينر `Up (healthy)` |
 | ~~٢~~ | ~~اشحن `getkey.mjs`~~ | ✅ **اتصلح** — `deploy.ps1` بيشحنه دلوقتي |
 | ~~٣~~ | ~~عطّل الـ ٣ workflows القدام~~ | ✅ **اتعمل** — الموحّد ACTIVE لوحده |
 | ١ | **جرّب نشر تيك توك مرة واحدة** | 🔴 **الخطوة الجاية** — الإصلاح لايف بس عمره ما اتجرّب |

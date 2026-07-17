@@ -33,7 +33,8 @@ if [ "$MODE" = "with-workflow" ] && [ -f build-unified.mjs ] && [ -f getkey.mjs 
   docker cp getkey.mjs reels-factory-web-1:/app/getkey.mjs >/dev/null
   KEY=$(docker exec -w /app reels-factory-web-1 node /app/getkey.mjs)
   docker exec -w /app -e N8N_API_KEY="$KEY" reels-factory-web-1 node /app/build-unified.mjs 2>&1 | head -4
-  docker exec reels-factory-web-1 rm -f /app/build-unified.mjs /app/getkey.mjs
+  # -u root: docker cp lands files owned by root, but the image runs as `nextjs`.
+  docker exec -u root reels-factory-web-1 rm -f /app/build-unified.mjs /app/getkey.mjs
 fi
 
 # ---- health ---------------------------------------------------------------
