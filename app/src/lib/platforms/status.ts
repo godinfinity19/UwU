@@ -13,6 +13,7 @@ import type { PlatformId, PlatformStatus } from './types'
 
 const NOTE_COMPLETE_FIELDS_AR = 'أكمل الحقول الناقصة'
 const NOTE_OAUTH_SIGN_IN_AR = 'سجّل الدخول من الداشبورد عشان يكتمل الاتصال'
+const NOTE_OAUTH_EXPIRED_AR = 'انتهت صلاحية الربط — سجّل الدخول من جديد'
 
 /**
  * Access-token vault key per OAuth platform. Hardcoded (mirrors
@@ -31,15 +32,20 @@ const OAUTH_TOKEN_KEY: Partial<Record<PlatformId, SecretKey>> = {
 export async function getPlatformStatuses(orgId: string): Promise<PlatformStatus[]> {
   const rows = await listSecretKeys(orgId)
   const present = new Set(rows.map((row) => row.key))
-  return PLATFORM_ORDER.map((id) => computeStatus(id, present))
+  const metaByKey = new Map(rows.map((row) => [row.key, row.meta]))
+  return PLATFORM_ORDER.map((id) => computeStatus(id, present, metaByKey))
 }
 
-function computeStatus(id: PlatformId, present: Set<string>): PlatformStatus {
+function computeStatus(
+  id: PlatformId,
+  present: Set<string>,
+  metaByKey: Map<string, Record<string, unknown>>,
+): PlatformStatus {
   const meta = PLATFORM_REGISTRY[id]
   const setKeys = meta.fields.map((f) => f.vaultKey).filter((key) => present.has(key))
 
   const tokenKey = OAUTH_TOKEN_KEY[id]
-  if (tokenKey) return computeOAuthStatus(id, tokenKey, present, setKeys)
+  if (tokenKey) return computeOAuthStatus(id, tokenKey, present, setKeys, metaByKey.get(tokenKey))
 
   const missingKeys = meta.fields
     .filter((f) => f.required)
@@ -57,17 +63,24 @@ function computeStatus(id: PlatformId, present: Set<string>): PlatformStatus {
 }
 
 /**
- * OAuth platform status: connected the moment its access token is in the vault.
- * `setKeys` still reports which manual/App keys exist so the UI can show what
- * the owner has entered; `missingKeys` names the token when it isn't there yet.
+ * OAuth platform status. A token key alone is NOT proof of a connection: an
+ * expired token that has no refresh token (or whose platform can't refresh —
+ * Meta) is dead weight, and showing "متصل" over it hid a day of failed TikTok
+ * publishes. Expired-but-refreshable still counts as connected because the
+ * publish path refreshes lazily (see oauth/refresh.ts). `setKeys` still reports
+ * which manual/App keys exist; `missingKeys` names the token when absent.
  */
 function computeOAuthStatus(
   id: PlatformId,
   tokenKey: SecretKey,
   present: Set<string>,
   setKeys: string[],
+  tokenMeta: Record<string, unknown> | undefined,
 ): PlatformStatus {
-  const connected = present.has(tokenKey)
+  const expiresAt = typeof tokenMeta?.expiresAt === 'number' ? tokenMeta.expiresAt : null
+  const hasRefresh = typeof tokenMeta?.refreshToken === 'string' && tokenMeta.refreshToken.length > 0
+  const expiredBeyondRepair = expiresAt !== null && Date.now() >= expiresAt && !hasRefresh
+  const connected = present.has(tokenKey) && !expiredBeyondRepair
   // Surface the App creds too — they aren't platform "fields" but the owner sets
   // them to enable sign-in, so listing them as set-keys keeps the drawer honest.
   const appKeys =
@@ -83,6 +96,6 @@ function computeOAuthStatus(
     state: connected ? 'connected' : 'disconnected',
     setKeys: allSet,
     missingKeys: connected ? [] : [tokenKey],
-    noteAr: connected ? null : NOTE_OAUTH_SIGN_IN_AR,
+    noteAr: connected ? null : expiredBeyondRepair ? NOTE_OAUTH_EXPIRED_AR : NOTE_OAUTH_SIGN_IN_AR,
   }
 }

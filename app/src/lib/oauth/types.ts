@@ -53,6 +53,13 @@ export type ExchangeInput = {
   codeVerifier?: string
 }
 
+/** Everything a provider needs to trade a refresh token for a new access token. */
+export type RefreshInput = {
+  refreshToken: string
+  clientId: string
+  clientSecret: string
+}
+
 /** One platform's OAuth strategy (Ports & Adapters — §A2). */
 export type OAuthProvider = {
   id: OAuthPlatform
@@ -68,4 +75,10 @@ export type OAuthProvider = {
   buildAuthorizeUrl: (input: AuthorizeInput) => string
   /** Exchange the callback `code` for tokens (server-side, holds the secret). */
   exchangeCode: (input: ExchangeInput) => Promise<OAuthTokenResult>
+  /**
+   * Trade the stored refresh token for a fresh access token. Absent on platforms
+   * that issue no refresh token (Meta) — for those, an expired token can only be
+   * fixed by signing in again.
+   */
+  refreshToken?: (input: RefreshInput) => Promise<OAuthTokenResult>
 }

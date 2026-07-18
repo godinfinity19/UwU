@@ -2,6 +2,7 @@
 export {
   SECRET_KEYS,
   getSecret,
+  getSecretWithMeta,
   setSecret,
   hasSecret,
   listSecretKeys,

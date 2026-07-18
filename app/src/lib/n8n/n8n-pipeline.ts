@@ -1,5 +1,6 @@
 import { getN8nConnection } from '@/lib/data/connections'
 import { getSecret, SECRET_KEYS, type SecretKey } from '@/lib/secrets'
+import { ensureFreshPlatformToken } from '@/lib/oauth/refresh'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { UserFacingError } from '@/lib/errors'
 import type { Platform } from '@/types/db'
@@ -69,11 +70,19 @@ class N8nPipelineTrigger implements PipelineTrigger {
   }
 
   async publishClip({ clipId, platform, storageUrl }: PublishRequest): Promise<TriggerResult> {
-    // One unified webhook; the workflow Switches on `platform`. `storageUrl` lets
-    // URL-ingesting platforms (TikTok PULL_FROM_URL) pull the media directly, and
-    // `platformToken` hands n8n the decrypted token it can't decrypt from the vault.
+    // One unified webhook; the workflow Switches on `platform`. `storageUrl` is
+    // the presigned clip the worker downloads, and `platformToken` hands n8n the
+    // decrypted (and freshly-refreshed) token it can't decrypt from the vault.
     const label = PLATFORM_LABELS_AR[platform]
-    const platformToken = await this.getPlatformToken(platform)
+    let platformToken: string | null
+    try {
+      platformToken = await this.getPlatformToken(platform)
+    } catch (e) {
+      // A dead, unrefreshable token surfaces as an ordinary failed result so the
+      // caller's revert path runs and the clip never sticks on 'scheduled'.
+      if (e instanceof UserFacingError) return { ok: false, message: e.message }
+      throw e
+    }
     return this.post(
       'publish',
       { clipId, platform, storageUrl, platformToken },
@@ -97,9 +106,15 @@ export async function createPipelineTrigger(orgId: string): Promise<PipelineTrig
   }
   // n8n can't decrypt the vault, so we resolve a platform's token here (lazily,
   // only for the platform being published to) and pass it in the webhook payload.
-  const getPlatformToken = (platform: Platform): Promise<string | null> => {
+  // ensureFresh refreshes an expired token first (TikTok's die in 24h) — before
+  // this, day-old connections failed with access_token_invalid mid-publish. It
+  // falls back to a plain vault read for keys that aren't OAuth-managed (e.g. a
+  // Facebook page token entered by hand).
+  const getPlatformToken = async (platform: Platform): Promise<string | null> => {
     const key = PLATFORM_TOKEN_KEY[platform]
-    return key ? getSecret(orgId, key) : Promise.resolve(null)
+    if (!key) return null
+    const fresh = await ensureFreshPlatformToken(orgId, platform, PLATFORM_LABELS_AR[platform])
+    return fresh ?? getSecret(orgId, key)
   }
   return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret, getPlatformToken)
 }

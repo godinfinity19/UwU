@@ -178,6 +178,25 @@ function webhookBody(runData: Record<string, unknown>): Record<string, unknown> 
 }
 
 /**
+ * The most truthful error line an execution has to offer.
+ *
+ * WHY not just `error.message`: when an upstream service answers an n8n HTTP node
+ * with a 5xx, n8n's `message` is the generic "Bad gateway - the service failed to
+ * handle your request" while the REAL reason (e.g. the media-worker's
+ * "TikTok init failed: access_token_invalid — …") sits in `error.description`.
+ * The owner saw the generic line and had nothing to act on. Prefer the
+ * description unless it's the useless "NNN - null" shape.
+ */
+function pickErrorText(error: Record<string, unknown> | null): string | null {
+  const message = typeof error?.message === 'string' ? error.message : null
+  const description = typeof error?.description === 'string' ? error.description : null
+  if (description && description.trim() && !/^\d+\s*-\s*"?null"?$/i.test(description.trim())) {
+    return description
+  }
+  return message
+}
+
+/**
  * Fetch one execution with data and reduce it to the fields the dashboard needs:
  * which nodes have finished, the last one executed, the Download node's metadata
  * (video title/id), the body its webhook was triggered with, and any error
@@ -192,13 +211,12 @@ export async function fetchExecutionDetail(
     const resultData = asRecord(asRecord(asRecord(raw)?.data)?.resultData)
     const runData = asRecord(resultData?.runData) ?? {}
     const lastNode = resultData?.lastNodeExecuted
-    const errorMessage = asRecord(resultData?.error)?.message
     return {
       executedNodes: Object.keys(runData),
       lastNodeExecuted: typeof lastNode === 'string' ? lastNode : null,
       downloadJson: nodeJson(runData, 'Download'),
       triggerBody: webhookBody(runData),
-      errorMessage: typeof errorMessage === 'string' ? errorMessage : null,
+      errorMessage: pickErrorText(asRecord(resultData?.error)),
     }
   } catch {
     return null

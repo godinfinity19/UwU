@@ -54,6 +54,27 @@ export async function getSecret(orgId: string, key: SecretKey): Promise<string |
   return decryptSecret(data.value_ciphertext)
 }
 
+/**
+ * Fetch + decrypt a secret together with its `meta` jsonb — one query, for
+ * callers that must judge the value by its metadata (e.g. token expiry) before
+ * using it. Returns null when the secret isn't set.
+ */
+export async function getSecretWithMeta(
+  orgId: string,
+  key: SecretKey,
+): Promise<{ value: string; meta: SecretMeta } | null> {
+  const supabase = createSupabaseAdminClient()
+  const { data, error } = await supabase
+    .from('org_secrets')
+    .select('value_ciphertext, meta')
+    .eq('org_id', orgId)
+    .eq('key', key)
+    .maybeSingle()
+  if (error) throw new Error(`vault.getSecretWithMeta(${key}) failed: ${error.message}`)
+  if (!data) return null
+  return { value: decryptSecret(data.value_ciphertext), meta: (data.meta ?? {}) as SecretMeta }
+}
+
 /** Encrypt + upsert a secret (bound to the org). `meta` holds NON-secret data. */
 export async function setSecret(
   orgId: string,

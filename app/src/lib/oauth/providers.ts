@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { SECRET_KEYS } from '@/lib/secrets'
-import type { ExchangeInput, OAuthProvider, OAuthTokenResult } from './types'
+import type { ExchangeInput, OAuthProvider, OAuthTokenResult, RefreshInput } from './types'
 
 /**
  * Per-platform OAuth strategies (Ports & Adapters — §A2). Each builds its
@@ -101,6 +101,30 @@ const tiktok: OAuthProvider = {
       meta: { scope: token.scope ?? TIKTOK_SCOPES.join(','), open_id: token.open_id ?? null },
     }
   },
+  // TikTok access tokens live 24h — without this, every connection silently dies
+  // a day after sign-in (publishes fail with access_token_invalid). The refresh
+  // token lives 365d and ROTATES: the response carries a new one that must be
+  // persisted, because the old one is spent.
+  refreshToken: async ({ refreshToken, clientId, clientSecret }: RefreshInput): Promise<OAuthTokenResult> => {
+    const token = await postForm(
+      'https://open.tiktokapis.com/v2/oauth/token/',
+      {
+        client_key: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      },
+      tiktokTokenSchema,
+    )
+    return {
+      accessToken: token.access_token,
+      // Fall back to the old refresh token if TikTok ever omits one.
+      refreshToken: token.refresh_token ?? refreshToken,
+      expiresAt: expiresAtFrom(token.expires_in),
+      identity: token.open_id ?? null,
+      meta: { scope: token.scope ?? TIKTOK_SCOPES.join(','), open_id: token.open_id ?? null },
+    }
+  },
 }
 
 // ── YouTube (Google) ────────────────────────────────────────────────────────
@@ -153,6 +177,27 @@ const youtube: OAuthProvider = {
     return {
       accessToken: token.access_token,
       refreshToken: token.refresh_token ?? null,
+      expiresAt: expiresAtFrom(token.expires_in),
+      identity: null,
+      meta: { scope: token.scope ?? YOUTUBE_SCOPES.join(' ') },
+    }
+  },
+  // Google access tokens live ~1h. The refresh token does NOT rotate — Google
+  // omits it from refresh responses, so the stored one is carried forward.
+  refreshToken: async ({ refreshToken, clientId, clientSecret }: RefreshInput): Promise<OAuthTokenResult> => {
+    const token = await postForm(
+      'https://oauth2.googleapis.com/token',
+      {
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      },
+      googleTokenSchema,
+    )
+    return {
+      accessToken: token.access_token,
+      refreshToken: token.refresh_token ?? refreshToken,
       expiresAt: expiresAtFrom(token.expires_in),
       identity: null,
       meta: { scope: token.scope ?? YOUTUBE_SCOPES.join(' ') },
