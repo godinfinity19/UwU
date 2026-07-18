@@ -205,8 +205,14 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
 
         {/* Actions */}
         <div className="mt-auto flex flex-wrap gap-2">
+          {/* Draft: publish straight away (the owner reviews as they publish).
+              Approve (mark good, publish later) and reject stay available. The
+              server still gates the publish atomically. */}
           {clip.status === 'draft' && (
             <>
+              {PUBLISH_TARGETS.map((target) => (
+                <PublishButton key={target.platform} clipId={clip.id} target={target} />
+              ))}
               <ActionButton action="approve" clipId={clip.id} className="bg-success/10 text-success hover:bg-success/20">
                 <Check className="h-4 w-4" /> اعتماد
               </ActionButton>

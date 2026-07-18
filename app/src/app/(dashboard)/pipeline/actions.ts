@@ -81,12 +81,15 @@ export async function publishClip(_prev: ActionState, formData: FormData): Promi
 
   try {
     const trigger = await createPipelineTrigger(org.orgId)
-    // Enforce the approval gate server-side: only an *approved* clip flips to the
-    // optimistic 'scheduled' state (UI gating alone is not trusted, §5/§8).
-    const gated = await setClipStatusIfCurrent(org.orgId, parsed.data, 'approved', 'scheduled')
+    // Publishable straight from a draft (the owner reviews as they publish), or
+    // from an already-approved clip. The atomic CAS is still the real gate: a
+    // clip that is scheduled/published/rejected can't be (re-)published, so the
+    // "no double post" guarantee survives even though the UI now offers publish
+    // on drafts (§5/§8 — never trust the UI alone).
+    const gated = await setClipStatusIfCurrent(org.orgId, parsed.data, ['draft', 'approved'], 'scheduled')
     if (!gated) {
       revalidatePath('/pipeline')
-      return { ok: false, message: 'لازم تعتمد المقطع الأول.' }
+      return { ok: false, message: 'المقطع ده مش متاح للنشر دلوقتي.' }
     }
     // Presigned media URL: the clip bucket is private, so this is how n8n reads the
     // bytes to push to the platform. The URL itself never leaves n8n.

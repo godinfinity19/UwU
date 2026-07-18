@@ -142,23 +142,27 @@ export async function setClipStatus(orgId: string, clipId: string, status: ClipS
 }
 
 /**
- * Guarded transition — only flips the clip when it is currently `from`. Returns
- * whether a row actually changed, so callers can enforce a state gate server-side
- * (e.g. only publish an *approved* clip) instead of trusting the UI.
+ * Guarded transition — only flips the clip when its current status is one of
+ * `from`. Returns whether a row actually changed, so callers can enforce a state
+ * gate server-side (e.g. publish only from a *publishable* state) instead of
+ * trusting the UI. The `.in('status', …)` is the whole safety property: the write
+ * is atomic, so a clip already `scheduled`/`published` can never be re-published,
+ * and a `rejected` clip can never be published at all.
  */
 export async function setClipStatusIfCurrent(
   orgId: string,
   clipId: string,
-  from: ClipStatus,
+  from: ClipStatus | readonly ClipStatus[],
   to: ClipStatus,
 ): Promise<boolean> {
   const admin = createSupabaseAdminClient()
+  const fromStates = Array.isArray(from) ? from : [from]
   const { data, error } = await admin
     .from('clips')
     .update({ status: to, updated_at: new Date().toISOString() })
     .eq('id', clipId)
     .eq('org_id', orgId)
-    .eq('status', from)
+    .in('status', fromStates)
     .select('id')
   if (error) throw new Error(`setClipStatusIfCurrent failed: ${error.message}`)
   return (data?.length ?? 0) > 0
