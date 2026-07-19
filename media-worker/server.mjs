@@ -537,11 +537,78 @@ async function tiktokAwaitStatus(publishId, token, { signal } = {}) {
   return last
 }
 
+// ── YouTube upload ───────────────────────────────────────────────────────────
+// WHY the worker and not n8n's YouTube node: that node authenticates with n8n's
+// own single Google credential — one shared connection, not per-client, that the
+// client can't reconnect and that dies whenever its refresh token expires (the
+// "reconnect the credential" error). Publishing here with the dashboard's per-org
+// OAuth token (auto-refreshed) makes YouTube behave exactly like TikTok: each
+// client signs in from the dashboard and owns their own connection.
+//
+// Uses YouTube's resumable upload: init a session (metadata), then PUT the bytes
+// to the returned session URL. A single PUT is fine for our clip sizes.
+const YOUTUBE_INIT_URL =
+  'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status'
+
+async function youtubeUpload({ storageUrl, token, title, description }, { signal } = {}) {
+  if (!storageUrl) throw new HttpError(400, 'storageUrl is required')
+  if (!token) throw new HttpError(400, 'token is required')
+
+  const media = await fetch(storageUrl, { signal })
+  if (!media.ok) throw new HttpError(502, `clip fetch failed: ${media.status}`)
+  const buf = Buffer.from(await media.arrayBuffer())
+  if (!buf.length) throw new HttpError(502, 'the downloaded clip is empty (0 bytes)')
+
+  const metadata = {
+    snippet: {
+      title: (title || 'Reel').slice(0, 100),
+      description: (description || '').slice(0, 5000),
+      categoryId: '22',
+      tags: ['shorts'],
+    },
+    // Unverified Google apps can only produce PRIVATE uploads (and the video stays
+    // locked private until the app passes Google verification) — the direct
+    // parallel to TikTok's SELF_ONLY. Keep it private; the owner flips it in Studio.
+    status: { privacyStatus: 'private', selfDeclaredMadeForKids: false },
+  }
+
+  const initRes = await fetch(YOUTUBE_INIT_URL, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json; charset=UTF-8',
+      'x-upload-content-type': 'video/mp4',
+      'x-upload-content-length': String(buf.length),
+    },
+    body: JSON.stringify(metadata),
+    signal,
+  })
+  if (!initRes.ok) {
+    const body = await initRes.text().catch(() => '')
+    throw new HttpError(502, `YouTube init failed (${initRes.status}): ${body.slice(0, 300)}`)
+  }
+  const sessionUrl = initRes.headers.get('location')
+  if (!sessionUrl) throw new HttpError(502, 'YouTube init returned no upload session URL')
+
+  const putRes = await fetch(sessionUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'video/mp4', 'content-length': String(buf.length) },
+    body: buf,
+    signal,
+  })
+  const result = await putRes.json().catch(() => ({}))
+  if (!putRes.ok || !result.id) {
+    throw new HttpError(502, `YouTube upload failed (${putRes.status}): ${JSON.stringify(result).slice(0, 300)}`)
+  }
+  return { videoId: result.id, privacyStatus: result.status?.privacyStatus ?? 'private', videoSize: buf.length }
+}
+
 const ROUTES = {
   'POST /download': download,
   'POST /clip': clip,
   'POST /cleanup': cleanup,
   'POST /tiktok-upload': tiktokUpload,
+  'POST /youtube-upload': youtubeUpload,
 }
 
 function readBody(req) {

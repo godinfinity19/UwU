@@ -49,24 +49,22 @@ const RESOLVER_STEPS: readonly StepSpec[] = [
  * BRANCH 3 — trigger `Trigger (publish)`, path /publish.
  *
  * WHY ONE list instead of a per-branch list: after `Route by platform` the graph
- * forks into a YouTube chain (4 nodes) and a TikTok chain (5 nodes), so the two
- * cannot share a 1-node-per-step list. But the user does not care about nodes —
- * they care about stages, and both branches walk the SAME three stages (upload →
- * record the post → flip the clip). So each stage lists both branches' node names
- * and we resolve the step without ever needing to know which branch ran. That
- * removes the branch-detection problem instead of solving it.
+ * forks into a YouTube chain and a TikTok chain, but the user cares about STAGES,
+ * not nodes, and both branches now walk the SAME stages (upload the bytes via the
+ * worker → record the post → flip the clip). Each stage lists both branches' node
+ * names, so the step resolves without needing to know which branch ran. Both
+ * branches upload through the worker (`Upload to YouTube` / `TikTok: upload
+ * bytes`), so there is no separate download stage anymore.
  *
  * `TikTok guard` is deliberately UNMAPPED: `currentStepIndex` advances on the
  * furthest *known* node, so an unmapped node correctly leaves the bar parked on
- * the stage it belongs to rather than jumping it forward. This is also what keeps
- * the two unequal-length chains aligned on the same indices.
+ * the stage it belongs to rather than jumping it forward.
  */
 const PUBLISH_STEPS: readonly StepSpec[] = [
   { nodes: ['Trigger (publish)'], label: 'استلام الطلب' },
   { nodes: ['Get clip'], label: 'جلب المقطع' },
   { nodes: ['Guard'], label: 'تجهيز' },
   { nodes: ['Route by platform'], label: 'توجيه حسب المنصة' },
-  { nodes: ['Download clip'], label: 'تجهيز الملف' },
   { nodes: ['Upload to YouTube', 'TikTok: upload bytes'], label: 'رفع على المنصة' },
   { nodes: ['Save post', 'TikTok: save post'], label: 'تسجيل المنشور' },
   { nodes: ['Mark clip published', 'TikTok: mark clip published'], label: 'تحديث الحالة' },

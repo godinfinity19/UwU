@@ -17,7 +17,6 @@ const N8N = 'https://n8n.srv1818288.hstgr.cloud'
 const API = process.env.N8N_API_KEY
 const ORG = '00000000-0000-0000-0000-000000000001'
 const SUPA = 'https://tzdrfyzlnicpwawgdtxv.supabase.co/rest/v1'
-const STORAGE = 'https://tzdrfyzlnicpwawgdtxv.supabase.co/storage/v1'
 const MW = 'http://rf-media-worker:8080'
 // gemini-2.5-flash was retired for new users (404). gemini-flash-latest is an
 // alias that always points to the current stable free flash model — future-proof.
@@ -40,7 +39,8 @@ const CRED = {
   supa: { id: 'z4lsCKzUHC8cEwDU', name: 'RF Supabase' }, // httpCustomAuth (apikey + Bearer)
   webhook: { id: 'kk9WK6VSNKkUsp1y', name: 'RF Webhook' }, // httpHeaderAuth (x-rf-secret)
   ytData: { id: '4JJ2PSBKy9RL4aSO', name: 'RF YouTube Data' }, // httpQueryAuth (?key=)
-  youtube: { id: 'vupSvxYHjJOFVbzX', name: 'RF YouTube Publish' }, // youTubeOAuth2Api
+  // Note: the old youTubeOAuth2Api credential ('RF YouTube Publish') is retired —
+  // YouTube now uploads through the worker with the dashboard's per-org OAuth token.
 }
 
 // Position lanes: each sub-graph gets its own vertical row so the three
@@ -572,42 +572,23 @@ function publishNodes() {
       },
     },
 
-    // ---- YouTube branch (output 0 of the Switch) — unchanged upload chain ----
+    // ---- YouTube branch (output 0 of the Switch) — worker upload, OAuth-first --
+    // ONE worker call replaces the old Download + n8n-YouTube-node pair. WHY: the
+    // n8n YouTube node uses n8n's own single Google credential — not per-client,
+    // not reconnectable by the client, and dead whenever its refresh token
+    // expires. The worker uploads with the dashboard's per-org OAuth token
+    // (auto-refreshed, in body.platformToken), exactly like TikTok. Returns
+    // { videoId, privacyStatus }.
     {
-      id: 'download',
-      name: 'Download clip',
-      type: 'n8n-nodes-base.httpRequest',
-      typeVersion: 4.2,
-      position: pos(),
-      parameters: {
-        method: 'GET',
-        url: `=${STORAGE}/object/clips/{{ $json.storage_path }}`,
-        authentication: 'genericCredentialType',
-        genericAuthType: 'httpCustomAuth',
-        options: { response: { response: { responseFormat: 'file', outputPropertyName: 'data' } } },
-      },
-      credentials: { httpCustomAuth: CRED.supa },
-    },
-    {
-      id: 'upload',
-      name: 'Upload to YouTube',
-      type: 'n8n-nodes-base.youTube',
-      typeVersion: 1,
-      position: pos(),
-      parameters: {
-        resource: 'video',
-        operation: 'upload',
-        title: '={{ $("Guard").item.json.title }}',
-        categoryId: '22',
-        regionCode: 'US',
-        binaryProperty: 'data',
-        options: {
-          description: '={{ $("Guard").item.json.description }}',
-          privacyStatus: 'private',
-          tags: 'shorts',
-        },
-      },
-      credentials: { youTubeOAuth2Api: CRED.youtube },
+      ...http({
+        name: 'Upload to YouTube',
+        url: `${MW}/youtube-upload`,
+        authType: 'httpHeaderAuth',
+        cred: CRED.worker,
+        jsonBody:
+          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, title: $json.title, description: $json.description }) }}',
+        pos,
+      }),
     },
     {
       id: 'save-post',
@@ -623,7 +604,7 @@ function publishNodes() {
         sendBody: true,
         contentType: 'json',
         specifyBody: 'json',
-        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "youtube", external_post_id: ($json.uploadId || $json.id), published_at: $now.toISO(), status: "published" }) }}`,
+        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "youtube", external_post_id: $json.videoId, published_at: $now.toISO(), status: "published" }) }}`,
         sendHeaders: true,
         headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
         options: {},
@@ -770,13 +751,12 @@ const publishConnections = {
   // Switch outputs: index 0 = youtube, index 1 = tiktok, index 2 = fallback (other).
   'Route by platform': {
     main: [
-      [{ node: 'Download clip', type: 'main', index: 0 }],
+      [{ node: 'Upload to YouTube', type: 'main', index: 0 }],
       [{ node: 'TikTok guard', type: 'main', index: 0 }],
       [],
     ],
   },
-  // YouTube chain
-  'Download clip': { main: [[{ node: 'Upload to YouTube', type: 'main', index: 0 }]] },
+  // YouTube chain (worker upload → record)
   'Upload to YouTube': { main: [[{ node: 'Save post', type: 'main', index: 0 }]] },
   'Save post': { main: [[{ node: 'Mark clip published', type: 'main', index: 0 }]] },
   // TikTok chain (FILE_UPLOAD: download → measure → init → parse → PUT bytes → record)

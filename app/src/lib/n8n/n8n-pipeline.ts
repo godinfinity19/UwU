@@ -15,11 +15,13 @@ const PLATFORM_LABELS_AR: Record<Platform, string> = {
 
 /**
  * Which vault-stored access token each platform's n8n branch needs handed to it.
- * YouTube publishes via n8n's own OAuth credential, so it needs no token from us
- * (null). TikTok/Facebook ingest by URL and need the decrypted token in-payload.
+ * All three publish via the media-worker with the dashboard's per-org OAuth token
+ * (auto-refreshed) — YouTube included, now that it no longer uses n8n's own shared
+ * Google credential. n8n can't decrypt the vault, so we resolve + refresh here.
  */
 const PLATFORM_TOKEN_KEY: Partial<Record<Platform, SecretKey>> = {
   tiktok: SECRET_KEYS.tiktokAccessToken,
+  youtube: SECRET_KEYS.youtubeOauthAccessToken,
   facebook: SECRET_KEYS.facebookPageToken,
 }
 
