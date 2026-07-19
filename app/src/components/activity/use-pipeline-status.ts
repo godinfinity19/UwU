@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { PipelineSnapshot } from '@/lib/pipeline-status/types'
 
 /**
@@ -30,6 +31,10 @@ export function usePipelineStatus(open: boolean): PipelineStatus {
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const inFlight = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
+  const router = useRouter()
+  // Execution ids seen active on the previous poll — null until the first
+  // snapshot so a task already finished at mount doesn't trigger a refresh.
+  const prevActiveIds = useRef<Set<string> | null>(null)
 
   const load = useCallback(async (): Promise<void> => {
     if (inFlight.current) return
@@ -59,7 +64,17 @@ export function usePipelineStatus(open: boolean): PipelineStatus {
         const msg = (body as { error?: string } | null)?.error
         setError(msg || `تعذّر جلب الحالة (${res.status}).`)
       } else {
-        setSnap(body as PipelineSnapshot)
+        const next = body as PipelineSnapshot
+        // WHY: the pipeline page is server-rendered — when n8n finishes a job in
+        // the background, nothing re-renders it, so a clip sat on «جارٍ الرفع»
+        // (and its stale yellow badge) until a manual reload. This poll is the
+        // one place that reliably notices a task leaving the active set, so it
+        // refreshes the route's server components the moment that happens.
+        const nextIds = new Set((next.active ?? []).map((a) => a.executionId))
+        const prev = prevActiveIds.current
+        if (prev && [...prev].some((id) => !nextIds.has(id))) router.refresh()
+        prevActiveIds.current = nextIds
+        setSnap(next)
         setError(null)
       }
       setUpdatedAt(Date.now())
@@ -77,7 +92,7 @@ export function usePipelineStatus(open: boolean): PipelineStatus {
       inFlight.current = false
       abortRef.current = null
     }
-  }, [])
+  }, [router])
 
   // The cadence lives in a ref, and the loop re-times itself on each tick. Were
   // it an effect dependency instead, every speed-up/slow-down would tear down

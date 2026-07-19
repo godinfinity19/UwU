@@ -810,7 +810,11 @@ const workflow = {
   name: 'Reels Factory — Unified',
   nodes,
   connections,
-  settings: { executionOrder: 'v1' },
+  // saveExecutionProgress is what makes LIVE step tracking possible: without it,
+  // n8n persists runData only when the execution FINISHES, so the dashboard's
+  // detail fetch during a run sees zero nodes — no kind, no steps, no ETA — and
+  // the progress bar sits frozen on its 10% floor until the very end.
+  settings: { executionOrder: 'v1', saveExecutionProgress: true },
 }
 
 /**
