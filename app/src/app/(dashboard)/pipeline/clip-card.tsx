@@ -256,14 +256,17 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
             </a>
           )}
 
-          {/* A delivered TikTok draft has no URL to open — it lands as a
-              notification inside the mobile app. Say where it is, because
-              "published" with no link reads as "nothing happened". */}
+          {/* A delivered TikTok inbox upload has no URL to open and NEVER appears
+              in Profile > Drafts — it exists only behind Inbox > System
+              notifications in the mobile app (verified against TikTok's docs +
+              every major scheduler's guides). Name the exact path, because the
+              owner searched Drafts and concluded the upload never happened. */}
           {clip.status === 'published' && !clip.post_url && clip.post_platform === 'tiktok' && (
             <p className="rounded-lg bg-success/10 px-3 py-2 text-xs leading-relaxed text-success">
               <Inbox className="ms-0 me-1 inline h-3.5 w-3.5 align-[-2px]" />
-              وصل تيك توك ✅ — هتلاقيه إشعار في تبويب <strong>Inbox</strong> جوّه <strong>تطبيق الموبايل</strong> (مش في
-              Drafts ولا على الويب). افتحه من هناك وكمّل النشر.
+              وصل تيك توك ✅ — <strong>مش هتلاقيه في Drafts خالص</strong>. افتح تطبيق الموبايل ←{' '}
+              <strong>Inbox</strong> ← <strong>System notifications</strong> ← رسالة من «TikTok Platform» اسمها «Your
+              video is ready». دوس عليها وكمّل النشر — ساعتها بس يقدر يتحفظ كمسودة.
             </p>
           )}
 
