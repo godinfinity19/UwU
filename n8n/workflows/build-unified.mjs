@@ -523,7 +523,7 @@ function publishNodes() {
     {
       // Route by platform. Switch (typeVersion 3) with a rules-based mode: each
       // rule matches Guard's normalized `platform` and sends the item down a
-      // dedicated output. YouTube = output 0, TikTok = output 1. Anything else
+      // dedicated output. YouTube = 0, TikTok = 1, Snapchat = 2. Anything else
       // hits the fallback output (fbFallback) which errors loudly — never a silent
       // no-op (Constitution: fail loudly).
       id: 'route-platform',
@@ -565,6 +565,22 @@ function publishNodes() {
               },
               renameOutput: true,
               outputKey: 'tiktok',
+            },
+            {
+              conditions: {
+                options: { caseSensitive: false, typeValidation: 'strict', version: 2 },
+                conditions: [
+                  {
+                    id: 'is-snapchat',
+                    leftValue: '={{ $json.platform }}',
+                    rightValue: 'snapchat',
+                    operator: { type: 'string', operation: 'equals' },
+                  },
+                ],
+                combinator: 'and',
+              },
+              renameOutput: true,
+              outputKey: 'snapchat',
             },
           ],
         },
@@ -737,6 +753,102 @@ return [{ json: g }];
       },
       credentials: { httpCustomAuth: CRED.supa },
     },
+
+    // ---- Snapchat branch (output 2 of the Switch) — Public Profile Spotlight ---
+    // Same worker-owns-the-transfer rationale as TikTok/YouTube: Snapchat's Public
+    // Profile API MANDATES AES-256-CBC media encryption + 32MB multipart upload,
+    // which n8n's HTTP layer can't do. ONE worker call trims the clip to Spotlight's
+    // 60s ceiling, encrypts, uploads the parts, finalizes, and posts the Spotlight.
+    // Returns { spotlightId, mediaId, profileId }.
+    {
+      // Guard the Snapchat-specific inputs loudly (token + media URL) before the
+      // worker call — a clear message here beats an opaque 4xx from Snapchat.
+      id: 'snapchat-guard',
+      name: 'Snapchat guard',
+      type: 'n8n-nodes-base.code',
+      typeVersion: 2,
+      position: pos(),
+      parameters: {
+        language: 'javaScript',
+        jsCode: `
+const g = $('Guard').item.json;
+if (!g.platformToken) {
+  // The dashboard adapter sends the decrypted Snapchat access token as
+  // body.platformToken (the vault value is AES-256-GCM encrypted, so n8n can't
+  // decrypt it inline). Connect Snapchat from the dashboard to populate it.
+  throw new Error('Snapchat publish requires body.platformToken (the decrypted access token from the dashboard).');
+}
+if (!g.storageUrl) {
+  throw new Error('Snapchat upload requires body.storageUrl (the presigned clip URL the worker downloads the media from).');
+}
+return [{ json: g }];
+`.trim(),
+      },
+    },
+    {
+      // ONE call: fetch → trim to 60s → AES-256-CBC encrypt → 32MB multipart
+      // upload → FINALIZE → create Spotlight. The worker owns it because the
+      // encryption + multipart transfer need node:crypto + a real fetch.
+      ...http({
+        name: 'Snapchat: upload',
+        url: `${MW}/snapchat-upload`,
+        authType: 'httpHeaderAuth',
+        cred: CRED.worker,
+        jsonBody:
+          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, caption: $json.title }) }}',
+        pos,
+      }),
+      // No retryOnFail: a rejected upload is deterministic (bad token, not
+      // allowlisted, media too big) — retrying just wastes another encrypt+upload.
+    },
+    {
+      // Mirror the other branches' "Save post" — record a posts row (platform
+      // 'snapchat') with Snapchat's spotlight_id as external_post_id.
+      id: 'snapchat-save-post',
+      name: 'Snapchat: save post',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      executeOnce: true,
+      position: pos(),
+      parameters: {
+        method: 'POST',
+        url: `${SUPA}/posts`,
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpCustomAuth',
+        sendBody: true,
+        contentType: 'json',
+        specifyBody: 'json',
+        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "snapchat", external_post_id: $("Snapchat: upload").first().json.spotlightId, published_at: $now.toISO(), status: "published" }) }}`,
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
+        options: {},
+      },
+      credentials: { httpCustomAuth: CRED.supa },
+    },
+    {
+      // Mirror "Mark clip published" — flip the clip to published so it leaves the
+      // pipeline queue once the Spotlight is created.
+      id: 'snapchat-mark-published',
+      name: 'Snapchat: mark clip published',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      executeOnce: true,
+      position: pos(),
+      parameters: {
+        method: 'PATCH',
+        url: `=${SUPA}/clips?id=eq.{{ $("Guard").item.json.clipId }}`,
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpCustomAuth',
+        sendBody: true,
+        contentType: 'json',
+        specifyBody: 'json',
+        jsonBody: '={{ JSON.stringify({ status: "published" }) }}',
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
+        options: {},
+      },
+      credentials: { httpCustomAuth: CRED.supa },
+    },
   ]
 }
 
@@ -748,11 +860,12 @@ const publishConnections = {
   'Trigger (publish)': { main: [[{ node: 'Get clip', type: 'main', index: 0 }]] },
   'Get clip': { main: [[{ node: 'Guard', type: 'main', index: 0 }]] },
   'Guard': { main: [[{ node: 'Route by platform', type: 'main', index: 0 }]] },
-  // Switch outputs: index 0 = youtube, index 1 = tiktok, index 2 = fallback (other).
+  // Switch outputs: 0 = youtube, 1 = tiktok, 2 = snapchat, 3 = fallback (other).
   'Route by platform': {
     main: [
       [{ node: 'Upload to YouTube', type: 'main', index: 0 }],
       [{ node: 'TikTok guard', type: 'main', index: 0 }],
+      [{ node: 'Snapchat guard', type: 'main', index: 0 }],
       [],
     ],
   },
@@ -763,6 +876,10 @@ const publishConnections = {
   'TikTok guard': { main: [[{ node: 'TikTok: upload bytes', type: 'main', index: 0 }]] },
   'TikTok: upload bytes': { main: [[{ node: 'TikTok: save post', type: 'main', index: 0 }]] },
   'TikTok: save post': { main: [[{ node: 'TikTok: mark clip published', type: 'main', index: 0 }]] },
+  // Snapchat chain (trim to 60s → encrypt → multipart upload → Spotlight → record)
+  'Snapchat guard': { main: [[{ node: 'Snapchat: upload', type: 'main', index: 0 }]] },
+  'Snapchat: upload': { main: [[{ node: 'Snapchat: save post', type: 'main', index: 0 }]] },
+  'Snapchat: save post': { main: [[{ node: 'Snapchat: mark clip published', type: 'main', index: 0 }]] },
 }
 
 // ============================================================================

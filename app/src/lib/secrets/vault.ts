@@ -33,6 +33,9 @@ export const SECRET_KEYS = {
   tiktokClientKey: 'tiktok_client_key',
   tiktokClientSecret: 'tiktok_client_secret',
   tiktokAccessToken: 'tiktok_access_token',
+  snapchatClientId: 'snapchat_client_id',
+  snapchatClientSecret: 'snapchat_client_secret',
+  snapchatAccessToken: 'snapchat_access_token',
 } as const
 
 export type SecretKey = (typeof SECRET_KEYS)[keyof typeof SECRET_KEYS]

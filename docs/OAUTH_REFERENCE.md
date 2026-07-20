@@ -23,6 +23,7 @@
 | YouTube (Google) | `https://dashboard.uwumat9.com/auth/youtube/callback` | Yes (`http://localhost:PORT/...`) |
 | Facebook (Meta) | `https://dashboard.uwumat9.com/auth/facebook/callback` | Yes (dev mode) |
 | Instagram | uses the Facebook redirect (Path A) | — |
+| Snapchat | `https://dashboard.uwumat9.com/auth/snapchat/callback` | Yes (`http://localhost:PORT/...`) |
 
 ---
 
@@ -86,6 +87,32 @@
   then `POST /v25.0/{ig-user-id}/media_publish` (container id). Uses the Page token.
 - **Gotchas:** IG must be Professional + linked to a FB Page; App Review for
   `instagram_content_publish`; 100 posts/24h; PKCE not used.
+
+## 5) Snapchat — Public Profile API (Spotlight / Story)
+- **Authorize:** `GET https://accounts.snapchat.com/login/oauth2/authorize`
+  params: `response_type=code`, `client_id`, `redirect_uri`, `scope` (**space-delimited**
+  `snapchat-profile-api snapchat-marketing-api`), `state`. **No PKCE** (confidential client).
+- **Token:** `POST https://accounts.snapchat.com/login/oauth2/access_token` — form-urlencoded
+  body: `grant_type=authorization_code`, `code`, `client_id`, `client_secret`, `redirect_uri`.
+  → `access_token`, `expires_in` 3600 (1h), `refresh_token`, `token_type=Bearer`, `scope`.
+- **Refresh:** same endpoint, body `grant_type=refresh_token`, `refresh_token`, `client_id`,
+  `client_secret`. Refresh token documented as **non-expiring**; rotation undocumented →
+  persist any `refresh_token` the response carries (fall back to the stored one).
+- **Scopes:** `snapchat-profile-api` is what the posting guide uses — **but** Snap's scope
+  table calls it read-only and puts write under `snapchat-marketing-api`, so we request BOTH.
+- **Posting (all on `businessapi.snapchat.com`, done in the media-worker):**
+  resolve profile (`GET /v1/organizations` → `GET /v1/organizations/{org}/public_profiles`
+  → `.public_profile.id`) → `POST /v1/public_profiles/{id}/media` `{type:VIDEO, key, iv}`
+  (base64 of the **raw** AES-256-CBC key/IV) → `POST {add_path}` multipart `action=ADD`,
+  32MB parts → `POST {finalize_path}` `action=FINALIZE` → `POST /v1/public_profiles/{id}/spotlights`
+  `{media_id, description≤160, locale}` → `spotlight_id` (Story = `/stories`, returns no id).
+- **Media rules:** MP4; **Spotlight 6–60s / Story 5–60s** (our 95–120s clips are trimmed to
+  60s in the worker); ≥540×960 (9:16); files >32MB MUST be multipart; 1GB max. The media
+  object is short-lived (~24h) — post immediately after FINALIZE.
+- **Gotchas:** **the Public Profile API is ALLOWLIST-ONLY** (no self-serve, no sandbox — Snap
+  approves the profile/app first); mandatory whole-file AES-256-CBC + PKCS7 (no salt); the
+  doc's `AAuthorization` header is a typo (use `Authorization`); `add_path`/`finalize_path`
+  are the SAME URL, region-prefixed (`/us/v1/...`) — concatenate host + the returned path.
 
 ## Vault token storage (per platform)
 Hold `refresh_token` OR `long_lived_token` + `token_expires_at`, plus identity

@@ -26,6 +26,7 @@ const OAUTH_TOKEN_KEY: Partial<Record<PlatformId, SecretKey>> = {
   youtube: SECRET_KEYS.youtubeOauthAccessToken,
   facebook: SECRET_KEYS.facebookPageToken,
   instagram: SECRET_KEYS.instagramAccessToken,
+  snapchat: SECRET_KEYS.snapchatAccessToken,
 }
 
 /** Compute the status of every registered platform for one org (one vault read). */
@@ -88,7 +89,9 @@ function computeOAuthStatus(
       ? [SECRET_KEYS.metaAppId, SECRET_KEYS.metaAppSecret]
       : id === 'youtube'
         ? [SECRET_KEYS.youtubeOauthClientId, SECRET_KEYS.youtubeOauthClientSecret]
-        : [SECRET_KEYS.tiktokClientKey, SECRET_KEYS.tiktokClientSecret]
+        : id === 'snapchat'
+          ? [SECRET_KEYS.snapchatClientId, SECRET_KEYS.snapchatClientSecret]
+          : [SECRET_KEYS.tiktokClientKey, SECRET_KEYS.tiktokClientSecret]
   const allSet = Array.from(new Set([...setKeys, ...appKeys.filter((k) => present.has(k))]))
 
   return {

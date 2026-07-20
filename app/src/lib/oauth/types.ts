@@ -9,7 +9,10 @@ import type { PlatformId } from '@/lib/platforms/types'
  */
 
 /** Platforms that support dashboard OAuth (subset of PlatformId). */
-export type OAuthPlatform = Extract<PlatformId, 'tiktok' | 'youtube' | 'facebook' | 'instagram'>
+export type OAuthPlatform = Extract<
+  PlatformId,
+  'tiktok' | 'youtube' | 'facebook' | 'instagram' | 'snapchat'
+>
 
 /** Which vault keys hold this platform's App credentials (entered once by the owner). */
 export type AppCredentialKeys = {

@@ -8,7 +8,7 @@
  * `GenericSchema` inference and silently degrades every row to `any`.
  */
 
-export type Platform = 'youtube' | 'tiktok' | 'facebook'
+export type Platform = 'youtube' | 'tiktok' | 'facebook' | 'snapchat'
 export type Device = 'phone' | 'computer' | 'both'
 export type AutomationLevel = 'manual' | 'review' | 'auto'
 export type AiProvider = 'nim' | 'ollama' | 'gemini'

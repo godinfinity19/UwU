@@ -16,7 +16,7 @@ type RegistryField = CredentialField & { vaultKey: SecretKey }
 type RegistryMeta = PlatformMeta & { fields: RegistryField[] }
 
 /** Render/iteration order for the Connections page. */
-export const PLATFORM_ORDER: PlatformId[] = ['youtube', 'facebook', 'instagram', 'threads', 'tiktok']
+export const PLATFORM_ORDER: PlatformId[] = ['youtube', 'facebook', 'instagram', 'threads', 'tiktok', 'snapchat']
 
 export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
   youtube: {
@@ -152,6 +152,33 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
         labelAr: 'سر العميل (Client Secret)',
         hintAr:
           'نفس صفحة التطبيق → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/tiktok/callback (وللتجربة محليًا: http://localhost:3000/auth/tiktok/callback) — بعد الحفظ اضغط «تسجيل الدخول بتيك توك» والتوكن بيتخزّن مشفّرًا تلقائيًا.',
+        secret: true,
+        required: true,
+      },
+    ],
+  },
+  snapchat: {
+    id: 'snapchat',
+    labelAr: 'سناب شات',
+    brandColor: '#FFFC00',
+    docsUrl: 'https://developers.snap.com/api/marketing-api/Public-Profile-API/Overview',
+    descriptionAr:
+      'سجّل الدخول من الداشبورد لنشر الفيديوهات كـ Spotlight/Story على الـ Public Profile عبر Public Profile API — الوصول للـ API مفتوح، والنشر متاح بمجرد وجود Public Profile.',
+    hasInsights: false,
+    fields: [
+      {
+        vaultKey: 'snapchat_client_id',
+        labelAr: 'معرّف العميل (OAuth2 Client ID)',
+        hintAr:
+          'Snapchat Business Manager → Business Details → إعداد OAuth app (تطبيق مطوّر) → OAuth2 Client ID. فعّل صلاحية snapchat-marketing-api.',
+        secret: false,
+        required: true,
+      },
+      {
+        vaultKey: 'snapchat_client_secret',
+        labelAr: 'سر العميل (OAuth2 Client Secret)',
+        hintAr:
+          'نفس صفحة الـ OAuth app → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/snapchat/callback (وللتجربة محليًا: http://localhost:3000/auth/snapchat/callback) — بعد الحفظ اضغط «تسجيل الدخول بسناب شات» والتوكن بيتخزّن مشفّرًا تلقائيًا.',
         secret: true,
         required: true,
       },

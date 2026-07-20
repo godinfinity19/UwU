@@ -294,8 +294,89 @@ const instagram: OAuthProvider = {
   exchangeCode: (input) => metaExchange(input, INSTAGRAM_SCOPES),
 }
 
+// Snapchat Public Profile API (organic Spotlight/Story posting). Standard
+// authorization-code flow, NO PKCE, confidential client (client_secret). Auth on
+// accounts.snapchat.com; the posting API is on businessapi.snapchat.com (worker).
+// Access token lives 1h; the refresh token is documented as non-expiring, and
+// rotation is undocumented — so we persist any refresh_token the response carries
+// (correct whether or not it rotates, mirroring the TikTok/Google handling).
+//
+// Scope hedge: the posting guide issues its token with `snapchat-profile-api`,
+// but Snap's own scope table describes that scope as READ-ONLY and puts write
+// under `snapchat-marketing-api`. The docs are self-contradictory, so we request
+// BOTH to be sure a POST is authorized. If a console rejects the marketing scope,
+// dropping it back to just 'snapchat-profile-api' is a one-line change.
+const SNAPCHAT_SCOPES = ['snapchat-profile-api', 'snapchat-marketing-api']
+
+const snapchatTokenSchema = z.object({
+  access_token: z.string(),
+  refresh_token: z.string().optional(),
+  expires_in: z.number().optional(),
+  scope: z.string().optional(),
+})
+
+const snapchat: OAuthProvider = {
+  id: 'snapchat',
+  labelAr: 'تسجيل الدخول بسناب شات',
+  appKeys: { clientId: SECRET_KEYS.snapchatClientId, clientSecret: SECRET_KEYS.snapchatClientSecret },
+  tokenKey: SECRET_KEYS.snapchatAccessToken,
+  usesPkce: false,
+  buildAuthorizeUrl: ({ clientId, redirectUri, state }) => {
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: SNAPCHAT_SCOPES.join(' '),
+      state,
+    })
+    return `https://accounts.snapchat.com/login/oauth2/authorize?${params.toString()}`
+  },
+  exchangeCode: async ({ code, clientId, clientSecret, redirectUri }): Promise<OAuthTokenResult> => {
+    const token = await postForm(
+      'https://accounts.snapchat.com/login/oauth2/access_token',
+      {
+        grant_type: 'authorization_code',
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri, // required since 2019-10-01; must match the authorize call
+      },
+      snapchatTokenSchema,
+    )
+    return {
+      accessToken: token.access_token,
+      refreshToken: token.refresh_token ?? null,
+      expiresAt: expiresAtFrom(token.expires_in),
+      identity: null,
+      meta: { scope: token.scope ?? SNAPCHAT_SCOPES.join(' ') },
+    }
+  },
+  // Access token lives 1h. The refresh token is documented as non-expiring;
+  // rotation is undocumented, so persist any refresh_token the response returns
+  // and fall back to the stored one when it omits it.
+  refreshToken: async ({ refreshToken, clientId, clientSecret }: RefreshInput): Promise<OAuthTokenResult> => {
+    const token = await postForm(
+      'https://accounts.snapchat.com/login/oauth2/access_token',
+      {
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret,
+      },
+      snapchatTokenSchema,
+    )
+    return {
+      accessToken: token.access_token,
+      refreshToken: token.refresh_token ?? refreshToken,
+      expiresAt: expiresAtFrom(token.expires_in),
+      identity: null,
+      meta: { scope: token.scope ?? SNAPCHAT_SCOPES.join(' ') },
+    }
+  },
+}
+
 /** The OAuth provider registry — the single door to add/lookup a strategy. */
-export const OAUTH_PROVIDERS = { tiktok, youtube, facebook, instagram } as const
+export const OAUTH_PROVIDERS = { tiktok, youtube, facebook, instagram, snapchat } as const
 
 export type OAuthProviderId = keyof typeof OAUTH_PROVIDERS
 

@@ -4,7 +4,7 @@
  * depend on this file, never on each other.
  */
 
-export type PlatformId = 'youtube' | 'facebook' | 'instagram' | 'threads' | 'tiktok'
+export type PlatformId = 'youtube' | 'facebook' | 'instagram' | 'threads' | 'tiktok' | 'snapchat'
 
 export type ConnectionState = 'connected' | 'partial' | 'disconnected' | 'error'
 

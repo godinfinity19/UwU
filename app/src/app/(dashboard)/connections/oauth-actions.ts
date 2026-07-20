@@ -20,7 +20,7 @@ const CONNECTIONS_PATH = '/connections'
 const SECRET_MAX_CHARS = 4000
 
 // Only the four dashboard-OAuth platforms have App credentials to store here.
-const oauthPlatformSchema = z.enum(['tiktok', 'youtube', 'facebook', 'instagram'])
+const oauthPlatformSchema = z.enum(['tiktok', 'youtube', 'facebook', 'instagram', 'snapchat'])
 const secretValueSchema = z.string().min(1).max(SECRET_MAX_CHARS)
 
 async function resolveOrgId(): Promise<string | null> {

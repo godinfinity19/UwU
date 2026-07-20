@@ -8,12 +8,13 @@ import type {
 
 /** Arabic display labels for enums. Code stays English (Constitution / UI is RTL). */
 
-export const PLATFORMS: Platform[] = ['youtube', 'tiktok', 'facebook']
+export const PLATFORMS: Platform[] = ['youtube', 'tiktok', 'facebook', 'snapchat']
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
   youtube: 'يوتيوب شورتس',
   tiktok: 'تيك توك',
   facebook: 'فيسبوك ريلز',
+  snapchat: 'سناب شات سبوت لايت',
 }
 
 export const AUTOMATION_LEVEL_LABELS: Record<AutomationLevel, string> = {

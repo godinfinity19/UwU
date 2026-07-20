@@ -34,6 +34,9 @@ const POST_URL_BUILDERS: Record<Platform, (externalId: string) => string | null>
   // owner finishes posting it there.
   tiktok: () => null,
   facebook: (id) => `https://www.facebook.com/reel/${id}`,
+  // Snapchat's Spotlight API returns an opaque spotlight_id, not a slug that maps
+  // to a public /spotlight/<id> web URL — so there's no reliable link to show.
+  snapchat: () => null,
 }
 
 const isStr = (v: string | null | undefined): v is string => Boolean(v)

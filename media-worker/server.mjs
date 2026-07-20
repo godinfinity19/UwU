@@ -4,7 +4,7 @@
 import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdir, readdir, readFile, rm, stat, statfs } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -603,12 +603,175 @@ async function youtubeUpload({ storageUrl, token, title, description }, { signal
   return { videoId: result.id, privacyStatus: result.status?.privacyStatus ?? 'private', videoSize: buf.length }
 }
 
+// WHY the worker (same reason as TikTok/YouTube): Snapchat's Public Profile API
+// MANDATES that every media file be AES-256-CBC encrypted (whole file, one
+// key/IV, PKCS7) and uploaded as 32MB multipart parts — that needs node:crypto +
+// a real multipart fetch, which n8n's HTTP node can't do. The plaintext never
+// leaves us; Snapchat gets the ciphertext plus the base64 key/IV at media-create.
+//
+// Flow (all on businessapi.snapchat.com): resolve profile → create media object
+// → ADD each 32MB ciphertext part → FINALIZE → create the Spotlight post.
+const SNAP_API = 'https://businessapi.snapchat.com'
+const SNAP_CHUNK = 32 * 1024 * 1024 // Snapchat's hard 32MB multipart part size
+const SNAP_MAX_SECONDS = 60 // Spotlight AND Story cap at 60s — our clips are 95-120s
+
+// Snapchat answers 200 with a request_status envelope; a non-'SUCCESS' status is a
+// failure even on HTTP 200, so status code alone proves nothing (mirrors TikTok).
+async function snapExpectOk(res, step) {
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok || (j.request_status && j.request_status !== 'SUCCESS')) {
+    throw new HttpError(502, `Snapchat ${step} failed (${res.status}): ${JSON.stringify(j).slice(0, 300)}`)
+  }
+  return j
+}
+
+// Which Public Profile to post to. Prefer an explicit profileId; otherwise walk
+// the documented organization → public_profiles chain and take the first profile.
+async function snapResolveProfileId(token, explicit, signal) {
+  if (explicit) return explicit
+  const headers = { authorization: `Bearer ${token}` }
+  const orgs = await fetch(`${SNAP_API}/v1/organizations`, { headers, signal })
+    .then((r) => r.json())
+    .catch(() => ({}))
+  const orgId = orgs?.organizations?.[0]?.organization?.id
+  if (!orgId) {
+    throw new HttpError(502, 'Snapchat: no organization for this token (is the profile allowlisted for the Public Profile API?)')
+  }
+  const profs = await fetch(`${SNAP_API}/v1/organizations/${orgId}/public_profiles`, { headers, signal })
+    .then((r) => r.json())
+    .catch(() => ({}))
+  const profileId = profs?.public_profiles?.[0]?.public_profile?.id
+  if (!profileId) throw new HttpError(502, 'Snapchat: no public profile found under the organization')
+  return profileId
+}
+
+// Cap the clip at Snapchat's 60s ceiling with a fast, lossless stream copy (no
+// re-encode). Starting at 0 (a keyframe) makes `-c copy -t` reliable; a clip
+// already <=60s is copied whole. Temp files live under DATA and are always reaped.
+async function snapTrimTo60(inputBuf, signal) {
+  const base = path.join(DATA, `_snap_${crypto.randomBytes(8).toString('hex')}`)
+  const src = `${base}_in.mp4`
+  const out = `${base}_out.mp4`
+  try {
+    await writeFile(src, inputBuf)
+    await run(
+      'ffmpeg',
+      ['-y', '-i', src, '-t', String(SNAP_MAX_SECONDS), '-c', 'copy', '-movflags', '+faststart', out],
+      { signal, timeout: 2 * 60 * 1000 },
+    )
+    return await readFile(out)
+  } finally {
+    await rm(src, { force: true }).catch(() => {})
+    await rm(out, { force: true }).catch(() => {})
+  }
+}
+
+async function snapchatUpload({ storageUrl, token, caption, profileId }, { signal } = {}) {
+  if (!storageUrl) throw new HttpError(400, 'storageUrl is required')
+  if (!token) throw new HttpError(400, 'token is required')
+
+  const media = await fetch(storageUrl, { signal })
+  if (!media.ok) throw new HttpError(502, `clip fetch failed: ${media.status}`)
+  let buf = Buffer.from(await media.arrayBuffer())
+  if (!buf.length) throw new HttpError(502, 'the downloaded clip is empty (0 bytes)')
+
+  // Spotlight/Story reject anything over 60s — cap it before we encrypt.
+  buf = await snapTrimTo60(buf, signal)
+
+  // Encrypt the WHOLE file once (AES-256-CBC + PKCS7, Node's default padding —
+  // matches `openssl enc -aes-256-cbc -nosalt`). Snapchat decrypts with the
+  // base64 key/IV we hand it at media-create; only the ciphertext is uploaded.
+  const key = crypto.randomBytes(32)
+  const iv = crypto.randomBytes(16)
+  const cipher = crypto.createCipheriv('aes-256-cbc', key, iv)
+  const enc = Buffer.concat([cipher.update(buf), cipher.final()])
+
+  const pid = await snapResolveProfileId(token, profileId, signal)
+  const jsonHeaders = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+
+  // 1) Create the media object (hands Snapchat the key/IV, gets the upload paths).
+  const created = await snapExpectOk(
+    await fetch(`${SNAP_API}/v1/public_profiles/${pid}/media`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        type: 'VIDEO',
+        name: `reel-${Date.now()}`,
+        key: key.toString('base64'), // base64 of the RAW key bytes (not hex)
+        iv: iv.toString('base64'),
+      }),
+      signal,
+    }),
+    'create media',
+  )
+  const mediaId = created.media_id
+  // add_path === finalize_path; both are region-prefixed (/us/v1/...) so we
+  // concatenate host + returned path rather than hard-coding the region.
+  const addPath = created.add_path
+  const finalizePath = created.finalize_path
+  if (!mediaId || !addPath || !finalizePath) {
+    throw new HttpError(502, 'Snapchat create-media returned no media_id/upload paths')
+  }
+
+  // 2) Upload the ciphertext in 32MB multipart parts (action=ADD, 1-indexed).
+  //    Don't set content-type manually — let fetch set the multipart boundary.
+  const totalParts = Math.max(1, Math.ceil(enc.length / SNAP_CHUNK))
+  for (let i = 0; i < totalParts; i++) {
+    const slice = enc.subarray(i * SNAP_CHUNK, Math.min((i + 1) * SNAP_CHUNK, enc.length))
+    const form = new FormData()
+    form.append('action', 'ADD')
+    form.append('part_number', String(i + 1))
+    form.append('file', new Blob([slice]), `part_${i + 1}`)
+    await snapExpectOk(
+      await fetch(`${SNAP_API}${addPath}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: form,
+        signal,
+      }),
+      `upload part ${i + 1}/${totalParts}`,
+    )
+  }
+
+  // 3) Finalize the multipart upload (same URL as ADD, action=FINALIZE).
+  const finalizeForm = new FormData()
+  finalizeForm.append('action', 'FINALIZE')
+  await snapExpectOk(
+    await fetch(`${SNAP_API}${finalizePath}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: finalizeForm,
+      signal,
+    }),
+    'finalize upload',
+  )
+
+  // 4) Create the Spotlight post referencing the finalized media.
+  const spot = await snapExpectOk(
+    await fetch(`${SNAP_API}/v1/public_profiles/${pid}/spotlights`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        media_id: mediaId,
+        skip_save_to_profile: false, // also save it to the profile grid
+        description: String(caption || '').slice(0, 160),
+        locale: 'en_US',
+      }),
+      signal,
+    }),
+    'create spotlight',
+  )
+
+  return { spotlightId: spot.spotlight_id ?? null, mediaId, profileId: pid, parts: totalParts, videoSize: enc.length }
+}
+
 const ROUTES = {
   'POST /download': download,
   'POST /clip': clip,
   'POST /cleanup': cleanup,
   'POST /tiktok-upload': tiktokUpload,
   'POST /youtube-upload': youtubeUpload,
+  'POST /snapchat-upload': snapchatUpload,
 }
 
 function readBody(req) {

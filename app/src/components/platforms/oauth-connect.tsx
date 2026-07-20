@@ -66,11 +66,22 @@ const OAUTH_UI: Record<OAuthPlatform, OAuthUiConfig> = {
     clientId: { vaultKey: 'meta_app_id', labelAr: 'Meta App ID', placeholder: '1234567890' },
     clientSecret: { vaultKey: 'meta_app_secret', labelAr: 'Meta App Secret', placeholder: '••••' },
   },
+  snapchat: {
+    labelAr: 'تسجيل الدخول بسناب شات',
+    clientId: { vaultKey: 'snapchat_client_id', labelAr: 'OAuth2 Client ID', placeholder: '……' },
+    clientSecret: { vaultKey: 'snapchat_client_secret', labelAr: 'OAuth2 Client Secret', placeholder: '••••' },
+  },
 }
 
 /** Type guard: is this platform one of the four dashboard-OAuth platforms? */
 export function isOAuthPlatform(id: string): id is OAuthPlatform {
-  return id === 'tiktok' || id === 'youtube' || id === 'facebook' || id === 'instagram'
+  return (
+    id === 'tiktok' ||
+    id === 'youtube' ||
+    id === 'facebook' ||
+    id === 'instagram' ||
+    id === 'snapchat'
+  )
 }
 
 function SignInButton({ platform, brandColor, label }: { platform: OAuthPlatform; brandColor: string; label: string }) {

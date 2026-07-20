@@ -26,7 +26,7 @@ const youtubeUrl = z
   })
 const clipId = z.string().uuid()
 /** Kept in sync with the DB `Platform` union; validated at the form boundary (§5). */
-const publishPlatform = z.enum(['youtube', 'tiktok', 'facebook'])
+const publishPlatform = z.enum(['youtube', 'tiktok', 'facebook', 'snapchat'])
 
 async function resolveOrg(): Promise<{ orgId: string } | { error: ActionState }> {
   const supabase = createSupabaseServerClient()

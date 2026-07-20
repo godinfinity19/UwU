@@ -11,6 +11,7 @@ const PLATFORM_LABELS_AR: Record<Platform, string> = {
   youtube: 'يوتيوب',
   tiktok: 'تيك توك',
   facebook: 'فيسبوك',
+  snapchat: 'سناب شات',
 }
 
 /**
@@ -23,6 +24,7 @@ const PLATFORM_TOKEN_KEY: Partial<Record<Platform, SecretKey>> = {
   tiktok: SECRET_KEYS.tiktokAccessToken,
   youtube: SECRET_KEYS.youtubeOauthAccessToken,
   facebook: SECRET_KEYS.facebookPageToken,
+  snapchat: SECRET_KEYS.snapchatAccessToken,
 }
 
 /**

@@ -72,6 +72,12 @@ const PUBLISH_TARGETS: readonly PublishTarget[] = [
     watchAr: 'مشاهدة على تيك توك',
     buttonClass: 'bg-black text-white shadow-glow hover:opacity-90',
   },
+  {
+    platform: 'snapchat',
+    labelAr: 'نشر على سناب شات',
+    watchAr: 'مشاهدة على سناب شات',
+    buttonClass: 'bg-[#FFFC00] text-black shadow-glow hover:opacity-90',
+  },
 ]
 
 const PUBLISH_TARGET_BY_PLATFORM: Record<Platform, PublishTarget | undefined> = Object.fromEntries(
