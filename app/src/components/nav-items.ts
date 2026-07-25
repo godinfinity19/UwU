@@ -2,6 +2,7 @@ import {
   BarChart3,
   Calendar,
   Clapperboard,
+  Film,
   LayoutDashboard,
   LibraryBig,
   Lightbulb,
@@ -23,6 +24,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { href: '/overview', label: 'نظرة عامة', icon: LayoutDashboard },
   { href: '/ideas', label: 'الأفكار', icon: Lightbulb },
+  { href: '/studio', label: 'الاستوديو', icon: Film },
   { href: '/pipeline', label: 'خط الإنتاج', icon: Clapperboard },
   { href: '/content', label: 'المحتوى', icon: LibraryBig },
   { href: '/calendar', label: 'التقويم', icon: Calendar },
