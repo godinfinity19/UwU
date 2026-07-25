@@ -11,6 +11,8 @@ export type DashboardClip = Clip & {
   thumb_url: string | null
   post_url: string | null
   post_platform: Platform | null
+  /** Distinct platforms this clip has a *published* post on (for the icon row). */
+  published_platforms: Platform[]
 }
 
 type Admin = SupabaseClient<Database>
@@ -37,6 +39,9 @@ const POST_URL_BUILDERS: Record<Platform, (externalId: string) => string | null>
   // Snapchat's Spotlight API returns an opaque spotlight_id, not a slug that maps
   // to a public /spotlight/<id> web URL — so there's no reliable link to show.
   snapchat: () => null,
+  // Instagram's media_publish returns an opaque media id (not the /reel/<shortcode>
+  // slug), so there's no reliable public URL without an extra Graph lookup.
+  instagram: () => null,
 }
 
 const isStr = (v: string | null | undefined): v is string => Boolean(v)
@@ -50,24 +55,42 @@ async function loadSourceTitles(admin: Admin, sourceIds: string[]): Promise<Map<
   return titles
 }
 
-async function loadPostLinks(
-  admin: Admin,
-  clipIds: string[],
-): Promise<Map<string, { url: string; platform: Platform }>> {
-  const links = new Map<string, { url: string; platform: Platform }>()
-  if (!clipIds.length) return links
+type ClipPost = { platform: Platform; status: string; external_post_id: string | null }
+
+/** All posts per clip (one query) — the source of truth for per-platform state. */
+async function loadClipPosts(admin: Admin, clipIds: string[]): Promise<Map<string, ClipPost[]>> {
+  const byClip = new Map<string, ClipPost[]>()
+  if (!clipIds.length) return byClip
   const { data, error } = await admin
     .from('posts')
-    .select('clip_id, platform, external_post_id')
+    .select('clip_id, platform, status, external_post_id')
     .in('clip_id', clipIds)
-  if (error) throw new Error(`loadPostLinks failed: ${error.message}`)
+  if (error) throw new Error(`loadClipPosts failed: ${error.message}`)
   for (const p of data ?? []) {
-    const build = POST_URL_BUILDERS[p.platform]
-    if (!p.clip_id || !p.external_post_id || !build) continue
-    const url = build(p.external_post_id)
-    if (url) links.set(p.clip_id, { url, platform: p.platform })
+    if (!p.clip_id) continue
+    const arr = byClip.get(p.clip_id) ?? []
+    arr.push({ platform: p.platform, status: p.status, external_post_id: p.external_post_id })
+    byClip.set(p.clip_id, arr)
   }
-  return links
+  return byClip
+}
+
+/** The clip's primary "watch" link: the first published post whose platform has a URL. */
+function primaryPostLink(posts: ClipPost[]): { url: string; platform: Platform } | null {
+  for (const p of posts) {
+    if (p.status !== 'published' || !p.external_post_id) continue
+    const build = POST_URL_BUILDERS[p.platform]
+    const url = build ? build(p.external_post_id) : null
+    if (url) return { url, platform: p.platform }
+  }
+  return null
+}
+
+/** Distinct platforms this clip has a *published* post on. */
+function publishedPlatforms(posts: ClipPost[]): Platform[] {
+  const set = new Set<Platform>()
+  for (const p of posts) if (p.status === 'published') set.add(p.platform)
+  return [...set]
 }
 
 /** Batch-presign private clip objects via the active storage backend (R2/Supabase). */
@@ -95,7 +118,30 @@ export async function getClipPresignedUrl(orgId: string, clipId: string): Promis
   return signed.get(clip.storage_path) ?? null
 }
 
-/** Load an org's clips for the Pipeline page — a thin orchestrator over helpers. */
+/** Enrich raw clip rows with source title, signed media URLs, and per-platform post state. */
+async function enrichClips(admin: Admin, rows: Clip[]): Promise<DashboardClip[]> {
+  const [titles, posts, signed] = await Promise.all([
+    loadSourceTitles(admin, [...new Set(rows.map((c) => c.source_video_id).filter(isStr))]),
+    loadClipPosts(admin, rows.map((c) => c.id)),
+    signPaths(rows.flatMap((c) => [c.storage_path, c.thumb_storage_path])),
+  ])
+
+  return rows.map((c) => {
+    const clipPosts = posts.get(c.id) ?? []
+    const link = primaryPostLink(clipPosts)
+    return {
+      ...c,
+      source_title: c.source_video_id ? (titles.get(c.source_video_id) ?? null) : null,
+      preview_url: c.storage_path ? (signed.get(c.storage_path) ?? null) : null,
+      thumb_url: c.thumb_storage_path ? (signed.get(c.thumb_storage_path) ?? null) : null,
+      post_url: link?.url ?? null,
+      post_platform: link?.platform ?? null,
+      published_platforms: publishedPlatforms(clipPosts),
+    }
+  })
+}
+
+/** Load an org's clips for the dashboard (all clips, newest first). */
 export async function getDashboardClips(orgId: string): Promise<DashboardClip[]> {
   const admin = createSupabaseAdminClient()
   const { data: clips, error } = await admin
@@ -105,25 +151,20 @@ export async function getDashboardClips(orgId: string): Promise<DashboardClip[]>
     .order('created_at', { ascending: false })
     .limit(MAX_CLIPS)
   if (error) throw new Error(`getDashboardClips failed: ${error.message}`)
-  const rows = clips ?? []
+  return enrichClips(admin, clips ?? [])
+}
 
-  const [titles, links, signed] = await Promise.all([
-    loadSourceTitles(admin, [...new Set(rows.map((c) => c.source_video_id).filter(isStr))]),
-    loadPostLinks(admin, rows.map((c) => c.id)),
-    signPaths(rows.flatMap((c) => [c.storage_path, c.thumb_storage_path])),
-  ])
-
-  return rows.map((c) => {
-    const link = links.get(c.id)
-    return {
-      ...c,
-      source_title: c.source_video_id ? (titles.get(c.source_video_id) ?? null) : null,
-      preview_url: c.storage_path ? (signed.get(c.storage_path) ?? null) : null,
-      thumb_url: c.thumb_storage_path ? (signed.get(c.thumb_storage_path) ?? null) : null,
-      post_url: link?.url ?? null,
-      post_platform: link?.platform ?? null,
-    }
-  })
+/** Load one source's clips, ordered by their position in the source (start time). */
+export async function getClipsForSource(orgId: string, sourceId: string): Promise<DashboardClip[]> {
+  const admin = createSupabaseAdminClient()
+  const { data: clips, error } = await admin
+    .from('clips')
+    .select('*')
+    .eq('org_id', orgId)
+    .eq('source_video_id', sourceId)
+    .order('start_s', { ascending: true })
+  if (error) throw new Error(`getClipsForSource failed: ${error.message}`)
+  return enrichClips(admin, clips ?? [])
 }
 
 /** Draft-review lifecycle transitions the dashboard is allowed to perform. */

@@ -8,7 +8,7 @@
  * `GenericSchema` inference and silently degrades every row to `any`.
  */
 
-export type Platform = 'youtube' | 'tiktok' | 'facebook' | 'snapchat'
+export type Platform = 'youtube' | 'tiktok' | 'facebook' | 'snapchat' | 'instagram'
 export type Device = 'phone' | 'computer' | 'both'
 export type AutomationLevel = 'manual' | 'review' | 'auto'
 export type AiProvider = 'nim' | 'ollama' | 'gemini'
@@ -190,6 +190,10 @@ export type Post = {
   scheduled_at: string | null
   published_at: string | null
   external_post_id: string | null
+  /** Per-platform title override (else derived from the clip caption). */
+  title: string | null
+  /** Per-platform hashtags (owner-editable in the publish modal). */
+  hashtags: string[]
   status: string
   error: string | null
   created_at: string
