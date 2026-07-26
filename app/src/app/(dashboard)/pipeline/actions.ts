@@ -6,6 +6,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
 import { createPipelineTrigger } from '@/lib/n8n'
 import type { PipelineTrigger, TriggerResult } from '@/lib/n8n'
+import { PUBLISH_PLATFORMS } from '@/lib/publishing/targets'
+import type { Platform } from '@/types/db'
 import {
   CLIP_ACTIONS,
   setClipStatus,
@@ -26,8 +28,9 @@ const youtubeUrl = z
     message: 'رابط يوتيوب غير صالح.',
   })
 const clipId = z.string().uuid()
-/** Kept in sync with the DB `Platform` union; validated at the form boundary (§5). */
-const publishPlatform = z.enum(['youtube', 'tiktok', 'facebook', 'snapchat'])
+/** Derived from the publish registry so the boundary can never drift from the
+ *  platforms the modal actually offers (§2 one source of truth / §5). */
+const publishPlatform = z.enum(PUBLISH_PLATFORMS.map((p) => p.id) as [Platform, ...Platform[]])
 
 async function resolveOrg(): Promise<{ orgId: string } | { error: ActionState }> {
   const supabase = createSupabaseServerClient()

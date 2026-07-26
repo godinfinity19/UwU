@@ -234,11 +234,23 @@ export async function deleteClipCompletely(orgId: string, clipId: string): Promi
     .select('platform, external_post_id')
     .eq('clip_id', clipId)
     .eq('org_id', orgId)
+  // Best-effort per the contract: a platform/storage outage must never leave an
+  // undeletable DB row, so each external call is isolated and the DB delete below
+  // always runs.
   for (const p of posts ?? []) {
-    if (p.external_post_id) await deleteFromPlatform(orgId, p.platform, p.external_post_id)
+    if (!p.external_post_id) continue
+    try {
+      await deleteFromPlatform(orgId, p.platform, p.external_post_id)
+    } catch (e) {
+      console.error(`[deleteClip] platform delete failed (${p.platform}):`, e instanceof Error ? e.message : e)
+    }
   }
 
-  await getObjectStore().remove([clip.storage_path, clip.thumb_storage_path])
+  try {
+    await getObjectStore().remove([clip.storage_path, clip.thumb_storage_path])
+  } catch (e) {
+    console.error('[deleteClip] storage remove failed:', e instanceof Error ? e.message : e)
+  }
 
   const { error } = await admin.from('clips').delete().eq('id', clipId).eq('org_id', orgId)
   if (error) throw new Error(`deleteClipCompletely failed: ${error.message}`)

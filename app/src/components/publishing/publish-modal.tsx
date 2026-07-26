@@ -101,7 +101,11 @@ export function PublishModal({
         })
       })
       .catch(() => setConnected(new Set()))
-  }, [open, defaultTitle, defaultHashtags])
+    // Seed once per open transition; the clip's defaults are stable while open, so
+    // depending on them would only risk re-seeding (and discarding edits) on a
+    // parent re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   // ESC to close + body scroll lock.
   useEffect(() => {

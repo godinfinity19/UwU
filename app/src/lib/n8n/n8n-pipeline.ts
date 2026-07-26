@@ -3,17 +3,15 @@ import { getSecret, SECRET_KEYS, type SecretKey } from '@/lib/secrets'
 import { ensureFreshPlatformToken } from '@/lib/oauth/refresh'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { UserFacingError } from '@/lib/errors'
+import { PUBLISH_PLATFORMS } from '@/lib/publishing/targets'
 import type { Platform } from '@/types/db'
 import type { PipelineTrigger, PublishRequest, TriggerResult } from './types'
 
-/** Arabic platform names for user-facing publish messages (no hardcoded "يوتيوب"). */
-const PLATFORM_LABELS_AR: Record<Platform, string> = {
-  youtube: 'يوتيوب',
-  tiktok: 'تيك توك',
-  facebook: 'فيسبوك',
-  snapchat: 'سناب شات',
-  instagram: 'إنستجرام',
-}
+/** Arabic platform names for publish messages — derived from the publish registry
+ *  (§2 one source of truth; no second hand-maintained label list). */
+const PLATFORM_LABELS_AR = Object.fromEntries(
+  PUBLISH_PLATFORMS.map((p) => [p.id, p.labelAr]),
+) as Record<Platform, string>
 
 /**
  * Which vault-stored access token each platform's n8n branch needs handed to it.
@@ -27,6 +25,16 @@ const PLATFORM_TOKEN_KEY: Partial<Record<Platform, SecretKey>> = {
   facebook: SECRET_KEYS.facebookPageToken,
   snapchat: SECRET_KEYS.snapchatAccessToken,
   instagram: SECRET_KEYS.instagramAccessToken,
+}
+
+/**
+ * Some platforms publish to a specific account/page id the worker needs (Instagram's
+ * business id, Facebook's page id). n8n can't decrypt the vault, so the dashboard
+ * resolves it and passes it as `accountId`. Add a platform's key here to enable it.
+ */
+const ACCOUNT_ID_KEY: Partial<Record<Platform, SecretKey>> = {
+  instagram: SECRET_KEYS.instagramBusinessId,
+  facebook: SECRET_KEYS.facebookPageId,
 }
 
 /**
@@ -44,8 +52,8 @@ class N8nPipelineTrigger implements PipelineTrigger {
     private readonly secret: string,
     /** Resolves a platform's decrypted access token (null when none is stored). */
     private readonly getPlatformToken: (platform: Platform) => Promise<string | null>,
-    /** Resolves the Instagram business id (null when unset) — IG's publish path needs it. */
-    private readonly getIgUserId: () => Promise<string | null>,
+    /** Resolves a platform's target account/page id (null when it needs none). */
+    private readonly getAccountId: (platform: Platform) => Promise<string | null>,
   ) {}
 
   private async post(path: string, body: unknown, successMessage: string): Promise<TriggerResult> {
@@ -91,12 +99,12 @@ class N8nPipelineTrigger implements PipelineTrigger {
       if (e instanceof UserFacingError) return { ok: false, message: e.message }
       throw e
     }
-    // Instagram publish additionally needs the IG business id (n8n can't decrypt
-    // the vault, so the dashboard resolves it and hands it over in the payload).
-    const igUserId = platform === 'instagram' ? await this.getIgUserId() : null
+    // IG/FB publish additionally need a target account/page id (n8n can't decrypt
+    // the vault, so the dashboard resolves it and hands it over as accountId).
+    const accountId = await this.getAccountId(platform)
     return this.post(
       'publish',
-      { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [], igUserId },
+      { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [], accountId },
       `جارٍ الرفع على ${label} ✅ — هيظهر «منشور» خلال لحظات.`,
     )
   }
@@ -127,6 +135,9 @@ export async function createPipelineTrigger(orgId: string): Promise<PipelineTrig
     const fresh = await ensureFreshPlatformToken(orgId, platform, PLATFORM_LABELS_AR[platform])
     return fresh ?? getSecret(orgId, key)
   }
-  const getIgUserId = (): Promise<string | null> => getSecret(orgId, SECRET_KEYS.instagramBusinessId)
-  return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret, getPlatformToken, getIgUserId)
+  const getAccountId = (platform: Platform): Promise<string | null> => {
+    const key = ACCOUNT_ID_KEY[platform]
+    return key ? getSecret(orgId, key) : Promise.resolve(null)
+  }
+  return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret, getPlatformToken, getAccountId)
 }

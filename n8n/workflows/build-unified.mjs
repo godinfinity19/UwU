@@ -501,8 +501,8 @@ return [{ json: {
   // The dashboard sends the decrypted platform access token as platformToken
   // (the vault value is AES-256-GCM encrypted; n8n can't decrypt it inline).
   platformToken: String(body.platformToken || ''),
-  // Instagram publish also needs the IG business id (resolved dashboard-side).
-  igUserId: String(body.igUserId || ''),
+  // IG/FB publish also need a target account/page id (resolved dashboard-side).
+  accountId: String(body.accountId || ''),
 } }];
 `.trim()
 
@@ -536,9 +536,9 @@ function publishNodes() {
     {
       // Route by platform. Switch (typeVersion 3) with a rules-based mode: each
       // rule matches Guard's normalized `platform` and sends the item down a
-      // dedicated output. YouTube = 0, TikTok = 1, Snapchat = 2, Instagram = 3.
-      // Anything else hits the fallback output which errors loudly — never a
-      // silent no-op (Constitution: fail loudly).
+      // dedicated output. YouTube = 0, TikTok = 1, Snapchat = 2, Instagram = 3,
+      // Facebook = 4. Anything else hits the fallback output which errors loudly —
+      // never a silent no-op (Constitution: fail loudly).
       id: 'route-platform',
       name: 'Route by platform',
       type: 'n8n-nodes-base.switch',
@@ -610,6 +610,22 @@ function publishNodes() {
               },
               renameOutput: true,
               outputKey: 'instagram',
+            },
+            {
+              conditions: {
+                options: { caseSensitive: false, typeValidation: 'strict', version: 2 },
+                conditions: [
+                  {
+                    id: 'is-facebook',
+                    leftValue: '={{ $json.platform }}',
+                    rightValue: 'facebook',
+                    operator: { type: 'string', operation: 'equals' },
+                  },
+                ],
+                combinator: 'and',
+              },
+              renameOutput: true,
+              outputKey: 'facebook',
             },
           ],
         },
@@ -896,8 +912,8 @@ const g = $('Guard').item.json;
 if (!g.platformToken) {
   throw new Error('Instagram publish requires body.platformToken (the decrypted access token from the dashboard).');
 }
-if (!g.igUserId) {
-  throw new Error('Instagram publish requires body.igUserId (the IG business id from the dashboard vault).');
+if (!g.accountId) {
+  throw new Error('Instagram publish requires the IG business id (accountId) from the dashboard vault.');
 }
 if (!g.storageUrl) {
   throw new Error('Instagram upload requires body.storageUrl (the presigned clip URL Instagram fetches the media from).');
@@ -914,7 +930,7 @@ return [{ json: g }];
         authType: 'httpHeaderAuth',
         cred: CRED.worker,
         jsonBody:
-          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, igUserId: $json.igUserId, caption: $json.description }) }}',
+          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, igUserId: $json.accountId, caption: $json.description }) }}',
         pos,
       }),
     },
@@ -962,6 +978,89 @@ return [{ json: g }];
       },
       credentials: { httpCustomAuth: CRED.supa },
     },
+
+    // ---- Facebook branch (output 4 of the Switch) — page video via the Graph API
+    // FB fetches the video from the presigned URL itself (like IG). ONE worker call
+    // posts it to the page; needs the page id (accountId) the dashboard hands over.
+    {
+      id: 'facebook-guard',
+      name: 'Facebook guard',
+      type: 'n8n-nodes-base.code',
+      typeVersion: 2,
+      position: pos(),
+      parameters: {
+        language: 'javaScript',
+        jsCode: `
+const g = $('Guard').item.json;
+if (!g.platformToken) {
+  throw new Error('Facebook publish requires body.platformToken (the decrypted page token from the dashboard).');
+}
+if (!g.accountId) {
+  throw new Error('Facebook publish requires the page id (accountId) from the dashboard vault.');
+}
+if (!g.storageUrl) {
+  throw new Error('Facebook upload requires body.storageUrl (the presigned clip URL Facebook fetches the media from).');
+}
+return [{ json: g }];
+`.trim(),
+      },
+    },
+    {
+      // ONE call: post the page video (FB pulls the URL). Returns { videoId }.
+      ...http({
+        name: 'Facebook: upload',
+        url: `${MW}/facebook-upload`,
+        authType: 'httpHeaderAuth',
+        cred: CRED.worker,
+        jsonBody:
+          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, pageId: $json.accountId, description: $json.description }) }}',
+        pos,
+      }),
+    },
+    {
+      id: 'facebook-save-post',
+      name: 'Facebook: save post',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      executeOnce: true,
+      position: pos(),
+      parameters: {
+        method: 'POST',
+        url: `${SUPA}/posts`,
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpCustomAuth',
+        sendBody: true,
+        contentType: 'json',
+        specifyBody: 'json',
+        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "facebook", external_post_id: $("Facebook: upload").first().json.videoId, published_at: $now.toISO(), status: "published" }) }}`,
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
+        options: {},
+      },
+      credentials: { httpCustomAuth: CRED.supa },
+    },
+    {
+      id: 'facebook-mark-published',
+      name: 'Facebook: mark clip published',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      executeOnce: true,
+      position: pos(),
+      parameters: {
+        method: 'PATCH',
+        url: `=${SUPA}/clips?id=eq.{{ $("Guard").item.json.clipId }}`,
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpCustomAuth',
+        sendBody: true,
+        contentType: 'json',
+        specifyBody: 'json',
+        jsonBody: '={{ JSON.stringify({ status: "published" }) }}',
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
+        options: {},
+      },
+      credentials: { httpCustomAuth: CRED.supa },
+    },
   ]
 }
 
@@ -973,13 +1072,14 @@ const publishConnections = {
   'Trigger (publish)': { main: [[{ node: 'Get clip', type: 'main', index: 0 }]] },
   'Get clip': { main: [[{ node: 'Guard', type: 'main', index: 0 }]] },
   'Guard': { main: [[{ node: 'Route by platform', type: 'main', index: 0 }]] },
-  // Switch outputs: 0 = youtube, 1 = tiktok, 2 = snapchat, 3 = instagram, 4 = fallback.
+  // Switch outputs: 0=youtube, 1=tiktok, 2=snapchat, 3=instagram, 4=facebook, 5=fallback.
   'Route by platform': {
     main: [
       [{ node: 'Upload to YouTube', type: 'main', index: 0 }],
       [{ node: 'TikTok guard', type: 'main', index: 0 }],
       [{ node: 'Snapchat guard', type: 'main', index: 0 }],
       [{ node: 'Instagram guard', type: 'main', index: 0 }],
+      [{ node: 'Facebook guard', type: 'main', index: 0 }],
       [],
     ],
   },
@@ -998,6 +1098,10 @@ const publishConnections = {
   'Instagram guard': { main: [[{ node: 'Instagram: upload', type: 'main', index: 0 }]] },
   'Instagram: upload': { main: [[{ node: 'Instagram: save post', type: 'main', index: 0 }]] },
   'Instagram: save post': { main: [[{ node: 'Instagram: mark clip published', type: 'main', index: 0 }]] },
+  // Facebook chain (page video; FB pulls the URL → record)
+  'Facebook guard': { main: [[{ node: 'Facebook: upload', type: 'main', index: 0 }]] },
+  'Facebook: upload': { main: [[{ node: 'Facebook: save post', type: 'main', index: 0 }]] },
+  'Facebook: save post': { main: [[{ node: 'Facebook: mark clip published', type: 'main', index: 0 }]] },
 }
 
 // BRANCH 4 — /schedule tick (dashboard-side scheduler poll)

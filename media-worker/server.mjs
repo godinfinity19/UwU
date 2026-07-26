@@ -831,6 +831,29 @@ async function instagramUpload({ storageUrl, token, igUserId, caption }, { signa
   return { mediaId: pub.id, creationId }
 }
 
+// Facebook page video — FB fetches the video from the URL itself (like IG), so no
+// upload/encryption here. One call to /{pageId}/videos; needs the page id + token.
+async function facebookUpload({ storageUrl, token, pageId, description }, { signal } = {}) {
+  if (!storageUrl) throw new HttpError(400, 'storageUrl is required')
+  if (!token) throw new HttpError(400, 'token is required')
+  if (!pageId) throw new HttpError(400, 'pageId is required')
+  const res = await fetch(`${IG_GRAPH}/${pageId}/videos`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      file_url: storageUrl,
+      description: String(description || '').slice(0, 2200),
+      access_token: token,
+    }),
+    signal,
+  })
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok || !j.id) {
+    throw new HttpError(502, `Facebook publish failed (${res.status}): ${JSON.stringify(j).slice(0, 300)}`)
+  }
+  return { videoId: j.id }
+}
+
 const ROUTES = {
   'POST /download': download,
   'POST /clip': clip,
@@ -839,6 +862,7 @@ const ROUTES = {
   'POST /youtube-upload': youtubeUpload,
   'POST /snapchat-upload': snapchatUpload,
   'POST /instagram-upload': instagramUpload,
+  'POST /facebook-upload': facebookUpload,
 }
 
 function readBody(req) {

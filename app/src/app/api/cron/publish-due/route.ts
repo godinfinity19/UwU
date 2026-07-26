@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getSecret, SECRET_KEYS } from '@/lib/secrets'
@@ -23,6 +24,13 @@ export const runtime = 'nodejs'
 const SECRET_HEADER = 'x-rf-secret'
 const BATCH = 50
 
+/** Constant-time shared-secret comparison (§8). */
+function secretsMatch(a: string, b: string): boolean {
+  const ab = Buffer.from(a)
+  const bb = Buffer.from(b)
+  return ab.length === bb.length && timingSafeEqual(ab, bb)
+}
+
 export async function POST(req: Request): Promise<NextResponse> {
   const secret = req.headers.get(SECRET_HEADER)
   if (!secret) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -45,7 +53,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   const authorized = new Set<string>()
   for (const orgId of [...new Set(due.map((p) => p.org_id))]) {
     const orgSecret = await getSecret(orgId, SECRET_KEYS.pipelineWebhookSecret)
-    if (orgSecret && orgSecret === secret) authorized.add(orgId)
+    if (orgSecret && secretsMatch(orgSecret, secret)) authorized.add(orgId)
   }
 
   let published = 0
@@ -80,6 +88,8 @@ export async function POST(req: Request): Promise<NextResponse> {
         published += 1
       } else {
         await admin.from('posts').update({ status: 'failed', error: res.message }).eq('id', post.id)
+        // Don't leave the clip stuck on 'scheduled' (mirrors the interactive path).
+        await setClipStatusIfCurrent(post.org_id, post.clip_id, 'scheduled', 'approved')
         failed += 1
       }
     } catch (e) {
@@ -87,6 +97,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         .from('posts')
         .update({ status: 'failed', error: (e instanceof Error ? e.message : String(e)).slice(0, 300) })
         .eq('id', post.id)
+      await setClipStatusIfCurrent(post.org_id, post.clip_id, 'scheduled', 'approved')
       failed += 1
     }
   }
