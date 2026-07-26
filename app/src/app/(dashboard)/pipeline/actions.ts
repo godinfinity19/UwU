@@ -20,12 +20,7 @@ import { hasActivePost, createScheduledPost } from '@/lib/data/posts'
 import { findProcessedSource, youtubeVideoId } from '@/lib/data/sources'
 import { UserFacingError } from '@/lib/errors'
 
-export type ActionState = {
-  ok: boolean
-  message: string
-  /** Machine-readable outcome so the UI can offer the right follow-up (not string-matching). */
-  code?: 'already_processed'
-} | null
+export type ActionState = { ok: boolean; message: string } | null
 
 const youtubeUrl = z
   .string()
@@ -71,37 +66,34 @@ async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): P
 /**
  * Start the clip pipeline for a pasted YouTube URL.
  *
- * Pre-flight dedup check: the n8n pipeline stops silently at its own dedup gate
- * when a video was already processed — the webhook still 200s, so the dashboard
- * used to answer "started ✅" for work that would never produce a single clip.
- * We now detect that here and say so, offering an explicit re-cut instead
- * (`force`), which the workflow's gate honours.
+ * Pasting a link by hand is an explicit human intent, so it ALWAYS runs — even
+ * for a video that was cut before (`force`). Only the automatic "process latest"
+ * path keeps the dedup, so the channel watcher can't re-cut the same upload on
+ * every pass.
+ *
+ * WHY the pre-flight lookup remains: the pipeline used to stop silently at its
+ * dedup gate while the webhook still 200'd, so the dashboard answered "started ✅"
+ * for work that could never produce a clip. We now look the video up purely to
+ * tell the truth in the response — a repeat is announced, not blocked.
  */
 export async function startClipJob(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = youtubeUrl.safeParse(String(formData.get('url') ?? ''))
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'رابط غير صالح.' }
-  const force = String(formData.get('force') ?? '') === 'true'
 
-  if (!force) {
-    const org = await resolveOrg()
-    if ('error' in org) return org.error
-    const videoId = youtubeVideoId(parsed.data)
-    if (videoId) {
-      const existing = await findProcessedSource(org.orgId, videoId)
-      if (existing) {
-        return {
-          ok: false,
-          code: 'already_processed',
-          message:
-            existing.clip_count > 0
-              ? `الفيديو ده اتقطّع قبل كده وطلع منه ${existing.clip_count} مقطع — افتحه من «الاستوديو» تحت. لو عايز تقصّه من جديد اضغط «أعد القص».`
-              : 'الفيديو ده مسجّل عندنا قبل كده لكن من غير مقاطع — اضغط «أعد القص» عشان نعيد المحاولة.',
-        }
-      }
+  const org = await resolveOrg()
+  if ('error' in org) return org.error
+
+  const videoId = youtubeVideoId(parsed.data)
+  const existing = videoId ? await findProcessedSource(org.orgId, videoId) : null
+
+  const result = await runTrigger((t) => t.startClipJob(parsed.data, true))
+  if (result?.ok && existing) {
+    return {
+      ...result,
+      message: `الفيديو ده اتقطّع قبل كده (${existing.clip_count} مقطع) — بنعيد قصّه دلوقتي ✅ المقاطع الجديدة هتتضاف جنب القديمة خلال ~١٥ دقيقة.`,
     }
   }
-
-  return runTrigger((t) => t.startClipJob(parsed.data, force))
+  return result
 }
 
 /** Ask the resolver to process the channel's latest landscape video. */
