@@ -70,41 +70,6 @@ export async function processLatest(_prev: ActionState, _formData: FormData): Pr
   return runTrigger((t) => t.processLatest())
 }
 
-/** Publish an approved clip to the chosen platform via the unified n8n publish webhook. */
-export async function publishClip(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const parsed = clipId.safeParse(String(formData.get('id') ?? ''))
-  if (!parsed.success) return { ok: false, message: 'مقطع غير صالح.' }
-  const platform = publishPlatform.safeParse(String(formData.get('platform') ?? ''))
-  if (!platform.success) return { ok: false, message: 'منصة غير صالحة.' }
-
-  const org = await resolveOrg()
-  if ('error' in org) return org.error
-
-  try {
-    const trigger = await createPipelineTrigger(org.orgId)
-    // Publishable straight from a draft (the owner reviews as they publish), or
-    // from an already-approved clip. The atomic CAS is still the real gate: a
-    // clip that is scheduled/published/rejected can't be (re-)published, so the
-    // "no double post" guarantee survives even though the UI now offers publish
-    // on drafts (§5/§8 — never trust the UI alone).
-    const gated = await setClipStatusIfCurrent(org.orgId, parsed.data, ['draft', 'approved'], 'scheduled')
-    if (!gated) {
-      revalidatePath('/pipeline')
-      return { ok: false, message: 'المقطع ده مش متاح للنشر دلوقتي.' }
-    }
-    // Presigned media URL: the clip bucket is private, so this is how n8n reads the
-    // bytes to push to the platform. The URL itself never leaves n8n.
-    const storageUrl = await getClipPresignedUrl(org.orgId, parsed.data)
-    const result = await trigger.publishClip({ clipId: parsed.data, platform: platform.data, storageUrl })
-    // If n8n rejected/was unreachable, revert so the clip isn't stuck publishing.
-    if (!result.ok) await setClipStatus(org.orgId, parsed.data, 'approved')
-    revalidatePath('/pipeline')
-    return result
-  } catch (e) {
-    return { ok: false, message: toUserMessage(e, 'تعذّر النشر — راجع اتصال n8n.') }
-  }
-}
-
 /** One publish target chosen in the modal: a platform + its metadata + optional schedule. */
 const publishTargetSchema = z.object({
   platform: publishPlatform,

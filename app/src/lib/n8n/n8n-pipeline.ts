@@ -44,6 +44,8 @@ class N8nPipelineTrigger implements PipelineTrigger {
     private readonly secret: string,
     /** Resolves a platform's decrypted access token (null when none is stored). */
     private readonly getPlatformToken: (platform: Platform) => Promise<string | null>,
+    /** Resolves the Instagram business id (null when unset) — IG's publish path needs it. */
+    private readonly getIgUserId: () => Promise<string | null>,
   ) {}
 
   private async post(path: string, body: unknown, successMessage: string): Promise<TriggerResult> {
@@ -89,9 +91,12 @@ class N8nPipelineTrigger implements PipelineTrigger {
       if (e instanceof UserFacingError) return { ok: false, message: e.message }
       throw e
     }
+    // Instagram publish additionally needs the IG business id (n8n can't decrypt
+    // the vault, so the dashboard resolves it and hands it over in the payload).
+    const igUserId = platform === 'instagram' ? await this.getIgUserId() : null
     return this.post(
       'publish',
-      { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [] },
+      { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [], igUserId },
       `جارٍ الرفع على ${label} ✅ — هيظهر «منشور» خلال لحظات.`,
     )
   }
@@ -122,5 +127,6 @@ export async function createPipelineTrigger(orgId: string): Promise<PipelineTrig
     const fresh = await ensureFreshPlatformToken(orgId, platform, PLATFORM_LABELS_AR[platform])
     return fresh ?? getSecret(orgId, key)
   }
-  return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret, getPlatformToken)
+  const getIgUserId = (): Promise<string | null> => getSecret(orgId, SECRET_KEYS.instagramBusinessId)
+  return new N8nPipelineTrigger(conn.base_url.replace(/\/+$/, ''), secret, getPlatformToken, getIgUserId)
 }

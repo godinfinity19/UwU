@@ -765,6 +765,72 @@ async function snapchatUpload({ storageUrl, token, caption, profileId }, { signa
   return { spotlightId: spot.spotlight_id ?? null, mediaId, profileId: pid, parts: totalParts, videoSize: enc.length }
 }
 
+// WHY the worker (consistency): Instagram publishes Reels via the Graph API in a
+// two-step container→publish flow. IG fetches the video from a public URL itself,
+// so unlike Snapchat/TikTok there is NO encryption or chunking — but it still needs
+// the container-status polling loop, which belongs here beside the other uploaders.
+// Uses the IG business id (igUserId) + the IG/page access token.
+const IG_GRAPH = 'https://graph.facebook.com/v25.0'
+const IG_STATUS_TRIES = 60
+const IG_STATUS_INTERVAL_MS = 3000
+
+async function instagramAwaitContainer(creationId, token, { signal } = {}) {
+  let last = 'UNKNOWN'
+  for (let i = 0; i < IG_STATUS_TRIES; i++) {
+    const res = await fetch(
+      `${IG_GRAPH}/${creationId}?fields=status_code&access_token=${encodeURIComponent(token)}`,
+      { signal },
+    )
+    const j = await res.json().catch(() => ({}))
+    last = j.status_code || 'UNKNOWN'
+    if (last === 'FINISHED') return last
+    if (last === 'ERROR' || last === 'EXPIRED') throw new HttpError(502, `Instagram container ${last}`)
+    await new Promise((r) => setTimeout(r, IG_STATUS_INTERVAL_MS))
+  }
+  return last
+}
+
+async function instagramUpload({ storageUrl, token, igUserId, caption }, { signal } = {}) {
+  if (!storageUrl) throw new HttpError(400, 'storageUrl is required')
+  if (!token) throw new HttpError(400, 'token is required')
+  if (!igUserId) throw new HttpError(400, 'igUserId is required')
+
+  // 1) Create a REELS container — IG fetches the video from storageUrl itself.
+  const createRes = await fetch(`${IG_GRAPH}/${igUserId}/media`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      media_type: 'REELS',
+      video_url: storageUrl,
+      caption: String(caption || '').slice(0, 2200),
+      access_token: token,
+    }),
+    signal,
+  })
+  const created = await createRes.json().catch(() => ({}))
+  if (!createRes.ok || !created.id) {
+    throw new HttpError(502, `Instagram create failed (${createRes.status}): ${JSON.stringify(created).slice(0, 300)}`)
+  }
+  const creationId = created.id
+
+  // 2) Wait for IG to finish ingesting the video before publishing.
+  const status = await instagramAwaitContainer(creationId, token, { signal })
+  if (status !== 'FINISHED') throw new HttpError(502, `Instagram container not ready: ${status}`)
+
+  // 3) Publish the container.
+  const pubRes = await fetch(`${IG_GRAPH}/${igUserId}/media_publish`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ creation_id: creationId, access_token: token }),
+    signal,
+  })
+  const pub = await pubRes.json().catch(() => ({}))
+  if (!pubRes.ok || !pub.id) {
+    throw new HttpError(502, `Instagram publish failed (${pubRes.status}): ${JSON.stringify(pub).slice(0, 300)}`)
+  }
+  return { mediaId: pub.id, creationId }
+}
+
 const ROUTES = {
   'POST /download': download,
   'POST /clip': clip,
@@ -772,6 +838,7 @@ const ROUTES = {
   'POST /tiktok-upload': tiktokUpload,
   'POST /youtube-upload': youtubeUpload,
   'POST /snapchat-upload': snapchatUpload,
+  'POST /instagram-upload': instagramUpload,
 }
 
 function readBody(req) {

@@ -18,6 +18,9 @@ const API = process.env.N8N_API_KEY
 const ORG = '00000000-0000-0000-0000-000000000001'
 const SUPA = 'https://tzdrfyzlnicpwawgdtxv.supabase.co/rest/v1'
 const MW = 'http://rf-media-worker:8080'
+// The dashboard's public origin — the Schedule branch calls its cron endpoint, and
+// only the dashboard can decrypt each org's platform token for a scheduled post.
+const DASH = 'https://dashboard.uwumat9.com'
 // gemini-2.5-flash was retired for new users (404). gemini-flash-latest is an
 // alias that always points to the current stable free flash model — future-proof.
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent'
@@ -498,6 +501,8 @@ return [{ json: {
   // The dashboard sends the decrypted platform access token as platformToken
   // (the vault value is AES-256-GCM encrypted; n8n can't decrypt it inline).
   platformToken: String(body.platformToken || ''),
+  // Instagram publish also needs the IG business id (resolved dashboard-side).
+  igUserId: String(body.igUserId || ''),
 } }];
 `.trim()
 
@@ -531,9 +536,9 @@ function publishNodes() {
     {
       // Route by platform. Switch (typeVersion 3) with a rules-based mode: each
       // rule matches Guard's normalized `platform` and sends the item down a
-      // dedicated output. YouTube = 0, TikTok = 1, Snapchat = 2. Anything else
-      // hits the fallback output (fbFallback) which errors loudly — never a silent
-      // no-op (Constitution: fail loudly).
+      // dedicated output. YouTube = 0, TikTok = 1, Snapchat = 2, Instagram = 3.
+      // Anything else hits the fallback output which errors loudly — never a
+      // silent no-op (Constitution: fail loudly).
       id: 'route-platform',
       name: 'Route by platform',
       type: 'n8n-nodes-base.switch',
@@ -589,6 +594,22 @@ function publishNodes() {
               },
               renameOutput: true,
               outputKey: 'snapchat',
+            },
+            {
+              conditions: {
+                options: { caseSensitive: false, typeValidation: 'strict', version: 2 },
+                conditions: [
+                  {
+                    id: 'is-instagram',
+                    leftValue: '={{ $json.platform }}',
+                    rightValue: 'instagram',
+                    operator: { type: 'string', operation: 'equals' },
+                  },
+                ],
+                combinator: 'and',
+              },
+              renameOutput: true,
+              outputKey: 'instagram',
             },
           ],
         },
@@ -857,6 +878,90 @@ return [{ json: g }];
       },
       credentials: { httpCustomAuth: CRED.supa },
     },
+
+    // ---- Instagram branch (output 3 of the Switch) — Reels via the Graph API ----
+    // IG fetches the video from the presigned URL itself (no encryption/chunking).
+    // ONE worker call: create a REELS container → poll status → publish. Needs the
+    // IG business id (igUserId) the dashboard resolves + hands over in the payload.
+    {
+      id: 'instagram-guard',
+      name: 'Instagram guard',
+      type: 'n8n-nodes-base.code',
+      typeVersion: 2,
+      position: pos(),
+      parameters: {
+        language: 'javaScript',
+        jsCode: `
+const g = $('Guard').item.json;
+if (!g.platformToken) {
+  throw new Error('Instagram publish requires body.platformToken (the decrypted access token from the dashboard).');
+}
+if (!g.igUserId) {
+  throw new Error('Instagram publish requires body.igUserId (the IG business id from the dashboard vault).');
+}
+if (!g.storageUrl) {
+  throw new Error('Instagram upload requires body.storageUrl (the presigned clip URL Instagram fetches the media from).');
+}
+return [{ json: g }];
+`.trim(),
+      },
+    },
+    {
+      // ONE call: create REELS container (IG pulls the URL) → poll status → publish.
+      ...http({
+        name: 'Instagram: upload',
+        url: `${MW}/instagram-upload`,
+        authType: 'httpHeaderAuth',
+        cred: CRED.worker,
+        jsonBody:
+          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, igUserId: $json.igUserId, caption: $json.description }) }}',
+        pos,
+      }),
+    },
+    {
+      id: 'instagram-save-post',
+      name: 'Instagram: save post',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      executeOnce: true,
+      position: pos(),
+      parameters: {
+        method: 'POST',
+        url: `${SUPA}/posts`,
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpCustomAuth',
+        sendBody: true,
+        contentType: 'json',
+        specifyBody: 'json',
+        jsonBody: `={{ JSON.stringify({ org_id: $("Guard").item.json.orgId, clip_id: $("Guard").item.json.clipId, platform: "instagram", external_post_id: $("Instagram: upload").first().json.mediaId, published_at: $now.toISO(), status: "published" }) }}`,
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
+        options: {},
+      },
+      credentials: { httpCustomAuth: CRED.supa },
+    },
+    {
+      id: 'instagram-mark-published',
+      name: 'Instagram: mark clip published',
+      type: 'n8n-nodes-base.httpRequest',
+      typeVersion: 4.2,
+      executeOnce: true,
+      position: pos(),
+      parameters: {
+        method: 'PATCH',
+        url: `=${SUPA}/clips?id=eq.{{ $("Guard").item.json.clipId }}`,
+        authentication: 'genericCredentialType',
+        genericAuthType: 'httpCustomAuth',
+        sendBody: true,
+        contentType: 'json',
+        specifyBody: 'json',
+        jsonBody: '={{ JSON.stringify({ status: "published" }) }}',
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Prefer', value: 'return=minimal' }] },
+        options: {},
+      },
+      credentials: { httpCustomAuth: CRED.supa },
+    },
   ]
 }
 
@@ -868,12 +973,13 @@ const publishConnections = {
   'Trigger (publish)': { main: [[{ node: 'Get clip', type: 'main', index: 0 }]] },
   'Get clip': { main: [[{ node: 'Guard', type: 'main', index: 0 }]] },
   'Guard': { main: [[{ node: 'Route by platform', type: 'main', index: 0 }]] },
-  // Switch outputs: 0 = youtube, 1 = tiktok, 2 = snapchat, 3 = fallback (other).
+  // Switch outputs: 0 = youtube, 1 = tiktok, 2 = snapchat, 3 = instagram, 4 = fallback.
   'Route by platform': {
     main: [
       [{ node: 'Upload to YouTube', type: 'main', index: 0 }],
       [{ node: 'TikTok guard', type: 'main', index: 0 }],
       [{ node: 'Snapchat guard', type: 'main', index: 0 }],
+      [{ node: 'Instagram guard', type: 'main', index: 0 }],
       [],
     ],
   },
@@ -888,7 +994,39 @@ const publishConnections = {
   'Snapchat guard': { main: [[{ node: 'Snapchat: upload', type: 'main', index: 0 }]] },
   'Snapchat: upload': { main: [[{ node: 'Snapchat: save post', type: 'main', index: 0 }]] },
   'Snapchat: save post': { main: [[{ node: 'Snapchat: mark clip published', type: 'main', index: 0 }]] },
+  // Instagram chain (create container → poll → publish → record)
+  'Instagram guard': { main: [[{ node: 'Instagram: upload', type: 'main', index: 0 }]] },
+  'Instagram: upload': { main: [[{ node: 'Instagram: save post', type: 'main', index: 0 }]] },
+  'Instagram: save post': { main: [[{ node: 'Instagram: mark clip published', type: 'main', index: 0 }]] },
 }
+
+// BRANCH 4 — /schedule tick (dashboard-side scheduler poll)
+// A Schedule trigger fires every few minutes and pings the dashboard's cron
+// endpoint, which publishes any posts whose scheduled_at is due (only the
+// dashboard can decrypt each org's platform token). A disconnected sub-graph.
+function scheduleNodes() {
+  const pos = lane(1680)
+  return [
+    {
+      id: 'schedule-tick',
+      name: 'Schedule (due posts)',
+      type: 'n8n-nodes-base.scheduleTrigger',
+      typeVersion: 1.2,
+      position: pos(),
+      parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 5 }] } },
+    },
+    http({
+      name: 'Publish due',
+      url: `${DASH}/api/cron/publish-due`,
+      authType: 'httpHeaderAuth',
+      cred: CRED.webhook,
+      jsonBody: '={{ JSON.stringify({}) }}',
+      pos,
+    }),
+  ]
+}
+
+const SCHEDULE_ORDER = ['Schedule (due posts)', 'Publish due']
 
 // ============================================================================
 // Assemble the single workflow
@@ -903,12 +1041,13 @@ function chain(order) {
   return c
 }
 
-const nodes = [...clipJobNodes(), ...latestNodes(), ...publishNodes()]
+const nodes = [...clipJobNodes(), ...latestNodes(), ...publishNodes(), ...scheduleNodes()]
 
 const connections = {
   ...chain(CLIP_JOB_ORDER),
   ...chain(LATEST_ORDER),
   ...publishConnections,
+  ...chain(SCHEDULE_ORDER),
 }
 
 const workflow = {
