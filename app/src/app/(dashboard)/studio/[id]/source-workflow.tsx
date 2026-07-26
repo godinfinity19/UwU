@@ -1,5 +1,6 @@
 import { Clock, ExternalLink, Film, Scissors } from 'lucide-react'
 import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
+import { CoverImage } from '@/components/media/cover-image'
 import type { DashboardClip } from '@/lib/data/clips'
 import type { SourceVideo } from '@/types/db'
 import { ClipCard } from '../../pipeline/clip-card'
@@ -28,12 +29,12 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
         <div className="card overflow-hidden p-0">
           <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
             <div className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black/70 sm:w-64">
-              {cover ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={cover} alt="معاينة الفيديو الأصلي" className="h-full w-full object-cover" />
-              ) : (
-                <Film className="h-9 w-9 text-white/40" />
-              )}
+              <CoverImage
+                src={cover}
+                alt="معاينة الفيديو الأصلي"
+                className="h-full w-full object-cover"
+                fallback={<Film className="h-9 w-9 text-white/40" />}
+              />
             </div>
             <div className="min-w-0 flex-1">
               <span className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-bold text-brand">

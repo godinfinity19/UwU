@@ -34,6 +34,13 @@ export type OAuthTokenResult = {
   identity: string | null
   /** Extra non-secret metadata to keep alongside the token (e.g. scope, page id). */
   meta: Record<string, unknown>
+  /**
+   * Extra vault secrets derived during the SAME exchange (Meta: the Page token +
+   * page id + linked Instagram business id/token). `storeOAuthToken` persists each
+   * under its own key, so ONE sign-in provisions every key the publish path needs.
+   * Omitted for single-token platforms (TikTok/YouTube/Snapchat).
+   */
+  derivedSecrets?: Array<{ key: SecretKey; value: string; meta?: Record<string, unknown> }>
 }
 
 /** Everything the start route needs to build the authorize redirect. */

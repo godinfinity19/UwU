@@ -91,19 +91,9 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     brandColor: '#E4405F',
     docsUrl: 'https://developers.facebook.com/docs/instagram-platform/instagram-graph-api',
     descriptionAr:
-      'سجّل الدخول من الداشبورد بنفس تطبيق Meta بتاع فيسبوك — بيرجّع توكن إنستجرام مستقل ويخزّنه مشفّرًا.',
+      'بيتفعّل تلقائيًا مع فيسبوك — بمجرد ربط صفحة فيسبوك مرتبطة بحساب إنستجرام أعمال، الداشبورد بيجيب الـ Business ID والتوكن لوحده (نفس تطبيق Meta).',
     hasInsights: false,
-    fields: [
-      {
-        vaultKey: 'instagram_business_id',
-        labelAr: 'معرف حساب الأعمال (Instagram Business ID)',
-        hintAr:
-          'مرتبط بصفحة فيسبوك — Graph: ‏/{page-id}?fields=instagram_business_account مع صلاحيات instagram_basic + instagram_content_publish',
-        placeholder: '17841400000000000',
-        secret: false,
-        required: true,
-      },
-    ],
+    fields: [],
   },
   threads: {
     id: 'threads',

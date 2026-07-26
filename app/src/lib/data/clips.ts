@@ -185,6 +185,29 @@ export async function setClipStatus(orgId: string, clipId: string, status: ClipS
   if (error) throw new Error(`setClipStatus failed: ${error.message}`)
 }
 
+/** The clip metadata the owner can edit from the dashboard (title/caption/hashtags). */
+export type ClipMetadataPatch = {
+  title: string | null
+  caption: string | null
+  hashtags: string[]
+}
+
+/** Update a clip's editable metadata (org-scoped, fails loudly on error). */
+export async function updateClipMetadata(orgId: string, clipId: string, patch: ClipMetadataPatch): Promise<void> {
+  const admin = createSupabaseAdminClient()
+  const { error } = await admin
+    .from('clips')
+    .update({
+      title: patch.title,
+      caption: patch.caption,
+      hashtags: patch.hashtags,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', clipId)
+    .eq('org_id', orgId)
+  if (error) throw new Error(`updateClipMetadata failed: ${error.message}`)
+}
+
 /**
  * Guarded transition — only flips the clip when its current status is one of
  * `from`. Returns whether a row actually changed, so callers can enforce a state

@@ -14,6 +14,7 @@ import {
   setClipStatusIfCurrent,
   deleteClipCompletely,
   getClipPresignedUrl,
+  updateClipMetadata,
 } from '@/lib/data/clips'
 import { hasActivePost, createScheduledPost } from '@/lib/data/posts'
 import { UserFacingError } from '@/lib/errors'
@@ -184,4 +185,51 @@ export async function updateClipStatus(formData: FormData): Promise<void> {
 
   await setClipStatus(org.orgId, parsed.data.id, CLIP_ACTIONS[parsed.data.action])
   revalidatePath('/pipeline')
+}
+
+/** "#a #b, c" → ['a','b','c'] (strip '#', dedupe, cap) — matches the publish modal. */
+function parseHashtags(raw: string): string[] {
+  return [
+    ...new Set(
+      raw
+        .split(/[\s,]+/)
+        .map((t) => t.replace(/^#+/, '').trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 30)
+}
+
+/** Edit a clip's title / caption / hashtags from the ⋮ menu (org-scoped, validated). */
+export async function saveClipMetadata(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = z
+    .object({
+      id: z.string().uuid(),
+      title: z.string().trim().max(200),
+      caption: z.string().trim().max(2000),
+      hashtags: z.string().max(1000),
+    })
+    .safeParse({
+      id: formData.get('id'),
+      title: String(formData.get('title') ?? ''),
+      caption: String(formData.get('caption') ?? ''),
+      hashtags: String(formData.get('hashtags') ?? ''),
+    })
+  if (!parsed.success) return { ok: false, message: 'بيانات غير صالحة.' }
+
+  const org = await resolveOrg()
+  if ('error' in org) return org.error
+
+  try {
+    await updateClipMetadata(org.orgId, parsed.data.id, {
+      title: parsed.data.title || null,
+      caption: parsed.data.caption || null,
+      hashtags: parseHashtags(parsed.data.hashtags),
+    })
+    revalidatePath('/pipeline')
+    revalidatePath('/content')
+    revalidatePath('/studio')
+    return { ok: true, message: 'اتحفظت التعديلات ✅' }
+  } catch (e) {
+    return { ok: false, message: toUserMessage(e, 'تعذّر حفظ التعديلات.') }
+  }
 }

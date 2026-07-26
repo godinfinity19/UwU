@@ -19,6 +19,16 @@ export async function storeOAuthToken(
     identity: token.identity,
     connectedAt: new Date().toISOString(),
   })
+  // Some exchanges yield more than one secret (Meta derives the Page token + page
+  // id and the linked Instagram business id/token), so one sign-in provisions every
+  // key the publish path needs. `setSecret` rejects empty values, so the exchange
+  // pushes only non-empty ones.
+  for (const derived of token.derivedSecrets ?? []) {
+    await setSecret(orgId, derived.key, derived.value, {
+      ...(derived.meta ?? {}),
+      connectedAt: new Date().toISOString(),
+    })
+  }
 }
 
 /** Read the owner-entered App credentials (client id/secret) for a provider. */

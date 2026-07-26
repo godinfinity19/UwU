@@ -212,6 +212,21 @@ const youtube: OAuthProvider = {
 const shortTokenSchema = z.object({ access_token: z.string(), expires_in: z.number().optional() })
 const longTokenSchema = z.object({ access_token: z.string(), expires_in: z.number().optional() })
 
+// /me/accounts → the managed Pages, each with its own (non-expiring) Page token
+// and, when linked, the Instagram business account id we publish IG Reels to.
+const metaPagesSchema = z.object({
+  data: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().optional(),
+        access_token: z.string(),
+        instagram_business_account: z.object({ id: z.string() }).optional(),
+      }),
+    )
+    .optional(),
+})
+
 /** Shared Meta code→long-lived exchange, parameterized by scope set. */
 async function metaExchange(
   input: ExchangeInput,
@@ -236,27 +251,69 @@ async function metaExchange(
   }).toString()}`
   const long = await getJson(longUrl, longTokenSchema)
 
+  // Step 3: long-lived user token → the Page (and its linked IG business account)
+  // the publish path actually needs. One call yields the page id, its non-expiring
+  // Page token, and the linked IG id — returned as derivedSecrets so ONE Facebook
+  // sign-in provisions Facebook AND Instagram.
+  const pagesUrl = `${GRAPH}/me/accounts?${new URLSearchParams({
+    fields: 'id,name,access_token,instagram_business_account{id}',
+    access_token: long.access_token,
+  }).toString()}`
+  const pages = await getJson(pagesUrl, metaPagesSchema)
+  const page = pages.data?.[0] ?? null
+
+  // No manageable Page: keep the long-lived user token (no regression) and derive
+  // nothing — the owner still connected, just without a publishable Page yet.
+  if (!page) {
+    return {
+      accessToken: long.access_token,
+      refreshToken: null,
+      expiresAt: expiresAtFrom(long.expires_in ?? 60 * 24 * 3600),
+      identity: null,
+      meta: { scope: scopes.join(','), tokenType: 'long_lived_user', note: 'no_page' },
+    }
+  }
+
+  const igId = page.instagram_business_account?.id ?? null
+  const derivedSecrets: NonNullable<OAuthTokenResult['derivedSecrets']> = [
+    { key: SECRET_KEYS.facebookPageId, value: page.id },
+    { key: SECRET_KEYS.facebookPageToken, value: page.access_token },
+  ]
+  if (igId) {
+    // IG content publishing uses the PAGE token + the IG business id (Path A).
+    derivedSecrets.push({ key: SECRET_KEYS.instagramBusinessId, value: igId })
+    derivedSecrets.push({ key: SECRET_KEYS.instagramAccessToken, value: page.access_token })
+  }
+
   return {
-    accessToken: long.access_token,
+    accessToken: page.access_token, // primary = the non-expiring Page token
     refreshToken: null, // Meta has no refresh token
-    expiresAt: expiresAtFrom(long.expires_in ?? 60 * 24 * 3600),
-    identity: null,
-    meta: { scope: scopes.join(','), tokenType: 'long_lived_user' },
+    expiresAt: null, // Page tokens from a long-lived user token don't expire
+    identity: page.id,
+    meta: {
+      scope: scopes.join(','),
+      tokenType: 'page',
+      pageId: page.id,
+      pageName: page.name ?? null,
+      instagramBusinessId: igId,
+    },
+    derivedSecrets,
   }
 }
 
-const FACEBOOK_SCOPES = [
+// Facebook + Instagram share ONE Meta app and ONE scope superset. Connecting
+// Facebook also provisions the linked Instagram business account (Path A) — so
+// there is no separate Instagram sign-in or credentials. `business_management`
+// lets /me/accounts return the page's `instagram_business_account` for business
+// assets; the `instagram_*` scopes let that Page token publish to Instagram.
+const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
   'pages_manage_posts',
   'pages_manage_engagement',
-]
-
-const INSTAGRAM_SCOPES = [
   'instagram_basic',
   'instagram_content_publish',
-  'pages_show_list',
-  'pages_read_engagement',
+  'business_management',
 ]
 
 /** Build a Meta authorize URL for a given scope set. */
@@ -278,8 +335,8 @@ const facebook: OAuthProvider = {
   tokenKey: SECRET_KEYS.facebookPageToken,
   usesPkce: false,
   buildAuthorizeUrl: ({ clientId, redirectUri, state }) =>
-    metaAuthorizeUrl(clientId, redirectUri, state, FACEBOOK_SCOPES),
-  exchangeCode: (input) => metaExchange(input, FACEBOOK_SCOPES),
+    metaAuthorizeUrl(clientId, redirectUri, state, META_SCOPES),
+  exchangeCode: (input) => metaExchange(input, META_SCOPES),
 }
 
 const instagram: OAuthProvider = {
@@ -290,8 +347,8 @@ const instagram: OAuthProvider = {
   tokenKey: SECRET_KEYS.instagramAccessToken,
   usesPkce: false,
   buildAuthorizeUrl: ({ clientId, redirectUri, state }) =>
-    metaAuthorizeUrl(clientId, redirectUri, state, INSTAGRAM_SCOPES),
-  exchangeCode: (input) => metaExchange(input, INSTAGRAM_SCOPES),
+    metaAuthorizeUrl(clientId, redirectUri, state, META_SCOPES),
+  exchangeCode: (input) => metaExchange(input, META_SCOPES),
 }
 
 // Snapchat Public Profile API (organic Spotlight/Story posting). Standard

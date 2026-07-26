@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowUpLeft, CheckCircle2, Film, Loader2, Scissors } from 'lucide-react'
 import { Stagger, StaggerItem } from '@/components/motion/primitives'
+import { CoverImage } from '@/components/media/cover-image'
 import type { SourceSummary } from '@/lib/data/sources'
 
 /** Cairo-ish short date; falls back to empty on a bad value. */
@@ -21,12 +22,12 @@ function SourceCard({ source }: { source: SourceSummary }) {
     >
       {/* 16:9 cover (the original is landscape) */}
       <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-black/80">
-        {source.cover_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={source.cover_url} alt="معاينة الفيديو" className="h-full w-full object-cover" />
-        ) : (
-          <Film className="h-9 w-9 text-white/40" />
-        )}
+        <CoverImage
+          src={source.cover_url}
+          alt="معاينة الفيديو"
+          className="h-full w-full object-cover"
+          fallback={<Film className="h-9 w-9 text-white/40" />}
+        />
         <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
           <Scissors className="h-3 w-3" /> {source.clip_count} مقطع
         </span>

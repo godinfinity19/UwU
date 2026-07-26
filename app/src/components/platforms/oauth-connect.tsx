@@ -243,6 +243,29 @@ export function OAuthConnect({
   const connected = status.state === 'connected'
   const [discState, discAction] = useFormState(disconnectPlatform, null)
 
+  // Instagram is provisioned by the Facebook connection (same Meta app, Path A):
+  // no sign-in button and no App-credentials form of its own — its token + business
+  // id are derived when Facebook connects. Show a derived status instead.
+  if (platformId === 'instagram') {
+    return (
+      <div className="space-y-3">
+        {connected ? (
+          <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-3">
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-success">
+              <PlatformIcon platform={platformId} className="h-5 w-5" />
+              متصل ✅ (عبر فيسبوك)
+            </span>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-white/5 px-3 py-3 text-[11px] leading-relaxed text-muted">
+            إنستجرام بيتفعّل تلقائيًا مع فيسبوك — اربط <span className="font-semibold text-fg">فيسبوك</span> الأول،
+            ولازم يكون حساب إنستجرام (أعمال/Creator) مربوط بصفحة الفيسبوك. بعد الربط هيظهر «متصل ✅» هنا لوحده.
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-3">
       {connected ? (

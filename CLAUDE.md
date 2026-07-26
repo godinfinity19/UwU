@@ -13,14 +13,14 @@ The project's long-term memory lives in five files. They are how this codebase
 
 **At the START of every task:**
 1. Read `CLAUDE.md` (this file), `ROADMAP.md`, and `DECISIONS.md`.
-2. Skim `CONVENTIONS.md` and `ARCHITECTURE.md` when touching code.
+2. Skim the "Harvested notes" section below (architecture, conventions, security, design, OAuth) and `docs/MASTER_OVERVIEW.md` when touching code.
 3. State a short plan (bullets) before large changes.
 
 **At the END of every task:**
 1. Update `ROADMAP.md` — Done log, Current focus, Lessons learned, Gotchas/tech debt.
 2. Update `CHANGELOG.md` — under `[Unreleased]`.
 3. Add an ADR to `DECISIONS.md` if you made an architectural choice.
-4. Update `README`/`ARCHITECTURE`/`CONVENTIONS` if behavior or structure changed.
+4. Update `docs/MASTER_OVERVIEW.md` (and the "Harvested notes" section here) if behavior or structure changed.
 5. Commit with a Conventional Commit message. Then pause for review.
 
 If you are ever unsure whether a rule applies — **it applies.** When these files and
@@ -83,12 +83,12 @@ philosophy in §1 and record the new decision.
 - Small, atomic commits. One logical change each. Never commit broken code to `main`.
 
 ## 11) Documentation discipline
-- Keep `README`, `ARCHITECTURE`, `CONVENTIONS` current. If behavior changes, docs change in the same commit.
+- The canonical docs are 7 files: `CLAUDE.md`, `docs/api.md`, `docs/agent.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - Public functions/modules get a short doc comment (purpose, params, returns).
 
 ## 12) The learning & memory loop
-See §0. This is the most important rule. The five memory files (`CLAUDE.md`,
-`ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`, plus `CONVENTIONS.md`/`ARCHITECTURE.md`)
+See §0. This is the most important rule. The memory files (`CLAUDE.md`,
+`ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`, plus `docs/MASTER_OVERVIEW.md`)
 are the project's brain. Read before, update after — always.
 
 ## 13) Definition of Done (per task)
@@ -107,3 +107,95 @@ No half-features. No dead buttons. No silent skips.
 - **A2 — Adapters are the only door out.** Domain/application code imports interfaces (ports), never SDKs. All third-party SDKs live in `infrastructure/adapters/*`.
 - **A3 — Every PR-sized change touches docs.** A change that leaves `ROADMAP.md`/`CHANGELOG.md` untouched is incomplete by definition.
 - **A4 — Prefer deletion.** Removing code is a feature. Keep the surface small.
+
+---
+
+## Harvested notes (merged from retired docs)
+
+> Consolidated here on 2026-07-26 when the repo's Markdown docs were reduced to 7
+> canonical files (CLAUDE.md, docs/api.md, docs/agent.md, docs/MASTER_OVERVIEW.md,
+> ROADMAP.md, DECISIONS.md, CHANGELOG.md). Each sub-heading names the retired source.
+> Condensed to durable rules/decisions/gotchas; click-by-click owner walkthroughs and
+> obsolete prose were dropped.
+
+### ARCHITECTURE.md
+- Layers, dependencies point inward: `UI → Application/Services → Domain ← Infrastructure/Adapters`. UI never imports infrastructure. Application depends on ports (interfaces); concrete adapters are injected at the composition root only. Domain is pure (zero framework/vendor imports).
+- Ports & adapters: Persistence `ContentRepository`→`DrizzleContentRepository` (Postgres); LLM `LlmProvider`→`OpenAiLlmProvider`/`AnthropicLlmProvider`; Media `MediaGenerator`→`HiggsfieldMediaGenerator`; Storage `AssetStorage`→`S3AssetStorage`; Automation `WorkflowRunner`→`N8nWorkflowRunner`. Provider failover = a composite adapter, never an `if` in a service.
+- Config: one validated module (`infrastructure/config`) parses `process.env` with zod at startup, exports a typed object, fails fast on missing/invalid env. Business code never reads `process.env` directly.
+- Rules of thumb: SDK imported outside `infrastructure/adapters/*` → add a port; growing provider `switch` → composition; two features reaching into each other → route through the public barrel.
+
+### CONVENTIONS.md
+- TS strict; no `any` (use `unknown`+narrowing). Prettier owns formatting (no semicolons, single quotes, 100 col, 2-space). ESLint owns correctness — no inline disable without `// reason:`.
+- Naming: files `kebab-case.ts`; React components `PascalCase.tsx`; types/classes `PascalCase` (no `I`-prefix); vars/functions `camelCase` (functions = verbs); booleans `is/has/can/should`; collections plural; constants `UPPER_SNAKE_CASE`. Ports named by capability; adapters `<Impl><Port>`.
+- Structure: `src/features/<feature>/{domain,application,ports,ui,index.ts}` + `src/infrastructure/{adapters,config}` + `src/shared`. SDKs live ONLY in `infrastructure/adapters`; cross-feature access via the barrel only.
+- Function ≤ ~40 lines; file ≤ ~300–400. Public fns: explicit return types + short doc comment. Throw typed errors extending a shared `AppError`; never empty-catch. Validate every boundary with zod; parse-don't-cast (`z.infer`). Internal import alias `@/*`. Tests co-located `*.test.ts` (or `__tests__/`), named by behavior.
+
+### README.md / PHASE_1_DONE.md
+- Project = "Reels Factory" — Arabic-first (RTL) ERP/CRM + automation control panel + AI-agent workspace turning long videos into vertical Shorts/Reels/TikToks. UI Arabic (RTL); all code/identifiers English.
+- Stack: Next.js 14 (App Router) · React 18 · TypeScript strict · Tailwind (RTL) · Supabase (`@supabase/ssr`) · recharts · lucide-react · zod. Package manager **npm** (ADR-008). Node ≥ 20.
+- Phase 1 shipped (2026-07-09): 9 cross-linked dashboard pages; Content Profile + Settings read/write DB; auth (email/password + magic link) with protected routes + middleware; Supabase full schema + RLS (`auth_org_id()`, `handle_new_user`) + seed (5 ideas, 33 tools, 4 cost scenarios); org-scoped/multi-tenant from day 1; Docker Compose (web + Caddy).
+- Run locally: apply `supabase/migrations/0001_schema.sql` → `0002_rls.sql` → `seed.sql`; `cd app && cp .env.example .env.local` (fill `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); `npm install && npm run dev` (:3000). App boots with a setup notice if Supabase unconfigured (never crashes). Verify via `npm run typecheck && npm run lint && npm run build`.
+
+### SECURITY.md
+- Only bootstrap keys live in env (Supabase URL+anon, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`). Every other secret lives in the encrypted vault.
+- Vault = `org_secrets` (migration `0005`), org-bound key→value, each value AES-256-GCM encrypted before Postgres. **Service-role only**: RLS on, zero grants to anon/authenticated (anon SELECT → 401). Backend door: `app/src/lib/secrets/` (`getSecret/setSecret/hasSecret/listSecretKeys/deleteSecret`) via the service-role admin client (`lib/supabase/admin.ts`) + crypto; typed `SECRET_KEYS` registry.
+- Encryption: `app/src/lib/crypto/encryption.ts` AES-256-GCM, ciphertext `v1.<iv>.<authTag>.<data>` (base64url), 32-byte `TOKEN_ENCRYPTION_KEY`. Covers `org_secrets.value_ciphertext`, `platform_accounts.access_token/refresh_token`, `n8n_connections.*_ciphertext`. Gen key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+- media-worker holds the Supabase service key (gitignored `/docker/media-worker/.supabase.env`) to upload clips to the private `clips` bucket; clip media is served to browsers only via short-lived signed URLs minted server-side.
+- Auth is server-side (Server Actions); the browser never calls Supabase directly; httpOnly cookie sessions via `@supabase/ssr`; middleware refreshes + protects, the dashboard layout re-checks. Login rate-limited 10 attempts / 5 min per email+IP (`lib/guardrails/rate-limit.ts`).
+- Resilient networking: `app/src/lib/net/resilient-fetch.ts` forces DNS via Cloudflare/Google resolvers + cache + OS fallback + retries, wired into the Supabase server client (survives flaky `*.supabase.co` DNS). Middleware fails open on a network blip (auth still enforced by the layout).
+- Publish guardrails: `evaluatePublishGuard()` in `lib/guardrails/policy.ts` → `allow|needs_confirmation|blocked`; `require_publish_confirmation` (default on) + `daily_post_limit`. Guarded agent tools (`publish_now`, `schedule_post`, `update_settings`) always route through it; agent writes audited to `agent_actions`.
+- HTTP hardening headers in `next.config.mjs` (CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS). Caddy terminates TLS.
+- Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis for multi-instance). Pending secret rotations (exposed in chat during setup): Gemini/Google key, YouTube Data API key, YouTube OAuth client secret, n8n API token, Supabase DB password.
+
+### docs/DESIGN_CONTRACT.md + docs/APPLE_GLASS_PROMPT.md — the design contract ("Aurora Glass" → "Apple Liquid Glass")
+> Binding, owner-approved. IMPORTANT: `APPLE_GLASS_PROMPT.md` is the LATER decision and **supersedes the DESIGN_CONTRACT color palette** — the UI is now **neutral/monochrome Apple "Liquid Glass"** (graphite/white/silver, NO violet/blue/aurora chrome). Everything else in the contract (geometry, motion, materials model, iron rules) still holds. Live tokens: `app/src/app/globals.css` (`:root` dark + `[data-theme='light']` + `--mat*` material vars; `.card` is a material; `--gradient-brand` graphite; monochrome accent) and `uwumat9-site/styles.css`.
+- Philosophy: Apple HIG — Deference (content floats, UI disappears), Clarity (neutral grey + clean contrast + negative space), Depth via materials not color. Arabic-first RTL; Latin numbers/links/names isolated LTR (`unicode-bidi: isolate`); tabular-nums for data.
+- Materials (glass), bottom→top: `backdrop-filter: blur() saturate(180%)` → translucent white fill → 1px translucent border → specular `inset 0 1px 0 rgba(255,255,255,α)` → soft outer shadow. Layers (dark fill / light fill / blur px): UltraThin `.04`/`.55`/20 · Thin (default card) `.06`/`.70`/24 · Regular `.10`/`.80`/36 · Chrome (bars/sheets) `rgba(22,22,24,.62)`/`.72`/50. Max **2** material layers stacked; each needs a solid fallback (`@supports not (backdrop-filter)`, `prefers-reduced-transparency`).
+- Neutral palette — Dark "Graphite": canvas `#0A0A0B`, surface `#161618`, elevated `#2C2C2E`, hairline `#3A3A3C`, label `#F5F5F7`, secondary `rgba(235,235,245,.60)`, accent silver `#E5E5EA`. Light "Frost": canvas `#F2F2F7`, card white + `rgba(255,255,255,.70)`, hairline `#D1D1D6`, label `#1D1D1F`, accent graphite `#48484A`. Buttons monochrome (graphite gradient, white text — "Sign in with Apple" style); NO brand color as chrome. Semantics = state only (dot/badge/icon, never a big background): Success `#30D158`/`#34C759`, Warning `#FF9F0A`/`#FF9500`, Danger `#FF453A`/`#FF3B30`.
+- Wallpaper is the glass refraction source: a calm photographic bg (`bg.jpg`, ~2560px, <500KB) as a `fixed` layer behind everything + a readability scrim (dark `rgb(8 8 10 /.52–.72)`, light `rgb(242 242 247 /.74–.86)`); site `.aurora`, dashboard `body::before`. Important text sits on a material, not the raw image.
+- Geometry: continuous/squircle corners `xs 10 · sm 12 · md 16 · lg 20 · xl 26 · pill 999`; 8pt grid (4pt sub); columns 4/8/12 (mobile/tablet/desktop); touch targets ≥ 44pt; spacing scale `4 8 12 16 20 24 32 40 56 64`; elevation e1–e4.
+- Type: SF Pro / SF Arabic → web `-apple-system, system-ui` + `IBM Plex Sans Arabic`; Apple scale (LargeTitle 34 / Title 28/22/20 / Headline 17 / Body 17 / Footnote 13 / Caption 12); Arabic line-height 1.5–1.7; Dynamic Type.
+- Motion: springs Default `response .5 / damping .82`, Interactive `.35/.86`; easing `cubic-bezier(0.32,0.72,0,1)`; durations 200/300/400ms; **transform/opacity only** (120fps target); button press scale 0.96; stagger 40–60ms; shared-element card→detail; glass skeleton shimmer.
+- Accessibility (mandatory): WCAG **AA** contrast over every material (add scrim/fill if weak); `prefers-reduced-transparency` → solid surfaces; `prefers-reduced-motion` → fade only; clear neutral focus ring; logical RTL reading order.
+- Iron rules: no skipped screens/states; no Lorem Ipsum (real Arabic); every screen covers default/loading/empty/error/success/disabled/focus/hover/pressed/selected; both themes; obey tokens literally; any new color must come from the token system (no ad-hoc bright hex).
+- Screen manifest (binding build order): Landing (done) → Login → Signup → OTP → Forgot password → Onboarding (4 steps) → App Shell (right sidebar + tab bar) → Overview → Ideas → Pipeline (all clip states) → Clip editor → Calendar → Analytics → Tools & costs → Content profile → Connections & accounts → Settings → AI assistant → Progress popover → global states (404/Empty/Skeletons/Toasts/Dialogs/Splash/Offline).
+
+### docs/STITCH_MASTER_PROMPT.md
+- Google Stitch generation brief (palette superseded by the neutral Apple direction above; the copy/structure spec is still the reference). Holds the exact Arabic copy per screen.
+- Durable UI facts: right sidebar 272px (RTL); topbar = live progress pill + world-clock chip (Egypt/Saudi/UAE/Kuwait/Bahrain/Lebanon/Morocco) + currency toggle (USD/EGP) + avatar/sign-out. Dashboard nav order: نظرة عامة، الأفكار، خط الإنتاج، التقويم، التحليلات، الأدوات والتكاليف، ملف المحتوى، الاتصال والحسابات، الإعدادات، المساعد الذكي. Pipeline clip card = 9:16 preview + status badge + caption + LTR timecode chip + virality % + status-specific actions. Marketing stats: 595K+ followers, 55M+ views, ~9 clips/video. Original font Cairo (now SF/IBM Plex per the Apple contract).
+
+### docs/OAUTH_REFERENCE.md — unified dashboard-side OAuth (ADR-027)
+> All flows land on `/auth/<platform>/callback` at `https://dashboard.uwumat9.com` (origin derived from the request). Confirmed vs official docs 2026-07.
+- TikTok + Google(YouTube) = full auth-code with refresh_token; TikTok **requires PKCE (S256)**. Meta (FB+IG) = code→token, **no refresh token** (exchange short→long-lived 60d user token → derive a non-expiring Page token). Graph API pinned **v25.0**. Instagram = **Path A** (Facebook Login + IG scopes on a linked Page): one route, one token store. Snapchat = confidential, no PKCE. CSRF: random `state` in an HttpOnly SameSite=Lax cookie; TikTok also stores the PKCE `code_verifier` server-side.
+- Redirect URIs (exact): tiktok/youtube/facebook/snapchat = `https://dashboard.uwumat9.com/auth/<p>/callback`; IG reuses the Facebook redirect. localhost dev OK for YouTube/Facebook/Snapchat; TikTok is HTTPS-only (needs a tunnel).
+- TikTok: authorize `https://www.tiktok.com/v2/auth/authorize/` (scope comma-separated `user.info.basic,video.upload,video.publish`, S256 challenge); token `POST https://open.tiktokapis.com/v2/oauth/token/` (URL-decode `code` first) → access 24h, refresh 365d **and rotates — store the new one**; persist `open_id` (identity for Content Posting API). `video.upload` = drafts/sandbox works now; `video.publish` needs App Audit.
+- YouTube: authorize `https://accounts.google.com/o/oauth2/v2/auth` (scope space-delimited, **`access_type=offline`+`prompt=consent`** both required for a refresh_token); token `https://oauth2.googleapis.com/token`. Refresh token issued once, does NOT rotate — store durably. Scopes `youtube.upload`, `youtube.readonly` (+`yt-analytics.readonly`); `youtube.upload` needs Google verification for prod.
+- Facebook: authorize `https://www.facebook.com/v25.0/dialog/oauth` (scope comma-separated); short token → long-lived 60d (`grant_type=fb_exchange_token`) → Page token (non-expiring) via `/v25.0/me/accounts`. Scopes `pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_engagement`. Reels: `POST /{page-id}/video_reels` on `rupload.facebook.com` (MP4 9:16 3–90s ≥720p). No refresh token — re-auth after 60d.
+- Instagram (Path A): FB OAuth + `instagram_basic, instagram_content_publish`; get IG business id via `/{page-id}?fields=instagram_business_account`; publish 2-step `POST /{ig-user-id}/media` (`media_type=REELS, video_url`) → `POST /media_publish`. IG must be Professional + linked to a FB Page; 100 posts/24h.
+- Snapchat (Public Profile API, **allowlist-only**, no sandbox): authorize `https://accounts.snapchat.com/login/oauth2/authorize` (scope space-delimited `snapchat-profile-api snapchat-marketing-api` — request BOTH; no PKCE); token `.../access_token` → access 1h + refresh (persist any returned). Posting on `businessapi.snapchat.com`, done in the media-worker: org→public_profile → `POST /media {type:VIDEO,key,iv}` (base64 of the raw AES-256-CBC key/IV) → multipart ADD (32MB parts) → FINALIZE → `POST /spotlights {media_id,description≤160,locale}`. Media: MP4, Spotlight 6–60s / Story 5–60s (our 95–120s clips trimmed to 60s), ≥540×960; >32MB must be multipart; media object ~24h — post immediately. Gotchas: whole-file AES-256-CBC+PKCS7 (no salt); doc header `AAuthorization` is a typo (use `Authorization`); `add_path`/`finalize_path` are the SAME region-prefixed URL (concat host + returned path).
+- Vault storage per platform: hold refresh_token OR long_lived_token + `token_expires_at` + identity (`open_id`/page id) in the `meta` jsonb of `setSecret`; the access token lives in the `*_access_token` vault key.
+
+### docs/TIKTOK_HANDOFF_PROMPT.md
+- TikTok app "UwUMat9": **Sandbox first** — `video.upload` (draft → lands in TikTok Inbox for review) works WITHOUT App Audit; upgrade to `video.publish` (public direct post) needs App Review (+ likely a Business account for publish analytics). Scopes: `user.info.basic, video.upload, video.publish`.
+- Domain verification (uwumat9.com on Cloudflare): easiest is a **DNS TXT** record. Terms/privacy live at `uwumat9.com/terms` and `/privacy`.
+- OAuth is initiated **from the dashboard, not n8n** (Connections page "sign in with TikTok"). Redirect URI in Login Kit: `https://dashboard.uwumat9.com/auth/tiktok/callback` (local dev via tunnel). Client Key/Secret entered once in the Connections "developer settings (one-time)" drawer → stored in the encrypted `org_secrets` vault, never in code/chat.
+
+### docs/PHASE2_WORKFLOW.md — n8n YouTube→Reels pipeline (build log & gotchas)
+- Pipeline (LIVE, verified end-to-end): newest LANDSCAPE video from the channel (YouTube Data API v3, ≥5 min, landscape guard rejects vertical) → dedup vs `source_videos` → media-worker `/download` (video + Arabic transcript) → Gemini picks 3 moments **95–120s (hard floor 95s)** (+virality score) → media-worker `/clip` (1080×1920) → Gemini caption per clip → save as **draft** rows in `clips` (nothing auto-published) → mark source processed → separate manual cleanup workflow → `/cleanup`. Dedup verified (re-run = 0 duplicates).
+- Decisions: run ffmpeg/yt-dlp via a **separate secure media-worker API**, never n8n Execute Command (avoids shell/command injection); AI = Google Gemini (free); 3 clips/video. Reused the *logic* of n8n template #11584 but rebuilt securely (that template has command/ffmpeg injection + arbitrary shell — do NOT run as-is).
+- Caption policy (owner-confirmed): simple, general, professional Arabic from the clip's speech. Forbidden: hate, racism, profanity, insults, degradation. Only allowed "negative" theme = الندب / dignified lament about injustice (resilience-after-injustice). No names, no attacks.
+- Gotchas/fixes learned:
+  - **YouTube datacenter-IP block** ("Sign in to confirm you're not a bot"): solved free + permanent via persistent logged-in Chromium (`--cookies-from-browser`) + bgutil PO-token provider + Deno + `--remote-components ejs:github`. Maintenance: keep the browser logged in (re-open `https://browser.srv…hstgr.cloud` if it logs out).
+  - Gemini model `gemini-2.5-flash` retired mid-build (404) → use alias `gemini-flash-latest`.
+  - Subtitle 429s killed `/download` → decouple: download video first (must succeed), fetch subs best-effort (`.catch`), narrowed to `ar,en` + `--sleep-requests 1 --retries 5`.
+  - Truncated Gemini JSON caused a silent 0-moment "success" → add `responseSchema` (typed array) + `maxOutputTokens:2048` + `thinkingBudget:0`; parse node repairs truncation and **fails loudly** if <1 moment; prompt pins start/end within `[0,duration]`.
+  - n8n "invalid syntax": build the full Gemini request body in a Code node, send `={{ JSON.stringify($json.geminiBody) }}` (don't inline a big object literal in an expression).
+  - **2-vCPU contention death-spiral**: n8n's HTTP node fires the 3 `/clip` requests concurrently → 3 ffmpeg fought 2 cores, timed out, orphaned, thrashed (load 17×); `smartblur` made it ~24 min/clip. Fixes in `media-worker/server.mjs` + `build-workflow.mjs`: encode **mutex** (one ffmpeg at a time) [key fix], **orphan kill** at each `/download`, dropped smartblur for a lighter chain (bicubic scale + hqdn3d + cas + grade, veryfast, CRF 20 ≈5 min/clip), retries on AI+Download nodes, 30-min timeout on Clip/Download. Constraint: on 2 vCPU the enhancement must stay light + serialized.
+- n8n credentials (in n8n's encrypted vault): `RF media-worker` (httpHeaderAuth `x-worker-secret`) id `GcSCWEKaNHBNCpew`; `RF Gemini` (httpQueryAuth `?key=`) id `uWjDpgJwwaNaqLXV`; `RF Supabase` (httpCustomAuth) id `z4lsCKzUHC8cEwDU`. n8n API key + webhook secret stored encrypted in `n8n_connections`; decrypt helper `scratchpad/db/getn8n.mjs`. Webhook `POST /webhook/clip-job` header-auth `x-rf-secret` (unauth → 403).
+- Live server containers: `rf-media-worker` (`http://rf-media-worker:8080`), `bgutil-provider` (`http://bgutil-provider:4416`), `rf-browser` (`https://browser.srv1818288.hstgr.cloud`).
+
+### docs/deployment.md + docs/DEPLOY_DASHBOARD_STEPS.md + docs/GO_LIVE.md — deploy & hosting
+- Two separate deployables: the **marketing site** `uwumat9-site/` (static HTML/CSS/JS) → **Cloudflare Pages** at `uwumat9.com`; the **dashboard** `app/` (live Next.js server) → **VPS via Docker + Caddy** at `dashboard.uwumat9.com` (same box as n8n, `srv1818288.hstgr.cloud`, IPv4 `76.13.3.213`). The dashboard CANNOT run on Cloudflare Pages (needs Server Actions, Supabase sessions, server secrets, API routes); built with `output:'standalone'`. Alt host = Vercel (Root Directory = `app`).
+- Deploy: `.env` at repo root on the server (from `.env.example`): `APP_DOMAIN`, `APP_URL`, `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY` (32-byte base64), `R2_*`. `NEXT_PUBLIC_*` must exist at BUILD time (baked into the bundle; compose passes them as build args). `Caddyfile` reads `APP_DOMAIN` and serves it with auto-HTTPS. Build/run: `docker compose up -d --build web caddy`; watch `docker compose logs -f caddy` for TLS issuance. Update: `git pull && docker compose up -d --build web`.
+- Gotchas: the `dashboard` DNS A record must point at the VPS IP with **Proxy = DNS only (grey cloud)** first so Caddy can issue TLS (re-enable proxy after). In Supabase → Auth → URL Configuration set Site URL `https://dashboard.uwumat9.com` and add Redirect URL `https://dashboard.uwumat9.com/auth/callback` — else login fails after deploy. Health check `/api/health` = 200. Release runbook: local `typecheck`+`build` green → apply new migrations → push/deploy → smoke `/`, `/login`, login, `/overview`, `/api/health`.
+- Hosting split rationale (owner Q): Supabase owns DB (real Postgres + RLS + 7 migrations) + Auth (sessions/OAuth/reset) + encrypted secrets vault; Cloudflare owns R2 clip storage (10GB free + free egress), the static site (Pages), and DNS/CDN. Not moving DB+Auth to Cloudflare D1 (SQLite — would lose RLS + require rewriting everything, and CF has no ready-made auth); revisit only as a separate epic if ever needed.

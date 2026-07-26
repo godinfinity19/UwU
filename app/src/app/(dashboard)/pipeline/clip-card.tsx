@@ -2,13 +2,15 @@
 
 import { useState } from 'react'
 import { useFormStatus } from 'react-dom'
-import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2, Inbox } from 'lucide-react'
+import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2, Inbox, Pencil } from 'lucide-react'
 import { Badge } from '@/components/ui'
 import { PlatformIcon } from '@/components/platforms/platform-icons'
 import type { ClipStatus, Platform } from '@/types/db'
 import type { DashboardClip } from '@/lib/data/clips'
 import { PUBLISH_PLATFORM_BY_ID } from '@/lib/publishing/targets'
 import { PublishLauncher } from '@/components/publishing/publish-modal'
+import { CoverImage } from '@/components/media/cover-image'
+import { ClipEditModal } from '@/components/clips/clip-edit-modal'
 import { updateClipStatus, deleteClip } from './actions'
 
 const STATUS_META: Record<ClipStatus, { label: string; tone: 'brand' | 'success' | 'danger' | 'warning' | 'muted' }> = {
@@ -86,8 +88,9 @@ const fmtTime = (s: number | null) => {
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`
 }
 
-function ClipMenu({ clipId }: { clipId: string }) {
+function ClipMenu({ clip }: { clip: DashboardClip }) {
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   return (
     <div className="relative">
       <button
@@ -101,20 +104,31 @@ function ClipMenu({ clipId }: { clipId: string }) {
       </button>
       {open && (
         <div className="absolute start-0 top-9 z-20 w-44 overflow-hidden rounded-lg overlay-glass">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              setEditing(true)
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-medium text-fg transition hover:bg-white/5"
+          >
+            <Pencil className="h-4 w-4" /> تعديل
+          </button>
           <form action={deleteClip}>
-            <input type="hidden" name="id" value={clipId} />
+            <input type="hidden" name="id" value={clip.id} />
             <button
               type="submit"
               onClick={(e) => {
                 if (!confirm('حذف المقطع نهائيًا من الداشبورد والمنصة والسيرفر؟')) e.preventDefault()
               }}
-              className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-medium text-danger transition hover:bg-danger/10"
+              className="flex w-full items-center gap-2 border-t border-border/60 px-3 py-2.5 text-start text-sm font-medium text-danger transition hover:bg-danger/10"
             >
               <Trash2 className="h-4 w-4" /> حذف نهائي
             </button>
           </form>
         </div>
       )}
+      {editing && <ClipEditModal clip={clip} onClose={() => setEditing(false)} />}
     </div>
   )
 }
@@ -123,19 +137,30 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
   const meta = STATUS_META[clip.status] ?? STATUS_META.draft
   const score = clip.virality_score != null ? Math.round(Number(clip.virality_score) * 100) : null
   const [playing, setPlaying] = useState(false)
+  const [videoGone, setVideoGone] = useState(false)
 
   return (
     <div className="card flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-glow">
       {/* 9:16 cover image (preview from outside) → plays the video on click */}
       <div className="relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden bg-black/90">
-        {playing && clip.preview_url ? (
+        {playing && clip.preview_url && !videoGone ? (
           <video
             src={clip.preview_url}
             poster={clip.thumb_url ?? undefined}
             controls
             autoPlay
+            onError={() => setVideoGone(true)}
             className="h-full w-full object-contain"
           />
+        ) : videoGone ? (
+          // The presigned URL 404'd — the R2 object was auto-deleted by the 10-day
+          // lifecycle. Show a clear state instead of a black frame / broken image.
+          <div className="flex flex-col items-center gap-2 px-4 text-center text-white/60">
+            <Film className="h-8 w-8" />
+            <span className="text-xs leading-relaxed">
+              المعاينة مش متاحة — الملف المؤقت اتحذف من التخزين بعد ١٠ أيام. اعمل الفيديو تاني لو محتاجه.
+            </span>
+          </div>
         ) : clip.preview_url ? (
           // Playable whenever there's a video; the thumbnail is just an optional cover.
           <button
@@ -144,10 +169,16 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
             className="group relative block h-full w-full"
             aria-label="تشغيل المقطع"
           >
-            {clip.thumb_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={clip.thumb_url} alt="معاينة المقطع" className="h-full w-full object-cover" />
-            )}
+            <CoverImage
+              src={clip.thumb_url}
+              alt="معاينة المقطع"
+              className="h-full w-full object-cover"
+              fallback={
+                <span className="flex h-full w-full items-center justify-center bg-black/80">
+                  <Film className="h-8 w-8 text-white/25" />
+                </span>
+              }
+            />
             <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/40">
               <span className="gradient-brand flex h-14 w-14 items-center justify-center rounded-full text-white shadow-glow transition group-hover:scale-110">
                 <Play className="h-6 w-6 translate-x-0.5 fill-current" />
@@ -161,7 +192,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           </div>
         )}
         <div className="absolute left-2 top-2 z-10">
-          <ClipMenu clipId={clip.id} />
+          <ClipMenu clip={clip} />
         </div>
         <div className="absolute right-2 top-2">
           <Badge tone={meta.tone}>{meta.label}</Badge>
