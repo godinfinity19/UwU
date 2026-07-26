@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { useFormStatus, useFormState } from 'react-dom'
+import { useFormStatus } from 'react-dom'
 import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2, Inbox } from 'lucide-react'
 import { Badge } from '@/components/ui'
-import { PlatformIcon } from '@/components/platforms/platform-icons'
-import type { ClipStatus, Platform } from '@/types/db'
+import type { ClipStatus } from '@/types/db'
 import type { DashboardClip } from '@/lib/data/clips'
-import { updateClipStatus, publishClip, deleteClip } from './actions'
+import { PUBLISH_PLATFORM_BY_ID } from '@/lib/publishing/targets'
+import { PublishLauncher } from '@/components/publishing/publish-modal'
+import { updateClipStatus, deleteClip } from './actions'
 
 const STATUS_META: Record<ClipStatus, { label: string; tone: 'brand' | 'success' | 'danger' | 'warning' | 'muted' }> = {
   draft: { label: 'مسودة', tone: 'brand' },
@@ -52,53 +53,7 @@ function PendingButton({ className, children }: { className?: string; children: 
   )
 }
 
-/**
- * Publish targets shown for an approved clip. Open/closed (§4): adding a platform
- * is a new entry here — no edit to the button/form logic. `labelAr`/`watchAr` keep
- * the UI copy generic instead of hardcoding "يوتيوب"; `buttonClass` carries brand styling.
- */
-type PublishTarget = { platform: Platform; labelAr: string; watchAr: string; buttonClass: string }
-
-const PUBLISH_TARGETS: readonly PublishTarget[] = [
-  {
-    platform: 'youtube',
-    labelAr: 'نشر على يوتيوب',
-    watchAr: 'مشاهدة على يوتيوب',
-    buttonClass: 'bg-[#FF0000] text-white shadow-glow hover:opacity-90',
-  },
-  {
-    platform: 'tiktok',
-    labelAr: 'نشر على تيك توك',
-    watchAr: 'مشاهدة على تيك توك',
-    buttonClass: 'bg-black text-white shadow-glow hover:opacity-90',
-  },
-  {
-    platform: 'snapchat',
-    labelAr: 'نشر على سناب شات',
-    watchAr: 'مشاهدة على سناب شات',
-    buttonClass: 'bg-[#FFFC00] text-black shadow-glow hover:opacity-90',
-  },
-]
-
-const PUBLISH_TARGET_BY_PLATFORM: Record<Platform, PublishTarget | undefined> = Object.fromEntries(
-  PUBLISH_TARGETS.map((t) => [t.platform, t]),
-) as Record<Platform, PublishTarget | undefined>
-
-function PublishButton({ clipId, target }: { clipId: string; target: PublishTarget }) {
-  const [state, action] = useFormState(publishClip, null)
-  return (
-    <div className="w-full">
-      <form action={action}>
-        <input type="hidden" name="id" value={clipId} />
-        <input type="hidden" name="platform" value={target.platform} />
-        <PendingButton className={`w-full ${target.buttonClass}`}>
-          <PlatformIcon platform={target.platform} className="h-4 w-4" /> {target.labelAr}
-        </PendingButton>
-      </form>
-      {state && !state.ok && <p className="mt-1 text-xs text-danger">{state.message}</p>}
-    </div>
-  )
-}
+// Publishing is handled by the multi-platform modal (PublishLauncher) below.
 
 const fmtTime = (s: number | null) => {
   const v = Math.round(Number(s) || 0)
@@ -216,9 +171,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               server still gates the publish atomically. */}
           {clip.status === 'draft' && (
             <>
-              {PUBLISH_TARGETS.map((target) => (
-                <PublishButton key={target.platform} clipId={clip.id} target={target} />
-              ))}
+              <PublishLauncher clip={clip} />
               <ActionButton action="approve" clipId={clip.id} className="bg-success/10 text-success hover:bg-success/20">
                 <Check className="h-4 w-4" /> اعتماد
               </ActionButton>
@@ -230,9 +183,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
 
           {clip.status === 'approved' && (
             <>
-              {PUBLISH_TARGETS.map((target) => (
-                <PublishButton key={target.platform} clipId={clip.id} target={target} />
-              ))}
+              <PublishLauncher clip={clip} />
               <ActionButton action="reset" clipId={clip.id} className="bg-muted/10 text-muted hover:bg-muted/20">
                 <RotateCcw className="h-4 w-4" /> رجوع لمسودة
               </ActionButton>
@@ -258,7 +209,9 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-success/10 px-3 py-2 text-sm font-medium text-success hover:bg-success/20"
             >
               <ExternalLink className="h-4 w-4" />{' '}
-              {(clip.post_platform && PUBLISH_TARGET_BY_PLATFORM[clip.post_platform]?.watchAr) ?? 'مشاهدة المنشور'}
+              {clip.post_platform
+                ? `مشاهدة على ${PUBLISH_PLATFORM_BY_ID[clip.post_platform].labelAr}`
+                : 'مشاهدة المنشور'}
             </a>
           )}
 

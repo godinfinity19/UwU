@@ -9,7 +9,15 @@ export type TriggerResult = { ok: boolean; message: string }
  * (e.g. TikTok's Content Posting API, PULL_FROM_URL) need it; it may be null
  * when the media isn't ready yet, letting the workflow decide how to react.
  */
-export type PublishRequest = { clipId: string; platform: Platform; storageUrl: string | null }
+export type PublishRequest = {
+  clipId: string
+  platform: Platform
+  storageUrl: string | null
+  /** Per-platform title override (else the workflow derives it from the clip caption). */
+  title?: string | null
+  /** Per-platform hashtags (rendered into the platform description). */
+  hashtags?: string[]
+}
 
 /**
  * The n8n side of the publish payload. It carries the decrypted platform access

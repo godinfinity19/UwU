@@ -75,7 +75,7 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post('latest', {}, 'بدأ التشغيل ✅ — بنجيب آخر فيديو ونقصّه، المسودات هتظهر قريب.')
   }
 
-  async publishClip({ clipId, platform, storageUrl }: PublishRequest): Promise<TriggerResult> {
+  async publishClip({ clipId, platform, storageUrl, title, hashtags }: PublishRequest): Promise<TriggerResult> {
     // One unified webhook; the workflow Switches on `platform`. `storageUrl` is
     // the presigned clip the worker downloads, and `platformToken` hands n8n the
     // decrypted (and freshly-refreshed) token it can't decrypt from the vault.
@@ -91,7 +91,7 @@ class N8nPipelineTrigger implements PipelineTrigger {
     }
     return this.post(
       'publish',
-      { clipId, platform, storageUrl, platformToken },
+      { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [] },
       `جارٍ الرفع على ${label} ✅ — هيظهر «منشور» خلال لحظات.`,
     )
   }
