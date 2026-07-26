@@ -59,24 +59,20 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 
 type Tone = 'brand' | 'success' | 'warning' | 'danger' | 'muted'
 
-// Flat sticker badges (Raw Studio): loud fill + 2px ink border. Text color is
-// fixed per fill for contrast (dark on yellow/green/amber, white on violet/red).
-const toneClasses: Record<Tone, string> = {
-  brand: 'bg-brand text-white',
-  success: 'bg-success text-black',
-  warning: 'bg-warning text-black',
-  danger: 'bg-danger text-white',
-  muted: 'bg-card2 text-fg',
+// Rhombus badges: quiet pill + a colored status dot (the kit expresses state
+// with small color dots next to gray text — see its chart legends/rates).
+const toneDotClasses: Record<Tone, string> = {
+  brand: 'bg-brand',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-danger',
+  muted: 'bg-muted',
 }
 
 export function Badge({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-bold',
-        toneClasses[tone],
-      )}
-    >
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-fg">
+      <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', toneDotClasses[tone])} />
       {children}
     </span>
   )

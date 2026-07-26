@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss'
 
-// «Raw Studio» Neo-Brutalist design language (ADR-031): flat tokens, ink
-// borders, hard offset shadows. RTL via logical utilities (ps/pe/ms/me) + dir="rtl".
+// «Rhombus» design language (ADR-032, from the owner's Figma kit): white cards,
+// hairline borders, soft shadows, Inter. RTL via logical utilities (ps/pe/ms/me) + dir="rtl".
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
@@ -33,17 +33,15 @@ const config: Config = {
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
       borderRadius: {
-        card: '0.875rem',
+        card: '0.75rem',
       },
       boxShadow: {
-        // Hard offset shadows only (bottom-start: the app is RTL). These mirror
-        // --shadow-card / --shadow-card-hover in globals.css at smaller sizes
-        // for non-card elements (chips, small buttons, toggles).
-        card: '-3px 3px 0 rgb(var(--shadow-ink))',
-        'card-hover': '-5px 5px 0 rgb(var(--shadow-ink))',
-        pop: '-8px 8px 0 rgb(var(--shadow-ink))',
-        // The yellow signature shadow — the brutalist "glow".
-        glow: '-4px 4px 0 rgb(var(--pop))',
+        // Soft elevation, straight from the kit (card = 0 1px 3px 8%).
+        card: '0 1px 3px rgb(0 0 0 / 0.08)',
+        'card-hover': '0 6px 16px rgb(0 0 0 / 0.10)',
+        pop: '0 12px 32px rgb(0 0 0 / 0.14)',
+        // Soft purple halo for brand CTAs.
+        glow: '0 6px 18px -6px rgb(var(--brand) / 0.45)',
       },
       keyframes: {
         // Animates the standalone `translate` property (not `transform`) so it

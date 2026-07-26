@@ -120,7 +120,7 @@ function PlatformTile({
     <button type="button" onClick={onOpen} className="card group block w-full p-4 text-start">
       <div className="flex items-center gap-3">
         <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-2 ring-inset ring-ink"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-1 ring-inset ring-border"
           style={{ backgroundColor: meta.brandColor }}
         >
           <PlatformIcon platform={id} className="h-6 w-6" />

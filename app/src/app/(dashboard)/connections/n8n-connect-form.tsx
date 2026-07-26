@@ -142,7 +142,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
           <form action={testAction}>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-lg border-2 border-ink bg-brand-soft px-4 py-2 text-sm font-semibold text-brand transition hover:bg-brand/10"
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-brand-soft px-4 py-2 text-sm font-semibold text-brand transition hover:bg-brand/10"
             >
               <PlugZap className="h-4 w-4" /> اختبار الاتصال
             </button>
@@ -150,7 +150,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
           <form action={installAction}>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-lg border-2 border-ink bg-card2 px-4 py-2 text-sm font-semibold text-muted transition hover:text-fg"
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card2 px-4 py-2 text-sm font-semibold text-muted transition hover:text-fg"
             >
               <Wand2 className="h-4 w-4" /> تركيب الـ workflows
             </button>

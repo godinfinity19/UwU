@@ -95,7 +95,7 @@ export default async function PipelinePage() {
           <FadeIn>
             <Link
               href="/content"
-              className="inline-flex items-center gap-2 rounded-lg border-2 border-ink bg-card2 px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:text-fg"
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card2 px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:text-fg"
             >
               <LibraryBig className="h-4 w-4" />
               {finished} مقطع خلّص — شوفه في صفحة المحتوى

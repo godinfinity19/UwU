@@ -31,13 +31,13 @@ function Toggle({ on, disabled, onChange }: { on: boolean; disabled?: boolean; o
       dir="ltr"
       onClick={() => onChange(!on)}
       className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full ring-2 ring-inset ring-ink transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        on ? 'bg-pop' : 'bg-card2',
+        'relative h-6 w-11 shrink-0 rounded-full ring-1 ring-inset ring-border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        on ? 'bg-brand' : 'bg-border',
       )}
     >
       <span
         className={cn(
-          'absolute left-0.5 top-0.5 h-5 w-5 rounded-full border-2 border-ink bg-white transition-transform',
+          'absolute left-0.5 top-0.5 h-5 w-5 rounded-full border border-border bg-white transition-transform',
           on && 'translate-x-5',
         )}
       />
@@ -183,7 +183,7 @@ export function PublishModal({
               <div key={p.id} className="rounded-xl input-glass">
                 <div className="flex items-center gap-3 p-3">
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-2 ring-inset ring-ink"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-border"
                     style={{ backgroundColor: p.brandColor }}
                   >
                     <PlatformIcon
@@ -255,7 +255,7 @@ export function PublishModal({
                 className={cn(
                   'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition',
                   mode === m
-                    ? 'border-2 border-ink bg-brand-soft text-brand'
+                    ? 'border border-border bg-brand-soft text-brand'
                     : 'input-glass text-muted hover:text-fg',
                 )}
               >

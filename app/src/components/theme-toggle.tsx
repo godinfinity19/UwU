@@ -5,29 +5,30 @@ import { Moon, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * Light/Dark segmented toggle (Figma reference: the pill at the sidebar's
- * bottom). Default is dark; the choice persists in localStorage and is applied
- * pre-paint by the inline script in the root layout (no FOUC). Toggling sets
- * `data-theme="light"` on <html>, which flips the token block in globals.css.
+ * Light/Dark segmented toggle (the pill at the sidebar's bottom). Default is
+ * LIGHT (the Rhombus kit's canonical look — ADR-032); the choice persists in
+ * localStorage and is applied pre-paint by the inline script in the root layout
+ * (no FOUC). Choosing dark sets `data-theme="dark"` on <html>, which flips the
+ * token block in globals.css.
  */
 
 type Theme = 'dark' | 'light'
 const STORAGE_KEY = 'rf-theme'
 
 function applyTheme(theme: Theme): void {
-  if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light')
+  if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
   else document.documentElement.removeAttribute('data-theme')
 }
 
 export function ThemeToggle({ className }: { className?: string }): JSX.Element {
-  const [theme, setTheme] = useState<Theme>('dark')
+  const [theme, setTheme] = useState<Theme>('light')
 
   // Hydrate from the persisted choice (the html attribute is already correct).
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(STORAGE_KEY) === 'light') setTheme('light')
+      if (window.localStorage.getItem(STORAGE_KEY) === 'dark') setTheme('dark')
     } catch {
-      /* storage blocked — stay on dark */
+      /* storage blocked — stay on light */
     }
   }, [])
 
@@ -49,7 +50,7 @@ export function ThemeToggle({ className }: { className?: string }): JSX.Element 
       className={cn(
         'flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors duration-200',
         theme === value
-          ? 'bg-pop text-black ring-2 ring-inset ring-ink'
+          ? 'bg-brand-soft text-brand ring-1 ring-inset ring-border'
           : 'text-muted hover:text-fg',
       )}
     >
@@ -63,7 +64,7 @@ export function ThemeToggle({ className }: { className?: string }): JSX.Element 
       role="group"
       aria-label="مظهر الواجهة"
       className={cn(
-        'flex items-center gap-1 rounded-full bg-surface p-1 ring-2 ring-inset ring-ink',
+        'flex items-center gap-1 rounded-full bg-card2 p-1 ring-1 ring-inset ring-border',
         className,
       )}
     >

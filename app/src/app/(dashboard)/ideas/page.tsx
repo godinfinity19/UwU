@@ -75,7 +75,7 @@ export default async function IdeasPage() {
                   <MotionCard className="flex h-full flex-col p-5">
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card2 text-xl ring-2 ring-inset ring-ink">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card2 text-xl ring-1 ring-inset ring-border">
                           {idea.emoji ?? '💡'}
                         </span>
                         <h3 className="text-base font-semibold text-fg">{idea.title}</h3>
@@ -128,7 +128,7 @@ function StatTile({
     <Card className="h-full">
       <CardBody className="flex items-center gap-3 p-4">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-2 ring-inset ring-ink ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>

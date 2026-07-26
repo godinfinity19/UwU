@@ -27,7 +27,7 @@ function StatTile({
   return (
     <div className="glass p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-2 ring-inset ring-black/50">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25">
           {icon}
         </span>
         <Sparkline points={[...spark]} className="h-7 w-16 text-white/70" />

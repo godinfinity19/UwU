@@ -63,7 +63,7 @@ export function ContentLibrary({ clips }: { clips: DashboardClip[] }) {
               onClick={() => setFilter(f.id)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
                 active
-                  ? 'bg-fg text-bg shadow-glow'
+                  ? 'bg-brand-soft text-brand'
                   : 'bg-card2 text-muted hover:text-fg'
               }`}
             >

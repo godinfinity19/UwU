@@ -23,7 +23,7 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       <Card>
         <CardBody>
           <div className="mb-1 flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-2 ring-inset ring-ink">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-inset ring-border">
               <Sparkles className="h-5 w-5" />
             </span>
             <h3 className="font-semibold text-fg">أحدث فيديو من قناتك</h3>
@@ -42,7 +42,7 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       <Card>
         <CardBody>
           <div className="mb-1 flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-2 ring-inset ring-ink">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-inset ring-border">
               <Youtube className="h-5 w-5" />
             </span>
             <h3 className="font-semibold text-fg">من رابط محدّد</h3>

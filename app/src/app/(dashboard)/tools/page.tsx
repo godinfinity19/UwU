@@ -103,7 +103,7 @@ export default async function ToolsPage() {
               <div key={category}>
                 <div className="mb-2 flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-muted">{category}</h3>
-                  <span className="rounded-full bg-card2 px-2 py-0.5 text-xs text-muted ring-2 ring-inset ring-ink">
+                  <span className="rounded-full bg-card2 px-2 py-0.5 text-xs text-muted ring-1 ring-inset ring-border">
                     {items.length}
                   </span>
                 </div>
@@ -183,7 +183,7 @@ function StatTile({
     <Card className="h-full">
       <CardBody className="flex items-center gap-3 p-4">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-2 ring-inset ring-ink ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>

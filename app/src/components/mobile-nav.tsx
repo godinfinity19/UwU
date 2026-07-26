@@ -114,7 +114,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                   href="/settings"
                   className="gradient-brand flex items-center gap-3 rounded-2xl p-3 text-white shadow-glow"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-2 ring-inset ring-black/50">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25">
                     <Rocket className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">

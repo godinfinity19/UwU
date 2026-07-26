@@ -91,7 +91,7 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
                     {tool.alts.map((alt) => (
                       <li
                         key={alt}
-                        className="rounded-lg bg-card2 px-3 py-1.5 ring-2 ring-inset ring-ink"
+                        className="rounded-lg bg-card2 px-3 py-1.5 ring-1 ring-inset ring-border"
                       >
                         {alt}
                       </li>

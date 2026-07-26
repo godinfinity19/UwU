@@ -3,75 +3,78 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: 'Cairo', system-ui, 'Segoe UI', sans-serif;
-  --font-mono: 'Space Mono', ui-monospace, 'Courier New', monospace;
+  --font-sans: 'Inter', 'IBM Plex Sans Arabic', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'Courier New', monospace;
 
-  /* «Raw Studio» — Neo-Brutalist design system (ADR-031, supersedes Apple
-     Liquid Glass). Flat loud colors, thick ink borders, hard offset shadows,
-     ZERO transparency and ZERO blur — structure IS the decoration. rgb channels
-     (space-separated) so Tailwind's <alpha-value> keeps working. Default =
-     "Night Studio" dark; [data-theme='light'] = the canonical cream paper.
-     Retinting the whole app is a one-block change here. */
-  --bg: 22 21 17; /* warm near-black paper (#161511) */
-  --surface: 26 25 20; /* bars / form fields (#1A1914) */
-  --card: 33 31 26; /* surfaces (#211F1A) */
-  --card-2: 44 42 35; /* inner tile (#2C2A23) */
-  --border: 62 59 49; /* soft divider — structure uses --ink, not this (#3E3B31) */
-  --ink: 245 242 234; /* structural borders — cream ink on dark (#F5F2EA) */
-  --shadow-ink: 0 0 0; /* hard offset shadows — pure black on dark */
-  --muted: 168 163 150; /* secondary text (#A8A396) */
-  --fg: 245 242 234; /* primary text (#F5F2EA) */
-  --brand: 139 92 246; /* violet action — links/active/primary (#8B5CF6) */
-  --brand-soft: 49 39 74; /* violet-tinted chip fill (#31274A) */
-  --pop: 255 212 0; /* electric yellow — THE signature accent (#FFD400) */
-  --success: 34 197 94; /* flat green (#22C55E) */
-  --warning: 245 158 11; /* flat amber (#F59E0B) */
-  --danger: 239 68 68; /* flat red (#EF4444) */
+  /* «Rhombus» design system (ADR-032) — implemented 1:1 from the owner's Figma
+     kit (Rhombus Multi-Purpose Dashboard UI Kit) via the Figma MCP: white cards
+     (radius 12, shadow 0 1px 3px 8%), hairline #DCDCDC borders, Inter type,
+     brand purple #775DA6 + teal/coral/yellow/pink accents, canvas #F9F9F9.
+     DEFAULT THEME IS LIGHT (the kit's canonical look); [data-theme='dark'] is a
+     derived dark variant with the same hues. rgb channels (space-separated) so
+     Tailwind's <alpha-value> keeps working. Retinting the whole app is a
+     one-block change here. */
+  --bg: 249 249 249; /* canvas (#F9F9F9 — kit Dark/5) */
+  --surface: 255 255 255; /* bars / form fields (white) */
+  --card: 255 255 255; /* cards (#FFFFFF — kit Shape/Card) */
+  --card-2: 244 244 246; /* inner tile / row tint (#F4F4F6) */
+  --border: 220 220 220; /* hairline (#DCDCDC — kit Line/1) */
+  --ink: 220 220 220; /* alias of the hairline (kept for existing border-ink/ring-ink call sites) */
+  --muted: 137 137 137; /* secondary text (#898989 — kit Dark/3) */
+  --fg: 32 32 32; /* primary text (#202020 — kit Dark/1) */
+  --brand: 119 93 166; /* purple (#775DA6 — kit Brand/1-Primary) */
+  --brand-soft: 241 237 247; /* faded purple pill (#F1EDF7) */
+  --pop: 243 204 92; /* yellow accent (#F3CC5C — kit Additional/3) */
+  --success: 76 154 166; /* teal, darkened for AA text (#4C9AA6; charts use the raw kit teal) */
+  --warning: 199 154 42; /* amber, darkened for AA text (#C79A2A; fills use kit yellow) */
+  --danger: 228 104 95; /* coral, darkened for AA text (#E4685F; fills use kit #F9837C) */
 
-  /* Companions kept so bg-brand-violet / bg-brand-sky utilities stay valid. */
-  --brand-2: 167 139 250; /* violet-400 */
-  --brand-3: 255 93 143; /* pink pop (#FF5D8F) */
+  /* Companions — the kit's teal + pink (bg-brand-violet / bg-brand-sky utilities). */
+  --brand-2: 112 182 193; /* teal (#70B6C1 — kit Brand/1-Secondary) */
+  --brand-3: 255 177 183; /* pink (#FFB1B7 — kit Additional/1) */
 
-  /* Brutalism bans gradients — these resolve to FLAT blocks so every existing
+  /* Flat blocks — the kit has no gradients; vars kept so every existing
      .gradient-brand / .text-gradient-brand caller restyles without edits. */
   --gradient-brand: linear-gradient(rgb(var(--brand)), rgb(var(--brand)));
   --gradient-text: linear-gradient(rgb(var(--fg)), rgb(var(--fg)));
 
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Hard offset shadows — bottom-START (negative x: the app is RTL, so the
-     shadow falls toward the reading end). No soft/ambient shadows anywhere. */
-  --shadow-card: -5px 5px 0 rgb(var(--shadow-ink));
-  --shadow-card-hover: -7px 7px 0 rgb(var(--shadow-ink));
+  /* Soft elevation — exactly the kit's card shadow + a gentle hover raise. */
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-card-hover: 0 6px 16px rgb(0 0 0 / 0.1);
 
-  /* Legacy Appearance-panel knobs — inert under Raw Studio (nothing is
-     translucent), kept defined so stored prefs can't break a selector. */
+  /* Legacy Appearance-panel knobs — inert (nothing is translucent), kept so
+     stored prefs can't break a selector. */
   --glass: 1;
   --mat: 255 255 255;
 }
 
-/* Cream «Paper» light theme — the canonical Raw Studio look. Toggled by
-   ThemeToggle via data-theme on <html> (default = dark, set pre-paint to avoid
-   FOUC). MUST stay un-layered like :root — un-layered CSS beats @layer, so
-   putting this inside @layer base would silently lose the cascade. */
-[data-theme='light'] {
-  --bg: 250 246 239; /* cream paper (#FAF6EF) */
-  --surface: 255 255 255;
-  --card: 255 255 255;
-  --card-2: 241 237 228; /* (#F1EDE4) */
-  --border: 232 227 216; /* (#E8E3D8) */
-  --ink: 17 17 17; /* black ink (#111111) */
-  --shadow-ink: 17 17 17;
-  --muted: 74 71 63; /* (#4A473F) */
-  --fg: 17 17 17;
-  --brand: 124 58 237; /* violet-600 for AA on paper (#7C3AED) */
-  --brand-soft: 237 233 254; /* (#EDE9FE) */
-  --pop: 255 212 0;
-  --success: 22 163 74; /* (#16A34A) */
-  --warning: 217 119 6; /* (#D97706) */
-  --danger: 220 38 38; /* (#DC2626) */
-  --brand-2: 124 58 237;
-  --brand-3: 255 93 143;
+/* Derived dark variant — same Rhombus hues on a calm dark canvas. Toggled by
+   ThemeToggle via data-theme='dark' on <html> (default = LIGHT, the kit's
+   canonical look; set pre-paint to avoid FOUC). MUST stay un-layered like
+   :root — un-layered CSS beats @layer, so putting this inside @layer base
+   would silently lose the cascade. */
+[data-theme='dark'] {
+  --bg: 22 22 25; /* (#161619) */
+  --surface: 30 30 34; /* (#1E1E22) */
+  --card: 30 30 34;
+  --card-2: 39 39 44; /* (#27272C) */
+  --border: 46 46 52; /* (#2E2E34) */
+  --ink: 46 46 52;
+  --muted: 154 154 162; /* (#9A9AA2) */
+  --fg: 245 245 247; /* (#F5F5F7) */
+  --brand: 155 133 201; /* lighter purple for AA on dark (#9B85C9) */
+  --brand-soft: 46 39 69; /* (#2E2745) */
+  --pop: 243 204 92;
+  --success: 106 178 190; /* (#6AB2BE) */
+  --warning: 230 196 100; /* (#E6C464) */
+  --danger: 249 131 124; /* kit coral reads fine on dark (#F9837C) */
+  --brand-2: 112 182 193;
+  --brand-3: 255 177 183;
+
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-card-hover: 0 8px 20px rgb(0 0 0 / 0.55);
 }
 
 @layer base {
@@ -85,8 +88,8 @@
     @apply bg-bg text-fg font-sans antialiased;
   }
   /* Optional photographic background (Appearance mode `image`) keeps working —
-     a heavy flat scrim keeps the brutalist surfaces readable over it. The
-     default `pillar` mode renders .ocean-bg below (now flat paper + dot grid). */
+     a heavy flat scrim keeps the surfaces readable over it. Default scrim is
+     light (light is the default theme now); dark theme overrides it. */
   body::before {
     content: '';
     position: fixed;
@@ -97,26 +100,23 @@
   }
   [data-bg='image'] body::before {
     background:
-      linear-gradient(rgb(22 21 17 / 0.82), rgb(22 21 17 / 0.82)),
+      linear-gradient(rgb(249 249 249 / 0.88), rgb(249 249 249 / 0.88)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
-  [data-theme='light'][data-bg='image'] body::before {
+  [data-theme='dark'][data-bg='image'] body::before {
     background:
-      linear-gradient(rgb(250 246 239 / 0.88), rgb(250 246 239 / 0.88)),
+      linear-gradient(rgb(22 22 25 / 0.85), rgb(22 22 25 / 0.85)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
 
-  /* Paper backdrop — flat color + a faint ink dot grid (the brutalist answer
-     to "texture": printed graph paper, zero images, zero JS). Mode name
-     `pillar`/.ocean-bg kept for stored prefs — the layer is repurposed. */
+  /* Flat canvas backdrop (mode name `pillar`/.ocean-bg kept for stored prefs —
+     the layer is repurposed; the kit's canvas is a plain #F9F9F9). */
   .ocean-bg {
     position: fixed;
     inset: 0;
     z-index: -3;
     pointer-events: none;
     background-color: rgb(var(--bg));
-    background-image: radial-gradient(rgb(var(--ink) / 0.07) 1px, transparent 1.5px);
-    background-size: 26px 26px;
   }
 
   /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
@@ -124,7 +124,7 @@
     direction: ltr;
     unicode-bidi: embed;
   }
-  /* Slim square-ish scrollbars in ink. */
+  /* Slim neutral scrollbars. */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--border)) transparent;
@@ -135,14 +135,13 @@
   }
   *::-webkit-scrollbar-thumb {
     background: rgb(var(--border));
-    border-radius: 2px;
+    border-radius: 9999px;
   }
   *::-webkit-scrollbar-thumb:hover {
     background: rgb(var(--muted) / 0.6);
   }
 
-  /* Accessibility: honor the OS "reduce motion" setting — kills the press/lift
-     movement and collapses transitions to a blink (color feedback remains). */
+  /* Accessibility: honor the OS "reduce motion" setting. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -156,20 +155,18 @@
 }
 
 @layer components {
-  /* Card = a bordered sticker: flat fill, 3px ink border, hard offset shadow.
-     Hover lifts AWAY from the shadow (up-end) and the shadow grows — the whole
-     card reads as physically pressable. No blur, no translucency, ever. */
+  /* Card = the kit's card exactly: white fill, radius 12, soft 0 1px 3px
+     shadow, NO border. Hover = a gentle raise. */
   .card {
     @apply relative rounded-card;
     background: rgb(var(--card));
-    border: 3px solid rgb(var(--ink));
     box-shadow: var(--shadow-card);
     transition:
-      transform 0.15s ease-out,
-      box-shadow 0.15s ease-out;
+      transform 0.2s var(--ease-out-quint),
+      box-shadow 0.2s var(--ease-out-quint);
   }
   .card:hover {
-    transform: translate(2px, -2px);
+    transform: translateY(-2px);
     box-shadow: var(--shadow-card-hover);
   }
   /* Opt out of the hover choreography for static/among-many surfaces. */
@@ -180,117 +177,110 @@
 
   .input-base {
     @apply w-full rounded-lg bg-surface px-3 py-2 text-sm text-fg outline-none transition placeholder:text-muted;
-    border: 2px solid rgb(var(--ink));
+    border: 1px solid rgb(var(--border));
   }
   .input-base:focus {
     border-color: rgb(var(--brand));
-    box-shadow: -3px 3px 0 rgb(var(--brand));
+    box-shadow: 0 0 0 3px rgb(var(--brand) / 0.15);
   }
   .label-base {
-    @apply mb-1.5 block text-sm font-bold text-fg;
+    @apply mb-1.5 block text-sm font-semibold text-fg;
   }
 
-  /* Flat violet action surface (the gradient var resolves to a flat block). */
+  /* Flat purple action surface (the gradient var resolves to a flat block). */
   .gradient-brand {
     background-image: var(--gradient-brand);
   }
 
-  /* The signature CTA: electric-yellow sticker with the "sink" press.
-     Always ink-on-yellow (fixed #111 — yellow never changes per theme). */
+  /* Primary CTA = the kit's purple button (h-40, radius 8, semibold, white
+     text). Class name kept from the previous system so call sites survive. */
   .btn-pop {
-    background: rgb(var(--pop));
-    color: #111;
-    border: 3px solid #111;
-    border-radius: 10px;
-    font-weight: 800;
-    box-shadow: -4px 4px 0 rgb(var(--shadow-ink));
+    background: rgb(var(--brand));
+    color: #fff;
+    border-radius: 8px;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
     transition:
-      transform 0.1s ease-out,
-      box-shadow 0.1s ease-out;
+      filter 0.15s ease-out,
+      transform 0.1s ease-out;
   }
   .btn-pop:hover {
-    transform: translate(2px, -2px);
-    box-shadow: -6px 6px 0 rgb(var(--shadow-ink));
+    filter: brightness(0.94);
   }
   .btn-pop:active {
-    transform: translate(-4px, 4px);
-    box-shadow: 0 0 0 rgb(var(--shadow-ink));
+    transform: scale(0.98);
   }
   .btn-pop:disabled {
     transform: none;
     opacity: 0.5;
-    box-shadow: -4px 4px 0 rgb(var(--shadow-ink));
+    filter: none;
   }
 
-  /* Accent tile ON colored surfaces (violet hero): flat translucent white with
-     an ink ring — no blur (brutalism), still reads as a tile on the color. */
+  /* Accent tile ON colored surfaces (purple hero): quiet translucent white. */
   .glass {
-    @apply rounded-2xl bg-white/15 ring-2 ring-inset ring-black/50;
+    @apply rounded-2xl bg-white/15 ring-1 ring-inset ring-white/25;
   }
-  /* Solid bordered panel (popovers, floating layers). */
+  /* Solid panel (popovers, floating layers). */
   .glass-dark {
     @apply rounded-2xl;
     background: rgb(var(--card));
-    border: 3px solid rgb(var(--ink));
-    box-shadow: var(--shadow-card);
+    border: 1px solid rgb(var(--border));
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
   }
 
-  /* Chrome bars (sidebar/topbar): flat surface — components add their own
-     ink border on the content edge. */
+  /* Chrome bars (sidebar/topbar): flat white surface — components add their
+     own hairline on the content edge. */
   .surface-chrome {
     background: rgb(var(--surface));
   }
 
   /* Overlay panel — layers that OPEN OVER content (menus, popovers, drawers,
-     dropdowns, mobile sheet, modals). Solid, bordered, hard-shadowed. Pair
-     with rounded-* + overflow-hidden as before. */
+     modals). White, hairline border, soft overlay shadow. */
   .overlay-glass {
     background: rgb(var(--card));
-    border: 3px solid rgb(var(--ink));
-    box-shadow: var(--shadow-card-hover);
+    border: 1px solid rgb(var(--border));
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
   }
 
   /* Form control fill (selects/segmented controls/small inputs). */
   .input-glass {
     background: rgb(var(--surface));
-    border: 2px solid rgb(var(--ink));
+    border: 1px solid rgb(var(--border));
   }
 
   /* Consistent micro-lift for non-card interactive elements. */
   .hover-lift {
     transition:
-      transform 0.12s ease-out,
-      background-color 0.12s ease-out,
-      border-color 0.12s ease-out,
-      color 0.12s ease-out;
+      transform 0.15s ease-out,
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      color 0.15s ease-out;
   }
   .hover-lift:hover {
-    transform: translate(1px, -1px);
+    transform: translateY(-1px);
   }
 }
 
 @layer utilities {
-  /* Headline "gradient" resolves to solid ink under Raw Studio. */
+  /* Headline "gradient" resolves to solid ink (kit headlines are plain). */
   .text-gradient-brand {
     background-image: var(--gradient-text);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
-  /* Data/numbers: tabular mono digits (Space Mono; Arabic glyphs fall back to
-     Cairo automatically since Space Mono is Latin-only). */
+  /* Data/numbers: tabular figures (kit numerals are Inter with aligned digits). */
   .tnum {
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-mono);
   }
-  /* Moving sheen for progress bars (flat two-tone under brutalism). */
+  /* Moving sheen for progress bars. */
   .animate-shimmer {
     background-size: 200% 100%;
     animation: shimmer 2.6s linear infinite;
   }
-  /* Focal pop — the yellow offset shadow behind ONE special element. */
+  /* Focal halo — a soft purple glow behind ONE special element. */
   .glow-focal {
-    box-shadow: -6px 6px 0 rgb(var(--pop));
+    box-shadow: 0 8px 24px -8px rgb(var(--brand) / 0.45);
   }
   /* Corner-notch mask (AiInsightCard FAB nest) — unchanged. */
   .notch-end {

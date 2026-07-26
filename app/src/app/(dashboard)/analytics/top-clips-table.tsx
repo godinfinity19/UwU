@@ -31,7 +31,7 @@ function RankBadge({ rank }: { rank: number }) {
     )
   }
   return (
-    <span className="tnum flex h-7 w-7 items-center justify-center rounded-lg bg-card2 text-xs font-semibold text-muted ring-2 ring-inset ring-ink">
+    <span className="tnum flex h-7 w-7 items-center justify-center rounded-lg bg-card2 text-xs font-semibold text-muted ring-1 ring-inset ring-border">
       {rank}
     </span>
   )

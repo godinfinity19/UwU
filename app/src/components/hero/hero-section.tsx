@@ -49,7 +49,7 @@ export function HeroSection({
   return (
     <section
       className={cn(
-        'relative isolate overflow-hidden rounded-2xl border-2 border-ink',
+        'relative isolate overflow-hidden rounded-2xl border border-border',
         // Flat Raw Studio stage: solid card fill, ink border, signature yellow
         // offset shadow — no translucency, no blur.
         'bg-card',
@@ -64,7 +64,7 @@ export function HeroSection({
       <div className="relative z-10 grid items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
         {/* ── Copy column ─────────────────────────────────────────────── */}
         <div className="text-center lg:text-start">
-          <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-brand-soft px-3.5 py-1.5 text-xs font-bold text-brand">
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-brand-soft px-3.5 py-1.5 text-xs font-bold text-brand">
             <Sparkles className="h-3.5 w-3.5" />
             {eyebrow}
           </span>
@@ -80,7 +80,7 @@ export function HeroSection({
           {stats.length > 0 && (
             <div className="mt-7 flex flex-wrap justify-center gap-3 lg:justify-start">
               {stats.map((stat) => (
-                <div key={stat.label} className="rounded-2xl bg-card2 px-4 py-3 text-center ring-2 ring-inset ring-ink lg:text-start">
+                <div key={stat.label} className="rounded-2xl bg-card2 px-4 py-3 text-center ring-1 ring-inset ring-border lg:text-start">
                   <div className="text-lg font-extrabold text-fg sm:text-xl">{stat.value}</div>
                   <div className="mt-0.5 text-xs font-medium text-muted">{stat.label}</div>
                 </div>
@@ -100,7 +100,7 @@ export function HeroSection({
             {hasSecondary && (
               <Link
                 href={secondaryHref as string}
-                className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-card2 px-6 py-3 text-sm font-bold text-fg transition hover:border-brand"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-card2 px-6 py-3 text-sm font-bold text-fg transition hover:border-brand"
               >
                 {secondaryLabel}
               </Link>

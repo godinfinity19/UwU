@@ -68,7 +68,7 @@ function ProCtaCard() {
         href="/settings"
         className="gradient-brand group relative flex items-center gap-3 overflow-hidden rounded-2xl p-3.5 text-white shadow-glow transition-transform duration-300 hover:-translate-y-0.5"
       >
-        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-2 ring-inset ring-black/50">
+        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25">
           <Rocket className="h-5 w-5" />
         </span>
         <div className="relative min-w-0">
@@ -89,10 +89,10 @@ export function Sidebar({
 }) {
   const pathname = usePathname()
   return (
-    // The aside is sticky + full-height; the padding creates the floating margin
-    // so the panel reads as a rounded, contained card — not an edge-to-edge rail.
-    <aside className="sticky top-0 hidden h-screen shrink-0 p-3 md:flex md:w-[17.5rem]">
-      <div className="surface-chrome flex h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-ink shadow-card">
+    // Kit anatomy (ADR-032): a flat, full-height white rail separated from the
+    // content by a single hairline on its inline-end edge — not a floating card.
+    <aside className="sticky top-0 hidden h-screen shrink-0 md:flex md:w-[17.5rem]">
+      <div className="surface-chrome flex h-full w-full flex-col overflow-hidden border-e border-border">
         <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <span className="gradient-brand flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-glow">
             <Clapperboard className="h-[18px] w-[18px]" />

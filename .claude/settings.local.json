@@ -9,7 +9,11 @@
       "WebSearch",
       "WebFetch(domain:api.n8n.io)",
       "mcp__claude_ai_Higgsfield__get_website_creation_instructions",
-      "mcp__playwright__browser_run_code_unsafe"
+      "mcp__playwright__browser_run_code_unsafe",
+      "WebFetch(domain:developers.figma.com)",
+      "mcp__figma__whoami",
+      "mcp__typeui__typeui_check_access",
+      "mcp__figma__get_metadata"
     ]
   }
 }

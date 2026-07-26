@@ -27,7 +27,7 @@ export function Poster({ className }: { className?: string }): JSX.Element {
       className={cn('relative grid aspect-square w-full place-items-center', className)}
     >
       {/* Rotating accent ring — a drawn ink circle with a pink top. */}
-      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border-2 border-ink [border-top-color:rgb(var(--brand-3))]" />
+      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border border-border [border-top-color:rgb(var(--brand-3))]" />
       {/* Flat violet core with the signature yellow offset shadow. */}
       <div className="gradient-brand relative h-1/2 w-1/2 overflow-hidden rounded-full shadow-glow" />
     </div>

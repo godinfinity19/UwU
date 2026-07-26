@@ -1,26 +1,26 @@
 /**
- * Shared chart theme — one source of truth for the dark "fintech" data-viz look.
- * recharts needs concrete color strings (it can't read CSS variables), so these
- * mirror the dark tokens in globals.css. Keep them in sync if the palette moves.
+ * Shared chart theme — one source of truth for the data-viz look. recharts needs
+ * concrete color strings (it can't read CSS variables), so these mirror the
+ * tokens in globals.css. Keep them in sync if the palette moves.
  */
 
-/* Neutral Apple data-viz palette: series are a grayscale ramp (light→dark
-   silver), and the ONLY hues are Apple's semantics (green/amber/red) reserved
-   for genuine status. No brand hue on charts. */
+/* «Rhombus» data-viz palette (ADR-032) — the kit's own series colors, in its
+   own order: purple → teal → coral → yellow → pink. Taken from the Figma file's
+   variables (Brand color/1-Primary, Brand color/1-Secondary, Additional 1–3). */
 export const CHART = {
-  brand: '#E5E5EA', // primary series — bright silver
-  brandLight: '#F5F5F7', // gradient top — near-white
-  violet: '#AEAEB2', // 2nd series — systemGray2
-  sky: '#8E8E93', // 3rd series — systemGray
-  cyan: '#C7C7CC', // 4th series — light graphite
-  teal: '#636366', // 5th series — dark graphite
-  rose: '#48484A', // 6th series — graphite
-  success: '#30D158', // systemGreen — status only
-  warning: '#FF9F0A', // systemOrange — status only
-  danger: '#FF453A', // systemRed — status only
-  slate: '#98989D', // neutral gray
-  grid: 'rgb(255 255 255 / 0.06)',
-  axis: '#98989D',
+  brand: '#775DA6', // primary series — kit purple
+  brandLight: '#9B85C9', // gradient top — lighter purple
+  violet: '#70B6C1', // 2nd series — kit teal
+  sky: '#F9837C', // 3rd series — kit coral
+  cyan: '#F3CC5C', // 4th series — kit yellow
+  teal: '#FFB1B7', // 5th series — kit pink
+  rose: '#B9A7D6', // 6th series — pale purple
+  success: '#70B6C1', // kit teal — positive status
+  warning: '#F3CC5C', // kit yellow — pending status
+  danger: '#F9837C', // kit coral — alert (kit Color sign/-Alert)
+  slate: '#898989', // kit secondary text gray
+  grid: '#DCDCDC', // kit hairline
+  axis: '#898989',
 } as const
 
 /** Tooltip surface shared by every recharts `<Tooltip>` — reads the theme
@@ -31,21 +31,20 @@ export const TOOLTIP_STYLE = {
   borderRadius: 12,
   fontSize: 12,
   color: 'rgb(var(--fg))',
-  boxShadow: '0 16px 44px rgb(0 0 0 / 0.45)',
+  boxShadow: '0 8px 24px rgb(0 0 0 / 0.14)',
 } as const
 
 export const TOOLTIP_ITEM_STYLE = { color: 'rgb(var(--fg))' } as const
 export const TOOLTIP_LABEL_STYLE = { color: 'rgb(var(--muted))', fontWeight: 600 } as const
 
-/** Clip-status → color: neutral grayscale ramp, with Apple semantics only for
- * the states that genuinely signal outcome (published = green, failed = red). */
+/** Clip-status → color, using the kit's own hues. */
 export const CLIP_STATUS_COLOR: Record<string, string> = {
-  published: CHART.success, // positive outcome → systemGreen
-  approved: CHART.brand, // silver
-  scheduled: CHART.warning, // pending → systemOrange
-  draft: CHART.sky, // neutral gray
-  rejected: CHART.rose, // graphite
-  failed: CHART.danger, // systemRed
+  published: CHART.success, // teal — positive outcome
+  approved: CHART.brand, // purple
+  scheduled: CHART.warning, // yellow — pending
+  draft: CHART.rose, // pale purple — neutral
+  rejected: CHART.slate, // gray
+  failed: CHART.danger, // coral
 }
 
 /** Arabic labels for clip statuses (chart legends, badges). */
