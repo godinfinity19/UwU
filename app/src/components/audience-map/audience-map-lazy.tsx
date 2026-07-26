@@ -18,7 +18,7 @@ function MapSkeleton(): JSX.Element {
   return (
     <div
       aria-hidden
-      className="w-full animate-pulse rounded-xl bg-card2 ring-1 ring-inset ring-border"
+      className="w-full animate-pulse rounded-card bg-card2 ring-1 ring-inset ring-border"
       style={{ height: SKELETON_HEIGHT }}
     />
   )

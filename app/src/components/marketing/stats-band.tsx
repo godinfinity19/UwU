@@ -3,7 +3,7 @@
 import { Clapperboard, Eye, Share2, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AnimatedNumber, RevealOnScroll } from '@/components/motion/primitives'
-import { GlowBackdrop, GridMesh, Sparkline } from '@/components/decor'
+import { Sparkline } from '@/components/decor'
 
 // Decorative sparkline shapes only — marketing texture, not real data series.
 const SPARKS = {
@@ -25,62 +25,56 @@ function StatTile({
   spark: readonly number[]
 }) {
   return (
-    <div className="glass p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25">
-          {icon}
-        </span>
-        <Sparkline points={[...spark]} className="h-7 w-16 text-white/70" />
-      </div>
-      <p className="ltr mt-3 text-start text-3xl font-extrabold leading-none">{value}</p>
-      <p className="mt-2 text-xs font-medium text-white/75">{label}</p>
+    <div className="text-center">
+      <span className="mx-auto flex h-6 w-6 items-center justify-center text-white/55">{icon}</span>
+      <p className="ltr tnum mt-4 text-3xl font-semibold leading-none sm:text-4xl">{value}</p>
+      <p className="mt-3 text-sm text-white/70">{label}</p>
+      <Sparkline points={[...spark]} className="mx-auto mt-4 h-7 w-16 text-white/35" />
     </div>
   )
 }
 
-/** Social-proof band: animated counters on a gradient surface with glass tiles. */
+/**
+ * Social-proof band — the dark tile in the landing rhythm. The numbers sit
+ * directly on the near-black canvas: no cards, no frames, no glass. `.tile-dark`
+ * is safe here because the band contains no links to recolour.
+ */
 export function StatsBand() {
   return (
-    <section className="py-20">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+    <section className="tile-dark px-4 py-20 sm:px-6">
+      <div className="mx-auto max-w-6xl">
         <RevealOnScroll>
-          <div className="gradient-brand relative overflow-hidden rounded-2xl p-6 text-white shadow-glow sm:p-10">
-            <GlowBackdrop tone="light" />
-            <GridMesh />
-            <div className="relative z-10">
-              <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
-                المصنع بالأرقام
-              </h2>
-              <p className="mx-auto mt-2 max-w-md text-center text-sm leading-relaxed text-white/80">
-                نتائج حقيقية من حسابات تُدار بمصنع الريلز يوميًا.
-              </p>
-              <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                <StatTile
-                  icon={<Users className="h-5 w-5" />}
-                  value={<AnimatedNumber value={595} format={(n) => `${Math.round(n)}K+`} />}
-                  label="متابع تتم إدارتهم"
-                  spark={SPARKS.followers}
-                />
-                <StatTile
-                  icon={<Eye className="h-5 w-5" />}
-                  value={<AnimatedNumber value={55} format={(n) => `${Math.round(n)}M+`} />}
-                  label="مشاهدة عبر المنصات"
-                  spark={SPARKS.views}
-                />
-                <StatTile
-                  icon={<Clapperboard className="h-5 w-5" />}
-                  value={<AnimatedNumber value={9} />}
-                  label="مقاطع من كل فيديو"
-                  spark={SPARKS.clips}
-                />
-                <StatTile
-                  icon={<Share2 className="h-5 w-5" />}
-                  value={<AnimatedNumber value={3} />}
-                  label="منصات نشر مدعومة"
-                  spark={SPARKS.platforms}
-                />
-              </div>
-            </div>
+          <h2 className="font-display text-center text-3xl font-semibold sm:text-4xl">
+            المصنع بالأرقام
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-center text-xl leading-relaxed text-white/70">
+            نتائج حقيقية من حسابات تُدار بمصنع الريلز يوميًا.
+          </p>
+          <div className="mt-16 grid grid-cols-2 gap-10 lg:grid-cols-4">
+            <StatTile
+              icon={<Users className="h-5 w-5" />}
+              value={<AnimatedNumber value={595} format={(n) => `${Math.round(n)}K+`} />}
+              label="متابع تتم إدارتهم"
+              spark={SPARKS.followers}
+            />
+            <StatTile
+              icon={<Eye className="h-5 w-5" />}
+              value={<AnimatedNumber value={55} format={(n) => `${Math.round(n)}M+`} />}
+              label="مشاهدة عبر المنصات"
+              spark={SPARKS.views}
+            />
+            <StatTile
+              icon={<Clapperboard className="h-5 w-5" />}
+              value={<AnimatedNumber value={9} />}
+              label="مقاطع من كل فيديو"
+              spark={SPARKS.clips}
+            />
+            <StatTile
+              icon={<Share2 className="h-5 w-5" />}
+              value={<AnimatedNumber value={3} />}
+              label="منصات نشر مدعومة"
+              spark={SPARKS.platforms}
+            />
           </div>
         </RevealOnScroll>
       </div>

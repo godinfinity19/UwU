@@ -50,14 +50,23 @@ interface Tip {
 const WORLD_ASPECT = 2.0253
 const DEFAULT_HEIGHT = 340
 
-/** Countries the caller gave no data for: a muted base tile + a faint hairline. */
-const NO_DATA_FILL = 'rgb(44 44 46)' // --card-2 (neutral graphite)
-const NO_DATA_STROKE = 'rgb(255 255 255 / 0.04)'
-/** Countries with data get a near-page-bg hairline so shapes stay legible. */
-const DATA_STROKE = 'rgb(10 10 11 / 0.55)' // --bg (neutral)
+/* Land fills/strokes are applied as inline STYLE (not SVG presentation
+   attributes) so they can read the theme tokens and follow light/dark. */
 
-/** Sequential low→high ramp: brand blue → sky → teal (rising luminance). */
-const RAMP = [CHART.brand, CHART.sky, CHART.teal] as const
+/** Countries the caller gave no data for: the pearl surface + a hairline. */
+const NO_DATA_FILL = 'rgb(var(--card-2))'
+const NO_DATA_STROKE = 'rgb(var(--border))'
+/** Countries with data are separated by the card fill, so shapes stay legible. */
+const DATA_STROKE = 'rgb(var(--card))'
+/** Hover outline: the single accent. */
+const HOVER_STROKE = 'rgb(var(--brand))'
+
+/**
+ * Sequential low→high ramp inside the single accent's own family: Sky Link Blue
+ * → Action Blue → system indigo. A colour SCALE is data, not decoration, which
+ * is why the legend below may render it as a gradient bar.
+ */
+const RAMP = [CHART.brandLight, CHART.brand, CHART.sky] as const
 const LEGEND_GRADIENT = `linear-gradient(to right, ${RAMP.join(', ')})`
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' })
@@ -93,7 +102,7 @@ function MapSkeleton({ height }: { height: number }): JSX.Element {
   return (
     <div
       aria-hidden
-      className="w-full animate-pulse rounded-xl bg-card2 ring-1 ring-inset ring-border"
+      className="w-full animate-pulse rounded-card bg-card2 ring-1 ring-inset ring-border"
       style={{ height }}
     />
   )
@@ -102,14 +111,14 @@ function MapSkeleton({ height }: { height: number }): JSX.Element {
 /** Horizontal low→high legend. Forced LTR: a value scale always reads min→max. */
 function Legend({ min, max }: { min: number; max: number }): JSX.Element {
   return (
-    <div dir="ltr" className="mt-3 flex items-center gap-2">
-      <span className="tnum text-[10px] text-muted">{compact.format(min)}</span>
+    <div dir="ltr" className="mt-4 flex items-center gap-3">
+      <span className="tnum text-xs text-muted">{compact.format(min)}</span>
       <span
         aria-hidden
         className="h-2 flex-1 rounded-full ring-1 ring-inset ring-border"
         style={{ backgroundImage: LEGEND_GRADIENT }}
       />
-      <span className="tnum text-[10px] text-muted">{compact.format(max)}</span>
+      <span className="tnum text-xs text-muted">{compact.format(max)}</span>
     </div>
   )
 }
@@ -118,8 +127,8 @@ function Legend({ min, max }: { min: number; max: number }): JSX.Element {
  * Interactive world choropleth. The ~100KB TopoJSON is dynamically imported in
  * an effect (its own chunk, browser-only) and this whole module is meant to be
  * mounted via `next/dynamic({ ssr:false })`, so neither d3-geo nor the atlas
- * ever reach the initial bundle. Fills encode `data.value` on a brand→teal
- * ramp; countries without data stay muted.
+ * ever reach the initial bundle. Fills encode `data.value` on the blue RAMP
+ * above; countries without data stay on the pearl surface.
  */
 export function WorldChoropleth({
   data,
@@ -228,8 +237,7 @@ export function WorldChoropleth({
           <path
             key={shape.key}
             d={shape.path}
-            fill={shape.fill}
-            stroke={active ? CHART.brand : shape.stroke}
+            style={{ fill: shape.fill, stroke: active ? HOVER_STROKE : shape.stroke }}
             strokeWidth={active ? 1.1 : 0.5}
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -272,7 +280,7 @@ export function WorldChoropleth({
           >
             <span className="font-semibold">{tip.name}</span>
             {tip.value != null && (
-              <span className="ms-2 ltr tnum" style={{ color: CHART.sky }}>
+              <span className="ms-2 ltr tnum" style={{ color: 'rgb(var(--brand))' }}>
                 {compact.format(tip.value)}
               </span>
             )}

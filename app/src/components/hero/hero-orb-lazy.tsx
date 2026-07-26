@@ -16,9 +16,10 @@ import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * CSS-only stand-in for the orb: a flat violet core and a slowly rotating ink
- * ring (Raw Studio — no halo, no gloss). Exported so it can be reused wherever
- * the WebGL scene is unavailable. `aria-hidden` — purely decorative.
+ * CSS-only stand-in for the orb: a flat Action Blue core inside a slowly
+ * rotating hairline ring (no halo, no gloss, no shadow — elevation is reserved
+ * for real imagery). Exported so it can be reused wherever the WebGL scene is
+ * unavailable. `aria-hidden` — purely decorative.
  */
 export function Poster({ className }: { className?: string }): JSX.Element {
   return (
@@ -26,10 +27,10 @@ export function Poster({ className }: { className?: string }): JSX.Element {
       aria-hidden
       className={cn('relative grid aspect-square w-full place-items-center', className)}
     >
-      {/* Rotating accent ring — a drawn ink circle with a pink top. */}
-      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border border-border [border-top-color:rgb(var(--brand-3))]" />
-      {/* Flat violet core with the signature yellow offset shadow. */}
-      <div className="gradient-brand relative h-1/2 w-1/2 overflow-hidden rounded-full shadow-glow" />
+      {/* Rotating hairline ring with a single Action Blue arc at the top. */}
+      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border border-border [border-top-color:rgb(var(--brand))]" />
+      {/* Flat accent core. */}
+      <div className="relative h-1/2 w-1/2 rounded-full bg-brand" />
     </div>
   )
 }

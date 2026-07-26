@@ -15,7 +15,7 @@ import {
   RadialGauge,
   type DonutSlice,
 } from '@/components/charts/lazy'
-import { CLIP_STATUS_COLOR, CLIP_STATUS_LABEL } from '@/components/charts/theme'
+import { CHART, CLIP_STATUS_COLOR, CLIP_STATUS_LABEL } from '@/components/charts/theme'
 import { FadeIn, RevealOnScroll, RevealStagger, Stagger, StaggerItem } from '@/components/motion/primitives'
 
 export const dynamic = 'force-dynamic'
@@ -101,7 +101,7 @@ export default async function OverviewPage() {
     .map(([status, value]) => ({
       label: CLIP_STATUS_LABEL[status] ?? status,
       value,
-      color: CLIP_STATUS_COLOR[status] ?? '#94A3B8',
+      color: CLIP_STATUS_COLOR[status] ?? CHART.slate,
     }))
     .sort((a, b) => b.value - a.value)
 
@@ -127,8 +127,9 @@ export default async function OverviewPage() {
   ]
 
   return (
-    <div className="space-y-4">
-      {/* Hero — the dashboard's front door: live stats + an interactive 3D orb. */}
+    <div className="space-y-10">
+      {/* Calm stacked bands: air separates the sections — no rules, no shadows.
+          Hero — the dashboard's front door: live stats + an interactive 3D orb. */}
       <FadeIn>
         <HeroSection
           title="مصنع الريلز بتاعك، شغّال على مدار الساعة"
@@ -142,7 +143,7 @@ export default async function OverviewPage() {
       </FadeIn>
 
       {/* KPI row */}
-      <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" delay={0.05}>
+      <Stagger className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4" delay={0.05}>
         <StaggerItem>
           <KpiCard
             label="إجمالي المقاطع"
@@ -195,7 +196,7 @@ export default async function OverviewPage() {
       </Stagger>
 
       {/* Activity trend + status donut */}
-      <RevealStagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <RevealStagger className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <StaggerItem className="lg:col-span-2">
           <Card className="h-full">
             <CardBody>
@@ -217,7 +218,7 @@ export default async function OverviewPage() {
       </RevealStagger>
 
       {/* Audience geography + quality gauge */}
-      <RevealStagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <RevealStagger className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <StaggerItem className="lg:col-span-2">
           <AudienceMapCard data={audienceGeo} />
         </StaggerItem>
@@ -234,7 +235,7 @@ export default async function OverviewPage() {
       </RevealStagger>
 
       {/* AI insights + getting started */}
-      <RevealStagger className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <RevealStagger className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <StaggerItem className="lg:col-span-2">
           <AiInsightCard insights={insights} href="/analytics" />
         </StaggerItem>
@@ -242,18 +243,18 @@ export default async function OverviewPage() {
           <Card variant="gradient" className="h-full">
             <CardBody>
               <SectionTitle>ابدأ من هنا</SectionTitle>
-              <ul className="space-y-1.5">
+              <ul className="space-y-2">
                 {START_STEPS.map((step, i) => (
                   <li key={step.href}>
                     <Link
                       href={step.href}
-                      className="hover-lift group flex items-center gap-3 rounded-xl border border-transparent p-2 hover:border-brand/25 hover:bg-card2"
+                      className="hover-lift group flex items-center gap-3 rounded-md border border-transparent p-3 hover:border-border hover:bg-card"
                     >
-                      <span className="gradient-brand flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-sm font-semibold tnum text-brand">
                         {i + 1}
                       </span>
-                      <span className="text-sm font-medium text-fg">{step.label}</span>
-                      <ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-muted transition-all duration-200 group-hover:-translate-x-1 group-hover:text-brand" />
+                      <span className="text-base text-fg">{step.label}</span>
+                      <ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand" />
                     </Link>
                   </li>
                 ))}

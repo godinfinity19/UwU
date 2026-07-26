@@ -26,9 +26,10 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
     <div>
       {/* Source node */}
       <FadeIn>
-        <div className="card overflow-hidden p-0">
-          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
-            <div className="relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black/70 sm:w-64">
+        <div className="card">
+          <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center">
+            {/* The source cover is imagery — it gets THE shadow, the card gets none. */}
+            <div className="shadow-product relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black/70 sm:w-64">
               <CoverImage
                 src={cover}
                 alt="معاينة الفيديو الأصلي"
@@ -37,15 +38,18 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
               />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-bold text-brand">
+              <span className="mb-3 inline-flex items-center gap-1.5 rounded-pill bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
                 <Film className="h-3.5 w-3.5" /> الفيديو الأصلي
               </span>
-              <h2 className="mb-2 line-clamp-2 text-base font-bold leading-relaxed text-fg">
+              <h2 className="mb-3 line-clamp-2 font-display text-lg font-semibold leading-relaxed text-fg">
                 {source.title || 'فيديو بدون عنوان'}
               </h2>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+                {/* No dir="ltr" on the chip below: it would mirror the icon
+                    against the sibling chip and force fmtDuration's Arabic unit
+                    into an LTR block. The numeric run reads correctly in RTL. */}
                 {source.duration_s != null && (
-                  <span className="inline-flex items-center gap-1" dir="ltr">
+                  <span className="inline-flex items-center gap-1">
                     <Clock className="h-3.5 w-3.5" /> {fmtDuration(source.duration_s)}
                   </span>
                 )}
@@ -68,24 +72,26 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
         </div>
       </FadeIn>
 
-      {/* Wire trunk + branch node */}
+      {/* Wire trunk + branch node — a hairline rule and one Action Blue dot */}
       <div className="flex flex-col items-center" aria-hidden>
-        <span className="h-8 w-px bg-ink" />
-        <span className="h-2.5 w-2.5 rounded-full bg-brand shadow-glow" />
+        <span className="h-10 w-px bg-border" />
+        <span className="h-2.5 w-2.5 rounded-full bg-brand" />
       </div>
 
-      <div className="mb-4 mt-3 flex items-center gap-2">
-        <h3 className="text-sm font-bold text-fg">المقاطع المستخرجة</h3>
-        <span className="tnum rounded-full bg-card2 px-2 py-0.5 text-xs text-muted">{clips.length}</span>
+      <div className="mb-6 mt-5 flex items-center gap-3">
+        <h3 className="font-display text-lg font-semibold text-fg">المقاطع المستخرجة</h3>
+        <span className="tnum rounded-pill border border-border bg-card px-3 py-1 text-sm text-muted">
+          {clips.length}
+        </span>
       </div>
 
       {/* Each clip hangs from its own connector stub */}
-      <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <Stagger className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {clips.map((clip) => (
           <StaggerItem key={clip.id}>
             <div className="relative pt-6">
               <span
-                className="pointer-events-none absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-ink"
+                className="pointer-events-none absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-border"
                 aria-hidden
               />
               <span

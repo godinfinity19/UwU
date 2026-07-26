@@ -14,12 +14,16 @@
 import { Canvas, useFrame, type RootState } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { CHART } from '@/components/charts/theme'
 
-// Neutral "Apple glass" orb — a brushed-silver / graphite object, no brand hue.
-// Hard-coded here because three.js needs literal colors, not CSS variables.
-const BRAND = '#E5E5EA' // bright silver (bottom key + vertex low)
-const SKY = '#F5F5F7' // near-white (top key + vertex high)
-const VIOLET = '#8E8E93' // graphite emissive accent
+// three.js needs literal colours, not CSS variables — which is exactly why
+// charts/theme.ts exists, so the orb reads from there instead of carrying its
+// own palette. The previous silver/near-white constants were left over from the
+// retired graphite system and rendered a near-invisible object on the white
+// light-theme card.
+const BRAND = CHART.brand // Action Blue (bottom key + vertex low)
+const SKY = CHART.brandLight // Sky Link Blue (top key + vertex high)
+const GRAPHITE = CHART.slate // neutral halo particles
 
 // Motion constants — one place to tune the whole scene's feel.
 const SPIN_Y = 0.18 // rad/s — slow continuous yaw
@@ -135,7 +139,7 @@ function OrbScene(): JSX.Element {
 
   return (
     <>
-      {/* Ambient fill + two colored keys (brand + sky) give the emissive read. */}
+      {/* Ambient fill + two silver keys give the self-luminous read. */}
       <ambientLight intensity={0.6} />
       <directionalLight color={BRAND} position={[-3, 2, 3]} intensity={2.2} />
       <directionalLight color={SKY} position={[3, -1, 2]} intensity={1.8} />
@@ -170,7 +174,7 @@ function OrbScene(): JSX.Element {
         <points ref={haloRef} geometry={haloGeometry}>
           <pointsMaterial
             size={0.03}
-            color={VIOLET}
+            color={GRAPHITE}
             transparent
             opacity={0.8}
             sizeAttenuation

@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { Clapperboard, LibraryBig } from 'lucide-react'
 import { PageHeader, EmptyState, Badge } from '@/components/ui'
 import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
 import { getN8nConnection } from '@/lib/data/connections'
@@ -53,9 +52,8 @@ export default async function PipelinePage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
-      <div className="relative space-y-6">
+      <div className="relative space-y-8">
         <PageHeader
           title="خط الإنتاج والمسودات"
           description="شغّل النظام، راجع المقاطع، واعتمد أو ارفض قبل النشر."
@@ -82,7 +80,7 @@ export default async function PipelinePage() {
             }
           />
         ) : (
-          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <Stagger className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {clips.map((clip) => (
               <StaggerItem key={clip.id}>
                 <ClipCard clip={clip} />
@@ -95,7 +93,7 @@ export default async function PipelinePage() {
           <FadeIn>
             <Link
               href="/content"
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card2 px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:text-fg"
+              className="btn-ghost inline-flex items-center gap-2 px-6 py-3 text-base"
             >
               <LibraryBig className="h-4 w-4" />
               {finished} مقطع خلّص — شوفه في صفحة المحتوى

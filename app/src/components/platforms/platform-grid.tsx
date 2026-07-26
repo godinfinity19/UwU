@@ -29,8 +29,8 @@ function platformLabel(platform: string): string {
 type Toast = { ok: boolean; text: string }
 
 /**
- * Reads ?oauth_ok / ?oauth_error+reason left by the OAuth callback, surfaces a
- * glassy banner, then strips the params so a refresh won't re-show it.
+ * Reads ?oauth_ok / ?oauth_error+reason left by the OAuth callback, surfaces an
+ * overlay banner, then strips the params so a refresh won't re-show it.
  */
 function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
   const searchParams = useSearchParams()
@@ -56,6 +56,11 @@ function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
   return { toast, dismiss: () => setToast(null) }
 }
 
+/**
+ * Result banner for a just-finished OAuth round-trip. It floats above the grid,
+ * so it uses the overlay surface; the outcome reads as a small icon plus an
+ * AA-safe text tone — never a coloured border or fill.
+ */
 function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
   return (
     <motion.div
@@ -63,24 +68,30 @@ function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void 
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       className={cn(
-        'overlay-glass mb-3 flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold',
-        toast.ok ? 'border-success/30 text-success' : 'border-danger/30 text-danger',
+        'overlay-glass mb-4 flex items-center gap-2.5 rounded-card px-4 py-3 text-sm',
+        toast.ok ? 'text-success' : 'text-danger',
       )}
     >
       {toast.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <XCircle className="h-4 w-4 shrink-0" />}
       <span className="flex-1">{toast.text}</span>
-      <button type="button" onClick={onDismiss} aria-label="إغلاق" className="text-muted hover:text-fg">
-        <X className="h-3.5 w-3.5" />
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="إغلاق"
+        className="-me-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
+      >
+        <X className="h-4 w-4" />
       </button>
     </motion.div>
   )
 }
 
+/** Connection state reads as a vivid dot beside quiet, AA-safe text. */
 const STATE_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
-  connected: { label: 'متصل', dot: 'bg-success', text: 'text-success' },
-  partial: { label: 'ناقص', dot: 'bg-warning', text: 'text-warning' },
-  disconnected: { label: 'غير متصل', dot: 'bg-muted/60', text: 'text-muted' },
-  error: { label: 'خطأ', dot: 'bg-danger', text: 'text-danger' },
+  connected: { label: 'متصل', dot: 'bg-success-fill', text: 'text-success' },
+  partial: { label: 'ناقص', dot: 'bg-warning-fill', text: 'text-warning' },
+  disconnected: { label: 'غير متصل', dot: 'bg-muted', text: 'text-muted' },
+  error: { label: 'خطأ', dot: 'bg-danger-fill', text: 'text-danger' },
 }
 
 function useLiveStatuses(initial: PlatformStatus[]) {
@@ -104,7 +115,11 @@ function useLiveStatuses(initial: PlatformStatus[]) {
   return { statuses, refresh: load }
 }
 
-/** Compact, chic platform tile. The whole card opens the detail slide-over. */
+/**
+ * Platform tile: a hairline card whose whole surface opens the detail
+ * slide-over. The logo sits on a neutral pearl chip — a platform's brand colour
+ * belongs to its glyph, never to a fill behind it or to the card's border.
+ */
 function PlatformTile({
   id,
   status,
@@ -117,21 +132,23 @@ function PlatformTile({
   const meta = PLATFORM_REGISTRY[id]
   const state = STATE_META[status.state]
   return (
-    <button type="button" onClick={onOpen} className="card group block w-full p-4 text-start">
-      <div className="flex items-center gap-3">
-        <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-1 ring-inset ring-border"
-          style={{ backgroundColor: meta.brandColor }}
-        >
+    <button
+      type="button"
+      onClick={onOpen}
+      className="card group block w-full p-6 text-start transition-colors hover:bg-card2"
+    >
+      <div className="flex items-center gap-4">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-border bg-card2 text-fg">
           <PlatformIcon platform={id} className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-fg">{meta.labelAr}</span>
-            <span className={cn('inline-flex items-center gap-1 text-[10px] font-semibold', state.text)}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-base font-semibold text-fg">{meta.labelAr}</span>
+            <span className={cn('inline-flex items-center gap-1.5 text-xs', state.text)}>
               <span
+                aria-hidden
                 className={cn(
-                  'h-1.5 w-1.5 rounded-full',
+                  'h-1.5 w-1.5 shrink-0 rounded-full',
                   state.dot,
                   status.state === 'connected' && 'animate-pulse',
                 )}
@@ -139,25 +156,23 @@ function PlatformTile({
               {state.label}
             </span>
           </div>
-          <span className="mt-0.5 block truncate text-[11px] text-muted">{meta.descriptionAr}</span>
+          <span className="mt-1 block truncate text-sm text-muted">{meta.descriptionAr}</span>
         </div>
-        <ArrowUpLeft className="h-4 w-4 shrink-0 text-muted transition-transform duration-300 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand" />
+        <ArrowUpLeft className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand" />
       </div>
 
-      <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-3">
-        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-divider pt-4">
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted">
           {meta.hasInsights ? (
             <>
-              <ChartNoAxesCombined className="h-3.5 w-3.5 text-brand" />
+              <ChartNoAxesCombined className="h-4 w-4 shrink-0 text-brand" />
               تحليلات وأفضل أوقات النشر
             </>
           ) : (
             'ربط يدوي بالمفاتيح'
           )}
         </span>
-        <span className="rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-fg ring-1 ring-inset ring-border transition group-hover:bg-brand-soft group-hover:text-brand">
-          فتح
-        </span>
+        <span className="shrink-0 text-sm text-brand">فتح</span>
       </div>
     </button>
   )
@@ -185,7 +200,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
         {toast && <OAuthToast toast={toast} onDismiss={dismiss} />}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {PLATFORM_ORDER.map((id) => {
           const status: PlatformStatus =
             byId.get(id) ?? { id, state: 'disconnected', setKeys: [], missingKeys: [], noteAr: null }

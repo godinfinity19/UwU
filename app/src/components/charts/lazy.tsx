@@ -15,7 +15,7 @@ function ChartSkeleton({ height = 240 }: { height?: number }) {
   return (
     <div
       aria-hidden
-      className="flex w-full items-center justify-center rounded-xl bg-card2"
+      className="flex w-full items-center justify-center rounded-card bg-card2"
       style={{ height }}
     >
       <span className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-brand" />

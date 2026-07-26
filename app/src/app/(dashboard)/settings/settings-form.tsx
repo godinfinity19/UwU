@@ -22,10 +22,10 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
   const selectedPlatforms = new Set(settings?.default_platforms ?? [])
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-6">
       <FadeIn>
         <Card>
-          <CardBody className="space-y-4">
+          <CardBody className="space-y-6">
             <SectionTitle>الأتمتة والنشر</SectionTitle>
 
             <div>
@@ -58,18 +58,20 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
                 max={100}
                 dir="ltr"
                 defaultValue={settings?.daily_post_limit ?? 5}
-                className="input-base text-left"
+                className="input-base text-start"
               />
-              <p className="mt-1.5 text-xs text-muted">عدد المنشورات الأقصى لكل منصة في اليوم الواحد.</p>
+              <p className="mt-2 text-sm text-muted">عدد المنشورات الأقصى لكل منصة في اليوم الواحد.</p>
             </div>
 
             <div>
               <span className="label-base">المنصات الافتراضية</span>
+              {/* configurator-option-chip: selection reads as a 2px Action Blue
+                  border, never a filled pill (spec §chip-selected). */}
               <div className="flex flex-wrap gap-3">
                 {PLATFORMS.map((platform) => (
                   <label
                     key={platform}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg input-glass px-3 py-2 text-sm text-fg transition hover:border-brand/40 hover:bg-card2 has-[:checked]:border-brand/60 has-[:checked]:bg-brand-soft has-[:checked]:text-fg"
+                    className="chip flex cursor-pointer items-center gap-2 text-fg hover:border-brand/50 has-[:checked]:border-2 has-[:checked]:border-brand-focus has-[:checked]:text-brand"
                   >
                     <input
                       type="checkbox"
@@ -107,9 +109,9 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
 
       <FadeIn delay={0.08}>
         <Card>
-          <CardBody className="space-y-4">
+          <CardBody className="space-y-6">
             <SectionTitle>الذكاء الاصطناعي</SectionTitle>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
                 <label className="label-base" htmlFor="ai_primary_provider">
                   المزوّد الأساسي
@@ -145,7 +147,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
                 </select>
               </div>
             </div>
-            <p className="text-xs text-muted">
+            <p className="text-sm text-muted">
               لو فشل المزوّد الأساسي، بيتحوّل النظام تلقائيًا للمزوّد الاحتياطي.
             </p>
           </CardBody>
@@ -154,20 +156,22 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
 
       <FadeIn delay={0.16}>
         <Card>
-          <CardBody className="space-y-3">
+          <CardBody className="space-y-6">
             <SectionTitle>الأمان والحواجز</SectionTitle>
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-success/30 bg-success/5 p-3 transition hover:border-success/50">
+            {/* Status colour signals the guardrail through the icon and the
+                AA-safe label only — never as a large tinted panel. */}
+            <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-4 transition-colors hover:border-brand/50">
               <input
                 type="checkbox"
                 name="require_publish_confirmation"
                 defaultChecked={settings?.require_publish_confirmation ?? true}
-                className="mt-0.5 h-4 w-4 accent-success"
+                className="mt-1 h-4 w-4 accent-brand"
               />
               <span className="text-sm">
-                <span className="flex items-center gap-1.5 font-semibold text-success">
-                  <ShieldCheck className="h-4 w-4" /> طلب تأكيد قبل أي نشر
+                <span className="flex items-center gap-1.5 text-base font-semibold text-success">
+                  <ShieldCheck className="h-4 w-4 shrink-0" /> طلب تأكيد قبل أي نشر
                 </span>
-                <span className="mt-0.5 block text-muted">
+                <span className="mt-1 block text-sm text-muted">
                   لما يكون مفعّل، أي إجراء نشر (من المساعد أو الأتمتة) بيتحوّل لطلب تأكيد بدل ما يتنفّذ فورًا.
                   يُفضَّل إبقاؤه مفعّلًا.
                 </span>
@@ -177,10 +181,17 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
         </Card>
       </FadeIn>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-4 pt-2">
         <SaveButton />
         {state && (
-          <span className={state.ok ? 'text-sm font-medium text-success' : 'text-sm font-medium text-danger'}>
+          <span
+            role="status"
+            className={`inline-flex items-center gap-2 text-sm ${state.ok ? 'text-success' : 'text-danger'}`}
+          >
+            <span
+              aria-hidden
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${state.ok ? 'bg-success-fill' : 'bg-danger-fill'}`}
+            />
             {state.message}
           </span>
         )}
@@ -189,14 +200,14 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
   )
 }
 
-/** Gradient primary action with an inline pending spinner (matches the Overview CTA). */
+/** Primary Action Blue pill with an inline pending spinner (spec button-primary). */
 function SaveButton() {
   const { pending } = useFormStatus()
   return (
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
+      className="btn-pop inline-flex items-center justify-center gap-2 px-6 py-3 text-base"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ الإعدادات

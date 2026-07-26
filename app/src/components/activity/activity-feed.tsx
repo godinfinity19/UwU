@@ -19,12 +19,13 @@ function outcomeText(run: RecentRun): string {
   }
 }
 
+/** Status is a small dot + quiet text — never a filled background. */
 function outcomeDot(run: RecentRun): string {
   switch (run.outcome) {
     case 'success':
-      return 'bg-success'
+      return 'bg-success-fill'
     case 'error':
-      return 'bg-danger'
+      return 'bg-danger-fill'
     case 'running':
       return 'bg-brand animate-pulse'
     default:
@@ -35,10 +36,10 @@ function outcomeDot(run: RecentRun): string {
 /** One past run: what it was, how it ended, when, and why if it broke. */
 export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
   return (
-    <div className="flex items-start gap-2 py-2">
+    <div className="flex items-start gap-2 py-2.5">
       <span
         className={cn(
-          'relative flex h-6 w-6 shrink-0 items-center justify-center rounded-lg',
+          'relative flex h-6 w-6 shrink-0 items-center justify-center rounded-sm',
           kindAccent(run.kind),
         )}
       >
@@ -54,7 +55,7 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
       </span>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2 text-[11px]">
+        <div className="flex items-baseline justify-between gap-2 text-xs">
           <span className="truncate font-semibold text-fg">{taskTitle(run)}</span>
           <span className="shrink-0 text-muted">
             <Num>{clockText(run.startedAt)}</Num>
@@ -62,12 +63,12 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
         </div>
 
         {run.title && (
-          <p className="truncate text-[10px] text-muted/80" title={run.title}>
+          <p className="truncate text-2xs text-muted" title={run.title}>
             {run.title}
           </p>
         )}
 
-        <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
+        <div className="flex items-center justify-between gap-2 text-2xs text-muted">
           <span
             className={cn(
               run.outcome === 'error' && 'font-semibold text-danger',
@@ -81,9 +82,10 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
           </span>
         </div>
 
-        {/* n8n's real message, inline — the owner must never be left guessing. */}
+        {/* n8n's real message, inline — the owner must never be left guessing.
+            A hairline + neutral fill, since status colour may not carry a block. */}
         {run.errorMessage && (
-          <p className="mt-1 line-clamp-3 rounded bg-danger/10 px-1.5 py-1 text-[10px] leading-relaxed text-danger">
+          <p className="mt-1 line-clamp-3 rounded-sm border border-danger/30 bg-card2 px-1.5 py-1 text-2xs leading-relaxed text-danger">
             {run.errorMessage}
           </p>
         )}
@@ -94,7 +96,7 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
 
 export function ActivityFeed({ runs }: { runs: RecentRun[] }): ReactElement {
   return (
-    <div className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border px-2">
+    <div className="max-h-64 divide-y divide-divider overflow-y-auto rounded-lg border border-border px-3">
       {runs.map((run) => (
         <ActivityRow key={run.executionId} run={run} />
       ))}

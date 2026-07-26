@@ -59,7 +59,11 @@ export function taskTitle(task: TaskDescriptor): string {
   }
 }
 
-/** Tailwind classes for the kind chip — one accent per kind, glass-friendly. */
+/**
+ * Tailwind classes for the kind chip. There is only ONE accent, so a task that
+ * acts on content wears the quiet Action Blue wash and everything else stays
+ * neutral — the icon, not a colour, says which kind it is.
+ */
 export function kindAccent(kind: TaskKind): string {
   switch (kind) {
     case 'publish':

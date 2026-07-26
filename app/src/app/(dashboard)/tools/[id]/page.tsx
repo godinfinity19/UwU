@@ -5,7 +5,6 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { Badge, Card, CardBody, PageHeader, SectionTitle } from '@/components/ui'
 import { Money } from '@/components/currency-provider'
 import { FadeIn } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,12 +18,11 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
       <div className="relative">
         <Link
           href="/tools"
-          className="mb-4 inline-flex items-center gap-1 text-sm text-brand transition-colors hover:text-brand/80"
+          className="mb-6 inline-flex items-center gap-2 text-base text-brand hover:underline"
         >
           <ArrowRight className="h-4 w-4" /> رجوع للأدوات
         </Link>
@@ -37,8 +35,8 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
               isFree ? (
                 <Badge tone="success">مجاني</Badge>
               ) : (
-                <span className="text-lg font-bold">
-                  <span className="ltr inline-block text-gradient-brand">
+                <span className="text-lg font-semibold text-fg">
+                  <span className="ltr tnum inline-block">
                     <Money amountUsd={tool.price_low ?? 0} />
                     {tool.price_high && tool.price_high !== tool.price_low ? (
                       <>
@@ -47,20 +45,20 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
                       </>
                     ) : null}
                   </span>
-                  {tool.unit && <span className="ms-1 text-sm font-normal text-muted">/ {tool.unit}</span>}
+                  {tool.unit && <span className="ms-2 text-sm font-normal text-muted">/ {tool.unit}</span>}
                 </span>
               )
             }
           />
         </FadeIn>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="space-y-4 lg:col-span-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
             {tool.purpose && (
               <Card>
                 <CardBody>
                   <SectionTitle>الغرض</SectionTitle>
-                  <p className="text-sm leading-relaxed text-fg">{tool.purpose}</p>
+                  <p className="text-base leading-relaxed text-fg">{tool.purpose}</p>
                 </CardBody>
               </Card>
             )}
@@ -68,7 +66,7 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
               <Card>
                 <CardBody>
                   <SectionTitle>إمتى تحتاجها</SectionTitle>
-                  <p className="text-sm leading-relaxed text-fg">{tool.when_needed}</p>
+                  <p className="text-base leading-relaxed text-fg">{tool.when_needed}</p>
                 </CardBody>
               </Card>
             )}
@@ -76,39 +74,37 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
               <Card>
                 <CardBody>
                   <SectionTitle>ملاحظة</SectionTitle>
-                  <p className="text-sm leading-relaxed text-fg">{tool.note}</p>
+                  <p className="text-base leading-relaxed text-fg">{tool.note}</p>
                 </CardBody>
               </Card>
             )}
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-6">
             <Card>
               <CardBody>
                 <SectionTitle>بدائل</SectionTitle>
                 {tool.alts.length > 0 ? (
-                  <ul className="space-y-1.5 text-sm text-fg">
+                  <ul className="space-y-2 text-base text-fg">
                     {tool.alts.map((alt) => (
-                      <li
-                        key={alt}
-                        className="rounded-lg bg-card2 px-3 py-1.5 ring-1 ring-inset ring-border"
-                      >
+                      <li key={alt} className="rounded-md bg-card2 px-4 py-2 ring-1 ring-inset ring-border">
                         {alt}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-muted">لا توجد بدائل مسجّلة.</p>
+                  <p className="text-base text-muted">لا توجد بدائل مسجّلة.</p>
                 )}
               </CardBody>
             </Card>
 
+            {/* button-primary: Action Blue pill, no lift, press-scales via .btn-pop. */}
             {tool.url && (
               <a
                 href={tool.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="gradient-brand flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-transform hover:-translate-y-0.5"
+                className="btn-pop flex items-center justify-center gap-2 px-6 py-3 text-base"
               >
                 <ExternalLink className="h-4 w-4" /> زيارة الموقع
               </a>

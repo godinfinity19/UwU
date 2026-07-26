@@ -34,24 +34,26 @@ export default async function ConnectionsPage() {
         />
       </FadeIn>
 
-      <div className="space-y-5">
+      <div className="space-y-10">
         <FadeIn delay={0.05}>
           <N8nConnectForm connection={n8n} />
         </FadeIn>
 
         <FadeIn delay={0.1}>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <SectionTitle>حسابات المنصات</SectionTitle>
-              <Badge tone={connectedCount > 0 ? 'success' : 'muted'}>
-                <span className="ltr">{connectedCount}/{PLATFORM_ORDER.length}</span>
-                <span className="ms-1">متصلة</span>
-              </Badge>
+          <div className="space-y-6">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <SectionTitle>حسابات المنصات</SectionTitle>
+                <Badge tone={connectedCount > 0 ? 'success' : 'muted'}>
+                  <span className="ltr">{connectedCount}/{PLATFORM_ORDER.length}</span>
+                  <span className="ms-1">متصلة</span>
+                </Badge>
+              </div>
+              <p className="-mt-2 max-w-3xl text-base text-muted">
+                كل منصة ليها حاوية بحالتها اللحظية — اضغط على أي منصة للربط اليدوي بالمفاتيح (حسب وثائق
+                المنصة الرسمية) ولعرض التحليلات وأفضل أوقات النشر.
+              </p>
             </div>
-            <p className="-mt-1 text-sm text-muted">
-              كل منصة ليها حاوية بحالتها اللحظية — اضغط على أي منصة للربط اليدوي بالمفاتيح (حسب وثائق
-              المنصة الرسمية) ولعرض التحليلات وأفضل أوقات النشر.
-            </p>
             <PlatformGrid initialStatuses={statuses} />
           </div>
         </FadeIn>

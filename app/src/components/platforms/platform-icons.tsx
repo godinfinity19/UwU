@@ -1,8 +1,15 @@
 import type { PlatformId } from '@/lib/platforms/types'
 
 /**
- * Official brand marks as inline SVG (CSP allows no external assets). Each is
- * a simple path on currentColor or its brand fill, sized by the parent.
+ * Official brand marks as inline SVG (CSP allows no external assets). Every mark
+ * paints on `currentColor` and is sized by the parent.
+ *
+ * A platform's own brand colour is third-party identity, not our accent, so the
+ * glyph is the only place it may appear — never as a fill behind the logo, never
+ * on a card border or a button. Because each surface picks the ink (white on a
+ * brand tile in the publish sheet, page ink on the neutral hairline chips in
+ * Connections), the colour decision stays at the call site and every mark stays
+ * AA-legible in both themes.
  */
 export function PlatformIcon({ platform, className }: { platform: PlatformId; className?: string }) {
   switch (platform) {
@@ -37,11 +44,12 @@ export function PlatformIcon({ platform, className }: { platform: PlatformId; cl
         </svg>
       )
     case 'snapchat':
-      // Brand mark is a dark ghost on Snapchat yellow (#FFFC00). A baked dark
-      // fill (not currentColor) keeps it legible — the icon only ever renders on
-      // the yellow brand tile / button, where a white ghost would vanish.
+      // The ghost is a silhouette, not a coloured mark: it paints on
+      // currentColor like every other glyph, so it reads as dark ink on the
+      // yellow brand tile in the publish sheet and as page ink on the neutral
+      // hairline chips in Connections.
       return (
-        <svg viewBox="0 0 24 24" className={className} fill="#08090A" aria-hidden>
+        <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
           <path d="M12.206.793c.99 0 4.347.276 5.93 3.821.529 1.193.403 3.219.299 4.847l-.003.06c-.012.18-.022.345-.03.51.075.045.203.09.401.09.3-.016.659-.12 1.033-.301.165-.088.344-.104.464-.104.182 0 .359.029.509.09.45.149.734.479.734.838.015.449-.39.839-1.213 1.168-.089.029-.209.075-.344.119-.45.135-1.139.36-1.333.81-.09.224-.061.524.12.868l.015.015c.06.136 1.526 3.475 4.791 4.014.255.044.435.27.42.509 0 .075-.015.149-.045.225-.24.569-1.273.988-3.146 1.271-.059.091-.12.375-.164.57-.029.179-.074.36-.135.553-.073.269-.269.403-.554.403h-.03c-.135 0-.313-.031-.538-.075-.36-.077-.75-.115-1.153-.115-.239 0-.494.017-.735.061-.5.086-.928.363-1.394.66-.774.5-1.65 1.076-3.146 1.076-.06 0-.121-.005-.181-.008l-.09.008c-1.497 0-2.371-.575-3.146-1.076-.465-.297-.893-.573-1.394-.66-.241-.044-.496-.061-.735-.061-.404 0-.794.048-1.154.115-.225.044-.404.075-.538.075h-.03c-.286 0-.481-.135-.554-.404-.061-.192-.106-.373-.135-.552-.045-.196-.106-.479-.164-.57-1.873-.283-2.906-.702-3.146-1.271-.03-.076-.045-.15-.045-.225-.015-.24.165-.464.42-.509 3.264-.54 4.73-3.879 4.791-4.021l.016-.029c.18-.345.209-.646.119-.869-.194-.449-.883-.674-1.333-.809-.135-.045-.255-.09-.344-.119-1.019-.404-1.213-.868-1.198-1.183.03-.359.406-.673.916-.749.166-.061.343-.09.525-.09.135 0 .333.016.464.104.375.181.734.285 1.034.301.194 0 .327-.045.402-.09-.008-.164-.019-.33-.03-.51l-.003-.06c-.104-1.628-.24-3.654.298-4.847C7.859 1.069 11.216.793 12.206.793z" />
         </svg>
       )

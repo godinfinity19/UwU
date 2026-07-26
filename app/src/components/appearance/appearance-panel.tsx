@@ -1,12 +1,14 @@
 'use client'
 
 /**
- * The Appearance control: a trigger button (in the sidebar) that opens a
- * floating panel to tune the whole app's look live —
- *   • Glass transparency — one slider that scales every Material in proportion.
- *   • Background — animated aurora / a custom picture from the device / a flat
- *     color. Uploads are downscaled + recompressed in the browser so they fit
- *     in localStorage and stay light.
+ * The Appearance control: a trigger pill (in the sidebar) that opens a floating
+ * panel to tune the whole app's look live —
+ *   • Glass transparency — a persisted preference kept from the earlier glass
+ *     era; the «Apple» chrome (ADR-033) frosts at a fixed parchment alpha, so
+ *     the slider only stores the value it always did.
+ *   • Background — the flat parchment canvas / a custom picture from the device
+ *     / a flat color. Uploads are downscaled + recompressed in the browser so
+ *     they fit in localStorage and stay light.
  * All changes are instant and persisted via the AppearanceContext.
  */
 
@@ -77,7 +79,7 @@ export function AppearancePanel(): JSX.Element {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hover-lift flex w-full items-center justify-center gap-2 rounded-full bg-card2 px-3 py-2 text-[12px] font-semibold text-muted ring-1 ring-inset ring-border hover:text-fg"
+        className="hover-lift flex w-full items-center justify-center gap-2 rounded-pill bg-card2 px-3 py-2 text-xs font-semibold text-muted ring-1 ring-inset ring-border hover:text-fg"
       >
         <Sliders className="h-3.5 w-3.5" />
         المظهر
@@ -91,23 +93,25 @@ export function AppearancePanel(): JSX.Element {
             className="absolute inset-0 bg-black/40"
             onClick={() => setOpen(false)}
           />
-          <div className="card relative m-3 w-full max-w-sm p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-bold text-fg">
+          {/* Opens OVER content → overlay-glass, the one place a separation
+              shadow is sanctioned. */}
+          <div className="overlay-glass relative m-3 w-full max-w-sm rounded-card p-6">
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 font-display text-base font-semibold text-fg">
                 <Sliders className="h-4 w-4 text-brand" />
                 المظهر
               </h2>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-card2 hover:text-fg"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Glass transparency */}
-            <div className="mb-5">
+            <div className="mb-6">
               <div className="mb-2 flex items-center justify-between">
                 <label htmlFor="glass" className="text-sm font-medium text-fg">
                   شفافية الزجاج
@@ -124,14 +128,14 @@ export function AppearancePanel(): JSX.Element {
                 onChange={(e) => setGlass(Number(e.target.value))}
                 className="w-full accent-[rgb(var(--brand))]"
               />
-              <div className="mt-1 flex justify-between text-[10px] text-muted">
+              <div className="mt-1 flex justify-between text-2xs text-muted">
                 <span>أوضح (زجاج أكثر)</span>
                 <span>أشفّ</span>
               </div>
             </div>
 
             {/* Background mode */}
-            <div className="mb-4">
+            <div className="mb-5">
               <p className="mb-2 text-sm font-medium text-fg">الخلفية</p>
               <div className="grid grid-cols-3 gap-2">
                 {BG_OPTIONS.map(({ mode, label, icon: Icon }) => (
@@ -141,9 +145,9 @@ export function AppearancePanel(): JSX.Element {
                     onClick={() => setBgMode(mode)}
                     aria-pressed={bgMode === mode}
                     className={cn(
-                      'flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition',
+                      'flex flex-col items-center gap-1.5 rounded-md border px-2 py-3 text-xs font-semibold transition-colors',
                       bgMode === mode
-                        ? 'border-brand/40 bg-brand-soft text-fg'
+                        ? 'border-brand bg-brand-soft text-brand'
                         : 'border-border bg-card2 text-muted hover:text-fg',
                     )}
                   >
@@ -167,7 +171,7 @@ export function AppearancePanel(): JSX.Element {
                 type="button"
                 disabled={busy}
                 onClick={() => fileRef.current?.click()}
-                className="hover-lift flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card2 px-3 py-2.5 text-sm font-semibold text-fg disabled:opacity-50"
+                className="btn-pearl flex w-full items-center justify-center gap-2 py-2.5 font-semibold disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {busy ? 'جارٍ المعالجة…' : 'ارفع صورة من جهازك'}
@@ -176,7 +180,7 @@ export function AppearancePanel(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => setBgImage(null)}
-                  className="mt-2 w-full text-center text-xs text-muted hover:text-fg"
+                  className="mt-2 w-full text-center text-xs text-muted transition-colors hover:text-fg"
                 >
                   إزالة الصورة المخصّصة (رجوع للرخام الافتراضي)
                 </button>
@@ -187,7 +191,7 @@ export function AppearancePanel(): JSX.Element {
             <button
               type="button"
               onClick={reset}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted hover:text-fg"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-pill px-3 py-2 text-xs font-medium text-muted transition-colors hover:text-fg"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               استعادة الافتراضي

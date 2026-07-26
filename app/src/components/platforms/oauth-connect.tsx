@@ -84,12 +84,16 @@ export function isOAuthPlatform(id: string): id is OAuthPlatform {
   )
 }
 
-function SignInButton({ platform, brandColor, label }: { platform: OAuthPlatform; brandColor: string; label: string }) {
+/**
+ * "Sign in with <platform>" — an Action Blue pill like every other primary CTA.
+ * The mark rides on currentColor so it stays monochrome on the pill (the
+ * platform's own colour would fight our single accent).
+ */
+function SignInButton({ platform, label }: { platform: OAuthPlatform; label: string }) {
   return (
     <a
       href={`/api/connections/${platform}/oauth/start`}
-      className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-border px-4 py-3 text-sm font-bold text-white shadow-card transition hover:brightness-110"
-      style={{ backgroundColor: brandColor }}
+      className="btn-pop flex w-full items-center justify-center gap-2.5 px-5 py-3 text-base"
     >
       <PlatformIcon platform={platform} className="h-5 w-5" />
       {label}
@@ -107,9 +111,9 @@ function DisconnectButton() {
       onClick={(e) => {
         if (!confirm('قطع الاتصال ومسح توكن المنصة من الخزنة؟')) e.preventDefault()
       }}
-      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-danger transition hover:bg-danger/10 disabled:opacity-50"
+      className="inline-flex items-center gap-1.5 rounded-pill px-4 py-2 text-sm text-danger transition-colors hover:bg-card2 disabled:opacity-50"
     >
-      {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Unplug className="h-3.5 w-3.5" />}
+      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unplug className="h-4 w-4" />}
       قطع الاتصال
     </button>
   )
@@ -121,9 +125,9 @@ function CredsSubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand/90 disabled:opacity-50"
+      className="btn-pop inline-flex items-center gap-1.5 px-5 py-2.5 text-sm"
     >
-      {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
       حفظ في الخزنة
     </button>
   )
@@ -132,13 +136,11 @@ function CredsSubmitButton() {
 function CredField({ platformId, field, isSet }: { platformId: OAuthPlatform; field: OAuthFieldConfig; isSet: boolean }) {
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
-        <label htmlFor={`${platformId}-${field.vaultKey}`} className="text-[11px] font-semibold text-fg">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <label htmlFor={`${platformId}-${field.vaultKey}`} className="text-sm font-semibold text-fg">
           {field.labelAr}
         </label>
-        {isSet && (
-          <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">محفوظ ✓</span>
-        )}
+        {isSet && <span className="shrink-0 text-xs text-success">محفوظ ✓</span>}
       </div>
       <input
         id={`${platformId}-${field.vaultKey}`}
@@ -146,7 +148,7 @@ function CredField({ platformId, field, isSet }: { platformId: OAuthPlatform; fi
         type={field.vaultKey.includes('secret') ? 'password' : 'text'}
         placeholder={isSet ? '•••• اتركه فارغًا للإبقاء على المحفوظ' : field.placeholder}
         autoComplete="off"
-        className="input-base ltr w-full text-xs"
+        className="input-base ltr w-full text-sm"
       />
     </div>
   )
@@ -169,28 +171,30 @@ function DeveloperCreds({
   const redirectUri = REDIRECT_HINT.replace('{platform}', platformId)
 
   return (
-    <div className="rounded-xl input-glass">
+    <div className="rounded-card border border-border bg-card2">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-start text-[11px] font-semibold text-muted hover:text-fg"
+        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-semibold text-muted transition-colors hover:text-fg"
       >
-        <span className="inline-flex items-center gap-1.5">
-          <KeyRound className="h-3.5 w-3.5" /> إعدادات المطوّر (مرة واحدة)
+        <span className="inline-flex items-center gap-2">
+          <KeyRound className="h-4 w-4 shrink-0" /> إعدادات المطوّر (مرة واحدة)
         </span>
-        <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
+        <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
 
       {open && (
-        <div className="border-t border-border/70 p-3">
-          <p className="mb-2 text-[10px] leading-relaxed text-muted">
+        <div className="border-t border-divider p-4">
+          <p className="mb-4 text-xs leading-relaxed text-muted">
             من كونسول التطبيق، اضبط الـ Redirect URI على:
-            <code className="ltr mx-1 rounded bg-card2 px-1 py-0.5 text-[10px] text-fg">{redirectUri}</code>
+            <code className="ltr mx-1 rounded-sm border border-border bg-card px-1.5 py-0.5 text-xs text-fg">
+              {redirectUri}
+            </code>
             (وللتجربة محليًا: <span className="ltr">http://localhost:3000/auth/{platformId}/callback</span>) ثم الصق
             الـ Client ID و Secret هنا مرة واحدة.
           </p>
-          <form action={saveAction} className="space-y-2.5">
+          <form action={saveAction} className="space-y-4">
             <input type="hidden" name="platform" value={platformId} />
             <CredField
               platformId={platformId}
@@ -202,21 +206,19 @@ function DeveloperCreds({
               field={config.clientSecret}
               isSet={status.setKeys.includes(config.clientSecret.vaultKey)}
             />
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <CredsSubmitButton />
               <a
                 href={docsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[10px] text-muted underline-offset-2 hover:text-brand hover:underline"
+                className="text-xs text-brand underline-offset-2 hover:underline"
               >
                 وثائق المنصة ↗
               </a>
             </div>
             {saveState && (
-              <p className={`text-[11px] font-medium ${saveState.ok ? 'text-success' : 'text-danger'}`}>
-                {saveState.message}
-              </p>
+              <p className={`text-sm ${saveState.ok ? 'text-success' : 'text-danger'}`}>{saveState.message}</p>
             )}
           </form>
         </div>
@@ -248,16 +250,17 @@ export function OAuthConnect({
   // id are derived when Facebook connects. Show a derived status instead.
   if (platformId === 'instagram') {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {connected ? (
-          <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-3">
-            <span className="inline-flex items-center gap-2 text-sm font-bold text-success">
-              <PlatformIcon platform={platformId} className="h-5 w-5" />
+          <div className="flex items-center gap-3 rounded-card border border-border bg-card2 px-4 py-4">
+            <PlatformIcon platform={platformId} className="h-5 w-5 shrink-0 text-fg" />
+            <span className="inline-flex items-center gap-2 text-base font-semibold text-success">
+              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill" />
               متصل ✅ (عبر فيسبوك)
             </span>
           </div>
         ) : (
-          <div className="rounded-xl border border-border bg-card2 px-3 py-3 text-[11px] leading-relaxed text-muted">
+          <div className="rounded-card border border-border bg-card2 px-4 py-4 text-sm leading-relaxed text-muted">
             إنستجرام بيتفعّل تلقائيًا مع فيسبوك — اربط <span className="font-semibold text-fg">فيسبوك</span> الأول،
             ولازم يكون حساب إنستجرام (أعمال/Creator) مربوط بصفحة الفيسبوك. بعد الربط هيظهر «متصل ✅» هنا لوحده.
           </div>
@@ -267,12 +270,15 @@ export function OAuthConnect({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {connected ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-3">
-          <span className="inline-flex items-center gap-2 text-sm font-bold text-success">
-            <PlatformIcon platform={platformId} className="h-5 w-5" />
-            متصل ✅
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card2 px-4 py-4">
+          <span className="inline-flex items-center gap-3 text-base font-semibold text-fg">
+            <PlatformIcon platform={platformId} className="h-5 w-5 shrink-0" />
+            <span className="inline-flex items-center gap-2 text-success">
+              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill" />
+              متصل ✅
+            </span>
           </span>
           <form action={discAction}>
             <input type="hidden" name="platform" value={platformId} />
@@ -280,14 +286,14 @@ export function OAuthConnect({
           </form>
         </div>
       ) : (
-        <SignInButton platform={platformId} brandColor={meta.brandColor} label={config.labelAr} />
+        <SignInButton platform={platformId} label={config.labelAr} />
       )}
 
-      {discState && !discState.ok && <p className="text-[11px] text-danger">{discState.message}</p>}
+      {discState && !discState.ok && <p className="text-sm text-danger">{discState.message}</p>}
 
       <DeveloperCreds platformId={platformId} config={config} status={status} docsUrl={meta.docsUrl} />
 
-      <p className="text-[10px] leading-relaxed text-muted">
+      <p className="text-xs leading-relaxed text-muted">
         تسجيل الدخول بيوجّهك لصفحة المنصة وبيرجّعك هنا — والتوكن بيتخزّن مشفّرًا في الخزنة تلقائيًا.
       </p>
     </div>

@@ -45,7 +45,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Sidebar userName={displayName} isAdmin={isAdmin} />
           <div className="flex min-h-screen flex-1 flex-col">
             <Topbar userName={displayName} email={email} />
-            <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 lg:p-8">
+            {/* Density is deliberately low (spec §Layout): the content column
+                breathes on an 8pt rhythm rather than filling the viewport. */}
+            <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8 lg:p-10">
               <PageTransition>{children}</PageTransition>
             </main>
           </div>

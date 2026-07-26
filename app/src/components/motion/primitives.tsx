@@ -6,20 +6,19 @@ import {
   useInView,
   useMotionValue,
   useReducedMotion,
-  useSpring,
   useTransform,
 } from 'framer-motion'
-import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 // One shared easing/timing so the whole app feels like a single motion system.
 // Mirrors --ease-out-quint in globals.css.
+//
+// The «Apple» spec documents default and pressed states only — never hover — so
+// everything here is an ENTRANCE animation (opacity + position). Hover lifts,
+// tilts and scale-ups were removed; pointer feedback is colour or opacity, and
+// buttons press with `active:scale-95` from the CSS button classes.
 const EASE = [0.22, 1, 0.36, 1] as const
-const SPRING = { type: 'spring' as const, stiffness: 340, damping: 26 }
-
-// The card's hover elevation, as an animatable (interpolable) shadow string so
-// framer can tween it. Mirrors --shadow-card-hover.
-const HOVER_SHADOW = '0 2px 8px rgb(0 0 0 / 0.4), 0 22px 48px -16px rgb(0 0 0 / 0.6)'
 
 /** Fade + slide-up on mount. */
 export function FadeIn({
@@ -135,9 +134,11 @@ export function RevealStagger({
 }
 
 /**
- * A card that lifts on hover with a brand-tinted shadow — the unified hover
- * language. Opts out of the CSS `.card:hover` (via `card-static`) so framer
- * owns the transform and the two don't fight.
+ * A `.card` wrapper. It used to lift and cast a tinted shadow on hover; the spec
+ * allows neither movement nor a card shadow, so the hover choreography is gone
+ * and the card now reads as a flat, hairlined surface. Kept as a component so
+ * every existing call site keeps working — and so a future documented
+ * interaction has one place to live.
  */
 export function MotionCard({
   children,
@@ -146,22 +147,13 @@ export function MotionCard({
   children: ReactNode
   className?: string
 }) {
-  return (
-    <motion.div
-      className={cn('card card-static', className)}
-      whileHover={{ y: -4, borderColor: 'rgb(255 255 255 / 0.22)', boxShadow: HOVER_SHADOW }}
-      whileTap={{ scale: 0.99 }}
-      transition={SPRING}
-    >
-      {children}
-    </motion.div>
-  )
+  return <div className={cn('card card-static', className)}>{children}</div>
 }
 
 /**
- * Mouse-follow 3D tilt for premium, physical-feeling hover on a hero/feature
- * surface. Respects reduced-motion (renders a plain div then). Give it a
- * `perspective` wrapper by keeping it isolated; children get `preserve-3d`.
+ * Formerly a mouse-follow 3D tilt. Hover movement is not part of the design
+ * language, so this renders its children on a plain surface. The props stay in
+ * the signature so call sites are untouched.
  */
 export function Tilt({
   children,
@@ -174,37 +166,9 @@ export function Tilt({
   max?: number
   scale?: number
 }) {
-  const reduce = useReducedMotion()
-  const px = useMotionValue(0.5)
-  const py = useMotionValue(0.5)
-  const spring = { stiffness: 150, damping: 18, mass: 0.4 }
-  const rotateX = useSpring(useTransform(py, [0, 1], [max, -max]), spring)
-  const rotateY = useSpring(useTransform(px, [0, 1], [-max, max]), spring)
-
-  if (reduce) return <div className={className}>{children}</div>
-
-  function onMove(e: PointerEvent<HTMLDivElement>) {
-    const r = e.currentTarget.getBoundingClientRect()
-    px.set((e.clientX - r.left) / r.width)
-    py.set((e.clientY - r.top) / r.height)
-  }
-  function onLeave() {
-    px.set(0.5)
-    py.set(0.5)
-  }
-
-  return (
-    <motion.div
-      className={className}
-      onPointerMove={onMove}
-      onPointerLeave={onLeave}
-      whileHover={{ scale }}
-      style={{ rotateX, rotateY, transformStyle: 'preserve-3d', transformPerspective: 900 }}
-      transition={SPRING}
-    >
-      {children}
-    </motion.div>
-  )
+  void max
+  void scale
+  return <div className={className}>{children}</div>
 }
 
 /** Counts up to `value` when it scrolls into view. */

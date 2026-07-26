@@ -2,22 +2,26 @@ import { cn } from '@/lib/utils'
 
 type ScreenTone = 'indigo' | 'violet' | 'sky'
 
-const SCREEN_GRADIENT: Record<ScreenTone, string> = {
-  indigo: 'from-brand to-brand-violet',
-  violet: 'from-brand-violet to-brand-sky',
-  sky: 'from-brand-sky to-brand',
+/**
+ * Flat screen fills — the spec forbids decorative gradients, so the three tones
+ * are three flat token colours instead of three gradients. All of them are dark
+ * in BOTH themes, which is what keeps the white player UI painted on top legible.
+ */
+const SCREEN_FILL: Record<ScreenTone, string> = {
+  indigo: 'bg-brand',
+  violet: 'bg-tile',
+  sky: 'bg-brand/70',
 }
 
-/** One stylized 9:16 reel screen with fake player UI (progress, play, caption). */
+/**
+ * One stylized 9:16 reel screen with fake player UI (progress, play, caption).
+ * These frames ARE this app's product photography, so they carry the single
+ * sanctioned elevation, `.shadow-product`.
+ */
 function ReelFrame({ tone }: { tone: ScreenTone }) {
   return (
-    <div className="flex h-full w-full flex-col rounded-2xl border border-white/30 bg-white/10 p-1.5 shadow-pop">
-      <div
-        className={cn(
-          'relative flex-1 overflow-hidden rounded-xl bg-gradient-to-b',
-          SCREEN_GRADIENT[tone],
-        )}
-      >
+    <div className="shadow-product flex h-full w-full flex-col rounded-2xl border border-border bg-card p-1.5">
+      <div className={cn('relative flex-1 overflow-hidden rounded-xl', SCREEN_FILL[tone])}>
         {/* Story-style progress segments */}
         <div className="absolute inset-x-2 top-2 flex gap-1">
           <span className="h-0.5 flex-1 rounded-full bg-white/80" />
@@ -72,11 +76,12 @@ export function ReelsMosaic({ className }: { className?: string }) {
           </div>
         </div>
       </div>
-      {/* Floating reaction chips */}
-      <span className="glass absolute -top-2 start-2 animate-float-slow rounded-full px-2.5 py-1 text-[10px] font-bold text-white [animation-delay:0.6s]">
+      {/* Floating reaction chips — hairlined card pills, so they read on the
+          light canvas as well as on a dark tile band. */}
+      <span className="rounded-pill absolute -top-2 start-2 animate-float-slow border border-border bg-card px-2.5 py-1 text-2xs font-semibold text-fg [animation-delay:0.6s]">
         ❤️ 12.4K
       </span>
-      <span className="glass absolute bottom-8 -end-1 animate-float rounded-full px-2.5 py-1 text-[10px] font-bold text-white [animation-delay:2s]">
+      <span className="rounded-pill absolute bottom-8 -end-1 animate-float border border-border bg-card px-2.5 py-1 text-2xs font-semibold text-fg [animation-delay:2s]">
         ▶ 38K مشاهدة
       </span>
     </div>

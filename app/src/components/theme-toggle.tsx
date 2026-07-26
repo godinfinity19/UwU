@@ -5,11 +5,14 @@ import { Moon, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * Light/Dark segmented toggle (the pill at the sidebar's bottom). Default is
- * LIGHT (the Rhombus kit's canonical look — ADR-032); the choice persists in
+ * Light/Dark segmented control (the pill at the sidebar's bottom). Default is
+ * LIGHT — the «Apple» system is light-dominant (ADR-033); the choice persists in
  * localStorage and is applied pre-paint by the inline script in the root layout
  * (no FOUC). Choosing dark sets `data-theme="dark"` on <html>, which flips the
  * token block in globals.css.
+ *
+ * Selection is signalled the same way as the sidebar nav: Action Blue text on
+ * the faintest brand wash, never a saturated filled cell.
  */
 
 type Theme = 'dark' | 'light'
@@ -48,7 +51,7 @@ export function ThemeToggle({ className }: { className?: string }): JSX.Element 
       onClick={() => choose(value)}
       aria-pressed={theme === value}
       className={cn(
-        'flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors duration-200',
+        'flex flex-1 items-center justify-center gap-1.5 rounded-pill px-3 py-2 text-xs font-semibold transition-colors duration-200',
         theme === value
           ? 'bg-brand-soft text-brand ring-1 ring-inset ring-border'
           : 'text-muted hover:text-fg',
@@ -64,7 +67,7 @@ export function ThemeToggle({ className }: { className?: string }): JSX.Element 
       role="group"
       aria-label="مظهر الواجهة"
       className={cn(
-        'flex items-center gap-1 rounded-full bg-card2 p-1 ring-1 ring-inset ring-border',
+        'flex items-center gap-1 rounded-pill bg-card2 p-1 ring-1 ring-inset ring-border',
         className,
       )}
     >

@@ -1,7 +1,6 @@
 import { LibraryBig } from 'lucide-react'
 import { PageHeader, EmptyState, Badge } from '@/components/ui'
 import { FadeIn } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
 import { getDashboardClips } from '@/lib/data/clips'
@@ -42,9 +41,8 @@ export default async function ContentPage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
-      <div className="relative space-y-6">
+      <div className="relative space-y-8">
         <PageHeader
           title="المحتوى"
           description="مكتبة كل المقاطع — منشور، جارٍ الرفع، معتمد، مسودة، مرفوض."

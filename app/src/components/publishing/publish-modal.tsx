@@ -30,17 +30,24 @@ function Toggle({ on, disabled, onChange }: { on: boolean; disabled?: boolean; o
       disabled={disabled}
       dir="ltr"
       onClick={() => onChange(!on)}
-      className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full ring-1 ring-inset ring-border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        on ? 'bg-brand' : 'bg-border',
-      )}
+      // 44px pressable shell around the 24px track: this is the primary control
+      // of the publish flow, so the hit area meets the touch minimum while the
+      // switch keeps its intended visual size.
+      className="flex h-11 w-11 shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span
         className={cn(
-          'absolute left-0.5 top-0.5 h-5 w-5 rounded-full border border-border bg-white transition-transform',
-          on && 'translate-x-5',
+          'relative h-6 w-11 rounded-full ring-1 ring-inset ring-border transition-colors',
+          on ? 'bg-brand' : 'bg-border',
         )}
-      />
+      >
+        <span
+          className={cn(
+            'absolute left-0.5 top-0.5 h-5 w-5 rounded-full border border-border bg-white transition-transform',
+            on && 'translate-x-5',
+          )}
+        />
+      </span>
     </button>
   )
 }
@@ -160,30 +167,32 @@ export function PublishModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
 
-      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl shadow-pop sm:m-3 sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border/70 p-4">
-          <h3 className="text-sm font-bold text-fg">نشر المقطع</h3>
+      {/* A layer that opens OVER content: .overlay-glass supplies the one
+          sanctioned overlay shadow, so no shadow utility belongs here. */}
+      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:m-3 sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-border p-6">
+          <h3 className="font-display text-lg font-semibold text-fg">نشر المقطع</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+        <div className="flex-1 space-y-3 overflow-y-auto p-6">
           {PUBLISH_PLATFORMS.map((p) => {
             const row = rows[p.id]
             if (!row) return null
             const notConnected = connected != null && !connected.has(p.id)
             const isExpanded = expanded === p.id
             return (
-              <div key={p.id} className="rounded-xl input-glass">
-                <div className="flex items-center gap-3 p-3">
+              <div key={p.id} className="input-glass rounded-lg">
+                <div className="flex items-center gap-3 p-4">
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-border"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border"
                     style={{ backgroundColor: p.brandColor }}
                   >
                     <PlatformIcon
@@ -192,9 +201,9 @@ export function PublishModal({
                     />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-fg">{p.labelAr}</p>
+                    <p className="text-base font-semibold text-fg">{p.labelAr}</p>
                     {notConnected && (
-                      <Link href="/connections" className="text-[11px] text-warning hover:underline">
+                      <Link href="/connections" className="text-sm text-brand hover:underline">
                         اربط الأول
                       </Link>
                     )}
@@ -203,7 +212,7 @@ export function PublishModal({
                     <button
                       type="button"
                       onClick={() => setExpanded(isExpanded ? null : p.id)}
-                      className="text-[11px] font-semibold text-brand"
+                      className="rounded-pill px-3 py-2 text-sm text-brand transition-colors hover:bg-card2"
                     >
                       {isExpanded ? 'إخفاء' : 'تعديل'}
                     </button>
@@ -216,26 +225,24 @@ export function PublishModal({
                 </div>
 
                 {row.enabled && isExpanded && (
-                  <div className="space-y-2.5 border-t border-border/70 p-3">
+                  <div className="space-y-4 border-t border-border p-4">
                     <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-muted">
-                        العنوان على {p.labelAr}
-                      </label>
+                      <label className="label-base">العنوان على {p.labelAr}</label>
                       <input
                         value={row.title}
                         onChange={(e) => setRow(p.id, { title: e.target.value })}
                         placeholder="عنوان المقطع"
-                        className="input-base w-full text-xs"
+                        className="input-base w-full"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-muted">الهاشتاجات</label>
+                      <label className="label-base">الهاشتاجات</label>
                       <input
                         value={row.hashtags}
                         onChange={(e) => setRow(p.id, { hashtags: e.target.value })}
                         placeholder="#reels #viral"
                         dir="ltr"
-                        className="input-base ltr w-full text-xs"
+                        className="input-base ltr w-full"
                       />
                     </div>
                   </div>
@@ -245,18 +252,19 @@ export function PublishModal({
           })}
         </div>
 
-        <div className="space-y-3 border-t border-border/70 p-4">
-          <div className="flex gap-2">
+        <div className="space-y-4 border-t border-border p-6">
+          {/* Segmented control = .chip cells; the selected one takes a 2px Action
+              Blue border rather than a filled pill. */}
+          <div className="flex gap-3">
             {(['now', 'later'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
+                data-selected={mode === m}
                 onClick={() => setMode(m)}
                 className={cn(
-                  'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition',
-                  mode === m
-                    ? 'border border-border bg-brand-soft text-brand'
-                    : 'input-glass text-muted hover:text-fg',
+                  'chip inline-flex flex-1 items-center justify-center gap-1.5 py-3',
+                  mode !== m && 'text-muted hover:text-fg',
                 )}
               >
                 {m === 'now' ? <Zap className="h-3.5 w-3.5" /> : <CalendarClock className="h-3.5 w-3.5" />}
@@ -270,12 +278,12 @@ export function PublishModal({
               type="datetime-local"
               value={at}
               onChange={(e) => setAt(e.target.value)}
-              className="input-base w-full text-xs"
+              className="input-base ltr w-full"
             />
           )}
 
           {result && (
-            <p className={cn('text-xs font-medium', result.ok ? 'text-success' : 'text-danger')}>
+            <p className={cn('text-sm', result.ok ? 'text-success' : 'text-danger')}>
               {result.message}
             </p>
           )}
@@ -284,7 +292,7 @@ export function PublishModal({
             type="button"
             disabled={pending || !anyEnabled}
             onClick={submit}
-            className="btn-pop flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
+            className="btn-pop flex w-full items-center justify-center gap-2 px-6 py-3 text-base"
           >
             {pending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -309,7 +317,7 @@ export function PublishLauncher({ clip }: { clip: DashboardClip }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-pop inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm"
+        className="btn-pop inline-flex items-center justify-center gap-1.5 px-5 py-3 text-sm"
       >
         <Send className="h-4 w-4" /> نشر
       </button>

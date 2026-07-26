@@ -25,8 +25,8 @@ const STATUS_META: Record<ClipStatus, { label: string; tone: 'brand' | 'success'
 /** Brand-colored icons of the platforms a clip has actually been published to. */
 function PublishedIcons({ platforms }: { platforms: Platform[] }) {
   return (
-    <div className="mb-3 flex items-center gap-1.5">
-      <span className="text-[11px] text-muted">نُشر على</span>
+    <div className="mb-4 flex items-center gap-2">
+      <span className="text-sm text-muted">نُشر على</span>
       {platforms.map((p) => {
         const meta = PUBLISH_PLATFORM_BY_ID[p]
         return (
@@ -70,10 +70,11 @@ function ActionButton({
 function PendingButton({ className, children }: { className?: string; children: React.ReactNode }) {
   const { pending } = useFormStatus()
   return (
+    // Pill, 44px tall, weight 400 — status colour lives in the text, never in a fill.
     <button
       type="submit"
       disabled={pending}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-pill border border-border px-4 py-3 text-sm transition-colors disabled:opacity-40 ${className}`}
     >
       {pending && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
@@ -98,19 +99,21 @@ function ClipMenu({ clip }: { clip: DashboardClip }) {
         onClick={() => setOpen((v) => !v)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         aria-label="خيارات"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/65"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/70"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
+      {/* Anchored on the inline-end edge so it opens INTO the thumbnail rather
+          than off its clipped edge. */}
       {open && (
-        <div className="absolute start-0 top-9 z-20 w-44 overflow-hidden rounded-lg overlay-glass">
+        <div className="overlay-glass absolute end-0 top-11 z-20 w-48 overflow-hidden rounded-lg">
           <button
             type="button"
             onClick={() => {
               setOpen(false)
               setEditing(true)
             }}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-medium text-fg transition hover:bg-card2"
+            className="flex w-full items-center gap-2 px-4 py-3 text-start text-sm text-fg transition-colors hover:bg-card2"
           >
             <Pencil className="h-4 w-4" /> تعديل
           </button>
@@ -121,7 +124,7 @@ function ClipMenu({ clip }: { clip: DashboardClip }) {
               onClick={(e) => {
                 if (!confirm('حذف المقطع نهائيًا من الداشبورد والمنصة والسيرفر؟')) e.preventDefault()
               }}
-              className="flex w-full items-center gap-2 border-t border-border/60 px-3 py-2.5 text-start text-sm font-medium text-danger transition hover:bg-danger/10"
+              className="flex w-full items-center gap-2 border-t border-border px-4 py-3 text-start text-sm text-danger transition-colors hover:bg-card2"
             >
               <Trash2 className="h-4 w-4" /> حذف نهائي
             </button>
@@ -140,9 +143,11 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
   const [videoGone, setVideoGone] = useState(false)
 
   return (
-    <div className="card flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-glow">
+    // Plain hairline card, no shadow and no hover lift: the 9:16 thumbnail below
+    // is this app's product photography, so it alone carries THE shadow.
+    <div className="card flex flex-col p-6">
       {/* 9:16 cover image (preview from outside) → plays the video on click */}
-      <div className="relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden bg-black/90">
+      <div className="shadow-product relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden rounded-lg bg-black/90">
         {playing && clip.preview_url && !videoGone ? (
           <video
             src={clip.preview_url}
@@ -155,9 +160,9 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
         ) : videoGone ? (
           // The presigned URL 404'd — the R2 object was auto-deleted by the 10-day
           // lifecycle. Show a clear state instead of a black frame / broken image.
-          <div className="flex flex-col items-center gap-2 px-4 text-center text-white/60">
+          <div className="flex flex-col items-center gap-3 px-5 text-center text-white/70">
             <Film className="h-8 w-8" />
-            <span className="text-xs leading-relaxed">
+            <span className="text-sm leading-relaxed">
               المعاينة مش متاحة — الملف المؤقت اتحذف من التخزين بعد ١٠ أيام. اعمل الفيديو تاني لو محتاجه.
             </span>
           </div>
@@ -179,42 +184,43 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
                 </span>
               }
             />
-            <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/40">
-              <span className="gradient-brand flex h-14 w-14 items-center justify-center rounded-full text-white shadow-glow transition group-hover:scale-110">
+            {/* Hover is colour only — the play mark never scales. */}
+            <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/40">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white">
                 <Play className="h-6 w-6 translate-x-0.5 fill-current" />
               </span>
             </span>
           </button>
         ) : (
-          <div className="flex flex-col items-center gap-2 text-white/60">
+          <div className="flex flex-col items-center gap-3 text-white/70">
             <Film className="h-8 w-8" />
-            <span className="text-xs">المعاينة تُجهَّز على السيرفر…</span>
+            <span className="text-sm">المعاينة تُجهَّز على السيرفر…</span>
           </div>
         )}
-        <div className="absolute left-2 top-2 z-10">
+        <div className="absolute end-3 top-3 z-10">
           <ClipMenu clip={clip} />
         </div>
-        <div className="absolute right-2 top-2">
+        <div className="absolute start-3 top-3">
           <Badge tone={meta.tone}>{meta.label}</Badge>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-4">
-        <p className="mb-2 line-clamp-3 text-sm font-medium leading-relaxed text-fg">
+      <div className="flex flex-1 flex-col pt-6">
+        <p className="mb-3 line-clamp-3 text-base leading-relaxed text-fg">
           {clip.caption || 'بدون كابشن'}
         </p>
 
         {clip.source_title && (
-          <p className="mb-3 line-clamp-1 text-xs text-muted">من: {clip.source_title}</p>
+          <p className="mb-4 line-clamp-1 text-sm text-muted">من: {clip.source_title}</p>
         )}
 
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-          <span className="inline-flex items-center gap-1" dir="ltr">
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+          <span className="tnum inline-flex items-center gap-1.5" dir="ltr">
             <Clock className="h-3.5 w-3.5" />
             {fmtTime(clip.start_s)}–{fmtTime(clip.end_s)} ({Math.round(Number(clip.duration_s) || 0)}s)
           </span>
           {score != null && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 font-medium text-brand">
+            <span className="tnum inline-flex items-center gap-1.5 rounded-pill bg-brand-soft px-3 py-1 text-brand">
               <TrendingUp className="h-3.5 w-3.5" />
               انتشار {score}%
             </span>
@@ -226,17 +232,17 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
         )}
 
         {/* Actions */}
-        <div className="mt-auto flex flex-wrap gap-2">
+        <div className="mt-auto flex flex-wrap gap-3">
           {/* Draft: publish straight away (the owner reviews as they publish).
               Approve (mark good, publish later) and reject stay available. The
               server still gates the publish atomically. */}
           {clip.status === 'draft' && (
             <>
               <PublishLauncher clip={clip} />
-              <ActionButton action="approve" clipId={clip.id} className="border border-border bg-success/10 text-success hover:bg-success/20">
+              <ActionButton action="approve" clipId={clip.id} className="text-success hover:bg-card2">
                 <Check className="h-4 w-4" /> اعتماد
               </ActionButton>
-              <ActionButton action="reject" clipId={clip.id} className="border border-border bg-danger/10 text-danger hover:bg-danger/20">
+              <ActionButton action="reject" clipId={clip.id} className="text-danger hover:bg-card2">
                 <X className="h-4 w-4" /> رفض
               </ActionButton>
             </>
@@ -245,7 +251,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           {clip.status === 'approved' && (
             <>
               <PublishLauncher clip={clip} />
-              <ActionButton action="reset" clipId={clip.id} className="border border-border bg-muted/10 text-muted hover:bg-muted/20">
+              <ActionButton action="reset" clipId={clip.id} className="text-muted hover:bg-card2">
                 <RotateCcw className="h-4 w-4" /> رجوع لمسودة
               </ActionButton>
             </>
@@ -253,10 +259,10 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
 
           {clip.status === 'scheduled' && (
             <>
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-warning/10 px-3 py-2 text-sm font-medium text-warning">
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-border px-4 py-3 text-sm text-warning">
                 <Loader2 className="h-4 w-4 animate-spin" /> جارٍ الرفع…
               </span>
-              <ActionButton action="reset" clipId={clip.id} className="border border-border bg-muted/10 text-muted hover:bg-muted/20">
+              <ActionButton action="reset" clipId={clip.id} className="text-muted hover:bg-card2">
                 <RotateCcw className="h-4 w-4" /> إلغاء
               </ActionButton>
             </>
@@ -267,7 +273,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               href={clip.post_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-success/10 px-3 py-2 text-sm font-medium text-success hover:bg-success/20"
+              className="inline-flex items-center justify-center gap-1.5 rounded-pill border border-border px-4 py-3 text-sm text-success transition-colors hover:bg-card2"
             >
               <ExternalLink className="h-4 w-4" />{' '}
               {clip.post_platform
@@ -282,8 +288,8 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               every major scheduler's guides). Name the exact path, because the
               owner searched Drafts and concluded the upload never happened. */}
           {clip.status === 'published' && !clip.post_url && clip.post_platform === 'tiktok' && (
-            <p className="rounded-lg bg-success/10 px-3 py-2 text-xs leading-relaxed text-success">
-              <Inbox className="ms-0 me-1 inline h-3.5 w-3.5 align-[-2px]" />
+            <p className="rounded-md border border-border bg-card2 px-4 py-3 text-sm leading-relaxed text-muted-strong">
+              <Inbox className="ms-0 me-1 inline h-3.5 w-3.5 align-[-2px] text-success" />
               وصل تيك توك ✅ — <strong>مش هتلاقيه في Drafts خالص</strong>. افتح تطبيق الموبايل ←{' '}
               <strong>Inbox</strong> ← <strong>System notifications</strong> ← رسالة من «TikTok Platform» اسمها «Your
               video is ready». دوس عليها وكمّل النشر — ساعتها بس يقدر يتحفظ كمسودة.
@@ -291,7 +297,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           )}
 
           {(clip.status === 'rejected' || clip.status === 'failed') && (
-            <ActionButton action="reset" clipId={clip.id} className="border border-border bg-muted/10 text-muted hover:bg-muted/20">
+            <ActionButton action="reset" clipId={clip.id} className="text-muted hover:bg-card2">
               <RotateCcw className="h-4 w-4" /> استرجاع
             </ActionButton>
           )}

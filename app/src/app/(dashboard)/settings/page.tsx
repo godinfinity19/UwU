@@ -1,7 +1,6 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui'
 import { FadeIn } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +11,6 @@ export default async function SettingsPage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
       <div className="relative">
         <FadeIn>
           <PageHeader

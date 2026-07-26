@@ -7,8 +7,9 @@ import { cn } from '@/lib/utils'
 import { HOME_ZONE, ZONES, timeInZone, zoneOffset } from '@/lib/time/zones'
 
 /**
- * Live MENA world clock for the header: a Cairo chip that ticks every second,
+ * Live MENA world clock for the header: a Cairo pill that ticks every second,
  * expanding into the full zone list (each country with its own zone + offset).
+ * The list floats above content, so it is an `.overlay-glass` popover.
  */
 export function WorldClock() {
   const [now, setNow] = useState<Date | null>(null) // null until mounted (SSR-safe)
@@ -43,13 +44,13 @@ export function WorldClock() {
         aria-label="التوقيتات"
         aria-expanded={open}
         className={cn(
-          'inline-flex items-center gap-2 rounded-lg border border-border input-glass px-3 py-1.5 text-xs font-semibold text-fg transition hover:border-brand/40 hover:shadow-card',
+          'inline-flex items-center gap-2 rounded-pill border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-fg transition-colors hover:border-brand/40',
           open && 'border-brand/40',
         )}
       >
         <Clock className="h-[18px] w-[18px] text-brand" />
         <span>🇪🇬</span>
-        <span className="ltr tabular-nums">{now ? timeInZone(HOME_ZONE, now) : '--:--:--'}</span>
+        <span className="ltr tnum">{now ? timeInZone(HOME_ZONE, now) : '--:--:--'}</span>
       </button>
 
       <AnimatePresence>
@@ -59,17 +60,17 @@ export function WorldClock() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute start-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-card overlay-glass shadow-pop"
+            className="overlay-glass absolute start-0 top-[calc(100%+8px)] z-50 w-64 overflow-hidden rounded-card"
           >
-            <div className="border-b border-border px-4 py-2.5">
-              <p className="text-sm font-bold text-fg">توقيتات المنطقة</p>
+            <div className="border-b border-border px-4 py-3">
+              <p className="text-sm font-semibold text-fg">توقيتات المنطقة</p>
             </div>
             <div className="p-2">
               {ZONES.map((z) => (
                 <div
                   key={z.id}
                   className={cn(
-                    'flex items-center justify-between rounded-lg px-2.5 py-2',
+                    'flex items-center justify-between rounded-sm px-2.5 py-2',
                     z.isHome && 'bg-brand-soft',
                   )}
                 >
@@ -78,9 +79,9 @@ export function WorldClock() {
                     <span className={cn('font-medium', z.isHome ? 'text-brand' : 'text-fg')}>
                       {z.labelAr}
                     </span>
-                    <span className="ltr text-[10px] text-muted">{zoneOffset(z.id, now)}</span>
+                    <span className="ltr text-2xs text-muted">{zoneOffset(z.id, now)}</span>
                   </span>
-                  <span className="ltr tabular-nums text-sm font-semibold text-fg">
+                  <span className="ltr tnum text-sm font-semibold text-fg">
                     {timeInZone(z.id, now)}
                   </span>
                 </div>

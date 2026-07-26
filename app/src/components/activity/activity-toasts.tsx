@@ -12,6 +12,8 @@ const EASE_OUT = [0.22, 1, 0.36, 1] as const
  * Floating announcements. They live outside the panel on purpose: a publish that
  * fails while the panel is closed still has to reach the owner instantly.
  * Anchored to the inline start to sit under the header trigger in the RTL shell.
+ * `.overlay-glass` is the material for anything that floats above content; the
+ * status colour stays a hairline border + an icon, never a fill.
  */
 export function ActivityToasts({
   toasts,
@@ -33,13 +35,13 @@ export function ActivityToasts({
             <motion.div
               key={toast.key}
               layout
-              initial={{ opacity: 0, y: -12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.97 }}
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22, ease: EASE_OUT }}
               className={cn(
-                'overlay-glass pointer-events-auto flex items-start gap-2 overflow-hidden rounded-xl border p-3 shadow-pop',
-                isError ? 'border-danger/30' : 'border-success/30',
+                'overlay-glass pointer-events-auto flex items-start gap-2 overflow-hidden rounded-xl p-4',
+                isError ? 'border-danger/40' : 'border-success/40',
               )}
             >
               <span className={cn('mt-px shrink-0', isError ? 'text-danger' : 'text-success')}>
@@ -50,11 +52,11 @@ export function ActivityToasts({
                 )}
               </span>
               <div className="min-w-0 flex-1">
-                <p className={cn('text-xs font-bold', isError ? 'text-danger' : 'text-fg')}>
+                <p className={cn('text-sm font-semibold', isError ? 'text-danger' : 'text-fg')}>
                   {toast.title}
                 </p>
                 {toast.detail && (
-                  <p className="mt-0.5 line-clamp-3 text-[10px] leading-relaxed text-muted">
+                  <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-muted">
                     {toast.detail}
                   </p>
                 )}
@@ -62,10 +64,12 @@ export function ActivityToasts({
               <button
                 type="button"
                 onClick={() => onDismiss(toast.key)}
-                className="-me-1 -mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
+                // 44px hit area (negative margins keep the toast's visual
+                // padding unchanged); the glyph stays small.
+                className="-me-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors hover:bg-card2 hover:text-fg"
                 aria-label="إغلاق التنبيه"
               >
-                <X className="h-3 w-3" />
+                <X className="h-4 w-4" />
               </button>
             </motion.div>
           )

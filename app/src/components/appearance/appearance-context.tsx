@@ -2,8 +2,8 @@
 
 /**
  * Live "Appearance" state for the whole app: the glass-transparency multiplier
- * and the background (animated aurora / a picture / a flat color). It is the
- * single source of truth the AppearancePanel writes and AuroraBackdrop reads.
+ * and the background (the flat parchment canvas / a picture / a flat color). It
+ * is the single source of truth the AppearancePanel writes and AppBackdrop reads.
  *
  * Everything persists to localStorage and is applied to <html> as CSS
  * variables + a `data-bg` attribute, so the look survives reloads. The same
@@ -24,11 +24,12 @@ import {
 export type BgMode = 'pillar' | 'image' | 'solid'
 
 export interface AppearanceState {
-  /** Glass transparency multiplier. 1 = default, <1 more see-through, >1 more frosted. */
+  /** Glass transparency multiplier (persisted preference; the «Apple» chrome
+   *  frosts at a fixed parchment alpha). 1 = default. */
   glass: number
-  /** What fills the backdrop behind the glass. */
+  /** What fills the backdrop behind the frosted chrome. */
   bgMode: BgMode
-  /** A custom background image as a data: URL, or null to use the bundled marble. */
+  /** A custom background image as a data: URL, or null for the flat parchment canvas. */
   bgImage: string | null
 }
 

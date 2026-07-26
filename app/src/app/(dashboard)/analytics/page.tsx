@@ -14,9 +14,8 @@ import {
   type BarPoint,
   type DonutSlice,
 } from '@/components/charts/lazy'
-import { CLIP_STATUS_COLOR, CLIP_STATUS_LABEL } from '@/components/charts/theme'
+import { CHART, CLIP_STATUS_COLOR, CLIP_STATUS_LABEL } from '@/components/charts/theme'
 import { FadeIn, RevealOnScroll, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { TopClipsTable, type TopClipRow } from './top-clips-table'
 
 export const dynamic = 'force-dynamic'
@@ -148,7 +147,7 @@ export default async function AnalyticsPage() {
     .map(([status, value]) => ({
       label: CLIP_STATUS_LABEL[status] ?? status,
       value,
-      color: CLIP_STATUS_COLOR[status] ?? '#94A3B8',
+      color: CLIP_STATUS_COLOR[status] ?? CHART.slate,
     }))
     .sort((a, b) => b.value - a.value)
 
@@ -192,23 +191,24 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
       <div className="relative">
         <FadeIn>
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-fg sm:text-[28px]">التحليلات</h1>
-              <p className="mt-1 text-sm text-muted">أداء مقاطعك — الإنتاج، قابلية الانتشار، وأفضل اللحظات.</p>
+              <h1 className="font-display text-3xl font-semibold text-fg">التحليلات</h1>
+              <p className="mt-2 text-base text-muted">
+                أداء مقاطعك — الإنتاج، قابلية الانتشار، وأفضل اللحظات.
+              </p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-border bg-card2 px-3 py-2 text-xs font-medium text-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+            <div className="flex items-center gap-3">
+              <span className="chip inline-flex items-center gap-2 text-muted">
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />
                 آخر {TREND_DAYS} يوم
               </span>
               <Link
                 href="/pipeline"
-                className="gradient-brand inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold text-white shadow-glow transition-transform hover:-translate-y-0.5"
+                className="btn-pop inline-flex items-center gap-2 px-5 py-2.5 text-base"
               >
                 <PlayCircle className="h-4 w-4" />
                 خط الإنتاج
@@ -226,7 +226,7 @@ export default async function AnalyticsPage() {
         ) : (
           <>
             {/* KPI row */}
-            <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stagger className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               <StaggerItem>
                 <KpiCard
                   label="إجمالي المقاطع"
@@ -279,7 +279,7 @@ export default async function AnalyticsPage() {
             </Stagger>
 
             {/* Production trend + status donut */}
-            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
               <RevealOnScroll className="lg:col-span-2">
                 <Card className="h-full">
                   <CardBody>
@@ -302,7 +302,7 @@ export default async function AnalyticsPage() {
             </div>
 
             {/* Virality distribution + average gauge */}
-            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
               <RevealOnScroll className="lg:col-span-2">
                 <Card className="h-full">
                   <CardBody>
@@ -336,7 +336,7 @@ export default async function AnalyticsPage() {
             </div>
 
             {/* Top clips + AI insights */}
-            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
               <RevealOnScroll className="lg:col-span-2">
                 <Card className="h-full">
                   <CardBody>

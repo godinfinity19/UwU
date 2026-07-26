@@ -5,7 +5,6 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { Badge, Card, CardBody, PageHeader, SectionTitle } from '@/components/ui'
 import { Money } from '@/components/currency-provider'
 import { FadeIn } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { IDEA_STATUS_LABELS, IDEA_STATUS_TONE, PLATFORM_LABELS } from '@/lib/constants'
 import type { Platform } from '@/types/db'
 
@@ -23,12 +22,11 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
       <div className="relative">
         <Link
           href="/ideas"
-          className="mb-4 inline-flex items-center gap-1 text-sm text-brand transition-colors hover:text-brand/80"
+          className="mb-6 inline-flex items-center gap-2 text-base text-brand hover:underline"
         >
           <ArrowRight className="h-4 w-4" /> رجوع للأفكار
         </Link>
@@ -41,13 +39,13 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
           />
         </FadeIn>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="space-y-4 lg:col-span-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
             {idea.benefit && (
               <Card>
                 <CardBody>
                   <SectionTitle>الفائدة</SectionTitle>
-                  <p className="text-sm leading-relaxed text-fg">{idea.benefit}</p>
+                  <p className="text-base leading-relaxed text-fg">{idea.benefit}</p>
                 </CardBody>
               </Card>
             )}
@@ -56,39 +54,35 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
               <CardBody>
                 <SectionTitle>التوزيع على المنصات</SectionTitle>
                 {platforms && platforms.length > 0 ? (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     {platforms.map((p) => (
-                      <div
-                        key={p.id}
-                        className="relative overflow-hidden rounded-xl border border-border bg-card2 p-3"
-                      >
-                        <span aria-hidden className="gradient-brand absolute inset-y-0 start-0 w-1" />
-                        <div className="mb-1 ps-2 font-semibold text-brand">
+                      <div key={p.id} className="rounded-md border border-border bg-card2 p-4">
+                        <div className="mb-2 text-base font-semibold text-fg">
                           {PLATFORM_LABELS[p.platform as Platform] ?? p.platform}
                         </div>
-                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 ps-2 text-sm text-muted sm:grid-cols-4">
+                        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm text-muted sm:grid-cols-4">
                           {p.details.format && (
                             <div>
-                              <dt className="text-xs">الصيغة</dt>
-                              <dd className="text-fg">{p.details.format}</dd>
+                              <dt>الصيغة</dt>
+                              <dd className="mt-0.5 text-fg">{p.details.format}</dd>
                             </div>
                           )}
                           {p.details.length && (
                             <div>
-                              <dt className="text-xs">المدة</dt>
-                              <dd className="text-fg">{p.details.length}</dd>
+                              <dt>المدة</dt>
+                              <dd className="mt-0.5 text-fg">{p.details.length}</dd>
                             </div>
                           )}
                           {p.details.quota && (
                             <div>
-                              <dt className="text-xs">الكمية</dt>
-                              <dd className="text-fg">{p.details.quota}</dd>
+                              <dt>الكمية</dt>
+                              <dd className="mt-0.5 text-fg">{p.details.quota}</dd>
                             </div>
                           )}
                           {p.details.best_time && (
                             <div>
-                              <dt className="text-xs">أفضل وقت</dt>
-                              <dd className="text-fg">{p.details.best_time}</dd>
+                              <dt>أفضل وقت</dt>
+                              <dd className="mt-0.5 text-fg">{p.details.best_time}</dd>
                             </div>
                           )}
                         </dl>
@@ -96,17 +90,17 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted">لا توجد تفاصيل منصات لهذه الفكرة.</p>
+                  <p className="text-base text-muted">لا توجد تفاصيل منصات لهذه الفكرة.</p>
                 )}
               </CardBody>
             </Card>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-6">
             <Card>
               <CardBody>
                 <SectionTitle>معلومات سريعة</SectionTitle>
-                <dl className="space-y-3 text-sm">
+                <dl className="space-y-4 text-base">
                   {idea.tag && (
                     <div className="flex items-center justify-between">
                       <dt className="text-muted">التصنيف</dt>
@@ -142,7 +136,7 @@ function CostRange({ low, high }: { low: number | null; high: number | null }) {
   if (low === null && high === null) return <>—</>
   if (low !== null && high !== null && low !== high) {
     return (
-      <span className="ltr inline-block text-gradient-brand">
+      <span className="ltr tnum inline-block">
         <Money amountUsd={low} /> – <Money amountUsd={high} />
       </span>
     )

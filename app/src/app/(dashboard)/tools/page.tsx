@@ -5,7 +5,6 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { Badge, Card, CardBody, EmptyState, PageHeader, SectionTitle } from '@/components/ui'
 import { Money } from '@/components/currency-provider'
 import { FadeIn, MotionCard, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +29,6 @@ export default async function ToolsPage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
       <div className="relative">
         <FadeIn>
@@ -41,7 +39,7 @@ export default async function ToolsPage() {
         </FadeIn>
 
         {tools.length > 0 && (
-          <Stagger className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stagger className="mb-12 grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StaggerItem>
               <StatTile label="إجمالي الأدوات" value={tools.length} icon={<Wrench className="h-5 w-5" />} />
             </StaggerItem>
@@ -69,23 +67,23 @@ export default async function ToolsPage() {
         )}
 
         {scenarios && scenarios.length > 0 && (
-          <div className="mb-8">
+          <div className="mb-12">
             <SectionTitle>سيناريوهات التكلفة</SectionTitle>
-            <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stagger className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {scenarios.map((s) => (
                 <StaggerItem key={s.id}>
                   <Card className="h-full">
                     <CardBody className="flex h-full flex-col">
-                      <h3 className="font-semibold text-fg">{s.name}</h3>
+                      <h3 className="text-base font-semibold text-fg">{s.name}</h3>
                       {s.description && (
-                        <p className="mt-1 text-xs leading-relaxed text-muted">{s.description}</p>
+                        <p className="mt-2 text-sm leading-relaxed text-muted">{s.description}</p>
                       )}
-                      <p className="mt-auto pt-3 text-xl font-bold">
-                        <span className="ltr inline-block text-gradient-brand">
+                      <p className="mt-auto pt-6 text-xl font-semibold text-fg">
+                        <span className="ltr tnum inline-block">
                           <Money amountUsd={s.low} /> – <Money amountUsd={s.high} />
                         </span>
                       </p>
-                      <p className="text-xs text-muted">شهريًا</p>
+                      <p className="mt-1 text-sm text-muted">شهريًا</p>
                     </CardBody>
                   </Card>
                 </StaggerItem>
@@ -98,27 +96,27 @@ export default async function ToolsPage() {
         {tools.length === 0 ? (
           <EmptyState title="لا توجد أدوات بعد" description="طبّق ملف الـ seed لعرض قائمة الأدوات." />
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-10">
             {Object.entries(grouped).map(([category, items]) => (
               <div key={category}>
-                <div className="mb-2 flex items-center gap-2">
+                <div className="mb-4 flex items-center gap-3">
                   <h3 className="text-sm font-semibold text-muted">{category}</h3>
-                  <span className="rounded-full bg-card2 px-2 py-0.5 text-xs text-muted ring-1 ring-inset ring-border">
+                  <span className="rounded-pill bg-card2 px-3 py-0.5 text-sm tnum text-muted ring-1 ring-inset ring-border">
                     {items.length}
                   </span>
                 </div>
-                <Stagger className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                <Stagger className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                   {items.map((tool) => (
                     <StaggerItem key={tool.id}>
                       <Link href={`/tools/${tool.id}`} className="group block h-full">
-                        <MotionCard className="flex h-full flex-col p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <h4 className="font-semibold text-fg">{tool.name}</h4>
+                        <MotionCard className="flex h-full flex-col p-6">
+                          <div className="flex items-start justify-between gap-3">
+                            <h4 className="text-base font-semibold text-fg">{tool.name}</h4>
                             <span className="shrink-0 whitespace-nowrap text-sm font-semibold">
                               {tool.price_low === 0 && tool.price_high === 0 ? (
                                 <Badge tone="success">مجاني</Badge>
                               ) : (
-                                <span className="ltr inline-block text-brand">
+                                <span className="ltr tnum inline-block text-fg">
                                   <Money amountUsd={tool.price_low ?? 0} />
                                   {tool.price_high && tool.price_high !== tool.price_low ? (
                                     <>
@@ -131,11 +129,11 @@ export default async function ToolsPage() {
                             </span>
                           </div>
                           {tool.purpose && (
-                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">{tool.purpose}</p>
+                            <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">{tool.purpose}</p>
                           )}
-                          <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors group-hover:text-brand">
+                          <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-sm text-brand group-hover:underline">
                             التفاصيل
-                            <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-1" />
+                            <ArrowLeft className="h-4 w-4" />
                           </span>
                         </MotionCard>
                       </Link>
@@ -161,10 +159,12 @@ function groupByCategory<T extends { category: string | null }>(items: T[]): Rec
 
 type StatTone = 'brand' | 'success' | 'warning'
 
+// Status reads through the icon colour only — never as a tinted panel. Brand
+// keeps the sanctioned quiet Action Blue wash used by EmptyState.
 const STAT_TILE_TONES: Record<StatTone, string> = {
   brand: 'bg-brand-soft text-brand',
-  success: 'bg-success/10 text-success',
-  warning: 'bg-warning/10 text-warning',
+  success: 'bg-card2 text-success',
+  warning: 'bg-card2 text-warning',
 }
 
 /** Compact non-link stat tile for the list-page header (icon + label + value). */
@@ -181,15 +181,15 @@ function StatTile({
 }) {
   return (
     <Card className="h-full">
-      <CardBody className="flex items-center gap-3 p-4">
+      <CardBody className="flex items-center gap-4 p-6">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-xs font-medium text-muted">{label}</p>
-          <p className="mt-0.5 text-xl font-bold tnum text-fg">{value}</p>
+          <p className="truncate text-sm text-muted">{label}</p>
+          <p className="mt-1 text-xl font-semibold tnum text-fg">{value}</p>
         </div>
       </CardBody>
     </Card>

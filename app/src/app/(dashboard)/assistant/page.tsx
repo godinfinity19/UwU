@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { MessageSquare, ShieldCheck, Sparkles, Wand2 } from 'lucide-react'
 import { Badge, Card, CardBody, EmptyState, PageHeader, SectionTitle } from '@/components/ui'
 import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +26,6 @@ const PLANNED = [
 export default function AssistantPage() {
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
       <div className="relative">
         <FadeIn>
           <PageHeader
@@ -45,9 +43,9 @@ export default function AssistantPage() {
           />
         </FadeIn>
 
-        <div className="mt-6">
+        <div className="mt-16">
           <SectionTitle>ما الذي سيأتي</SectionTitle>
-          <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Stagger className="grid grid-cols-1 gap-6 sm:grid-cols-3">
             {PLANNED.map((feature) => (
               <StaggerItem key={feature.title} className="h-full">
                 <PreviewCard {...feature} />
@@ -71,12 +69,13 @@ function PreviewCard({
 }) {
   return (
     <Card className="h-full">
-      <CardBody className="space-y-3">
-        <span className="gradient-brand flex h-11 w-11 items-center justify-center rounded-2xl text-white shadow-glow">
+      <CardBody className="space-y-4">
+        {/* Quiet Action Blue mark — the accent marks, it never fills a block. */}
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand">
           {icon}
         </span>
-        <h3 className="text-sm font-semibold text-fg">{title}</h3>
-        <p className="text-sm leading-relaxed text-muted">{description}</p>
+        <h3 className="text-base font-semibold text-fg">{title}</h3>
+        <p className="text-base leading-relaxed text-muted">{description}</p>
       </CardBody>
     </Card>
   )

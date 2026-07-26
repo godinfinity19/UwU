@@ -7,7 +7,8 @@ type CardVariant = 'default' | 'gradient'
 
 const cardVariantClasses: Record<CardVariant, string> = {
   default: '',
-  // Flat violet-tinted surface for highlighted cards (no gradients — Raw Studio).
+  // Emphasis comes from a surface change, not chrome (spec: "when in doubt
+  // about emphasis, alternate surface before adding chrome").
   gradient: 'bg-brand-soft',
 }
 
@@ -24,7 +25,8 @@ export function Card({
 }
 
 export function CardBody({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('p-5', className)}>{children}</div>
+  // Spec §Layout: 24px card padding.
+  return <div className={cn('p-6', className)}>{children}</div>
 }
 
 export function PageHeader({
@@ -37,10 +39,10 @@ export function PageHeader({
   action?: ReactNode
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold text-fg">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+        <h1 className="font-display text-3xl font-semibold text-fg">{title}</h1>
+        {description && <p className="mt-2 text-base text-muted">{description}</p>}
       </div>
       {action}
     </div>
@@ -48,30 +50,25 @@ export function PageHeader({
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-fg">
-      {/* Gradient accent bar ties section headings to the brand system. */}
-      <span aria-hidden className="gradient-brand h-4 w-1 shrink-0 rounded-full" />
-      {children}
-    </h2>
-  )
+  // No accent bar: the spec carries hierarchy with type and whitespace only.
+  return <h2 className="mb-4 font-display text-lg font-semibold text-fg">{children}</h2>
 }
 
 type Tone = 'brand' | 'success' | 'warning' | 'danger' | 'muted'
 
-// Rhombus badges: quiet pill + a colored status dot (the kit expresses state
-// with small color dots next to gray text — see its chart legends/rates).
+// Status reads as a small colored dot beside quiet text — the vivid `*-fill`
+// tones are safe here because they are never the text colour.
 const toneDotClasses: Record<Tone, string> = {
   brand: 'bg-brand',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+  success: 'bg-success-fill',
+  warning: 'bg-warning-fill',
+  danger: 'bg-danger-fill',
   muted: 'bg-muted',
 }
 
 export function Badge({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-medium text-fg">
+    <span className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-card px-3 py-1 text-sm text-fg">
       <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', toneDotClasses[tone])} />
       {children}
     </span>
@@ -112,21 +109,16 @@ export function EmptyState({
   description?: string
   action?: ReactNode
 }) {
+  // Museum-grade air: no halo, no gradient, no shadow — just a quiet dashed
+  // hairline and a lot of whitespace around a single Action Blue mark.
   return (
-    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-card border border-dashed border-border card px-6 py-16 text-center">
-      {/* Faint brand halo keeps the empty space from feeling flat. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_at_top,rgb(var(--brand)/0.08),transparent_70%)]"
-      />
-      <span className="gradient-brand relative mb-4 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-glow">
+    <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-border bg-card px-6 py-20 text-center">
+      <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-brand-soft text-brand">
         {icon ?? <EmptyIllustration />}
       </span>
-      <h3 className="relative text-base font-semibold text-fg">{title}</h3>
-      {description && (
-        <p className="relative mt-1 max-w-sm text-sm leading-relaxed text-muted">{description}</p>
-      )}
-      {action && <div className="relative mt-4">{action}</div>}
+      <h3 className="font-display text-lg font-semibold text-fg">{title}</h3>
+      {description && <p className="mt-2 max-w-sm text-base text-muted">{description}</p>}
+      {action && <div className="mt-6">{action}</div>}
     </div>
   )
 }

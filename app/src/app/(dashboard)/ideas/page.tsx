@@ -5,7 +5,6 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { Badge, Card, CardBody, EmptyState, PageHeader } from '@/components/ui'
 import { Money } from '@/components/currency-provider'
 import { FadeIn, MotionCard, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { IDEA_STATUS_LABELS, IDEA_STATUS_TONE } from '@/lib/constants'
 import type { Idea } from '@/types/db'
 
@@ -30,7 +29,6 @@ export default async function IdeasPage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
       <div className="relative">
         <FadeIn>
@@ -38,7 +36,7 @@ export default async function IdeasPage() {
         </FadeIn>
 
         {ideas.length > 0 && (
-          <Stagger className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stagger className="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StaggerItem>
               <StatTile label="إجمالي الأفكار" value={ideas.length} icon={<Lightbulb className="h-5 w-5" />} />
             </StaggerItem>
@@ -68,22 +66,22 @@ export default async function IdeasPage() {
         {ideas.length === 0 ? (
           <EmptyState title="لا توجد أفكار بعد" description="طبّق ملف الـ seed أو أضف فكرة جديدة." />
         ) : (
-          <Stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Stagger className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {ideas.map((idea) => (
               <StaggerItem key={idea.id}>
                 <Link href={`/ideas/${idea.id}`} className="group block h-full">
-                  <MotionCard className="flex h-full flex-col p-5">
-                    <div className="mb-2 flex items-start justify-between gap-2">
+                  <MotionCard className="flex h-full flex-col p-6">
+                    <div className="mb-3 flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card2 text-xl ring-1 ring-inset ring-border">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card2 text-lg ring-1 ring-inset ring-border">
                           {idea.emoji ?? '💡'}
                         </span>
                         <h3 className="text-base font-semibold text-fg">{idea.title}</h3>
                       </div>
                       <Badge tone={IDEA_STATUS_TONE[idea.status]}>{IDEA_STATUS_LABELS[idea.status]}</Badge>
                     </div>
-                    {idea.summary && <p className="text-sm leading-relaxed text-muted">{idea.summary}</p>}
-                    <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                    {idea.summary && <p className="text-base leading-relaxed text-muted">{idea.summary}</p>}
+                    <div className="mt-auto flex flex-wrap items-center gap-3 pt-6 text-sm">
                       {idea.tag && <Badge tone="brand">{idea.tag}</Badge>}
                       {idea.timing && <span className="text-muted">⏱ {idea.timing}</span>}
                       {(idea.cost_low !== null || idea.cost_high !== null) && (
@@ -91,7 +89,7 @@ export default async function IdeasPage() {
                           💰 <Money amountUsd={idea.cost_low ?? idea.cost_high ?? 0} /> شهريًا
                         </span>
                       )}
-                      <ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-muted transition-all duration-200 group-hover:-translate-x-1 group-hover:text-brand" />
+                      <ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand" />
                     </div>
                   </MotionCard>
                 </Link>
@@ -106,10 +104,12 @@ export default async function IdeasPage() {
 
 type StatTone = 'brand' | 'success' | 'warning'
 
+// Status reads through the icon colour only — never as a tinted panel. Brand
+// keeps the sanctioned quiet Action Blue wash used by EmptyState.
 const STAT_TILE_TONES: Record<StatTone, string> = {
   brand: 'bg-brand-soft text-brand',
-  success: 'bg-success/10 text-success',
-  warning: 'bg-warning/10 text-warning',
+  success: 'bg-card2 text-success',
+  warning: 'bg-card2 text-warning',
 }
 
 /** Compact non-link stat tile for the list-page header (icon + label + value). */
@@ -126,15 +126,15 @@ function StatTile({
 }) {
   return (
     <Card className="h-full">
-      <CardBody className="flex items-center gap-3 p-4">
+      <CardBody className="flex items-center gap-4 p-6">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-xs font-medium text-muted">{label}</p>
-          <p className="mt-0.5 text-xl font-bold tnum text-fg">{value}</p>
+          <p className="truncate text-sm text-muted">{label}</p>
+          <p className="mt-1 text-xl font-semibold tnum text-fg">{value}</p>
         </div>
       </CardBody>
     </Card>

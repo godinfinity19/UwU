@@ -6,18 +6,28 @@ import type { Currency } from '@/lib/utils'
 
 const OPTIONS: Currency[] = ['USD', 'EGP']
 
+/**
+ * USD/EGP segmented control in the topbar. Same selection grammar as the theme
+ * toggle: Action Blue text on the faintest brand wash inside a hairline pill —
+ * never a saturated filled cell (which loses contrast on the dark tokens).
+ */
 export function CurrencyToggle() {
   const { currency, setCurrency } = useCurrency()
   return (
-    <div className="inline-flex rounded-lg border border-border input-glass p-0.5">
+    <div className="inline-flex rounded-pill border border-border bg-card2 p-1">
       {OPTIONS.map((option) => (
         <button
           key={option}
           type="button"
           onClick={() => setCurrency(option)}
+          aria-pressed={currency === option}
           className={cn(
-            'rounded-md px-2.5 py-1 text-xs font-semibold transition',
-            currency === option ? 'bg-brand text-white' : 'text-muted hover:text-fg',
+            'rounded-pill px-3 py-1.5 text-xs font-semibold transition-colors',
+            currency === option
+              ? // Outline + wash, not colour alone: the wash is nearly invisible
+                // against the container it sits in.
+                'bg-brand-soft text-brand ring-1 ring-inset ring-brand'
+              : 'text-muted hover:text-fg',
           )}
         >
           {option === 'USD' ? 'دولار' : 'جنيه'}

@@ -34,15 +34,15 @@ function GlobeIcon({ className }: { className?: string }): JSX.Element {
 /** One "top country" row: label · proportional bar · compact value. */
 function CountryRow({ datum, ratio }: { datum: CountryDatum; ratio: number }): JSX.Element {
   return (
-    <li className="flex items-center gap-2.5">
-      <span className="w-20 shrink-0 truncate text-xs text-fg">{datum.label ?? datum.code}</span>
-      <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-card2">
+    <li className="flex items-center gap-3">
+      <span className="w-20 shrink-0 truncate text-sm text-fg">{datum.label ?? datum.code}</span>
+      <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border">
         <span
-          className="gradient-brand absolute inset-y-0 start-0 rounded-full"
+          className="absolute inset-y-0 start-0 rounded-full bg-brand"
           style={{ width: `${Math.max(ratio * 100, 6)}%` }}
         />
       </span>
-      <span className="ltr tnum w-10 text-end text-xs font-semibold text-fg">
+      <span className="ltr tnum w-10 text-end text-sm font-semibold text-fg">
         {compact.format(datum.value)}
       </span>
     </li>
@@ -69,13 +69,15 @@ export function AudienceMapCard({
     // No geo yet → still render the real (muted) world map so the feature is
     // visible, with an honest caption. We never fabricate a distribution.
     return (
-      <section className="card card-static p-5">
+      <section className="card p-6">
         {heading}
         <div className="relative">
           <AudienceMapLazy data={[]} />
-          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
-            <span className="inline-flex items-center gap-2 overflow-hidden rounded-full overlay-glass px-3 py-1.5 text-[11px] font-medium text-muted">
-              <GlobeIcon className="h-3.5 w-3.5 text-brand" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+            {/* A caption floating OVER the map — one of the few places the
+                overlay treatment is allowed. */}
+            <span className="overlay-glass inline-flex items-center gap-2 overflow-hidden rounded-pill px-4 py-2 text-sm text-muted">
+              <GlobeIcon className="h-4 w-4 text-brand" />
               اربط منصاتك ليظهر توزيع جمهورك الحقيقي حسب الدولة
             </span>
           </div>
@@ -88,15 +90,15 @@ export function AudienceMapCard({
   const maxValue = top[0]?.value ?? 0
 
   return (
-    <section className="card card-static p-5">
+    <section className="card p-6">
       {heading}
-      <div className="grid gap-5 lg:grid-cols-[1fr_220px]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_220px]">
         <div className="min-w-0">
           <AudienceMapLazy data={data} />
         </div>
         <div>
-          <p className="mb-2.5 text-xs font-semibold text-muted">أعلى 5 دول</p>
-          <ul className="space-y-2.5">
+          <p className="mb-4 text-sm font-semibold text-muted">أعلى 5 دول</p>
+          <ul className="space-y-3">
             {top.map((datum) => (
               <CountryRow
                 key={datum.code}

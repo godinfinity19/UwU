@@ -2,79 +2,146 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================================
+   «Apple» design system — implemented from `apple.design.md` (ADR-033).
+
+   The spec is Apple's MARKETING system. Its vocabulary maps onto this dashboard
+   as follows (each material below names the spec component it implements):
+     store-utility-card  → .card          (white, 1px hairline, r18, NO shadow)
+     button-primary      → .btn-pop       (Action Blue pill, press scale .95)
+     search-input        → .input-base    (pill, 44px, hairline)
+     sub-nav-frosted     → .surface-chrome / .overlay-glass (parchment + blur)
+     product-shadow      → .shadow-product (the ONE shadow — our clip thumbnails
+                                            ARE the "product photography")
+
+   Three rules from the spec drive everything and are easy to break by accident:
+     1. ONE accent. Action Blue #0066cc is every link, CTA and focus signal.
+     2. ONE shadow, on imagery only. Cards/buttons/chrome get hairlines instead;
+        elevation comes from surface-color change and backdrop blur.
+     3. No hover choreography. Default + pressed only (spec: "Never document
+        hover"); pointer feedback is colour/opacity, never movement.
+
+   LIGHT is canonical (the spec is light-dominant); [data-theme='dark'] derives
+   from the spec's own near-black tile surfaces. rgb channels are
+   space-separated so Tailwind's <alpha-value> keeps working.
+   ========================================================================= */
+
 :root {
-  --font-sans: 'Inter', 'IBM Plex Sans Arabic', system-ui, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'Courier New', monospace;
+  /* SF Pro resolves natively on Apple platforms; Inter is the substitute the
+     spec prescribes elsewhere; IBM Plex Sans Arabic carries the Arabic. */
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter',
+    'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter',
+    'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Courier New', monospace;
 
-  /* «Rhombus» design system (ADR-032) — implemented 1:1 from the owner's Figma
-     kit (Rhombus Multi-Purpose Dashboard UI Kit) via the Figma MCP: white cards
-     (radius 12, shadow 0 1px 3px 8%), hairline #DCDCDC borders, Inter type,
-     brand purple #775DA6 + teal/coral/yellow/pink accents, canvas #F9F9F9.
-     DEFAULT THEME IS LIGHT (the kit's canonical look); [data-theme='dark'] is a
-     derived dark variant with the same hues. rgb channels (space-separated) so
-     Tailwind's <alpha-value> keeps working. Retinting the whole app is a
-     one-block change here. */
-  --bg: 249 249 249; /* canvas (#F9F9F9 — kit Dark/5) */
-  --surface: 255 255 255; /* bars / form fields (white) */
-  --card: 255 255 255; /* cards (#FFFFFF — kit Shape/Card) */
-  --card-2: 244 244 246; /* inner tile / row tint (#F4F4F6) */
-  --border: 220 220 220; /* hairline (#DCDCDC — kit Line/1) */
-  --ink: 220 220 220; /* alias of the hairline (kept for existing border-ink/ring-ink call sites) */
-  --muted: 137 137 137; /* secondary text (#898989 — kit Dark/3) */
-  --fg: 32 32 32; /* primary text (#202020 — kit Dark/1) */
-  --brand: 119 93 166; /* purple (#775DA6 — kit Brand/1-Primary) */
-  --brand-soft: 241 237 247; /* faded purple pill (#F1EDF7) */
-  --pop: 243 204 92; /* yellow accent (#F3CC5C — kit Additional/3) */
-  --success: 76 154 166; /* teal, darkened for AA text (#4C9AA6; charts use the raw kit teal) */
-  --warning: 199 154 42; /* amber, darkened for AA text (#C79A2A; fills use kit yellow) */
-  --danger: 228 104 95; /* coral, darkened for AA text (#E4685F; fills use kit #F9837C) */
+  /* --- Surface (spec §Colors/Surface) --- */
+  --bg: 245 245 247; /* canvas-parchment #f5f5f7 — the page canvas */
+  --surface: 255 255 255; /* canvas #ffffff — bars, fields */
+  --card: 255 255 255; /* store-utility-card fill */
+  --card-2: 250 250 252; /* surface-pearl #fafafc — inner tiles, ghost buttons */
+  --tile-dark: 39 39 41; /* surface-tile-1 #272729 — dark tile bands */
 
-  /* Companions — the kit's teal + pink (bg-brand-violet / bg-brand-sky utilities). */
-  --brand-2: 112 182 193; /* teal (#70B6C1 — kit Brand/1-Secondary) */
-  --brand-3: 255 177 183; /* pink (#FFB1B7 — kit Additional/1) */
+  /* --- Hairlines (spec §Hairlines & Borders) --- */
+  --border: 224 224 224; /* hairline #e0e0e0 */
+  --divider: 240 240 240; /* divider-soft #f0f0f0 */
+  --ink: 224 224 224; /* alias → hairline (legacy border-ink/ring-ink call sites) */
 
-  /* Flat blocks — the kit has no gradients; vars kept so every existing
+  /* --- Text (spec §Colors/Text) --- */
+  --fg: 29 29 31; /* ink #1d1d1f — headlines AND body, one near-black */
+  /* The spec's ink-muted-48 is #7a7a7a, which measures 4.29:1 on white and only
+     3.94:1 on the parchment canvas — below AA. Darkened one step to #707070
+     (4.95:1 on white, 4.55:1 on parchment) so secondary text passes on every
+     surface it actually lands on. */
+  --muted: 112 112 112;
+  --muted-strong: 51 51 51; /* ink-muted-80 #333333 — body on pearl surfaces */
+
+  /* --- The single accent (spec §Brand & Accent) --- */
+  --brand: 0 102 204; /* Action Blue #0066cc — every link, CTA, focus root */
+  --brand-focus: 0 113 227; /* #0071e3 — the 2px keyboard focus ring */
+  --brand-on-dark: 41 151 255; /* Sky Link Blue #2997ff — dark tiles only */
+  /* Extension (spec has no "selected nav" component): the quietest possible
+     Action Blue wash for active nav pills / selected rows. Kept as a token so
+     `bg-brand-soft` call sites restyle without edits. */
+  --brand-soft: 240 246 252;
+
+  /* Companion tokens kept ONLY so existing bg-brand-violet / bg-brand-sky call
+     sites resolve. The spec forbids a second accent — both alias Action Blue. */
+  --brand-2: 0 102 204;
+  --brand-3: 0 113 227;
+  --pop: 0 102 204;
+
+  /* --- Status (EXTENSION — the spec's Known Gaps exclude error/validation
+     states, but a publishing dashboard cannot signal failed/scheduled without
+     them). Apple's own system colours, split into an AA-safe text tone and the
+     vivid fill used for dots, bars and charts. Never a large background. --- */
+  --success: 30 122 52; /* #1E7A34 — AA on white */
+  --warning: 154 84 0; /* #9A5400 — AA on white */
+  --danger: 193 33 24; /* #C12118 — AA on white */
+  --success-fill: 52 199 89; /* Apple system green #34C759 */
+  --warning-fill: 255 149 0; /* Apple system orange #FF9500 */
+  --danger-fill: 255 59 48; /* Apple system red #FF3B30 */
+
+  /* Spec: "no decorative gradients". Both vars resolve to flat blocks so every
      .gradient-brand / .text-gradient-brand caller restyles without edits. */
   --gradient-brand: linear-gradient(rgb(var(--brand)), rgb(var(--brand)));
   --gradient-text: linear-gradient(rgb(var(--fg)), rgb(var(--fg)));
 
-  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-quint: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* Soft elevation — exactly the kit's card shadow + a gentle hover raise. */
-  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.08);
-  --shadow-card-hover: 0 6px 16px rgb(0 0 0 / 0.1);
+  /* THE shadow (spec §Elevation) — product imagery only. */
+  --shadow-product: rgb(0 0 0 / 0.22) 3px 5px 30px 0;
+  /* Overlay separation for layers that float ABOVE content (menus, modals).
+     The spec documents no modal; a hairline alone reads as flat against the
+     card beneath it, so one restrained shadow is allowed here and nowhere else. */
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.12);
 
-  /* Legacy Appearance-panel knobs — inert (nothing is translucent), kept so
-     stored prefs can't break a selector. */
+  /* Frosted chrome (spec §sub-nav-frosted / floating-sticky-bar): parchment at
+     80% + backdrop blur. `--glass` stays wired to the Appearance panel. */
   --glass: 1;
-  --mat: 255 255 255;
+  --chrome-fill: 245 245 247;
+  --chrome-alpha: 0.8;
 }
 
-/* Derived dark variant — same Rhombus hues on a calm dark canvas. Toggled by
-   ThemeToggle via data-theme='dark' on <html> (default = LIGHT, the kit's
-   canonical look; set pre-paint to avoid FOUC). MUST stay un-layered like
-   :root — un-layered CSS beats @layer, so putting this inside @layer base
-   would silently lose the cascade. */
+/* Derived dark variant — built from the spec's own near-black tile surfaces
+   (#272729 / #2a2a2c / #252527) with Sky Link Blue as the accent, because
+   Action Blue disappears against the tiles. MUST stay un-layered like :root. */
 [data-theme='dark'] {
-  --bg: 22 22 25; /* (#161619) */
-  --surface: 30 30 34; /* (#1E1E22) */
-  --card: 30 30 34;
-  --card-2: 39 39 44; /* (#27272C) */
-  --border: 46 46 52; /* (#2E2E34) */
-  --ink: 46 46 52;
-  --muted: 154 154 162; /* (#9A9AA2) */
-  --fg: 245 245 247; /* (#F5F5F7) */
-  --brand: 155 133 201; /* lighter purple for AA on dark (#9B85C9) */
-  --brand-soft: 46 39 69; /* (#2E2745) */
-  --pop: 243 204 92;
-  --success: 106 178 190; /* (#6AB2BE) */
-  --warning: 230 196 100; /* (#E6C464) */
-  --danger: 249 131 124; /* kit coral reads fine on dark (#F9837C) */
-  --brand-2: 112 182 193;
-  --brand-3: 255 177 183;
+  --bg: 39 39 41; /* surface-tile-1 #272729 */
+  --surface: 42 42 44; /* surface-tile-2 #2a2a2c */
+  --card: 42 42 44;
+  --card-2: 37 37 39; /* surface-tile-3 #252527 */
+  --tile-dark: 0 0 0; /* surface-black — true void bands */
 
-  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.5);
-  --shadow-card-hover: 0 8px 20px rgb(0 0 0 / 0.55);
+  --border: 61 61 64; /* hairline lifted for the dark tiles */
+  --divider: 52 52 55;
+  --ink: 61 61 64;
+
+  --fg: 255 255 255; /* body-on-dark */
+  --muted: 204 204 204; /* body-muted #cccccc */
+  --muted-strong: 229 229 231;
+
+  --brand: 41 151 255; /* Sky Link Blue #2997ff */
+  --brand-focus: 41 151 255;
+  --brand-on-dark: 41 151 255;
+  --brand-soft: 24 42 63;
+  --brand-2: 41 151 255;
+  --brand-3: 41 151 255;
+  --pop: 41 151 255;
+
+  --success: 48 209 88; /* Apple dark-mode system green */
+  --warning: 255 159 10;
+  /* Apple's dark system red #FF453A measures 4.21:1 on the #2a2a2c card — it is
+     fine as a dot but fails as text, so the TEXT tone is lightened to #FF6B60
+     (5.14:1) while --danger-fill keeps the true system red below. */
+  --danger: 255 107 96;
+  --success-fill: 48 209 88;
+  --warning-fill: 255 159 10;
+  --danger-fill: 255 69 58;
+
+  --shadow-product: rgb(0 0 0 / 0.5) 3px 5px 30px 0;
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.45);
+  --chrome-fill: 39 39 41;
 }
 
 @layer base {
@@ -86,10 +153,34 @@
   }
   body {
     @apply bg-bg text-fg font-sans antialiased;
+    /* Spec: body copy is 17px, not 16px — "the extra pixel defines the brand's
+       reading pace". Everything inherits from here. */
+    font-size: 17px;
+    line-height: 1.44;
   }
-  /* Optional photographic background (Appearance mode `image`) keeps working —
-     a heavy flat scrim keeps the surfaces readable over it. Default scrim is
-     light (light is the default theme now); dark theme overrides it. */
+  /* Headlines run on the display face at weight 600 (the spec's ladder is
+     300/400/600/700 — weight 500 is deliberately absent). */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 600;
+  }
+
+  /* Apple's negative tracking is calibrated for Latin letterforms. Arabic is a
+     connected script — negative tracking damages its joins — so the RTL flow
+     runs at normal tracking and `.ltr` restores the spec values on Latin and
+     numeric runs, which is where the "Apple tight" cadence is actually visible. */
+  .ltr {
+    direction: ltr;
+    unicode-bidi: embed;
+    letter-spacing: -0.374px;
+  }
+
+  /* Optional photographic background (Appearance mode `image`). The spec's
+     atmosphere comes from photography, so this stays — behind a parchment scrim
+     heavy enough to keep every surface readable. */
   body::before {
     content: '';
     position: fixed;
@@ -100,17 +191,16 @@
   }
   [data-bg='image'] body::before {
     background:
-      linear-gradient(rgb(249 249 249 / 0.88), rgb(249 249 249 / 0.88)),
+      linear-gradient(rgb(245 245 247 / 0.9), rgb(245 245 247 / 0.9)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
   [data-theme='dark'][data-bg='image'] body::before {
     background:
-      linear-gradient(rgb(22 22 25 / 0.85), rgb(22 22 25 / 0.85)),
+      linear-gradient(rgb(39 39 41 / 0.88), rgb(39 39 41 / 0.88)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
 
-  /* Flat canvas backdrop (mode name `pillar`/.ocean-bg kept for stored prefs —
-     the layer is repurposed; the kit's canvas is a plain #F9F9F9). */
+  /* Flat parchment canvas (mode name `pillar`/.ocean-bg kept for stored prefs). */
   .ocean-bg {
     position: fixed;
     inset: 0;
@@ -119,11 +209,6 @@
     background-color: rgb(var(--bg));
   }
 
-  /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
-  .ltr {
-    direction: ltr;
-    unicode-bidi: embed;
-  }
   /* Slim neutral scrollbars. */
   * {
     scrollbar-width: thin;
@@ -141,7 +226,12 @@
     background: rgb(var(--muted) / 0.6);
   }
 
-  /* Accessibility: honor the OS "reduce motion" setting. */
+  /* One focus signal everywhere: the spec's 2px Action Blue outline. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand-focus));
+    outline-offset: 2px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -155,134 +245,256 @@
 }
 
 @layer components {
-  /* Card = the kit's card exactly: white fill, radius 12, soft 0 1px 3px
-     shadow, NO border. Hover = a gentle raise. */
+  /* store-utility-card — white fill, 1px hairline, radius 18, padding 24, and
+     explicitly NO shadow. This is the dashboard's universal container. */
   .card {
     @apply relative rounded-card;
     background: rgb(var(--card));
-    box-shadow: var(--shadow-card);
-    transition:
-      transform 0.2s var(--ease-out-quint),
-      box-shadow 0.2s var(--ease-out-quint);
-  }
-  .card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-card-hover);
-  }
-  /* Opt out of the hover choreography for static/among-many surfaces. */
-  .card-static:hover {
-    transform: none;
-    box-shadow: var(--shadow-card);
-  }
-
-  .input-base {
-    @apply w-full rounded-lg bg-surface px-3 py-2 text-sm text-fg outline-none transition placeholder:text-muted;
     border: 1px solid rgb(var(--border));
   }
-  .input-base:focus {
-    border-color: rgb(var(--brand));
-    box-shadow: 0 0 0 3px rgb(var(--brand) / 0.15);
-  }
-  .label-base {
-    @apply mb-1.5 block text-sm font-semibold text-fg;
+  /* Kept as a no-op: the spec gives cards no hover state, so opting out of one
+     is already the default. Retained so existing call sites stay valid. */
+  .card-static {
+    box-shadow: none;
   }
 
-  /* Flat purple action surface (the gradient var resolves to a flat block). */
+  /* search-input — pill, 44px tall, white, hairline. Single-line fields and
+     selects are pills (the spec's search field is); multi-line inputs relax to
+     radius-md, where a pill would distort the text block. */
+  .input-base {
+    @apply w-full rounded-pill bg-surface px-5 text-base text-fg outline-none transition-colors placeholder:text-muted;
+    min-height: 44px;
+    padding-block: 10px;
+    border: 1px solid rgb(0 0 0 / 0.08);
+  }
+  [data-theme='dark'] .input-base {
+    border-color: rgb(255 255 255 / 0.12);
+  }
+  textarea.input-base,
+  .input-base[data-multiline='true'] {
+    @apply rounded-md;
+  }
+  .input-base:focus-visible {
+    outline: 2px solid rgb(var(--brand-focus));
+    outline-offset: 0;
+    border-color: transparent;
+  }
+  .label-base {
+    @apply mb-2 block text-sm font-semibold text-fg;
+  }
+
+  /* Flat Action Blue block (the gradient var resolves to a solid colour). */
   .gradient-brand {
     background-image: var(--gradient-brand);
   }
 
-  /* Primary CTA = the kit's purple button (h-40, radius 8, semibold, white
-     text). Class name kept from the previous system so call sites survive. */
+  /* button-primary — the signature Apple action: Action Blue, full pill, body
+     type at weight 400, and scale(0.95) on press (the system-wide micro-
+     interaction). Class name kept so every existing CTA restyles for free. */
   .btn-pop {
     background: rgb(var(--brand));
     color: #fff;
-    border-radius: 8px;
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+    border-radius: 9999px;
+    font-weight: 400;
+    box-shadow: none;
     transition:
-      filter 0.15s ease-out,
+      background-color 0.15s ease-out,
+      opacity 0.15s ease-out,
       transform 0.1s ease-out;
   }
-  .btn-pop:hover {
-    filter: brightness(0.94);
+  [data-theme='dark'] .btn-pop {
+    color: #000;
   }
   .btn-pop:active {
-    transform: scale(0.98);
+    transform: scale(0.95);
   }
   .btn-pop:disabled {
     transform: none;
-    opacity: 0.5;
-    filter: none;
+    opacity: 0.4;
   }
 
-  /* Accent tile ON colored surfaces (purple hero): quiet translucent white. */
-  .glass {
-    @apply rounded-2xl bg-white/15 ring-1 ring-inset ring-white/25;
+  /* button-secondary-pill — the "ghost pill" that pairs with .btn-pop when two
+     CTAs sit together ("Learn more" / "Buy"). */
+  .btn-ghost {
+    background: transparent;
+    color: rgb(var(--brand));
+    border: 1px solid rgb(var(--brand));
+    border-radius: 9999px;
+    font-weight: 400;
+    transition:
+      background-color 0.15s ease-out,
+      transform 0.1s ease-out;
   }
-  /* Solid panel (popovers, floating layers). */
+  .btn-ghost:active {
+    transform: scale(0.95);
+  }
+  .btn-ghost:disabled {
+    transform: none;
+    opacity: 0.4;
+  }
+
+  /* button-store-hero — the larger primary CTA for hero surfaces. Weight 300 at
+     18px is deliberate (one of the spec's two rare light-weight moments). */
+  .btn-hero {
+    background: rgb(var(--brand));
+    color: #fff;
+    border-radius: 9999px;
+    font-size: 18px;
+    font-weight: 300;
+    line-height: 1;
+    padding: 14px 28px;
+    transition: transform 0.1s ease-out;
+  }
+  [data-theme='dark'] .btn-hero {
+    color: #000;
+  }
+  .btn-hero:active {
+    transform: scale(0.95);
+  }
+
+  /* button-dark-utility — compact ink rect (8px) for secondary chrome actions. */
+  .btn-utility {
+    @apply rounded-sm px-4 py-2 text-sm text-white;
+    background: rgb(var(--fg));
+    transition: transform 0.1s ease-out;
+  }
+  [data-theme='dark'] .btn-utility {
+    color: rgb(var(--bg));
+  }
+  .btn-utility:active {
+    transform: scale(0.95);
+  }
+
+  /* button-pearl-capsule — near-white ghost button; its 3px divider-soft ring
+     reads as a halo rather than a hard border. */
+  .btn-pearl {
+    @apply rounded-md px-4 py-2 text-sm;
+    background: rgb(var(--card-2));
+    color: rgb(var(--muted-strong));
+    border: 3px solid rgb(var(--divider));
+    transition: transform 0.1s ease-out;
+  }
+  .btn-pearl:active {
+    transform: scale(0.95);
+  }
+
+  /* Accent tile ON dark/photographic surfaces. */
+  .glass {
+    @apply rounded-lg bg-white/15 ring-1 ring-inset ring-white/25;
+  }
+  /* Solid panel used inside dark bands. */
   .glass-dark {
-    @apply rounded-2xl;
+    @apply rounded-lg;
     background: rgb(var(--card));
     border: 1px solid rgb(var(--border));
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+    box-shadow: var(--shadow-overlay);
   }
 
-  /* Chrome bars (sidebar/topbar): flat white surface — components add their
-     own hairline on the content edge. */
+  /* sub-nav-frosted — chrome bars (sidebar/topbar): parchment at 80% with a
+     backdrop blur, so content scrolls visibly beneath them. */
   .surface-chrome {
-    background: rgb(var(--surface));
+    background: rgb(var(--chrome-fill) / var(--chrome-alpha));
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .surface-chrome {
+      background: rgb(var(--chrome-fill));
+    }
   }
 
-  /* Overlay panel — layers that OPEN OVER content (menus, popovers, drawers,
-     modals). White, hairline border, soft overlay shadow. */
+  /* Layers that OPEN OVER content (menus, popovers, drawers, modals). */
   .overlay-glass {
     background: rgb(var(--card));
     border: 1px solid rgb(var(--border));
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+    box-shadow: var(--shadow-overlay);
   }
 
-  /* Form control fill (selects/segmented controls/small inputs). */
+  /* Form control fill (selects, segmented controls, small inputs). */
   .input-glass {
     background: rgb(var(--surface));
-    border: 1px solid rgb(var(--border));
+    border: 1px solid rgb(0 0 0 / 0.08);
+  }
+  [data-theme='dark'] .input-glass {
+    border-color: rgb(255 255 255 / 0.12);
   }
 
-  /* Consistent micro-lift for non-card interactive elements. */
-  .hover-lift {
+  /* configurator-option-chip — pill cell for filters and segmented controls.
+     Selection is a 2px Action Blue border, never a fill. */
+  .chip {
+    @apply rounded-pill px-4 py-2 text-sm;
+    background: rgb(var(--card));
+    border: 1px solid rgb(var(--border));
     transition:
-      transform 0.15s ease-out,
-      background-color 0.15s ease-out,
       border-color 0.15s ease-out,
       color 0.15s ease-out;
   }
-  .hover-lift:hover {
-    transform: translateY(-1px);
+  .chip[aria-selected='true'],
+  .chip[data-selected='true'] {
+    border: 2px solid rgb(var(--brand-focus));
+    color: rgb(var(--brand));
+  }
+
+  /* Spec: "Never document hover." Movement is removed; the class survives so
+     call sites keep their colour/border transitions. */
+  .hover-lift {
+    transition:
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out,
+      color 0.15s ease-out,
+      opacity 0.15s ease-out;
   }
 }
 
 @layer utilities {
-  /* Headline "gradient" resolves to solid ink (kit headlines are plain). */
+  /* Headline "gradient" resolves to solid ink (spec headlines are plain). */
   .text-gradient-brand {
     background-image: var(--gradient-text);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
-  /* Data/numbers: tabular figures (kit numerals are Inter with aligned digits). */
+  /* Display face for headline-scale type. */
+  .font-display {
+    font-family: var(--font-display);
+  }
+  /* Data/numbers: tabular figures. */
   .tnum {
     font-variant-numeric: tabular-nums;
   }
-  /* Moving sheen for progress bars. */
+  /* THE shadow — product imagery resting on a surface. In this app the
+     "product" is the clip/video thumbnail, so it is the only element that
+     carries it. Never apply to cards, buttons or text. */
+  .shadow-product {
+    box-shadow: var(--shadow-product);
+  }
+  /* Full-bleed tile bands (spec §product-tile-*): the colour change IS the
+     section divider — no borders, no shadows, no rules. */
+  .tile-light {
+    background: rgb(var(--surface));
+    color: rgb(var(--fg));
+  }
+  .tile-parchment {
+    background: rgb(var(--bg));
+    color: rgb(var(--fg));
+  }
+  .tile-dark {
+    background: rgb(var(--tile-dark));
+    color: #fff;
+  }
+  .tile-dark a {
+    color: rgb(var(--brand-on-dark));
+  }
+  /* Moving sheen for progress bars / skeletons. */
   .animate-shimmer {
     background-size: 200% 100%;
     animation: shimmer 2.6s linear infinite;
   }
-  /* Focal halo — a soft purple glow behind ONE special element. */
+  /* Focal emphasis — the product shadow, the only elevation the spec allows. */
   .glow-focal {
-    box-shadow: 0 8px 24px -8px rgb(var(--brand) / 0.45);
+    box-shadow: var(--shadow-product);
   }
-  /* Corner-notch mask (AiInsightCard FAB nest) — unchanged. */
+  /* Corner-notch mask (AiInsightCard FAB nest) — geometry, unchanged. */
   .notch-end {
     --notch: 46px;
     -webkit-mask:

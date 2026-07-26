@@ -48,27 +48,25 @@ export function ContentLibrary({ clips }: { clips: DashboardClip[] }) {
   const visible = filter === 'all' ? clips : clips.filter((c) => c.status === filter)
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="فلترة المحتوى">
+    <div className="space-y-8">
+      <div className="flex flex-wrap gap-3" role="tablist" aria-label="فلترة المحتوى">
         {FILTERS.map((f) => {
           const count = f.id === 'all' ? clips.length : (counts.get(f.id) ?? 0)
           const active = filter === f.id
           // Hide empty tabs (except الكل) so the bar only offers real choices.
           if (f.id !== 'all' && count === 0) return null
           return (
+            // .chip: selection is a 2px Action Blue border (driven by aria-selected),
+            // never a filled pill. py-3 keeps the touch target at 44px.
             <button
               key={f.id}
               role="tab"
               aria-selected={active}
               onClick={() => setFilter(f.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                active
-                  ? 'bg-brand-soft text-brand'
-                  : 'bg-card2 text-muted hover:text-fg'
-              }`}
+              className={`chip inline-flex items-center gap-2 py-3 ${active ? '' : 'text-muted hover:text-fg'}`}
             >
               {f.labelAr}
-              <span className={`tnum text-xs ${active ? 'opacity-70' : 'opacity-50'}`}>{count}</span>
+              <span className="tnum text-xs opacity-60">{count}</span>
             </button>
           )
         })}
@@ -81,7 +79,7 @@ export function ContentLibrary({ clips }: { clips: DashboardClip[] }) {
           description={EMPTY_BY_FILTER[filter]}
         />
       ) : (
-        <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <Stagger className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visible.map((clip) => (
             <StaggerItem key={clip.id}>
               <ClipCard clip={clip} />

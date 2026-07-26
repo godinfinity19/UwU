@@ -1,7 +1,7 @@
 'use client'
 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { TOOLTIP_ITEM_STYLE, TOOLTIP_LABEL_STYLE, TOOLTIP_STYLE } from './theme'
+import { CHART, TOOLTIP_ITEM_STYLE, TOOLTIP_LABEL_STYLE, TOOLTIP_STYLE } from './theme'
 
 export interface DonutSlice {
   label: string
@@ -9,10 +9,16 @@ export interface DonutSlice {
   color: string
 }
 
+/** Neutral ring drawn when there is nothing to break down (both themes). */
+const EMPTY_SLICE = { label: '—', value: 1, color: CHART.slate }
+
 /**
- * Donut with a centered total + a legend of rows (colored dot · label · value),
- * matching the reference "breakdown" cards. Slices with value 0 are dropped so
- * the ring never renders an invisible wedge.
+ * Donut with a centered total + a legend of rows (status dot · label · value).
+ * Slices with value 0 are dropped so the ring never renders an invisible wedge.
+ *
+ * «Apple» treatment: the ring carries the colour, the type stays quiet — the
+ * centred total runs on the display face at weight 600, the caption at 12px
+ * muted, and the legend at 14px with a small status dot per row.
  */
 export function DonutChart({
   data,
@@ -28,24 +34,24 @@ export function DonutChart({
   const empty = slices.length === 0
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
       <div className="relative h-40 w-40 shrink-0" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
-              data={empty ? [{ label: '—', value: 1, color: 'rgb(32 37 50)' }] : slices}
+              data={empty ? [EMPTY_SLICE] : slices}
               dataKey="value"
               nameKey="label"
               innerRadius="68%"
               outerRadius="100%"
               paddingAngle={empty ? 0 : 4}
-              cornerRadius={6}
+              cornerRadius={5}
               stroke="none"
               startAngle={90}
               endAngle={-270}
             >
-              {(empty ? [{ color: 'rgb(39 42 54)' }] : slices).map((s, i) => (
-                <Cell key={i} fill={s.color} />
+              {(empty ? [EMPTY_SLICE] : slices).map((s, i) => (
+                <Cell key={i} fill={s.color} fillOpacity={empty ? 0.25 : 1} />
               ))}
             </Pie>
             {!empty && (
@@ -58,24 +64,26 @@ export function DonutChart({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="tnum text-2xl font-bold leading-none text-fg">{centerValue}</span>
-          <span className="mt-1 text-[11px] font-medium text-muted">{centerLabel}</span>
+          <span className="tnum font-display text-2xl font-semibold leading-none text-fg">
+            {centerValue}
+          </span>
+          <span className="mt-1 text-xs text-muted">{centerLabel}</span>
         </div>
       </div>
 
-      <ul className="grid w-full flex-1 grid-cols-1 gap-2">
+      <ul className="grid w-full flex-1 grid-cols-1 gap-3">
         {data.map((d) => {
           const pct = total > 0 ? Math.round((d.value / total) * 100) : 0
           return (
-            <li key={d.label} className="flex items-center gap-2 text-sm">
+            <li key={d.label} className="flex items-center gap-2.5 text-sm">
               <span
                 aria-hidden
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: d.color }}
               />
               <span className="text-muted">{d.label}</span>
               <span className="tnum ms-auto font-semibold text-fg">{d.value}</span>
-              <span className="tnum w-9 text-end text-xs text-muted">{pct}%</span>
+              <span className="tnum w-10 text-end text-muted">{pct}%</span>
             </li>
           )
         })}

@@ -1,7 +1,6 @@
 import { Clapperboard, Film } from 'lucide-react'
 import { PageHeader, EmptyState, Badge } from '@/components/ui'
 import { FadeIn } from '@/components/motion/primitives'
-import { GlowBackdrop } from '@/components/decor'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
 import { getN8nConnection } from '@/lib/data/connections'
@@ -44,9 +43,8 @@ export default async function StudioPage() {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
-      <div className="relative space-y-6">
+      <div className="relative space-y-8">
         <PageHeader
           title="الاستوديو"
           description="الصق رابط فيديو طويل، والنظام يقصّه مقاطع — كل فيديو أصلي وكليباته في مكان واحد."

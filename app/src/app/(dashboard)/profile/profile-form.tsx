@@ -14,12 +14,12 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
   const [state, formAction] = useFormState<FormState, FormData>(saveContentProfile, null)
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-6">
       <FadeIn>
         <Card>
-          <CardBody className="space-y-4">
+          <CardBody className="space-y-6">
             <SectionTitle>الأساسيات</SectionTitle>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <Text name="niche" label="النيتش / المجال" defaultValue={profile?.niche} placeholder="مثال: ريادة أعمال، طبخ، تقنية" />
               <Text name="target_audience" label="الجمهور المستهدف" defaultValue={profile?.target_audience} placeholder="مثال: شباب 18–30 مهتمين بالتقنية" />
               <TextArea name="content_description" label="وصف المحتوى" defaultValue={profile?.content_description} className="md:col-span-2" placeholder="اكتب باختصار المحتوى اللي بتعمله" />
@@ -30,9 +30,9 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
 
       <FadeIn delay={0.08}>
         <Card>
-          <CardBody className="space-y-4">
+          <CardBody className="space-y-6">
             <SectionTitle>الأهداف والموارد</SectionTitle>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <Text name="main_goal" label="الهدف الأساسي" defaultValue={profile?.main_goal} placeholder="مثال: زيادة المتابعين، مبيعات، وعي بالبراند" />
               <Number name="budget_monthly" label="الميزانية الشهرية" defaultValue={profile?.budget_monthly} placeholder="50" hint="بالدولار الأمريكي — يوجّه المساعد لاختيار الأدوات المناسبة." />
               <Select name="device" label="الأجهزة المتاحة" defaultValue={profile?.device ?? ''}>
@@ -51,9 +51,9 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
 
       <FadeIn delay={0.16}>
         <Card>
-          <CardBody className="space-y-4">
+          <CardBody className="space-y-6">
             <SectionTitle>الأسلوب والسياق</SectionTitle>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <Text name="languages" label="اللغات" defaultValue={profile?.languages} placeholder="عربي، إنجليزي" />
               <Text name="tone" label="نبرة المحتوى" defaultValue={profile?.tone} placeholder="مثال: ودّي، احترافي، كوميدي" />
               <TextArea name="current_plan" label="الخطة الحالية" defaultValue={profile?.current_plan} className="md:col-span-2" placeholder="إيه اللي بتعمله دلوقتي؟" />
@@ -63,10 +63,17 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
         </Card>
       </FadeIn>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-4 pt-2">
         <SaveButton />
         {state && (
-          <span className={state.ok ? 'text-sm font-medium text-success' : 'text-sm font-medium text-danger'}>
+          <span
+            role="status"
+            className={`inline-flex items-center gap-2 text-sm ${state.ok ? 'text-success' : 'text-danger'}`}
+          >
+            <span
+              aria-hidden
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${state.ok ? 'bg-success-fill' : 'bg-danger-fill'}`}
+            />
             {state.message}
           </span>
         )}
@@ -75,14 +82,14 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
   )
 }
 
-/** Gradient primary action with an inline pending spinner (matches the Overview CTA). */
+/** Primary Action Blue pill with an inline pending spinner (spec button-primary). */
 function SaveButton() {
   const { pending } = useFormStatus()
   return (
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
+      className="btn-pop inline-flex items-center justify-center gap-2 px-6 py-3 text-base"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ الملف
@@ -138,9 +145,9 @@ function Number({
         dir="ltr"
         defaultValue={defaultValue ?? ''}
         placeholder={placeholder}
-        className="input-base text-left"
+        className="input-base text-start"
       />
-      {hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
+      {hint && <p className="mt-2 text-sm text-muted">{hint}</p>}
     </div>
   )
 }

@@ -4,23 +4,25 @@
  * tokens in globals.css. Keep them in sync if the palette moves.
  */
 
-/* «Rhombus» data-viz palette (ADR-032) — the kit's own series colors, in its
-   own order: purple → teal → coral → yellow → pink. Taken from the Figma file's
-   variables (Brand color/1-Primary, Brand color/1-Secondary, Additional 1–3). */
+/* «Apple» data-viz palette (ADR-033). The design spec defines a single accent
+   and has no data-visualisation vocabulary, so a multi-series chart is an
+   explicit extension: Action Blue leads, and the remaining series come from
+   Apple's own system colour family rather than an invented ramp. Series colours
+   are used as fills/strokes only — never as text — so the vivid tones are safe. */
 export const CHART = {
-  brand: '#775DA6', // primary series — kit purple
-  brandLight: '#9B85C9', // gradient top — lighter purple
-  violet: '#70B6C1', // 2nd series — kit teal
-  sky: '#F9837C', // 3rd series — kit coral
-  cyan: '#F3CC5C', // 4th series — kit yellow
-  teal: '#FFB1B7', // 5th series — kit pink
-  rose: '#B9A7D6', // 6th series — pale purple
-  success: '#70B6C1', // kit teal — positive status
-  warning: '#F3CC5C', // kit yellow — pending status
-  danger: '#F9837C', // kit coral — alert (kit Color sign/-Alert)
-  slate: '#898989', // kit secondary text gray
-  grid: '#DCDCDC', // kit hairline
-  axis: '#898989',
+  brand: '#0066cc', // primary series — Action Blue
+  brandLight: '#2997ff', // gradient top / dark-surface sibling (Sky Link Blue)
+  violet: '#30b0c7', // 2nd series — system teal
+  sky: '#5856d6', // 3rd series — system indigo
+  cyan: '#ff9500', // 4th series — system orange
+  teal: '#ff2d55', // 5th series — system pink
+  rose: '#af52de', // 6th series — system purple
+  success: '#34c759', // system green — positive status
+  warning: '#ff9500', // system orange — pending status
+  danger: '#ff3b30', // system red — alert
+  slate: '#7a7a7a', // ink-muted-48 — neutral series / axis labels
+  grid: '#e0e0e0', // hairline
+  axis: '#7a7a7a',
 } as const
 
 /** Tooltip surface shared by every recharts `<Tooltip>` — reads the theme
@@ -28,23 +30,23 @@ export const CHART = {
 export const TOOLTIP_STYLE = {
   background: 'rgb(var(--card))',
   border: '1px solid rgb(var(--border))',
-  borderRadius: 12,
-  fontSize: 12,
+  borderRadius: 18,
+  fontSize: 14,
   color: 'rgb(var(--fg))',
-  boxShadow: '0 8px 24px rgb(0 0 0 / 0.14)',
+  boxShadow: 'var(--shadow-overlay)',
 } as const
 
 export const TOOLTIP_ITEM_STYLE = { color: 'rgb(var(--fg))' } as const
 export const TOOLTIP_LABEL_STYLE = { color: 'rgb(var(--muted))', fontWeight: 600 } as const
 
-/** Clip-status → color, using the kit's own hues. */
+/** Clip-status → color, using Apple's system status hues. */
 export const CLIP_STATUS_COLOR: Record<string, string> = {
-  published: CHART.success, // teal — positive outcome
-  approved: CHART.brand, // purple
-  scheduled: CHART.warning, // yellow — pending
-  draft: CHART.rose, // pale purple — neutral
+  published: CHART.success, // green — positive outcome
+  approved: CHART.brand, // Action Blue
+  scheduled: CHART.warning, // orange — pending
+  draft: CHART.slate, // gray — neutral
   rejected: CHART.slate, // gray
-  failed: CHART.danger, // coral
+  failed: CHART.danger, // red
 }
 
 /** Arabic labels for clip statuses (chart legends, badges). */

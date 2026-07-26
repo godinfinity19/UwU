@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowRight, Clapperboard } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui'
-import { GlowBackdrop } from '@/components/decor'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
 import { getSourceWithClips } from '@/lib/data/sources'
@@ -41,12 +40,11 @@ export default async function SourceDetailPage({ params }: RouteParams) {
 
   return (
     <div className="relative">
-      <GlowBackdrop tone="brand" />
 
-      <div className="relative space-y-5">
+      <div className="relative space-y-8">
         <Link
           href="/studio"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-fg"
+          className="inline-flex items-center gap-2 text-base text-brand transition-opacity hover:opacity-70"
         >
           <ArrowRight className="h-4 w-4" /> رجوع للاستوديو
         </Link>

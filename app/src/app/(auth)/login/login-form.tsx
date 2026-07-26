@@ -8,7 +8,6 @@ import { motion } from 'framer-motion'
 import { Clapperboard, Loader2, LogIn, Mail, UserPlus } from 'lucide-react'
 import { loginAction, signupAction, type LoginState } from './actions'
 import { isSupabaseConfigured } from '@/lib/env'
-import { GlowBackdrop } from '@/components/decor'
 import { GradientBackdrop } from '@/components/appearance/gradient-backdrop'
 import { cn } from '@/lib/utils'
 
@@ -17,13 +16,17 @@ type LoginMode = 'password' | 'magic'
 
 const PASSWORD_MIN_LENGTH = 8
 
+// Status blocks read as quiet notices: a hairline container on the pearl
+// surface, with the status colour carried by the text only (never a fill).
+const NOTICE_CLASS = 'rounded-md border border-border bg-card2 p-3 text-sm'
+
 function SubmitButton({ icon, label }: { icon: ReactNode; label: string }) {
   const { pending } = useFormStatus()
   return (
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
+      className="btn-pop flex w-full items-center justify-center gap-2 px-6 py-3 text-base"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
       {label}
@@ -44,7 +47,7 @@ function EmailField() {
         required
         dir="ltr"
         autoComplete="email"
-        className="input-base text-left"
+        className="input-base"
         placeholder="you@example.com"
       />
     </div>
@@ -54,13 +57,7 @@ function EmailField() {
 function StateMessage({ state }: { state: LoginState }) {
   if (!state) return null
   return (
-    <p
-      className={
-        state.ok
-          ? 'mt-4 rounded-lg bg-success/10 p-3 text-center text-sm text-success'
-          : 'mt-4 rounded-lg bg-danger/10 p-3 text-center text-sm text-danger'
-      }
-    >
+    <p className={cn(NOTICE_CLASS, 'mt-4 text-center', state.ok ? 'text-success' : 'text-danger')}>
       {state.message}
     </p>
   )
@@ -72,7 +69,7 @@ function LoginTab() {
 
   return (
     <>
-      <form action={formAction} className="space-y-4">
+      <form action={formAction} className="space-y-5">
         <input type="hidden" name="mode" value={mode} />
         <EmailField />
         {mode === 'password' && (
@@ -87,7 +84,7 @@ function LoginTab() {
               required
               dir="ltr"
               autoComplete="current-password"
-              className="input-base text-left"
+              className="input-base"
               placeholder="••••••••"
             />
           </div>
@@ -101,7 +98,7 @@ function LoginTab() {
       <button
         type="button"
         onClick={() => setMode(mode === 'password' ? 'magic' : 'password')}
-        className="mt-4 w-full text-center text-sm text-brand hover:underline"
+        className="mt-5 w-full text-center text-base text-brand transition-colors hover:underline"
       >
         {mode === 'password' ? 'الدخول برابط على الإيميل بدلًا من كلمة السر' : 'الدخول بكلمة السر'}
       </button>
@@ -119,18 +116,18 @@ function SignupTab() {
   if (emailSent) {
     return (
       <div className="py-4 text-center">
-        <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-success/10 text-success">
+        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card2 text-success">
           <Mail className="h-6 w-6" />
         </span>
-        <h2 className="text-lg font-bold">راجع بريدك لتأكيد الحساب</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">{state?.message}</p>
+        <h2 className="font-display text-lg font-semibold">راجع بريدك لتأكيد الحساب</h2>
+        <p className="mt-3 text-base leading-relaxed text-muted">{state?.message}</p>
       </div>
     )
   }
 
   return (
     <>
-      <form action={formAction} className="space-y-4">
+      <form action={formAction} className="space-y-5">
         <EmailField />
         <div>
           <label className="label-base" htmlFor="new-password">
@@ -144,10 +141,10 @@ function SignupTab() {
             minLength={PASSWORD_MIN_LENGTH}
             dir="ltr"
             autoComplete="new-password"
-            className="input-base text-left"
+            className="input-base"
             placeholder="••••••••"
           />
-          <p className="mt-1.5 text-xs text-muted">{PASSWORD_MIN_LENGTH} أحرف على الأقل.</p>
+          <p className="mt-2 text-xs text-muted">{PASSWORD_MIN_LENGTH} أحرف على الأقل.</p>
         </div>
         <SubmitButton icon={<UserPlus className="h-4 w-4" />} label="إنشاء الحساب" />
       </form>
@@ -162,53 +159,57 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'signup', label: 'إنشاء حساب' },
 ]
 
+/**
+ * Sign-in surface — one calm card centred on the parchment canvas: an app mark,
+ * two chips to pick the mode, pill fields, and a single Action Blue CTA. No
+ * second accent, no elevation, no hover choreography.
+ */
 export function LoginForm() {
   const searchParams = useSearchParams()
   const [tab, setTab] = useState<Tab>(searchParams.get('mode') === 'signup' ? 'signup' : 'login')
   const configured = isSupabaseConfigured()
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+    <main className="relative flex min-h-screen items-center justify-center px-4 py-16">
       <GradientBackdrop />
-      <GlowBackdrop tone="brand" />
       <motion.div
         className="relative w-full max-w-md"
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
-        <div className="mb-6 text-center">
+        <div className="mb-8 text-center">
           <motion.div
-            className="gradient-brand mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-glow"
-            initial={{ scale: 0.6, rotate: -12, opacity: 0 }}
-            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-lg bg-brand text-white"
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.1 }}
           >
             <Clapperboard className="h-7 w-7" />
           </motion.div>
-          <h1 className="text-2xl font-bold">مصنع الريلز</h1>
-          <p className="mt-1 text-sm text-muted">
+          <h1 className="font-display text-2xl font-semibold">مصنع الريلز</h1>
+          <p className="mt-3 text-base text-muted">
             {tab === 'signup' ? 'أنشئ حسابك وابدأ خلال دقائق' : 'مركز أتمتة المحتوى — سجّل دخولك'}
           </p>
         </div>
 
         <div className="card p-6">
           {!configured && (
-            <div className="mb-4 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-              Supabase لسه مش متظبّط. حدّد المفاتيح في <code>app/.env.local</code> الأول.
+            <div className={cn(NOTICE_CLASS, 'mb-5 text-warning')}>
+              Supabase لسه مش متظبّط. حدّد المفاتيح في <code className="ltr">app/.env.local</code>{' '}
+              الأول.
             </div>
           )}
 
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl input-glass p-1">
+          {/* Mode picker: chips, so selection is a 2px Action Blue border. */}
+          <div className="mb-6 flex gap-2">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={cn(
-                  'rounded-lg py-2 text-sm font-semibold transition-all duration-200',
-                  tab === t.id ? 'bg-card2 text-fg shadow-card' : 'text-muted hover:text-fg',
-                )}
+                data-selected={tab === t.id}
+                className="chip flex-1 py-3 text-muted"
               >
                 {t.label}
               </button>
@@ -218,13 +219,13 @@ export function LoginForm() {
           {tab === 'login' ? <LoginTab /> : <SignupTab />}
         </div>
 
-        <p className="mt-6 text-center text-xs text-muted">
+        <p className="mt-8 text-center text-xs text-muted">
           {tab === 'signup'
             ? 'بإنشائك حسابًا أنت توافق على شروط الاستخدام.'
             : 'محمي بالكامل — كل صفحات اللوحة تتطلب تسجيل الدخول.'}
         </p>
-        <p className="mt-2 text-center text-xs">
-          <Link href="/" className="text-muted transition-colors hover:text-brand">
+        <p className="mt-3 text-center text-sm">
+          <Link href="/" className="text-brand transition-colors hover:underline">
             → الرجوع للصفحة الرئيسية
           </Link>
         </p>

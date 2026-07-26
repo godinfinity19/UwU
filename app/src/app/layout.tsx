@@ -29,14 +29,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "try{var d=document.documentElement;if(localStorage.getItem('rf-theme')==='dark')d.setAttribute('data-theme','dark');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
           }}
         />
-        {/* Inter (the kit's face) + IBM Plex Sans Arabic (its Arabic pairing)
-            via <link> (not next/font) to keep builds fast and offline-safe;
-            degrades to the system stacks in globals.css if Google is blocked. */}
+        {/* SF Pro is Apple's proprietary face and resolves natively via
+            -apple-system on Apple platforms (see globals.css). Everywhere else
+            the spec prescribes Inter as the substitute; IBM Plex Sans Arabic
+            carries the Arabic. Weights follow the spec's 300/400/600/700 ladder
+            — 500 is deliberately absent. Loaded via <link> (not next/font) to
+            keep builds fast and offline-safe. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;600;700&display=swap"
           rel="stylesheet"
         />
       </head>

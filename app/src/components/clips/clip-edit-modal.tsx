@@ -13,7 +13,7 @@ function SaveButton() {
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
+      className="btn-pop flex w-full items-center justify-center gap-2 px-6 py-3 text-base"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ التعديلات
@@ -53,23 +53,25 @@ export function ClipEditModal({ clip, onClose }: { clip: DashboardClip; onClose:
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
 
-      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl shadow-pop sm:m-3 sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border/70 p-4">
-          <h3 className="text-sm font-bold text-fg">تعديل المقطع</h3>
+      {/* A layer that opens OVER content: .overlay-glass supplies the one
+          sanctioned overlay shadow, so no shadow utility belongs here. */}
+      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:m-3 sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-border p-6">
+          <h3 className="font-display text-lg font-semibold text-fg">تعديل المقطع</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form action={action} className="flex-1 space-y-3 overflow-y-auto p-4">
+        <form action={action} className="flex-1 space-y-5 overflow-y-auto p-6">
           <input type="hidden" name="id" value={clip.id} />
           <div>
-            <label htmlFor="clip-title" className="mb-1 block text-[11px] font-semibold text-muted">
+            <label htmlFor="clip-title" className="label-base">
               العنوان
             </label>
             <input
@@ -77,11 +79,11 @@ export function ClipEditModal({ clip, onClose }: { clip: DashboardClip; onClose:
               name="title"
               defaultValue={clip.title ?? ''}
               placeholder="عنوان المقطع"
-              className="input-base w-full text-sm"
+              className="input-base w-full"
             />
           </div>
           <div>
-            <label htmlFor="clip-caption" className="mb-1 block text-[11px] font-semibold text-muted">
+            <label htmlFor="clip-caption" className="label-base">
               الوصف / الكابشن
             </label>
             <textarea
@@ -90,11 +92,11 @@ export function ClipEditModal({ clip, onClose }: { clip: DashboardClip; onClose:
               defaultValue={clip.caption ?? ''}
               rows={4}
               placeholder="وصف المقطع…"
-              className="input-base w-full resize-y text-sm"
+              className="input-base w-full resize-y"
             />
           </div>
           <div>
-            <label htmlFor="clip-hashtags" className="mb-1 block text-[11px] font-semibold text-muted">
+            <label htmlFor="clip-hashtags" className="label-base">
               الهاشتاجات
             </label>
             <input
@@ -103,13 +105,13 @@ export function ClipEditModal({ clip, onClose }: { clip: DashboardClip; onClose:
               defaultValue={(clip.hashtags ?? []).map((h) => `#${h}`).join(' ')}
               placeholder="#reels #viral"
               dir="ltr"
-              className="input-base ltr w-full text-sm"
+              className="input-base ltr w-full"
             />
-            <p className="mt-1 text-[10px] text-muted">افصل بينها بمسافة أو فاصلة — علامة # اختيارية.</p>
+            <p className="mt-2 text-sm text-muted">افصل بينها بمسافة أو فاصلة — علامة # اختيارية.</p>
           </div>
 
           {state && (
-            <p className={cn('text-xs font-medium', state.ok ? 'text-success' : 'text-danger')}>{state.message}</p>
+            <p className={cn('text-sm', state.ok ? 'text-success' : 'text-danger')}>{state.message}</p>
           )}
 
           <SaveButton />

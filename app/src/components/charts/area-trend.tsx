@@ -1,15 +1,6 @@
 'use client'
 
-import { useId } from 'react'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { CHART, TOOLTIP_ITEM_STYLE, TOOLTIP_LABEL_STYLE, TOOLTIP_STYLE } from './theme'
 
 export interface TrendPoint {
@@ -18,9 +9,11 @@ export interface TrendPoint {
 }
 
 /**
- * Smooth area trend with a blue→transparent gradient fill and a glowing line —
- * the reference's signature "income over time" chart. `useId` keeps each
- * instance's defs unique so multiple charts on one page don't collide.
+ * Smooth area trend — the "activity over time" chart.
+ *
+ * «Apple» treatment: the chart chrome recedes. One 2px Action Blue line, a flat
+ * fill at 12% of that line's colour (the spec allows no gradients), a hairline
+ * horizontal grid and 14px muted axis labels. No glow, no drop shadow.
  */
 export function AreaTrend({
   data,
@@ -35,30 +28,15 @@ export function AreaTrend({
   showAxis?: boolean
   valueSuffix?: string
 }) {
-  const gid = useId().replace(/:/g, '')
   return (
     <div style={{ height }} className="w-full" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 12, right: 8, bottom: 0, left: showAxis ? 0 : 8 }}>
-          <defs>
-            <linearGradient id={`area-${gid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.4} />
-              <stop offset="55%" stopColor={color} stopOpacity={0.12} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-            <filter id={`glow-${gid}`} x="-10%" y="-40%" width="120%" height="180%">
-              <feGaussianBlur stdDeviation="3" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
           <CartesianGrid vertical={false} stroke={CHART.grid} />
           {showAxis && (
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 11, fill: CHART.axis }}
+              tick={{ fontSize: 14, fill: CHART.axis }}
               tickLine={false}
               axisLine={false}
               minTickGap={24}
@@ -66,14 +44,14 @@ export function AreaTrend({
           )}
           {showAxis && (
             <YAxis
-              tick={{ fontSize: 11, fill: CHART.axis }}
+              tick={{ fontSize: 14, fill: CHART.axis }}
               tickLine={false}
               axisLine={false}
-              width={34}
+              width={40}
             />
           )}
           <Tooltip
-            cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: '4 4' }}
+            cursor={{ stroke: CHART.grid, strokeWidth: 1 }}
             contentStyle={TOOLTIP_STYLE}
             itemStyle={TOOLTIP_ITEM_STYLE}
             labelStyle={TOOLTIP_LABEL_STYLE}
@@ -83,11 +61,11 @@ export function AreaTrend({
             type="monotone"
             dataKey="value"
             stroke={color}
-            strokeWidth={2.75}
-            fill={`url(#area-${gid})`}
-            filter={`url(#glow-${gid})`}
+            strokeWidth={2}
+            fill={color}
+            fillOpacity={0.12}
             dot={false}
-            activeDot={{ r: 5, strokeWidth: 2, stroke: '#0A0C13', fill: color }}
+            activeDot={{ r: 4, strokeWidth: 0, fill: color }}
           />
         </AreaChart>
       </ResponsiveContainer>
