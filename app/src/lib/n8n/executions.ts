@@ -29,6 +29,8 @@ export type N8nExecution = {
   startedAt: string | null
   stoppedAt: string | null
   finished: boolean
+  /** How the run started: 'webhook' = someone asked for it, 'trigger' = a timer. */
+  mode: string | null
 }
 
 export type N8nWorkflow = { id: string; name: string; active: boolean }
@@ -77,6 +79,10 @@ const executionItem = z
       .nullish()
       .transform((v) => v ?? null),
     finished: z.boolean().optional().default(false),
+    mode: z
+      .string()
+      .nullish()
+      .transform((v) => v ?? null),
   })
   .passthrough()
 
@@ -109,7 +115,19 @@ function toExecution(e: z.infer<typeof executionItem>): N8nExecution {
     startedAt: e.startedAt,
     stoppedAt: e.stoppedAt,
     finished: e.finished,
+    mode: e.mode,
   }
+}
+
+/**
+ * Background heartbeats — runs nobody asked for. The unified workflow's Schedule
+ * trigger fires every 5 minutes, so ~290 of these appear per day and used to
+ * flood the activity feed: the owner pasted a link, saw a "task" start and finish
+ * a minute later, and concluded the pipeline had run. Only webhook-started runs
+ * represent work a human requested.
+ */
+function isScheduledTick(e: N8nExecution): boolean {
+  return e.mode === 'trigger' || e.mode === 'internal'
 }
 
 async function listExecutions(creds: N8nCredentials, query: string): Promise<N8nExecution[]> {
@@ -126,14 +144,20 @@ async function listExecutions(creds: N8nCredentials, query: string): Promise<N8n
  * Polling the default list alone is why the dashboard could never show live
  * progress: by the time work was visible, it was over. Running ones are listed
  * first so the newest-first order survives the merge.
+ *
+ * Scheduler ticks are excluded — see {@link isScheduledTick}. The raw list is
+ * fetched wider than `limit` because those ticks would otherwise consume the
+ * whole page and hide the real runs underneath them.
  */
 export async function fetchExecutions(creds: N8nCredentials, limit = 25): Promise<N8nExecution[]> {
   const [running, recent] = await Promise.all([
     listExecutions(creds, `limit=${limit}&status=running`).catch(() => [] as N8nExecution[]),
-    listExecutions(creds, `limit=${limit}`),
+    listExecutions(creds, `limit=${Math.max(limit * 4, 100)}`),
   ])
   const seen = new Set(running.map((e) => e.id))
   return [...running, ...recent.filter((e) => !seen.has(e.id))]
+    .filter((e) => !isScheduledTick(e))
+    .slice(0, limit)
 }
 
 /** Map of workflowId → workflow (to label executions with a human name). */

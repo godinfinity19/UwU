@@ -77,8 +77,12 @@ class N8nPipelineTrigger implements PipelineTrigger {
     }
   }
 
-  startClipJob(url: string): Promise<TriggerResult> {
-    return this.post('clip-job', { url }, 'بدأ التشغيل ✅ — المسودات هتظهر خلال دقيقة أو دقيقتين.')
+  startClipJob(url: string, force = false): Promise<TriggerResult> {
+    return this.post(
+      'clip-job',
+      { url, force },
+      'بدأ التشغيل ✅ — القص بياخد حوالي ١٥ دقيقة، والمسودات هتظهر في الاستوديو أول ما تجهز.',
+    )
   }
 
   processLatest(): Promise<TriggerResult> {

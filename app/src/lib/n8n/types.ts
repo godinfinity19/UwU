@@ -29,8 +29,11 @@ export type PublishRequest = {
 export type PublishPayload = PublishRequest & { platformToken: string | null }
 
 export interface PipelineTrigger {
-  /** Kick off the clip pipeline for a specific YouTube URL. */
-  startClipJob(url: string): Promise<TriggerResult>
+  /**
+   * Kick off the clip pipeline for a specific YouTube URL. `force` re-cuts a
+   * video the pipeline already processed (it otherwise stops at its dedup gate).
+   */
+  startClipJob(url: string, force?: boolean): Promise<TriggerResult>
   /** Ask the resolver to pick the channel's latest landscape video and process it. */
   processLatest(): Promise<TriggerResult>
   /** Publish an approved clip to the given platform via the unified publish webhook. */

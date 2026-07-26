@@ -68,6 +68,46 @@ export async function getSourceVideos(orgId: string): Promise<SourceSummary[]> {
   })
 }
 
+/**
+ * The YouTube video id inside any of its URL shapes (watch?v=, youtu.be/,
+ * /shorts/, /embed/). Null when the URL carries no recognizable id.
+ */
+export function youtubeVideoId(url: string): string | null {
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/,
+  )
+  return match?.[1] ?? null
+}
+
+/**
+ * Has this org already processed this video? Returns the existing source row so
+ * the caller can link to it. WHY this exists: the n8n pipeline dedups internally
+ * and simply stops — a *silent* skip that reported "success" while producing no
+ * clips (the owner pasted an already-cut video twice and waited for drafts that
+ * were never coming). Checking here lets the dashboard say so out loud (§1 fail
+ * loudly, §13 no silent skips).
+ */
+export async function findProcessedSource(
+  orgId: string,
+  videoId: string,
+): Promise<{ id: string; title: string | null; clip_count: number } | null> {
+  const admin = createSupabaseAdminClient()
+  const { data, error } = await admin
+    .from('source_videos')
+    .select('id, title')
+    .eq('org_id', orgId)
+    .eq('platform_video_id', videoId)
+    .maybeSingle()
+  if (error) throw new Error(`findProcessedSource failed: ${error.message}`)
+  if (!data) return null
+  const { count } = await admin
+    .from('clips')
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .eq('source_video_id', data.id)
+  return { id: data.id, title: data.title, clip_count: count ?? 0 }
+}
+
 /** One source + its clips (for the source-detail workflow graph). Null if not found. */
 export async function getSourceWithClips(
   orgId: string,

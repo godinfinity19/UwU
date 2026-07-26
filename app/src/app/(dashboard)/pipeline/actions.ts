@@ -17,9 +17,15 @@ import {
   updateClipMetadata,
 } from '@/lib/data/clips'
 import { hasActivePost, createScheduledPost } from '@/lib/data/posts'
+import { findProcessedSource, youtubeVideoId } from '@/lib/data/sources'
 import { UserFacingError } from '@/lib/errors'
 
-export type ActionState = { ok: boolean; message: string } | null
+export type ActionState = {
+  ok: boolean
+  message: string
+  /** Machine-readable outcome so the UI can offer the right follow-up (not string-matching). */
+  code?: 'already_processed'
+} | null
 
 const youtubeUrl = z
   .string()
@@ -62,11 +68,40 @@ async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): P
   }
 }
 
-/** Start the clip pipeline for a pasted YouTube URL. */
+/**
+ * Start the clip pipeline for a pasted YouTube URL.
+ *
+ * Pre-flight dedup check: the n8n pipeline stops silently at its own dedup gate
+ * when a video was already processed — the webhook still 200s, so the dashboard
+ * used to answer "started ✅" for work that would never produce a single clip.
+ * We now detect that here and say so, offering an explicit re-cut instead
+ * (`force`), which the workflow's gate honours.
+ */
 export async function startClipJob(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = youtubeUrl.safeParse(String(formData.get('url') ?? ''))
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'رابط غير صالح.' }
-  return runTrigger((t) => t.startClipJob(parsed.data))
+  const force = String(formData.get('force') ?? '') === 'true'
+
+  if (!force) {
+    const org = await resolveOrg()
+    if ('error' in org) return org.error
+    const videoId = youtubeVideoId(parsed.data)
+    if (videoId) {
+      const existing = await findProcessedSource(org.orgId, videoId)
+      if (existing) {
+        return {
+          ok: false,
+          code: 'already_processed',
+          message:
+            existing.clip_count > 0
+              ? `الفيديو ده اتقطّع قبل كده وطلع منه ${existing.clip_count} مقطع — افتحه من «الاستوديو» تحت. لو عايز تقصّه من جديد اضغط «أعد القص».`
+              : 'الفيديو ده مسجّل عندنا قبل كده لكن من غير مقاطع — اضغط «أعد القص» عشان نعيد المحاولة.',
+        }
+      }
+    }
+  }
+
+  return runTrigger((t) => t.startClipJob(parsed.data, force))
 }
 
 /** Ask the resolver to process the channel's latest landscape video. */

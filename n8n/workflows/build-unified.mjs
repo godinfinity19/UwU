@@ -224,9 +224,16 @@ return moments.slice(0, 3).map((m, i) => ({ json: {
 }}));
 `.trim()
 
-// Dedup gate: stop the pipeline (no new drafts) if this video was already
-// processed. "Dedup: find" (alwaysOutputData) hands us either the existing row
-// or an empty placeholder; we normalize across n8n's array-splitting behavior.
+// Dedup gate: don't re-cut a video this org already processed. "Dedup: find"
+// (alwaysOutputData) hands us either the existing row or an empty placeholder;
+// we normalize across n8n's array-splitting behavior.
+//
+// It THROWS instead of returning [] — an empty return finished the execution as
+// "success", so the dashboard reported "started ✅" for a run that would never
+// produce a clip (the owner pasted an already-cut video and waited for drafts
+// that were never coming). Failing loudly makes the skip visible in the activity
+// centre. The dashboard also checks before firing; `force: true` (the "أعد القص"
+// button) bypasses the gate for a deliberate re-cut.
 const dedupGateCode = `
 const dl = $('Download').first().json;
 // Landscape-only rule: Reels are cut from WIDE videos. Reject a vertical source
@@ -235,13 +242,16 @@ const w = Number(dl.width) || 0, h = Number(dl.height) || 0;
 if (w && h && h > w) {
   throw new Error('Source is vertical (' + w + 'x' + h + ') — Reels are cut from landscape videos only.');
 }
+const force = $('Webhook').first().json.body?.force === true;
 let exists = false;
 for (const it of $input.all()) {
   const j = it.json;
   if (Array.isArray(j)) { if (j.length > 0) exists = true; }
   else if (j && j.id) { exists = true; }
 }
-if (exists) return []; // intentional, visible skip — already processed
+if (exists && !force) {
+  throw new Error('Already processed: "' + (dl.title || dl.id) + '" was cut before. Use "أعد القص" to re-cut it.');
+}
 return [{ json: dl }];
 `.trim()
 
