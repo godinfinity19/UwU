@@ -473,9 +473,17 @@ const c = $json;
 if (!c || !c.id) throw new Error('clip not found for the given clipId');
 if (!c.storage_path) throw new Error('clip has no storage_path (media not uploaded yet)');
 const caption = String(c.caption || '').trim();
-const title = (caption.slice(0, 90) || c.title || 'Reel').replace(/\\s+/g, ' ').trim();
-const description = (caption + '\\n\\n#Shorts').trim();
 const body = $('Trigger (publish)').item.json.body || {};
+// Per-platform overrides from the dashboard publish modal, falling back to the
+// clip's own caption/hashtags when the dashboard sends none (backward-compatible).
+const overrideTitle = String(body.title || '').trim();
+const overrideTags = Array.isArray(body.hashtags) ? body.hashtags : [];
+const title = (overrideTitle || caption.slice(0, 90) || c.title || 'Reel').replace(/\\s+/g, ' ').trim();
+const tagStr = overrideTags.length
+  ? overrideTags.map((t) => '#' + String(t).replace(/^#+/, '')).join(' ')
+  : '#Shorts';
+const baseBody = overrideTitle || caption;
+const description = (baseBody + '\\n\\n' + tagStr).trim();
 const platform = String(body.platform || 'youtube').toLowerCase();
 return [{ json: {
   clipId: c.id,
