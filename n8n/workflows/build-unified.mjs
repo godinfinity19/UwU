@@ -127,13 +127,21 @@ const SUPA_HEADERS = [
 // ============================================================================
 
 // Force Gemini to return a complete, well-formed JSON array (no truncation, no
-// markdown fences). thinkingBudget:0 keeps the whole token budget for output;
-// maxOutputTokens gives ample room so the array is never cut off mid-object.
+// markdown fences).
+//
+// NO `thinkingConfig`: the model behind the `gemini-flash-latest` alias moved on
+// and now REJECTS `thinkingBudget: 0` outright — every clip job died with
+// "Request contains an invalid argument" (400). Verified by replaying the exact
+// request against the live API: identical body minus thinkingConfig succeeds and
+// still honours responseSchema.
+//
+// maxOutputTokens is raised because thinking tokens now share that budget — the
+// old 2048 was sized for output only, and leaving it there would reintroduce the
+// truncated-array failure that responseSchema was added to prevent.
 const GEN_CONFIG = {
   responseMimeType: 'application/json',
   temperature: 0.4,
-  maxOutputTokens: 2048,
-  thinkingConfig: { thinkingBudget: 0 },
+  maxOutputTokens: 8192,
   responseSchema: {
     type: 'ARRAY',
     items: {
