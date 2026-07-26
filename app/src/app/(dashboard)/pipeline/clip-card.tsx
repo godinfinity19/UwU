@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Check, X, RotateCcw, Film, Clock, TrendingUp, Play, ExternalLink, Loader2, MoreVertical, Trash2, Inbox } from 'lucide-react'
 import { Badge } from '@/components/ui'
-import type { ClipStatus } from '@/types/db'
+import { PlatformIcon } from '@/components/platforms/platform-icons'
+import type { ClipStatus, Platform } from '@/types/db'
 import type { DashboardClip } from '@/lib/data/clips'
 import { PUBLISH_PLATFORM_BY_ID } from '@/lib/publishing/targets'
 import { PublishLauncher } from '@/components/publishing/publish-modal'
@@ -17,6 +18,31 @@ const STATUS_META: Record<ClipStatus, { label: string; tone: 'brand' | 'success'
   published: { label: 'منشور', tone: 'success' },
   rejected: { label: 'مرفوض', tone: 'danger' },
   failed: { label: 'فشل', tone: 'danger' },
+}
+
+/** Brand-colored icons of the platforms a clip has actually been published to. */
+function PublishedIcons({ platforms }: { platforms: Platform[] }) {
+  return (
+    <div className="mb-3 flex items-center gap-1.5">
+      <span className="text-[11px] text-muted">نُشر على</span>
+      {platforms.map((p) => {
+        const meta = PUBLISH_PLATFORM_BY_ID[p]
+        return (
+          <span
+            key={p}
+            title={meta.labelAr}
+            className="flex h-6 w-6 items-center justify-center rounded-full ring-1 ring-inset ring-white/10"
+            style={{ backgroundColor: meta.brandColor }}
+          >
+            <PlatformIcon
+              platform={p}
+              className={`h-3.5 w-3.5 ${meta.darkOnBrand ? 'text-black' : 'text-white'}`}
+            />
+          </span>
+        )
+      })}
+    </div>
+  )
 }
 
 function ActionButton({
@@ -163,6 +189,10 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
             </span>
           )}
         </div>
+
+        {clip.published_platforms.length > 0 && (
+          <PublishedIcons platforms={clip.published_platforms} />
+        )}
 
         {/* Actions */}
         <div className="mt-auto flex flex-wrap gap-2">
