@@ -40,14 +40,14 @@ function ProfileCard({ userName }: { userName: string }) {
           <Link
             href="/assistant"
             title="المساعد الذكي"
-            className="hover-lift flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-fg"
+            className="hover-lift flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-card2 hover:text-fg"
           >
             <Sparkles className="h-4 w-4" />
           </Link>
           <Link
             href="/settings"
             title="الإعدادات"
-            className="hover-lift flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-fg"
+            className="hover-lift flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-card2 hover:text-fg"
           >
             <Settings className="h-4 w-4" />
           </Link>
@@ -68,11 +68,7 @@ function ProCtaCard() {
         href="/settings"
         className="gradient-brand group relative flex items-center gap-3 overflow-hidden rounded-2xl p-3.5 text-white shadow-glow transition-transform duration-300 hover:-translate-y-0.5"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgb(255_255_255/0.25),transparent_60%)]"
-        />
-        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 ring-1 ring-inset ring-white/30">
+        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-2 ring-inset ring-black/50">
           <Rocket className="h-5 w-5" />
         </span>
         <div className="relative min-w-0">
@@ -96,7 +92,7 @@ export function Sidebar({
     // The aside is sticky + full-height; the padding creates the floating margin
     // so the panel reads as a rounded, contained card — not an edge-to-edge rail.
     <aside className="sticky top-0 hidden h-screen shrink-0 p-3 md:flex md:w-[17.5rem]">
-      <div className="surface-chrome flex h-full w-full flex-col overflow-hidden rounded-[1.75rem] border border-white/10 shadow-card">
+      <div className="surface-chrome flex h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-ink shadow-card">
         <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <span className="gradient-brand flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-glow">
             <Clapperboard className="h-[18px] w-[18px]" />
@@ -120,7 +116,7 @@ export function Sidebar({
                 className={cn(
                   // hover-lift animates the ps hover-slide (RTL-safe: logical padding).
                   'hover-lift group relative flex items-center gap-3 rounded-xl py-2.5 pe-3 ps-3 text-sm font-medium',
-                  active ? 'text-brand' : 'text-muted hover:bg-white/5 hover:ps-4 hover:text-fg',
+                  active ? 'text-brand' : 'text-muted hover:bg-card2 hover:ps-4 hover:text-fg',
                 )}
               >
                 {active && (
@@ -153,7 +149,7 @@ export function Sidebar({
         </div>
 
         <div className="px-5 pb-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-muted ring-1 ring-inset ring-border">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-card2 px-2.5 py-1 text-[11px] text-muted ring-1 ring-inset ring-border">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
             النسخة 0.2 — المرحلة 2
           </span>

@@ -60,7 +60,7 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
                     {platforms.map((p) => (
                       <div
                         key={p.id}
-                        className="relative overflow-hidden rounded-xl border border-border bg-white/[0.02] p-3"
+                        className="relative overflow-hidden rounded-xl border border-border bg-card2 p-3"
                       >
                         <span aria-hidden className="gradient-brand absolute inset-y-0 start-0 w-1" />
                         <div className="mb-1 ps-2 font-semibold text-brand">

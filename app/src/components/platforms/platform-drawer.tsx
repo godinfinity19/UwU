@@ -70,7 +70,7 @@ export function PlatformDrawer({
       {open && meta && platformId && status && (
         <div className="fixed inset-0 z-50">
           <motion.div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/60"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -79,7 +79,7 @@ export function PlatformDrawer({
           />
 
           <motion.aside
-            className="overlay-glass absolute inset-y-0 left-0 flex w-full max-w-md flex-col overflow-hidden rounded-e-[1.5rem] border-e border-white/10 shadow-pop sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-[1.5rem] sm:border"
+            className="overlay-glass absolute inset-y-0 left-0 flex w-full max-w-md flex-col overflow-hidden rounded-e-2xl shadow-pop sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-2xl"
             initial={{ x: '-101%', opacity: 0.6 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: '-101%', opacity: 0.6 }}
@@ -88,7 +88,7 @@ export function PlatformDrawer({
             {/* Header */}
             <div className="flex items-center gap-3 border-b border-border/70 p-4">
               <span
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-1 ring-inset ring-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-2 ring-inset ring-ink"
                 style={{ backgroundColor: meta.brandColor }}
               >
                 <PlatformIcon platform={platformId} className="h-6 w-6" />
@@ -115,7 +115,7 @@ export function PlatformDrawer({
                 type="button"
                 onClick={onClose}
                 aria-label="إغلاق"
-                className="hover-lift flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-fg"
+                className="hover-lift flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-card2 hover:text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -145,7 +145,7 @@ export function PlatformDrawer({
                 showInsightsTab && connected ? (
                   <InsightsPanel platform={platformId} />
                 ) : (
-                  <p className="rounded-xl border border-dashed border-border bg-white/5 px-4 py-10 text-center text-xs text-muted">
+                  <p className="rounded-xl border border-dashed border-border bg-card2 px-4 py-10 text-center text-xs text-muted">
                     اربط المنصة بالمفاتيح عشان تشوف التحليلات وأفضل أوقات النشر.
                   </p>
                 )

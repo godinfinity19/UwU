@@ -69,7 +69,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }) {
                 {PLATFORMS.map((platform) => (
                   <label
                     key={platform}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border input-glass px-3 py-2 text-sm text-fg transition hover:border-brand/40 hover:bg-white/5 has-[:checked]:border-brand/60 has-[:checked]:bg-brand-soft has-[:checked]:text-fg"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg input-glass px-3 py-2 text-sm text-fg transition hover:border-brand/40 hover:bg-card2 has-[:checked]:border-brand/60 has-[:checked]:bg-brand-soft has-[:checked]:text-fg"
                   >
                     <input
                       type="checkbox"
@@ -196,7 +196,7 @@ function SaveButton() {
     <button
       type="submit"
       disabled={pending}
-      className="gradient-brand inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-glow transition-transform hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-60"
+      className="btn-pop inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ الإعدادات

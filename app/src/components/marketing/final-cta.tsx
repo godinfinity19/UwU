@@ -12,7 +12,7 @@ export function FinalCta({ isAuthed }: { isAuthed: boolean }) {
     <section id="pricing" className="scroll-mt-24 pb-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <RevealOnScroll>
-          <div className="gradient-brand relative overflow-hidden rounded-3xl px-6 py-14 text-center text-white shadow-glow sm:px-10 sm:py-16">
+          <div className="gradient-brand relative overflow-hidden rounded-2xl px-6 py-14 text-center text-white shadow-glow sm:px-10 sm:py-16">
             <GlowBackdrop tone="light" />
             <GridMesh />
             <div className="relative z-10">

@@ -64,7 +64,7 @@ export function ContentLibrary({ clips }: { clips: DashboardClip[] }) {
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
                 active
                   ? 'bg-fg text-bg shadow-glow'
-                  : 'bg-white/[0.06] text-muted hover:bg-white/[0.1] hover:text-fg'
+                  : 'bg-card2 text-muted hover:text-fg'
               }`}
             >
               {f.labelAr}

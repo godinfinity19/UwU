@@ -77,7 +77,7 @@ export function AppearancePanel(): JSX.Element {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hover-lift flex w-full items-center justify-center gap-2 rounded-full bg-white/5 px-3 py-2 text-[12px] font-semibold text-muted ring-1 ring-inset ring-border hover:text-fg"
+        className="hover-lift flex w-full items-center justify-center gap-2 rounded-full bg-card2 px-3 py-2 text-[12px] font-semibold text-muted ring-1 ring-inset ring-border hover:text-fg"
       >
         <Sliders className="h-3.5 w-3.5" />
         المظهر
@@ -88,7 +88,7 @@ export function AppearancePanel(): JSX.Element {
           <button
             type="button"
             aria-label="إغلاق"
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/40"
             onClick={() => setOpen(false)}
           />
           <div className="card relative m-3 w-full max-w-sm p-5">
@@ -100,7 +100,7 @@ export function AppearancePanel(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-fg"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-card2 hover:text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -144,7 +144,7 @@ export function AppearancePanel(): JSX.Element {
                       'flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition',
                       bgMode === mode
                         ? 'border-brand/40 bg-brand-soft text-fg'
-                        : 'border-border bg-white/5 text-muted hover:text-fg',
+                        : 'border-border bg-card2 text-muted hover:text-fg',
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -167,7 +167,7 @@ export function AppearancePanel(): JSX.Element {
                 type="button"
                 disabled={busy}
                 onClick={() => fileRef.current?.click()}
-                className="hover-lift flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white/5 px-3 py-2.5 text-sm font-semibold text-fg hover:bg-white/10 disabled:opacity-50"
+                className="hover-lift flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card2 px-3 py-2.5 text-sm font-semibold text-fg disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {busy ? 'جارٍ المعالجة…' : 'ارفع صورة من جهازك'}

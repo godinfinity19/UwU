@@ -62,7 +62,7 @@ export function ActivityToasts({
               <button
                 type="button"
                 onClick={() => onDismiss(toast.key)}
-                className="-me-1 -mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-white/5 hover:text-fg"
+                className="-me-1 -mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
                 aria-label="إغلاق التنبيه"
               >
                 <X className="h-3 w-3" />

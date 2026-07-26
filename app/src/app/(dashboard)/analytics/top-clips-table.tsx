@@ -31,7 +31,7 @@ function RankBadge({ rank }: { rank: number }) {
     )
   }
   return (
-    <span className="tnum flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.04] text-xs font-semibold text-muted ring-1 ring-inset ring-white/10">
+    <span className="tnum flex h-7 w-7 items-center justify-center rounded-lg bg-card2 text-xs font-semibold text-muted ring-2 ring-inset ring-ink">
       {rank}
     </span>
   )
@@ -55,7 +55,7 @@ export function TopClipsTable({ rows }: { rows: TopClipRow[] }) {
           {rows.map((row) => (
             <tr
               key={row.id}
-              className="border-t border-border transition-colors hover:bg-white/5"
+              className="border-t border-border transition-colors hover:bg-card2"
             >
               <td className="py-3 pe-2">
                 <RankBadge rank={row.rank} />

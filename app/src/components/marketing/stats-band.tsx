@@ -27,7 +27,7 @@ function StatTile({
   return (
     <div className="glass p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-inset ring-white/25">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-2 ring-inset ring-black/50">
           {icon}
         </span>
         <Sparkline points={[...spark]} className="h-7 w-16 text-white/70" />
@@ -44,7 +44,7 @@ export function StatsBand() {
     <section className="py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <RevealOnScroll>
-          <div className="gradient-brand relative overflow-hidden rounded-3xl p-6 text-white shadow-glow sm:p-10">
+          <div className="gradient-brand relative overflow-hidden rounded-2xl p-6 text-white shadow-glow sm:p-10">
             <GlowBackdrop tone="light" />
             <GridMesh />
             <div className="relative z-10">

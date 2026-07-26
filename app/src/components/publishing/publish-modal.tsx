@@ -31,13 +31,13 @@ function Toggle({ on, disabled, onChange }: { on: boolean; disabled?: boolean; o
       dir="ltr"
       onClick={() => onChange(!on)}
       className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        on ? 'bg-brand' : 'bg-white/15',
+        'relative h-6 w-11 shrink-0 rounded-full ring-2 ring-inset ring-ink transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        on ? 'bg-pop' : 'bg-card2',
       )}
     >
       <span
         className={cn(
-          'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform',
+          'absolute left-0.5 top-0.5 h-5 w-5 rounded-full border-2 border-ink bg-white transition-transform',
           on && 'translate-x-5',
         )}
       />
@@ -158,16 +158,16 @@ export function PublishModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
 
-      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-white/10 shadow-pop sm:m-3 sm:rounded-2xl">
+      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl shadow-pop sm:m-3 sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-border/70 p-4">
           <h3 className="text-sm font-bold text-fg">نشر المقطع</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-white/5 hover:text-fg"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>
@@ -180,10 +180,10 @@ export function PublishModal({
             const notConnected = connected != null && !connected.has(p.id)
             const isExpanded = expanded === p.id
             return (
-              <div key={p.id} className="rounded-xl border border-border input-glass">
+              <div key={p.id} className="rounded-xl input-glass">
                 <div className="flex items-center gap-3 p-3">
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-white/10"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-2 ring-inset ring-ink"
                     style={{ backgroundColor: p.brandColor }}
                   >
                     <PlatformIcon
@@ -253,10 +253,10 @@ export function PublishModal({
                 type="button"
                 onClick={() => setMode(m)}
                 className={cn(
-                  'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition',
+                  'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition',
                   mode === m
-                    ? 'border-brand/40 bg-brand-soft text-brand'
-                    : 'border-border input-glass text-muted hover:text-fg',
+                    ? 'border-2 border-ink bg-brand-soft text-brand'
+                    : 'input-glass text-muted hover:text-fg',
                 )}
               >
                 {m === 'now' ? <Zap className="h-3.5 w-3.5" /> : <CalendarClock className="h-3.5 w-3.5" />}
@@ -284,7 +284,7 @@ export function PublishModal({
             type="button"
             disabled={pending || !anyEnabled}
             onClick={submit}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-glow transition hover:bg-brand/90 disabled:opacity-50"
+            className="btn-pop flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
           >
             {pending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -309,7 +309,7 @@ export function PublishLauncher({ clip }: { clip: DashboardClip }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white shadow-glow transition hover:bg-brand/90"
+        className="btn-pop inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm"
       >
         <Send className="h-4 w-4" /> نشر
       </button>

@@ -247,7 +247,7 @@ export default async function OverviewPage() {
                   <li key={step.href}>
                     <Link
                       href={step.href}
-                      className="hover-lift group flex items-center gap-3 rounded-xl border border-transparent p-2 hover:border-brand/25 hover:bg-white/5"
+                      className="hover-lift group flex items-center gap-3 rounded-xl border border-transparent p-2 hover:border-brand/25 hover:bg-card2"
                     >
                       <span className="gradient-brand flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white">
                         {i + 1}

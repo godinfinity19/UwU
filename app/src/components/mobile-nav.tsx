@@ -47,14 +47,14 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
         {open && (
           <>
             <motion.div
-              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+              className="fixed inset-0 z-40 bg-black/60"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setOpen(false)}
             />
             <motion.aside
-              className="overlay-glass fixed right-0 top-0 z-50 flex h-[100dvh] w-[86%] max-w-[300px] flex-col overflow-hidden rounded-s-2xl border-s border-border"
+              className="overlay-glass fixed right-0 top-0 z-50 flex h-[100dvh] w-[86%] max-w-[300px] flex-col overflow-hidden rounded-s-2xl"
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -76,7 +76,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="إغلاق القائمة"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-white/5 hover:text-fg"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -99,7 +99,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                         'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition',
                         active
                           ? 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/25'
-                          : 'text-muted hover:bg-white/5 hover:text-fg',
+                          : 'text-muted hover:bg-card2 hover:text-fg',
                       )}
                     >
                       <Icon className="h-[18px] w-[18px]" />
@@ -114,7 +114,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                   href="/settings"
                   className="gradient-brand flex items-center gap-3 rounded-2xl p-3 text-white shadow-glow"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 ring-1 ring-inset ring-white/30">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-2 ring-inset ring-black/50">
                     <Rocket className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">

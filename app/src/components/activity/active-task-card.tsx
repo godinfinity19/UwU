@@ -66,7 +66,7 @@ function ProgressBar({ pipeline }: { pipeline: ActivePipeline }): ReactElement {
       {/* A moving sheen makes encoding read as "working" even while % sits still. */}
       {pipeline.isEncoding && !pipeline.isStuck && (
         <motion.div
-          className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/50 to-transparent"
+          className="absolute inset-y-0 w-1/3 bg-white/40"
           animate={{ x: ['-100%', '400%'] }}
           transition={{ duration: 1.4, repeat: Infinity, ease: 'linear' }}
         />

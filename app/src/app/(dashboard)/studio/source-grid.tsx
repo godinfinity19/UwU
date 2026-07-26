@@ -28,11 +28,11 @@ function SourceCard({ source }: { source: SourceSummary }) {
           className="h-full w-full object-cover"
           fallback={<Film className="h-9 w-9 text-white/40" />}
         />
-        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">
           <Scissors className="h-3 w-3" /> {source.clip_count} مقطع
         </span>
         <span
-          className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
+          className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
             done ? 'bg-success/20 text-success' : 'bg-warning/20 text-warning'
           }`}
         >

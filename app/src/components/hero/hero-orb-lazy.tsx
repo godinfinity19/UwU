@@ -16,9 +16,9 @@ import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * CSS-only stand-in for the orb: a brand-gradient core, a breathing halo, and a
- * slowly rotating ring. Exported so it can be reused wherever the WebGL scene is
- * unavailable. `aria-hidden` — purely decorative.
+ * CSS-only stand-in for the orb: a flat violet core and a slowly rotating ink
+ * ring (Raw Studio — no halo, no gloss). Exported so it can be reused wherever
+ * the WebGL scene is unavailable. `aria-hidden` — purely decorative.
  */
 export function Poster({ className }: { className?: string }): JSX.Element {
   return (
@@ -26,14 +26,10 @@ export function Poster({ className }: { className?: string }): JSX.Element {
       aria-hidden
       className={cn('relative grid aspect-square w-full place-items-center', className)}
     >
-      {/* Breathing brand halo. */}
-      <div className="animate-pulse-glow absolute h-3/4 w-3/4 rounded-full bg-[radial-gradient(circle,rgb(var(--brand)/0.45),transparent_68%)] blur-2xl" />
-      {/* Rotating accent ring. */}
-      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border border-white/10 [border-top-color:rgb(var(--brand-3))]" />
-      {/* Gradient core with a soft top sheen. */}
-      <div className="gradient-brand relative h-1/2 w-1/2 overflow-hidden rounded-full shadow-glow">
-        <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_30%_25%,rgb(255_255_255/0.5),transparent_55%)]" />
-      </div>
+      {/* Rotating accent ring — a drawn ink circle with a pink top. */}
+      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border-2 border-ink [border-top-color:rgb(var(--brand-3))]" />
+      {/* Flat violet core with the signature yellow offset shadow. */}
+      <div className="gradient-brand relative h-1/2 w-1/2 overflow-hidden rounded-full shadow-glow" />
     </div>
   )
 }

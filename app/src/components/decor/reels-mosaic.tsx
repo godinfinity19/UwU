@@ -11,7 +11,7 @@ const SCREEN_GRADIENT: Record<ScreenTone, string> = {
 /** One stylized 9:16 reel screen with fake player UI (progress, play, caption). */
 function ReelFrame({ tone }: { tone: ScreenTone }) {
   return (
-    <div className="flex h-full w-full flex-col rounded-2xl border border-white/30 bg-white/10 p-1.5 shadow-pop backdrop-blur-sm">
+    <div className="flex h-full w-full flex-col rounded-2xl border border-white/30 bg-white/10 p-1.5 shadow-pop">
       <div
         className={cn(
           'relative flex-1 overflow-hidden rounded-xl bg-gradient-to-b',
@@ -25,7 +25,7 @@ function ReelFrame({ tone }: { tone: ScreenTone }) {
           <span className="h-0.5 flex-1 rounded-full bg-white/30" />
         </div>
         {/* Play button — physical positioning: media controls read LTR even in RTL UIs */}
-        <span className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/25 ring-1 ring-white/40 backdrop-blur-sm">
+        <span className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/25 ring-1 ring-white/40">
           <span className="relative left-[1px] block h-0 w-0 border-y-[5px] border-l-[8px] border-y-transparent border-l-white" />
         </span>
         {/* Caption skeleton */}

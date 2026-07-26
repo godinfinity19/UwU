@@ -36,7 +36,7 @@ function CountryRow({ datum, ratio }: { datum: CountryDatum; ratio: number }): J
   return (
     <li className="flex items-center gap-2.5">
       <span className="w-20 shrink-0 truncate text-xs text-fg">{datum.label ?? datum.code}</span>
-      <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/5">
+      <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-card2">
         <span
           className="gradient-brand absolute inset-y-0 start-0 rounded-full"
           style={{ width: `${Math.max(ratio * 100, 6)}%` }}

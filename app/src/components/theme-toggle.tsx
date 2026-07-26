@@ -49,7 +49,7 @@ export function ThemeToggle({ className }: { className?: string }): JSX.Element 
       className={cn(
         'flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors duration-200',
         theme === value
-          ? 'bg-white/10 text-fg shadow-card ring-1 ring-inset ring-border'
+          ? 'bg-pop text-black ring-2 ring-inset ring-ink'
           : 'text-muted hover:text-fg',
       )}
     >
@@ -63,7 +63,7 @@ export function ThemeToggle({ className }: { className?: string }): JSX.Element 
       role="group"
       aria-label="مظهر الواجهة"
       className={cn(
-        'flex items-center gap-1 rounded-full bg-black/10 p-1 ring-1 ring-inset ring-border',
+        'flex items-center gap-1 rounded-full bg-surface p-1 ring-2 ring-inset ring-ink',
         className,
       )}
     >

@@ -23,7 +23,7 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       <Card>
         <CardBody>
           <div className="mb-1 flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-inset ring-brand/20">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-2 ring-inset ring-ink">
               <Sparkles className="h-5 w-5" />
             </span>
             <h3 className="font-semibold text-fg">أحدث فيديو من قناتك</h3>
@@ -42,7 +42,7 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       <Card>
         <CardBody>
           <div className="mb-1 flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-1 ring-inset ring-brand/20">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand ring-2 ring-inset ring-ink">
               <Youtube className="h-5 w-5" />
             </span>
             <h3 className="font-semibold text-fg">من رابط محدّد</h3>
@@ -54,7 +54,7 @@ export function PipelineControls({ connected }: { connected: boolean }) {
               type="url"
               dir="ltr"
               placeholder="https://www.youtube.com/watch?v=..."
-              className="min-w-0 flex-1 rounded-lg border border-border input-glass px-3 py-2.5 text-sm text-fg outline-none transition focus:border-brand focus:ring-1 focus:ring-inset focus:ring-brand/40"
+              className="min-w-0 flex-1 rounded-lg input-glass px-3 py-2.5 text-sm text-fg outline-none transition focus:border-brand focus:ring-1 focus:ring-inset focus:ring-brand/40"
             />
             <SubmitButton>ابدأ</SubmitButton>
           </form>

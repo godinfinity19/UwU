@@ -88,7 +88,7 @@ function SignInButton({ platform, brandColor, label }: { platform: OAuthPlatform
   return (
     <a
       href={`/api/connections/${platform}/oauth/start`}
-      className="flex w-full items-center justify-center gap-2.5 rounded-xl px-4 py-3 text-sm font-bold text-white shadow-card ring-1 ring-inset ring-white/15 transition hover:brightness-110"
+      className="flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-ink px-4 py-3 text-sm font-bold text-white shadow-card transition hover:brightness-110"
       style={{ backgroundColor: brandColor }}
     >
       <PlatformIcon platform={platform} className="h-5 w-5" />
@@ -169,7 +169,7 @@ function DeveloperCreds({
   const redirectUri = REDIRECT_HINT.replace('{platform}', platformId)
 
   return (
-    <div className="rounded-xl border border-border input-glass">
+    <div className="rounded-xl input-glass">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -186,7 +186,7 @@ function DeveloperCreds({
         <div className="border-t border-border/70 p-3">
           <p className="mb-2 text-[10px] leading-relaxed text-muted">
             من كونسول التطبيق، اضبط الـ Redirect URI على:
-            <code className="ltr mx-1 rounded bg-white/5 px-1 py-0.5 text-[10px] text-fg">{redirectUri}</code>
+            <code className="ltr mx-1 rounded bg-card2 px-1 py-0.5 text-[10px] text-fg">{redirectUri}</code>
             (وللتجربة محليًا: <span className="ltr">http://localhost:3000/auth/{platformId}/callback</span>) ثم الصق
             الـ Client ID و Secret هنا مرة واحدة.
           </p>
@@ -257,7 +257,7 @@ export function OAuthConnect({
             </span>
           </div>
         ) : (
-          <div className="rounded-xl border border-border bg-white/5 px-3 py-3 text-[11px] leading-relaxed text-muted">
+          <div className="rounded-xl border border-border bg-card2 px-3 py-3 text-[11px] leading-relaxed text-muted">
             إنستجرام بيتفعّل تلقائيًا مع فيسبوك — اربط <span className="font-semibold text-fg">فيسبوك</span> الأول،
             ولازم يكون حساب إنستجرام (أعمال/Creator) مربوط بصفحة الفيسبوك. بعد الربط هيظهر «متصل ✅» هنا لوحده.
           </div>

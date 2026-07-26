@@ -82,7 +82,7 @@ function SaveButton() {
     <button
       type="submit"
       disabled={pending}
-      className="gradient-brand inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-glow transition-transform hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-60"
+      className="btn-pop inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ الملف

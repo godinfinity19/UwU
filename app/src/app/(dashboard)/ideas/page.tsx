@@ -75,7 +75,7 @@ export default async function IdeasPage() {
                   <MotionCard className="flex h-full flex-col p-5">
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-xl ring-1 ring-inset ring-white/10">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card2 text-xl ring-2 ring-inset ring-ink">
                           {idea.emoji ?? '💡'}
                         </span>
                         <h3 className="text-base font-semibold text-fg">{idea.title}</h3>
@@ -107,9 +107,9 @@ export default async function IdeasPage() {
 type StatTone = 'brand' | 'success' | 'warning'
 
 const STAT_TILE_TONES: Record<StatTone, string> = {
-  brand: 'bg-brand-soft text-brand ring-brand/20',
-  success: 'bg-success/10 text-success ring-success/20',
-  warning: 'bg-warning/10 text-warning ring-warning/20',
+  brand: 'bg-brand-soft text-brand',
+  success: 'bg-success/10 text-success',
+  warning: 'bg-warning/10 text-warning',
 }
 
 /** Compact non-link stat tile for the list-page header (icon + label + value). */
@@ -128,7 +128,7 @@ function StatTile({
     <Card className="h-full">
       <CardBody className="flex items-center gap-3 p-4">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-2 ring-inset ring-ink ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>

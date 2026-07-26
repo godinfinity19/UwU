@@ -23,7 +23,7 @@ function SubmitButton({ icon, label }: { icon: ReactNode; label: string }) {
     <button
       type="submit"
       disabled={pending}
-      className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand/90 disabled:opacity-60"
+      className="btn-pop flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
       {label}
@@ -207,7 +207,7 @@ export function LoginForm() {
                 onClick={() => setTab(t.id)}
                 className={cn(
                   'rounded-lg py-2 text-sm font-semibold transition-all duration-200',
-                  tab === t.id ? 'bg-white/10 text-fg shadow-card' : 'text-muted hover:text-fg',
+                  tab === t.id ? 'bg-card2 text-fg shadow-card' : 'text-muted hover:text-fg',
                 )}
               >
                 {t.label}

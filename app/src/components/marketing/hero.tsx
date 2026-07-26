@@ -107,7 +107,7 @@ export function Hero({ isAuthed }: { isAuthed: boolean }) {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.7, ease: EASE, delay: 0.2 }}
         >
-          <div className="gradient-brand relative overflow-hidden rounded-3xl p-6 pb-10 pt-12 shadow-glow sm:p-8 sm:pb-12 sm:pt-14">
+          <div className="gradient-brand relative overflow-hidden rounded-2xl p-6 pb-10 pt-12 shadow-glow sm:p-8 sm:pb-12 sm:pt-14">
             <GlowBackdrop tone="light" />
             <GridMesh />
             <ReelsMosaic className="relative z-10 flex" />

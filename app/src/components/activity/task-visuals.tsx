@@ -67,8 +67,8 @@ export function kindAccent(kind: TaskKind): string {
     case 'reels':
       return 'bg-brand-soft text-brand'
     case 'resolver':
-      return 'bg-white/5 text-muted'
+      return 'bg-card2 text-muted'
     default:
-      return 'bg-white/5 text-muted'
+      return 'bg-card2 text-muted'
   }
 }

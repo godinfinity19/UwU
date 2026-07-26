@@ -93,7 +93,7 @@ function MapSkeleton({ height }: { height: number }): JSX.Element {
   return (
     <div
       aria-hidden
-      className="w-full animate-pulse rounded-xl bg-white/[0.02] ring-1 ring-inset ring-white/5"
+      className="w-full animate-pulse rounded-xl bg-card2 ring-1 ring-inset ring-border"
       style={{ height }}
     />
   )
@@ -106,7 +106,7 @@ function Legend({ min, max }: { min: number; max: number }): JSX.Element {
       <span className="tnum text-[10px] text-muted">{compact.format(min)}</span>
       <span
         aria-hidden
-        className="h-2 flex-1 rounded-full ring-1 ring-inset ring-white/5"
+        className="h-2 flex-1 rounded-full ring-1 ring-inset ring-border"
         style={{ backgroundImage: LEGEND_GRADIENT }}
       />
       <span className="tnum text-[10px] text-muted">{compact.format(max)}</span>

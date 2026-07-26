@@ -7,8 +7,8 @@ type CardVariant = 'default' | 'gradient'
 
 const cardVariantClasses: Record<CardVariant, string> = {
   default: '',
-  // Soft brand-tinted surface for highlighted cards; keeps text tokens readable.
-  gradient: 'border-brand/20 bg-gradient-to-br from-brand-soft via-card to-card',
+  // Flat violet-tinted surface for highlighted cards (no gradients — Raw Studio).
+  gradient: 'bg-brand-soft',
 }
 
 export function Card({
@@ -59,19 +59,21 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 
 type Tone = 'brand' | 'success' | 'warning' | 'danger' | 'muted'
 
+// Flat sticker badges (Raw Studio): loud fill + 2px ink border. Text color is
+// fixed per fill for contrast (dark on yellow/green/amber, white on violet/red).
 const toneClasses: Record<Tone, string> = {
-  brand: 'bg-brand-soft text-brand ring-brand/25',
-  success: 'bg-success/10 text-success ring-success/25',
-  warning: 'bg-warning/10 text-warning ring-warning/25',
-  danger: 'bg-danger/10 text-danger ring-danger/25',
-  muted: 'bg-muted/10 text-muted ring-muted/25',
+  brand: 'bg-brand text-white',
+  success: 'bg-success text-black',
+  warning: 'bg-warning text-black',
+  danger: 'bg-danger text-white',
+  muted: 'bg-card2 text-fg',
 }
 
 export function Badge({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
+        'inline-flex items-center rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-bold',
         toneClasses[tone],
       )}
     >

@@ -88,7 +88,7 @@ export function AiInsightCard({
         <Link
           href={href}
           aria-label="افتح التحليلات"
-          className="gradient-brand absolute bottom-1.5 left-1.5 flex h-11 w-11 items-center justify-center rounded-full text-white shadow-glow ring-1 ring-inset ring-white/20 transition-transform duration-300 hover:scale-110 group-hover:-translate-y-0.5"
+          className="gradient-brand absolute bottom-1.5 left-1.5 flex h-11 w-11 items-center justify-center rounded-full text-white shadow-glow ring-2 ring-inset ring-ink transition-transform duration-300 hover:scale-110 group-hover:-translate-y-0.5"
         >
           <ArrowUpLeft className="h-5 w-5" />
         </Link>

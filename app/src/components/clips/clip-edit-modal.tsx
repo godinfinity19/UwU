@@ -13,7 +13,7 @@ function SaveButton() {
     <button
       type="submit"
       disabled={pending}
-      className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-glow transition hover:bg-brand/90 disabled:opacity-50"
+      className="btn-pop flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ التعديلات
@@ -51,16 +51,16 @@ export function ClipEditModal({ clip, onClose }: { clip: DashboardClip; onClose:
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
 
-      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-white/10 shadow-pop sm:m-3 sm:rounded-2xl">
+      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl shadow-pop sm:m-3 sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-border/70 p-4">
           <h3 className="text-sm font-bold text-fg">تعديل المقطع</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-white/5 hover:text-fg"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>

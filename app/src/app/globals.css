@@ -4,105 +4,74 @@
 
 :root {
   --font-sans: 'Cairo', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'Courier New', monospace;
 
-  /* «Apple Liquid Glass» — a NEUTRAL, monochrome system built on Apple's own
-     System Colors + Materials (docs/APPLE_GLASS_PROMPT.md). No brand hue: the
-     accent is silver/graphite, containers are translucent Materials, and the
-     ONLY colors are Apple's semantics (green/red/amber) for status. rgb
-     channels (space-separated) so Tailwind's <alpha-value> keeps working.
+  /* «Raw Studio» — Neo-Brutalist design system (ADR-031, supersedes Apple
+     Liquid Glass). Flat loud colors, thick ink borders, hard offset shadows,
+     ZERO transparency and ZERO blur — structure IS the decoration. rgb channels
+     (space-separated) so Tailwind's <alpha-value> keeps working. Default =
+     "Night Studio" dark; [data-theme='light'] = the canonical cream paper.
      Retinting the whole app is a one-block change here. */
-  --bg: 10 10 11; /* canvas — near-black neutral (#0A0A0B) */
-  --surface: 22 22 24; /* bars (sidebar/topbar) — frosted over the canvas (#161618) */
-  --card: 28 28 30; /* solid fallback for bg-card (#1C1C1E); .card itself is a Material */
-  --card-2: 44 44 46; /* elevated inner tile — systemGray5 dark (#2C2C2E) */
-  --border: 58 58 60; /* neutral hairline — systemGray3 dark (#3A3A3C) */
-  --muted: 152 152 157; /* secondary label (solid) — systemGray (#98989D) */
-  --fg: 245 245 247; /* primary label — Apple off-white (#F5F5F7) */
-  --brand: 229 229 234; /* monochrome accent — bright silver (#E5E5EA) */
-  --brand-soft: 44 44 46; /* neutral pill / icon-tile fill (#2C2C2E) */
-  --success: 48 209 88; /* systemGreen dark (#30D158) */
-  --warning: 255 159 10; /* systemOrange dark (#FF9F0A) */
-  --danger: 255 69 58; /* systemRed dark (#FF453A) */
+  --bg: 22 21 17; /* warm near-black paper (#161511) */
+  --surface: 26 25 20; /* bars / form fields (#1A1914) */
+  --card: 33 31 26; /* surfaces (#211F1A) */
+  --card-2: 44 42 35; /* inner tile (#2C2A23) */
+  --border: 62 59 49; /* soft divider — structure uses --ink, not this (#3E3B31) */
+  --ink: 245 242 234; /* structural borders — cream ink on dark (#F5F2EA) */
+  --shadow-ink: 0 0 0; /* hard offset shadows — pure black on dark */
+  --muted: 168 163 150; /* secondary text (#A8A396) */
+  --fg: 245 242 234; /* primary text (#F5F2EA) */
+  --brand: 139 92 246; /* violet action — links/active/primary (#8B5CF6) */
+  --brand-soft: 49 39 74; /* violet-tinted chip fill (#31274A) */
+  --pop: 255 212 0; /* electric yellow — THE signature accent (#FFD400) */
+  --success: 34 197 94; /* flat green (#22C55E) */
+  --warning: 245 158 11; /* flat amber (#F59E0B) */
+  --danger: 239 68 68; /* flat red (#EF4444) */
 
-  /* Material system: one white base + per-mode alphas. Every glass surface
-     reads these, so light/dark differ by overriding the *base* alphas only —
-     and a single user-controllable multiplier `--glass` scales them all in
-     proportion (the Appearance panel writes it live). 1 = default; lower =
-     more see-through, higher = more frosted/opaque. */
-  --glass: 1;
-  --mat: 255 255 255; /* material tint base (white) */
-  --mat-fill-base: 0.016; /* Thin material fill (dark) — glassier still; the ocean reads clearly through cards */
-  --mat-border-base: 0.14; /* specular edge — raised so near-clear cards keep a crisp, luminous rim */
-  --mat-highlight-base: 0.18; /* inset top sheen — stronger so the glass still catches light */
-  --mat-hover-base: 0.05; /* slightly denser fill on hover */
-  --mat-hover-border-base: 0.26; /* brighter edge on hover */
-  --surface-base: 0.24; /* sidebar/topbar chrome fill — very see-through so the ocean shows through the bars */
-  /* Derived once — var() substitution is lazy, so overriding a *-base in the
-     light theme (or --glass at runtime) re-resolves these automatically. */
-  --mat-fill-a: calc(var(--mat-fill-base) * var(--glass));
-  --mat-border-a: calc(var(--mat-border-base) * var(--glass));
-  --mat-highlight-a: calc(var(--mat-highlight-base) * var(--glass));
-  --mat-hover-a: calc(var(--mat-hover-base) * var(--glass));
-  --mat-hover-border-a: calc(var(--mat-hover-border-base) * var(--glass));
-  --surface-a: calc(var(--surface-base) * var(--glass));
+  /* Companions kept so bg-brand-violet / bg-brand-sky utilities stay valid. */
+  --brand-2: 167 139 250; /* violet-400 */
+  --brand-3: 255 93 143; /* pink pop (#FF5D8F) */
 
-  /* Neutral "gradient companions" — kept so any bg-brand-sky / brand-violet
-     utility resolves to a gray (systemGray / systemGray2), never a hue. */
-  --brand-2: 142 142 147; /* systemGray (#8E8E93) */
-  --brand-3: 174 174 178; /* systemGray2 (#AEAEB2) */
+  /* Brutalism bans gradients — these resolve to FLAT blocks so every existing
+     .gradient-brand / .text-gradient-brand caller restyles without edits. */
+  --gradient-brand: linear-gradient(rgb(var(--brand)), rgb(var(--brand)));
+  --gradient-text: linear-gradient(rgb(var(--fg)), rgb(var(--fg)));
 
-  /* Interactive surfaces are MONOCHROME. The "gradient" is brushed graphite so
-     white text stays legible; headings use a separate silver text gradient. */
-  --gradient-brand: linear-gradient(135deg, #5a5a5e 0%, #3a3a3c 55%, #232325 100%);
-  --gradient-text: linear-gradient(135deg, #ffffff 0%, #c7c7cc 100%);
-
-  /* One shared easing curve for the whole motion system (CSS + JS mirror it). */
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Neutral, soft elevation — Apple never tints shadows with a brand hue. */
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -12px rgb(0 0 0 / 0.5);
-  --shadow-card-hover: 0 2px 8px rgb(0 0 0 / 0.4), 0 22px 48px -16px rgb(0 0 0 / 0.6);
+  /* Hard offset shadows — bottom-START (negative x: the app is RTL, so the
+     shadow falls toward the reading end). No soft/ambient shadows anywhere. */
+  --shadow-card: -5px 5px 0 rgb(var(--shadow-ink));
+  --shadow-card-hover: -7px 7px 0 rgb(var(--shadow-ink));
+
+  /* Legacy Appearance-panel knobs — inert under Raw Studio (nothing is
+     translucent), kept defined so stored prefs can't break a selector. */
+  --glass: 1;
+  --mat: 255 255 255;
 }
 
-/* «Frost» light theme — Figma light mode: white floating panels + dark text on
-   a pale-lavender canvas with a pastel aurora. Toggled by ThemeToggle via
-   data-theme on <html> (default = dark, set pre-paint to avoid FOUC).
-   MUST stay un-layered like :root above — un-layered CSS always beats @layer,
-   so putting this inside @layer base would silently lose the cascade. */
+/* Cream «Paper» light theme — the canonical Raw Studio look. Toggled by
+   ThemeToggle via data-theme on <html> (default = dark, set pre-paint to avoid
+   FOUC). MUST stay un-layered like :root — un-layered CSS beats @layer, so
+   putting this inside @layer base would silently lose the cascade. */
 [data-theme='light'] {
-  --bg: 242 242 247; /* systemGroupedBackground (#F2F2F7) */
+  --bg: 250 246 239; /* cream paper (#FAF6EF) */
   --surface: 255 255 255;
   --card: 255 255 255;
-  --card-2: 242 242 247;
-  --border: 209 209 214; /* systemGray4 light (#D1D1D6) */
-  --muted: 108 108 112; /* secondary label (solid) (#6C6C70) */
-  --fg: 29 29 31; /* Apple near-black text (#1D1D1F) */
-  --brand: 72 72 74; /* graphite accent (#48484A) */
-  --brand-soft: 229 229 234; /* pale neutral pill (#E5E5EA) */
-  --success: 52 199 89; /* systemGreen (#34C759) */
-  --warning: 255 149 0; /* systemOrange (#FF9500) */
-  --danger: 255 59 48; /* systemRed (#FF3B30) */
-
-  /* Frost material: frosted-white panels over the pale canvas. Override the
-     *base* alphas only — the derived --*-a (and thus --glass scaling) follow. */
-  --mat-fill-base: 0.52;
-  --mat-border-base: 0.75;
-  --mat-highlight-base: 0.85;
-  --mat-hover-base: 0.64;
-  --mat-hover-border-base: 0.9;
-  --surface-base: 0.65;
-
-  /* Light-mode primary button = near-black graphite (Apple), white text reads. */
-  --gradient-brand: linear-gradient(135deg, #3a3a3c 0%, #1d1d1f 100%);
-  --gradient-text: linear-gradient(135deg, #1d1d1f 0%, #48484a 100%);
-
-  --shadow-card: 0 1px 2px rgb(17 17 22 / 0.05), 0 10px 30px -12px rgb(17 17 22 / 0.12);
-  --shadow-card-hover: 0 2px 8px rgb(17 17 22 / 0.08), 0 22px 48px -16px rgb(17 17 22 / 0.16);
-}
-
-[data-theme='light'] body {
-  background-image:
-    radial-gradient(90% 60% at 50% -15%, rgb(255 255 255 / 0.9), transparent 55%);
+  --card-2: 241 237 228; /* (#F1EDE4) */
+  --border: 232 227 216; /* (#E8E3D8) */
+  --ink: 17 17 17; /* black ink (#111111) */
+  --shadow-ink: 17 17 17;
+  --muted: 74 71 63; /* (#4A473F) */
+  --fg: 17 17 17;
+  --brand: 124 58 237; /* violet-600 for AA on paper (#7C3AED) */
+  --brand-soft: 237 233 254; /* (#EDE9FE) */
+  --pop: 255 212 0;
+  --success: 22 163 74; /* (#16A34A) */
+  --warning: 217 119 6; /* (#D97706) */
+  --danger: 220 38 38; /* (#DC2626) */
+  --brand-2: 124 58 237;
+  --brand-3: 255 93 143;
 }
 
 @layer base {
@@ -115,67 +84,39 @@
   body {
     @apply bg-bg text-fg font-sans antialiased;
   }
-  /* Photographic wallpaper behind everything so the Materials have something to
-     refract (Apple Liquid Glass frosts the wallpaper). A fixed layer + a scrim
-     keeps it pinned while the page scrolls and keeps text legible over the
-     marble. The scrim is dark in the default (Graphite) theme. */
-  /* The backdrop stack. `data-bg` on <html> picks the mode:
-       pillar → the pure-CSS .ocean-bg layer (historical mode name, kept for stored prefs)
-       image  → a picture (custom upload via --app-bg-image, or the bundled one)
-       solid  → nothing, just the flat --bg color.
-     So body::before only paints in `image` mode; the scrim keeps text legible. */
+  /* Optional photographic background (Appearance mode `image`) keeps working —
+     a heavy flat scrim keeps the brutalist surfaces readable over it. The
+     default `pillar` mode renders .ocean-bg below (now flat paper + dot grid). */
   body::before {
     content: '';
     position: fixed;
     inset: 0;
-    z-index: -4; /* behind the ocean layer (-3) and all content */
+    z-index: -4;
     pointer-events: none;
     background: none;
   }
   [data-bg='image'] body::before {
     background:
-      linear-gradient(180deg, rgb(8 8 10 / 0.6) 0%, rgb(8 8 10 / 0.46) 45%, rgb(8 8 10 / 0.66) 100%),
+      linear-gradient(rgb(22 21 17 / 0.82), rgb(22 21 17 / 0.82)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
   [data-theme='light'][data-bg='image'] body::before {
     background:
-      linear-gradient(180deg, rgb(242 242 247 / 0.76) 0%, rgb(242 242 247 / 0.68) 45%, rgb(242 242 247 / 0.82) 100%),
+      linear-gradient(rgb(250 246 239 / 0.88), rgb(250 246 239 / 0.88)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
 
-  /* «Deep Ocean» backdrop — pure-CSS recreation of the owner's reference image
-     (royal-blue edges, silvery top light, sea-green core, teal floor glow).
-     Zero JS / zero image bytes / zero WebGL — it paints in the first frame, so
-     it costs nothing on LCP / Core Web Vitals. The static uwumat9-site carries
-     the exact same layer stack in its styles.css — keep them in lock-step. */
+  /* Paper backdrop — flat color + a faint ink dot grid (the brutalist answer
+     to "texture": printed graph paper, zero images, zero JS). Mode name
+     `pillar`/.ocean-bg kept for stored prefs — the layer is repurposed. */
   .ocean-bg {
     position: fixed;
     inset: 0;
-    z-index: -3; /* same slot the WebGL layer used; body::before (image mode) is -4 */
+    z-index: -3;
     pointer-events: none;
-    background-color: #1e2f8e;
-    background-image:
-      /* top-center silvery light */
-      radial-gradient(ellipse 50% 34% at 50% -4%, rgb(190 208 224 / 0.95) 0%, rgb(150 180 205 / 0.5) 40%, transparent 72%),
-      /* sea-green core */
-      radial-gradient(ellipse 56% 42% at 49% 30%, rgb(72 154 120 / 0.65) 0%, rgb(60 140 115 / 0.35) 48%, transparent 76%),
-      /* teal "floor" glow */
-      radial-gradient(ellipse 52% 20% at 50% 81%, rgb(66 152 180 / 0.5) 0%, transparent 70%),
-      /* bottom-center deep teal-green */
-      radial-gradient(ellipse 64% 38% at 50% 108%, rgb(31 105 112 / 0.85) 0%, transparent 72%),
-      /* corner/edge vignette (deep indigo) */
-      radial-gradient(ellipse 130% 100% at 50% 45%, transparent 55%, rgb(16 28 90 / 0.55) 100%);
-  }
-  /* Readability scrim — deliberately light-handed so the backdrop stays vivid
-     behind the (now very transparent) glass. */
-  .ocean-bg::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgb(6 10 30 / 0.3) 0%, rgb(6 10 30 / 0.16) 45%, rgb(6 10 30 / 0.38) 100%);
-  }
-  [data-theme='light'] .ocean-bg::after {
-    background: linear-gradient(180deg, rgb(242 244 250 / 0.55) 0%, rgb(242 244 250 / 0.42) 45%, rgb(242 244 250 / 0.62) 100%);
+    background-color: rgb(var(--bg));
+    background-image: radial-gradient(rgb(var(--ink) / 0.07) 1px, transparent 1.5px);
+    background-size: 26px 26px;
   }
 
   /* Numbers/latin snippets inside RTL flow read left-to-right correctly. */
@@ -183,25 +124,25 @@
     direction: ltr;
     unicode-bidi: embed;
   }
-  /* Slim dark scrollbars everywhere (premium feel on dark surfaces). */
+  /* Slim square-ish scrollbars in ink. */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--border)) transparent;
   }
   *::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
   }
   *::-webkit-scrollbar-thumb {
     background: rgb(var(--border));
-    border-radius: 9999px;
+    border-radius: 2px;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--muted) / 0.5);
+    background: rgb(var(--muted) / 0.6);
   }
 
-  /* Accessibility + calm: honor the OS "reduce motion" setting everywhere.
-     Kills ambient float/shimmer and collapses transitions to a blink. */
+  /* Accessibility: honor the OS "reduce motion" setting — kills the press/lift
+     movement and collapses transitions to a blink (color feedback remains). */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -215,215 +156,143 @@
 }
 
 @layer components {
-  /* Card = an Apple Material (Thin tier): a translucent white fill that blurs +
-     saturates whatever sits behind it, a specular top highlight, a light edge,
-     and a soft neutral shadow. This IS the glass everything echoes. Hover =
-     a small lift + a brighter (still monochrome) edge — never a colored glow. */
+  /* Card = a bordered sticker: flat fill, 3px ink border, hard offset shadow.
+     Hover lifts AWAY from the shadow (up-end) and the shadow grows — the whole
+     card reads as physically pressable. No blur, no translucency, ever. */
   .card {
     @apply relative rounded-card;
-    background: rgb(var(--mat) / var(--mat-fill-a));
-    border: 1px solid rgb(var(--mat) / var(--mat-border-a));
-    /* Blur raised to 26px: with the near-clear fill, the blur (not the fill) is
-       what gives the glass depth and keeps text legible over the ocean gradient. */
-    -webkit-backdrop-filter: blur(26px) saturate(185%);
-    backdrop-filter: blur(26px) saturate(185%);
-    box-shadow:
-      inset 0 1px 0 rgb(var(--mat) / var(--mat-highlight-a)),
-      var(--shadow-card);
+    background: rgb(var(--card));
+    border: 3px solid rgb(var(--ink));
+    box-shadow: var(--shadow-card);
     transition:
-      transform 0.32s var(--ease-out-quint),
-      background-color 0.32s var(--ease-out-quint),
-      border-color 0.32s var(--ease-out-quint),
-      box-shadow 0.32s var(--ease-out-quint);
-  }
-  .card::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    background: linear-gradient(180deg, rgb(var(--mat) / 0.06), transparent 42%);
-    opacity: 0;
-    transition: opacity 0.32s var(--ease-out-quint);
+      transform 0.15s ease-out,
+      box-shadow 0.15s ease-out;
   }
   .card:hover {
-    transform: translateY(-3px);
-    background: rgb(var(--mat) / var(--mat-hover-a));
-    border-color: rgb(var(--mat) / var(--mat-hover-border-a));
-    box-shadow:
-      inset 0 1px 0 rgb(var(--mat) / var(--mat-highlight-a)),
-      var(--shadow-card-hover);
-  }
-  .card:hover::after {
-    opacity: 1;
+    transform: translate(2px, -2px);
+    box-shadow: var(--shadow-card-hover);
   }
   /* Opt out of the hover choreography for static/among-many surfaces. */
   .card-static:hover {
     transform: none;
-    background: rgb(var(--mat) / var(--mat-fill-a));
-    border-color: rgb(var(--mat) / var(--mat-border-a));
-    box-shadow:
-      inset 0 1px 0 rgb(var(--mat) / var(--mat-highlight-a)),
-      var(--shadow-card);
-  }
-  .card-static:hover::after {
-    opacity: 0;
-  }
-
-  /* Solid fallbacks when the browser can't blur, or the user asked for less
-     transparency — the Material collapses to an opaque neutral surface. */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .card {
-      background: rgb(var(--card));
-      border-color: rgb(var(--border));
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .card {
-      background: rgb(var(--card));
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      border-color: rgb(var(--border));
-    }
+    box-shadow: var(--shadow-card);
   }
 
   .input-base {
-    @apply w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg
-      outline-none transition placeholder:text-muted
-      focus:border-brand focus:ring-2 focus:ring-brand/25;
+    @apply w-full rounded-lg bg-surface px-3 py-2 text-sm text-fg outline-none transition placeholder:text-muted;
+    border: 2px solid rgb(var(--ink));
+  }
+  .input-base:focus {
+    border-color: rgb(var(--brand));
+    box-shadow: -3px 3px 0 rgb(var(--brand));
   }
   .label-base {
-    @apply mb-1.5 block text-sm font-medium text-fg;
+    @apply mb-1.5 block text-sm font-bold text-fg;
   }
 
-  /* Premium hero surface — pair with white text and .glass children. */
+  /* Flat violet action surface (the gradient var resolves to a flat block). */
   .gradient-brand {
     background-image: var(--gradient-brand);
   }
-  /* Glass-morphism tile for use on gradient/photo surfaces. */
+
+  /* The signature CTA: electric-yellow sticker with the "sink" press.
+     Always ink-on-yellow (fixed #111 — yellow never changes per theme). */
+  .btn-pop {
+    background: rgb(var(--pop));
+    color: #111;
+    border: 3px solid #111;
+    border-radius: 10px;
+    font-weight: 800;
+    box-shadow: -4px 4px 0 rgb(var(--shadow-ink));
+    transition:
+      transform 0.1s ease-out,
+      box-shadow 0.1s ease-out;
+  }
+  .btn-pop:hover {
+    transform: translate(2px, -2px);
+    box-shadow: -6px 6px 0 rgb(var(--shadow-ink));
+  }
+  .btn-pop:active {
+    transform: translate(-4px, 4px);
+    box-shadow: 0 0 0 rgb(var(--shadow-ink));
+  }
+  .btn-pop:disabled {
+    transform: none;
+    opacity: 0.5;
+    box-shadow: -4px 4px 0 rgb(var(--shadow-ink));
+  }
+
+  /* Accent tile ON colored surfaces (violet hero): flat translucent white with
+     an ink ring — no blur (brutalism), still reads as a tile on the color. */
   .glass {
-    @apply rounded-2xl bg-white/10 ring-1 ring-inset ring-white/20 backdrop-blur-md;
+    @apply rounded-2xl bg-white/15 ring-2 ring-inset ring-black/50;
   }
-  /* Frosted panel over the dark page (popovers, floating layers). */
+  /* Solid bordered panel (popovers, floating layers). */
   .glass-dark {
-    @apply rounded-2xl border border-white/10 bg-card/80 backdrop-blur-xl;
+    @apply rounded-2xl;
+    background: rgb(var(--card));
+    border: 3px solid rgb(var(--ink));
+    box-shadow: var(--shadow-card);
   }
 
-  /* Chrome Material for the bars (sidebar/topbar): a translucent surface fill
-     that scales with --glass just like the cards, so the transparency knob
-     moves the whole app in proportion. */
+  /* Chrome bars (sidebar/topbar): flat surface — components add their own
+     ink border on the content edge. */
   .surface-chrome {
-    background: rgb(var(--surface) / var(--surface-a));
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
-  }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .surface-chrome {
-      background: rgb(var(--surface));
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .surface-chrome {
-      background: rgb(var(--surface));
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+    background: rgb(var(--surface));
   }
 
-  /* Overlay Material — for layers that OPEN OVER content (menus, popovers,
-     drawers, dropdowns, mobile sheet). Same glass as .card but a touch denser
-     for legibility, and it MUST clip its own blur: `overflow-hidden` +
-     `rounded-*` means the backdrop-blur of the layer beneath ends exactly at
-     this panel's rounded edges — which is the "blur ends at the edges" behavior
-     the design calls for. Always pair with a rounded corner + overflow-hidden. */
+  /* Overlay panel — layers that OPEN OVER content (menus, popovers, drawers,
+     dropdowns, mobile sheet, modals). Solid, bordered, hard-shadowed. Pair
+     with rounded-* + overflow-hidden as before. */
   .overlay-glass {
-    background: rgb(var(--mat) / calc((var(--mat-fill-base) + 0.05) * var(--glass)));
-    border: 1px solid rgb(var(--mat) / var(--mat-border-a));
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    backdrop-filter: blur(28px) saturate(190%);
-    box-shadow:
-      inset 0 1px 0 rgb(var(--mat) / var(--mat-highlight-a)),
-      var(--shadow-card-hover);
-  }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .overlay-glass {
-      background: rgb(var(--card));
-      border-color: rgb(var(--border));
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .overlay-glass {
-      background: rgb(var(--card));
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      border-color: rgb(var(--border));
-    }
+    background: rgb(var(--card));
+    border: 3px solid rgb(var(--ink));
+    box-shadow: var(--shadow-card-hover);
   }
 
-  /* Glass form control — translucent replacement for opaque `bg-surface`
-     inputs/selects/segmented controls so the ocean gradient reads behind them too. */
+  /* Form control fill (selects/segmented controls/small inputs). */
   .input-glass {
-    background: rgb(var(--mat) / calc((var(--mat-fill-base) + 0.03) * var(--glass)));
-    border: 1px solid rgb(var(--mat) / var(--mat-border-a));
-    -webkit-backdrop-filter: blur(14px) saturate(160%);
-    backdrop-filter: blur(14px) saturate(160%);
-  }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .input-glass {
-      background: rgb(var(--surface));
-      border-color: rgb(var(--border));
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .input-glass {
-      background: rgb(var(--surface));
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+    background: rgb(var(--surface));
+    border: 2px solid rgb(var(--ink));
   }
 
-  /* Consistent lift for non-card interactive elements (buttons, nav rows,
-     list items). Same curve + feel as .card so hover reads as one system. */
+  /* Consistent micro-lift for non-card interactive elements. */
   .hover-lift {
     transition:
-      transform 0.24s var(--ease-out-quint),
-      background-color 0.24s var(--ease-out-quint),
-      border-color 0.24s var(--ease-out-quint),
-      color 0.24s var(--ease-out-quint);
+      transform 0.12s ease-out,
+      background-color 0.12s ease-out,
+      border-color 0.12s ease-out,
+      color 0.12s ease-out;
   }
   .hover-lift:hover {
-    transform: translateY(-1px);
+    transform: translate(1px, -1px);
   }
 }
 
 @layer utilities {
-  /* Silver headline text for key headings (graphite in light mode) — a
-     brushed-metal sheen, never a colored gradient. */
+  /* Headline "gradient" resolves to solid ink under Raw Studio. */
   .text-gradient-brand {
     background-image: var(--gradient-text);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
-  /* Tabular figures for stats/tables so digits align in columns. */
+  /* Data/numbers: tabular mono digits (Space Mono; Arabic glyphs fall back to
+     Cairo automatically since Space Mono is Latin-only). */
   .tnum {
     font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
   }
-  /* Moving sheen for AI-insight surfaces / progress bars. */
+  /* Moving sheen for progress bars (flat two-tone under brutalism). */
   .animate-shimmer {
     background-size: 200% 100%;
     animation: shimmer 2.6s linear infinite;
   }
-  /* Intentional focal glow — a soft brand halo behind a *specific* element
-     (hero orb, AI chip). Use sparingly; this is the "correct" glow, never a
-     wash under body text. */
+  /* Focal pop — the yellow offset shadow behind ONE special element. */
   .glow-focal {
-    box-shadow: 0 0 0 1px rgb(var(--brand) / 0.15), 0 12px 60px -12px rgb(var(--brand) / 0.55);
+    box-shadow: -6px 6px 0 rgb(var(--pop));
   }
-  /* Corner-notch mask: carves a rounded bite out of the bottom-end corner so a
-     floating action button can nest in it (see AiInsightCard). Size via
-     --notch (default 44px). RTL-safe: uses the physical bottom-right; cards
-     that need bottom-left flip with .notch-start. */
+  /* Corner-notch mask (AiInsightCard FAB nest) — unchanged. */
   .notch-end {
     --notch: 46px;
     -webkit-mask:

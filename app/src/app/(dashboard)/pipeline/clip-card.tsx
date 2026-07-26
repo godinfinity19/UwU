@@ -33,7 +33,7 @@ function PublishedIcons({ platforms }: { platforms: Platform[] }) {
           <span
             key={p}
             title={meta.labelAr}
-            className="flex h-6 w-6 items-center justify-center rounded-full ring-1 ring-inset ring-white/10"
+            className="flex h-6 w-6 items-center justify-center rounded-full ring-2 ring-inset ring-ink"
             style={{ backgroundColor: meta.brandColor }}
           >
             <PlatformIcon
@@ -98,7 +98,7 @@ function ClipMenu({ clip }: { clip: DashboardClip }) {
         onClick={() => setOpen((v) => !v)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         aria-label="خيارات"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/65"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white transition hover:bg-black/65"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
@@ -110,7 +110,7 @@ function ClipMenu({ clip }: { clip: DashboardClip }) {
               setOpen(false)
               setEditing(true)
             }}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-medium text-fg transition hover:bg-white/5"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-medium text-fg transition hover:bg-card2"
           >
             <Pencil className="h-4 w-4" /> تعديل
           </button>
@@ -233,10 +233,10 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           {clip.status === 'draft' && (
             <>
               <PublishLauncher clip={clip} />
-              <ActionButton action="approve" clipId={clip.id} className="bg-success/10 text-success hover:bg-success/20">
+              <ActionButton action="approve" clipId={clip.id} className="border-2 border-ink bg-success/10 text-success hover:bg-success/20">
                 <Check className="h-4 w-4" /> اعتماد
               </ActionButton>
-              <ActionButton action="reject" clipId={clip.id} className="bg-danger/10 text-danger hover:bg-danger/20">
+              <ActionButton action="reject" clipId={clip.id} className="border-2 border-ink bg-danger/10 text-danger hover:bg-danger/20">
                 <X className="h-4 w-4" /> رفض
               </ActionButton>
             </>
@@ -245,7 +245,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           {clip.status === 'approved' && (
             <>
               <PublishLauncher clip={clip} />
-              <ActionButton action="reset" clipId={clip.id} className="bg-muted/10 text-muted hover:bg-muted/20">
+              <ActionButton action="reset" clipId={clip.id} className="border-2 border-ink bg-muted/10 text-muted hover:bg-muted/20">
                 <RotateCcw className="h-4 w-4" /> رجوع لمسودة
               </ActionButton>
             </>
@@ -256,7 +256,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-warning/10 px-3 py-2 text-sm font-medium text-warning">
                 <Loader2 className="h-4 w-4 animate-spin" /> جارٍ الرفع…
               </span>
-              <ActionButton action="reset" clipId={clip.id} className="bg-muted/10 text-muted hover:bg-muted/20">
+              <ActionButton action="reset" clipId={clip.id} className="border-2 border-ink bg-muted/10 text-muted hover:bg-muted/20">
                 <RotateCcw className="h-4 w-4" /> إلغاء
               </ActionButton>
             </>
@@ -267,7 +267,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               href={clip.post_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-success/10 px-3 py-2 text-sm font-medium text-success hover:bg-success/20"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-ink bg-success/10 px-3 py-2 text-sm font-medium text-success hover:bg-success/20"
             >
               <ExternalLink className="h-4 w-4" />{' '}
               {clip.post_platform
@@ -291,7 +291,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           )}
 
           {(clip.status === 'rejected' || clip.status === 'failed') && (
-            <ActionButton action="reset" clipId={clip.id} className="bg-muted/10 text-muted hover:bg-muted/20">
+            <ActionButton action="reset" clipId={clip.id} className="border-2 border-ink bg-muted/10 text-muted hover:bg-muted/20">
               <RotateCcw className="h-4 w-4" /> استرجاع
             </ActionButton>
           )}

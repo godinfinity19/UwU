@@ -61,12 +61,12 @@ function ChartTile({ title, icon, children }: { title: string; icon: React.React
 
 function PostRow({ post, badge }: { post: PostInsight; badge?: string }) {
   const inner = (
-    <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-white/5">
+    <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-card2">
       {post.thumbnailUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={post.thumbnailUrl} alt="" className="h-10 w-16 shrink-0 rounded-md object-cover" />
       ) : (
-        <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-white/5 text-muted">
+        <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-card2 text-muted">
           <BarChart3 className="h-4 w-4" />
         </span>
       )}

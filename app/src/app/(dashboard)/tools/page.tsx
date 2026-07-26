@@ -103,7 +103,7 @@ export default async function ToolsPage() {
               <div key={category}>
                 <div className="mb-2 flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-muted">{category}</h3>
-                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-xs text-muted ring-1 ring-inset ring-white/10">
+                  <span className="rounded-full bg-card2 px-2 py-0.5 text-xs text-muted ring-2 ring-inset ring-ink">
                     {items.length}
                   </span>
                 </div>
@@ -162,9 +162,9 @@ function groupByCategory<T extends { category: string | null }>(items: T[]): Rec
 type StatTone = 'brand' | 'success' | 'warning'
 
 const STAT_TILE_TONES: Record<StatTone, string> = {
-  brand: 'bg-brand-soft text-brand ring-brand/20',
-  success: 'bg-success/10 text-success ring-success/20',
-  warning: 'bg-warning/10 text-warning ring-warning/20',
+  brand: 'bg-brand-soft text-brand',
+  success: 'bg-success/10 text-success',
+  warning: 'bg-warning/10 text-warning',
 }
 
 /** Compact non-link stat tile for the list-page header (icon + label + value). */
@@ -183,7 +183,7 @@ function StatTile({
     <Card className="h-full">
       <CardBody className="flex items-center gap-3 p-4">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-2 ring-inset ring-ink ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>

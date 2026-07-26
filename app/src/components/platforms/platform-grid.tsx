@@ -120,7 +120,7 @@ function PlatformTile({
     <button type="button" onClick={onOpen} className="card group block w-full p-4 text-start">
       <div className="flex items-center gap-3">
         <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-1 ring-inset ring-white/10"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-card ring-2 ring-inset ring-ink"
           style={{ backgroundColor: meta.brandColor }}
         >
           <PlatformIcon platform={id} className="h-6 w-6" />
@@ -155,7 +155,7 @@ function PlatformTile({
             'ربط يدوي بالمفاتيح'
           )}
         </span>
-        <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-fg ring-1 ring-inset ring-border transition group-hover:bg-brand-soft group-hover:text-brand">
+        <span className="rounded-full bg-card2 px-2 py-0.5 text-[10px] font-semibold text-fg ring-1 ring-inset ring-border transition group-hover:bg-brand-soft group-hover:text-brand">
           فتح
         </span>
       </div>

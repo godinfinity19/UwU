@@ -46,7 +46,7 @@ export function GhostCta({
       href={href}
       className={cn(
         CTA_BASE,
-        'border border-border input-glass font-semibold text-fg hover:border-brand/40 hover:text-brand',
+        'input-glass font-semibold text-fg hover:border-brand hover:text-brand',
         className,
       )}
     >
@@ -68,7 +68,7 @@ export function LightCta({
   return (
     <Link
       href={href}
-      className={cn(CTA_BASE, 'bg-white text-brand shadow-pop hover:bg-white/90', className)}
+      className={cn(CTA_BASE, 'bg-white text-brand shadow-pop hover:brightness-95', className)}
     >
       {children}
     </Link>

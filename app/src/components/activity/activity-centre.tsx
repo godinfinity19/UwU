@@ -144,7 +144,7 @@ export function ActivityCentre(): ReactElement {
                 <button
                   type="button"
                   onClick={reload}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-white/5 hover:text-fg"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
                   title="تحديث"
                 >
                   <RefreshCw className={cn('h-3.5 w-3.5', busy && 'animate-spin')} />
@@ -152,7 +152,7 @@ export function ActivityCentre(): ReactElement {
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-white/5 hover:text-fg"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition hover:bg-card2 hover:text-fg"
                   title="إغلاق"
                 >
                   <X className="h-3.5 w-3.5" />

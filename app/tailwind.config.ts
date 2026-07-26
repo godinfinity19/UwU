@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss'
 
-// Light, card-based design language for the Reels Factory dashboard.
-// RTL is handled via logical utilities (ps/pe/ms/me/start/end) + dir="rtl".
+// «Raw Studio» Neo-Brutalist design language (ADR-031): flat tokens, ink
+// borders, hard offset shadows. RTL via logical utilities (ps/pe/ms/me) + dir="rtl".
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
@@ -13,36 +13,37 @@ const config: Config = {
         card: 'rgb(var(--card) / <alpha-value>)',
         card2: 'rgb(var(--card-2) / <alpha-value>)',
         border: 'rgb(var(--border) / <alpha-value>)',
+        ink: 'rgb(var(--ink) / <alpha-value>)',
         muted: 'rgb(var(--muted) / <alpha-value>)',
         fg: 'rgb(var(--fg) / <alpha-value>)',
         brand: {
           DEFAULT: 'rgb(var(--brand) / <alpha-value>)',
           soft: 'rgb(var(--brand-soft) / <alpha-value>)',
-          // Gradient companions (blue → violet → sky) — see --gradient-brand.
+          // Companions — violet-400 / pink pop.
           violet: 'rgb(var(--brand-2) / <alpha-value>)',
           sky: 'rgb(var(--brand-3) / <alpha-value>)',
         },
+        pop: 'rgb(var(--pop) / <alpha-value>)',
         success: 'rgb(var(--success) / <alpha-value>)',
         warning: 'rgb(var(--warning) / <alpha-value>)',
         danger: 'rgb(var(--danger) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
       borderRadius: {
-        card: '1rem',
+        card: '0.875rem',
       },
       boxShadow: {
-        // Depth on a dark background comes from near-black ambient shadows.
-        // Mirrors --shadow-card / --shadow-card-hover in globals.css.
-        card: '0 1px 2px rgb(0 0 0 / 0.35), 0 6px 16px -6px rgb(0 0 0 / 0.5)',
-        // Hover state of .card — deeper black + a restrained brand halo.
-        'card-hover':
-          '0 2px 6px rgb(0 0 0 / 0.45), 0 18px 40px -14px rgb(var(--brand) / 0.35)',
-        pop: '0 16px 44px rgb(0 0 0 / 0.60)',
-        // Brand-colored halo for gradient surfaces (hero, icon tiles). Restrained
-        // so it reads as a focal accent, not a wash.
-        glow: '0 8px 30px -10px rgb(var(--brand) / 0.45)',
+        // Hard offset shadows only (bottom-start: the app is RTL). These mirror
+        // --shadow-card / --shadow-card-hover in globals.css at smaller sizes
+        // for non-card elements (chips, small buttons, toggles).
+        card: '-3px 3px 0 rgb(var(--shadow-ink))',
+        'card-hover': '-5px 5px 0 rgb(var(--shadow-ink))',
+        pop: '-8px 8px 0 rgb(var(--shadow-ink))',
+        // The yellow signature shadow — the brutalist "glow".
+        glow: '-4px 4px 0 rgb(var(--pop))',
       },
       keyframes: {
         // Animates the standalone `translate` property (not `transform`) so it

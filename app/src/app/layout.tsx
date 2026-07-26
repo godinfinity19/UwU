@@ -29,13 +29,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "try{var d=document.documentElement;if(localStorage.getItem('rf-theme')==='light')d.setAttribute('data-theme','light');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
           }}
         />
-        {/* Cairo via <link> (not next/font) to keep builds fast and offline-safe;
-            degrades to the system font stack in globals.css if Google is blocked. */}
+        {/* Cairo (+900 for brutalist headlines) & Space Mono (data/numerals) via
+            <link> (not next/font) to keep builds fast and offline-safe; degrades
+            to the system stacks in globals.css if Google is blocked. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap"
           rel="stylesheet"
         />
       </head>

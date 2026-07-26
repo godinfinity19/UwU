@@ -70,13 +70,13 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
 
       {/* Wire trunk + branch node */}
       <div className="flex flex-col items-center" aria-hidden>
-        <span className="h-8 w-px bg-gradient-to-b from-brand/60 to-brand/25" />
+        <span className="h-8 w-px bg-ink" />
         <span className="h-2.5 w-2.5 rounded-full bg-brand shadow-glow" />
       </div>
 
       <div className="mb-4 mt-3 flex items-center gap-2">
         <h3 className="text-sm font-bold text-fg">المقاطع المستخرجة</h3>
-        <span className="tnum rounded-full bg-white/[0.06] px-2 py-0.5 text-xs text-muted">{clips.length}</span>
+        <span className="tnum rounded-full bg-card2 px-2 py-0.5 text-xs text-muted">{clips.length}</span>
       </div>
 
       {/* Each clip hangs from its own connector stub */}
@@ -85,7 +85,7 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
           <StaggerItem key={clip.id}>
             <div className="relative pt-6">
               <span
-                className="pointer-events-none absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-gradient-to-b from-brand/45 to-transparent"
+                className="pointer-events-none absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-ink"
                 aria-hidden
               />
               <span
