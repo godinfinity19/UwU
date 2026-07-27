@@ -58,3 +58,6 @@ uwumat9-site/
 
 # Ad-hoc visual QA screenshots
 *.jpeg
+
+# Wrangler local cache (account id + last-deploy metadata) — machine state, not source.
+.wrangler/
