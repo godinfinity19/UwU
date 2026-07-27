@@ -24,11 +24,11 @@ export const metadata: Metadata = {
  * Public landing page. Signed-in visitors are NOT redirected away — they get a
  * "دخول للوحة التحكم" affordance instead, so the marketing page stays browsable.
  *
- * «Apple» (ADR-033): the page is a stack of edge-to-edge tiles with zero gap,
- * and the colour change between them IS the section divider — no wrappers, no
- * rules, no rounded section frames. The rhythm alternates deliberately:
- *   near-black nav → parchment → white → parchment → dark → white → parchment.
- * Each section owns its own `.tile-*` band, so the order below is the design.
+ * «Vision UI» (ADR-035): one continuous navy "space" canvas — the fixed cover
+ * gradient painted by the body — with every section floating on it. Sections no
+ * longer own a background band; separation comes from rhythm, from the gradient
+ * `.card` surfaces inside them, and from the blurred accent blooms in the hero
+ * and the closing panel. The nav is a frosted `.surface-chrome` bar over it all.
  */
 export default async function HomePage() {
   const isAuthed = await getIsAuthenticated()

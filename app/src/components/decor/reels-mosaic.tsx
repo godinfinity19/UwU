@@ -3,25 +3,26 @@ import { cn } from '@/lib/utils'
 type ScreenTone = 'indigo' | 'violet' | 'sky'
 
 /**
- * Flat screen fills — the spec forbids decorative gradients, so the three tones
- * are three flat token colours instead of three gradients. All of them are dark
- * in BOTH themes, which is what keeps the white player UI painted on top legible.
+ * Screen fills — gradients are the point of this system, so each tone is one of
+ * Vision UI's accent ramps bleeding into the darkest cover stop. Every ramp
+ * lands dark at the far corner, which is what keeps the white player UI painted
+ * on top legible in BOTH themes.
  */
 const SCREEN_FILL: Record<ScreenTone, string> = {
-  indigo: 'bg-brand',
-  violet: 'bg-tile',
-  sky: 'bg-brand/70',
+  indigo: 'bg-gradient-to-br from-brand via-brand-violet to-tile',
+  violet: 'bg-gradient-to-br from-brand-violet via-brand-sky to-tile',
+  sky: 'bg-gradient-to-br from-brand-dark via-brand to-tile',
 }
 
 /**
  * One stylized 9:16 reel screen with fake player UI (progress, play, caption).
- * These frames ARE this app's product photography, so they carry the single
- * sanctioned elevation, `.shadow-product`.
+ * These frames ARE this app's product photography, so they carry `.shadow-product`
+ * on top of the card material.
  */
 function ReelFrame({ tone }: { tone: ScreenTone }) {
   return (
-    <div className="shadow-product flex h-full w-full flex-col rounded-2xl border border-border bg-card p-1.5">
-      <div className={cn('relative flex-1 overflow-hidden rounded-xl', SCREEN_FILL[tone])}>
+    <div className="card card-static shadow-product flex h-full w-full flex-col p-1.5">
+      <div className={cn('relative flex-1 overflow-hidden rounded-lg', SCREEN_FILL[tone])}>
         {/* Story-style progress segments */}
         <div className="absolute inset-x-2 top-2 flex gap-1">
           <span className="h-0.5 flex-1 rounded-full bg-white/80" />
@@ -76,12 +77,12 @@ export function ReelsMosaic({ className }: { className?: string }) {
           </div>
         </div>
       </div>
-      {/* Floating reaction chips — hairlined card pills, so they read on the
-          light canvas as well as on a dark tile band. */}
-      <span className="rounded-pill absolute -top-2 start-2 animate-float-slow border border-border bg-card px-2.5 py-1 text-2xs font-semibold text-fg [animation-delay:0.6s]">
+      {/* Floating reaction chips — `.overlay-glass` is the material for anything
+          that floats above content, so the pills match every menu and toast. */}
+      <span className="overlay-glass rounded-pill absolute -top-2 start-2 animate-float-slow px-2.5 py-1 text-2xs font-bold text-fg [animation-delay:0.6s]">
         ❤️ 12.4K
       </span>
-      <span className="rounded-pill absolute bottom-8 -end-1 animate-float border border-border bg-card px-2.5 py-1 text-2xs font-semibold text-fg [animation-delay:2s]">
+      <span className="overlay-glass rounded-pill absolute bottom-8 -end-1 animate-float px-2.5 py-1 text-2xs font-bold text-fg [animation-delay:2s]">
         ▶ 38K مشاهدة
       </span>
     </div>

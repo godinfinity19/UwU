@@ -13,8 +13,9 @@ import { cn } from '@/lib/utils'
  * drawer with the primary nav. The desktop sidebar is `hidden md:flex`, so this
  * is the ONLY navigation on phones. Closes on route change, backdrop tap, or ✕.
  *
- * The drawer floats above content, so it uses `.overlay-glass` (the one place a
- * separation shadow is allowed); everything inside follows the card/pill grammar.
+ * The drawer floats above content, so it uses `.overlay-glass` (Vision UI's
+ * `menu` gradient plus its deep overlay shadow); the items inside repeat the
+ * sidenav grammar — a solid #1a1f37 tile with a gradient icon well when active.
  */
 export function MobileNav({ userName = 'المالك', email = '' }: { userName?: string; email?: string }) {
   const pathname = usePathname()
@@ -41,7 +42,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
         type="button"
         onClick={() => setOpen(true)}
         aria-label="فتح القائمة"
-        className="card flex h-11 w-11 items-center justify-center rounded-full text-fg transition-colors hover:border-brand/40"
+        className="card hover-lift flex h-11 w-11 items-center justify-center rounded-md text-fg hover:shadow-glow"
       >
         <Menu className="h-5 w-5" />
       </button>
@@ -50,7 +51,7 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
         {open && (
           <>
             <motion.div
-              className="fixed inset-0 z-40 bg-black/60"
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -60,15 +61,15 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
               // `start-0` resolves to the same edge as the old `right-0` in this
               // RTL app (so the framer x:'100%' slide is unchanged) — but the
               // radius must be on the INNER edge, which is `e`, not `s`.
-              className="overlay-glass fixed start-0 top-0 z-50 flex h-[100dvh] w-[86%] max-w-[300px] flex-col overflow-hidden rounded-e-2xl"
+              className="overlay-glass fixed start-0 top-0 z-50 flex h-[100dvh] w-[86%] max-w-[300px] flex-col overflow-hidden rounded-e-card"
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 36 }}
             >
-              <div className="flex items-center justify-between px-4 py-4">
+              <div className="flex items-center justify-between border-b border-border/40 px-4 py-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-md bg-brand-soft text-brand">
+                  <span className="bg-gradient-info flex h-9 w-9 items-center justify-center rounded-md text-white shadow-glow">
                     <Clapperboard className="h-[18px] w-[18px]" />
                   </span>
                   <div>
@@ -83,13 +84,15 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="إغلاق القائمة"
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
+                  className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-card2 hover:text-fg"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <div className="card mx-3 p-4">
+              {/* Nested inside the drawer material → `.card-static`, so the
+                  glowing ring stays a once-per-surface signature. */}
+              <div className="card card-static mx-3 mt-3 p-4">
                 <p className="truncate text-sm font-semibold text-fg">
                   أهلًا، {userName.split(' ')[0]} 👋
                 </p>
@@ -110,14 +113,18 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'flex items-center gap-3 rounded-pill px-3 py-3 text-sm font-medium transition-colors',
-                        active
-                          ? // Outline + wash, so selection is not colour-only.
-                            'bg-brand-soft text-brand ring-1 ring-inset ring-brand'
-                          : 'text-muted hover:bg-card2 hover:text-fg',
+                        'flex items-center gap-3 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors',
+                        active ? 'bg-card2 text-fg shadow-sm' : 'text-muted hover:text-fg',
                       )}
                     >
-                      <Icon className="h-[18px] w-[18px]" />
+                      <span
+                        className={cn(
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+                          active ? 'bg-gradient-info text-white shadow-glow' : 'bg-card2 text-muted',
+                        )}
+                      >
+                        <Icon className="h-[18px] w-[18px]" />
+                      </span>
                       {item.label}
                     </Link>
                   )
@@ -127,16 +134,16 @@ export function MobileNav({ userName = 'المالك', email = '' }: { userName?
               <div className="p-3">
                 <Link
                   href="/settings"
-                  className="card flex items-center gap-3 p-3.5 transition-colors hover:border-brand/40"
+                  className="bg-gradient-brand flex items-center gap-3 rounded-card p-3.5 shadow-lg transition-shadow hover:shadow-glow"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/20 text-white">
                     <Rocket className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold leading-tight text-fg">
+                    <p className="text-sm font-semibold leading-tight text-white">
                       الوضع التلقائي الكامل
                     </p>
-                    <p className="truncate text-xs text-muted">اربط منصاتك وخلي المصنع يشتغل</p>
+                    <p className="truncate text-xs text-white/75">اربط منصاتك وخلي المصنع يشتغل</p>
                   </div>
                 </Link>
               </div>

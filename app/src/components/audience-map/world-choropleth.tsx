@@ -53,20 +53,22 @@ const DEFAULT_HEIGHT = 340
 /* Land fills/strokes are applied as inline STYLE (not SVG presentation
    attributes) so they can read the theme tokens and follow light/dark. */
 
-/** Countries the caller gave no data for: the pearl surface + a hairline. */
+/** Countries with no data: Vision UI's sidenav tile — one step above the card
+    gradient and below the canvas void, so the landmass reads on the navy. */
 const NO_DATA_FILL = 'rgb(var(--card-2))'
-const NO_DATA_STROKE = 'rgb(var(--border))'
-/** Countries with data are separated by the card fill, so shapes stay legible. */
-const DATA_STROKE = 'rgb(var(--card))'
-/** Hover outline: the single accent. */
-const HOVER_STROKE = 'rgb(var(--brand))'
+const NO_DATA_STROKE = 'rgb(var(--border) / 0.7)'
+/** Countries with data are separated by the canvas, so shapes stay legible. */
+const DATA_STROKE = 'rgb(var(--bg))'
+/** Hover outline: the bright end of the info gradient. */
+const HOVER_STROKE = 'rgb(var(--brand-on-dark))'
 
 /**
- * Sequential low→high ramp inside the single accent's own family: Sky Link Blue
- * → Action Blue → system indigo. A colour SCALE is data, not decoration, which
- * is why the legend below may render it as a gradient bar.
+ * Sequential low→high ramp built from Vision UI's own accent pair, brightening
+ * with the value so high countries glow against the navy: primary violet →
+ * info blue → the gradient's cyan. A colour SCALE is data, not decoration,
+ * which is why the legend below renders it as a gradient bar.
  */
-const RAMP = [CHART.brandLight, CHART.brand, CHART.sky] as const
+const RAMP = [CHART.violet, CHART.brand, CHART.brandLight] as const
 const LEGEND_GRADIENT = `linear-gradient(to right, ${RAMP.join(', ')})`
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' })
@@ -102,7 +104,7 @@ function MapSkeleton({ height }: { height: number }): JSX.Element {
   return (
     <div
       aria-hidden
-      className="w-full animate-pulse rounded-card bg-card2 ring-1 ring-inset ring-border"
+      className="ring-gradient w-full animate-pulse rounded-card bg-white/[0.03]"
       style={{ height }}
     />
   )
@@ -115,7 +117,7 @@ function Legend({ min, max }: { min: number; max: number }): JSX.Element {
       <span className="tnum text-xs text-muted">{compact.format(min)}</span>
       <span
         aria-hidden
-        className="h-2 flex-1 rounded-full ring-1 ring-inset ring-border"
+        className="h-2 flex-1 rounded-pill"
         style={{ backgroundImage: LEGEND_GRADIENT }}
       />
       <span className="tnum text-xs text-muted">{compact.format(max)}</span>
@@ -127,8 +129,8 @@ function Legend({ min, max }: { min: number; max: number }): JSX.Element {
  * Interactive world choropleth. The ~100KB TopoJSON is dynamically imported in
  * an effect (its own chunk, browser-only) and this whole module is meant to be
  * mounted via `next/dynamic({ ssr:false })`, so neither d3-geo nor the atlas
- * ever reach the initial bundle. Fills encode `data.value` on the blue RAMP
- * above; countries without data stay on the pearl surface.
+ * ever reach the initial bundle. Fills encode `data.value` on the accent RAMP
+ * above; countries without data stay on the neutral tile fill.
  */
 export function WorldChoropleth({
   data,
@@ -238,7 +240,7 @@ export function WorldChoropleth({
             key={shape.key}
             d={shape.path}
             style={{ fill: shape.fill, stroke: active ? HOVER_STROKE : shape.stroke }}
-            strokeWidth={active ? 1.1 : 0.5}
+            strokeWidth={active ? 1.4 : 0.5}
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
             className="transition-[stroke] duration-150"
@@ -270,7 +272,7 @@ export function WorldChoropleth({
 
         {tip && (
           <div
-            className="pointer-events-none absolute z-10 whitespace-nowrap px-2.5 py-1.5"
+            className="pointer-events-none absolute z-10 whitespace-nowrap px-4 py-2 text-sm"
             style={{
               ...TOOLTIP_STYLE,
               left: tip.x,
@@ -278,9 +280,9 @@ export function WorldChoropleth({
               transform: `translate(${tip.flip ? 'calc(-100% - 12px)' : '12px'}, -50%)`,
             }}
           >
-            <span className="font-semibold">{tip.name}</span>
+            <span className="font-medium">{tip.name}</span>
             {tip.value != null && (
-              <span className="ms-2 ltr tnum" style={{ color: 'rgb(var(--brand))' }}>
+              <span className="ms-2 ltr tnum font-bold" style={{ color: CHART.brandLight }}>
                 {compact.format(tip.value)}
               </span>
             )}

@@ -5,8 +5,9 @@ import { Loader2 } from 'lucide-react'
 
 /**
  * Submit button that shows a spinner while the server action is pending.
- * `.btn-pop` is the spec's primary action (Action Blue pill, weight 400,
- * scale(0.95) on press); the padding keeps it on a 44px touch target.
+ * `.btn-pop` is Vision UI's primary action — the violet gradient at radius 12
+ * and weight 700, brightening into a glow on hover and pressing to scale(0.98);
+ * the padding keeps it on a 44px touch target.
  */
 export function SubmitButton({ children }: { children: React.ReactNode }) {
   const { pending } = useFormStatus()

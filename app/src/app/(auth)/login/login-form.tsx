@@ -16,9 +16,9 @@ type LoginMode = 'password' | 'magic'
 
 const PASSWORD_MIN_LENGTH = 8
 
-// Status blocks read as quiet notices: a hairline container on the pearl
-// surface, with the status colour carried by the text only (never a fill).
-const NOTICE_CLASS = 'rounded-md border border-border bg-card2 p-3 text-sm'
+// Status blocks read as quiet notices: the flat sidenav-button tile behind a
+// hairline, with the status colour carried by the text only (never a fill).
+const NOTICE_CLASS = 'rounded-md border border-border/60 bg-card2/70 p-3 text-sm'
 
 function SubmitButton({ icon, label }: { icon: ReactNode; label: string }) {
   const { pending } = useFormStatus()
@@ -98,7 +98,7 @@ function LoginTab() {
       <button
         type="button"
         onClick={() => setMode(mode === 'password' ? 'magic' : 'password')}
-        className="mt-5 w-full text-center text-base text-brand transition-colors hover:underline"
+        className="mt-5 w-full text-center text-base text-brand-dark transition-colors hover:underline"
       >
         {mode === 'password' ? 'الدخول برابط على الإيميل بدلًا من كلمة السر' : 'الدخول بكلمة السر'}
       </button>
@@ -116,10 +116,10 @@ function SignupTab() {
   if (emailSent) {
     return (
       <div className="py-4 text-center">
-        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card2 text-success">
+        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-success/40 bg-card2/70 text-success">
           <Mail className="h-6 w-6" />
         </span>
-        <h2 className="font-display text-lg font-semibold">راجع بريدك لتأكيد الحساب</h2>
+        <h2 className="font-display text-lg font-semibold text-fg">راجع بريدك لتأكيد الحساب</h2>
         <p className="mt-3 text-base leading-relaxed text-muted">{state?.message}</p>
       </div>
     )
@@ -160,9 +160,14 @@ const TABS: { id: Tab; label: string }[] = [
 ]
 
 /**
- * Sign-in surface — one calm card centred on the parchment canvas: an app mark,
- * two chips to pick the mode, pill fields, and a single Action Blue CTA. No
- * second accent, no elevation, no hover choreography.
+ * Sign-in surface — «Vision UI» (ADR-035): the navy cover gradient behind a
+ * single `.card` panel (diagonal gradient, backdrop blur, the radial hairline
+ * that glows mid-edge). Above it sits the wordmark on the info-gradient mark;
+ * inside it, two `.chip`s pick the mode, `.input-base` fields take the details,
+ * and one violet `.btn-pop` submits.
+ *
+ * The auth itself is untouched: real Supabase server actions, no demo account,
+ * no prefilled credentials, no bypass.
  */
 export function LoginForm() {
   const searchParams = useSearchParams()
@@ -170,8 +175,17 @@ export function LoginForm() {
   const configured = isSupabaseConfigured()
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center px-4 py-16">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-16">
       <GradientBackdrop />
+      {/* Accent bloom behind the panel — the system's depth cue, in the pair. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -top-20 start-1/4 h-80 w-80 rounded-full bg-brand/20 blur-[130px]"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -bottom-24 end-1/4 h-80 w-80 rounded-full bg-brand-violet/20 blur-[130px]"
+      />
       <motion.div
         className="relative w-full max-w-md"
         initial={{ opacity: 0, y: 18 }}
@@ -180,14 +194,14 @@ export function LoginForm() {
       >
         <div className="mb-8 text-center">
           <motion.div
-            className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-lg bg-brand text-white"
+            className="bg-gradient-info shadow-glow mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-xl text-white"
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.1 }}
           >
             <Clapperboard className="h-7 w-7" />
           </motion.div>
-          <h1 className="font-display text-2xl font-semibold">مصنع الريلز</h1>
+          <h1 className="font-display text-2xl font-semibold text-fg">مصنع الريلز</h1>
           <p className="mt-3 text-base text-muted">
             {tab === 'signup' ? 'أنشئ حسابك وابدأ خلال دقائق' : 'مركز أتمتة المحتوى — سجّل دخولك'}
           </p>
@@ -201,7 +215,9 @@ export function LoginForm() {
             </div>
           )}
 
-          {/* Mode picker: chips, so selection is a 2px Action Blue border. */}
+          {/* Mode picker: chips, so the selected one fills with the info
+              gradient. No colour utility here — that would beat `.chip`'s own
+              selected state, which lives in the components layer. */}
           <div className="mb-6 flex gap-2">
             {TABS.map((t) => (
               <button
@@ -209,7 +225,10 @@ export function LoginForm() {
                 type="button"
                 onClick={() => setTab(t.id)}
                 data-selected={tab === t.id}
-                className="chip flex-1 py-3 text-muted"
+                // `data-selected` drives the visual state; `aria-pressed` is what
+                // actually tells assistive tech which of the two is active.
+                aria-pressed={tab === t.id}
+                className="chip flex-1 py-3"
               >
                 {t.label}
               </button>
@@ -225,7 +244,7 @@ export function LoginForm() {
             : 'محمي بالكامل — كل صفحات اللوحة تتطلب تسجيل الدخول.'}
         </p>
         <p className="mt-3 text-center text-sm">
-          <Link href="/" className="text-brand transition-colors hover:underline">
+          <Link href="/" className="text-brand-dark transition-colors hover:underline">
             → الرجوع للصفحة الرئيسية
           </Link>
         </p>

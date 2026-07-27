@@ -14,10 +14,10 @@ import { cn } from '@/lib/utils'
 // One shared easing/timing so the whole app feels like a single motion system.
 // Mirrors --ease-out-quint in globals.css.
 //
-// The «Apple» spec documents default and pressed states only — never hover — so
-// everything here is an ENTRANCE animation (opacity + position). Hover lifts,
-// tilts and scale-ups were removed; pointer feedback is colour or opacity, and
-// buttons press with `active:scale-95` from the CSS button classes.
+// Vision UI treats motion as part of the language: entrances fade and rise, and
+// hover genuinely responds — a small lift, a scale, an accent edge. The lift is
+// the same 2px rise `.hover-lift` performs in CSS, so a component styled either
+// way moves identically. `prefers-reduced-motion` still flattens everything.
 const EASE = [0.22, 1, 0.36, 1] as const
 
 /** Fade + slide-up on mount. */
@@ -134,11 +134,9 @@ export function RevealStagger({
 }
 
 /**
- * A `.card` wrapper. It used to lift and cast a tinted shadow on hover; the spec
- * allows neither movement nor a card shadow, so the hover choreography is gone
- * and the card now reads as a flat, hairlined surface. Kept as a component so
- * every existing call site keeps working — and so a future documented
- * interaction has one place to live.
+ * A `.card` that answers the pointer: the full Vision UI card (gradient, blur,
+ * glowing radial hairline) which rises 2px and picks up the info-blue edge on
+ * hover. Kept as a component so every call site shares one interaction.
  */
 export function MotionCard({
   children,
@@ -147,13 +145,14 @@ export function MotionCard({
   children: ReactNode
   className?: string
 }) {
-  return <div className={cn('card card-static', className)}>{children}</div>
+  return <div className={cn('card hover-lift hover:border-brand/40', className)}>{children}</div>
 }
 
 /**
- * Formerly a mouse-follow 3D tilt. Hover movement is not part of the design
- * language, so this renders its children on a plain surface. The props stay in
- * the signature so call sites are untouched.
+ * Formerly a mouse-follow 3D tilt. Vision UI's hover language is a lift and a
+ * small scale rather than perspective, so this raises and grows its children
+ * instead — and holds still under `prefers-reduced-motion`. `max` described the
+ * old tilt angle; it stays in the signature so call sites are untouched.
  */
 export function Tilt({
   children,
@@ -167,8 +166,16 @@ export function Tilt({
   scale?: number
 }) {
   void max
-  void scale
-  return <div className={className}>{children}</div>
+  const reduce = useReducedMotion()
+  return (
+    <motion.div
+      className={className}
+      whileHover={reduce ? undefined : { scale, y: -4 }}
+      transition={{ duration: 0.25, ease: EASE }}
+    >
+      {children}
+    </motion.div>
+  )
 }
 
 /** Counts up to `value` when it scrolls into view. */

@@ -85,15 +85,15 @@ export function isOAuthPlatform(id: string): id is OAuthPlatform {
 }
 
 /**
- * "Sign in with <platform>" — an Action Blue pill like every other primary CTA.
- * The mark rides on currentColor so it stays monochrome on the pill (the
- * platform's own colour would fight our single accent).
+ * "Sign in with <platform>" — the violet primary gradient, like every other
+ * primary CTA. The mark rides on currentColor so it stays white on the
+ * gradient; the platform's own colour would fight the accent pair here.
  */
 function SignInButton({ platform, label }: { platform: OAuthPlatform; label: string }) {
   return (
     <a
       href={`/api/connections/${platform}/oauth/start`}
-      className="btn-pop flex w-full items-center justify-center gap-2.5 px-5 py-3 text-base"
+      className="btn-pop flex min-h-[44px] w-full items-center justify-center gap-2.5 px-5 py-3 text-base"
     >
       <PlatformIcon platform={platform} className="h-5 w-5" />
       {label}
@@ -111,7 +111,7 @@ function DisconnectButton() {
       onClick={(e) => {
         if (!confirm('قطع الاتصال ومسح توكن المنصة من الخزنة؟')) e.preventDefault()
       }}
-      className="inline-flex items-center gap-1.5 rounded-pill px-4 py-2 text-sm text-danger transition-colors hover:bg-card2 disabled:opacity-50"
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-button border border-danger/40 px-4 py-2 text-sm font-bold text-danger transition-colors hover:bg-danger-fill/10 disabled:opacity-50"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unplug className="h-4 w-4" />}
       قطع الاتصال
@@ -125,7 +125,7 @@ function CredsSubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop inline-flex items-center gap-1.5 px-5 py-2.5 text-sm"
+      className="btn-pop inline-flex min-h-11 items-center gap-1.5 px-5 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
       حفظ في الخزنة
@@ -137,7 +137,7 @@ function CredField({ platformId, field, isSet }: { platformId: OAuthPlatform; fi
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <label htmlFor={`${platformId}-${field.vaultKey}`} className="text-sm font-semibold text-fg">
+        <label htmlFor={`${platformId}-${field.vaultKey}`} className="text-sm font-medium text-fg">
           {field.labelAr}
         </label>
         {isSet && <span className="shrink-0 text-xs text-success">محفوظ ✓</span>}
@@ -171,12 +171,14 @@ function DeveloperCreds({
   const redirectUri = REDIRECT_HINT.replace('{platform}', platformId)
 
   return (
-    <div className="rounded-card border border-border bg-card2">
+    // Nested inside the drawer, so it takes the card material without a second
+    // glowing ring.
+    <div className="card card-static border-border/40 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-semibold text-muted transition-colors hover:text-fg"
+        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium text-muted transition-colors hover:text-fg"
       >
         <span className="inline-flex items-center gap-2">
           <KeyRound className="h-4 w-4 shrink-0" /> إعدادات المطوّر (مرة واحدة)
@@ -185,10 +187,10 @@ function DeveloperCreds({
       </button>
 
       {open && (
-        <div className="border-t border-divider p-4">
+        <div className="border-t border-divider/25 p-4">
           <p className="mb-4 text-xs leading-relaxed text-muted">
             من كونسول التطبيق، اضبط الـ Redirect URI على:
-            <code className="ltr mx-1 rounded-sm border border-border bg-card px-1.5 py-0.5 text-xs text-fg">
+            <code className="ltr mx-1 rounded-md border border-border/60 bg-card2/80 px-1.5 py-0.5 text-xs text-brand-dark">
               {redirectUri}
             </code>
             (وللتجربة محليًا: <span className="ltr">http://localhost:3000/auth/{platformId}/callback</span>) ثم الصق
@@ -212,7 +214,7 @@ function DeveloperCreds({
                 href={docsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-brand underline-offset-2 hover:underline"
+                className="text-xs text-brand-dark underline-offset-2 hover:underline"
               >
                 وثائق المنصة ↗
               </a>
@@ -252,16 +254,21 @@ export function OAuthConnect({
     return (
       <div className="space-y-4">
         {connected ? (
-          <div className="flex items-center gap-3 rounded-card border border-border bg-card2 px-4 py-4">
-            <PlatformIcon platform={platformId} className="h-5 w-5 shrink-0 text-fg" />
-            <span className="inline-flex items-center gap-2 text-base font-semibold text-success">
-              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill" />
+          <div className="card card-static border-border/40 flex items-center gap-3 px-4 py-4">
+            <span className="bg-gradient-info flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-white">
+              <PlatformIcon platform={platformId} className="h-5 w-5" />
+            </span>
+            <span className="inline-flex items-center gap-2 text-base font-medium text-success">
+              <span
+                aria-hidden
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
+              />
               متصل ✅ (عبر فيسبوك)
             </span>
           </div>
         ) : (
-          <div className="rounded-card border border-border bg-card2 px-4 py-4 text-sm leading-relaxed text-muted">
-            إنستجرام بيتفعّل تلقائيًا مع فيسبوك — اربط <span className="font-semibold text-fg">فيسبوك</span> الأول،
+          <div className="card card-static border-border/40 px-4 py-4 text-sm leading-relaxed text-muted">
+            إنستجرام بيتفعّل تلقائيًا مع فيسبوك — اربط <span className="font-medium text-fg">فيسبوك</span> الأول،
             ولازم يكون حساب إنستجرام (أعمال/Creator) مربوط بصفحة الفيسبوك. بعد الربط هيظهر «متصل ✅» هنا لوحده.
           </div>
         )}
@@ -272,11 +279,16 @@ export function OAuthConnect({
   return (
     <div className="space-y-4">
       {connected ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card2 px-4 py-4">
-          <span className="inline-flex items-center gap-3 text-base font-semibold text-fg">
-            <PlatformIcon platform={platformId} className="h-5 w-5 shrink-0" />
+        <div className="card card-static border-border/40 flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+          <span className="inline-flex items-center gap-3 text-base font-medium text-fg">
+            <span className="bg-gradient-info flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-white">
+              <PlatformIcon platform={platformId} className="h-5 w-5" />
+            </span>
             <span className="inline-flex items-center gap-2 text-success">
-              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-fill" />
+              <span
+                aria-hidden
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
+              />
               متصل ✅
             </span>
           </span>

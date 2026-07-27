@@ -26,7 +26,7 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
       <div className="relative">
         <Link
           href="/ideas"
-          className="mb-6 inline-flex items-center gap-2 text-base text-brand hover:underline"
+          className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-base text-brand transition-colors hover:text-brand-dark hover:underline"
         >
           <ArrowRight className="h-4 w-4" /> رجوع للأفكار
         </Link>
@@ -56,8 +56,13 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
                 {platforms && platforms.length > 0 ? (
                   <div className="space-y-4">
                     {platforms.map((p) => (
-                      <div key={p.id} className="rounded-md border border-border bg-card2 p-4">
-                        <div className="mb-2 text-base font-semibold text-fg">
+                      // Nested inside a card, so this is the flat #1a1f37 tile —
+                      // one gradient surface per stack, never two.
+                      <div
+                        key={p.id}
+                        className="rounded-xl bg-card2/70 p-4 ring-1 ring-inset ring-border/40"
+                      >
+                        <div className="mb-2 text-base font-medium text-fg">
                           {PLATFORM_LABELS[p.platform as Platform] ?? p.platform}
                         </div>
                         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm text-muted sm:grid-cols-4">
@@ -117,7 +122,7 @@ export default async function IdeaDetailPage({ params }: { params: { id: string 
                   )}
                   <div className="flex items-center justify-between">
                     <dt className="text-muted">التكلفة الشهرية</dt>
-                    <dd className="font-semibold text-fg">
+                    <dd className="font-medium text-fg">
                       <CostRange low={idea.cost_low} high={idea.cost_high} />
                     </dd>
                   </div>

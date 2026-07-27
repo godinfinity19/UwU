@@ -41,7 +41,6 @@ export default async function ContentPage() {
 
   return (
     <div className="relative">
-
       <div className="relative space-y-8">
         <PageHeader
           title="المحتوى"

@@ -21,25 +21,25 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
         {/* Apply the persisted theme + Appearance (glass/background) before
-            paint so nothing flashes. ThemeToggle + AppearancePanel own these
-            values; defaults are dark theme + the animated aurora background. */}
+            paint so nothing flashes. Vision UI is a DARK system, so dark is the
+            default and `light` is the explicit opt-in — the inverse of the
+            previous design. ThemeToggle + AppearancePanel own these values. */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var d=document.documentElement;if(localStorage.getItem('rf-theme')==='dark')d.setAttribute('data-theme','dark');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
+              "try{var d=document.documentElement;if(localStorage.getItem('rf-theme')==='light')d.setAttribute('data-theme','light');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
           }}
         />
-        {/* SF Pro is Apple's proprietary face and resolves natively via
-            -apple-system on Apple platforms (see globals.css). Everywhere else
-            the spec prescribes Inter as the substitute; IBM Plex Sans Arabic
-            carries the Arabic. Weights follow the spec's 300/400/600/700 ladder
-            — 500 is deliberately absent. Loaded via <link> (not next/font) to
-            keep builds fast and offline-safe. */}
+        {/* Vision UI's face is "Plus Jakarta Display"; the family that actually
+            ships on Google Fonts is Plus Jakarta Sans. It has no Arabic, so IBM
+            Plex Sans Arabic carries that. Weights follow Vision UI's own ladder
+            (300/400/500/700 — no 600). Loaded via <link> (not next/font) to keep
+            builds fast and offline-safe. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;700&display=swap"
           rel="stylesheet"
         />
       </head>

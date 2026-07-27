@@ -19,7 +19,7 @@ function outcomeText(run: RecentRun): string {
   }
 }
 
-/** Status is a small dot + quiet text — never a filled background. */
+/** Outcome reads as a small vivid dot pinned to the task's icon well. */
 function outcomeDot(run: RecentRun): string {
   switch (run.outcome) {
     case 'success':
@@ -39,7 +39,7 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
     <div className="flex items-start gap-2 py-2.5">
       <span
         className={cn(
-          'relative flex h-6 w-6 shrink-0 items-center justify-center rounded-sm',
+          'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
           kindAccent(run.kind),
         )}
       >
@@ -83,9 +83,10 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
         </div>
 
         {/* n8n's real message, inline — the owner must never be left guessing.
-            A hairline + neutral fill, since status colour may not carry a block. */}
+            A faint danger wash behind the hairline; the text keeps the AA-safe
+            danger tone rather than sitting on a saturated fill. */}
         {run.errorMessage && (
-          <p className="mt-1 line-clamp-3 rounded-sm border border-danger/30 bg-card2 px-1.5 py-1 text-2xs leading-relaxed text-danger">
+          <p className="mt-1 line-clamp-3 rounded-md border border-danger/40 bg-danger-fill/10 px-2 py-1 text-2xs leading-relaxed text-danger">
             {run.errorMessage}
           </p>
         )}
@@ -96,7 +97,7 @@ export function ActivityRow({ run }: { run: RecentRun }): ReactElement {
 
 export function ActivityFeed({ runs }: { runs: RecentRun[] }): ReactElement {
   return (
-    <div className="max-h-64 divide-y divide-divider overflow-y-auto rounded-lg border border-border px-3">
+    <div className="max-h-64 divide-y divide-border/40 overflow-y-auto rounded-xl border border-border/50 bg-white/[0.03] px-3">
       {runs.map((run) => (
         <ActivityRow key={run.executionId} run={run} />
       ))}

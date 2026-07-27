@@ -2,8 +2,9 @@
 
 /**
  * Live "Appearance" state for the whole app: the glass-transparency multiplier
- * and the background (the flat parchment canvas / a picture / a flat color). It
- * is the single source of truth the AppearancePanel writes and AppBackdrop reads.
+ * and the background (Vision UI's "space" cover gradient / a picture / a flat
+ * color). It is the single source of truth the AppearancePanel writes and
+ * AppBackdrop reads.
  *
  * Everything persists to localStorage and is applied to <html> as CSS
  * variables + a `data-bg` attribute, so the look survives reloads. The same
@@ -24,12 +25,12 @@ import {
 export type BgMode = 'pillar' | 'image' | 'solid'
 
 export interface AppearanceState {
-  /** Glass transparency multiplier (persisted preference; the «Apple» chrome
-   *  frosts at a fixed parchment alpha). 1 = default. */
+  /** Glass transparency multiplier (persisted preference; Vision UI's chrome
+   *  blurs at fixed alphas). 1 = default. */
   glass: number
-  /** What fills the backdrop behind the frosted chrome. */
+  /** What fills the backdrop behind the blurred chrome. */
   bgMode: BgMode
-  /** A custom background image as a data: URL, or null for the flat parchment canvas. */
+  /** A custom background image as a data: URL, or null for the cover gradient. */
   bgImage: string | null
 }
 

@@ -39,7 +39,7 @@ export default async function ToolsPage() {
         </FadeIn>
 
         {tools.length > 0 && (
-          <Stagger className="mb-12 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Stagger className="mb-12 grid grid-cols-2 gap-6 lg:grid-cols-4">
             <StaggerItem>
               <StatTile label="إجمالي الأدوات" value={tools.length} icon={<Wrench className="h-5 w-5" />} />
             </StaggerItem>
@@ -74,11 +74,11 @@ export default async function ToolsPage() {
                 <StaggerItem key={s.id}>
                   <Card className="h-full">
                     <CardBody className="flex h-full flex-col">
-                      <h3 className="text-base font-semibold text-fg">{s.name}</h3>
+                      <h3 className="text-base font-medium text-fg">{s.name}</h3>
                       {s.description && (
                         <p className="mt-2 text-sm leading-relaxed text-muted">{s.description}</p>
                       )}
-                      <p className="mt-auto pt-6 text-xl font-semibold text-fg">
+                      <p className="font-display mt-auto pt-6 text-xl font-medium text-fg">
                         <span className="ltr tnum inline-block">
                           <Money amountUsd={s.low} /> – <Money amountUsd={s.high} />
                         </span>
@@ -100,8 +100,8 @@ export default async function ToolsPage() {
             {Object.entries(grouped).map(([category, items]) => (
               <div key={category}>
                 <div className="mb-4 flex items-center gap-3">
-                  <h3 className="text-sm font-semibold text-muted">{category}</h3>
-                  <span className="rounded-pill bg-card2 px-3 py-0.5 text-sm tnum text-muted ring-1 ring-inset ring-border">
+                  <h3 className="text-sm font-medium text-muted-strong">{category}</h3>
+                  <span className="rounded-pill bg-card2 px-3 py-0.5 text-sm tnum text-muted ring-1 ring-inset ring-border/50">
                     {items.length}
                   </span>
                 </div>
@@ -109,10 +109,12 @@ export default async function ToolsPage() {
                   {items.map((tool) => (
                     <StaggerItem key={tool.id}>
                       <Link href={`/tools/${tool.id}`} className="group block h-full">
-                        <MotionCard className="flex h-full flex-col p-6">
+                        {/* Interactive surface: Vision UI answers a pointer with
+                            a small lift, a blue edge and the accent glow. */}
+                        <MotionCard className="hover-lift flex h-full flex-col p-6 hover:border-brand/50 hover:shadow-glow">
                           <div className="flex items-start justify-between gap-3">
-                            <h4 className="text-base font-semibold text-fg">{tool.name}</h4>
-                            <span className="shrink-0 whitespace-nowrap text-sm font-semibold">
+                            <h4 className="text-base font-medium text-fg">{tool.name}</h4>
+                            <span className="shrink-0 whitespace-nowrap text-sm font-medium">
                               {tool.price_low === 0 && tool.price_high === 0 ? (
                                 <Badge tone="success">مجاني</Badge>
                               ) : (
@@ -131,7 +133,7 @@ export default async function ToolsPage() {
                           {tool.purpose && (
                             <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">{tool.purpose}</p>
                           )}
-                          <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-sm text-brand group-hover:underline">
+                          <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-sm font-medium text-brand transition-colors group-hover:text-brand-dark">
                             التفاصيل
                             <ArrowLeft className="h-4 w-4" />
                           </span>
@@ -159,12 +161,14 @@ function groupByCategory<T extends { category: string | null }>(items: T[]): Rec
 
 type StatTone = 'brand' | 'success' | 'warning'
 
-// Status reads through the icon colour only — never as a tinted panel. Brand
-// keeps the sanctioned quiet Action Blue wash used by EmptyState.
+// Vision UI's mini-stat anatomy: the icon lives in a small gradient well, and
+// the neutral default is the info blue→cyan gradient with a white glyph. The
+// semantic tones keep their meaning through a soft tint of the same hue, since
+// the system only ships gradient utilities for the two accents.
 const STAT_TILE_TONES: Record<StatTone, string> = {
-  brand: 'bg-brand-soft text-brand',
-  success: 'bg-card2 text-success',
-  warning: 'bg-card2 text-warning',
+  brand: 'bg-gradient-info text-white',
+  success: 'bg-success-fill/15 text-success ring-1 ring-inset ring-success-fill/25',
+  warning: 'bg-warning-fill/15 text-warning ring-1 ring-inset ring-warning-fill/25',
 }
 
 /** Compact non-link stat tile for the list-page header (icon + label + value). */
@@ -183,13 +187,13 @@ function StatTile({
     <Card className="h-full">
       <CardBody className="flex items-center gap-4 p-6">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-button ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>
         <div className="min-w-0">
           <p className="truncate text-sm text-muted">{label}</p>
-          <p className="mt-1 text-xl font-semibold tnum text-fg">{value}</p>
+          <p className="font-display mt-1 text-xl font-medium tnum text-fg">{value}</p>
         </div>
       </CardBody>
     </Card>

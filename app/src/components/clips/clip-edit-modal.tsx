@@ -13,7 +13,7 @@ function SaveButton() {
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop flex w-full items-center justify-center gap-2 px-6 py-3 text-base"
+      className="btn-pop flex min-h-[44px] w-full items-center justify-center gap-2 px-6 py-3 text-base"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
       حفظ التعديلات
@@ -50,19 +50,27 @@ export function ClipEditModal({ clip, onClose }: { clip: DashboardClip; onClose:
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      role="dialog"
+      aria-modal
+      aria-labelledby="clip-edit-title"
+    >
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
-      {/* A layer that opens OVER content: .overlay-glass supplies the one
-          sanctioned overlay shadow, so no shadow utility belongs here. */}
-      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:m-3 sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border p-6">
-          <h3 className="font-display text-lg font-semibold text-fg">تعديل المقطع</h3>
+      {/* A layer that opens OVER content: .overlay-glass is Vision UI's menu
+          gradient and carries the overlay shadow, and .ring-gradient adds the
+          system's glowing hairline — so no shadow or border utility belongs here. */}
+      <div className="overlay-glass ring-gradient relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:m-3 sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-border/50 p-6">
+          <h3 id="clip-edit-title" className="font-display text-lg font-semibold text-fg">
+            تعديل المقطع
+          </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-brand/15 hover:text-brand"
           >
             <X className="h-4 w-4" />
           </button>

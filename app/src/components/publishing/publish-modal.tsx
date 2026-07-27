@@ -35,15 +35,16 @@ function Toggle({ on, disabled, onChange }: { on: boolean; disabled?: boolean; o
       // switch keeps its intended visual size.
       className="flex h-11 w-11 shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-40"
     >
+      {/* On = the info gradient with its glow; off = a quiet hairline track. */}
       <span
         className={cn(
-          'relative h-6 w-11 rounded-full ring-1 ring-inset ring-border transition-colors',
-          on ? 'bg-brand' : 'bg-border',
+          'relative h-6 w-11 rounded-full ring-1 ring-inset transition-colors',
+          on ? 'bg-gradient-info shadow-glow ring-transparent' : 'bg-border/50 ring-border',
         )}
       >
         <span
           className={cn(
-            'absolute left-0.5 top-0.5 h-5 w-5 rounded-full border border-border bg-white transition-transform',
+            'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
             on && 'translate-x-5',
           )}
         />
@@ -164,19 +165,27 @@ export function PublishModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal>
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      role="dialog"
+      aria-modal
+      aria-labelledby="publish-modal-title"
+    >
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
-      {/* A layer that opens OVER content: .overlay-glass supplies the one
-          sanctioned overlay shadow, so no shadow utility belongs here. */}
-      <div className="overlay-glass relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:m-3 sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border p-6">
-          <h3 className="font-display text-lg font-semibold text-fg">نشر المقطع</h3>
+      {/* A layer that opens OVER content: .overlay-glass is Vision UI's menu
+          gradient and carries the overlay shadow, and .ring-gradient adds the
+          system's glowing hairline — so no shadow or border utility belongs here. */}
+      <div className="overlay-glass ring-gradient relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl sm:m-3 sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-border/50 p-6">
+          <h3 id="publish-modal-title" className="font-display text-lg font-semibold text-fg">
+            نشر المقطع
+          </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-brand/15 hover:text-brand"
           >
             <X className="h-4 w-4" />
           </button>
@@ -189,10 +198,13 @@ export function PublishModal({
             const notConnected = connected != null && !connected.has(p.id)
             const isExpanded = expanded === p.id
             return (
-              <div key={p.id} className="input-glass rounded-lg">
+              <div
+                key={p.id}
+                className="input-glass rounded-xl transition-colors hover:border-brand/50"
+              >
                 <div className="flex items-center gap-3 p-4">
                   <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-white/25"
                     style={{ backgroundColor: p.brandColor }}
                   >
                     <PlatformIcon
@@ -203,7 +215,10 @@ export function PublishModal({
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-semibold text-fg">{p.labelAr}</p>
                     {notConnected && (
-                      <Link href="/connections" className="text-sm text-brand hover:underline">
+                      <Link
+                        href="/connections"
+                        className="text-sm text-brand transition-colors hover:text-brand-dark hover:underline"
+                      >
                         اربط الأول
                       </Link>
                     )}
@@ -212,7 +227,7 @@ export function PublishModal({
                     <button
                       type="button"
                       onClick={() => setExpanded(isExpanded ? null : p.id)}
-                      className="rounded-pill px-3 py-2 text-sm text-brand transition-colors hover:bg-card2"
+                      className="rounded-pill px-3 py-2 text-sm text-brand transition-colors hover:bg-brand/15"
                     >
                       {isExpanded ? 'إخفاء' : 'تعديل'}
                     </button>
@@ -225,7 +240,7 @@ export function PublishModal({
                 </div>
 
                 {row.enabled && isExpanded && (
-                  <div className="space-y-4 border-t border-border p-4">
+                  <div className="space-y-4 border-t border-border/50 p-4">
                     <div>
                       <label className="label-base">العنوان على {p.labelAr}</label>
                       <input
@@ -252,9 +267,9 @@ export function PublishModal({
           })}
         </div>
 
-        <div className="space-y-4 border-t border-border p-6">
-          {/* Segmented control = .chip cells; the selected one takes a 2px Action
-              Blue border rather than a filled pill. */}
+        <div className="space-y-4 border-t border-border/50 p-6">
+          {/* Segmented control = .chip cells; the selected one takes the info-blue
+              gradient fill (driven by data-selected). */}
           <div className="flex gap-3">
             {(['now', 'later'] as const).map((m) => (
               <button
@@ -263,8 +278,8 @@ export function PublishModal({
                 data-selected={mode === m}
                 onClick={() => setMode(m)}
                 className={cn(
-                  'chip inline-flex flex-1 items-center justify-center gap-1.5 py-3',
-                  mode !== m && 'text-muted hover:text-fg',
+                  'chip inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 py-3',
+                  mode === m && 'shadow-glow',
                 )}
               >
                 {m === 'now' ? <Zap className="h-3.5 w-3.5" /> : <CalendarClock className="h-3.5 w-3.5" />}
@@ -292,7 +307,7 @@ export function PublishModal({
             type="button"
             disabled={pending || !anyEnabled}
             onClick={submit}
-            className="btn-pop flex w-full items-center justify-center gap-2 px-6 py-3 text-base"
+            className="btn-pop flex min-h-[44px] w-full items-center justify-center gap-2 px-6 py-3 text-base"
           >
             {pending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -317,7 +332,7 @@ export function PublishLauncher({ clip }: { clip: DashboardClip }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-pop inline-flex items-center justify-center gap-1.5 px-5 py-3 text-sm"
+        className="btn-pop inline-flex min-h-[44px] items-center justify-center gap-1.5 px-5 py-3 text-sm"
       >
         <Send className="h-4 w-4" /> نشر
       </button>

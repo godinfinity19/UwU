@@ -33,7 +33,7 @@ function PublishedIcons({ platforms }: { platforms: Platform[] }) {
           <span
             key={p}
             title={meta.labelAr}
-            className="flex h-6 w-6 items-center justify-center rounded-full ring-1 ring-inset ring-border"
+            className="flex h-6 w-6 items-center justify-center rounded-full ring-1 ring-inset ring-white/25"
             style={{ backgroundColor: meta.brandColor }}
           >
             <PlatformIcon
@@ -70,11 +70,12 @@ function ActionButton({
 function PendingButton({ className, children }: { className?: string; children: React.ReactNode }) {
   const { pending } = useFormStatus()
   return (
-    // Pill, 44px tall, weight 400 — status colour lives in the text, never in a fill.
+    // Quiet secondary action on glass: .btn-ghost (radius 12, weight 700, brand
+    // border on hover). Status colour lives in the text, never in a fill.
     <button
       type="submit"
       disabled={pending}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-pill border border-border px-4 py-3 text-sm transition-colors disabled:opacity-40 ${className}`}
+      className={`btn-ghost inline-flex min-h-[44px] items-center justify-center gap-1.5 px-4 py-3 text-sm disabled:opacity-40 ${className}`}
     >
       {pending && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
@@ -99,21 +100,21 @@ function ClipMenu({ clip }: { clip: DashboardClip }) {
         onClick={() => setOpen((v) => !v)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         aria-label="خيارات"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/70"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
       {/* Anchored on the inline-end edge so it opens INTO the thumbnail rather
-          than off its clipped edge. */}
+          than off its clipped edge. .overlay-glass = Vision UI's menu gradient. */}
       {open && (
-        <div className="overlay-glass absolute end-0 top-11 z-20 w-48 overflow-hidden rounded-lg">
+        <div className="overlay-glass absolute end-0 top-11 z-20 w-48 overflow-hidden rounded-xl">
           <button
             type="button"
             onClick={() => {
               setOpen(false)
               setEditing(true)
             }}
-            className="flex w-full items-center gap-2 px-4 py-3 text-start text-sm text-fg transition-colors hover:bg-card2"
+            className="flex w-full items-center gap-2 px-4 py-3 text-start text-sm text-fg transition-colors hover:bg-brand/15"
           >
             <Pencil className="h-4 w-4" /> تعديل
           </button>
@@ -124,7 +125,7 @@ function ClipMenu({ clip }: { clip: DashboardClip }) {
               onClick={(e) => {
                 if (!confirm('حذف المقطع نهائيًا من الداشبورد والمنصة والسيرفر؟')) e.preventDefault()
               }}
-              className="flex w-full items-center gap-2 border-t border-border px-4 py-3 text-start text-sm text-danger transition-colors hover:bg-card2"
+              className="flex w-full items-center gap-2 border-t border-border/50 px-4 py-3 text-start text-sm text-danger transition-colors hover:bg-danger/15"
             >
               <Trash2 className="h-4 w-4" /> حذف نهائي
             </button>
@@ -143,11 +144,14 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
   const [videoGone, setVideoGone] = useState(false)
 
   return (
-    // Plain hairline card, no shadow and no hover lift: the 9:16 thumbnail below
-    // is this app's product photography, so it alone carries THE shadow.
-    <div className="card flex flex-col p-6">
+    // The Vision UI card: gradient surface, glowing radial hairline, 22px padding.
+    // Hover is the info-blue glow WITHOUT a transform — this card renders the
+    // publish and edit modals as descendants, and any transform on an ancestor
+    // would make their `position: fixed` resolve against the card instead of the
+    // viewport. The glow carries the hover affordance on its own.
+    <div className="card flex flex-col p-[22px] transition-shadow duration-200 hover:shadow-glow">
       {/* 9:16 cover image (preview from outside) → plays the video on click */}
-      <div className="shadow-product relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden rounded-lg bg-black/90">
+      <div className="shadow-product relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden rounded-xl bg-tile">
         {playing && clip.preview_url && !videoGone ? (
           <video
             src={clip.preview_url}
@@ -179,14 +183,15 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               alt="معاينة المقطع"
               className="h-full w-full object-cover"
               fallback={
-                <span className="flex h-full w-full items-center justify-center bg-black/80">
+                <span className="flex h-full w-full items-center justify-center bg-tile">
                   <Film className="h-8 w-8 text-white/25" />
                 </span>
               }
             />
-            {/* Hover is colour only — the play mark never scales. */}
+            {/* The play affordance: a circular info-gradient well that glows and
+                grows a touch on hover — motion is part of this system. */}
             <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/40">
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white">
+              <span className="bg-gradient-info flex h-14 w-14 items-center justify-center rounded-full text-white shadow-glow transition-transform duration-200 group-hover:scale-110">
                 <Play className="h-6 w-6 translate-x-0.5 fill-current" />
               </span>
             </span>
@@ -220,7 +225,8 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
             {fmtTime(clip.start_s)}–{fmtTime(clip.end_s)} ({Math.round(Number(clip.duration_s) || 0)}s)
           </span>
           {score != null && (
-            <span className="tnum inline-flex items-center gap-1.5 rounded-pill bg-brand-soft px-3 py-1 text-brand">
+            // Virality reads as an accent pill — the info gradient, not a flat wash.
+            <span className="bg-gradient-info tnum inline-flex items-center gap-1.5 rounded-pill px-3 py-1 font-bold text-white">
               <TrendingUp className="h-3.5 w-3.5" />
               انتشار {score}%
             </span>
@@ -239,10 +245,10 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           {clip.status === 'draft' && (
             <>
               <PublishLauncher clip={clip} />
-              <ActionButton action="approve" clipId={clip.id} className="text-success hover:bg-card2">
+              <ActionButton action="approve" clipId={clip.id} className="text-success">
                 <Check className="h-4 w-4" /> اعتماد
               </ActionButton>
-              <ActionButton action="reject" clipId={clip.id} className="text-danger hover:bg-card2">
+              <ActionButton action="reject" clipId={clip.id} className="text-danger">
                 <X className="h-4 w-4" /> رفض
               </ActionButton>
             </>
@@ -251,7 +257,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           {clip.status === 'approved' && (
             <>
               <PublishLauncher clip={clip} />
-              <ActionButton action="reset" clipId={clip.id} className="text-muted hover:bg-card2">
+              <ActionButton action="reset" clipId={clip.id} className="text-muted">
                 <RotateCcw className="h-4 w-4" /> رجوع لمسودة
               </ActionButton>
             </>
@@ -259,10 +265,10 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
 
           {clip.status === 'scheduled' && (
             <>
-              <span className="inline-flex items-center gap-1.5 rounded-pill border border-border px-4 py-3 text-sm text-warning">
+              <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-button border border-border/70 bg-white/5 px-4 py-3 text-sm text-warning">
                 <Loader2 className="h-4 w-4 animate-spin" /> جارٍ الرفع…
               </span>
-              <ActionButton action="reset" clipId={clip.id} className="text-muted hover:bg-card2">
+              <ActionButton action="reset" clipId={clip.id} className="text-muted">
                 <RotateCcw className="h-4 w-4" /> إلغاء
               </ActionButton>
             </>
@@ -273,7 +279,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               href={clip.post_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-pill border border-border px-4 py-3 text-sm text-success transition-colors hover:bg-card2"
+              className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-1.5 px-4 py-3 text-sm text-success"
             >
               <ExternalLink className="h-4 w-4" />{' '}
               {clip.post_platform
@@ -288,7 +294,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               every major scheduler's guides). Name the exact path, because the
               owner searched Drafts and concluded the upload never happened. */}
           {clip.status === 'published' && !clip.post_url && clip.post_platform === 'tiktok' && (
-            <p className="rounded-md border border-border bg-card2 px-4 py-3 text-sm leading-relaxed text-muted-strong">
+            <p className="card card-static px-4 py-3 text-sm leading-relaxed text-muted-strong">
               <Inbox className="ms-0 me-1 inline h-3.5 w-3.5 align-[-2px] text-success" />
               وصل تيك توك ✅ — <strong>مش هتلاقيه في Drafts خالص</strong>. افتح تطبيق الموبايل ←{' '}
               <strong>Inbox</strong> ← <strong>System notifications</strong> ← رسالة من «TikTok Platform» اسمها «Your
@@ -297,7 +303,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
           )}
 
           {(clip.status === 'rejected' || clip.status === 'failed') && (
-            <ActionButton action="reset" clipId={clip.id} className="text-muted hover:bg-card2">
+            <ActionButton action="reset" clipId={clip.id} className="text-muted">
               <RotateCcw className="h-4 w-4" /> استرجاع
             </ActionButton>
           )}

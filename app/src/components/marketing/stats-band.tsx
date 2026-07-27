@@ -25,32 +25,37 @@ function StatTile({
   spark: readonly number[]
 }) {
   return (
-    <div className="text-center">
-      <span className="mx-auto flex h-6 w-6 items-center justify-center text-white/55">{icon}</span>
-      <p className="ltr tnum mt-4 text-3xl font-semibold leading-none sm:text-4xl">{value}</p>
-      <p className="mt-3 text-sm text-white/70">{label}</p>
-      <Sparkline points={[...spark]} className="mx-auto mt-4 h-7 w-16 text-white/35" />
+    <div className="card hover-lift p-6 text-center">
+      <span className="bg-gradient-info mx-auto flex h-11 w-11 items-center justify-center rounded-lg text-white">
+        {icon}
+      </span>
+      {/* Latin/numeric run stays LTR on the inline value itself. */}
+      <p className="tnum mt-4 text-3xl font-semibold leading-none text-fg sm:text-4xl">
+        <span className="ltr">{value}</span>
+      </p>
+      <p className="mt-3 text-sm text-muted">{label}</p>
+      <Sparkline points={[...spark]} className="mx-auto mt-4 h-7 w-16 text-brand-dark/60" />
     </div>
   )
 }
 
 /**
- * Social-proof band — the dark tile in the landing rhythm. The numbers sit
- * directly on the near-black canvas: no cards, no frames, no glass. `.tile-dark`
- * is safe here because the band contains no links to recolour.
+ * Social-proof band — four «Vision UI» mini-statistic cards on the navy canvas:
+ * gradient surface, glowing hairline, an info-gradient icon well and a cyan
+ * sparkline. The tiles carry the section, so the band itself needs no fill.
  */
 export function StatsBand() {
   return (
-    <section className="tile-dark px-4 py-20 sm:px-6">
+    <section className="px-4 py-20 sm:px-6">
       <div className="mx-auto max-w-6xl">
         <RevealOnScroll>
-          <h2 className="font-display text-center text-3xl font-semibold sm:text-4xl">
+          <h2 className="font-display text-center text-3xl font-semibold text-fg sm:text-4xl">
             المصنع بالأرقام
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-center text-xl leading-relaxed text-white/70">
+          <p className="mx-auto mt-4 max-w-xl text-center text-lg leading-relaxed text-muted">
             نتائج حقيقية من حسابات تُدار بمصنع الريلز يوميًا.
           </p>
-          <div className="mt-16 grid grid-cols-2 gap-10 lg:grid-cols-4">
+          <div className="mt-16 grid grid-cols-2 gap-6 lg:grid-cols-4">
             <StatTile
               icon={<Users className="h-5 w-5" />}
               value={<AnimatedNumber value={595} format={(n) => `${Math.round(n)}K+`} />}

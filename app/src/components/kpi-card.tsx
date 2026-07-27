@@ -15,10 +15,12 @@ export interface KpiDelta {
 
 /**
  * Clickable KPI tile → links to its detail page and counts up.
- * Apple treatment: a plain `.card` (white fill, hairline, no shadow, no hover
- * lift — the spec documents default + pressed only), a display-face number and
- * a quiet muted label. Optionally shows a percentage delta (status colour as
- * text + arrow only, never a filled badge) and a mini sparkline.
+ * Vision UI treatment — this is the system's most recognisable block: a `.card`
+ * (gradient + blur + the glowing radial hairline) carrying a muted 14px label
+ * above a white bold number, with the icon in a rounded info-gradient well on
+ * the inline end. Hover belongs to this system, so the tile lifts and its edge
+ * picks up the accent. Optionally shows a percentage delta (success/danger text
+ * + arrow) and a mini sparkline across the bottom.
  * `icon` is a rendered element (ReactNode), not a component — a Server Component
  * cannot pass a function/component to this Client Component as a prop.
  */
@@ -45,60 +47,66 @@ export function KpiCard({
   spark?: number[]
   sparkTone?: 'brand' | 'success' | 'danger' | 'sky'
 }) {
-  // ONE accent: every icon tile is the same quiet Action Blue wash — no vivid
-  // per-metric colors. (Meaning is carried by the delta + the number.)
-  // `tone` is kept in the API for callers but no longer tints the chrome.
+  // Vision UI puts every mini-statistic glyph in the same info-gradient well;
+  // the meaning is carried by the number and the delta, not by a per-metric hue.
+  // `tone` stays in the API for callers but no longer tints the chrome.
   void tone
-  const toneBg = 'bg-brand-soft text-brand'
 
-  // Sparklines are ink by default; green/red only when the trend itself is the
-  // status being shown.
+  // The sparkline is stroke + fill, never text, so the vivid accent tokens are
+  // safe here — they only have to read against the dark card gradient.
   const sparkColor = {
-    brand: 'text-fg',
-    success: 'text-success',
-    danger: 'text-danger',
-    sky: 'text-fg',
+    brand: 'text-brand-dark',
+    success: 'text-success-fill',
+    danger: 'text-danger-fill',
+    sky: 'text-brand-sky',
   }[sparkTone]
 
   return (
-    <Link href={href} className="group block">
-      <div className="card card-static p-6 transition-colors group-hover:border-brand/40">
-        <div className="flex items-start justify-between gap-2">
-          <span className={cn('flex h-10 w-10 items-center justify-center rounded-sm', toneBg)}>
+    <Link href={href} className="group block h-full">
+      <div className="card hover-lift h-full p-[22px] group-hover:border-brand/40">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {/* Wraps rather than truncates: Arabic KPI labels are phrases, and
+                `truncate` was ellipsizing them in the narrowed column. */}
+            <p className="line-clamp-2 text-sm text-muted">{label}</p>
+            <p className="tnum font-display mt-1.5 text-xl font-bold text-fg">
+              {count !== undefined ? <AnimatedNumber value={count} /> : value}
+            </p>
+          </div>
+          <span className="bg-gradient-info flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white">
             {icon}
           </span>
-          {spark ? (
-            <Sparkline points={spark} className={cn('h-8 w-20', sparkColor)} />
-          ) : (
-            <ArrowUpLeft className="h-4 w-4 text-muted opacity-0 transition-opacity group-hover:opacity-100" />
-          )}
         </div>
 
-        <p className="tnum font-display mt-4 text-2xl font-semibold text-fg">
-          {count !== undefined ? <AnimatedNumber value={count} /> : value}
-        </p>
-        <p className="mt-1 text-sm text-muted">{label}</p>
+        {spark && <Sparkline points={spark} className={cn('mt-4 h-9 w-full', sparkColor)} />}
 
-        {delta && (
-          <p className="mt-3 flex items-center gap-1.5 text-sm">
-            <span
-              className={cn(
-                'inline-flex items-center gap-0.5 font-semibold',
-                delta.direction === 'up' ? 'text-success' : 'text-danger',
-              )}
-            >
-              {delta.direction === 'up' ? (
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              ) : (
-                <ArrowDownRight className="h-3.5 w-3.5" />
-              )}
-              <span className="tnum">{delta.value}</span>
-            </span>
-            {delta.label && <span className="text-muted">{delta.label}</span>}
-          </p>
-        )}
-
-        {hint && !delta && <p className="mt-3 text-sm text-muted">{hint}</p>}
+        <div className="mt-3 flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            {delta ? (
+              <p className="flex flex-wrap items-center gap-1.5 text-sm">
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-0.5 font-bold',
+                    delta.direction === 'up' ? 'text-success' : 'text-danger',
+                  )}
+                >
+                  {delta.direction === 'up' ? (
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  ) : (
+                    <ArrowDownRight className="h-3.5 w-3.5" />
+                  )}
+                  <span className="ltr tnum">{delta.value}</span>
+                </span>
+                {delta.label && <span className="text-muted">{delta.label}</span>}
+              </p>
+            ) : (
+              hint && <p className="text-sm text-muted">{hint}</p>
+            )}
+          </div>
+          {/* The "open" affordance, revealed on hover — the icon well now owns
+              the corner the arrow used to sit in. */}
+          <ArrowUpLeft className="h-4 w-4 shrink-0 text-brand-dark opacity-0 transition-opacity group-hover:opacity-100" />
+        </div>
       </div>
     </Link>
   )

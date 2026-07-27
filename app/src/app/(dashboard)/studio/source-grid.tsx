@@ -14,31 +14,32 @@ function fmtDate(iso: string): string {
 }
 
 /**
- * A source video reads as product photography on a plain hairline card: the
- * cover carries THE shadow, the card carries none, and 24px of padding keeps
- * the chrome off the image. Hover is colour only — no lift, no zoom.
+ * A source video on the Vision UI card: the gradient surface with its glowing
+ * radial hairline, 22px of padding, and the 16:9 cover sitting in a rounded well
+ * that carries THE product shadow. The whole card is interactive, so it takes the
+ * system's hover treatment — a small lift plus the info-blue glow.
  */
 function SourceCard({ source }: { source: SourceSummary }) {
   const done = source.status === 'done'
   return (
     <Link
       href={`/studio/${source.id}`}
-      className="card group flex flex-col p-6 transition-colors hover:border-brand/40"
+      className="card hover-lift group flex flex-col p-[22px] hover:shadow-glow"
     >
       {/* 16:9 cover (the original is landscape) — the card's "product shot" */}
-      <div className="shadow-product relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-black/80">
+      <div className="shadow-product relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-tile">
         <CoverImage
           src={source.cover_url}
           alt="معاينة الفيديو"
           className="h-full w-full object-cover"
           fallback={<Film className="h-9 w-9 text-white/40" />}
         />
-        {/* Scrim chips OVER media: the sanctioned exception to the flat-surface rule. */}
-        <span className="absolute bottom-3 start-3 inline-flex items-center gap-1.5 rounded-pill bg-black/60 px-3 py-1 text-xs text-white">
+        {/* Scrim chips OVER media: legibility on imagery beats the glass material. */}
+        <span className="absolute bottom-3 start-3 inline-flex items-center gap-1.5 rounded-pill bg-black/60 px-3 py-1 text-xs text-white backdrop-blur-sm">
           <Scissors className="h-3.5 w-3.5" /> {source.clip_count} مقطع
         </span>
         {/* Status = a coloured dot beside quiet text, never a coloured fill. */}
-        <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/60 px-3 py-1 text-xs text-white">
+        <span className="absolute end-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/60 px-3 py-1 text-xs text-white backdrop-blur-sm">
           {done ? (
             <CheckCircle2 className="h-3.5 w-3.5 text-success-fill" />
           ) : (
@@ -52,7 +53,7 @@ function SourceCard({ source }: { source: SourceSummary }) {
         <h3 className="mb-4 line-clamp-2 text-base font-semibold leading-relaxed text-fg">
           {source.title || 'فيديو بدون عنوان'}
         </h3>
-        <div className="mt-auto flex items-center justify-between border-t border-border pt-4 text-sm text-muted">
+        <div className="mt-auto flex items-center justify-between border-t border-border/40 pt-4 text-sm text-muted">
           <span>{fmtDate(source.created_at)}</span>
           <span className="inline-flex items-center gap-3">
             {source.published_count > 0 && (
@@ -60,7 +61,7 @@ function SourceCard({ source }: { source: SourceSummary }) {
                 <CheckCircle2 className="h-4 w-4" /> {source.published_count} منشور
               </span>
             )}
-            <ArrowUpLeft className="h-4 w-4 transition-colors group-hover:text-brand" />
+            <ArrowUpLeft className="h-4 w-4 transition-colors group-hover:text-brand-dark" />
           </span>
         </div>
       </div>

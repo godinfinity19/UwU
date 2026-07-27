@@ -11,14 +11,15 @@ import dynamic from 'next/dynamic'
  * 'use client' module, not during server render.
  */
 
+/** Placeholder well: the glowing Vision UI hairline over a faint glass fill. */
 function ChartSkeleton({ height = 240 }: { height?: number }) {
   return (
     <div
       aria-hidden
-      className="flex w-full items-center justify-center rounded-card bg-card2"
+      className="ring-gradient flex w-full items-center justify-center rounded-card bg-white/[0.03]"
       style={{ height }}
     >
-      <span className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-brand" />
+      <span className="h-6 w-6 animate-spin rounded-full border-2 border-border/50 border-t-brand" />
     </div>
   )
 }

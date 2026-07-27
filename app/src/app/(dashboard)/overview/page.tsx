@@ -127,8 +127,9 @@ export default async function OverviewPage() {
   ]
 
   return (
-    <div className="space-y-10">
-      {/* Calm stacked bands: air separates the sections — no rules, no shadows.
+    <div className="space-y-8">
+      {/* Vision UI's flagship layout: a KPI row over a mixed grid of gradient
+          chart cards, all on 24px gutters above the deep-navy cover canvas.
           Hero — the dashboard's front door: live stats + an interactive 3D orb. */}
       <FadeIn>
         <HeroSection
@@ -240,21 +241,27 @@ export default async function OverviewPage() {
           <AiInsightCard insights={insights} href="/analytics" />
         </StaggerItem>
         <StaggerItem>
+          {/* The one violet-gradient card on the screen. Everything inside it is
+              painted in white/alpha rather than the theme tokens, so it stays
+              legible over the gradient in both themes. */}
           <Card variant="gradient" className="h-full">
             <CardBody>
-              <SectionTitle>ابدأ من هنا</SectionTitle>
+              <h2 className="mb-4 flex items-center gap-2.5 font-display text-lg font-medium text-white">
+                <span aria-hidden className="h-4 w-1 shrink-0 rounded-pill bg-white/70" />
+                ابدأ من هنا
+              </h2>
               <ul className="space-y-2">
                 {START_STEPS.map((step, i) => (
                   <li key={step.href}>
                     <Link
                       href={step.href}
-                      className="hover-lift group flex items-center gap-3 rounded-md border border-transparent p-3 hover:border-border hover:bg-card"
+                      className="hover-lift group flex items-center gap-3 rounded-button border border-transparent p-3 hover:border-white/25 hover:bg-white/10"
                     >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-sm font-semibold tnum text-brand">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/25 bg-white/10 text-sm font-medium tnum text-white">
                         {i + 1}
                       </span>
-                      <span className="text-base text-fg">{step.label}</span>
-                      <ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand" />
+                      <span className="text-base text-white">{step.label}</span>
+                      <ArrowLeft className="ms-auto h-4 w-4 shrink-0 text-white/60 transition-colors group-hover:text-white" />
                     </Link>
                   </li>
                 ))}

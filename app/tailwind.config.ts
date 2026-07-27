@@ -1,15 +1,17 @@
 import type { Config } from 'tailwindcss'
 
 /**
- * «Apple» design language (ADR-033), implemented from `apple.design.md`.
+ * «Vision UI Dashboard» design language (ADR-035), implemented from the upstream
+ * Creative Tim/Simmmple theme files (see globals.css for the source paths).
  *
- * The scales below are overridden rather than extended on purpose: remapping
- * Tailwind's own `text-*`, `rounded-*`, `shadow-*` and `font-*` steps onto the
- * spec's tokens makes ~90 existing UI files conform without touching their call
- * sites, and makes it structurally hard to reintroduce a value the spec forbids
- * (a 16px body, a card shadow, a mid-weight 500, a stray radius).
+ * The scales below are overridden rather than extended, the same technique that
+ * carried the previous reskin: remapping Tailwind's own `text-*`, `rounded-*`,
+ * `shadow-*` and `font-*` steps onto Vision UI's tokens makes ~90 existing UI
+ * files conform without touching their call sites, and makes an off-system value
+ * hard to write by accident.
  *
- * RTL via logical utilities (ps/pe/ms/me) + dir="rtl".
+ * RTL via logical utilities (ps/pe/ms/me) + dir="rtl". Vision UI ships its own
+ * RTL layout upstream, so nothing in the system fights our direction.
  */
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
@@ -30,8 +32,8 @@ const config: Config = {
           strong: 'rgb(var(--muted-strong) / <alpha-value>)',
         },
         fg: 'rgb(var(--fg) / <alpha-value>)',
-        // The single accent. `violet`/`sky` alias it so legacy call sites can
-        // never resurrect a second brand colour.
+        // Vision UI runs an accent PAIR: info blue (brand) and primary violet.
+        // `violet`/`sky` map onto the real second accent rather than aliasing.
         brand: {
           DEFAULT: 'rgb(var(--brand) / <alpha-value>)',
           soft: 'rgb(var(--brand-soft) / <alpha-value>)',
@@ -41,7 +43,6 @@ const config: Config = {
           sky: 'rgb(var(--brand-3) / <alpha-value>)',
         },
         pop: 'rgb(var(--pop) / <alpha-value>)',
-        // Status: AA-safe text tone + the vivid fill for dots/bars/charts.
         success: {
           DEFAULT: 'rgb(var(--success) / <alpha-value>)',
           fill: 'rgb(var(--success-fill) / <alpha-value>)',
@@ -60,9 +61,14 @@ const config: Config = {
         display: ['var(--font-display)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
+      backgroundImage: {
+        'gradient-brand': 'var(--gradient-brand)',
+        'gradient-info': 'var(--gradient-info)',
+        'gradient-card': 'var(--gradient-card)',
+        'gradient-menu': 'var(--gradient-menu)',
+        'gradient-cover': 'var(--gradient-cover)',
+      },
       keyframes: {
-        // Animates the standalone `translate` property (not `transform`) so it
-        // composes with Tailwind rotate/translate utilities instead of clobbering them.
         float: {
           '0%, 100%': { translate: '0 0' },
           '50%': { translate: '0 -10px' },
@@ -89,78 +95,69 @@ const config: Config = {
       },
     },
 
-    // --- Spec §Typography: the full ladder, replacing Tailwind's defaults so
-    // `text-base` IS the spec's 17px body. Line heights are the spec's, with
-    // the -0.03 adjustment it prescribes when substituting Inter for SF Pro.
-    // Letter-spacing is deliberately NOT baked in here: Apple's negative
-    // tracking is calibrated for Latin, and this app's flow is Arabic (a
-    // connected script that negative tracking damages). `.ltr` and the
-    // `tracking-*` steps below restore it on Latin/numeric runs.
+    // --- typography.js. Vision UI's ladder, mapped onto Tailwind's step names
+    // so existing call sites land on real Vision UI sizes. Body is 16px here
+    // (body2), unlike the previous system's 17px.
     fontSize: {
-      '2xs': ['10px', { lineHeight: '1.3' }], // micro-legal
-      xs: ['12px', { lineHeight: '1.2' }], // fine-print, nav-link
-      sm: ['14px', { lineHeight: '1.43' }], // caption, button-utility
-      base: ['17px', { lineHeight: '1.44' }], // body — the signature 17px
-      lg: ['21px', { lineHeight: '1.19' }], // tagline
-      xl: ['24px', { lineHeight: '1.5' }], // lead-airy
-      '2xl': ['28px', { lineHeight: '1.14' }], // lead
-      '3xl': ['34px', { lineHeight: '1.2' }], // display-md
-      '4xl': ['40px', { lineHeight: '1.1' }], // display-lg
-      '5xl': ['56px', { lineHeight: '1.07' }], // hero-display
-      '6xl': ['56px', { lineHeight: '1.07' }],
+      '2xs': ['10px', { lineHeight: '1.3' }],
+      xs: ['12px', { lineHeight: '1.25' }], // caption
+      sm: ['14px', { lineHeight: '1.5' }], // button
+      base: ['16px', { lineHeight: '1.6' }], // body2 / h6
+      lg: ['20px', { lineHeight: '1.625' }], // body1 / subtitle1 / h5
+      xl: ['24px', { lineHeight: '1.375' }], // h4
+      '2xl': ['30px', { lineHeight: '1.375' }], // h3
+      '3xl': ['36px', { lineHeight: '1.3' }], // h2
+      '4xl': ['48px', { lineHeight: '1.25' }], // h1 / d5
+      '5xl': ['56px', { lineHeight: '1.2' }], // d4
+      '6xl': ['64px', { lineHeight: '1.2' }], // d3
     },
-    letterSpacing: {
-      tighter: '-0.374px',
-      tight: '-0.28px',
-      normal: '0',
-      wide: '0.196px',
-      wider: '0.231px',
-    },
-    // Spec: the ladder is 300 / 400 / 600 / 700 — weight 500 is deliberately
-    // absent, so `font-medium` resolves to 600 rather than reintroducing it.
+    // Vision UI's weight scale is 300/400/500/700 — there is no 600, so
+    // `font-semibold` resolves to 500 (its heading weight) rather than
+    // reintroducing a step the system does not have. Buttons get their 700 from
+    // `.btn-pop`/`.btn-info` themselves.
     fontWeight: {
       light: '300',
       normal: '400',
-      medium: '600',
-      semibold: '600',
+      medium: '500',
+      semibold: '500',
       bold: '700',
+      extrabold: '700',
     },
 
-    // --- Spec §Shapes: 0 / 5 / 8 / 11 / 18 / pill. The xl–3xl steps collapse
-    // onto 18px so "don't mix radii grammars" holds without auditing every file.
+    // --- borders.js
     borderRadius: {
       none: '0px',
-      xs: '5px',
-      sm: '8px',
-      DEFAULT: '8px',
-      md: '11px',
-      lg: '18px',
-      xl: '18px',
-      '2xl': '18px',
-      '3xl': '18px',
-      card: '18px', // store-utility-card
+      xs: '2px',
+      sm: '4px',
+      md: '8px',
+      DEFAULT: '12px',
+      button: '12px',
+      lg: '15px',
+      xl: '20px',
+      '2xl': '24px',
+      '3xl': '24px',
+      card: '20px', // the Card component's `xl`
+      form: '24px', // inputs
       pill: '9999px',
       full: '9999px',
     },
 
-    // --- Spec §Elevation: exactly ONE shadow, reserved for product imagery.
-    // Card/button steps resolve to `none`; `overlay` is the one documented
-    // extension (the spec has no modal, and a bare hairline reads as flat
-    // against the card beneath it).
+    // --- boxShadows.js
     boxShadow: {
       none: 'none',
-      sm: 'none',
-      DEFAULT: 'none',
-      md: 'none',
-      lg: 'none',
-      xl: 'none',
-      inner: 'none',
-      card: 'none',
-      'card-hover': 'none',
-      glow: 'none',
+      xs: 'var(--shadow-xs)',
+      sm: 'var(--shadow-sm)',
+      DEFAULT: 'var(--shadow-md)',
+      md: 'var(--shadow-md)',
+      lg: 'var(--shadow-lg)',
+      xl: 'var(--shadow-xl)',
+      inner: 'inset 0 1px 2px 0 rgb(0 0 0 / 0.075)',
+      card: 'var(--shadow-card)',
+      'card-hover': 'var(--shadow-lg)',
       pop: 'var(--shadow-overlay)',
       overlay: 'var(--shadow-overlay)',
       product: 'var(--shadow-product)',
+      glow: 'var(--shadow-glow)',
     },
   },
   plugins: [],

@@ -7,9 +7,11 @@ import { CHART } from './theme'
  * Circular progress gauge — an open arc (gap at the bottom) with a centered
  * percentage. `value` is 0–100.
  *
- * «Apple» treatment: one flat Action Blue arc on a quiet neutral track (no
- * gradient, no glow), with the number on the display face at weight 600.
+ * «Vision UI» treatment: the arc is filled with the info gradient (blue→cyan)
+ * over a barely-there track, and the number sits bold on the display face.
  */
+const ARC_FILL = 'radial-gauge-fill'
+
 export function RadialGauge({
   value,
   label,
@@ -32,17 +34,23 @@ export function RadialGauge({
           startAngle={230}
           endAngle={-50}
         >
+          <defs>
+            <linearGradient id={ARC_FILL} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={CHART.brand} />
+              <stop offset="100%" stopColor={CHART.brandLight} />
+            </linearGradient>
+          </defs>
           <PolarAngleAxis type="number" domain={[0, 100]} angleAxisId={0} tick={false} />
           <RadialBar
-            background={{ fill: CHART.slate, fillOpacity: 0.2 }}
+            background={{ fill: CHART.slate, fillOpacity: 0.12 }}
             dataKey="value"
             cornerRadius={20}
-            fill={CHART.brand}
+            fill={`url(#${ARC_FILL})`}
           />
         </RadialBarChart>
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="tnum font-display text-3xl font-semibold leading-none text-fg">
+        <span className="tnum font-display text-2xl font-bold leading-none text-fg">
           {clamped}%
         </span>
         <span className="mt-2 text-sm text-muted">{label}</span>

@@ -13,8 +13,8 @@ import { useAppearance } from '@/components/appearance/appearance-context'
 export function AppBackdrop(): JSX.Element | null {
   const { bgMode } = useAppearance()
   // `pillar` is the historical stored value for "the standard decorative
-  // background" (kept to avoid churning saved preferences); under «Apple»
-  // (ADR-033) it resolves to the flat parchment canvas — no gradient.
+  // background" (kept to avoid churning saved preferences); under Vision UI
+  // (ADR-035) it resolves to the deep navy "space" cover gradient.
   return bgMode === 'pillar' ? <GradientBackdrop /> : null
 }
 

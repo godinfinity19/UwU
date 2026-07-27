@@ -22,7 +22,7 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
       <div className="relative">
         <Link
           href="/tools"
-          className="mb-6 inline-flex items-center gap-2 text-base text-brand hover:underline"
+          className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-base text-brand transition-colors hover:text-brand-dark hover:underline"
         >
           <ArrowRight className="h-4 w-4" /> رجوع للأدوات
         </Link>
@@ -35,7 +35,7 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
               isFree ? (
                 <Badge tone="success">مجاني</Badge>
               ) : (
-                <span className="text-lg font-semibold text-fg">
+                <span className="font-display text-lg font-medium text-fg">
                   <span className="ltr tnum inline-block">
                     <Money amountUsd={tool.price_low ?? 0} />
                     {tool.price_high && tool.price_high !== tool.price_low ? (
@@ -85,9 +85,14 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
               <CardBody>
                 <SectionTitle>بدائل</SectionTitle>
                 {tool.alts.length > 0 ? (
+                  // Rows nested in a card use the flat #1a1f37 tile, not a
+                  // second gradient surface.
                   <ul className="space-y-2 text-base text-fg">
                     {tool.alts.map((alt) => (
-                      <li key={alt} className="rounded-md bg-card2 px-4 py-2 ring-1 ring-inset ring-border">
+                      <li
+                        key={alt}
+                        className="rounded-xl bg-card2/70 px-4 py-2.5 ring-1 ring-inset ring-border/40"
+                      >
                         {alt}
                       </li>
                     ))}
@@ -98,7 +103,8 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
               </CardBody>
             </Card>
 
-            {/* button-primary: Action Blue pill, no lift, press-scales via .btn-pop. */}
+            {/* Primary action: the violet gradient button — brightens and picks
+                up the accent glow on hover, press-scales via .btn-pop. */}
             {tool.url && (
               <a
                 href={tool.url}

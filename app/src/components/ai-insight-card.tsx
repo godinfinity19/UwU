@@ -6,11 +6,12 @@ import { ArrowUpLeft, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * "AI Insights" card — a plain `.card` (white fill, hairline, no shadow, no
- * bloom: the spec allows no decorative gradients or glows), a quiet Action Blue
- * title chip and rotating insight lines. The bottom-start corner is carved
- * (`.notch-start`) so a floating action button nests inside the notch. Purely
- * presentational: pass ready-made insight strings (computed server-side).
+ * "AI Insights" card — a `.card` (gradient + blur + the glowing hairline), an
+ * info-gradient title pill and rotating insight lines, lit from the corner by a
+ * soft violet bloom: Vision UI builds depth out of gradient light rather than
+ * flat fills. The bottom-start corner is carved (`.notch-start`) so a floating
+ * action button nests inside the notch. Purely presentational: pass ready-made
+ * insight strings (computed server-side).
  */
 export function AiInsightCard({
   insights,
@@ -33,37 +34,51 @@ export function AiInsightCard({
     return () => clearInterval(t)
   }, [count])
 
+  // The hover lift lives on the wrapper, not the card: the FAB below is a
+  // sibling, and only a shared transform keeps it seated in the carved notch.
   return (
-    <div className={cn('group relative h-full', className)}>
+    <div className={cn('group relative h-full', href && 'hover-lift', className)}>
       <div
         className={cn(
-          'card card-static relative h-full overflow-hidden p-6',
+          'card relative h-full overflow-hidden p-[22px]',
           // Carve the bottom-start corner so the FAB can sit in the bite.
           href && 'notch-start',
           href && 'transition-colors group-hover:border-brand/40',
         )}
       >
-        {/* Hairline blueprint grid — the only texture the spec allows here. */}
+        {/* Decorative bloom — a still, cheap radial glow, no animation loop. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -end-16 -top-20 h-48 w-48 rounded-full bg-brand-violet/30 blur-3xl"
+        />
 
         <div className="relative flex items-center justify-between">
-          <span className="rounded-pill inline-flex items-center gap-1.5 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
+          <span className="rounded-pill bg-gradient-info inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-white">
             <Sparkles className="h-3.5 w-3.5" />
             {title}
           </span>
 
           {count > 1 && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-0.5">
               {insights.map((_, idx) => (
                 <button
                   key={idx}
                   type="button"
                   aria-label={`الرؤية ${idx + 1}`}
                   onClick={() => setI(idx)}
-                  className={cn(
-                    'h-1.5 rounded-full transition-all duration-300',
-                    idx === i ? 'w-5 bg-brand' : 'w-1.5 bg-muted/40 hover:bg-muted/70',
-                  )}
-                />
+                  // The visual dot is tiny, so the button around it carries the
+                  // hit area rather than the dot itself.
+                  className="group/dot flex h-7 items-center px-1"
+                >
+                  <span
+                    className={cn(
+                      'h-1.5 rounded-full transition-all duration-300',
+                      idx === i
+                        ? 'bg-gradient-info w-5'
+                        : 'w-1.5 bg-muted/40 group-hover/dot:bg-muted/80',
+                    )}
+                  />
+                </button>
               ))}
             </div>
           )}

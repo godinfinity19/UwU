@@ -52,7 +52,6 @@ export default async function PipelinePage() {
 
   return (
     <div className="relative">
-
       <div className="relative space-y-8">
         <PageHeader
           title="خط الإنتاج والمسودات"
@@ -93,7 +92,7 @@ export default async function PipelinePage() {
           <FadeIn>
             <Link
               href="/content"
-              className="btn-ghost inline-flex items-center gap-2 px-6 py-3 text-base"
+              className="btn-ghost inline-flex min-h-[44px] items-center gap-2 px-6 py-3 text-base"
             >
               <LibraryBig className="h-4 w-4" />
               {finished} مقطع خلّص — شوفه في صفحة المحتوى

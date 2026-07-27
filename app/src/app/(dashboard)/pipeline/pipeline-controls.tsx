@@ -23,7 +23,8 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       <Card>
         <CardBody>
           <div className="mb-3 flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
+            {/* Icon wells carry a gradient, not a flat wash — here the info half. */}
+            <span className="bg-gradient-info flex h-10 w-10 items-center justify-center rounded-button text-white shadow-glow">
               <Sparkles className="h-5 w-5" />
             </span>
             <h3 className="font-display text-lg font-semibold text-fg">أحدث فيديو من قناتك</h3>
@@ -42,7 +43,8 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       <Card>
         <CardBody>
           <div className="mb-3 flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
+            {/* …and here the violet half, so the accent pair reads across the row. */}
+            <span className="bg-gradient-brand flex h-10 w-10 items-center justify-center rounded-button text-white">
               <Youtube className="h-5 w-5" />
             </span>
             <h3 className="font-display text-lg font-semibold text-fg">من رابط محدّد</h3>
@@ -53,7 +55,8 @@ export function PipelineControls({ connected }: { connected: boolean }) {
           </p>
           <form action={clipAction}>
             <div className="flex flex-col gap-3 sm:flex-row">
-              {/* The paste-link field is the spec's search-input: pill, 44px, hairline. */}
+              {/* The paste-link field: .input-base (radius 24, 44px min) paired with
+                  the violet .btn-pop that SubmitButton renders. */}
               <input
                 name="url"
                 type="url"
@@ -69,9 +72,12 @@ export function PipelineControls({ connected }: { connected: boolean }) {
       </Card>
 
       {!connected && (
-        // Status reads as a dot beside quiet text — never a coloured panel fill.
-        <div className="flex items-center gap-3 rounded-card border border-border bg-card px-6 py-4 text-base text-fg md:col-span-2">
-          <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning-fill" />
+        // Status reads as a glowing dot beside quiet text — never a coloured fill.
+        <div className="card flex items-center gap-3 px-[22px] py-4 text-base text-fg md:col-span-2">
+          <span
+            aria-hidden
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning-fill ring-4 ring-warning-fill/20"
+          />
           ملاحظة: لازم تربط n8n من صفحة «الاتصال والحسابات» قبل التشغيل.
         </div>
       )}

@@ -82,7 +82,8 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }) {
   )
 }
 
-/** Primary Action Blue pill with an inline pending spinner (spec button-primary). */
+/** Primary action: Vision UI's violet gradient button (radius 12, weight 700,
+ *  brightens and glows on hover) with an inline pending spinner. */
 function SaveButton() {
   const { pending } = useFormStatus()
   return (
@@ -198,7 +199,12 @@ function Select({
       <label className="label-base" htmlFor={name}>
         {label}
       </label>
-      <select id={name} name={name} defaultValue={defaultValue} className="input-base">
+      <select
+        id={name}
+        name={name}
+        defaultValue={defaultValue}
+        className="input-base [&>option]:bg-surface [&>option]:text-fg"
+      >
         {children}
       </select>
     </div>

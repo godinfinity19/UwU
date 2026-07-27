@@ -31,18 +31,21 @@ function GlobeIcon({ className }: { className?: string }): JSX.Element {
   )
 }
 
-/** One "top country" row: label · proportional bar · compact value. */
+/**
+ * One "top country" row: label · proportional bar · compact value. The bar is a
+ * Vision UI progress bar — the info gradient in a barely-there track.
+ */
 function CountryRow({ datum, ratio }: { datum: CountryDatum; ratio: number }): JSX.Element {
   return (
     <li className="flex items-center gap-3">
       <span className="w-20 shrink-0 truncate text-sm text-fg">{datum.label ?? datum.code}</span>
-      <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border">
+      <span className="relative h-1.5 flex-1 overflow-hidden rounded-pill bg-border/40">
         <span
-          className="absolute inset-y-0 start-0 rounded-full bg-brand"
+          className="bg-gradient-info absolute inset-y-0 start-0 rounded-pill"
           style={{ width: `${Math.max(ratio * 100, 6)}%` }}
         />
       </span>
-      <span className="ltr tnum w-10 text-end text-sm font-semibold text-fg">
+      <span className="ltr tnum w-10 text-end text-sm font-bold text-fg">
         {compact.format(datum.value)}
       </span>
     </li>
@@ -60,7 +63,7 @@ export function AudienceMapCard({
 }: AudienceMapCardProps): JSX.Element {
   const heading = (
     <SectionTitle>
-      <GlobeIcon className="h-4 w-4 text-brand" />
+      <GlobeIcon className="h-4 w-4 text-brand-dark" />
       {title}
     </SectionTitle>
   )
@@ -69,15 +72,15 @@ export function AudienceMapCard({
     // No geo yet → still render the real (muted) world map so the feature is
     // visible, with an honest caption. We never fabricate a distribution.
     return (
-      <section className="card p-6">
+      <section className="card p-[22px]">
         {heading}
         <div className="relative">
           <AudienceMapLazy data={[]} />
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-            {/* A caption floating OVER the map — one of the few places the
-                overlay treatment is allowed. */}
+            {/* A caption floating OVER the map, on the same `menu` gradient
+                every other floating Vision UI layer uses. */}
             <span className="overlay-glass inline-flex items-center gap-2 overflow-hidden rounded-pill px-4 py-2 text-sm text-muted">
-              <GlobeIcon className="h-4 w-4 text-brand" />
+              <GlobeIcon className="h-4 w-4 text-brand-dark" />
               اربط منصاتك ليظهر توزيع جمهورك الحقيقي حسب الدولة
             </span>
           </div>
@@ -90,14 +93,14 @@ export function AudienceMapCard({
   const maxValue = top[0]?.value ?? 0
 
   return (
-    <section className="card p-6">
+    <section className="card p-[22px]">
       {heading}
       <div className="grid gap-6 lg:grid-cols-[1fr_220px]">
         <div className="min-w-0">
           <AudienceMapLazy data={data} />
         </div>
         <div>
-          <p className="mb-4 text-sm font-semibold text-muted">أعلى 5 دول</p>
+          <p className="mb-4 text-xs font-medium text-muted">أعلى 5 دول</p>
           <ul className="space-y-3">
             {top.map((datum) => (
               <CountryRow

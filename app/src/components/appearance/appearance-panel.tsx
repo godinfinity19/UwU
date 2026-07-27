@@ -1,14 +1,14 @@
 'use client'
 
 /**
- * The Appearance control: a trigger pill (in the sidebar) that opens a floating
+ * The Appearance control: a trigger tile (in the sidebar) that opens a floating
  * panel to tune the whole app's look live —
  *   • Glass transparency — a persisted preference kept from the earlier glass
- *     era; the «Apple» chrome (ADR-033) frosts at a fixed parchment alpha, so
- *     the slider only stores the value it always did.
- *   • Background — the flat parchment canvas / a custom picture from the device
- *     / a flat color. Uploads are downscaled + recompressed in the browser so
- *     they fit in localStorage and stay light.
+ *     era; Vision UI's chrome (ADR-035) blurs at fixed alphas, so the slider
+ *     only stores the value it always did.
+ *   • Background — the default "space" cover gradient / a custom picture from
+ *     the device / a flat color. Uploads are downscaled + recompressed in the
+ *     browser so they fit in localStorage and stay light.
  * All changes are instant and persisted via the AppearanceContext.
  */
 
@@ -79,7 +79,7 @@ export function AppearancePanel(): JSX.Element {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hover-lift flex w-full items-center justify-center gap-2 rounded-pill bg-card2 px-3 py-2 text-xs font-semibold text-muted ring-1 ring-inset ring-border hover:text-fg"
+        className="hover-lift flex w-full items-center justify-center gap-2 rounded-pill bg-card2 px-3 py-2 text-xs font-semibold text-muted ring-1 ring-inset ring-border/50 hover:text-fg"
       >
         <Sliders className="h-3.5 w-3.5" />
         المظهر
@@ -90,21 +90,21 @@ export function AppearancePanel(): JSX.Element {
           <button
             type="button"
             aria-label="إغلاق"
-            className="absolute inset-0 bg-black/40"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setOpen(false)}
           />
-          {/* Opens OVER content → overlay-glass, the one place a separation
-              shadow is sanctioned. */}
+          {/* Opens OVER content → overlay-glass: the `menu` gradient plus the
+              deep overlay shadow Vision UI reserves for floating layers. */}
           <div className="overlay-glass relative m-3 w-full max-w-sm rounded-card p-6">
             <div className="mb-5 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-display text-base font-semibold text-fg">
-                <Sliders className="h-4 w-4 text-brand" />
+                <Sliders className="h-4 w-4 text-brand-dark" />
                 المظهر
               </h2>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
+                className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-card2 hover:text-fg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -147,8 +147,8 @@ export function AppearancePanel(): JSX.Element {
                     className={cn(
                       'flex flex-col items-center gap-1.5 rounded-md border px-2 py-3 text-xs font-semibold transition-colors',
                       bgMode === mode
-                        ? 'border-brand bg-brand-soft text-brand'
-                        : 'border-border bg-card2 text-muted hover:text-fg',
+                        ? 'bg-gradient-info border-transparent text-white shadow-glow'
+                        : 'border-border/60 bg-card2 text-muted hover:text-fg',
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -171,7 +171,7 @@ export function AppearancePanel(): JSX.Element {
                 type="button"
                 disabled={busy}
                 onClick={() => fileRef.current?.click()}
-                className="btn-pearl flex w-full items-center justify-center gap-2 py-2.5 font-semibold disabled:opacity-50"
+                className="btn-info flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {busy ? 'جارٍ المعالجة…' : 'ارفع صورة من جهازك'}

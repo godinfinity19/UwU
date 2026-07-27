@@ -13,12 +13,12 @@ import { OAuthConnect, isOAuthPlatform } from './oauth-connect'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
-/** Connection state reads as a vivid dot beside quiet, AA-safe text. */
+/** Connection state reads as a glowing dot beside quiet, AA-safe text. */
 const STATE_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
-  connected: { label: 'متصل', dot: 'bg-success-fill', text: 'text-success' },
-  partial: { label: 'ناقص', dot: 'bg-warning-fill', text: 'text-warning' },
-  disconnected: { label: 'غير متصل', dot: 'bg-muted', text: 'text-muted' },
-  error: { label: 'خطأ', dot: 'bg-danger-fill', text: 'text-danger' },
+  connected: { label: 'متصل', dot: 'bg-success-fill ring-2 ring-success-fill/25', text: 'text-success' },
+  partial: { label: 'ناقص', dot: 'bg-warning-fill ring-2 ring-warning-fill/25', text: 'text-warning' },
+  disconnected: { label: 'غير متصل', dot: 'bg-muted ring-2 ring-muted/20', text: 'text-muted' },
+  error: { label: 'خطأ', dot: 'bg-danger-fill ring-2 ring-danger-fill/25', text: 'text-danger' },
 }
 
 type Tab = 'insights' | 'connect'
@@ -26,10 +26,10 @@ type Tab = 'insights' | 'connect'
 /**
  * Slide-over panel that opens a single platform's details — analytics + manual
  * connect — in a focused, scrollable surface instead of expanding the grid
- * inline. It floats above content, so it rides on the overlay surface (the one
- * place a shadow is allowed besides product imagery). Anchored to the physical
- * inline-end (left, in this RTL app) so it never collides with the right-side
- * sidebar.
+ * inline. It floats above content, so it rides the `menu` gradient every other
+ * floating layer uses, with the system's wide overlay shadow. Anchored to the
+ * physical inline-end (left, in this RTL app) so it never collides with the
+ * right-side sidebar.
  */
 export function PlatformDrawer({
   platformId,
@@ -73,7 +73,7 @@ export function PlatformDrawer({
       {open && meta && platformId && status && (
         <div className="fixed inset-0 z-50">
           <motion.div
-            className="absolute inset-0 bg-black/60"
+            className="absolute inset-0 bg-tile/70 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -91,24 +91,24 @@ export function PlatformDrawer({
             exit={{ x: '-101%', opacity: 0.6 }}
             transition={{ duration: 0.4, ease: EASE }}
           >
-            {/* Header — neutral pearl chip behind the mark; brand colour never
-                becomes a fill or a border here. */}
-            <div className="flex items-center gap-4 border-b border-divider p-5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-border bg-card2 text-fg">
+            {/* Header — the mark sits in the same info-gradient icon well as on
+                the grid tile; the platform's own colour stays in its glyph. */}
+            <div className="flex items-center gap-4 border-b border-divider/25 p-5">
+              <span className="bg-gradient-info flex h-12 w-12 shrink-0 items-center justify-center rounded-button text-white shadow-sm">
                 <PlatformIcon platform={platformId} className="h-6 w-6" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-base font-semibold text-fg">{meta.labelAr}</p>
+                <p className="font-display text-base font-medium text-fg">{meta.labelAr}</p>
                 <span
                   className={cn(
-                    'mt-1 inline-flex items-center gap-1.5 text-xs',
+                    'mt-1 inline-flex items-center gap-2 text-xs',
                     STATE_META[status.state].text,
                   )}
                 >
                   <span
                     aria-hidden
                     className={cn(
-                      'h-1.5 w-1.5 shrink-0 rounded-full',
+                      'h-2 w-2 shrink-0 rounded-full',
                       STATE_META[status.state].dot,
                       connected && 'animate-pulse',
                     )}
@@ -141,8 +141,11 @@ export function PlatformDrawer({
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-5">
               {status.noteAr && (
-                <p className="mb-4 flex items-start gap-2.5 rounded-md border border-border bg-card2 px-4 py-3 text-sm leading-relaxed text-muted-strong">
-                  <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-warning-fill" />
+                <p className="mb-4 flex items-start gap-2.5 rounded-xl border border-border/60 bg-card2/70 px-4 py-3 text-sm leading-relaxed text-muted-strong">
+                  <span
+                    aria-hidden
+                    className="mt-2 h-2 w-2 shrink-0 rounded-full bg-warning-fill ring-2 ring-warning-fill/25"
+                  />
                   {status.noteAr}
                 </p>
               )}
@@ -151,7 +154,7 @@ export function PlatformDrawer({
                 showInsightsTab && connected ? (
                   <InsightsPanel platform={platformId} />
                 ) : (
-                  <p className="rounded-card border border-dashed border-border bg-card2 px-6 py-16 text-center text-sm text-muted">
+                  <p className="rounded-card border border-dashed border-border/70 bg-card2/40 px-6 py-16 text-center text-sm text-muted">
                     اربط المنصة بالمفاتيح عشان تشوف التحليلات وأفضل أوقات النشر.
                   </p>
                 )
@@ -173,7 +176,7 @@ export function PlatformDrawer({
   )
 }
 
-/** Segmented cell: selection is a 2px Action Blue border, never a filled pill. */
+/** Segmented cell: `.chip` fills with the info gradient when selected. */
 function TabButton({
   active,
   onClick,
@@ -190,7 +193,7 @@ function TabButton({
       data-selected={active}
       className={cn(
         'chip inline-flex min-h-11 flex-1 items-center justify-center gap-1.5',
-        active ? 'text-brand' : 'text-muted hover:text-fg',
+        !active && 'text-muted hover:text-fg',
       )}
     >
       {children}

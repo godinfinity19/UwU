@@ -12,13 +12,17 @@ export interface DonutSlice {
 /** Neutral ring drawn when there is nothing to break down (both themes). */
 const EMPTY_SLICE = { label: '—', value: 1, color: CHART.slate }
 
+/** Deterministic gradient id per slice colour (no random, hydration-safe ids). */
+const sliceGradientId = (color: string): string =>
+  `donut-slice-${color.replace(/[^a-z0-9]/gi, '')}`
+
 /**
  * Donut with a centered total + a legend of rows (status dot · label · value).
  * Slices with value 0 are dropped so the ring never renders an invisible wedge.
  *
- * «Apple» treatment: the ring carries the colour, the type stays quiet — the
- * centred total runs on the display face at weight 600, the caption at 12px
- * muted, and the legend at 14px with a small status dot per row.
+ * «Vision UI» treatment: every wedge is a vertical gradient of its own status
+ * colour (full → 45%), so the ring has depth on the navy card; the centred total
+ * runs bold on the display face and each legend row is led by a glowing dot.
  */
 export function DonutChart({
   data,
@@ -32,26 +36,48 @@ export function DonutChart({
   const slices = data.filter((d) => d.value > 0)
   const total = slices.reduce((sum, d) => sum + d.value, 0)
   const empty = slices.length === 0
+  const rendered: DonutSlice[] = empty ? [EMPTY_SLICE] : slices
+  // One def per distinct colour — two slices sharing a status hue share the def.
+  const gradientColors = Array.from(new Set(rendered.map((s) => s.color)))
 
   return (
     <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
       <div className="relative h-40 w-40 shrink-0" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
+            <defs>
+              {gradientColors.map((color) => (
+                <linearGradient
+                  key={color}
+                  id={sliceGradientId(color)}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor={color} stopOpacity={1} />
+                  <stop offset="100%" stopColor={color} stopOpacity={0.45} />
+                </linearGradient>
+              ))}
+            </defs>
             <Pie
-              data={empty ? [EMPTY_SLICE] : slices}
+              data={rendered}
               dataKey="value"
               nameKey="label"
               innerRadius="68%"
               outerRadius="100%"
               paddingAngle={empty ? 0 : 4}
-              cornerRadius={5}
+              cornerRadius={8}
               stroke="none"
               startAngle={90}
               endAngle={-270}
             >
-              {(empty ? [EMPTY_SLICE] : slices).map((s, i) => (
-                <Cell key={i} fill={s.color} fillOpacity={empty ? 0.25 : 1} />
+              {rendered.map((s, i) => (
+                <Cell
+                  key={i}
+                  fill={`url(#${sliceGradientId(s.color)})`}
+                  fillOpacity={empty ? 0.25 : 1}
+                />
               ))}
             </Pie>
             {!empty && (
@@ -64,10 +90,10 @@ export function DonutChart({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="tnum font-display text-2xl font-semibold leading-none text-fg">
+          <span className="tnum font-display text-xl font-bold leading-none text-fg">
             {centerValue}
           </span>
-          <span className="mt-1 text-xs text-muted">{centerLabel}</span>
+          <span className="mt-1.5 text-xs text-muted">{centerLabel}</span>
         </div>
       </div>
 
@@ -79,10 +105,10 @@ export function DonutChart({
               <span
                 aria-hidden
                 className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: d.color }}
+                style={{ backgroundColor: d.color, boxShadow: `0 0 8px ${d.color}` }}
               />
               <span className="text-muted">{d.label}</span>
-              <span className="tnum ms-auto font-semibold text-fg">{d.value}</span>
+              <span className="tnum ms-auto font-bold text-fg">{d.value}</span>
               <span className="tnum w-10 text-end text-muted">{pct}%</span>
             </li>
           )

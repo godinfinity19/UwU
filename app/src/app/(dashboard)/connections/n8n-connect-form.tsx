@@ -9,7 +9,7 @@ import { CardBody, SectionTitle } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import type { N8nConnection, N8nStatus } from '@/types/db'
 
-/** Status reads as a vivid dot inside a quiet hairline pill — never a colour fill. */
+/** Status reads as a glowing dot inside a quiet pill — never a colour fill. */
 const STATUS: Record<N8nStatus, { label: string; dot: string }> = {
   disconnected: { label: 'غير متصل', dot: 'bg-muted' },
   connected: { label: 'تم الاتصال', dot: 'bg-success-fill' },
@@ -33,22 +33,25 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
   const s = STATUS[status]
 
   return (
-    // Hairline card, no hover lift and no tinted border: the connection state is
-    // carried by the status pill alone.
+    // The gradient card with its glowing hairline; it's a static panel, not a
+    // link, so it doesn't lift. The connection state is carried by the pill.
     <div className="card">
       <CardBody className="space-y-5">
         <div className="flex items-center justify-between">
           <SectionTitle>
             <span className="flex items-center gap-2">
-              <PlugZap className="h-5 w-5 text-brand" /> n8n
+              <PlugZap className="h-5 w-5 text-brand-dark" /> n8n
             </span>
           </SectionTitle>
-          <span className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-card px-3 py-1 text-sm text-fg">
-            <span className="relative flex h-1.5 w-1.5 shrink-0">
+          <span className="inline-flex items-center gap-2 rounded-pill border border-border/60 bg-white/5 px-3 py-1 text-sm text-fg">
+            <span className="relative flex h-2 w-2 shrink-0">
               {isConnected && (
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-fill/60" />
               )}
-              <span aria-hidden className={cn('relative inline-flex h-1.5 w-1.5 rounded-full', s.dot)} />
+              <span
+                aria-hidden
+                className={cn('relative inline-flex h-2 w-2 rounded-full ring-2 ring-white/10', s.dot)}
+              />
             </span>
             {s.label}
           </span>
@@ -70,9 +73,9 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
             placeholder="https://n8n.your-domain.com"
             help={
               <ul className="mt-2 list-disc space-y-1 ps-5">
-                <li><b>Hostinger:</b> من لوحة الـ VPS، أو الدومين اللي شكله <code className="ltr inline-block">https://n8n.srvXXXX.hstgr.cloud</code></li>
-                <li><b>n8n Cloud:</b> رابط الـ workspace بتاعك <code className="ltr inline-block">https://اسمك.app.n8n.cloud</code></li>
-                <li><b>Contabo / استضافة ذاتية:</b> الدومين اللي ركّبت عليه n8n (مثلًا <code className="ltr inline-block">https://n8n.دومينك.com</code>)</li>
+                <li><b>Hostinger:</b> من لوحة الـ VPS، أو الدومين اللي شكله <code className="ltr inline-block rounded-md border border-border/50 bg-card2/80 px-1.5 py-0.5 text-brand-dark">https://n8n.srvXXXX.hstgr.cloud</code></li>
+                <li><b>n8n Cloud:</b> رابط الـ workspace بتاعك <code className="ltr inline-block rounded-md border border-border/50 bg-card2/80 px-1.5 py-0.5 text-brand-dark">https://اسمك.app.n8n.cloud</code></li>
+                <li><b>Contabo / استضافة ذاتية:</b> الدومين اللي ركّبت عليه n8n (مثلًا <code className="ltr inline-block rounded-md border border-border/50 bg-card2/80 px-1.5 py-0.5 text-brand-dark">https://n8n.دومينك.com</code>)</li>
                 <li><b>Railway / Render:</b> الرابط العام اللي بيديهولك المزوّد بعد الـ deploy.</li>
               </ul>
             }
@@ -125,14 +128,21 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
           </div>
         </form>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-divider pt-5">
+        <div className="flex flex-wrap items-center gap-3 border-t border-divider/25 pt-5">
           <form action={testAction}>
-            <button type="submit" className="btn-ghost inline-flex items-center gap-2 px-5 py-2.5 text-sm">
+            <button
+              type="submit"
+              className="btn-ghost inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm"
+            >
               <PlugZap className="h-4 w-4" /> اختبار الاتصال
             </button>
           </form>
           <form action={installAction}>
-            <button type="submit" className="btn-pearl inline-flex items-center gap-2 px-5 py-2.5 text-sm">
+            {/* Secondary accent: the info blue→cyan gradient. */}
+            <button
+              type="submit"
+              className="btn-info inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm"
+            >
               <Wand2 className="h-4 w-4" /> تركيب الـ workflows
             </button>
           </form>
@@ -179,11 +189,11 @@ function Field({
         className="input-base text-start"
       />
       <details className="group mt-2 text-sm text-muted">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-brand">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-brand-dark">
           <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
           إزاي أجيبه؟
         </summary>
-        <div className="rounded-md border border-border bg-card2 p-4 leading-relaxed">{help}</div>
+        <div className="rounded-xl border border-border/60 bg-card2/70 p-4 leading-relaxed">{help}</div>
       </details>
     </div>
   )

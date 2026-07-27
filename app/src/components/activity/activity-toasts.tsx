@@ -12,8 +12,9 @@ const EASE_OUT = [0.22, 1, 0.36, 1] as const
  * Floating announcements. They live outside the panel on purpose: a publish that
  * fails while the panel is closed still has to reach the owner instantly.
  * Anchored to the inline start to sit under the header trigger in the RTL shell.
- * `.overlay-glass` is the material for anything that floats above content; the
- * status colour stays a hairline border + an icon, never a fill.
+ * `.overlay-glass` is Vision UI's `menu` gradient — the material for anything
+ * that floats above content — tinted by the status colour on its hairline and
+ * on a small icon well.
  */
 export function ActivityToasts({
   toasts,
@@ -40,11 +41,16 @@ export function ActivityToasts({
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22, ease: EASE_OUT }}
               className={cn(
-                'overlay-glass pointer-events-auto flex items-start gap-2 overflow-hidden rounded-xl p-4',
-                isError ? 'border-danger/40' : 'border-success/40',
+                'overlay-glass rounded-card pointer-events-auto flex items-start gap-2.5 overflow-hidden p-4',
+                isError ? 'border-danger/50' : 'border-success/50',
               )}
             >
-              <span className={cn('mt-px shrink-0', isError ? 'text-danger' : 'text-success')}>
+              <span
+                className={cn(
+                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
+                  isError ? 'bg-danger-fill/15 text-danger' : 'bg-success-fill/15 text-success',
+                )}
+              >
                 {isError ? (
                   <AlertTriangle className="h-4 w-4" />
                 ) : (
@@ -52,7 +58,7 @@ export function ActivityToasts({
                 )}
               </span>
               <div className="min-w-0 flex-1">
-                <p className={cn('text-sm font-semibold', isError ? 'text-danger' : 'text-fg')}>
+                <p className={cn('text-sm font-bold', isError ? 'text-danger' : 'text-fg')}>
                   {toast.title}
                 </p>
                 {toast.detail && (
@@ -66,7 +72,7 @@ export function ActivityToasts({
                 onClick={() => onDismiss(toast.key)}
                 // 44px hit area (negative margins keep the toast's visual
                 // padding unchanged); the glyph stays small.
-                className="-me-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors hover:bg-card2 hover:text-fg"
+                className="-me-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-card2 hover:text-fg"
                 aria-label="إغلاق التنبيه"
               >
                 <X className="h-4 w-4" />

@@ -58,8 +58,8 @@ function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
 
 /**
  * Result banner for a just-finished OAuth round-trip. It floats above the grid,
- * so it uses the overlay surface; the outcome reads as a small icon plus an
- * AA-safe text tone — never a coloured border or fill.
+ * so it rides the `menu` gradient of every other floating layer; the outcome
+ * reads as a small icon plus an AA-safe text tone, never a coloured fill.
  */
 function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
   return (
@@ -78,7 +78,7 @@ function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void 
         type="button"
         onClick={onDismiss}
         aria-label="إغلاق"
-        className="-me-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
+        className="-me-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
       >
         <X className="h-4 w-4" />
       </button>
@@ -86,12 +86,12 @@ function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void 
   )
 }
 
-/** Connection state reads as a vivid dot beside quiet, AA-safe text. */
+/** Connection state reads as a glowing dot beside quiet, AA-safe text. */
 const STATE_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
-  connected: { label: 'متصل', dot: 'bg-success-fill', text: 'text-success' },
-  partial: { label: 'ناقص', dot: 'bg-warning-fill', text: 'text-warning' },
-  disconnected: { label: 'غير متصل', dot: 'bg-muted', text: 'text-muted' },
-  error: { label: 'خطأ', dot: 'bg-danger-fill', text: 'text-danger' },
+  connected: { label: 'متصل', dot: 'bg-success-fill ring-2 ring-success-fill/25', text: 'text-success' },
+  partial: { label: 'ناقص', dot: 'bg-warning-fill ring-2 ring-warning-fill/25', text: 'text-warning' },
+  disconnected: { label: 'غير متصل', dot: 'bg-muted ring-2 ring-muted/20', text: 'text-muted' },
+  error: { label: 'خطأ', dot: 'bg-danger-fill ring-2 ring-danger-fill/25', text: 'text-danger' },
 }
 
 function useLiveStatuses(initial: PlatformStatus[]) {
@@ -116,9 +116,11 @@ function useLiveStatuses(initial: PlatformStatus[]) {
 }
 
 /**
- * Platform tile: a hairline card whose whole surface opens the detail
- * slide-over. The logo sits on a neutral pearl chip — a platform's brand colour
- * belongs to its glyph, never to a fill behind it or to the card's border.
+ * Platform tile: a gradient card whose whole surface opens the detail
+ * slide-over. It lifts and picks up the blue glow on hover, like every other
+ * interactive surface in this system. The logo sits in an info-gradient icon
+ * well — the platform's own brand colour lives inside its glyph, never as the
+ * fill behind it and never on the card's edge.
  */
 function PlatformTile({
   id,
@@ -135,20 +137,20 @@ function PlatformTile({
     <button
       type="button"
       onClick={onOpen}
-      className="card group block w-full p-6 text-start transition-colors hover:bg-card2"
+      className="card hover-lift group block w-full p-[22px] text-start hover:shadow-glow"
     >
       <div className="flex items-center gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-border bg-card2 text-fg">
+        <span className="bg-gradient-info flex h-12 w-12 shrink-0 items-center justify-center rounded-button text-white shadow-sm">
           <PlatformIcon platform={id} className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-base font-semibold text-fg">{meta.labelAr}</span>
-            <span className={cn('inline-flex items-center gap-1.5 text-xs', state.text)}>
+            <span className="text-base font-medium text-fg">{meta.labelAr}</span>
+            <span className={cn('inline-flex items-center gap-2 text-xs', state.text)}>
               <span
                 aria-hidden
                 className={cn(
-                  'h-1.5 w-1.5 shrink-0 rounded-full',
+                  'h-2 w-2 shrink-0 rounded-full',
                   state.dot,
                   status.state === 'connected' && 'animate-pulse',
                 )}
@@ -158,21 +160,21 @@ function PlatformTile({
           </div>
           <span className="mt-1 block truncate text-sm text-muted">{meta.descriptionAr}</span>
         </div>
-        <ArrowUpLeft className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand" />
+        <ArrowUpLeft className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand-dark" />
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-divider pt-4">
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-divider/25 pt-4">
         <span className="inline-flex items-center gap-1.5 text-sm text-muted">
           {meta.hasInsights ? (
             <>
-              <ChartNoAxesCombined className="h-4 w-4 shrink-0 text-brand" />
+              <ChartNoAxesCombined className="h-4 w-4 shrink-0 text-brand-dark" />
               تحليلات وأفضل أوقات النشر
             </>
           ) : (
             'ربط يدوي بالمفاتيح'
           )}
         </span>
-        <span className="shrink-0 text-sm text-brand">فتح</span>
+        <span className="shrink-0 text-sm font-medium text-brand-dark">فتح</span>
       </div>
     </button>
   )
@@ -200,7 +202,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
         {toast && <OAuthToast toast={toast} onDismiss={dismiss} />}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {PLATFORM_ORDER.map((id) => {
           const status: PlatformStatus =
             byId.get(id) ?? { id, state: 'disconnected', setKeys: [], missingKeys: [], noteAr: null }

@@ -11,9 +11,10 @@ export interface TrendPoint {
 /**
  * Smooth area trend — the "activity over time" chart.
  *
- * «Apple» treatment: the chart chrome recedes. One 2px Action Blue line, a flat
- * fill at 12% of that line's colour (the spec allows no gradients), a hairline
- * horizontal grid and 14px muted axis labels. No glow, no drop shadow.
+ * «Vision UI» treatment: the area is gradient-led. A 3px round-capped stroke in
+ * the series colour sits over a vertical fill that starts at 40% of that colour
+ * and fades to nothing, on Vision UI's dashed borderCol grid with 12px muted
+ * axis labels.
  */
 export function AreaTrend({
   data,
@@ -28,15 +29,25 @@ export function AreaTrend({
   showAxis?: boolean
   valueSuffix?: string
 }) {
+  // Deterministic id per colour: identical series share one identical def, so a
+  // page with several trends never needs a random (hydration-unsafe) id.
+  const fillId = `area-fill-${color.replace(/[^a-z0-9]/gi, '')}`
+
   return (
     <div style={{ height }} className="w-full" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 12, right: 8, bottom: 0, left: showAxis ? 0 : 8 }}>
-          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <defs>
+            <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity={0.4} />
+              <stop offset="100%" stopColor={color} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="5 5" />
           {showAxis && (
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 14, fill: CHART.axis }}
+              tick={{ fontSize: 12, fill: CHART.axis }}
               tickLine={false}
               axisLine={false}
               minTickGap={24}
@@ -44,7 +55,7 @@ export function AreaTrend({
           )}
           {showAxis && (
             <YAxis
-              tick={{ fontSize: 14, fill: CHART.axis }}
+              tick={{ fontSize: 12, fill: CHART.axis }}
               tickLine={false}
               axisLine={false}
               width={40}
@@ -61,11 +72,13 @@ export function AreaTrend({
             type="monotone"
             dataKey="value"
             stroke={color}
-            strokeWidth={2}
-            fill={color}
-            fillOpacity={0.12}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill={`url(#${fillId})`}
+            fillOpacity={1}
             dot={false}
-            activeDot={{ r: 4, strokeWidth: 0, fill: color }}
+            activeDot={{ r: 5, strokeWidth: 0, fill: color }}
           />
         </AreaChart>
       </ResponsiveContainer>

@@ -18,12 +18,13 @@ import { CHART } from '@/components/charts/theme'
 
 // three.js needs literal colours, not CSS variables — which is exactly why
 // charts/theme.ts exists, so the orb reads from there instead of carrying its
-// own palette. The previous silver/near-white constants were left over from the
-// retired graphite system and rendered a near-invisible object on the white
-// light-theme card.
-const BRAND = CHART.brand // Action Blue (bottom key + vertex low)
-const SKY = CHART.brandLight // Sky Link Blue (top key + vertex high)
-const GRAPHITE = CHART.slate // neutral halo particles
+// own palette. «Vision UI» runs an accent PAIR, so the body is lit and shaded
+// across it: primary violet at the bottom, the cyan end of the info gradient at
+// the top, with the lavender `primary.focus` as the halo.
+const VIOLET = CHART.violet // primary.main — bottom key + vertex low
+const CYAN = CHART.brandLight // info gradient end — top key + vertex high
+const INFO = CHART.brand // info.main — the emissive core
+const HALO = CHART.sky // primary.focus — lavender halo particles
 
 // Motion constants — one place to tune the whole scene's feel.
 const SPIN_Y = 0.18 // rad/s — slow continuous yaw
@@ -51,18 +52,18 @@ function useReducedMotionRef() {
   return ref
 }
 
-/** Build a low-poly icosahedron with a per-vertex brand→sky vertical gradient. */
+/** Build a low-poly icosahedron with a per-vertex violet→cyan vertical gradient. */
 function useOrbGeometry(): THREE.IcosahedronGeometry {
   const geometry = useMemo(() => {
     // detail:1 keeps the tri count modest (80 faces) while reading as faceted.
     const geo = new THREE.IcosahedronGeometry(1, 1)
     const position = geo.attributes.position as THREE.BufferAttribute
     const colors = new Float32Array(position.count * 3)
-    const bottom = new THREE.Color(BRAND)
-    const top = new THREE.Color(SKY)
+    const bottom = new THREE.Color(VIOLET)
+    const top = new THREE.Color(CYAN)
     const mixed = new THREE.Color()
     for (let i = 0; i < position.count; i += 1) {
-      // radius is 1, so y ∈ [-1, 1] → t ∈ [0, 1] from bottom (brand) to top (sky).
+      // radius is 1, so y ∈ [-1, 1] → t ∈ [0, 1] from bottom (violet) to top (cyan).
       const t = (position.getY(i) + 1) / 2
       mixed.copy(bottom).lerp(top, t)
       colors[i * 3] = mixed.r
@@ -139,10 +140,10 @@ function OrbScene(): JSX.Element {
 
   return (
     <>
-      {/* Ambient fill + two silver keys give the self-luminous read. */}
+      {/* Ambient fill + the violet/cyan key pair give the self-luminous read. */}
       <ambientLight intensity={0.6} />
-      <directionalLight color={BRAND} position={[-3, 2, 3]} intensity={2.2} />
-      <directionalLight color={SKY} position={[3, -1, 2]} intensity={1.8} />
+      <directionalLight color={VIOLET} position={[-3, 2, 3]} intensity={2.2} />
+      <directionalLight color={CYAN} position={[3, -1, 2]} intensity={1.8} />
 
       <group ref={tiltRef}>
         <group ref={spinRef}>
@@ -153,7 +154,7 @@ function OrbScene(): JSX.Element {
               flatShading
               metalness={0.15}
               roughness={0.35}
-              emissive={BRAND}
+              emissive={INFO}
               emissiveIntensity={0.5}
             />
           </mesh>
@@ -162,9 +163,9 @@ function OrbScene(): JSX.Element {
           <mesh geometry={orbGeometry} scale={1.015}>
             <meshBasicMaterial
               wireframe
-              color={SKY}
+              color={CYAN}
               transparent
-              opacity={0.16}
+              opacity={0.22}
               depthWrite={false}
             />
           </mesh>
@@ -174,7 +175,7 @@ function OrbScene(): JSX.Element {
         <points ref={haloRef} geometry={haloGeometry}>
           <pointsMaterial
             size={0.03}
-            color={GRAPHITE}
+            color={HALO}
             transparent
             opacity={0.8}
             sizeAttenuation

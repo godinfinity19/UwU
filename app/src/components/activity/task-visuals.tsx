@@ -60,18 +60,19 @@ export function taskTitle(task: TaskDescriptor): string {
 }
 
 /**
- * Tailwind classes for the kind chip. There is only ONE accent, so a task that
- * acts on content wears the quiet Action Blue wash and everything else stays
- * neutral — the icon, not a colour, says which kind it is.
+ * Tailwind classes for the kind well. Vision UI runs an accent PAIR, so the two
+ * tasks that act on content get one gradient each — info blue for a publish,
+ * primary violet for a clip job — while the quieter machinery sits on the flat
+ * sidenav tile.
  */
 export function kindAccent(kind: TaskKind): string {
   switch (kind) {
     case 'publish':
-      return 'bg-brand-soft text-brand'
+      return 'bg-gradient-info text-white'
     case 'reels':
-      return 'bg-brand-soft text-brand'
+      return 'bg-gradient-brand text-white'
     case 'resolver':
-      return 'bg-card2 text-muted'
+      return 'bg-card2 text-muted-strong'
     default:
       return 'bg-card2 text-muted'
   }

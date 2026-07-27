@@ -12,10 +12,13 @@ export interface DualPoint {
 /**
  * Two-series comparison line chart (e.g. this period vs last).
  *
- * «Apple» treatment: series `a` is Action Blue, `b` the system-teal companion
- * from the shared palette — two flat 2px lines on a hairline grid, with 14px
- * muted axis labels and no glow filter.
+ * «Vision UI» treatment: each series is stroked with one of the system's two
+ * accent gradients — series `a` runs the info blue→cyan, series `b` the primary
+ * violet→lavender — at 3px with round caps, over the dashed borderCol grid.
  */
+const STROKE_A = 'dual-line-stroke-info'
+const STROKE_B = 'dual-line-stroke-primary'
+
 export function DualLineChart({
   data,
   aLabel,
@@ -31,16 +34,26 @@ export function DualLineChart({
     <div style={{ height }} className="w-full" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <defs>
+            <linearGradient id={STROKE_A} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={CHART.brand} />
+              <stop offset="100%" stopColor={CHART.brandLight} />
+            </linearGradient>
+            <linearGradient id={STROKE_B} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={CHART.violet} />
+              <stop offset="100%" stopColor={CHART.sky} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="5 5" />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 14, fill: CHART.axis }}
+            tick={{ fontSize: 12, fill: CHART.axis }}
             tickLine={false}
             axisLine={false}
             minTickGap={24}
           />
           <YAxis
-            tick={{ fontSize: 14, fill: CHART.axis }}
+            tick={{ fontSize: 12, fill: CHART.axis }}
             tickLine={false}
             axisLine={false}
             width={40}
@@ -55,19 +68,23 @@ export function DualLineChart({
             type="monotone"
             name={aLabel}
             dataKey="a"
-            stroke={CHART.brand}
-            strokeWidth={2}
+            stroke={`url(#${STROKE_A})`}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
             dot={false}
-            activeDot={{ r: 4, strokeWidth: 0, fill: CHART.brand }}
+            activeDot={{ r: 5, strokeWidth: 0, fill: CHART.brandLight }}
           />
           <Line
             type="monotone"
             name={bLabel}
             dataKey="b"
-            stroke={CHART.violet}
-            strokeWidth={2}
+            stroke={`url(#${STROKE_B})`}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
             dot={false}
-            activeDot={{ r: 4, strokeWidth: 0, fill: CHART.violet }}
+            activeDot={{ r: 5, strokeWidth: 0, fill: CHART.sky }}
           />
         </LineChart>
       </ResponsiveContainer>

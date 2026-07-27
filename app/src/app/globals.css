@@ -3,145 +3,177 @@
 @tailwind utilities;
 
 /* ============================================================================
-   «Apple» design system — implemented from `apple.design.md` (ADR-033).
+   «Vision UI Dashboard» — implemented from the Creative Tim/Simmmple system
+   (ADR-035). Token values were read from the upstream source, not remembered:
+     github.com/creativetimofficial/vision-ui-dashboard-react
+       src/assets/theme/base/{colors,typography,borders,boxShadows}.js
+       src/assets/theme/components/card/index.js
 
-   The spec is Apple's MARKETING system. Its vocabulary maps onto this dashboard
-   as follows (each material below names the spec component it implements):
-     store-utility-card  → .card          (white, 1px hairline, r18, NO shadow)
-     button-primary      → .btn-pop       (Action Blue pill, press scale .95)
-     search-input        → .input-base    (pill, 44px, hairline)
-     sub-nav-frosted     → .surface-chrome / .overlay-glass (parchment + blur)
-     product-shadow      → .shadow-product (the ONE shadow — our clip thumbnails
-                                            ARE the "product photography")
+   Vision UI is Material-UI based, so none of it can be copied as code — the
+   design is re-expressed through this token layer, the sixth reskin on the same
+   rails. What actually makes it read as Vision UI:
+     1. A deep navy "space" canvas, not flat black.
+     2. Cards are a diagonal GRADIENT (126.97deg) with backdrop blur — never a
+        flat fill — carrying a soft, wide shadow.
+     3. THE SIGNATURE: a radial-gradient hairline that glows brightest at the
+        middle of each edge and fades out at the corners (`--gradient-border`).
+     4. Two accent gradients: info blue→cyan and primary violet.
+     5. Plus Jakarta Sans, headings at weight 500, buttons at 700.
 
-   Three rules from the spec drive everything and are easy to break by accident:
-     1. ONE accent. Action Blue #0066cc is every link, CTA and focus signal.
-     2. ONE shadow, on imagery only. Cards/buttons/chrome get hairlines instead;
-        elevation comes from surface-color change and backdrop blur.
-     3. No hover choreography. Default + pressed only (spec: "Never document
-        hover"); pointer feedback is colour/opacity, never movement.
-
-   LIGHT is canonical (the spec is light-dominant); [data-theme='dark'] derives
-   from the spec's own near-black tile surfaces. rgb channels are
-   space-separated so Tailwind's <alpha-value> keeps working.
+   DARK is canonical (Vision UI ships no light mode); `[data-theme='light']` is
+   a derived variant so the existing theme toggle keeps working.
    ========================================================================= */
 
 :root {
-  /* SF Pro resolves natively on Apple platforms; Inter is the substitute the
-     spec prescribes elsewhere; IBM Plex Sans Arabic carries the Arabic. */
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter',
-    'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter',
-    'IBM Plex Sans Arabic', system-ui, sans-serif;
+  /* Plus Jakarta Sans is the shipping Google-Fonts name of the spec's
+     "Plus Jakarta Display"; IBM Plex Sans Arabic carries the Arabic, which
+     Plus Jakarta does not cover. */
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Courier New', monospace;
 
-  /* --- Surface (spec §Colors/Surface) --- */
-  --bg: 245 245 247; /* canvas-parchment #f5f5f7 — the page canvas */
-  --surface: 255 255 255; /* canvas #ffffff — bars, fields */
-  --card: 255 255 255; /* store-utility-card fill */
-  --card-2: 250 250 252; /* surface-pearl #fafafc — inner tiles, ghost buttons */
-  --tile-dark: 39 39 41; /* surface-tile-1 #272729 — dark tile bands */
+  /* --- Surfaces (colors.js) --- */
+  --bg: 3 12 29; /* dark.body #030c1d — the page void */
+  --surface: 15 21 53; /* secondary.main #0f1535 — bars, fields */
+  --card: 6 11 40; /* solid fallback for the card gradient (#060b28) */
+  --card-2: 26 31 55; /* sidenav button #1a1f37 — inner tiles, rows */
+  --tile-dark: 2 5 21; /* #020515 — the darkest cover stop */
 
-  /* --- Hairlines (spec §Hairlines & Borders) --- */
-  --border: 224 224 224; /* hairline #e0e0e0 */
-  --divider: 240 240 240; /* divider-soft #f0f0f0 */
-  --ink: 224 224 224; /* alias → hairline (legacy border-ink/ring-ink call sites) */
+  /* --- Hairlines --- */
+  --border: 86 87 122; /* borderCol.main #56577a */
+  --divider: 226 232 240; /* navbar border tone, used at 0.3 alpha */
+  --ink: 86 87 122; /* alias → border (legacy border-ink/ring-ink call sites) */
 
-  /* --- Text (spec §Colors/Text) --- */
-  --fg: 29 29 31; /* ink #1d1d1f — headlines AND body, one near-black */
-  /* The spec's ink-muted-48 is #7a7a7a, which measures 4.29:1 on white and only
-     3.94:1 on the parchment canvas — below AA. Darkened one step to #707070
-     (4.95:1 on white, 4.55:1 on parchment) so secondary text passes on every
-     surface it actually lands on. */
-  --muted: 112 112 112;
-  --muted-strong: 51 51 51; /* ink-muted-80 #333333 — body on pearl surfaces */
+  /* --- Text --- */
+  --fg: 255 255 255; /* text.focus */
+  --muted: 160 174 192; /* text.main #a0aec0 — 8.6:1 on the card, AA clear */
+  --muted-strong: 203 213 224; /* grey.300 #cbd5e0 */
 
-  /* --- The single accent (spec §Brand & Accent) --- */
-  --brand: 0 102 204; /* Action Blue #0066cc — every link, CTA, focus root */
-  --brand-focus: 0 113 227; /* #0071e3 — the 2px keyboard focus ring */
-  --brand-on-dark: 41 151 255; /* Sky Link Blue #2997ff — dark tiles only */
-  /* Extension (spec has no "selected nav" component): the quietest possible
-     Action Blue wash for active nav pills / selected rows. Kept as a token so
-     `bg-brand-soft` call sites restyle without edits. */
-  --brand-soft: 240 246 252;
+  /* --- Accents --- */
+  --brand: 0 117 255; /* brand/info.main #0075ff */
+  --brand-focus: 57 147 254; /* info.focus #3993fe */
+  --brand-on-dark: 33 212 253; /* the cyan end of the info gradient #21d4fd */
+  --brand-soft: 10 30 72; /* derived: the quietest blue wash for selected rows */
+  --brand-2: 67 24 255; /* primary.main #4318ff */
+  --brand-3: 159 122 234; /* primary.focus #9f7aea */
+  --pop: 0 117 255;
 
-  /* Companion tokens kept ONLY so existing bg-brand-violet / bg-brand-sky call
-     sites resolve. The spec forbids a second accent — both alias Action Blue. */
-  --brand-2: 0 102 204;
-  --brand-3: 0 113 227;
-  --pop: 0 102 204;
+  /* --- Status. Fills are Vision UI's own hues; the danger TEXT tone uses their
+     `error.focus`, because `error.main` measures 4.0:1 on the card (just under
+     AA) while #ee5d50 clears it at 5.8:1. --- */
+  --success: 1 181 116; /* #01b574 — 7.2:1 */
+  --warning: 255 181 71; /* #ffb547 — 11:1 */
+  --danger: 238 93 80; /* error.focus #ee5d50 */
+  --success-fill: 1 181 116;
+  --warning-fill: 255 181 71;
+  --danger-fill: 227 26 26; /* error.main #e31a1a */
 
-  /* --- Status (EXTENSION — the spec's Known Gaps exclude error/validation
-     states, but a publishing dashboard cannot signal failed/scheduled without
-     them). Apple's own system colours, split into an AA-safe text tone and the
-     vivid fill used for dots, bars and charts. Never a large background. --- */
-  --success: 30 122 52; /* #1E7A34 — AA on white */
-  --warning: 154 84 0; /* #9A5400 — AA on white */
-  --danger: 193 33 24; /* #C12118 — AA on white */
-  --success-fill: 52 199 89; /* Apple system green #34C759 */
-  --warning-fill: 255 149 0; /* Apple system orange #FF9500 */
-  --danger-fill: 255 59 48; /* Apple system red #FF3B30 */
+  /* --- Gradients: the heart of the system (colors.js `gradients`) --- */
+  --gradient-cover: linear-gradient(159.02deg, #0f123b 14.25%, #090d2e 56.45%, #020515 86.14%);
+  --gradient-card: linear-gradient(
+    126.97deg,
+    rgb(6 11 40 / 0.74) 28.26%,
+    rgb(10 14 35 / 0.71) 91.2%
+  );
+  --gradient-card-solid: linear-gradient(126.97deg, rgb(6 11 40) 28.26%, rgb(10 14 35) 91.2%);
+  --gradient-sidenav: linear-gradient(
+    127.09deg,
+    rgb(6 11 40 / 0.94) 19.41%,
+    rgb(10 14 35 / 0.49) 76.65%
+  );
+  --gradient-navbar: linear-gradient(
+    123.64deg,
+    rgb(255 255 255 / 0) -22.38%,
+    rgb(255 255 255 / 0.039) 70.38%
+  );
+  --gradient-menu: linear-gradient(126.97deg, #05153f 28.26%, #072561 91.2%);
+  --gradient-brand: linear-gradient(97.89deg, #4318ff 0%, #9f7aea 100%);
+  --gradient-info: linear-gradient(97.89deg, #0075ff 0%, #21d4fd 100%);
+  --gradient-success: linear-gradient(97.89deg, #01b574 0%, #c9fbd5 100%);
+  --gradient-text: linear-gradient(97.89deg, #ffffff 70.67%, rgb(117 122 140 / 0) 108.55%);
+  /* THE signature hairline — brightest mid-edge, invisible at the corners. */
+  --gradient-border: radial-gradient(
+    94.43% 69.43% at 50% 50%,
+    #ffffff 0%,
+    rgb(255 255 255 / 0) 100%
+  );
 
-  /* Spec: "no decorative gradients". Both vars resolve to flat blocks so every
-     .gradient-brand / .text-gradient-brand caller restyles without edits. */
-  --gradient-brand: linear-gradient(rgb(var(--brand)), rgb(var(--brand)));
-  --gradient-text: linear-gradient(rgb(var(--fg)), rgb(var(--fg)));
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --ease-out-quint: cubic-bezier(0.32, 0.72, 0, 1);
+  /* --- Shadows (boxShadows.js) --- */
+  --shadow-xs: 0 2px 9px -5px rgb(0 0 0 / 0.15);
+  --shadow-sm: 0 5px 10px 0 rgb(0 0 0 / 0.12);
+  --shadow-md: 0 4px 6px -1px rgb(20 20 20 / 0.12), 0 2px 4px -1px rgb(20 20 20 / 0.07);
+  --shadow-lg: 0 8px 26px -4px rgb(20 20 20 / 0.15), 0 8px 9px -5px rgb(20 20 20 / 0.06);
+  --shadow-xl: 0 23px 45px -11px rgb(20 20 20 / 0.25);
+  --shadow-card: 0 20px 27px 0 rgb(0 0 0 / 0.05); /* the card's `xxl` */
+  --shadow-overlay: 0 23px 45px -11px rgb(0 0 0 / 0.45);
+  --shadow-product: 0 20px 27px 0 rgb(0 0 0 / 0.35);
+  --shadow-glow: 0 0 20px rgb(0 117 255 / 0.35);
 
-  /* THE shadow (spec §Elevation) — product imagery only. */
-  --shadow-product: rgb(0 0 0 / 0.22) 3px 5px 30px 0;
-  /* Overlay separation for layers that float ABOVE content (menus, modals).
-     The spec documents no modal; a hairline alone reads as flat against the
-     card beneath it, so one restrained shadow is allowed here and nowhere else. */
-  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.12);
+  /* Card blur. Upstream uses blur(120px); a 120px backdrop filter on every card
+     is a real GPU cost on a data-dense page, and the card gradient is ~74%
+     opaque so almost none of that radius is visible. Capped at 24px —
+     documented deviation, kept as a var so it is one edit to restore. */
+  --card-blur: 24px;
 
-  /* Frosted chrome (spec §sub-nav-frosted / floating-sticky-bar): parchment at
-     80% + backdrop blur. `--glass` stays wired to the Appearance panel. */
+  /* Legacy Appearance-panel knob — kept so stored prefs can't break a selector. */
   --glass: 1;
-  --chrome-fill: 245 245 247;
-  --chrome-alpha: 0.8;
 }
 
-/* Derived dark variant — built from the spec's own near-black tile surfaces
-   (#272729 / #2a2a2c / #252527) with Sky Link Blue as the accent, because
-   Action Blue disappears against the tiles. MUST stay un-layered like :root. */
-[data-theme='dark'] {
-  --bg: 39 39 41; /* surface-tile-1 #272729 */
-  --surface: 42 42 44; /* surface-tile-2 #2a2a2c */
-  --card: 42 42 44;
-  --card-2: 37 37 39; /* surface-tile-3 #252527 */
-  --tile-dark: 0 0 0; /* surface-black — true void bands */
+/* Derived light variant. Vision UI has no light mode; this keeps the theme
+   toggle honest by reusing the same accents on their `background.default`. */
+[data-theme='light'] {
+  --bg: 248 249 250; /* background.default #f8f9fa */
+  --surface: 255 255 255;
+  --card: 255 255 255;
+  --card-2: 237 242 247; /* grey.100 */
+  --tile-dark: 15 18 59;
 
-  --border: 61 61 64; /* hairline lifted for the dark tiles */
-  --divider: 52 52 55;
-  --ink: 61 61 64;
+  --border: 203 213 224; /* grey.300 */
+  --divider: 226 232 240;
+  --ink: 203 213 224;
 
-  --fg: 255 255 255; /* body-on-dark */
-  --muted: 204 204 204; /* body-muted #cccccc */
-  --muted-strong: 229 229 231;
+  --fg: 23 25 35; /* grey.900 #171923 */
+  --muted: 113 128 150; /* grey.500 #718096 — 4.6:1 on white */
+  --muted-strong: 74 85 104; /* grey.600 */
 
-  --brand: 41 151 255; /* Sky Link Blue #2997ff */
-  --brand-focus: 41 151 255;
-  --brand-on-dark: 41 151 255;
-  --brand-soft: 24 42 63;
-  --brand-2: 41 151 255;
-  --brand-3: 41 151 255;
-  --pop: 41 151 255;
+  /* Vision UI's #0075ff measures only 4.2:1 on white, so the light variant
+     darkens the blue rather than shipping link text that fails AA. Fills still
+     read as the same blue; `--brand-on-dark` (used as `text-brand-dark`) takes
+     the violet, which clears 7.5:1. */
+  --brand: 0 90 200; /* #005ac8 — 6.4:1 on white */
+  --brand-focus: 67 24 255;
+  --brand-on-dark: 67 24 255; /* #4318ff — 7.5:1 on white */
+  --brand-soft: 232 240 255;
 
-  --success: 48 209 88; /* Apple dark-mode system green */
-  --warning: 255 159 10;
-  /* Apple's dark system red #FF453A measures 4.21:1 on the #2a2a2c card — it is
-     fine as a dot but fails as text, so the TEXT tone is lightened to #FF6B60
-     (5.14:1) while --danger-fill keeps the true system red below. */
-  --danger: 255 107 96;
-  --success-fill: 48 209 88;
-  --warning-fill: 255 159 10;
-  --danger-fill: 255 69 58;
+  --success: 1 122 78; /* #017a4e — 5.2:1 on white (#018a58 measured 4.4:1) */
+  --warning: 141 88 0; /* #8d5800 — 5.9:1 on white */
+  --danger: 185 20 20; /* #b91414 — 6.4:1 on white */
 
-  --shadow-product: rgb(0 0 0 / 0.5) 3px 5px 30px 0;
-  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.45);
-  --chrome-fill: 39 39 41;
+  --gradient-card: linear-gradient(126.97deg, rgb(255 255 255) 28.26%, rgb(248 249 250) 91.2%);
+  --gradient-card-solid: linear-gradient(126.97deg, rgb(255 255 255) 28.26%, rgb(248 249 250) 91.2%);
+  --gradient-sidenav: linear-gradient(
+    127.09deg,
+    rgb(255 255 255 / 0.94) 19.41%,
+    rgb(248 249 250 / 0.86) 76.65%
+  );
+  --gradient-navbar: linear-gradient(
+    123.64deg,
+    rgb(255 255 255 / 0.6) -22.38%,
+    rgb(255 255 255 / 0.9) 70.38%
+  );
+  --gradient-menu: linear-gradient(126.97deg, #ffffff 28.26%, #f8f9fa 91.2%);
+  --gradient-cover: linear-gradient(159.02deg, #ffffff 14.25%, #f8f9fa 56.45%, #edf2f7 86.14%);
+  --gradient-text: linear-gradient(97.89deg, #171923 70.67%, rgb(113 128 150 / 0) 108.55%);
+  --gradient-border: radial-gradient(
+    94.43% 69.43% at 50% 50%,
+    rgb(0 0 0 / 0.16) 0%,
+    rgb(0 0 0 / 0) 100%
+  );
+
+  --shadow-overlay: 0 23px 45px -11px rgb(20 20 20 / 0.25);
+  --shadow-product: 0 20px 27px 0 rgb(0 0 0 / 0.12);
 }
 
 @layer base {
@@ -153,63 +185,57 @@
   }
   body {
     @apply bg-bg text-fg font-sans antialiased;
-    /* Spec: body copy is 17px, not 16px — "the extra pixel defines the brand's
-       reading pace". Everything inherits from here. */
-    font-size: 17px;
-    line-height: 1.44;
+    /* body2 — 16px / 1.6 */
+    font-size: 16px;
+    line-height: 1.6;
   }
-  /* Headlines run on the display face at weight 600 (the spec's ladder is
-     300/400/600/700 — weight 500 is deliberately absent). */
+  /* Headings run at weight 500 (Vision UI's ladder is 300/400/500/700 — there
+     is no 600), which is why `font-semibold` maps to 700 in the config. */
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  h5,
+  h6 {
     font-family: var(--font-display);
-    font-weight: 600;
+    font-weight: 500;
   }
 
-  /* Apple's negative tracking is calibrated for Latin letterforms. Arabic is a
-     connected script — negative tracking damages its joins — so the RTL flow
-     runs at normal tracking and `.ltr` restores the spec values on Latin and
-     numeric runs, which is where the "Apple tight" cadence is actually visible. */
+  /* Numbers/latin snippets inside the RTL flow read left-to-right. */
   .ltr {
     direction: ltr;
     unicode-bidi: embed;
-    letter-spacing: -0.374px;
   }
 
-  /* Optional photographic background (Appearance mode `image`). The spec's
-     atmosphere comes from photography, so this stays — behind a parchment scrim
-     heavy enough to keep every surface readable. */
+  /* The page canvas: Vision UI's `cover` gradient, fixed so it doesn't scroll. */
   body::before {
     content: '';
     position: fixed;
     inset: 0;
     z-index: -4;
     pointer-events: none;
-    background: none;
+    background: var(--gradient-cover);
   }
   [data-bg='image'] body::before {
     background:
-      linear-gradient(rgb(245 245 247 / 0.9), rgb(245 245 247 / 0.9)),
+      linear-gradient(rgb(3 12 29 / 0.88), rgb(3 12 29 / 0.88)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
-  [data-theme='dark'][data-bg='image'] body::before {
+  [data-theme='light'][data-bg='image'] body::before {
     background:
-      linear-gradient(rgb(39 39 41 / 0.88), rgb(39 39 41 / 0.88)),
+      linear-gradient(rgb(248 249 250 / 0.9), rgb(248 249 250 / 0.9)),
       var(--app-bg-image, url('/bg.jpg')) center center / cover no-repeat;
   }
 
-  /* Flat parchment canvas (mode name `pillar`/.ocean-bg kept for stored prefs). */
+  /* Backdrop layer (mode name `pillar`/.ocean-bg kept for stored prefs). */
   .ocean-bg {
     position: fixed;
     inset: 0;
     z-index: -3;
     pointer-events: none;
-    background-color: rgb(var(--bg));
+    background: var(--gradient-cover);
   }
 
-  /* Slim neutral scrollbars. */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--border)) transparent;
@@ -226,9 +252,8 @@
     background: rgb(var(--muted) / 0.6);
   }
 
-  /* One focus signal everywhere: the spec's 2px Action Blue outline. */
   :focus-visible {
-    outline: 2px solid rgb(var(--brand-focus));
+    outline: 2px solid rgb(var(--brand));
     outline-offset: 2px;
   }
 
@@ -245,256 +270,267 @@
 }
 
 @layer components {
-  /* store-utility-card — white fill, 1px hairline, radius 18, padding 24, and
-     explicitly NO shadow. This is the dashboard's universal container. */
+  /* THE Vision UI card: diagonal gradient + backdrop blur + wide soft shadow +
+     the radial glowing hairline. The hairline is painted by ::before through a
+     mask so it stays a true 1px ring that follows the border radius. */
   .card {
     @apply relative rounded-card;
-    background: rgb(var(--card));
-    border: 1px solid rgb(var(--border));
+    background: var(--gradient-card);
+    backdrop-filter: blur(var(--card-blur));
+    -webkit-backdrop-filter: blur(var(--card-blur));
+    box-shadow: var(--shadow-card);
+    border: 1px solid transparent;
   }
-  /* Kept as a no-op: the spec gives cards no hover state, so opting out of one
-     is already the default. Retained so existing call sites stay valid. */
-  .card-static {
-    box-shadow: none;
+  .card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--gradient-border);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .card {
+      background: var(--gradient-card-solid);
+    }
+  }
+  /* Opt out of the glowing ring where a card nests inside another surface. */
+  .card-static::before {
+    display: none;
   }
 
-  /* search-input — pill, 44px tall, white, hairline. Single-line fields and
-     selects are pills (the spec's search field is); multi-line inputs relax to
-     radius-md, where a pill would distort the text block. */
+  /* Fields: `form` radius (24px) is Vision UI's input shape. */
   .input-base {
-    @apply w-full rounded-pill bg-surface px-5 text-base text-fg outline-none transition-colors placeholder:text-muted;
+    @apply w-full rounded-form px-5 text-base text-fg outline-none transition-colors placeholder:text-muted;
     min-height: 44px;
     padding-block: 10px;
-    border: 1px solid rgb(0 0 0 / 0.08);
+    background: rgb(var(--surface) / 0.6);
+    border: 1px solid rgb(var(--border) / 0.6);
   }
-  [data-theme='dark'] .input-base {
-    border-color: rgb(255 255 255 / 0.12);
-  }
-  textarea.input-base,
-  .input-base[data-multiline='true'] {
-    @apply rounded-md;
+  textarea.input-base {
+    @apply rounded-xl;
   }
   .input-base:focus-visible {
-    outline: 2px solid rgb(var(--brand-focus));
-    outline-offset: 0;
-    border-color: transparent;
+    outline: none;
+    border-color: rgb(var(--brand));
+    box-shadow: 0 0 0 2px rgb(var(--brand) / 0.35);
   }
   .label-base {
-    @apply mb-2 block text-sm font-semibold text-fg;
+    @apply mb-2 block text-sm font-medium text-fg;
   }
 
-  /* Flat Action Blue block (the gradient var resolves to a solid colour). */
-  .gradient-brand {
-    background-image: var(--gradient-brand);
-  }
-
-  /* button-primary — the signature Apple action: Action Blue, full pill, body
-     type at weight 400, and scale(0.95) on press (the system-wide micro-
-     interaction). Class name kept so every existing CTA restyles for free. */
+  /* The primary action: Vision UI's violet gradient, button radius 12,
+     button type at weight 700. */
   .btn-pop {
-    background: rgb(var(--brand));
+    background: var(--gradient-brand);
     color: #fff;
-    border-radius: 9999px;
-    font-weight: 400;
-    box-shadow: none;
+    border-radius: 12px;
+    font-weight: 700;
+    box-shadow: var(--shadow-sm);
     transition:
-      background-color 0.15s ease-out,
-      opacity 0.15s ease-out,
-      transform 0.1s ease-out;
+      filter 0.18s ease-out,
+      transform 0.12s ease-out,
+      box-shadow 0.18s ease-out;
   }
-  [data-theme='dark'] .btn-pop {
-    color: #000;
+  .btn-pop:hover {
+    filter: brightness(1.12);
+    box-shadow: var(--shadow-glow);
   }
   .btn-pop:active {
-    transform: scale(0.95);
+    transform: scale(0.98);
   }
   .btn-pop:disabled {
     transform: none;
-    opacity: 0.4;
+    opacity: 0.45;
+    filter: none;
+    box-shadow: none;
   }
 
-  /* button-secondary-pill — the "ghost pill" that pairs with .btn-pop when two
-     CTAs sit together ("Learn more" / "Buy"). */
-  .btn-ghost {
-    background: transparent;
-    color: rgb(var(--brand));
-    border: 1px solid rgb(var(--brand));
-    border-radius: 9999px;
-    font-weight: 400;
+  /* The info CTA — blue→cyan, the other half of the accent pair. */
+  .btn-info {
+    background: var(--gradient-info);
+    color: #fff;
+    border-radius: 12px;
+    font-weight: 700;
     transition:
-      background-color 0.15s ease-out,
-      transform 0.1s ease-out;
+      filter 0.18s ease-out,
+      transform 0.12s ease-out;
+  }
+  .btn-info:hover {
+    filter: brightness(1.1);
+  }
+  .btn-info:active {
+    transform: scale(0.98);
+  }
+
+  /* Quiet outlined action on a glass surface. */
+  .btn-ghost {
+    background: rgb(255 255 255 / 0.04);
+    color: rgb(var(--fg));
+    border: 1px solid rgb(var(--border) / 0.8);
+    border-radius: 12px;
+    font-weight: 700;
+    transition:
+      background-color 0.18s ease-out,
+      border-color 0.18s ease-out,
+      transform 0.12s ease-out;
+  }
+  .btn-ghost:hover {
+    background: rgb(255 255 255 / 0.08);
+    border-color: rgb(var(--brand));
   }
   .btn-ghost:active {
-    transform: scale(0.95);
-  }
-  .btn-ghost:disabled {
-    transform: none;
-    opacity: 0.4;
+    transform: scale(0.98);
   }
 
-  /* button-store-hero — the larger primary CTA for hero surfaces. Weight 300 at
-     18px is deliberate (one of the spec's two rare light-weight moments). */
-  .btn-hero {
-    background: rgb(var(--brand));
-    color: #fff;
-    border-radius: 9999px;
-    font-size: 18px;
-    font-weight: 300;
-    line-height: 1;
-    padding: 14px 28px;
-    transition: transform 0.1s ease-out;
-  }
-  [data-theme='dark'] .btn-hero {
-    color: #000;
-  }
-  .btn-hero:active {
-    transform: scale(0.95);
-  }
-
-  /* button-dark-utility — compact ink rect (8px) for secondary chrome actions. */
+  /* Sidenav-button surface — the flat #1a1f37 tile Vision UI uses for the
+     active nav item and small icon wells. */
   .btn-utility {
-    @apply rounded-sm px-4 py-2 text-sm text-white;
-    background: rgb(var(--fg));
-    transition: transform 0.1s ease-out;
-  }
-  [data-theme='dark'] .btn-utility {
-    color: rgb(var(--bg));
-  }
-  .btn-utility:active {
-    transform: scale(0.95);
-  }
-
-  /* button-pearl-capsule — near-white ghost button; its 3px divider-soft ring
-     reads as a halo rather than a hard border. */
-  .btn-pearl {
-    @apply rounded-md px-4 py-2 text-sm;
+    @apply rounded-xl px-4 py-2 text-sm font-medium;
     background: rgb(var(--card-2));
-    color: rgb(var(--muted-strong));
-    border: 3px solid rgb(var(--divider));
-    transition: transform 0.1s ease-out;
+    color: rgb(var(--fg));
+    transition: background-color 0.18s ease-out;
   }
-  .btn-pearl:active {
-    transform: scale(0.95);
+  .btn-utility:hover {
+    background: rgb(var(--card-2) / 0.7);
   }
 
-  /* Accent tile ON dark/photographic surfaces. */
   .glass {
-    @apply rounded-lg bg-white/15 ring-1 ring-inset ring-white/25;
+    @apply rounded-card;
+    background: rgb(255 255 255 / 0.08);
+    border: 1px solid rgb(255 255 255 / 0.12);
   }
-  /* Solid panel used inside dark bands. */
   .glass-dark {
-    @apply rounded-lg;
-    background: rgb(var(--card));
-    border: 1px solid rgb(var(--border));
+    @apply rounded-card;
+    background: var(--gradient-menu);
+    border: 1px solid rgb(var(--border) / 0.5);
     box-shadow: var(--shadow-overlay);
   }
 
-  /* sub-nav-frosted — chrome bars (sidebar/topbar): parchment at 80% with a
-     backdrop blur, so content scrolls visibly beneath them. */
+  /* Chrome bars — the navbar's near-invisible white sheen over the canvas. */
   .surface-chrome {
-    background: rgb(var(--chrome-fill) / var(--chrome-alpha));
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: var(--gradient-navbar);
+    backdrop-filter: blur(42px);
+    -webkit-backdrop-filter: blur(42px);
   }
-  @supports not (backdrop-filter: blur(1px)) {
-    .surface-chrome {
-      background: rgb(var(--chrome-fill));
-    }
+  /* The sidenav is its own, heavier gradient. */
+  .surface-sidenav {
+    background: var(--gradient-sidenav);
+    backdrop-filter: blur(42px);
+    -webkit-backdrop-filter: blur(42px);
   }
 
-  /* Layers that OPEN OVER content (menus, popovers, drawers, modals). */
+  /* Layers that open OVER content — Vision UI's `menu` gradient. */
   .overlay-glass {
-    background: rgb(var(--card));
-    border: 1px solid rgb(var(--border));
+    background: var(--gradient-menu);
+    border: 1px solid rgb(var(--border) / 0.5);
     box-shadow: var(--shadow-overlay);
   }
 
-  /* Form control fill (selects, segmented controls, small inputs). */
   .input-glass {
-    background: rgb(var(--surface));
-    border: 1px solid rgb(0 0 0 / 0.08);
-  }
-  [data-theme='dark'] .input-glass {
-    border-color: rgb(255 255 255 / 0.12);
+    background: rgb(var(--surface) / 0.6);
+    border: 1px solid rgb(var(--border) / 0.6);
   }
 
-  /* configurator-option-chip — pill cell for filters and segmented controls.
-     Selection is a 2px Action Blue border, never a fill. */
+  /* Pill filter / segmented cell; selected picks up the info gradient. */
   .chip {
-    @apply rounded-pill px-4 py-2 text-sm;
-    background: rgb(var(--card));
-    border: 1px solid rgb(var(--border));
+    @apply rounded-pill px-4 py-2 text-sm font-medium;
+    background: rgb(255 255 255 / 0.04);
+    border: 1px solid rgb(var(--border) / 0.7);
+    color: rgb(var(--muted));
     transition:
-      border-color 0.15s ease-out,
-      color 0.15s ease-out;
+      background 0.18s ease-out,
+      color 0.18s ease-out,
+      border-color 0.18s ease-out;
+  }
+  .chip:hover {
+    color: rgb(var(--fg));
+    border-color: rgb(var(--brand) / 0.6);
   }
   .chip[aria-selected='true'],
   .chip[data-selected='true'] {
-    border: 2px solid rgb(var(--brand-focus));
-    color: rgb(var(--brand));
+    background: var(--gradient-info);
+    border-color: transparent;
+    color: #fff;
   }
 
-  /* Spec: "Never document hover." Movement is removed; the class survives so
-     call sites keep their colour/border transitions. */
   .hover-lift {
     transition:
-      background-color 0.15s ease-out,
-      border-color 0.15s ease-out,
-      color 0.15s ease-out,
-      opacity 0.15s ease-out;
+      transform 0.18s var(--ease-out-quint),
+      box-shadow 0.18s var(--ease-out-quint),
+      border-color 0.18s ease-out,
+      color 0.18s ease-out;
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
   }
 }
 
 @layer utilities {
-  /* Headline "gradient" resolves to solid ink (spec headlines are plain). */
+  /* Brand gradient as a background (call sites kept from earlier systems). */
+  .gradient-brand {
+    background-image: var(--gradient-brand);
+  }
+  .gradient-info {
+    background-image: var(--gradient-info);
+  }
+  /* Vision UI's logo/heading sheen: white fading to transparent. */
   .text-gradient-brand {
     background-image: var(--gradient-text);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
-  /* Display face for headline-scale type. */
   .font-display {
     font-family: var(--font-display);
   }
-  /* Data/numbers: tabular figures. */
   .tnum {
     font-variant-numeric: tabular-nums;
   }
-  /* THE shadow — product imagery resting on a surface. In this app the
-     "product" is the clip/video thumbnail, so it is the only element that
-     carries it. Never apply to cards, buttons or text. */
+  /* Media/thumbnails rest on the canvas with the system's wide soft shadow. */
   .shadow-product {
     box-shadow: var(--shadow-product);
   }
-  /* Full-bleed tile bands (spec §product-tile-*): the colour change IS the
-     section divider — no borders, no shadows, no rules. */
-  .tile-light {
-    background: rgb(var(--surface));
-    color: rgb(var(--fg));
+  /* The glowing hairline as a standalone utility, for surfaces that are not
+     `.card` but want the same edge (hero panels, stat wells). */
+  .ring-gradient {
+    position: relative;
   }
-  .tile-parchment {
-    background: rgb(var(--bg));
-    color: rgb(var(--fg));
+  .ring-gradient::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--gradient-border);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0.45;
+    pointer-events: none;
   }
-  .tile-dark {
-    background: rgb(var(--tile-dark));
-    color: #fff;
-  }
-  .tile-dark a {
-    color: rgb(var(--brand-on-dark));
-  }
-  /* Moving sheen for progress bars / skeletons. */
   .animate-shimmer {
     background-size: 200% 100%;
     animation: shimmer 2.6s linear infinite;
   }
-  /* Focal emphasis — the product shadow, the only elevation the spec allows. */
   .glow-focal {
-    box-shadow: var(--shadow-product);
+    box-shadow: var(--shadow-glow);
   }
-  /* Corner-notch mask (AiInsightCard FAB nest) — geometry, unchanged. */
   .notch-end {
     --notch: 46px;
     -webkit-mask:

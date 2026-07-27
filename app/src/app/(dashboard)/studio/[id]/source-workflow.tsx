@@ -16,6 +16,8 @@ function fmtDuration(s: number | null): string {
  * The source → clips workflow view: the original video as a top node, a wire
  * trunk down to a branch dot, then the clip cards — each "hanging" from its own
  * connector stub. The visual says: these clips were extracted from this source.
+ * The connectors are drawn with the accent pair (info blue fading into primary
+ * violet) so the graph reads as energy flowing out of the source, not as a rule.
  * Robust across wrapping (each card carries its own connector, so no fragile
  * full-width SVG bus that breaks when the grid reflows).
  */
@@ -27,9 +29,9 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
       {/* Source node */}
       <FadeIn>
         <div className="card">
-          <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center">
-            {/* The source cover is imagery — it gets THE shadow, the card gets none. */}
-            <div className="shadow-product relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black/70 sm:w-64">
+          <div className="flex flex-col gap-6 p-[22px] sm:flex-row sm:items-center">
+            {/* The source cover is imagery — it sits in a well that carries THE shadow. */}
+            <div className="shadow-product relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-xl bg-tile sm:w-64">
               <CoverImage
                 src={cover}
                 alt="معاينة الفيديو الأصلي"
@@ -38,7 +40,8 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
               />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="mb-3 inline-flex items-center gap-1.5 rounded-pill bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
+              {/* The node's label is a gradient pill — the info half of the accent pair. */}
+              <span className="bg-gradient-info mb-3 inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-xs font-bold text-white">
                 <Film className="h-3.5 w-3.5" /> الفيديو الأصلي
               </span>
               <h2 className="mb-3 line-clamp-2 font-display text-lg font-semibold leading-relaxed text-fg">
@@ -61,7 +64,7 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
                     href={source.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-brand underline-offset-2 hover:underline"
+                    className="inline-flex items-center gap-1 text-brand underline-offset-2 transition-colors hover:text-brand-dark hover:underline"
                   >
                     <ExternalLink className="h-3.5 w-3.5" /> فتح الأصلي
                   </a>
@@ -72,30 +75,31 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
         </div>
       </FadeIn>
 
-      {/* Wire trunk + branch node — a hairline rule and one Action Blue dot */}
+      {/* Wire trunk + branch node — a blue→violet gradient stroke and a glowing dot */}
       <div className="flex flex-col items-center" aria-hidden>
-        <span className="h-10 w-px bg-border" />
-        <span className="h-2.5 w-2.5 rounded-full bg-brand" />
+        <span className="h-10 w-px bg-gradient-to-b from-brand to-brand-violet" />
+        <span className="bg-gradient-info h-2.5 w-2.5 rounded-full shadow-glow" />
       </div>
 
       <div className="mb-6 mt-5 flex items-center gap-3">
         <h3 className="font-display text-lg font-semibold text-fg">المقاطع المستخرجة</h3>
-        <span className="tnum rounded-pill border border-border bg-card px-3 py-1 text-sm text-muted">
+        <span className="tnum rounded-pill border border-border/60 bg-white/5 px-3 py-1 text-sm text-muted">
           {clips.length}
         </span>
       </div>
 
-      {/* Each clip hangs from its own connector stub */}
+      {/* Each clip hangs from its own connector stub. `inset-x-0 mx-auto` centres
+          the stub without a left/right offset, so it stays correct in RTL. */}
       <Stagger className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {clips.map((clip) => (
           <StaggerItem key={clip.id}>
             <div className="relative pt-6">
               <span
-                className="pointer-events-none absolute left-1/2 top-0 h-6 w-px -translate-x-1/2 bg-border"
+                className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-6 w-px bg-gradient-to-b from-brand-violet to-brand"
                 aria-hidden
               />
               <span
-                className="pointer-events-none absolute left-1/2 top-0 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-brand/70"
+                className="bg-gradient-info pointer-events-none absolute inset-x-0 top-0 mx-auto h-1.5 w-1.5 rounded-full"
                 aria-hidden
               />
               <ClipCard clip={clip} />

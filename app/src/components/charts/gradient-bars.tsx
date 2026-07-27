@@ -9,10 +9,13 @@ export interface BarPoint {
 }
 
 /**
- * Slim distribution bars. The name is historical — under «Apple» the bars are
- * FLAT Action Blue (the spec has no gradients and no glow), sitting on a
- * hairline grid with 14px muted axis labels.
+ * Slim distribution bars — genuinely gradient again under «Vision UI»: each
+ * column is filled with the info gradient running cyan at the cap down to blue
+ * that fades into the navy card, on the dashed borderCol grid with 12px muted
+ * axis labels.
  */
+const BAR_FILL = 'distribution-bar-fill'
+
 export function GradientBars({
   data,
   height = 240,
@@ -26,28 +29,34 @@ export function GradientBars({
     <div style={{ height }} className="w-full" dir="ltr">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 12, right: 6, bottom: 0, left: 0 }} barCategoryGap="34%">
-          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <defs>
+            <linearGradient id={BAR_FILL} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={CHART.brandLight} stopOpacity={1} />
+              <stop offset="100%" stopColor={CHART.brand} stopOpacity={0.35} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="5 5" />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 14, fill: CHART.axis }}
+            tick={{ fontSize: 12, fill: CHART.axis }}
             tickLine={false}
             axisLine={false}
             minTickGap={10}
           />
           <YAxis
-            tick={{ fontSize: 14, fill: CHART.axis }}
+            tick={{ fontSize: 12, fill: CHART.axis }}
             tickLine={false}
             axisLine={false}
             width={40}
           />
           <Tooltip
-            cursor={{ fill: CHART.slate, fillOpacity: 0.08 }}
+            cursor={{ fill: CHART.brand, fillOpacity: 0.08 }}
             contentStyle={TOOLTIP_STYLE}
             itemStyle={TOOLTIP_ITEM_STYLE}
             labelStyle={TOOLTIP_LABEL_STYLE}
             formatter={(v: number) => [`${v}${valueSuffix}`, '']}
           />
-          <Bar dataKey="value" fill={CHART.brand} radius={[5, 5, 0, 0]} maxBarSize={26} />
+          <Bar dataKey="value" fill={`url(#${BAR_FILL})`} radius={[8, 8, 8, 8]} maxBarSize={20} />
         </BarChart>
       </ResponsiveContainer>
     </div>

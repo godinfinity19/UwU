@@ -17,8 +17,10 @@ export default async function LoginPage() {
     if (user) redirect('/overview')
   }
 
+  // The fallback paints the same navy cover gradient as the form, so the
+  // suspense swap is invisible rather than a flash of flat canvas.
   return (
-    <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+    <Suspense fallback={<div className="bg-gradient-cover min-h-screen" />}>
       <LoginForm />
     </Suspense>
   )

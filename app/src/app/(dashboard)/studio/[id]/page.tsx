@@ -40,11 +40,10 @@ export default async function SourceDetailPage({ params }: RouteParams) {
 
   return (
     <div className="relative">
-
       <div className="relative space-y-8">
         <Link
           href="/studio"
-          className="inline-flex items-center gap-2 text-base text-brand transition-opacity hover:opacity-70"
+          className="inline-flex items-center gap-2 text-base text-brand transition-colors hover:text-brand-dark"
         >
           <ArrowRight className="h-4 w-4" /> رجوع للاستوديو
         </Link>

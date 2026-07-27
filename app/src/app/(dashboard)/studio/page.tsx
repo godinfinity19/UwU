@@ -43,7 +43,6 @@ export default async function StudioPage() {
 
   return (
     <div className="relative">
-
       <div className="relative space-y-8">
         <PageHeader
           title="الاستوديو"

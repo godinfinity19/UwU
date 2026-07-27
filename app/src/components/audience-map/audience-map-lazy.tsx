@@ -14,11 +14,12 @@ import type { CountryDatum } from './world-choropleth'
 
 const SKELETON_HEIGHT = 340
 
+/** Placeholder well: the glowing Vision UI hairline over a faint glass fill. */
 function MapSkeleton(): JSX.Element {
   return (
     <div
       aria-hidden
-      className="w-full animate-pulse rounded-card bg-card2 ring-1 ring-inset ring-border"
+      className="ring-gradient w-full animate-pulse rounded-card bg-white/[0.03]"
       style={{ height: SKELETON_HEIGHT }}
     />
   )

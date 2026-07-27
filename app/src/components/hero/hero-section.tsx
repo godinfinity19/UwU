@@ -1,8 +1,9 @@
 /**
- * Dashboard hero — the «Apple» store-utility card scaled up (ADR-033): white
- * fill, one hairline, radius 18, and explicitly NO shadow. It pairs a headline +
- * live stats + two pill CTAs with the WebGL content orb, which is this surface's
- * "product photography" and carries its own presence.
+ * Dashboard hero — the «Vision UI» card scaled up (ADR-035): the diagonal
+ * gradient surface with backdrop blur, radius 20 and the radial hairline that
+ * glows brightest mid-edge. It pairs a headline + live stats + the violet/ghost
+ * CTA pair with the WebGL content orb, which is this surface's "product
+ * photography" and carries its own presence.
  *
  * Server component: it ships zero client JS of its own; the only interactive
  * island is `HeroOrbLazy` (WebGL, self-gated and post-LCP).
@@ -52,7 +53,7 @@ export function HeroSection({
       <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
         {/* ── Copy column ─────────────────────────────────────────────── */}
         <div className="text-center lg:text-start">
-          <span className="inline-flex items-center gap-2 rounded-pill border border-border bg-brand-soft px-4 py-1.5 text-xs font-semibold text-brand">
+          <span className="inline-flex items-center gap-2 rounded-pill border border-brand/40 bg-brand-soft px-4 py-1.5 text-xs font-bold text-brand-dark">
             <Sparkles className="h-3.5 w-3.5" />
             {eyebrow}
           </span>
@@ -67,12 +68,16 @@ export function HeroSection({
 
           {stats.length > 0 && (
             <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
+              {/* Nested wells use the flat sidenav-button tile, not a second
+                  card: a gradient inside a gradient reads as noise. */}
               {stats.map((stat) => (
                 <div
                   key={stat.label}
-                  className="rounded-lg border border-border bg-card2 px-4 py-3 text-center"
+                  className="rounded-xl border border-border/50 bg-card2/70 px-4 py-3 text-center"
                 >
-                  <div className="ltr tnum text-xl font-semibold text-fg">{stat.value}</div>
+                  <div className="tnum text-xl font-semibold text-fg">
+                    <span className="ltr">{stat.value}</span>
+                  </div>
                   <div className="mt-1 text-sm text-muted">{stat.label}</div>
                 </div>
               ))}

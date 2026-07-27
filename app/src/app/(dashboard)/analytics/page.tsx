@@ -191,24 +191,28 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="relative">
-
       <div className="relative">
         <FadeIn>
+          {/* Page head mirrors the shared PageHeader: h3 (30px) at weight 500
+              with a 14px muted subtitle. */}
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="font-display text-3xl font-semibold text-fg">التحليلات</h1>
-              <p className="mt-2 text-base text-muted">
+              <h1 className="font-display text-2xl font-medium text-fg">التحليلات</h1>
+              <p className="mt-2 text-sm text-muted">
                 أداء مقاطعك — الإنتاج، قابلية الانتشار، وأفضل اللحظات.
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <span className="chip inline-flex items-center gap-2 text-muted">
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />
+              <span className="chip inline-flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className="bg-gradient-info h-1.5 w-1.5 rounded-full shadow-glow"
+                />
                 آخر {TREND_DAYS} يوم
               </span>
               <Link
                 href="/pipeline"
-                className="btn-pop inline-flex items-center gap-2 px-5 py-2.5 text-base"
+                className="btn-pop inline-flex items-center gap-2 px-5 py-3 text-sm"
               >
                 <PlayCircle className="h-4 w-4" />
                 خط الإنتاج
@@ -310,10 +314,17 @@ export default async function AnalyticsPage() {
                     {scores.length > 0 ? (
                       <GradientBars data={viralityBars} valueSuffix=" مقطع" />
                     ) : (
-                      <EmptyState
-                        title="لا توجد درجات انتشار بعد"
-                        description="هيتحسب تقييم الانتشار تلقائيًا لكل مقطع جديد."
-                      />
+                      // Inline, not <EmptyState> — that component IS a card, so
+                      // nesting it here stacked two gradient surfaces and two
+                      // glowing hairlines inside one another.
+                      <div className="py-12 text-center">
+                        <p className="font-display text-base font-medium text-fg">
+                          لا توجد درجات انتشار بعد
+                        </p>
+                        <p className="mt-2 text-sm text-muted">
+                          هيتحسب تقييم الانتشار تلقائيًا لكل مقطع جديد.
+                        </p>
+                      </div>
                     )}
                   </CardBody>
                 </Card>
@@ -344,10 +355,16 @@ export default async function AnalyticsPage() {
                     {topClips.length > 0 ? (
                       <TopClipsTable rows={topClips} />
                     ) : (
-                      <EmptyState
-                        title="لا توجد مقاطع مُقيَّمة بعد"
-                        description="أول ما يتقيّم مقطع، هيظهر ترتيب أقوى المقاطع هنا."
-                      />
+                      // Inline for the same reason as above: this sits inside a
+                      // Card already, and <EmptyState> would add a second one.
+                      <div className="py-12 text-center">
+                        <p className="font-display text-base font-medium text-fg">
+                          لا توجد مقاطع مُقيَّمة بعد
+                        </p>
+                        <p className="mt-2 text-sm text-muted">
+                          أول ما يتقيّم مقطع، هيظهر ترتيب أقوى المقاطع هنا.
+                        </p>
+                      </div>
                     )}
                   </CardBody>
                 </Card>

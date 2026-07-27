@@ -36,7 +36,7 @@ export default async function IdeasPage() {
         </FadeIn>
 
         {ideas.length > 0 && (
-          <Stagger className="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Stagger className="mb-10 grid grid-cols-2 gap-6 lg:grid-cols-4">
             <StaggerItem>
               <StatTile label="إجمالي الأفكار" value={ideas.length} icon={<Lightbulb className="h-5 w-5" />} />
             </StaggerItem>
@@ -70,13 +70,15 @@ export default async function IdeasPage() {
             {ideas.map((idea) => (
               <StaggerItem key={idea.id}>
                 <Link href={`/ideas/${idea.id}`} className="group block h-full">
-                  <MotionCard className="flex h-full flex-col p-6">
+                  {/* Interactive surface: Vision UI answers a pointer with a
+                      small lift, a blue edge and the accent glow. */}
+                  <MotionCard className="hover-lift flex h-full flex-col p-6 hover:border-brand/50 hover:shadow-glow">
                     <div className="mb-3 flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card2 text-lg ring-1 ring-inset ring-border">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-button bg-card2 text-lg ring-1 ring-inset ring-border/50">
                           {idea.emoji ?? '💡'}
                         </span>
-                        <h3 className="text-base font-semibold text-fg">{idea.title}</h3>
+                        <h3 className="text-base font-medium text-fg">{idea.title}</h3>
                       </div>
                       <Badge tone={IDEA_STATUS_TONE[idea.status]}>{IDEA_STATUS_LABELS[idea.status]}</Badge>
                     </div>
@@ -104,12 +106,14 @@ export default async function IdeasPage() {
 
 type StatTone = 'brand' | 'success' | 'warning'
 
-// Status reads through the icon colour only — never as a tinted panel. Brand
-// keeps the sanctioned quiet Action Blue wash used by EmptyState.
+// Vision UI's mini-stat anatomy: the icon lives in a small gradient well, and
+// the neutral default is the info blue→cyan gradient with a white glyph. The
+// semantic tones keep their meaning through a soft tint of the same hue, since
+// the system only ships gradient utilities for the two accents.
 const STAT_TILE_TONES: Record<StatTone, string> = {
-  brand: 'bg-brand-soft text-brand',
-  success: 'bg-card2 text-success',
-  warning: 'bg-card2 text-warning',
+  brand: 'bg-gradient-info text-white',
+  success: 'bg-success-fill/15 text-success ring-1 ring-inset ring-success-fill/25',
+  warning: 'bg-warning-fill/15 text-warning ring-1 ring-inset ring-warning-fill/25',
 }
 
 /** Compact non-link stat tile for the list-page header (icon + label + value). */
@@ -128,13 +132,13 @@ function StatTile({
     <Card className="h-full">
       <CardBody className="flex items-center gap-4 p-6">
         <span
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-inset ring-border ${STAT_TILE_TONES[tone]}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-button ${STAT_TILE_TONES[tone]}`}
         >
           {icon}
         </span>
         <div className="min-w-0">
           <p className="truncate text-sm text-muted">{label}</p>
-          <p className="mt-1 text-xl font-semibold tnum text-fg">{value}</p>
+          <p className="font-display mt-1 text-xl font-medium tnum text-fg">{value}</p>
         </div>
       </CardBody>
     </Card>

@@ -70,11 +70,11 @@ function PreviewCard({
   return (
     <Card className="h-full">
       <CardBody className="space-y-4">
-        {/* Quiet Action Blue mark — the accent marks, it never fills a block. */}
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand">
+        {/* Vision UI icon well: the info blue→cyan gradient behind a white glyph. */}
+        <span className="bg-gradient-info flex h-11 w-11 items-center justify-center rounded-button text-white">
           {icon}
         </span>
-        <h3 className="text-base font-semibold text-fg">{title}</h3>
+        <h3 className="text-base font-medium text-fg">{title}</h3>
         <p className="text-base leading-relaxed text-muted">{description}</p>
       </CardBody>
     </Card>

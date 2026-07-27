@@ -1,8 +1,9 @@
 /**
  * The default canvas layer — the one backdrop for the whole product.
- * The «Apple» system (ADR-033) allows no decorative gradients, so `.ocean-bg`
- * in globals.css now paints a FLAT parchment fill (the class name is historical;
- * renaming it would churn every stored `pillar` preference).
+ * Under Vision UI (ADR-035) `.ocean-bg` in globals.css paints the system's
+ * `cover` gradient: the deep navy "space" wash every blurred surface refracts
+ * (the class name is historical; renaming it would churn every stored `pillar`
+ * preference).
  * Pure CSS: zero JS, zero image bytes, zero WebGL. It paints in the first frame,
  * so it adds nothing to LCP / Core Web Vitals.
  */

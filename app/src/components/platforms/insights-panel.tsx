@@ -30,36 +30,41 @@ function buildViewsTrend(posts: PostInsight[]): TrendPoint[] {
 type StatTone = 'brand' | 'neutral' | 'success'
 
 /**
- * Icon-chip tints. There is exactly one accent, so only the primary tile wears
- * Action Blue; the others stay on the pearl surface with an ink or status-tone
- * glyph (status colour is allowed on a small icon, never as a large fill).
+ * Icon-well fills. The system runs an accent PAIR, so the two headline tiles
+ * take the gradients — info blue→cyan and primary violet — while the neutral
+ * tile stays on the flat sidenav-button tile with a quiet glyph.
  */
 const STAT_TONE: Record<StatTone, string> = {
-  brand: 'bg-brand-soft text-brand',
-  neutral: 'bg-card text-muted-strong',
-  success: 'bg-card text-success',
+  brand: 'bg-gradient-info text-white',
+  neutral: 'bg-card2 text-muted-strong',
+  success: 'bg-gradient-brand text-white',
 }
 
-/** KPI tile: icon chip + tabular value + muted label, on a hairline surface. */
+/**
+ * KPI tile: gradient icon well + tabular value + muted label. Nested inside the
+ * drawer, so it takes the card material without a second glowing ring.
+ */
 function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: StatTone }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col rounded-card border border-border bg-card2 p-4">
-      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-md', STAT_TONE[tone])}>
+    <div className="card card-static border-border/40 flex min-w-0 flex-1 flex-col p-4">
+      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-button', STAT_TONE[tone])}>
         {icon}
       </span>
-      <p className="ltr tnum mt-3 min-w-0 truncate text-base font-semibold leading-tight text-fg sm:text-lg">
-        {value}
+      {/* The `.ltr` run stays on an inline span so the tile keeps the Arabic
+          label's alignment. */}
+      <p className="tnum mt-3 min-w-0 truncate text-base font-medium leading-tight text-fg sm:text-lg">
+        <span className="ltr">{value}</span>
       </p>
       <p className="mt-1 truncate text-xs text-muted">{label}</p>
     </div>
   )
 }
 
-/** Hairline wrapper for a mini chart, with a small captioned header. */
+/** Wrapper for a mini chart, with a small captioned header. */
 function ChartTile({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-card border border-border bg-card2 p-4">
-      <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-fg">
+    <div className="card card-static border-border/40 min-w-0 p-4">
+      <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
         {icon}
         {title}
       </p>
@@ -72,7 +77,7 @@ function PostRow({ post, badge }: { post: PostInsight; badge?: string }) {
   // The thumbnail is this app's product photography — the one element that
   // carries the product shadow.
   const inner = (
-    <div className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-card2">
+    <div className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-card2/70">
       {post.thumbnailUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -88,16 +93,18 @@ function PostRow({ post, badge }: { post: PostInsight; badge?: string }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {badge && (
-            <span className="shrink-0 rounded-pill border border-border px-2 py-0.5 text-xs text-warning">
+            <span className="shrink-0 rounded-pill border border-warning/40 bg-warning-fill/10 px-2 py-0.5 text-xs text-warning">
               {badge}
             </span>
           )}
           <p className="truncate text-sm text-fg">{post.title ?? 'بدون عنوان'}</p>
         </div>
-        <div className="ltr mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-          <span className="inline-flex min-w-0 items-center gap-1"><Eye className="h-3.5 w-3.5 shrink-0" /> {fmt(post.views)}</span>
-          <span className="inline-flex min-w-0 items-center gap-1"><Heart className="h-3.5 w-3.5 shrink-0" /> {fmt(post.likes)}</span>
-          <span className="inline-flex min-w-0 items-center gap-1"><MessageCircle className="h-3.5 w-3.5 shrink-0" /> {fmt(post.comments)}</span>
+        {/* The row itself stays in the RTL flow so it lines up with the Arabic
+            title above it; only each numeric run is isolated LTR. */}
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+          <span className="inline-flex min-w-0 items-center gap-1"><Eye className="h-3.5 w-3.5 shrink-0" /> <span className="ltr tnum">{fmt(post.views)}</span></span>
+          <span className="inline-flex min-w-0 items-center gap-1"><Heart className="h-3.5 w-3.5 shrink-0" /> <span className="ltr tnum">{fmt(post.likes)}</span></span>
+          <span className="inline-flex min-w-0 items-center gap-1"><MessageCircle className="h-3.5 w-3.5 shrink-0" /> <span className="ltr tnum">{fmt(post.comments)}</span></span>
         </div>
       </div>
     </div>
@@ -111,13 +118,13 @@ function PostRow({ post, badge }: { post: PostInsight; badge?: string }) {
   )
 }
 
-/** Ranked slots as chips — the best one is marked with the Action Blue selected
- *  border, never a filled pill. */
+/** Ranked slots as chips — the best one is the one filled with the info
+ *  gradient, the system's selected state. */
 function BestTimes({ slots, basis }: { slots: BestTimeSlot[]; basis: string }) {
   return (
     <div>
-      <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-fg">
-        <Clock3 className="h-4 w-4 shrink-0 text-brand" /> أفضل أوقات النشر (توقيت القاهرة)
+      <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
+        <Clock3 className="h-4 w-4 shrink-0 text-brand-dark" /> أفضل أوقات النشر (توقيت القاهرة)
       </p>
       <div className="flex flex-wrap gap-2">
         {slots.map((s, i) => (
@@ -199,7 +206,9 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
 
   if (error) {
     return (
-      <p className="rounded-md border border-border bg-card2 px-4 py-3 text-sm text-danger">{error}</p>
+      <p className="rounded-xl border border-danger/40 bg-danger-fill/10 px-4 py-3 text-sm text-danger">
+        {error}
+      </p>
     )
   }
   if (!data) {
@@ -216,8 +225,9 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
   const totalLikes = data.recentPosts.reduce((s, p) => s + (p.likes ?? 0), 0)
   const totalComments = data.recentPosts.reduce((s, p) => s + (p.comments ?? 0), 0)
   const totalEngagement = totalLikes + totalComments
+  // Two series → the accent pair: info blue and the violet's lavender end.
   const engagementSlices: DonutSlice[] = [
-    { label: 'إعجابات', value: totalLikes, color: CHART.danger },
+    { label: 'إعجابات', value: totalLikes, color: CHART.brand },
     { label: 'تعليقات', value: totalComments, color: CHART.sky },
   ]
 
@@ -232,12 +242,12 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
       {(viewsTrend.length >= 2 || totalEngagement > 0) && (
         <div className="grid gap-4 lg:grid-cols-2">
           {viewsTrend.length >= 2 && (
-            <ChartTile title={`مشاهدات آخر ${viewsTrend.length} منشور`} icon={<LineChart className="h-4 w-4 shrink-0 text-brand" />}>
-              <AreaTrend data={viewsTrend} color={CHART.sky} height={120} showAxis={false} valueSuffix=" مشاهدة" />
+            <ChartTile title={`مشاهدات آخر ${viewsTrend.length} منشور`} icon={<LineChart className="h-4 w-4 shrink-0 text-brand-dark" />}>
+              <AreaTrend data={viewsTrend} color={CHART.brandLight} height={120} showAxis={false} valueSuffix=" مشاهدة" />
             </ChartTile>
           )}
           {totalEngagement > 0 && (
-            <ChartTile title="تكوين التفاعل" icon={<PieChart className="h-4 w-4 shrink-0 text-brand" />}>
+            <ChartTile title="تكوين التفاعل" icon={<PieChart className="h-4 w-4 shrink-0 text-brand-dark" />}>
               <DonutChart data={engagementSlices} centerValue={fmt(totalEngagement)} centerLabel="تفاعل" />
             </ChartTile>
           )}
@@ -246,10 +256,10 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
 
       {(data.bestOfWeek || data.bestOfMonth) && (
         <div>
-          <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-fg">
+          <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
             <Award className="h-4 w-4 shrink-0 text-warning" /> الأفضل أداءً
           </p>
-          <div className="divide-y divide-divider overflow-hidden rounded-card border border-border">
+          <div className="card card-static border-border/40 divide-y divide-divider/20 overflow-hidden">
             {data.bestOfWeek && <PostRow post={data.bestOfWeek} badge="الأسبوع" />}
             {data.bestOfMonth && data.bestOfMonth.id !== data.bestOfWeek?.id && (
               <PostRow post={data.bestOfMonth} badge="الشهر" />
@@ -262,8 +272,8 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
 
       {data.recentPosts.length > 0 && (
         <div>
-          <p className="mb-3 text-sm font-semibold text-fg">آخر المنشورات</p>
-          <div className="max-h-64 divide-y divide-divider overflow-y-auto rounded-card border border-border">
+          <p className="mb-3 text-sm font-medium text-fg">آخر المنشورات</p>
+          <div className="card card-static border-border/40 max-h-64 divide-y divide-divider/20 overflow-y-auto">
             {data.recentPosts.slice(0, 10).map((p) => (
               <PostRow key={p.id} post={p} />
             ))}

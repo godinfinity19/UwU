@@ -11,7 +11,7 @@ function SubmitButton({ children }: { children: React.ReactNode }) {
     <button
       type="submit"
       disabled={pending}
-      className="btn-pop inline-flex items-center gap-1.5 px-5 py-2.5 text-sm"
+      className="btn-pop inline-flex min-h-11 items-center gap-1.5 px-5 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
       حفظ في الخزنة
@@ -28,7 +28,7 @@ function DisconnectButton() {
       onClick={(e) => {
         if (!confirm('فصل المنصة ومسح كل مفاتيحها من الخزنة؟')) e.preventDefault()
       }}
-      className="inline-flex items-center gap-1.5 rounded-pill px-4 py-2 text-sm text-danger transition-colors hover:bg-card2 disabled:opacity-50"
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-button border border-danger/40 px-4 py-2 text-sm font-bold text-danger transition-colors hover:bg-danger-fill/10 disabled:opacity-50"
     >
       <Unplug className="h-4 w-4" /> فصل المنصة
     </button>
@@ -46,7 +46,9 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
   const anySet = status.setKeys.length > 0
 
   return (
-    <div className="rounded-card border border-border bg-card2 p-4">
+    // Nested inside the drawer, so it takes the card material without a second
+    // glowing ring.
+    <div className="card card-static border-border/40 p-5">
       <form action={saveAction} className="space-y-4">
         <input type="hidden" name="platform" value={meta.id} />
         {meta.fields.map((f) => {
@@ -54,7 +56,7 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
           return (
             <div key={f.vaultKey}>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <label htmlFor={`${meta.id}-${f.vaultKey}`} className="text-sm font-semibold text-fg">
+                <label htmlFor={`${meta.id}-${f.vaultKey}`} className="text-sm font-medium text-fg">
                   {f.labelAr}
                   {f.required && <span className="text-danger"> *</span>}
                 </label>
@@ -78,7 +80,7 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
             href={meta.docsUrl}
             target="_blank"
             rel="noreferrer"
-            className="text-xs text-brand underline-offset-2 hover:underline"
+            className="text-xs text-brand-dark underline-offset-2 hover:underline"
           >
             وثائق المنصة الرسمية ↗
           </a>
@@ -89,7 +91,7 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
       </form>
 
       {anySet && (
-        <form action={discAction} className="mt-4 border-t border-divider pt-4">
+        <form action={discAction} className="mt-5 border-t border-divider/25 pt-5">
           <input type="hidden" name="platform" value={meta.id} />
           <DisconnectButton />
           {discState && (

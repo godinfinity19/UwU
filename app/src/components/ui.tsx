@@ -7,9 +7,8 @@ type CardVariant = 'default' | 'gradient'
 
 const cardVariantClasses: Record<CardVariant, string> = {
   default: '',
-  // Emphasis comes from a surface change, not chrome (spec: "when in doubt
-  // about emphasis, alternate surface before adding chrome").
-  gradient: 'bg-brand-soft',
+  // Highlighted card: Vision UI's violet primary gradient behind white text.
+  gradient: 'bg-gradient-brand text-white',
 }
 
 export function Card({
@@ -25,8 +24,8 @@ export function Card({
 }
 
 export function CardBody({ className, children }: { className?: string; children: ReactNode }) {
-  // Spec §Layout: 24px card padding.
-  return <div className={cn('p-6', className)}>{children}</div>
+  // Vision UI's Card sets padding: 22px.
+  return <div className={cn('p-[22px]', className)}>{children}</div>
 }
 
 export function PageHeader({
@@ -41,8 +40,9 @@ export function PageHeader({
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-display text-3xl font-semibold text-fg">{title}</h1>
-        {description && <p className="mt-2 text-base text-muted">{description}</p>}
+        {/* h3 — 30px / 500, the dashboard page title in Vision UI. */}
+        <h1 className="font-display text-2xl font-medium text-fg">{title}</h1>
+        {description && <p className="mt-2 text-sm text-muted">{description}</p>}
       </div>
       {action}
     </div>
@@ -50,13 +50,18 @@ export function PageHeader({
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  // No accent bar: the spec carries hierarchy with type and whitespace only.
-  return <h2 className="mb-4 font-display text-lg font-semibold text-fg">{children}</h2>
+  // h5 — 20px / 500, with the info gradient as a small leading rule.
+  return (
+    <h2 className="mb-4 flex items-center gap-2.5 font-display text-lg font-medium text-fg">
+      <span aria-hidden className="bg-gradient-info h-4 w-1 shrink-0 rounded-pill" />
+      {children}
+    </h2>
+  )
 }
 
 type Tone = 'brand' | 'success' | 'warning' | 'danger' | 'muted'
 
-// Status reads as a small colored dot beside quiet text — the vivid `*-fill`
+// Status reads as a small glowing dot beside quiet text — the vivid `*-fill`
 // tones are safe here because they are never the text colour.
 const toneDotClasses: Record<Tone, string> = {
   brand: 'bg-brand',
@@ -68,7 +73,7 @@ const toneDotClasses: Record<Tone, string> = {
 
 export function Badge({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-card px-3 py-1 text-sm text-fg">
+    <span className="inline-flex items-center gap-1.5 rounded-pill border border-border/60 bg-white/5 px-3 py-1 text-sm text-fg">
       <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', toneDotClasses[tone])} />
       {children}
     </span>
@@ -109,15 +114,13 @@ export function EmptyState({
   description?: string
   action?: ReactNode
 }) {
-  // Museum-grade air: no halo, no gradient, no shadow — just a quiet dashed
-  // hairline and a lot of whitespace around a single Action Blue mark.
   return (
-    <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-border bg-card px-6 py-20 text-center">
-      <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-brand-soft text-brand">
+    <div className="card flex flex-col items-center justify-center px-6 py-16 text-center">
+      <span className="bg-gradient-info mb-5 flex h-14 w-14 items-center justify-center rounded-card text-white shadow-glow">
         {icon ?? <EmptyIllustration />}
       </span>
-      <h3 className="font-display text-lg font-semibold text-fg">{title}</h3>
-      {description && <p className="mt-2 max-w-sm text-base text-muted">{description}</p>}
+      <h3 className="font-display text-lg font-medium text-fg">{title}</h3>
+      {description && <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{description}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
   )

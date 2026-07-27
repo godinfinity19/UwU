@@ -16,9 +16,10 @@ import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * CSS-only stand-in for the orb: a flat Action Blue core inside a slowly
- * rotating hairline ring (no halo, no gloss, no shadow — elevation is reserved
- * for real imagery). Exported so it can be reused wherever the WebGL scene is
+ * CSS-only stand-in for the orb, in the «Vision UI» vocabulary: a violet-gradient
+ * core glowing inside a slowly rotating hairline ring, over a blurred info-blue
+ * bloom — the same accent pair the WebGL scene renders, so the swap is not a
+ * visual jump. Exported so it can be reused wherever the WebGL scene is
  * unavailable. `aria-hidden` — purely decorative.
  */
 export function Poster({ className }: { className?: string }): JSX.Element {
@@ -27,10 +28,12 @@ export function Poster({ className }: { className?: string }): JSX.Element {
       aria-hidden
       className={cn('relative grid aspect-square w-full place-items-center', className)}
     >
-      {/* Rotating hairline ring with a single Action Blue arc at the top. */}
-      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border border-border [border-top-color:rgb(var(--brand))]" />
-      {/* Flat accent core. */}
-      <div className="relative h-1/2 w-1/2 rounded-full bg-brand" />
+      {/* Accent bloom behind the core — the system's depth cue. */}
+      <div className="absolute h-3/5 w-3/5 rounded-full bg-brand/25 blur-[60px]" />
+      {/* Rotating hairline ring with a single info-blue arc at the top. */}
+      <div className="animate-spin-slow absolute h-2/3 w-2/3 rounded-full border border-border/70 [border-top-color:rgb(var(--brand))]" />
+      {/* Gradient core, carrying the system's glow. */}
+      <div className="bg-gradient-brand shadow-glow relative h-1/2 w-1/2 rounded-full" />
     </div>
   )
 }

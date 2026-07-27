@@ -56,17 +56,17 @@ export function ContentLibrary({ clips }: { clips: DashboardClip[] }) {
           // Hide empty tabs (except الكل) so the bar only offers real choices.
           if (f.id !== 'all' && count === 0) return null
           return (
-            // .chip: selection is a 2px Action Blue border (driven by aria-selected),
-            // never a filled pill. py-3 keeps the touch target at 44px.
+            // .chip: the selected tab takes the info-blue gradient fill, driven by
+            // aria-selected. py-3 keeps the touch target at 44px.
             <button
               key={f.id}
               role="tab"
               aria-selected={active}
               onClick={() => setFilter(f.id)}
-              className={`chip inline-flex items-center gap-2 py-3 ${active ? '' : 'text-muted hover:text-fg'}`}
+              className={`chip inline-flex min-h-[44px] items-center gap-2 py-3 ${active ? 'shadow-glow' : ''}`}
             >
               {f.labelAr}
-              <span className="tnum text-xs opacity-60">{count}</span>
+              <span className="tnum text-xs opacity-70">{count}</span>
             </button>
           )
         })}

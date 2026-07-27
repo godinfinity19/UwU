@@ -34,8 +34,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const displayName = profile?.display_name ?? user.email ?? 'المالك'
   const email = profile?.email ?? user.email ?? ''
-  // The Appearance controls are admin-only.
-  const isAdmin = email.trim().toLowerCase() === 'hawser122@gmail.com'
+  // The Appearance controls are owner-only. This gates on the `role` column
+  // (which was already being selected and then ignored) instead of a hardcoded
+  // personal email — that literal broke the moment the owner's address changed,
+  // and silently granted the panel to anyone who happened to hold it.
+  const isAdmin = profile?.role === 'owner'
 
   return (
     <AppearanceProvider>
@@ -45,9 +48,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Sidebar userName={displayName} isAdmin={isAdmin} />
           <div className="flex min-h-screen flex-1 flex-col">
             <Topbar userName={displayName} email={email} />
-            {/* Density is deliberately low (spec §Layout): the content column
-                breathes on an 8pt rhythm rather than filling the viewport. */}
-            <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8 lg:p-10">
+            {/* Vision UI floats its cards on the cover gradient, so the content
+                column keeps generous gutters and lets the canvas show through
+                between them rather than filling edge to edge. */}
+            <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 lg:p-8">
               <PageTransition>{children}</PageTransition>
             </main>
           </div>
