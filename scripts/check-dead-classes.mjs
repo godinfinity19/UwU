@@ -93,9 +93,23 @@ if (cssFiles.length === 0) {
 }
 const css = cssFiles.map((f) => readFileSync(f, 'utf8')).join('');
 
+/**
+ * Comments are stripped before scanning. Both this codebase and the transplanted
+ * design system document themselves by quoting class names in backtick spans
+ * (`pt-*`, `-translate-1/2`, `z-index`, and any class a comment says was
+ * RETIRED). Those spans are not markup, emit no CSS, and were reported as dead —
+ * five of them on the first run after the components landed. A gate that cries
+ * wolf gets ignored, which costs more than the gate is worth.
+ *
+ * `//` is only treated as a comment when it is not preceded by `:` — otherwise
+ * every `https://…` in the file would swallow the rest of its line.
+ */
+const stripComments = (s) =>
+  s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
 const found = new Map();
 for (const file of walk(SRC).filter((f) => ['.ts', '.tsx'].includes(extname(f)))) {
-  const src = readFileSync(file, 'utf8');
+  const src = stripComments(readFileSync(file, 'utf8'));
   /* every string literal, not just `className="…"` — this is what catches cn(),
      clsx(), template literals, ternaries and module-level class constants */
   for (const lit of src.matchAll(/['"`]([^'"`\n]{2,500})['"`]/g)) {

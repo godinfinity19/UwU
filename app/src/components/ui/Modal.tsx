@@ -1,0 +1,116 @@
+'use client';
+
+import { AnimatePresence, motion } from 'framer-motion';
+import { useId, useRef, type ReactNode } from 'react';
+
+import { cn } from '@/lib/cn';
+import { T } from '@/lib/motion';
+import { useDialog } from '@/lib/useDialog';
+import { useReduce } from '@/components/motion/reduce';
+import { IconButton } from '@/components/ui/Button';
+
+/**
+ * One dialog implementation. Handles the four things every hand-rolled modal
+ * forgets: Escape, backdrop click, focus containment, and restoring focus to
+ * whatever opened it.
+ *
+ * All four come from `useDialog`, which is the point of that hook — this file
+ * used to carry its own copy of the same effect, and the copy had drifted (a
+ * different focusable selector, and `onClose` in the dependency list). Two
+ * dialogs with two keyboard behaviours is exactly what the hook exists to
+ * prevent, so the modal has to be a caller, not a second implementation.
+ */
+export function Modal({
+  open,
+  onClose,
+  title,
+  sub,
+  children,
+  footer,
+  width = 560,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  sub?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  width?: number;
+}) {
+  const titleId = useId();
+  const panel = useRef<HTMLDivElement | null>(null);
+  const reduce = useReduce();
+
+  useDialog(open, onClose, panel);
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 pt-10 sm:pt-20 no-print">
+          <motion.button
+            type="button"
+            aria-label="Close dialog"
+            onClick={onClose}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={T.med}
+            className="fixed inset-0 cursor-default bg-ink-900/40 backdrop-blur-[3px]"
+          />
+          <motion.div
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            style={{ width: '100%', maxWidth: width }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
+            transition={T.swap}
+            className="relative z-10 overflow-hidden rounded-card border border-ink-150 bg-paper shadow-pop"
+          >
+            <header className="flex items-start gap-4 border-b border-ink-150 bg-white px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <h2 id={titleId} className="text-sub font-semibold">
+                  {title}
+                </h2>
+                {sub ? <p className="mt-1 text-body text-ink-500">{sub}</p> : null}
+              </div>
+              <IconButton name="close" label="Close" size={30} onClick={onClose} />
+            </header>
+            <div className="px-5 py-5">{children}</div>
+            {footer ? (
+              <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
+                {footer}
+              </footer>
+            ) : null}
+          </motion.div>
+        </div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+/** labelled field wrapper used inside dialogs */
+export function Field({
+  label,
+  hint,
+  children,
+  className,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={cn('block', className)}>
+      <span className="eyebrow mb-2 block">{label}</span>
+      {children}
+      {hint ? <span className="mt-2 block text-xs text-ink-500">{hint}</span> : null}
+    </label>
+  );
+}
+
+export const inputClass =
+  'h-[38px] w-full rounded-in border border-ink-200 bg-white px-3 text-body text-ink-900 placeholder:text-ink-500 transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';

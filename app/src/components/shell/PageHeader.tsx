@@ -1,0 +1,90 @@
+'use client';
+
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+
+import { cn } from '@/lib/cn';
+import { useT } from '@/lib/prefs';
+import { useStudio } from '@/lib/_demo/store';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+
+/**
+ * One page header for every route. Generic on purpose — it is why twenty-odd
+ * screens read as the same product instead of twenty screens that happen to
+ * share a sidebar.
+ */
+export function PageHeader({
+  title,
+  lede,
+  back,
+  eyebrow,
+  actions,
+  className,
+}: {
+  title: string;
+  lede?: string;
+  eyebrow?: string;
+  back?: { href: string; label: string };
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <header className={cn('flex flex-wrap items-start gap-4', className)}>
+      <div className="min-w-0 flex-1">
+        {back ? (
+          <Link
+            href={back.href}
+            className="mb-2 inline-flex items-center gap-[6px] font-mono text-mono-sm tracking-caps text-ink-500 transition-colors duration-150 ease-brand hover:text-ink-900"
+          >
+            {/* a chevron is a physical glyph, so it is rotated for RTL rather
+                than swapped for a different icon */}
+            <Icon name="chevron-left" size={12} strokeWidth={2} className="rtl:rotate-180" />
+            {back.label}
+          </Link>
+        ) : eyebrow ? (
+          <p className="eyebrow mb-2">{eyebrow}</p>
+        ) : null}
+        <h1 className="text-page font-semibold">{title}</h1>
+        {lede ? <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-500">{lede}</p> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}
+
+/**
+ * The two production actions.
+ *
+ * R4: when n8n is down the primary button changes **identity** rather than
+ * greying out. A disabled control with no explanation is the most frustrating
+ * thing in software; a button that says "Connect n8n" and goes there is the
+ * same pixel doing a useful job.
+ */
+export function ProductionActions() {
+  const { view, openOverlay } = useStudio();
+  const t = useT();
+  const { primaryAction } = view.automation;
+
+  return (
+    <>
+      {primaryAction.repair ? (
+        <ButtonLink
+          href={primaryAction.href}
+          variant="solid"
+          icon="link"
+          className="border-warning-ink bg-warning-ink text-white hover:bg-warning-ink/90"
+        >
+          {t(primaryAction.labelKey)}
+        </ButtonLink>
+      ) : (
+        <Button variant="solid" icon="wand" onClick={() => openOverlay({ kind: 'manualUrl' })}>
+          {t(primaryAction.labelKey)}
+        </Button>
+      )}
+      <Button variant="outline" icon="link" onClick={() => openOverlay({ kind: 'manualUrl' })}>
+        {t('action.pasteLink')}
+      </Button>
+    </>
+  );
+}

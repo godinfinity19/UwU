@@ -1,0 +1,116 @@
+'use client';
+
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+
+import {
+  DEFAULT_LOCALE,
+  LOCALE_COOKIE,
+  dirOf,
+  translatorFor,
+  type Direction,
+  type Locale,
+  type MessageKey,
+  type Translator,
+} from '@/lib/i18n';
+
+/**
+ * Chrome-level preferences: the two switches that change how every screen
+ * reads, but nothing about what the data means.
+ *
+ * Kept separate from the domain store on purpose — these outlive a session and
+ * belong to the person, not to the workspace.
+ */
+
+export type Currency = 'USD' | 'EGP';
+
+/** what one unit of the display currency costs in USD, the storage currency */
+export const FX: Record<Currency, number> = { USD: 1, EGP: 48.6 };
+
+type Prefs = {
+  locale: Locale;
+  dir: Direction;
+  setLocale: (next: Locale) => void;
+  t: Translator;
+  currency: Currency;
+  setCurrency: (next: Currency) => void;
+  /** USD in → display-currency out */
+  fx: (usd: number) => number;
+};
+
+const Ctx = createContext<Prefs | null>(null);
+
+export function PrefsProvider({
+  initialLocale = DEFAULT_LOCALE,
+  children,
+}: {
+  initialLocale?: Locale;
+  children: ReactNode;
+}) {
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [currency, setCurrency] = useState<Currency>('USD');
+
+  /**
+   * Direction is stamped on `<html>` by the server, so switching it in the
+   * client has to touch the same attributes rather than re-render into them.
+   * The cookie is what the next request reads — that is why there is no flash.
+   */
+  const setLocale = useCallback((next: Locale) => {
+    setLocaleState(next);
+    const dir = dirOf(next);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = next;
+      document.documentElement.dir = dir;
+      document.cookie = `${LOCALE_COOKIE}=${next};path=/;max-age=31536000;samesite=lax`;
+    }
+  }, []);
+
+  const value = useMemo<Prefs>(
+    () => ({
+      locale,
+      dir: dirOf(locale),
+      setLocale,
+      t: translatorFor(locale),
+      currency,
+      setCurrency,
+      fx: (usd: number) => usd * FX[currency],
+    }),
+    [locale, setLocale, currency],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function usePrefs(): Prefs {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('usePrefs must be used inside <PrefsProvider>');
+  return v;
+}
+
+export function useT(): Translator {
+  return usePrefs().t;
+}
+
+export function useLocale(): Locale {
+  return usePrefs().locale;
+}
+
+/** for the rare component that needs a key without the hook ceremony */
+export function useMessage(key: MessageKey): string {
+  return usePrefs().t(key);
+}
+
+/**
+ * Platform names, status words and the other enum labels are message keys, not
+ * strings on the constant. Storing the Arabic on `PLATFORM_LABEL` is what made
+ * the first pass untranslatable: a display string sitting in a data module can
+ * only ever be one language.
+ */
+export function useLabels() {
+  const { t } = usePrefs();
+  return {
+    platform: (p: string) => t(`platform.${p}` as MessageKey),
+    status: (s: string) => t(`status.${s}` as MessageKey),
+    actor: (a: string) => t(`actor.${a}` as MessageKey),
+    run: (k: string) => t(`run.${k}` as MessageKey),
+  };
+}
