@@ -53,8 +53,16 @@ Thumbs.db
 # Secrets saved at the owner's request — never commit
 R2-CREDENTIALS.txt
 
-# Standalone site (own git repo, deployed separately to Vercel)
-uwumat9-site/
+# NOTE: `uwumat9-site/` used to be ignored here. The old comment said it lived in
+# its own repo and deployed to Vercel — half right. It DID carry its own `.git`
+# (9 commits, no remote, so local-only and unbacked), but it deploys to Cloudflare
+# Pages, not Vercel. Because git will not track files inside a nested repo, that
+# left a live customer-facing surface — including /terms and /privacy, both under
+# TikTok/Meta/Google app review — invisible to this repo's history.
+#
+# It is now tracked here directly. Its previous history was exported first to
+# `.archive/uwumat9-site-history.bundle` (restore with `git clone <bundle> <dir>`)
+# and only then was the nested `.git` removed. Nothing was discarded.
 
 # Ad-hoc visual QA screenshots
 *.jpeg
