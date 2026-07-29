@@ -66,11 +66,18 @@ function ProfileCard({ userName }: { userName: string }) {
 function ProCtaCard() {
   return (
     <div className="mx-3 mb-3">
-      {/* Vision UI closes its sidenav with a saturated gradient promo tile: the
-          violet primary gradient, a translucent white icon well, white copy. */}
+      {/* A saturated promo tile closing the sidenav: brand fill, translucent
+          white icon well, white copy.
+
+          SOLID brand-600, not `bg-gradient-brand`. The gradient runs #D9542B →
+          #FF8A5C, and white on those measures ~4.0:1 falling to ~2.6:1 at the
+          light end — below AA for the 11.5px label below. brand-600 is the
+          system's text-safe brand step and puts white back at ~5.4:1. The
+          gradient stays correct behind icons and large type; it is small text
+          on top of it that fails. */}
       <Link
         href="/settings"
-        className="bg-gradient-brand hover-lift flex items-center gap-3 rounded-card p-3.5 shadow-lg hover:shadow-glow"
+        className="hover-lift flex items-center gap-3 rounded-card bg-brand-600 p-3.5 shadow-lg hover:shadow-glow"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/20 text-white">
           <Rocket className="h-5 w-5" />

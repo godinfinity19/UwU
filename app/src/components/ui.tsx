@@ -40,9 +40,12 @@ export function PageHeader({
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        {/* h3 — 30px / 500, the dashboard page title in Vision UI. */}
-        <h1 className="font-display text-2xl font-medium text-fg">{title}</h1>
-        {description && <p className="mt-2 text-sm text-muted">{description}</p>}
+        {/* `text-page` is the incoming scale's own dashboard-title step. The old
+            `text-2xl` still resolves through the bridge, but it resolves to a
+            LEGACY value — naming the canonical step means this heading tracks the
+            type system instead of a compatibility alias. */}
+        <h1 className="font-display text-page font-semibold text-fg">{title}</h1>
+        {description && <p className="mt-2 text-card text-muted">{description}</p>}
       </div>
       {action}
     </div>
@@ -50,9 +53,10 @@ export function PageHeader({
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  // h5 — 20px / 500, with the info gradient as a small leading rule.
+  // `text-sub` is the canonical section step. The leading rule keeps its brand
+  // gradient — it carries no text, so the gradient's contrast is not in play.
   return (
-    <h2 className="mb-4 flex items-center gap-2.5 font-display text-lg font-medium text-fg">
+    <h2 className="mb-4 flex items-center gap-2.5 font-display text-sub font-semibold text-fg">
       <span aria-hidden className="bg-gradient-info h-4 w-1 shrink-0 rounded-pill" />
       {children}
     </h2>
@@ -73,7 +77,11 @@ const toneDotClasses: Record<Tone, string> = {
 
 export function Badge({ tone = 'muted', children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-pill border border-border/60 bg-white/5 px-3 py-1 text-sm text-fg">
+    /* `bg-white/5` was a subtle LIFT on the old navy card. On warm paper it is
+       nothing at all — a 5%-white wash over white — so the badge lost its body
+       and read as floating text between two hairlines. `bg-ink-50` is the
+       incoming system's quiet fill and gives it back. */
+    <span className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-ink-50 px-3 py-1 text-card text-fg">
       <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', toneDotClasses[tone])} />
       {children}
     </span>
@@ -119,8 +127,8 @@ export function EmptyState({
       <span className="bg-gradient-info mb-5 flex h-14 w-14 items-center justify-center rounded-card text-white shadow-glow">
         {icon ?? <EmptyIllustration />}
       </span>
-      <h3 className="font-display text-lg font-medium text-fg">{title}</h3>
-      {description && <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{description}</p>}
+      <h3 className="font-display text-sub font-semibold text-fg">{title}</h3>
+      {description && <p className="mt-2 max-w-sm text-card leading-relaxed text-muted">{description}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
   )
