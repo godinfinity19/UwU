@@ -73,7 +73,7 @@ export function PlatformDrawer({
       {open && meta && platformId && status && (
         <div className="fixed inset-0 z-50">
           <motion.div
-            className="absolute inset-0 bg-tile/70 backdrop-blur-sm"
+            className="absolute inset-0 bg-ink-900/40 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

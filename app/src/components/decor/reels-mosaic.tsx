@@ -9,9 +9,9 @@ type ScreenTone = 'indigo' | 'violet' | 'sky'
  * on top legible in BOTH themes.
  */
 const SCREEN_FILL: Record<ScreenTone, string> = {
-  indigo: 'bg-gradient-to-br from-brand via-brand-violet to-tile',
-  violet: 'bg-gradient-to-br from-brand-violet via-brand-sky to-tile',
-  sky: 'bg-gradient-to-br from-brand-dark via-brand to-tile',
+  indigo: 'bg-gradient-to-br from-brand via-brand-violet to-ink-50',
+  violet: 'bg-gradient-to-br from-brand-violet via-brand-sky to-ink-50',
+  sky: 'bg-gradient-to-br from-brand-dark via-brand to-ink-50',
 }
 
 /**

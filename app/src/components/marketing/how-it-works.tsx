@@ -59,7 +59,7 @@ export function HowItWorks() {
                   <span className="bg-gradient-info flex h-12 w-12 items-center justify-center rounded-lg text-white">
                     <step.icon className="h-5 w-5" />
                   </span>
-                  <span className="bg-gradient-brand absolute -end-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full text-2xs font-bold text-white ring-2 ring-card">
+                  <span className="bg-gradient-brand absolute -end-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full text-2xs font-bold text-white ring-2 ring-white">
                     {index + 1}
                   </span>
                 </div>

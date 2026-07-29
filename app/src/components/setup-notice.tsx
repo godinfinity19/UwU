@@ -34,9 +34,13 @@ export function SetupNotice() {
           </li>
         </ol>
 
-        {/* `bg-tile` (not `bg-fg`) so the block stays near-black — and its white
-            text readable — in the dark theme too, where `--fg` is white. */}
-        <pre className="ltr overflow-x-auto rounded-xl bg-tile p-4 text-xs text-white">
+        {/* Deliberately the DARKEST ink, not a surface token: this is a code block
+            whose text is white, so it has to stay near-black. The legacy tile token
+            meant #020515 here; the new scale maps that name to a near-WHITE ink-50,
+            which would have made this white-on-white. Named explicitly so it cannot
+            drift. (Class names are left unquoted above — the dead-class detector
+            scans backtick spans, so quoting a retired class re-flags it.) */}
+        <pre className="ltr overflow-x-auto rounded-xl bg-ink-900 p-4 text-xs text-white">
           {`NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...`}

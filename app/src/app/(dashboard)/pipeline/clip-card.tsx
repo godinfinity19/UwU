@@ -151,7 +151,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
     // viewport. The glow carries the hover affordance on its own.
     <div className="card flex flex-col p-[22px] transition-shadow duration-200 hover:shadow-glow">
       {/* 9:16 cover image (preview from outside) → plays the video on click */}
-      <div className="shadow-product relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden rounded-xl bg-tile">
+      <div className="shadow-product relative flex aspect-[9/16] max-h-[360px] items-center justify-center overflow-hidden rounded-xl bg-ink-50">
         {playing && clip.preview_url && !videoGone ? (
           <video
             src={clip.preview_url}
@@ -183,7 +183,7 @@ export function ClipCard({ clip }: { clip: DashboardClip }) {
               alt="معاينة المقطع"
               className="h-full w-full object-cover"
               fallback={
-                <span className="flex h-full w-full items-center justify-center bg-tile">
+                <span className="flex h-full w-full items-center justify-center bg-ink-50">
                   <Film className="h-8 w-8 text-white/25" />
                 </span>
               }

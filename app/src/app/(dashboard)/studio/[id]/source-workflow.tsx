@@ -31,7 +31,7 @@ export function SourceWorkflow({ source, clips }: { source: SourceVideo; clips: 
         <div className="card">
           <div className="flex flex-col gap-6 p-[22px] sm:flex-row sm:items-center">
             {/* The source cover is imagery — it sits in a well that carries THE shadow. */}
-            <div className="shadow-product relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-xl bg-tile sm:w-64">
+            <div className="shadow-product relative flex aspect-video w-full shrink-0 items-center justify-center overflow-hidden rounded-xl bg-ink-50 sm:w-64">
               <CoverImage
                 src={cover}
                 alt="معاينة الفيديو الأصلي"

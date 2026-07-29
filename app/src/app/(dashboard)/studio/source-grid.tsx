@@ -27,7 +27,7 @@ function SourceCard({ source }: { source: SourceSummary }) {
       className="card hover-lift group flex flex-col p-[22px] hover:shadow-glow"
     >
       {/* 16:9 cover (the original is landscape) — the card's "product shot" */}
-      <div className="shadow-product relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-tile">
+      <div className="shadow-product relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-ink-50">
         <CoverImage
           src={source.cover_url}
           alt="معاينة الفيديو"
