@@ -83,7 +83,8 @@ philosophy in §1 and record the new decision.
 - Small, atomic commits. One logical change each. Never commit broken code to `main`.
 
 ## 11) Documentation discipline
-- The canonical docs are 7 files: `CLAUDE.md`, `docs/api.md`, `docs/agent.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
+- The canonical docs are 8 files: `CLAUDE.md`, `docs/PRD.md`, `docs/api.md`, `docs/agent.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
+- **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - Public functions/modules get a short doc comment (purpose, params, returns).
 
 ## 12) The learning & memory loop
