@@ -2,195 +2,334 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { signOut } from '@/lib/auth/actions';
 import { cn } from '@/lib/cn';
 import { ROLE_LABEL_AR, type MemberRole } from '@/lib/org/types';
-import { Avatar } from '@/components/ui/Avatar';
+import { useStudio } from '@/lib/studio/provider';
+import type { Tier } from '@/lib/types';
 import { Icon } from '@/components/ui/Icon';
+import { Portal } from '@/components/ui/Portal';
 
 /**
- * The person, pinned to the bottom of the rail.
+ * ════════════════════════════════════════════════════════════════════════════
+ *  The account plate — the top of the rail, where the logo used to be.
+ * ════════════════════════════════════════════════════════════════════════════
  *
- * ## Why this exists as a MOVE, not an addition
+ * ## Three things were wrong with the first version, and all three are structural
  *
- * The topbar avatar used to be the only identity surface in the product, and it
- * held the one thing that must never become unreachable: **sign-out**. That
- * avatar is now the organization switcher, so this card is where the person and
- * their exit went. If it were merely added, the product would briefly have had
- * two identity menus; if the move had been sloppy, it would have had none.
+ * **1. It was at the bottom.** The rail's first item is the most-looked-at pixel
+ * in the product, and it was spending it on a logo — a mark that tells a
+ * signed-in user, on every page, something they already know. Who you are and
+ * which plan you are on is the thing that actually belongs there.
  *
- * The split it creates is the useful part:
+ * **2. Its menu opened INSIDE the sidebar.** `<aside>` carries
+ * `overflow-y-auto`, and an absolutely-positioned child of a scroll container is
+ * clipped by it — so the menu was trapped in a 236px column. That is not a
+ * z-index problem and no stacking fix reaches it: the element has to LEAVE the
+ * subtree. It is portalled to `<body>` now and anchored to the trigger's
+ * measured rect.
  *
- *   topbar  → which WORKSPACE am I acting inside   (changes during a session)
- *   sidebar → who AM I                              (does not)
+ * **3. It was a row.** A wide, short strip reads as a list item — one of the nav
+ * links, only bigger. A square plate reads as an *object*: the thing the rail
+ * belongs to rather than the first thing in it.
  *
- * ## Opens on hover *and* on click
+ * ## The greeting, and why it appears a beat late
  *
- * The owner asked for a hover menu. Hover alone is a trap — it is unreachable by
- * keyboard and by touch — so hover opens it, click toggles it, focus opens it,
- * and Escape closes it. The close is delayed by a beat on pointer-leave, because
- * the gap between the card and its menu is otherwise a place the pointer can
- * fall through and snap the menu shut mid-reach.
+ * "صباح الخير" depends on the READER's clock, not the server's. Rendering it
+ * during SSR would either be the server's timezone (wrong for anyone else) or a
+ * hydration mismatch. So it is computed after mount and fades in — one frame of
+ * absence is cheaper than a greeting that says good morning at midnight.
  */
 
-const CLOSE_DELAY_MS = 180;
+const GREETINGS: readonly [fromHour: number, text: string][] = [
+  [5, 'صباح الخير'],
+  [12, 'نهارك جميل'],
+  [17, 'مساء الخير'],
+  [22, 'ليلة هادئة'],
+];
+
+function greetingFor(d: Date): string {
+  const h = d.getHours();
+  if (h < 5) return 'ليلة هادئة';
+  let out = GREETINGS[0]![1];
+  for (const [from, text] of GREETINGS) if (h >= from) out = text;
+  return out;
+}
+
+/** the plan, shown here instead of in the page header — see `AssistantButton` */
+const TIER_LABEL: Record<Tier, string> = {
+  free: 'الباقة المجانية',
+  creator: 'باقة المبدع',
+  business: 'باقة الأعمال',
+};
+
+const TIER_MARK: Record<Tier, string> = { free: '◇', creator: '✦', business: '◆' };
+
+/** low-alpha accents only — the plate stays black-dominant in all three states */
+const TIER_ACCENT: Record<Tier, string> = {
+  free: '#918F98',
+  creator: '#FF8A5C',
+  business: '#E5C158',
+};
 
 export function UserCard({
   userName,
   email,
-  role,
   handle,
+  avatarUrl,
+  role,
 }: {
   userName: string;
   email: string;
-  /** the role INSIDE the active org, not a global one */
-  role: MemberRole;
   handle: string | null;
+  avatarUrl: string | null;
+  /** the role INSIDE the active org — the same person can be an owner in one
+      agency and a viewer in the next, so this is never a global property */
+  role: MemberRole;
 }) {
+  const { view } = useStudio();
+  const tier = view.data.settings.tier;
+
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const timer = useRef<number | null>(null);
+  const [greeting, setGreeting] = useState<string | null>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
 
-  const cancelClose = () => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-  };
-  const scheduleClose = () => {
-    cancelClose();
-    timer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
-  };
+  useEffect(() => {
+    setGreeting(greetingFor(new Date()));
+  }, []);
 
-  useEffect(() => cancelClose, []);
+  const place = useCallback(() => {
+    if (trigger.current) setRect(trigger.current.getBoundingClientRect());
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    place();
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
     const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!trigger.current?.contains(t) && !menu.current?.contains(t)) setOpen(false);
     };
+    /* The menu is `fixed` and anchored to a measured rect, so it has to be
+       re-measured when the page moves under it. */
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDown);
     return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onDown);
     };
-  }, [open]);
+  }, [open, place]);
 
   return (
-    <div
-      ref={box}
-      className="relative"
-      onMouseEnter={() => {
-        cancelClose();
-        setOpen(true);
-      }}
-      onMouseLeave={scheduleClose}
-      onFocusCapture={() => {
-        cancelClose();
-        setOpen(true);
-      }}
-      onBlurCapture={scheduleClose}
-    >
+    <>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-label={`${userName} — الحساب والاشتراك`}
         className={cn(
-          'flex w-full items-center gap-[10px] rounded-xl border px-2 py-[7px] text-start transition-colors duration-150 ease-brand',
-          open ? 'border-ink-200 bg-ink-50' : 'border-transparent hover:border-ink-150 hover:bg-ink-50',
+          /* A square plate, not a strip: it is the object the rail belongs to,
+             not the first item in it. No border, by instruction — the depth is
+             carried by the gradient and one soft shadow. */
+          'group/plate relative w-full overflow-hidden rounded-canvas p-[14px] text-start text-white',
+          'shadow-[0_2px_10px_rgb(24_23_26_/_0.18),0_14px_34px_-16px_rgb(24_23_26_/_0.45)]',
+          'transition-shadow duration-240 ease-brand',
+          'hover:shadow-[0_3px_14px_rgb(24_23_26_/_0.24),0_20px_44px_-18px_rgb(24_23_26_/_0.55)]',
         )}
+        style={{
+          backgroundImage: `linear-gradient(152deg, #0B0A0C 0%, #18171A 38%, #201F24 68%, ${TIER_ACCENT[tier]}24 100%)`,
+        }}
       >
-        <Avatar name={userName} size={30} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-body font-medium text-ink-900">{userName}</span>
-          <span className="ltr-num block truncate font-mono text-mono-sm text-ink-500">
-            {handle ? `@${handle}` : email}
-          </span>
-        </span>
-        <Icon
-          name="chevron-up"
-          size={12}
-          className={cn('shrink-0 text-ink-400 transition-transform duration-150 ease-brand', open && 'rotate-180')}
+        {/* a very faint field so the plate is not a flat rectangle */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-[0.5]"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(45deg, rgb(255 255 255 / 0.035) 0 1px, transparent 1px 9px)',
+            maskImage: 'linear-gradient(to top left, #000, transparent 72%)',
+            WebkitMaskImage: 'linear-gradient(to top left, #000, transparent 72%)',
+          }}
         />
+
+        <span className="relative flex items-start gap-3">
+          <PersonMark name={userName} url={avatarUrl} size={42} />
+
+          <span className="min-w-0 flex-1 pt-[2px]">
+            {/* the greeting arrives after mount — see the note above */}
+            <span className="block h-[13px]">
+              <AnimatePresence>
+                {greeting ? (
+                  <motion.span
+                    key={greeting}
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, ease: [0.2, 0.8, 0.25, 1] }}
+                    className="block truncate font-mono text-mono-sm text-white/45"
+                  >
+                    {greeting}
+                  </motion.span>
+                ) : null}
+              </AnimatePresence>
+            </span>
+            <span className="mt-[2px] block truncate text-card font-semibold">{userName}</span>
+          </span>
+
+          {/* The gear is a REAL link to settings, not a decoration on the plate.
+              `stopPropagation` so it does not also open the menu — one control,
+              one outcome. */}
+          <Link
+            href="/settings"
+            aria-label="الإعدادات"
+            onClick={(e) => e.stopPropagation()}
+            className="relative -mt-[2px] grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full text-white/40 transition-colors duration-150 ease-brand hover:bg-white/10 hover:text-white"
+          >
+            <Icon name="settings" size={14} />
+          </Link>
+        </span>
+
+        {/* ── the plan, moved here from the page header ─────────────────────
+            It used to be a plate in the overview's header, where it read as a
+            button because that is what sits in a header's action slot. It is a
+            STATE, not an action, and state belongs with the identity it
+            describes. */}
+        <span className="relative mt-[13px] flex items-center gap-2 rounded-full bg-white/[0.07] px-[10px] py-[5px]">
+          <span aria-hidden className="text-mono-lg" style={{ color: TIER_ACCENT[tier] }}>
+            {TIER_MARK[tier]}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-white/85">
+            {TIER_LABEL[tier]}
+          </span>
+          <Icon name="chevron-down" size={11} className={cn('shrink-0 text-white/35 transition-transform duration-240 ease-brand', open && 'rotate-180')} />
+        </span>
       </button>
 
+      {/* ── the menu, OUTSIDE the scroll container ───────────────────────── */}
       <AnimatePresence>
-        {open ? (
-          <motion.div
-            role="menu"
-            initial={{ opacity: 0, y: 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: [0.2, 0.8, 0.25, 1] }}
-            /* Opens UPWARD: the card is pinned to the bottom of the rail, so a
-               downward menu would render off-screen. */
-            className="absolute bottom-full start-0 z-50 mb-1 w-[236px] rounded-card border border-ink-150 bg-white p-2 shadow-pop"
-          >
-            <div className="flex items-center gap-[10px] px-2 py-2">
-              <Avatar name={userName} size={34} />
-              <div className="min-w-0">
-                <p className="truncate text-body font-semibold text-ink-900">{userName}</p>
-                <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{email}</p>
+        {open && rect ? (
+          <Portal>
+            <motion.div
+              ref={menu}
+              role="menu"
+              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+              transition={{ duration: 0.17, ease: [0.2, 0.8, 0.25, 1] }}
+              style={{
+                position: 'fixed',
+                top: rect.bottom + 8,
+                left: rect.left,
+                width: rect.width,
+                zIndex: 80,
+              }}
+              className="rounded-card border border-ink-150 bg-white p-2 shadow-pop"
+            >
+              <div className="flex items-center gap-[10px] px-2 py-2">
+                <PersonMark name={userName} url={avatarUrl} size={34} />
+                <div className="min-w-0">
+                  <p className="truncate text-body font-semibold text-ink-900">{userName}</p>
+                  <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">
+                    {handle ? `@${handle}` : email}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            {/* The role is the one INSIDE the current organization — the same
-                person can be an owner here and a viewer next door, so a global
-                badge would be wrong in at least one of them. */}
-            <div className="px-2 pb-2">
-              <span className="inline-flex items-center gap-[5px] rounded-full bg-ink-100 px-[8px] py-[2px] font-mono text-mono-sm text-ink-600">
-                <Icon name={role === 'owner' ? 'shield' : role === 'viewer' ? 'eye' : 'user'} size={11} />
-                {ROLE_LABEL_AR[role]} في هذه المؤسسة
-              </span>
-            </div>
+              {/* the role is the one INSIDE the current organization */}
+              <div className="px-2 pb-2">
+                <span className="inline-flex items-center gap-[5px] rounded-full bg-ink-100 px-[8px] py-[2px] font-mono text-mono-sm text-ink-600">
+                  <Icon name={role === 'owner' ? 'shield' : role === 'viewer' ? 'eye' : 'user'} size={11} />
+                  {ROLE_LABEL_AR[role]} في هذه المؤسسة
+                </span>
+              </div>
 
-            <div className="my-1 h-px bg-ink-150" />
+              <div className="my-1 h-px bg-ink-150" />
 
-            <MenuLink href="/account" icon="user" onGo={() => setOpen(false)}>
-              حسابي
-            </MenuLink>
-            <MenuLink href="/settings" icon="settings" onGo={() => setOpen(false)}>
-              الإعدادات
-            </MenuLink>
-            <MenuLink href="/profile" icon="sparkles" onGo={() => setOpen(false)}>
-              ملف المحتوى
-            </MenuLink>
-            <MenuLink href="/team" icon="team" onGo={() => setOpen(false)}>
-              الأعضاء والدعوات
-            </MenuLink>
-            <MenuLink href="/billing/credits" icon="credits" onGo={() => setOpen(false)}>
-              الاشتراك والاستهلاك
-            </MenuLink>
+              <MenuLink href="/account" icon="user" onGo={() => setOpen(false)}>
+                حسابي
+              </MenuLink>
+              <MenuLink href="/billing/credits" icon="credits" onGo={() => setOpen(false)}>
+                الاشتراك والاستهلاك
+              </MenuLink>
+              <MenuLink href="/settings" icon="settings" onGo={() => setOpen(false)}>
+                الإعدادات
+              </MenuLink>
+              <MenuLink href="/profile" icon="sparkles" onGo={() => setOpen(false)}>
+                ملف المحتوى
+              </MenuLink>
+              <MenuLink href="/team" icon="team" onGo={() => setOpen(false)}>
+                الأعضاء والدعوات
+              </MenuLink>
 
-            <div className="my-1 h-px bg-ink-150" />
+              <div className="my-1 h-px bg-ink-150" />
 
-            {/*
-              A real Server Action, not a client redirect. `signOut` clears the
-              httpOnly session cookie ON THE SERVER; navigating away in the
-              browser would leave the session perfectly valid. This form is the
-              thing that had to survive the avatar's move to the topbar.
-            */}
-            <form action={signOut}>
-              <button
-                type="submit"
-                role="menuitem"
-                className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-critical-ink transition-colors duration-150 ease-brand hover:bg-critical-wash"
-              >
-                <Icon name="logout" size={14} />
-                تسجيل الخروج
-              </button>
-            </form>
-          </motion.div>
+              {/*
+                A real Server Action. `signOut` clears the httpOnly session cookie
+                ON THE SERVER; navigating away in the browser would leave the
+                session perfectly valid. This form is the thing that had to
+                survive the avatar's move to the topbar, and now the plate's move
+                to the top of the rail.
+              */}
+              <form action={signOut}>
+                <button
+                  type="submit"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-critical-ink transition-colors duration-150 ease-brand hover:bg-critical-wash"
+                >
+                  <Icon name="logout" size={14} />
+                  تسجيل الخروج
+                </button>
+              </form>
+            </motion.div>
+          </Portal>
         ) : null}
       </AnimatePresence>
-    </div>
+    </>
+  );
+}
+
+/**
+ * The person's mark: their image when they have one, initials otherwise.
+ *
+ * Not `components/ui/Avatar`, which paints an initial on one of the five
+ * CATEGORICAL series colours. Those five slots are spoken for — `lib/series.ts`
+ * assigns one per platform, permanently — and reusing them for people means a
+ * face and a platform can share a colour on the same screen. On this plate the
+ * mark sits on near-black anyway, so it takes a neutral translucent fill.
+ */
+function PersonMark({ name, url, size }: { name: string; url: string | null; size: number }) {
+  if (url) {
+    return (
+      // reason: an arbitrary remote avatar URL — next/image needs every host allow-listed.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt=""
+        className="shrink-0 rounded-full object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="grid shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 font-semibold text-white"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
+    >
+      {name.trim().slice(0, 1)}
+    </span>
   );
 }
 

@@ -31,11 +31,13 @@ export function Sidebar({
   userName,
   email,
   handle,
+  avatarUrl,
   role,
 }: {
   userName: string;
   email: string;
   handle: string | null;
+  avatarUrl: string | null;
   /** the role INSIDE the active organization — the same person can be an owner
       in one agency and a viewer in the next */
   role: MemberRole;
@@ -59,14 +61,16 @@ export function Sidebar({
 
   return (
     <aside className="sticky top-0 z-30 hidden h-dvh shrink-0 flex-col gap-5 overflow-y-auto border-e border-ink-150 bg-white px-4 py-5 lg:flex lg:w-[236px]">
-      <Link
-        href="/overview"
-        className="flex items-center gap-3 rounded-in outline-offset-4"
-        aria-label={t('app.name')}
-      >
-        <Logomark size={30} />
-        <span className="text-sub font-semibold">{t('app.name')}</span>
-      </Link>
+      {/*
+        The account plate stands where the logomark and wordmark used to.
+
+        A signed-in reader does not need to be told which product they are in on
+        every page — they need to know who they are signed in as and what their
+        plan allows. The rail's first item is the most-looked-at pixel in the
+        product; spending it on a mark was spending it on the one fact already
+        known.
+      */}
+      <UserCard userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
 
       {NAV.map((group) => (
         <Group
@@ -87,10 +91,6 @@ export function Sidebar({
           queued={view.sources.queued.length}
           online={view.automation.online}
         />
-        {/* The person and their exit. This is a MOVE from the topbar, not an
-            addition — the avatar up there is the organization now. Sign-out
-            lives inside it, so the move had to be exact. */}
-        <UserCard userName={userName} email={email} handle={handle} role={role} />
       </div>
     </aside>
   );

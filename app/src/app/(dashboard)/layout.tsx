@@ -36,7 +36,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('display_name, full_name, handle, email')
+    .select('display_name, full_name, handle, email, avatar_url')
     .eq('user_id', user.id)
     .maybeSingle()
 
@@ -66,6 +66,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       userName={displayName}
       email={email}
       handle={profile?.handle ?? null}
+      avatarUrl={profile?.avatar_url ?? null}
       activeOrg={active.org}
       orgs={active.orgs}
       role={active.role}

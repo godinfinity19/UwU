@@ -40,6 +40,7 @@ export function DashboardShell({
   userName,
   email,
   handle,
+  avatarUrl,
   activeOrg,
   orgs,
   role,
@@ -52,6 +53,7 @@ export function DashboardShell({
   userName: string;
   email: string;
   handle: string | null;
+  avatarUrl: string | null;
   /** the tenant this request is acting as — already validated against membership */
   activeOrg: OrgSummary;
   orgs: OrgSummary[];
@@ -75,7 +77,7 @@ export function DashboardShell({
         </a>
 
         <div className="mx-auto flex min-h-dvh max-w-shell">
-          <Sidebar userName={userName} email={email} handle={handle} role={role} />
+          <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
 
           <div className="flex min-w-0 flex-1 flex-col border-ink-150 lg:border-e">
             <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />

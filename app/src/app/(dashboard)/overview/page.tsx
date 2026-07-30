@@ -18,8 +18,8 @@ import {
   TrendCard,
   WeekCard,
 } from '@/components/overview/Cards';
+import { AssistantButton } from '@/components/overview/AssistantButton';
 import { Hero } from '@/components/overview/Hero';
-import { TierBadge } from '@/components/overview/TierBadge';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 /**
@@ -41,14 +41,17 @@ export default function OverviewPage() {
   return (
     <>
       {/*
-        The header carries the tier plate, not the production buttons.
+        The header's action slot holds an ACTION again.
 
-        Both of those actions survive — "process the latest video" and "paste a
-        link" are in the hero immediately below, and again on /pipeline and
-        /studio — so nothing became unreachable. What the header gains is the one
-        thing that was nowhere in the product: which package this workspace is on.
+        It briefly held the subscription tier, which was the wrong shape for the
+        slot: a header's action position is where buttons live, so anything
+        placed there reads as pressable — and a plan is state, not an action.
+        The plan moved to the account plate at the top of the rail, beside the
+        identity it describes. The production actions were never lost either:
+        "process the latest video" and "paste a link" are in the hero directly
+        below, and again on /pipeline and /studio.
       */}
-      <PageHeader title={t('ov.title')} lede={t('ov.lede')} actions={<TierBadge />} />
+      <PageHeader title={t('ov.title')} lede={t('ov.lede')} actions={<AssistantButton />} />
 
       <Hero />
 
