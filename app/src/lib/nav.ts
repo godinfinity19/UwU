@@ -46,7 +46,12 @@ export const NAV: NavGroup[] = [
       { href: '/goals', labelKey: 'nav.goals', icon: 'goals', keywords: ['targets', 'وتيرة', 'pace'] },
       { href: '/opportunities', labelKey: 'nav.opportunities', icon: 'sparkles', owns: ['/opportunities'], keywords: ['rules', 'توصيات'] },
       { href: '/ideas', labelKey: 'nav.ideas', icon: 'ideas', owns: ['/ideas'], keywords: ['content ideas', 'أفكار'] },
-      { href: '/plans', labelKey: 'nav.plans', icon: 'file', owns: ['/plans'], keywords: ['roadmap', 'خطوات', 'steps'] },
+      /* «الخطط» used to point at `/plans` here. That page rendered the `plans`
+         TABLE — an editorial work plan (title, horizon, a steps checklist) with
+         no create, no tick and no writer anywhere in the codebase, whose own
+         empty state sent the reader to Opportunities instead. The word is now
+         reserved for the SUBSCRIPTION package, which lives in Settings and in
+         Usage & Quota. */
       { href: '/tools', labelKey: 'nav.tools', icon: 'tool', owns: ['/tools'], keywords: ['cost', 'أسعار', 'بدائل', 'price'] },
     ],
   },

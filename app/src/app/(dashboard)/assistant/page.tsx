@@ -89,8 +89,14 @@ export default function AssistantPage(): ReactElement {
     <>
       <PageHeader
         title={t('nav.assistant')}
-        lede="محادثة عربية بأدوات محروسة. لسه مش موصّلة بنموذج."
-        actions={<StatusPill tone="muted">المرحلة ٤</StatusPill>}
+        lede="محادثة عربية بأدوات محروسة، غير موصولة بنموذج بعد."
+        /* «المرحلة ٤» used to sit here. It was OUR internal build-phase number,
+           rendered to the customer with no referent — nobody outside this repo
+           can know what phase four is, or how many phases there are, so it read
+           as a rank the reader had been assigned. What the customer actually
+           needs to know is whether the feature works, and that is what the pill
+           says now. */
+        actions={<StatusPill tone="muted">قيد التطوير</StatusPill>}
       />
 
       <RevealBlock>

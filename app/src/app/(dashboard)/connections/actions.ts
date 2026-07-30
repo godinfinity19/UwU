@@ -45,7 +45,17 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
     .replace(/\/+$/, '')
   const typedKey = String(formData.get('api_key') ?? '').trim()
 
-  const { data: existing } = await supabase.from('n8n_connections').select('*').maybeSingle()
+  /* `.eq('org_id', orgId)` is not belt-and-braces here — it is the fix for a
+     latent bug. This read leaned entirely on RLS, which returned exactly one row
+     while `auth_org_id()` could only ever name one org. Migration 0013 widened
+     visibility to every org you are a member of, and `maybeSingle()` THROWS on
+     more than one row — so the moment a second agency existed, saving an n8n
+     connection would have started failing with a PostgREST error. */
+  const { data: existing } = await supabase
+    .from('n8n_connections')
+    .select('*')
+    .eq('org_id', orgId)
+    .maybeSingle()
 
   // Keep the saved key when the field is left blank (masked "•••• محفوظ").
   const apiKey =
@@ -91,7 +101,12 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
     return { ok: false, message: 'سجّل الدخول من جديد.' }
   }
 
-  const { data: conn } = await supabase.from('n8n_connections').select('*').maybeSingle()
+  // scoped for the same reason as the read in `saveAndTestN8n` above
+  const { data: conn } = await supabase
+    .from('n8n_connections')
+    .select('*')
+    .eq('org_id', orgId)
+    .maybeSingle()
   if (!conn?.base_url || !conn.api_key_ciphertext) {
     return { ok: false, message: 'احفظ الرابط والمفتاح الأول.' }
   }

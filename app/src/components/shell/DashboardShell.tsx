@@ -22,6 +22,7 @@ import { MotionConfig } from 'framer-motion';
 import { useState } from 'react';
 
 import { EASE } from '@/lib/motion';
+import type { MemberRole, OrgSummary } from '@/lib/org/types';
 import { StudioProvider } from '@/lib/studio/provider';
 import type { StudioData } from '@/lib/types';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
@@ -38,6 +39,10 @@ export function DashboardShell({
   loadedAt,
   userName,
   email,
+  handle,
+  activeOrg,
+  orgs,
+  role,
   children,
 }: {
   data: StudioData;
@@ -46,6 +51,12 @@ export function DashboardShell({
   loadedAt: string;
   userName: string;
   email: string;
+  handle: string | null;
+  /** the tenant this request is acting as — already validated against membership */
+  activeOrg: OrgSummary;
+  orgs: OrgSummary[];
+  /** the signed-in user's role INSIDE `activeOrg`, never a global role */
+  role: MemberRole;
   children: React.ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -64,10 +75,10 @@ export function DashboardShell({
         </a>
 
         <div className="mx-auto flex min-h-dvh max-w-shell">
-          <Sidebar />
+          <Sidebar userName={userName} email={email} handle={handle} role={role} />
 
           <div className="flex min-w-0 flex-1 flex-col border-ink-150 lg:border-e">
-            <Topbar onOpenPalette={() => setPaletteOpen(true)} userName={userName} email={email} />
+            <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
             <main
               id="main"
               className="flex flex-1 flex-col gap-5 bg-paper px-4 pb-24 pt-5 lg:px-6 lg:pb-28 lg:pt-6"

@@ -1151,15 +1151,30 @@ html.rv-off [data-reveal] {
     -webkit-mask-image: linear-gradient(to left, #000 0%, transparent 78%);
   }
 
-  /* free — a stepped climb, read as "level 1" */
-  .tier-pattern--steps {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgb(255 255 255 / 0.05) 0px,
-      rgb(255 255 255 / 0.05) 1px,
-      transparent 1px,
-      transparent 7px
-    );
+  /* free — a woven field.
+
+     It was a stepped climb at -45deg, and this comment used to say it was "read
+     as level 1". That was the bug the owner caught: a stepped ramp under a
+     graduation cap turns a PACKAGE into a RANK, telling somebody who has bought
+     nothing that they are a beginner on a ladder. A weave has the same job — it
+     fills the plate and separates the free tier from the other two by texture —
+     without implying a direction of travel. */
+  .tier-pattern--weave {
+    background-image:
+      repeating-linear-gradient(
+        45deg,
+        rgb(255 255 255 / 0.045) 0px,
+        rgb(255 255 255 / 0.045) 1px,
+        transparent 1px,
+        transparent 8px
+      ),
+      repeating-linear-gradient(
+        -45deg,
+        rgb(255 255 255 / 0.045) 0px,
+        rgb(255 255 255 / 0.045) 1px,
+        transparent 1px,
+        transparent 8px
+      );
   }
 
   /* creator — a scattered spark field */

@@ -8,9 +8,11 @@ import { capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { HELP, NAV, isActive, type NavItem } from '@/lib/nav';
+import type { MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { useView } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
+import { UserCard } from '@/components/shell/UserCard';
 import { Icon, Logomark } from '@/components/ui/Icon';
 import { CountChip } from '@/components/ui/Pill';
 
@@ -25,7 +27,19 @@ import { CountChip } from '@/components/ui/Pill';
  * Every direction here is logical (`border-e`, `-start-4`), so the rail lands on
  * the correct edge in both reading directions without a second stylesheet.
  */
-export function Sidebar() {
+export function Sidebar({
+  userName,
+  email,
+  handle,
+  role,
+}: {
+  userName: string;
+  email: string;
+  handle: string | null;
+  /** the role INSIDE the active organization — the same person can be an owner
+      in one agency and a viewer in the next */
+  role: MemberRole;
+}) {
   const pathname = usePathname();
   const view = useView();
   const reduce = useReduce();
@@ -73,6 +87,10 @@ export function Sidebar() {
           queued={view.sources.queued.length}
           online={view.automation.online}
         />
+        {/* The person and their exit. This is a MOVE from the topbar, not an
+            addition — the avatar up there is the organization now. Sign-out
+            lives inside it, so the move had to be exact. */}
+        <UserCard userName={userName} email={email} handle={handle} role={role} />
       </div>
     </aside>
   );

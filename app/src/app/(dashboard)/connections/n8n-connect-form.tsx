@@ -156,8 +156,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
              the note in the handover. */
           <p className="flex basis-full items-start gap-2 rounded-in border border-ink-200 bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            تركيب الـworkflows تلقائيًا لسه مش متنفّذ — دلوقتي بتركّبه من n8n نفسه، والزر هيشتغل مع مرحلة
-            الـmedia-worker.
+            التركيب التلقائي لمسارات العمل غير منفَّذ بعد؛ يجري تركيبها حاليًا من داخل n8n مباشرة.
           </p>
         )}
       </div>

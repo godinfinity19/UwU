@@ -32,9 +32,14 @@ export type CostScenarioItem = {
 
 export type Profile = {
   id: string
+  /** the user's DEFAULT org. Since 0013 this is a preference, not the tenancy
+      truth — `memberships` decides what a person may reach. */
   org_id: string
   user_id: string
   display_name: string | null
+  /** the person's own custom identifier — unique, url-safe, lower-case (0013) */
+  handle: string | null
+  full_name: string | null
   email: string | null
   avatar_url: string | null
   role: UserRole
@@ -211,6 +216,52 @@ export type OrgSecret = {
   updated_at: string
 }
 
+/* ── tenancy (migration 0013) ──────────────────────────────────────────────
+ *
+ * Before 0013 an "org" was a bare uuid repeated on 23 tables with no parent row
+ * and no foreign key — every signup was pinned to one hardcoded literal. These
+ * three tables are what turned it into a real tenant.
+ *
+ * `memberships` — not `profiles.org_id` — is now the tenancy truth: `profiles`
+ * describes the PERSON (handle, name, avatar) and membership decides which
+ * organizations that person may act inside, and as what. */
+
+export type MemberRoleName = 'owner' | 'admin' | 'member' | 'viewer'
+
+export type Organization = {
+  id: string
+  name: string
+  /** the agency's custom identifier — unique, url-safe, lower-case */
+  slug: string
+  avatar_url: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type Membership = {
+  id: string
+  org_id: string
+  user_id: string
+  role: MemberRoleName
+  created_at: string
+}
+
+export type Invitation = {
+  id: string
+  org_id: string
+  email: string
+  role: MemberRoleName
+  /** single-use capability; 24 random bytes, base64url */
+  token: string
+  invited_by: string | null
+  accepted_at: string | null
+  accepted_by: string | null
+  revoked_at: string | null
+  expires_at: string
+  created_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -223,6 +274,9 @@ type Table<Row> = {
 export type Database = {
   public: {
     Tables: {
+      organizations: Table<Organization>
+      memberships: Table<Membership>
+      invitations: Table<Invitation>
       profiles: Table<Profile>
       content_profile: Table<ContentProfile>
       settings: Table<Settings>
@@ -237,7 +291,14 @@ export type Database = {
       posts: Table<Post>
     }
     Views: Record<string, never>
-    Functions: Record<string, never>
+    Functions: {
+      /** creates the org, its owner membership AND the three `org_id unique`
+          rows `loadStudioData` reads with `.maybeSingle()` — see 0013 §11 */
+      provision_org: {
+        Args: { p_name: string; p_slug: string; p_owner: string }
+        Returns: string
+      }
+    }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>
   }

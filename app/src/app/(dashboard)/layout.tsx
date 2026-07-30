@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { isSupabaseConfigured } from '@/lib/env'
-import { getOrgId } from '@/lib/data/org'
+import { getActiveOrg } from '@/lib/org/active'
 import { loadStudioData } from '@/lib/studio/load'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { DashboardShell } from '@/components/shell/DashboardShell'
@@ -36,15 +36,23 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('display_name, email')
+    .select('display_name, full_name, handle, email')
     .eq('user_id', user.id)
     .maybeSingle()
 
-  const displayName = profile?.display_name ?? user.email ?? 'المالك'
+  const displayName = profile?.full_name ?? profile?.display_name ?? user.email ?? 'المالك'
   const email = profile?.email ?? user.email ?? ''
 
-  const orgId = await getOrgId(supabase)
-  const { data, dropped, degraded, loadedAt } = await loadStudioData(orgId)
+  /*
+   * The org is a SELECTION now, not a derivation — and `getActiveOrg` is the one
+   * place that turns the browser's cookie into an org id, by picking from the
+   * caller's membership list rather than trusting the value. That matters here
+   * more than anywhere else in the product: `loadStudioData` runs on the
+   * service-role client, so the id below is the only thing standing between one
+   * tenant's snapshot and another's.
+   */
+  const active = await getActiveOrg(supabase)
+  const { data, dropped, degraded, loadedAt } = await loadStudioData(active.orgId)
 
   // No CurrencyProvider: currency now lives in the one `PrefsProvider` mounted in
   // the root layout, alongside locale and numerals. Two contexts answering "which
@@ -57,6 +65,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
       loadedAt={loadedAt}
       userName={displayName}
       email={email}
+      handle={profile?.handle ?? null}
+      activeOrg={active.org}
+      orgs={active.orgs}
+      role={active.role}
     >
       {children}
     </DashboardShell>

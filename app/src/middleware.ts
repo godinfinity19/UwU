@@ -51,6 +51,17 @@ function isPlatformCallback(pathname: string): boolean {
   return /^\/auth\/[^/]+\/callback/.test(pathname)
 }
 
+/**
+ * An invitation link is handed to somebody who is not in the workspace yet — and
+ * is very often opened on whichever host the sender happened to copy. Forwarding
+ * it between hosts is harmless (the session cookie is zone-wide) but it must not
+ * be treated as a dashboard path that requires a membership to reach, so it is
+ * allowed on the apex like the auth pages it behaves like.
+ */
+function isInvite(pathname: string): boolean {
+  return pathname.startsWith('/invite/')
+}
+
 async function refresh(request: NextRequest): Promise<NextResponse> {
   // Degrade gracefully: if Supabase isn't configured yet, let pages render so the
   // owner sees a clear setup message instead of a hard crash.
@@ -95,7 +106,7 @@ export async function middleware(request: NextRequest) {
    * loop. Unconfigured, the apex simply serves everything, which is exactly
    * today's single-host behaviour.
    */
-  if (!APEX_ALLOWED.has(pathname)) {
+  if (!APEX_ALLOWED.has(pathname) && !isInvite(pathname)) {
     const dashboardHost = process.env.DASHBOARD_URL?.trim()
     if (dashboardHost) {
       const target = new URL(pathname + request.nextUrl.search, dashboardHost)

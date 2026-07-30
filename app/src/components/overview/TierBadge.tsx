@@ -20,15 +20,26 @@ import { Icon } from '@/components/ui/Icon';
  * because none of those exist yet. When billing lands it writes to that column and
  * this keeps working unchanged.
  *
- * ## The three treatments
+ * ## The three treatments — and what was wrong with the first version
  *
  * Each tier gets its own object and its own pattern, so the tiers are told apart
- * by *shape* and not only by a word — a colour-only difference disappears for a
- * colour-blind reader and in a screenshot.
+ * by *shape* and not only by a word: a colour-only difference disappears for a
+ * colour-blind reader and in a greyscale screenshot.
  *
- *   free      🎓  a beginner's cap, over a stepped "level" pattern
- *   creator   ✨  sparkles, over a scattered spark field
- *   business  💎  a gem, over a faceted lattice
+ *   free      ◇  an open outline, over a woven field
+ *   creator   ✦  a filled mark, over a spark field
+ *   business  ◆  a solid mark, over a faceted lattice
+ *
+ * The first version drew the free tier as **🎓 a graduation cap over a pattern
+ * literally named `steps`**, documented in this very comment as "a stepped level
+ * pattern". That turned a PACKAGE into a RANK — it told a customer who had not
+ * bought anything that they were a beginner at level one, which is both untrue
+ * and none of the product's business. A plan is a set of limits somebody chose
+ * or has not chosen yet; it is not an achievement, and nothing here may imply
+ * progress, seniority or a ladder.
+ *
+ * So the marks are now neutral geometry that reads as *more* rather than as
+ * *further*: outline → filled → solid. The same escalation, none of the rank.
  *
  * All three sit on the same near-black gradient so they read as one component in
  * three states rather than three different components.
@@ -40,31 +51,32 @@ type TierLook = {
   glyph: string;
   /** the accent, always drawn at low alpha — the plate stays black-dominant */
   accent: string;
-  pattern: 'steps' | 'sparks' | 'facets';
+  pattern: 'weave' | 'sparks' | 'facets';
   sparkles: number;
 };
 
 const LOOK: Record<Tier, TierLook> = {
   free: {
     label: 'الباقة المجانية',
-    sub: 'تجربة',
-    glyph: '🎓',
+    /* was «تجربة» — a trial is a countdown, and this package does not expire */
+    sub: 'الاشتراك',
+    glyph: '◇',
     accent: '#8A8790',
-    pattern: 'steps',
+    pattern: 'weave',
     sparkles: 3,
   },
   creator: {
     label: 'باقة المبدع',
-    sub: 'مدفوعة',
-    glyph: '✨',
+    sub: 'الاشتراك',
+    glyph: '✦',
     accent: '#D9542B',
     pattern: 'sparks',
     sparkles: 6,
   },
   business: {
     label: 'باقة الأعمال',
-    sub: 'الأعلى',
-    glyph: '💎',
+    sub: 'الاشتراك',
+    glyph: '◆',
     accent: '#C9A227',
     pattern: 'facets',
     sparkles: 8,
@@ -83,7 +95,7 @@ const LOOK: Record<Tier, TierLook> = {
  * check on the served CSS caught it.
  */
 const PATTERN_CLASS: Record<TierLook['pattern'], string> = {
-  steps: 'tier-pattern--steps',
+  weave: 'tier-pattern--weave',
   sparks: 'tier-pattern--sparks',
   facets: 'tier-pattern--facets',
 };

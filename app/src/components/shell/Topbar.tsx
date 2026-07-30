@@ -1,24 +1,22 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { signOut } from '@/lib/auth/actions';
 import { cn } from '@/lib/cn';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
 import { T } from '@/lib/motion';
 import { titleKeyFor } from '@/lib/nav';
 import { nowInstant } from '@/lib/now';
+import type { OrgSummary } from '@/lib/org/types';
 import { usePrefs, useT, type Currency } from '@/lib/prefs';
-import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { NotificationIsland } from '@/components/shell/NotificationIsland';
+import { OrgSwitcher } from '@/components/shell/OrgSwitcher';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button, IconButton } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { StatusPill } from '@/components/ui/Pill';
 
 /**
  * The chrome.
@@ -29,13 +27,14 @@ import { StatusPill } from '@/components/ui/Pill';
  */
 export function Topbar({
   onOpenPalette,
-  userName,
-  email,
+  activeOrg,
+  orgs,
 }: {
   onOpenPalette: () => void;
-  /** the signed-in user, from the server — not the first `owner` row */
-  userName: string;
-  email: string;
+  /** the tenant this request is acting as — validated against membership in
+      `getActiveOrg`, never taken from the browser's cookie directly */
+  activeOrg: OrgSummary;
+  orgs: OrgSummary[];
 }) {
   const pathname = usePathname();
   const reduce = useReduce();
@@ -110,7 +109,7 @@ export function Topbar({
             look and two chances to miss the one that mattered. */}
         <NotificationIsland />
 
-        <Account userName={userName} email={email} />
+        <OrgSwitcher active={activeOrg} orgs={orgs} />
       </div>
     </header>
   );
@@ -233,102 +232,19 @@ function LocaleSwitch() {
   );
 }
 
-/* ── account ─────────────────────────────────────────────────────────────── */
-
-/* `Avatar` moved to components/ui/Avatar.tsx — it is a pure atom, and leaving it
-   here meant the landing page imported the whole Topbar (and with it the demo
-   store) to get 14 lines. Re-exported so existing call sites keep working; the
-   plain `export … from` form does NOT bind the name locally, and Topbar renders
-   <Avatar> itself twice, so it is imported at the top of this file as well. */
-export { Avatar };
-
-/**
- * The account menu.
+/* ── identity moved out ──────────────────────────────────────────────────────
  *
- * Identity comes from the server session, not from `view.data.members` — the
- * design source picked the first row with `role: 'owner'`, which is the signed-in
- * person only for as long as the workspace has exactly one seat.
+ * The account menu that lived here is now `components/shell/UserCard.tsx`, at the
+ * bottom of the rail. This header's avatar is the ORGANIZATION, not the person.
+ *
+ * The split is the point of the tenancy work: "which workspace am I acting
+ * inside" changes during a session and belongs in the chrome that answers where
+ * you are; "who am I" does not change and belongs with the account. Sign-out —
+ * the one control that must never become unreachable — moved with the person,
+ * and it is still a real Server Action rather than a client redirect, because a
+ * client redirect leaves the httpOnly session cookie perfectly valid.
  */
-function Account({ userName, email }: { userName: string; email: string }) {
-  const { view } = useStudio();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const isOwner = view.data.members.find((m) => m.email === email)?.role !== 'member';
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-
-  return (
-    <div ref={box} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label="حسابي"
-        className="flex items-center gap-2 rounded-full border border-ink-200 bg-white/70 p-[3px] pe-2 transition-colors duration-150 ease-brand hover:border-ink-300"
-      >
-        <Avatar name={userName} size={26} />
-        <Icon name="chevron-down" size={12} className="text-ink-500" />
-      </button>
-
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            role="menu"
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={T.fast}
-            className="absolute end-0 top-full z-10 mt-1 w-[230px] rounded-lg border border-ink-150 bg-white p-2 shadow-pop"
-          >
-            <div className="flex items-center gap-3 px-2 py-2">
-              <Avatar name={userName} size={34} />
-              <div className="min-w-0">
-                <p className="truncate text-body font-semibold">{userName}</p>
-                <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{email}</p>
-              </div>
-            </div>
-            <div className="px-2 pb-2">
-              <StatusPill tone={isOwner ? 'info' : 'neutral'} icon={isOwner ? 'shield' : 'eye'}>
-                {isOwner ? 'مالك' : 'عضو'}
-              </StatusPill>
-            </div>
-            <div className="my-1 h-px bg-ink-150" />
-            <Link
-              href="/profile"
-              role="menuitem"
-              className="flex items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
-            >
-              <Icon name="user" size={14} /> ملف المحتوى
-            </Link>
-            <Link
-              href="/settings"
-              role="menuitem"
-              className="flex items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
-            >
-              <Icon name="settings" size={14} /> الإعدادات
-            </Link>
-            <div className="my-1 h-px bg-ink-150" />
-            {/* The design source left this as a <Button> with no handler — a dead
-                control in the one menu where it matters. It posts to the real
-                sign-out Server Action, which clears the httpOnly session cookie
-                on the server; a client-side redirect would navigate away and
-                leave the session valid. */}
-            <form action={signOut}>
-              <Button type="submit" size="sm" variant="ghost" icon="logout" className="w-full justify-start">
-                تسجيل الخروج
-              </Button>
-            </form>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
-  );
-}
+/* `Avatar` is re-exported here because the landing page and several older call
+   sites import it from this module. The atom itself lives in components/ui. */
+export { Avatar };

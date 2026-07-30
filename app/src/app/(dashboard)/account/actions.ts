@@ -1,0 +1,88 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+
+export type ActionResult = { ok: boolean; message: string }
+
+const issue = (e: z.ZodError): string => e.issues[0]?.message ?? 'قيمة غير صالحة.'
+
+const handleSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z0-9][a-z0-9_]{1,28}[a-z0-9]$/,
+    'المعرّف يقبل الحروف اللاتينية الصغيرة والأرقام والشرطة السفلية فقط، من ٣ إلى ٣٠ خانة.',
+  )
+
+/**
+ * Save the signed-in person's own identity.
+ *
+ * Writes to `profiles`, which since 0013 describes the PERSON rather than the
+ * tenancy — `memberships` owns that now. So nothing here can change which
+ * organizations you can reach, which is exactly why this form is safe to expose
+ * to every role: a viewer may rename themselves.
+ *
+ * The user id comes from the session and is never accepted from the form. It is
+ * the only reason this can use the service-role client without becoming a way to
+ * rewrite somebody else's profile.
+ */
+export async function saveAccount(formData: FormData): Promise<ActionResult> {
+  const supabase = createSupabaseServerClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+
+  const fullName = z
+    .string()
+    .trim()
+    .min(2, 'الاسم قصير جدًا.')
+    .max(80, 'الاسم طويل جدًا.')
+    .safeParse(formData.get('fullName'))
+  if (!fullName.success) return { ok: false, message: issue(fullName.error) }
+
+  const patch: Record<string, string | null> = {
+    full_name: fullName.data,
+    display_name: fullName.data,
+  }
+
+  const rawHandle = String(formData.get('handle') ?? '').trim()
+  if (rawHandle) {
+    const handle = handleSchema.safeParse(rawHandle)
+    if (!handle.success) return { ok: false, message: issue(handle.error) }
+    patch.handle = handle.data
+  } else {
+    // clearing it is legitimate — the column is nullable and unique-when-present
+    patch.handle = null
+  }
+
+  const rawAvatar = String(formData.get('avatarUrl') ?? '').trim()
+  if (rawAvatar) {
+    const url = z.string().url('رابط الصورة غير صالح.').safeParse(rawAvatar)
+    if (!url.success) return { ok: false, message: issue(url.error) }
+    patch.avatar_url = url.data
+  } else {
+    patch.avatar_url = null
+  }
+
+  const db = createSupabaseAdminClient()
+  const { error } = await db.from('profiles').update(patch).eq('user_id', user.id)
+
+  if (error) {
+    return {
+      ok: false,
+      message:
+        error.code === '23505'
+          ? 'هذا المعرّف مستخدم بالفعل. اختر معرّفًا آخر.'
+          : `تعذّر الحفظ: ${error.message}`,
+    }
+  }
+
+  revalidatePath('/', 'layout')
+  return { ok: true, message: 'تم حفظ بياناتك.' }
+}

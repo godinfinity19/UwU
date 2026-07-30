@@ -57,6 +57,18 @@ const signupSchema = z.object({
   password: z
     .string()
     .min(PASSWORD_MIN_LENGTH, `كلمة السر لازم تكون ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`),
+  /**
+   * The signup form has ALWAYS rendered this field as required, and this action
+   * has always thrown it away — it parsed `{email, password}` and never passed
+   * `options.data`, so `handle_new_user` had nothing to read and derived a name
+   * from the email's local part instead. Every account in the database is named
+   * after the left half of its address because of that.
+   *
+   * It matters more now than it did: since migration 0013 signup also CREATES an
+   * organization, and an agency called "godinfinity19" is a worse first
+   * impression than a person called that.
+   */
+  name: z.string().trim().min(2, 'اكتب اسمك.').max(80, 'الاسم طويل جدًا.'),
 })
 
 /**
@@ -69,11 +81,12 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   const parsed = signupSchema.safeParse({
     email: String(formData.get('email') ?? ''),
     password: String(formData.get('password') ?? ''),
+    name: String(formData.get('name') ?? ''),
   })
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? 'بيانات غير صالحة.' }
   }
-  const { email, password } = parsed.data
+  const { email, password, name } = parsed.data
 
   const limit = rateLimit(rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
   if (!limit.allowed) {
@@ -84,7 +97,15 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${getOrigin()}/auth/callback` },
+    options: {
+      emailRedirectTo: `${getOrigin()}/auth/callback`,
+      /* Lands in `auth.users.raw_user_meta_data`, which is the ONLY channel the
+         `handle_new_user` trigger can read — it runs inside Supabase's auth
+         transaction, before any of our code sees the account. Migration 0013
+         reads `display_name` for the person and `org_name` for their first
+         agency; both default to this one field until onboarding asks separately. */
+      data: { display_name: name, name, org_name: name },
+    },
   })
   if (error) return { ok: false, message: friendlySignupError(error.message) }
 
