@@ -59,12 +59,6 @@ type MembershipRow = {
   org_id: string
   role: string | null
   created_at: string | null
-  organizations: {
-    id: string
-    name: string | null
-    slug: string | null
-    avatar_url: string | null
-  } | null
 }
 
 /**
@@ -80,40 +74,79 @@ type MembershipRow = {
 export async function listMemberships(userId: string): Promise<OrgSummary[]> {
   const db = createSupabaseAdminClient()
 
+  /**
+   * THREE PLAIN QUERIES, AND NO POSTGREST EMBED — deliberately.
+   *
+   * This began as one query with an embedded resource
+   * (`select('…, organizations ( … )')`) and it took the whole dashboard down
+   * with `PGRST201: Could not embed because more than one relationship was found`.
+   *
+   * The cause was mine, in migration 0013: `memberships.org_id` declared its own
+   * `references public.organizations (id)` inline, and then the loop that adds
+   * `<table>_org_fk` to every table carrying an `org_id` column added a SECOND
+   * one — because `memberships` carries an `org_id` column too, and the loop only
+   * excluded `organizations` itself. Two foreign keys between the same pair of
+   * tables is valid SQL and completely ambiguous to PostgREST's relationship
+   * detector, so every embed between them failed.
+   *
+   * Migration 0014 drops the duplicates. This code does not go back to an embed
+   * afterwards, and that is the lesson worth keeping: an embed silently couples
+   * a query to the SHAPE OF THE SCHEMA'S CONSTRAINTS, not just to its data. Any
+   * future migration that adds a second path between two tables breaks it, at
+   * runtime, in production, with an error message about cardinality rather than
+   * about the migration that caused it. Three round trips against one Postgres
+   * instance is a trade worth making for a query that runs once per request and
+   * cannot be broken by a constraint someone adds later.
+   */
   const { data, error } = await db
     .from('memberships')
-    .select('org_id, role, created_at, organizations ( id, name, slug, avatar_url )')
+    .select('org_id, role, created_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: true })
 
   if (error) throw error
 
   const rows = (data ?? []) as unknown as MembershipRow[]
-  const withOrg = rows.filter((r) => r.organizations !== null)
-  if (withOrg.length === 0) return []
+  if (rows.length === 0) return []
 
-  /* One extra round trip for the member counts rather than a count per org: the
-     switcher shows every org at once, so N orgs would otherwise be N queries. */
+  const orgIds = rows.map((r) => r.org_id)
+
+  const [orgsRes, peersRes] = await Promise.all([
+    db.from('organizations').select('id, name, slug, avatar_url').in('id', orgIds),
+    /* one query for every count rather than a count per org: the switcher shows
+       them all at once, so N orgs would otherwise be N round trips */
+    db.from('memberships').select('org_id').in('org_id', orgIds),
+  ])
+
+  if (orgsRes.error) throw orgsRes.error
+
+  const orgById = new Map(
+    ((orgsRes.data ?? []) as { id: string; name: string | null; slug: string | null; avatar_url: string | null }[]).map(
+      (o) => [o.id, o],
+    ),
+  )
+
   const counts = new Map<string, number>()
-  const { data: peers } = await db
-    .from('memberships')
-    .select('org_id')
-    .in(
-      'org_id',
-      withOrg.map((r) => r.org_id),
-    )
-  for (const p of (peers ?? []) as { org_id: string }[]) {
+  for (const p of (peersRes.data ?? []) as { org_id: string }[]) {
     counts.set(p.org_id, (counts.get(p.org_id) ?? 0) + 1)
   }
 
-  return withOrg.map((r) => ({
-    id: r.org_id,
-    name: r.organizations?.name?.trim() || 'مساحة عمل',
-    slug: r.organizations?.slug ?? '',
-    avatarUrl: r.organizations?.avatar_url ?? null,
-    role: asRole(r.role),
-    memberCount: counts.get(r.org_id) ?? 1,
-  }))
+  /* A membership whose organization row is missing is dropped rather than
+     rendered as a nameless workspace — after 0013's foreign key that state is
+     unreachable, and inventing a label for it would hide a real inconsistency. */
+  return rows
+    .filter((r) => orgById.has(r.org_id))
+    .map((r) => {
+      const org = orgById.get(r.org_id)
+      return {
+        id: r.org_id,
+        name: org?.name?.trim() || 'مساحة عمل',
+        slug: org?.slug ?? '',
+        avatarUrl: org?.avatar_url ?? null,
+        role: asRole(r.role),
+        memberCount: counts.get(r.org_id) ?? 1,
+      }
+    })
 }
 
 /**
