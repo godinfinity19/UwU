@@ -1128,3 +1128,71 @@ html.rv-off [data-reveal] {
     @apply mt-10;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   The hero's clip deck.
+
+   Each card needs its OWN fanned position, so this cannot be a Tailwind
+   `group-hover` variant — a group variant applies one shared value to every
+   member. Instead each card carries two positions as custom properties
+   (`--rest` and `--fan`, written inline by the component because they depend on
+   the card's depth) and these rules choose between them.
+
+   `:focus-within` is not decoration: without it the deck is a mouse-only
+   control, and its cards are links.
+   ═══════════════════════════════════════════════════════════════════════════ */
+@layer components {
+  .clip-deck-card {
+    transform: var(--rest);
+    transition:
+      transform 500ms cubic-bezier(0.2, 0.8, 0.25, 1),
+      border-color 240ms cubic-bezier(0.2, 0.8, 0.25, 1),
+      box-shadow 240ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+
+  .clip-deck:hover .clip-deck-card,
+  .clip-deck:focus-within .clip-deck-card {
+    transform: var(--fan);
+  }
+
+  /* The count is the answer to "how many are under there" — once they are all
+     visible it is answering a question nobody is asking any more. */
+  .clip-deck-count {
+    transition: opacity 240ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .clip-deck:hover .clip-deck-count,
+  .clip-deck:focus-within .clip-deck-count {
+    opacity: 0;
+  }
+
+  /* A slow breath at rest, so the deck reads as alive before it is touched. It
+     is on the WRAPPER, not the cards — the cards' own transform is already
+     carrying the fan, and animating the same property from two places is how
+     one silently wins. */
+  .clip-deck-float {
+    animation: deck-float 7s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  .clip-deck:hover .clip-deck-float,
+  .clip-deck:focus-within .clip-deck-float {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clip-deck-float {
+      animation: none;
+    }
+    .clip-deck-card {
+      transition-duration: 1ms;
+    }
+  }
+}
+
+@keyframes deck-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}

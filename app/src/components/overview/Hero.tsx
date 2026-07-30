@@ -51,14 +51,22 @@ export function Hero() {
    * viewport and the whole hero escapes to sit under the page.
    */
   return (
-    <section className="on-ink relative isolate min-h-[236px] overflow-hidden rounded-card border border-ink-900 text-white shadow-card">
+    <section className="on-ink relative isolate min-h-[252px] overflow-hidden rounded-card border border-ink-900 text-white shadow-card">
       <ParallaxPoster accent={view.data.sources[0]?.tint ?? '#D9542B'} />
       <ClipRibbon />
 
-      {/* `lg:pe-[240px]` reserves the ribbon's column. Without it the hero's text
-          runs under a rotating object — which reads as a layout bug, not depth.
-          The ribbon hides itself below `lg`, and the padding goes with it. */}
-      <div className="relative flex min-h-[236px] flex-col justify-between gap-5 p-6 lg:pe-[240px]">
+      {/* The automation's health, anchored in the top-end corner opposite the
+          alert badge. It used to sit in the button row behind an `ms-auto`, which
+          left it floating in whatever space the buttons happened not to use — a
+          readout with no home. Two status chips in two opposite corners is a
+          header: what is wrong on one side, whether the factory is running on the
+          other. */}
+      <N8nPulse />
+
+      {/* `lg:pe-[240px]` reserves the deck's column. Without it the hero's text
+          runs under it, which reads as a layout bug rather than as depth. The deck
+          hides itself below `lg`, and the padding goes with it. */}
+      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6 lg:pe-[240px]">
         <AnimatePresence mode="wait">
           <motion.div key={view.hero} variants={swapVariants} initial="enter" animate="center" exit="exit">
             {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
@@ -82,7 +90,6 @@ export function Hero() {
             </>
           )}
 
-          <N8nPulse />
         </div>
       </div>
     </section>
@@ -162,12 +169,23 @@ function N8nPulse() {
     </>
   );
 
-  const className = cn('ms-auto flex items-center gap-2 font-mono text-mono-sm', S.text);
+  /* A chip, not loose text: it has to hold its own against a photographic poster
+     behind it, and a corner readout with no edge reads as something that fell
+     there. Ink at 55% plus a blur keeps it legible over any frame. */
+  const className = cn(
+    // `/10`, not `/12`: the opacity scale in this config has no 12 step, so
+    // `border-white/12` compiles to nothing at all and the chip loses its edge.
+    'absolute end-6 top-5 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-ink-900/55 px-[10px] py-[5px] font-mono text-mono-sm backdrop-blur-[6px]',
+    S.text,
+  );
 
   /* A state that needs action is a link; a healthy one is a readout. A readout
      that looks clickable and is not is its own small lie. */
   return S.href ? (
-    <Link href={S.href} className={cn(className, 'rounded-in px-1 underline-offset-4 hover:underline')}>
+    <Link
+      href={S.href}
+      className={cn(className, 'transition-colors duration-240 ease-brand hover:border-white/30 hover:bg-ink-900/75')}
+    >
       {body}
     </Link>
   ) : (
@@ -230,13 +248,27 @@ function Alerts() {
 
   return (
     <div className="max-w-prose">
-      {/* The design source used a washed critical tint here, which on the hero's
-          near-black gradient read as a faint pink smudge — barely legible and
-          fighting the warm palette. A solid persimmon gradient sits ON the black
-          instead of floating over it, and both stops are existing brand tokens,
-          so no new colour enters the system. */}
-      <span className="mb-3 inline-flex items-center gap-[6px] rounded-full bg-gradient-to-l from-brand-600 to-brand-500 px-[10px] py-[3px] text-xs font-medium text-white shadow-[0_1px_10px_rgb(217_84_43_/_0.45)]">
-        <Icon name="alert" size={12} />
+      {/*
+        Black-dominant, with persimmon only where it lands.
+
+        Two earlier tries were wrong in opposite directions: a washed critical
+        tint that read as a pink smudge, then a full persimmon fill that shouted
+        over the headline it was meant to introduce. This is the version that
+        sits ON the hero instead of on top of it — ~70% ink so it belongs to the
+        black field, the brand colour arriving only at the tail, and an
+        off-centre highlight stop so the sweep does not read as the default
+        two-stop gradient every dashboard ships. The hairline and the glow are
+        persimmon at low alpha, which is what stops the dark pill from
+        disappearing into the dark hero.
+      */}
+      <span
+        className="mb-3 inline-flex items-center gap-[6px] rounded-full border border-brand-500/35 px-[11px] py-[4px] text-xs font-medium text-white shadow-[0_2px_14px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(217_84_43_/_0.12),inset_0_1px_0_rgb(255_255_255_/_0.08)]"
+        style={{
+          backgroundImage:
+            'linear-gradient(102deg, #18171A 0%, #201F24 46%, #3A2016 72%, #B8421F 100%)',
+        }}
+      >
+        <Icon name="alert" size={12} className="text-brand-lift" />
         {t('ov.hero.blockedCount', { n: view.alerts.length })}
       </span>
       <h2 className="text-hero font-semibold text-white">{t('ov.hero.alertTitle')}</h2>
