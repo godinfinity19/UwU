@@ -150,6 +150,12 @@ export type SourceRow = {
   duration_s: number | null;
   status: string | null;
   created_at: string;
+  // Added by migration 0010. Absent before it is applied, hence the `?? null`
+  // reads below rather than a required field.
+  width?: number | null;
+  height?: number | null;
+  claimed_at?: string | null;
+  error?: string | null;
 };
 
 export function mapSources(rows: SourceRow[]): Mapped<SourceVideo> {
@@ -160,15 +166,14 @@ export function mapSources(rows: SourceRow[]): Mapped<SourceVideo> {
       title: str(r.title) || 'بدون عنوان',
       url: str(r.url),
       durationSec: Math.max(1, Math.round(num(r.duration_s, 0))),
-      // ▲ATTN no width/height column — `deriveQuality` reads these to report the
-      // true source frame, and it already treats null as "unknown" rather than
-      // guessing 1080p. Filled by migration 0010.
-      width: null,
-      height: null,
+      // `deriveQuality` reads the true source frame and already treats null as
+      // "unknown" rather than guessing 1080p — so an un-migrated database reports
+      // honestly instead of claiming a resolution.
+      width: nullableNum(r.width),
+      height: nullableNum(r.height),
       status: SOURCE_STATUS[str(r.status)] ?? 'queued',
-      // ▲ATTN no claim/error columns on source_videos yet.
-      claimedAt: null,
-      error: null,
+      claimedAt: nullableIso(r.claimed_at),
+      error: r.error ?? null,
       createdAt: iso(r.created_at, new Date(0).toISOString()),
       tint: tintFor(r.id),
     })),
@@ -196,6 +201,9 @@ export type ClipRow = {
   thumb_path: string | null;
   created_at: string;
   updated_at: string | null;
+  // Added by migration 0010; absent before it is applied.
+  has_captions?: boolean | null;
+  publishing_since?: string | null;
 };
 
 export function mapClips(rows: ClipRow[]): Mapped<Clip> {
@@ -216,16 +224,14 @@ export function mapClips(rows: ClipRow[]): Mapped<Clip> {
         // `vertical_path`/`thumb_path`; rows exist under both spellings.
         storageKey: r.storage_path ?? r.vertical_path ?? null,
         hasThumbnail: Boolean(r.thumb_storage_path ?? r.thumb_path),
-        // ▲ATTN no captions/subtitles column. The clip badge reads this, and
-        // claiming burnt-in captions that are not there is a lie the owner would
-        // only discover after publishing.
-        hasCaptions: false,
+        // Claiming burnt-in captions that are not there is a lie the owner would
+        // only discover after publishing, so the default is false, not true.
+        hasCaptions: r.has_captions ?? false,
         createdAt,
         updatedAt: iso(r.updated_at, createdAt),
-        // ▲ATTN no publish-claim stamp. `deriveReconciler` uses it to find clips
-        // stuck mid-publish; with null it reports none, which is the safe
-        // direction — it never fabricates a stuck clip.
-        publishingSince: null,
+        // `deriveReconciler` reads this to find clips stuck mid-publish. Null is
+        // the safe direction: it reports none rather than fabricating a stuck clip.
+        publishingSince: nullableIso(r.publishing_since),
       };
     }),
     // The schema refines `endSec > startSec`. A clip whose window is inverted or
@@ -673,6 +679,8 @@ export type MemberRow = {
   email: string | null;
   role: string | null;
   created_at: string;
+  /** added by migration 0010; absent before it is applied */
+  last_seen_at?: string | null;
 };
 
 export function mapMembers(rows: MemberRow[]): Mapped<Member> {
@@ -683,9 +691,9 @@ export function mapMembers(rows: MemberRow[]): Mapped<Member> {
       email: str(r.email),
       role: r.role === 'member' ? 'member' : 'owner',
       joinedAt: iso(r.created_at, new Date(0).toISOString()),
-      // ▲ATTN no presence tracking. The team card renders "لم يُشاهد" for null
-      // rather than claiming a session that was never recorded.
-      lastSeen: null,
+      // Null renders as "لم يُشاهد" rather than claiming a session that was never
+      // recorded — nothing writes this column until presence tracking exists.
+      lastSeen: nullableIso(r.last_seen_at),
     })),
     // `email` is `.email()` in the contract, so a profile row with no address is
     // dropped and counted. It cannot be invited, mentioned or notified.

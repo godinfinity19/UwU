@@ -2,8 +2,18 @@ import type { Settings } from '@/types/db'
 
 /**
  * Guardrails for public / destructive / spend actions (master prompt §9,
- * Constitution §8). Pure decision functions — enforced server-side wherever a
- * risky action is taken (publishing, agent tool calls). No action bypasses these.
+ * Constitution §8). Pure decision functions, enforced server-side.
+ *
+ * ⚠️ History worth keeping: this file spent several phases claiming "no action
+ * bypasses these" while `evaluatePublishGuard` had **no call site at all** — so
+ * `daily_post_limit` and `require_publish_confirmation` were settings the owner
+ * could change that changed nothing. `publishClipToTargets` now calls it before
+ * anything leaves the building. If you add another publish path, call it there
+ * too; a client-side copy of the verdict (the publish sheet computes one to grey
+ * out rows) is a hint, never the guard.
+ *
+ * `GUARDED_AGENT_TOOLS` below is still aspirational — the agent tool layer does
+ * not exist yet, so nothing routes through `isGuardedAgentTool`.
  */
 
 export type GuardDecision =

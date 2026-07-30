@@ -30,6 +30,7 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { setNow } from '@/lib/now';
 import { deriveStudio, type StudioView } from '@/lib/studio/derive';
 import type { Clip, Platform, StudioData } from '@/lib/types';
 
@@ -117,13 +118,27 @@ export function StudioProvider({
   data,
   dropped = 0,
   degraded = [],
+  loadedAt,
   children,
 }: {
   data: StudioData;
   dropped?: number;
   degraded?: string[];
+  /** when the server took this snapshot — pins every relative label to it */
+  loadedAt?: string;
   children: ReactNode;
 }) {
+  /**
+   * Pin the instant BEFORE the render that derives from it.
+   *
+   * Deliberately in the render body, not an effect: `deriveStudio` runs in the
+   * `useMemo` a few lines down, and an effect fires after that — so the first
+   * paint would use the process-start fallback and then silently disagree with
+   * the server's markup. A React render pass is synchronous, so nothing can
+   * interleave between this call and the memo that reads it. See `lib/now.ts`.
+   */
+  if (loadedAt) setNow(loadedAt);
+
   const router = useRouter();
   const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' });
   const [activityOpen, setActivityOpen] = useState(false);

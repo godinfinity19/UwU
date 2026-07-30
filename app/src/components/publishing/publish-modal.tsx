@@ -158,7 +158,11 @@ export function PublishModal({
         return setResult({ ok: false, message: 'اختار ميعاد في المستقبل.' })
     }
     start(async () => {
-      const res = await publishClipToTargets(clipId, targets)
+      // `true`: this modal listed the target platforms, their titles/hashtags and
+      // the schedule, and the owner pressed publish — that IS the human
+      // confirmation `require_publish_confirmation` exists to require. See the
+      // param's doc in the action.
+      const res = await publishClipToTargets(clipId, targets, true)
       setResult(res)
       if (res?.ok) setTimeout(onClose, 1400)
     })

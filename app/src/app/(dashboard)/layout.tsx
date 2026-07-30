@@ -45,7 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const email = profile?.email ?? user.email ?? ''
 
   const orgId = await getOrgId(supabase)
-  const { data, dropped, degraded } = await loadStudioData(orgId)
+  const { data, dropped, degraded, loadedAt } = await loadStudioData(orgId)
 
   return (
     <CurrencyProvider>
@@ -53,6 +53,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         data={data}
         dropped={dropped}
         degraded={degraded}
+        loadedAt={loadedAt}
         userName={displayName}
         email={email}
       >

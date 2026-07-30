@@ -1,8 +1,9 @@
 import { type Locale, DEFAULT_LOCALE, NUMERALS, tagOf } from '@/lib/i18n';
-import { NOW, TZ } from '@/lib/now';
+import { nowInstant, TZ } from '@/lib/now';
 
 /**
- * Every formatter here is pure and clock-free — it reads NOW, never Date.now().
+ * Every formatter here is pure and clock-free — it reads the pinned request
+ * instant, never Date.now() directly.
  *
  * All of them are `Intl`-backed and take a locale. This one file decides whether
  * the numbers read as native or as translated, so it is the only place in the
@@ -155,9 +156,9 @@ export function ms(n: number): string {
 
 /* ── relative time ─────────────────────────────────────────────────────────── */
 
-/** ISO → hours between then and NOW (positive for the past) */
+/** ISO → hours between then and the pinned instant (positive for the past) */
 export function hoursSince(iso: string): number {
-  return (NOW.getTime() - new Date(iso).getTime()) / 3_600_000;
+  return (nowInstant().getTime() - new Date(iso).getTime()) / 3_600_000;
 }
 
 /** picks the largest unit that keeps the number small, then lets Intl word it */
@@ -246,7 +247,7 @@ export function weekdayLabels(locale: Locale = DEFAULT_LOCALE): string[] {
 }
 
 export function currentMonth(locale: Locale = DEFAULT_LOCALE): string {
-  return monthTitle(NOW, locale);
+  return monthTitle(nowInstant(), locale);
 }
 
-export { NOW, TZ };
+export { nowInstant, TZ };

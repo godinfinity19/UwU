@@ -12,7 +12,14 @@
  *
  * Never import this from a dashboard route.
  */
-import { NOW } from '@/lib/now';
+/**
+ * The seed keeps a FROZEN instant, unlike the rest of the product.
+ *
+ * Its only consumer is the landing page's miniature dashboard, whose numbers must
+ * be byte-stable so the marketing screenshot never drifts. Pointing it at the live
+ * request stamp would make the mock's "2h ago" labels move for no reason.
+ */
+const NOW = new Date('2026-07-27T09:40:00.000Z');
 import {
   studioDataSchema,
   type Clip,

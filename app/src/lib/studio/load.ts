@@ -147,9 +147,19 @@ export type StudioLoad = {
   dropped: number;
   /** collections that read empty because their table is not migrated yet */
   degraded: string[];
+  /**
+   * When this snapshot was taken.
+   *
+   * The whole product derives every relative label and every day bucket from ONE
+   * instant so the server and client markup stay byte-identical (see `lib/now.ts`).
+   * This is that instant, stamped where the data was actually read rather than
+   * guessed at render time.
+   */
+  loadedAt: string;
 };
 
 export async function loadStudioData(orgId: string): Promise<StudioLoad> {
+  const loadedAt = new Date().toISOString();
   const db = createSupabaseAdminClient();
   const degraded: string[] = [];
   const scoped = (table: string) => db.from(table).select('*').eq('org_id', orgId);
@@ -248,7 +258,7 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
    * It throws rather than coercing: a dashboard rendering against a shape the
    * rules were not written for is worse than a dashboard that says it is broken.
    */
-  return { data: studioDataSchema.parse(candidate), dropped, degraded };
+  return { data: studioDataSchema.parse(candidate), dropped, degraded, loadedAt };
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

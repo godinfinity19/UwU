@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
 import { T } from '@/lib/motion';
 import { titleKeyFor } from '@/lib/nav';
-import { NOW } from '@/lib/now';
+import { nowInstant } from '@/lib/now';
 import { usePrefs, useT, type Currency } from '@/lib/prefs';
 import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
@@ -144,7 +144,7 @@ function WorldClocks() {
   const t = useT();
 
   const at = (tz: string) =>
-    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }).format(NOW);
+    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }).format(nowInstant());
 
   return (
     <div

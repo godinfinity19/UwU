@@ -148,8 +148,61 @@ No half-features. No dead buttons. No silent skips.
 - HTTP hardening headers in `next.config.mjs` (CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS). Caddy terminates TLS.
 - Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis for multi-instance). Pending secret rotations (exposed in chat during setup): Gemini/Google key, YouTube Data API key, YouTube OAuth client secret, n8n API token, Supabase DB password.
 
-### ⚡ CURRENT design contract — «Vision UI Dashboard» (ADR-035, 2026-07-27)
-> **Binding, owner-approved. SUPERSEDES Apple and everything below** (kept only as history). Source: Creative Tim/Simmmple **Vision UI Dashboard React** — `github.com/creativetimofficial/vision-ui-dashboard-react`, theme files `src/assets/theme/base/{colors,typography,borders,boxShadows}.js` + `components/card/index.js`. **It is Material-UI**, so it can never be installed alongside Tailwind (own reset, own styling engine, DOM-manipulating JS against React, two systems shipped) — it is re-expressed through our token layer. Read the theme files before touching UI.
+### ⚡ CURRENT design contract — persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30)
+> **Binding. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier
+> reskin this one arrived as **real source**, not a spec — working Tailwind config, `globals.css`, ~70
+> components and ~25 reference pages, all Arabic-first and RTL-native. The reference pages live at
+> `Migration/3-REFERENCE-DO-NOT-COPY/` (gitignored). That folder name means "do not copy **blind**":
+> they were written against a seeded demo store, so they must be repointed at the real data spine.
+- **LIGHT is the only theme.** `globals.css` has **zero** `[data-theme]` blocks by design, so the
+  light/dark control was removed rather than kept — a toggle with nothing to toggle is a dead control.
+  The pre-paint script's `rf-theme`/`rf-glass`/`rf-bg-*` keys are inert; the whole
+  `components/appearance/` subtree and `theme-toggle.tsx` are retired.
+- **Tokens** (single source: `app/src/app/globals.css`): canvas warm paper `#fbfaf7` · ink ladder
+  `#18171a` (text) → `#201f24` → `#4c4a52` → `#716f78` → `#918f98` → `#b8b6be` → `#dcdad5` → `#e7e5e0`
+  (hairline) → `#f0eee9` (wash) · brand **persimmon** `#d9542b`, deep `#b8421f`, lift `#ff8a5c`.
+  Charts use five FIXED categorical slots (`lib/series.ts` `SERIES_HEX`: `#D9542B` `#2C6EA8` `#B0810E`
+  `#0E7C5A` `#7A4B8F`) — one slot per platform, assigned once, never cycled.
+- **Type:** IBM Plex Sans Arabic via `next/font` (weights 400/500/600/700), `--font-ar`. Named steps,
+  not Tailwind's scale: `text-body` `text-card` `text-sub` `text-lead` `text-page` `text-hero`
+  `text-stat` `text-kpi` `text-tile`, plus a mono ladder `text-mono-xs|sm|lg` for data and `.eyebrow`
+  for label caps. `.tnum`/`tabular-nums` on every figure.
+- **⚠️ THE TOKEN BRIDGE — read before touching `tailwind.config.ts`.** The config **overrides**
+  Tailwind's `spacing`/`fontSize`/`colors`/`borderRadius`/`letterSpacing` scales, and it additionally
+  keeps ~185 **legacy class names alive pointing at the NEW values** so 56 files did not have to be
+  swept (ADR-036). Consequence: **`bg-card`, `text-fg`, `border-border` etc. still compile and are now
+  misleading** — they paint things the token block no longer names. Prefer the canonical names in new
+  code. Three legacy names are deliberately NOT bridged and must never be re-added: `card` and `tile`
+  (both `colors.card` and `fontSize.card` emit `.text-card`, and Tailwind writes `textColor` after
+  `fontSize`, so bridging the colour silently kills the size everywhere) and `ink` (old `--ink` was a
+  hairline, new `ink` is text — that one renders **wrong**, not blank).
+- **⚠️ A class outside a replaced scale emits ZERO CSS while `tsc`, `lint` and `build` all stay green.**
+  `node scripts/check-dead-classes.mjs` is the ONLY gate that catches it. Run it on every UI change.
+- **Materials:** `.card` (white, 1px `ink-150` hairline, `rounded-card`) · `.card-static` · `.eyebrow` ·
+  `.rule-dotted` (row separator inside a card — a card is already a box; boxing rows inside it turns a
+  dashboard into a filing cabinet) · `.on-ink` (white-on-ink subtree) · `.hatch` / `.hatch-lt` /
+  `.grain` / `.scrim-poster` (over-media) · `.ltr-num` · `.legal-prose` (the ten ported static pages) ·
+  `.ocean-bg` (historical name; now paper + a faint ink dot field).
+- **Shell:** `components/shell/` — `DashboardShell` (client: palette state + `MotionConfig` +
+  `StudioProvider`), `Sidebar` (grouped rail from `lib/nav.ts`, counts only where the number is
+  actionable), `Topbar` (condenses past 18px of scroll and slides the page title in as the real `<h1>`
+  leaves), `PageHeader` + `ProductionActions`, `MobileNav`, `CommandPalette` (⌘K), `ActivityCenter`,
+  `Overlays`.
+- **The data spine (ADR-037) — every dashboard component binds to this.** `(dashboard)/layout.tsx` is a
+  Server Component that calls `loadStudioData(orgId)` **once per request**; components read
+  `useStudio()` / `useView()` from `lib/studio/provider`. `lib/studio/derive.ts` holds every product
+  rule. `stateOf(section)` DERIVES emptiness from real rows — so "a workspace with no data is never a
+  grid of zeroes" holds automatically. **`lib/_demo/` is the landing page's mock ONLY; never import it
+  from a dashboard route.**
+- **NO FAKE ACTIONS.** The reference `Overlays.tsx` shipped with every action stubbed to a success
+  toast. Every control must call a real Server Action and surface **what the server said**, be a real
+  link, or say it is not built (`<CapabilityNote>`). Never a pre-written success string.
+- Iron rules hold: real Arabic (no Lorem), AA contrast, all states (default/loading/empty/error/
+  disabled/focus/selected), logical RTL properties (`ps`/`pe`/`ms`/`me`/`start`/`end`), `.ltr` only on
+  **inline** spans, and **any new colour enters the token block first**.
+
+### «Vision UI Dashboard» (ADR-035, 2026-07-27) — ⛔ SUPERSEDED by persimmon-on-paper above
+> Historical — no longer binding. Source: Creative Tim/Simmmple **Vision UI Dashboard React** — `github.com/creativetimofficial/vision-ui-dashboard-react`, theme files `src/assets/theme/base/{colors,typography,borders,boxShadows}.js` + `components/card/index.js`. **It is Material-UI**, so it can never be installed alongside Tailwind (own reset, own styling engine, DOM-manipulating JS against React, two systems shipped) — it is re-expressed through our token layer. Read the theme files before touching UI.
 - **DARK is the default** — Vision UI ships no light mode. `[data-theme='light']` is a derived opt-in; the pre-paint script in `app/layout.tsx` stores `light` as the only non-default value. **Gradients, shadows and hover motion are all PART of this language** (the Apple system banned all three).
 - **The five things that make it read as Vision UI:** **(1)** a deep navy `#030c1d` "space" canvas under a fixed `cover` gradient — never flat black. **(2)** Cards are a **diagonal gradient** `126.97deg rgba(6,11,40,.74) → rgba(10,14,35,.71)` + backdrop blur, radius 20, padding 22px, wide soft shadow — never a flat fill. **(3) THE SIGNATURE:** a radial hairline `radial-gradient(94.43% 69.43% at 50% 50%, #fff, transparent)` painted through a mask so it glows brightest mid-edge and fades at the corners (`.card::before`, or `.ring-gradient` on any surface). **(4)** An accent **PAIR**, not one: info blue `#0075ff → #21d4fd` and primary violet `#4318ff → #9f7aea`. **(5)** Plus Jakarta Sans — headings **500**, buttons **700**, body 16px.
 - **Enforcement is again in `app/tailwind.config.ts`, which OVERRIDES Tailwind's scales** — `text-base`=16px, `font-semibold`=**500** (the ladder is 300/400/500/700, no 600), `rounded-card`=20 / `rounded-button`=12 / `rounded-form`=24, and the shadow scale is Vision UI's own. **A future reskin must revisit this config, not just `globals.css`.**

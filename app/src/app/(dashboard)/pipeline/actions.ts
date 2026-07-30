@@ -16,7 +16,13 @@ import {
   getClipPresignedUrl,
   updateClipMetadata,
 } from '@/lib/data/clips'
-import { hasActivePost, createScheduledPost } from '@/lib/data/posts'
+import {
+  countPublishedToday,
+  createScheduledPost,
+  getPublishPolicy,
+  hasActivePost,
+} from '@/lib/data/posts'
+import { evaluatePublishGuard } from '@/lib/guardrails/policy'
 import { findProcessedSource, youtubeVideoId } from '@/lib/data/sources'
 import { UserFacingError } from '@/lib/errors'
 
@@ -116,7 +122,24 @@ const publishTargetSchema = z.object({
  * from a draft is allowed because that guard — not the clip status — is the real
  * "no double post" gate.
  */
-export async function publishClipToTargets(clipId: string, rawTargets: unknown): Promise<ActionState> {
+export async function publishClipToTargets(
+  clipId: string,
+  rawTargets: unknown,
+  /**
+   * Did a HUMAN review this fan-out and ask for it?
+   *
+   * This is what `settings.require_publish_confirmation` actually guards. Its
+   * purpose (SECURITY.md) is to stop the AI agent publishing on its own, not to
+   * make a person click twice — so a UI where the owner saw the platforms, the
+   * per-platform title and the schedule and then pressed "publish" passes `true`.
+   *
+   * Any autonomous caller — the agent tools, a future automation — must pass
+   * `false` (the default), and will be refused while the setting is on. Defaulting
+   * to false is the safe direction: a caller that does not think about this is
+   * treated as not having asked.
+   */
+  confirmed = false,
+): Promise<ActionState> {
   const id = z.string().uuid().safeParse(clipId)
   if (!id.success) return { ok: false, message: 'مقطع غير صالح.' }
   const parsed = z.array(publishTargetSchema).min(1).max(10).safeParse(rawTargets)
@@ -124,6 +147,26 @@ export async function publishClipToTargets(clipId: string, rawTargets: unknown):
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
+
+  /**
+   * The guardrail, enforced SERVER-SIDE — which it previously was not.
+   *
+   * `evaluatePublishGuard` has existed in `lib/guardrails/policy.ts` since the
+   * first phase, its own doc comment claims "no action bypasses these", and it had
+   * **no call site**: the transplanted capability registry documents the gap
+   * verbatim ("الحد اليومي بيتحفظ بس محدش بيفرضه"). So `daily_post_limit` and
+   * `require_publish_confirmation` were settings the owner could change that
+   * changed nothing — a lie told by the settings page.
+   *
+   * The publish sheet computes the same verdict client-side to grey out rows, but
+   * a client-side check is a hint, not a guard: this action is directly callable.
+   */
+  const policy = await getPublishPolicy(org.orgId)
+  const guard = evaluatePublishGuard(policy, await countPublishedToday(org.orgId, policy.timezone))
+  if (guard.status === 'blocked') return { ok: false, message: guard.reason }
+  if (guard.status === 'needs_confirmation' && !confirmed) {
+    return { ok: false, message: guard.reason }
+  }
 
   const nowMs = Date.now()
   const isFuture = (iso: string | null): boolean => iso != null && new Date(iso).getTime() > nowMs

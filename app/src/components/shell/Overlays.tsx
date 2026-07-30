@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn';
 import { evaluatePublishGuard, type GuardVerdict } from '@/lib/studio/derive';
 import { clock, span } from '@/lib/format';
 import { T } from '@/lib/motion';
-import { NOW } from '@/lib/now';
+import { nowInstant } from '@/lib/now';
 import type { MessageKey } from '@/lib/messages';
 import { usePrefs, useLabels, useT } from '@/lib/prefs';
 import { platformBg } from '@/lib/series';
@@ -181,7 +181,9 @@ function PublishSheet() {
       scheduledAt,
     }));
 
-    const res = await publishClipToTargets(clip.id, targets);
+    // `true`: the owner saw every platform, its title and the schedule in this
+    // sheet and asked for it. See the param's doc in the action.
+    const res = await publishClipToTargets(clip.id, targets, true);
     setBusy(false);
     toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر النشر — جرّب تاني.');
     if (!res?.ok) return;
@@ -366,7 +368,7 @@ function PublishSheet() {
             ]}
           />
           {when === 'later' ? (
-            <Field label="الموعد" hint={`بتوقيت القاهرة — دلوقتي ${clock(NOW.toISOString(), locale)}`}>
+            <Field label="الموعد" hint={`بتوقيت القاهرة — دلوقتي ${clock(nowInstant().toISOString(), locale)}`}>
               <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={cn(inputClass, 'ltr-num')} />
             </Field>
           ) : null}

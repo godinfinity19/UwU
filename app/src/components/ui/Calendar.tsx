@@ -6,7 +6,7 @@ import { useMemo, useState, type DragEvent } from 'react';
 import { cn } from '@/lib/cn';
 import { clock, dayKeyIn, weekdayLabels } from '@/lib/format';
 import { T } from '@/lib/motion';
-import { NOW, TZ } from '@/lib/now';
+import { nowInstant, TZ } from '@/lib/now';
 import { usePrefs, useLabels } from '@/lib/prefs';
 import { platformBg } from '@/lib/series';
 import { type Platform } from '@/lib/types';
@@ -66,7 +66,7 @@ export function Calendar({
   const [dragging, setDragging] = useState<string | null>(null);
 
   const labels = useMemo(() => weekdayLabels(locale), [locale]);
-  const todayKey = dayKeyIn(NOW);
+  const todayKey = dayKeyIn(nowInstant());
   const anchorMonth = anchor.getUTCMonth();
 
   const days = useMemo(() => {

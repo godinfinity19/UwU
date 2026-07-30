@@ -36,6 +36,7 @@ export function DashboardShell({
   data,
   dropped,
   degraded,
+  loadedAt,
   userName,
   email,
   children,
@@ -43,6 +44,7 @@ export function DashboardShell({
   data: StudioData;
   dropped: number;
   degraded: string[];
+  loadedAt: string;
   userName: string;
   email: string;
   children: React.ReactNode;
@@ -50,7 +52,7 @@ export function DashboardShell({
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   return (
-    <StudioProvider data={data} dropped={dropped} degraded={degraded}>
+    <StudioProvider data={data} dropped={dropped} degraded={degraded} loadedAt={loadedAt}>
       {/* one curve for every animation in the tree, set once */}
       <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
         <ScrollProgress />

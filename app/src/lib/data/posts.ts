@@ -45,3 +45,70 @@ export async function createScheduledPost(orgId: string, input: ScheduledPostInp
   })
   if (error) throw new Error(`createScheduledPost failed: ${error.message}`)
 }
+
+/** A wide-enough window to contain "today" in any timezone, in milliseconds. */
+const TWO_DAYS_MS = 48 * 60 * 60 * 1000
+
+/**
+ * How many posts this org has published *today*, in the owner's timezone.
+ *
+ * This is the denominator of `settings.daily_post_limit`, so the day boundary has
+ * to be the owner's local one — counting a UTC day would let the limit reset in
+ * the middle of a Cairo evening. The query takes a 48-hour window (wide enough to
+ * contain the local day at any offset) and the calendar comparison happens in JS,
+ * because Postgres would need the timezone pushed into the predicate.
+ *
+ * Deliberately uses `Date.now()`, NOT `lib/now.ts` — a Server Action runs outside
+ * the render that pins that instant.
+ */
+export async function countPublishedToday(orgId: string, timeZone: string): Promise<number> {
+  const admin = createSupabaseAdminClient()
+  const since = new Date(Date.now() - TWO_DAYS_MS).toISOString()
+
+  const { data, error } = await admin
+    .from('posts')
+    .select('published_at')
+    .eq('org_id', orgId)
+    .eq('status', 'published')
+    .gte('published_at', since)
+  if (error) throw new Error(`countPublishedToday failed: ${error.message}`)
+
+  const dayKey = (d: Date): string =>
+    new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(d)
+
+  const today = dayKey(new Date())
+  return (data ?? []).filter((row) => {
+    const at = row.published_at
+    return typeof at === 'string' && dayKey(new Date(at)) === today
+  }).length
+}
+
+/** The two settings the publish guard reads, plus the timezone its day boundary needs. */
+export type PublishPolicy = {
+  require_publish_confirmation: boolean
+  daily_post_limit: number
+  timezone: string
+}
+
+/**
+ * The org's publish policy, defaulted to the SAFE end of every switch.
+ *
+ * A missing settings row must never read as "auto-publish, no confirmation", so
+ * the fallbacks match the column defaults in `0001_schema.sql` rather than being
+ * permissive.
+ */
+export async function getPublishPolicy(orgId: string): Promise<PublishPolicy> {
+  const admin = createSupabaseAdminClient()
+  const { data, error } = await admin
+    .from('settings')
+    .select('require_publish_confirmation, daily_post_limit, timezone')
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (error) throw new Error(`getPublishPolicy failed: ${error.message}`)
+
+  return {
+    require_publish_confirmation: data?.require_publish_confirmation ?? true,
+    daily_post_limit: typeof data?.daily_post_limit === 'number' ? data.daily_post_limit : 5,
+    timezone: data?.timezone ?? 'Africa/Cairo',
+  }
+}

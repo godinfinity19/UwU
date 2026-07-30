@@ -15,7 +15,7 @@
 import { ANALYTICS_CAPABILITY, canAct, capability, type CapabilityKey } from '@/lib/capability';
 import type { MessageKey, Params } from '@/lib/messages';
 import { dayKeyIn, hourIn, hoursSince, weekdayIn } from '@/lib/format';
-import { NOW } from '@/lib/now';
+import { nowInstant } from '@/lib/now';
 import {
   EXPECTED_SEC,
   PLATFORMS,
@@ -180,7 +180,7 @@ export function derivePublishing(clips: Clip[], posts: Post[]): PublishingView {
      01:00 Cairo belongs to that day, and bucketing on UTC would move it. */
   const trend: number[] = Array<number>(14).fill(0);
   const trendLabels: string[] = [];
-  for (let i = 13; i >= 0; i -= 1) trendLabels.push(dayKeyIn(new Date(NOW.getTime() - i * DAY)));
+  for (let i = 13; i >= 0; i -= 1) trendLabels.push(dayKeyIn(new Date(nowInstant().getTime() - i * DAY)));
 
   const slotOf = new Map(trendLabels.map((k, i) => [k, i]));
   for (const p of published) {
@@ -201,9 +201,9 @@ export function derivePublishing(clips: Clip[], posts: Post[]): PublishingView {
    * dashboard tells, and it always reads as a decline. The previous window is
    * cut at the same offset into the month.
    */
-  const monthStart = Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), 1);
-  const elapsed = NOW.getTime() - monthStart;
-  const prevMonthStart = Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() - 1, 1);
+  const monthStart = Date.UTC(nowInstant().getUTCFullYear(), nowInstant().getUTCMonth(), 1);
+  const elapsed = nowInstant().getTime() - monthStart;
+  const prevMonthStart = Date.UTC(nowInstant().getUTCFullYear(), nowInstant().getUTCMonth() - 1, 1);
   const prevCut = prevMonthStart + elapsed;
 
   const firstPublish = new Map<string, number>();
@@ -215,7 +215,7 @@ export function derivePublishing(clips: Clip[], posts: Post[]): PublishingView {
   }
   const stamps = [...firstPublish.values()];
 
-  const monthToDate = stamps.filter((t) => t >= monthStart && t <= NOW.getTime()).length;
+  const monthToDate = stamps.filter((t) => t >= monthStart && t <= nowInstant().getTime()).length;
   const previousMonthToDate = stamps.filter((t) => t >= prevMonthStart && t < prevCut).length;
 
   const scheduled = posts.filter((p) => p.status === 'scheduled');
@@ -230,7 +230,7 @@ export function derivePublishing(clips: Clip[], posts: Post[]): PublishingView {
     previousMonthToDate,
     monthDelta: monthToDate - previousMonthToDate,
     scheduledCount: scheduled.length,
-    overdue: scheduled.filter((p) => p.scheduledAt !== null && new Date(p.scheduledAt).getTime() < NOW.getTime()),
+    overdue: scheduled.filter((p) => p.scheduledAt !== null && new Date(p.scheduledAt).getTime() < nowInstant().getTime()),
     failedPosts: posts.filter((p) => p.status === 'failed'),
   };
 }
@@ -374,7 +374,7 @@ export function deriveGoals(goals: Goal[], clips: Clip[], posts: Post[]): GoalVi
     const to = new Date(goal.endsAt).getTime();
     const achieved = stamps.filter((t) => t >= from && t < to).length;
 
-    const elapsed = Math.min(1, Math.max(0, (NOW.getTime() - from) / (to - from)));
+    const elapsed = Math.min(1, Math.max(0, (nowInstant().getTime() - from) / (to - from)));
     const expected = Math.round(goal.target * elapsed);
 
     return {
@@ -385,7 +385,7 @@ export function deriveGoals(goals: Goal[], clips: Clip[], posts: Post[]): GoalVi
       elapsedPct: Math.round(elapsed * 100),
       ahead: achieved >= expected,
       remaining: Math.max(0, goal.target - achieved),
-      daysLeft: Math.max(0, Math.ceil((to - NOW.getTime()) / DAY)),
+      daysLeft: Math.max(0, Math.ceil((to - nowInstant().getTime()) / DAY)),
     };
   });
 }
@@ -619,7 +619,7 @@ export function evaluatePublishGuard(input: {
 }
 
 export function publishedToday(posts: Post[]): number {
-  const today = dayKeyIn(NOW);
+  const today = dayKeyIn(nowInstant());
   return posts.filter((p) => p.status === 'published' && p.publishedAt !== null && dayKeyIn(p.publishedAt) === today)
     .length;
 }
@@ -1006,7 +1006,7 @@ export function deriveCalendar(posts: Post[], clips: Clip[]): Map<string, Calend
       post,
       clip: byId.get(post.clipId),
       dayKey,
-      overdue: post.status === 'scheduled' && new Date(at).getTime() < NOW.getTime(),
+      overdue: post.status === 'scheduled' && new Date(at).getTime() < nowInstant().getTime(),
     };
     const list = out.get(dayKey);
     if (list) list.push(entry);
