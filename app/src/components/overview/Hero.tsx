@@ -63,10 +63,12 @@ export function Hero() {
           other. */}
       <N8nPulse />
 
-      {/* `lg:pe-[240px]` reserves the deck's column. Without it the hero's text
-          runs under it, which reads as a layout bug rather than as depth. The deck
-          hides itself below `lg`, and the padding goes with it. */}
-      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6 lg:pe-[240px]">
+      {/* The padding reserves the deck's column, and the number is derived, not
+          picked: the deck fans to 230px (94 + 68 × 2) and sits 28px from the end,
+          so anything under 258px puts the hero's text beneath the opened fan — a
+          layout bug wearing depth's clothes. The deck hides below `lg` and the
+          reservation goes with it. */}
+      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6 lg:pe-[266px]">
         <AnimatePresence mode="wait">
           <motion.div key={view.hero} variants={swapVariants} initial="enter" animate="center" exit="exit">
             {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
@@ -262,13 +264,21 @@ function Alerts() {
         disappearing into the dark hero.
       */}
       <span
-        className="mb-3 inline-flex items-center gap-[6px] rounded-full border border-brand-500/35 px-[11px] py-[4px] text-xs font-medium text-white shadow-[0_2px_14px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(217_84_43_/_0.12),inset_0_1px_0_rgb(255_255_255_/_0.08)]"
+        className="mb-[10px] inline-flex items-center gap-[5px] rounded-full px-[9px] py-[2px] text-mono-lg font-medium text-white/95 shadow-[0_2px_12px_rgb(0_0_0_/_0.45),inset_0_1px_0_rgb(255_255_255_/_0.06)]"
         style={{
+          /*
+            No border, and the orange never reaches full strength.
+            Six stops instead of four, each one a short step from the last, so the
+            black does not *meet* the persimmon — it dissolves into it. The final
+            stop is `#B8421F` at 72% over the near-black beneath it, which is what
+            keeps the tail readable as a colour rather than as a bright edge: a
+            100%-opaque terminal stop on a dark plate always reads as a rim.
+          */
           backgroundImage:
-            'linear-gradient(102deg, #18171A 0%, #201F24 46%, #3A2016 72%, #B8421F 100%)',
+            'linear-gradient(101deg, #141316 0%, #1A191D 30%, #241F21 52%, #33231D 68%, #55291B 84%, rgb(184 66 31 / 0.72) 100%)',
         }}
       >
-        <Icon name="alert" size={12} className="text-brand-lift" />
+        <Icon name="alert" size={10} className="text-brand-lift/85" />
         {t('ov.hero.blockedCount', { n: view.alerts.length })}
       </span>
       <h2 className="text-hero font-semibold text-white">{t('ov.hero.alertTitle')}</h2>
@@ -294,9 +304,19 @@ function Alerts() {
               <span className="min-w-0 flex-1 text-body leading-snug text-white/85">
                 <span className="font-medium text-white">{t(a.titleKey, a.params)}</span>
                 <span className="text-white/60"> — {t(a.detailKey, a.params)}</span>{' '}
-                <span className="ms-1 inline-flex items-center gap-[3px] whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-[7px] py-[1px] align-middle font-mono text-mono-sm text-white/70 transition-colors duration-150 ease-brand group-hover/alert:border-white/40 group-hover/alert:bg-white/20 group-hover/alert:text-white">
+                {/*
+                  A link, not a chip. It was a bordered pill, which made every
+                  alert end in a small box — three of them stacked read as a
+                  column of buttons parked beside the sentences rather than as
+                  part of them. Underlined text in the sentence's own colour is
+                  the oldest and least noisy way to say "this is the way out",
+                  and it costs the row no height at all.
+
+                  `decoration-white/30` at rest and full white on hover keeps the
+                  underline present without letting it compete with the words.
+                */}
+                <span className="ms-1 whitespace-nowrap font-medium text-white/85 underline decoration-white/30 decoration-1 underline-offset-[3px] transition-[color,text-decoration-color] duration-150 ease-brand group-hover/alert:text-white group-hover/alert:decoration-white">
                   {t(a.fixLabelKey)}
-                  <Icon name="chevron-left" size={10} className="ltr:rotate-180" />
                 </span>
               </span>
             </Link>

@@ -16,15 +16,15 @@ import { Icon } from '@/components/ui/Icon';
  *  The notification island — one object in the header that morphs.
  * ════════════════════════════════════════════════════════════════════════════
  *
- * This REPLACES the floating bottom capsule and the header's separate bell.
- * Two surfaces telling one story is two places to look and two chances to miss
- * the thing that matters, so there is now exactly one.
+ * It REPLACES the floating bottom capsule and the header's separate bell. Two
+ * surfaces telling one story is two places to look and two chances to miss the
+ * thing that matters, so there is now exactly one.
  *
  * ## Why a morph and not a dropdown
  *
  * A dropdown *appears*: a new box arrives over the page and the trigger stays
  * behind, so the eye has to find the relationship between them. This expands —
- * the same element grows from pill to panel — which is the whole idea behind
+ * the same element grows from a chip to a panel — which is the idea behind
  * Apple's Dynamic Island: the resting state and the open state are one object,
  * so nothing has to be re-located when it opens.
  *
@@ -33,27 +33,22 @@ import { Icon } from '@/components/ui/Icon';
  * exchange — the clip is not a detail, it is what makes the growth read as one
  * surface stretching rather than two panels crossfading.
  *
- * ## Where the look comes from
+ * ## The material
  *
- * The owner asked for the glass of a specific Framer community component
- * («Notification Center» by Ali Çorak). Its measured values were `#141414`
- * panel, `#1E1E1E` rows, a pill trigger, ~10-11px row radius and a three-layer
- * shadow. Those map onto tokens we ALREADY have — `ink-900` is `#18171A` and
- * `ink-850` is `#201F24`, within a couple of points of the source — so the look
- * is reproduced without a single new colour entering the system.
+ * White, and **borderless by instruction**. That removes the usual way a light
+ * panel states its edge, so the separation is carried entirely by the shadow —
+ * and the three-layer shadow measured off the reference component is finally
+ * being used the way it was designed, since it was authored for a light page in
+ * the first place.
  *
- * The component's CODE is not reused. It is licence-restricted, it is written
- * in Framer's own component API against inline styles, and its copy is typed by
- * hand per instance. What was taken is the interaction — a bell, an unread
- * count, an expanding panel, a list of title/detail/date — which is a pattern,
- * not an asset.
+ * The corners are the product's ordinary radii (`in` at rest, `card` open), not
+ * a pill: a capsule reads as a *button*, and this is a surface.
  *
- * ## The one thing ours does that the source cannot
+ * ## The one thing ours does that a static notification component cannot
  *
- * The source lists text somebody typed. This lists **derived state**: alerts
- * from `deriveAlerts`, live runs, and failed runs — the same values the hero
- * and the activity view already read. Nothing here is authored, so nothing here
- * can be out of date.
+ * It lists **derived state**: alerts from `deriveAlerts`, live runs, and failed
+ * runs — the same values the hero and the activity view already read. Nothing
+ * here is authored, so nothing here can be out of date.
  */
 
 /* Apple's island is springy, not eased — it overshoots very slightly and
@@ -68,6 +63,15 @@ const STATE_ICON: Record<IslandState, string> = {
   busy: 'automations',
   attention: 'bell',
   calm: 'check',
+};
+
+/** on white, every accent moves to its AA-safe `ink` step — the `lift` tones are
+    for dark surfaces and drop to ~3:1 here */
+const STATE_TONE: Record<IslandState, string> = {
+  failed: 'text-critical-ink',
+  busy: 'text-brand-600',
+  attention: 'text-warning-ink',
+  calm: 'text-success-ink',
 };
 
 export function NotificationIsland() {
@@ -118,12 +122,12 @@ export function NotificationIsland() {
 
   const restLabel =
     failed > 0
-      ? `${failed} ${failed === 1 ? 'عطل' : 'أعطال'}`
+      ? `${failed} ${failed === 1 ? 'عُطل' : 'أعطال'}`
       : busy > 0
-        ? `${busy} ${busy === 1 ? 'تشغيلة' : 'تشغيلات'}`
+        ? `${busy} ${busy === 1 ? 'تشغيل' : 'عمليات تشغيل'}`
         : alerts.length > 0
-          ? `${alerts.length} محتاج نظرك`
-          : 'كل حاجة هادية';
+          ? `${alerts.length} بانتظار المراجعة`
+          : 'لا يوجد جديد';
 
   const move = reduce ? { duration: 0.2 } : ISLAND_SPRING;
 
@@ -131,17 +135,17 @@ export function NotificationIsland() {
     /* The wrapper reserves the RESTING footprint so the header's row does not
        reflow when the island grows — the island itself is absolute inside it and
        overflows downward, floating over the page the way a notch does. */
-    <div ref={box} className="relative h-[34px] w-[132px] shrink-0">
+    <div ref={box} className="relative h-[34px] w-[150px] shrink-0">
       <motion.div
         layout
         transition={move}
-        style={{ borderRadius: activityOpen ? 22 : 999 }}
+        style={{ borderRadius: activityOpen ? 16 : 10 }}
         className={cn(
           /* `min-h` is not cosmetic: `AnimatePresence mode="wait"` empties the
              box for one commit between exit and enter, and without a floor the
              layout spring gets a collapse-to-nothing to animate through. */
-          'island absolute end-0 top-0 z-50 min-h-[34px] overflow-hidden text-white',
-          activityOpen ? 'w-[min(392px,calc(100vw-2rem))]' : 'w-[132px]',
+          'island absolute end-0 top-0 z-50 min-h-[34px] overflow-hidden text-ink-900',
+          activityOpen ? 'w-[min(392px,calc(100vw-2rem))]' : 'w-[150px]',
         )}
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -160,8 +164,8 @@ export function NotificationIsland() {
                 n8nUrl={view.data.n8n.url}
               >
                 {failed === 0 && busy === 0 && alerts.length === 0 ? (
-                  <p className="px-2 py-8 text-center text-body text-white/45">
-                    مفيش شغل جاري ولا حاجة محتاجة نظرك.
+                  <p className="px-2 py-8 text-center text-body text-ink-500">
+                    لا توجد عمليات جارية ولا عناصر بانتظار المراجعة.
                   </p>
                 ) : null}
 
@@ -170,7 +174,7 @@ export function NotificationIsland() {
                     key={f.id}
                     tone="critical"
                     icon="x-circle"
-                    title={`${L.run(f.kind)} — فشل`}
+                    title={`${L.run(f.kind)} — أخفق`}
                     detail={f.subject}
                     raw={f.message ?? undefined}
                     meta={since(f.startedAt, locale)}
@@ -217,36 +221,24 @@ export function NotificationIsland() {
               onClick={() => setActivityOpen(true)}
               aria-expanded={false}
               aria-label={unread > 0 ? t('a11y.alerts') : t('a11y.noAlerts')}
-              className="flex h-[34px] w-[132px] items-center gap-2 ps-[11px] pe-[10px]"
+              className="flex h-[34px] w-[150px] items-center gap-2 ps-[11px] pe-[10px]"
             >
               <span className="relative grid h-[16px] w-[16px] shrink-0 place-items-center">
-                <Icon
-                  name={STATE_ICON[state]}
-                  size={13}
-                  className={
-                    state === 'failed'
-                      ? 'text-critical-lift'
-                      : state === 'busy'
-                        ? 'text-brand-lift'
-                        : state === 'attention'
-                          ? 'text-warning-lift'
-                          : 'text-success-lift'
-                  }
-                />
+                <Icon name={STATE_ICON[state]} size={13} className={STATE_TONE[state]} />
                 {state === 'busy' ? (
                   <span
                     aria-hidden
-                    className="absolute inset-0 animate-pulse-ring rounded-full border border-brand-lift"
+                    className="absolute inset-0 animate-pulse-ring rounded-full border border-brand-400"
                   />
                 ) : null}
               </span>
 
-              <span className="min-w-0 flex-1 truncate text-start text-xs font-medium text-white/90">
+              <span className="min-w-0 flex-1 truncate text-start text-xs font-medium text-ink-700">
                 {restLabel}
               </span>
 
               {unread > 0 ? (
-                <span className="ltr-num grid h-[17px] min-w-[17px] shrink-0 place-items-center rounded-full bg-white px-[5px] font-mono text-mono-sm font-semibold text-ink-900 tabular-nums">
+                <span className="ltr-num grid h-[17px] min-w-[17px] shrink-0 place-items-center rounded-full bg-ink-900 px-[5px] font-mono text-mono-sm font-semibold text-white tabular-nums">
                   {unread}
                 </span>
               ) : null}
@@ -258,12 +250,12 @@ export function NotificationIsland() {
       {/* announced even while the island is shut — the entire point of it */}
       <p aria-live="polite" className="sr-only">
         {failed > 0
-          ? `${failed} تشغيلة فشلت`
+          ? `${failed} عملية تشغيل أخفقت`
           : busy > 0
-            ? `${busy} تشغيلة بتشتغل`
+            ? `${busy} عملية تشغيل قيد التنفيذ`
             : alerts.length > 0
-              ? `${alerts.length} حاجة محتاجة نظرك`
-              : 'مفيش شغل جاري'}
+              ? `${alerts.length} عنصر بانتظار المراجعة`
+              : 'لا توجد عمليات جارية'}
       </p>
     </div>
   );
@@ -284,16 +276,19 @@ function Panel({
 }) {
   return (
     <div className="w-[min(392px,calc(100vw-2rem))]">
-      <header className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-3">
-        <h2 className="flex-1 text-card font-semibold text-white">مركز الإشعارات</h2>
-        <span className="font-mono text-mono-sm uppercase tracking-caps text-white/35">
+      {/* Separators are `ink-100`, the wash step — on a borderless white panel a
+          hairline inside it would read as the edge the panel deliberately does
+          not have. */}
+      <header className="flex items-center gap-3 border-b border-ink-100 px-4 py-3">
+        <h2 className="flex-1 text-card font-semibold text-ink-900">مركز الإشعارات</h2>
+        <span className="font-mono text-mono-sm uppercase tracking-caps text-ink-500">
           كل {Math.round(pollMs / 1000)} ثانية
         </span>
         <button
           type="button"
           onClick={onClose}
           aria-label="إغلاق"
-          className="grid h-[24px] w-[24px] place-items-center rounded-full text-white/45 transition-colors duration-150 ease-brand hover:bg-white/10 hover:text-white"
+          className="grid h-[24px] w-[24px] place-items-center rounded-full text-ink-500 transition-colors duration-150 ease-brand hover:bg-ink-100 hover:text-ink-900"
         >
           <Icon name="close" size={12} />
         </button>
@@ -301,14 +296,13 @@ function Panel({
 
       <div className="max-h-[min(52vh,420px)] overflow-y-auto p-2">{children}</div>
 
-      <footer className="flex items-center justify-between gap-2 border-t border-white/[0.07] px-4 py-[10px]">
-        <span className="ltr-num truncate font-mono text-mono-sm text-white/35">n8n · {n8nUrl}</span>
+      <footer className="flex items-center justify-between gap-2 border-t border-ink-100 px-4 py-[10px]">
+        <span className="ltr-num truncate font-mono text-mono-sm text-ink-500">n8n · {n8nUrl}</span>
         <Link
           href="/connections"
-          className="inline-flex shrink-0 items-center gap-[4px] rounded-full border border-white/15 bg-white/[0.06] px-[9px] py-[3px] text-xs text-white/75 transition-colors duration-150 ease-brand hover:border-white/35 hover:bg-white/15 hover:text-white"
+          className="shrink-0 whitespace-nowrap text-xs font-medium text-brand-600 underline decoration-brand-600/30 decoration-1 underline-offset-[3px] transition-[text-decoration-color] duration-150 ease-brand hover:decoration-brand-600"
         >
-          سجل التشغيلات
-          <Icon name="chevron-left" size={10} className="ltr:rotate-180" />
+          سجل عمليات التشغيل
         </Link>
       </footer>
     </div>
@@ -320,14 +314,15 @@ function Panel({
 type RowTone = 'critical' | 'warning' | 'live';
 
 const TONE_ICON: Record<RowTone, string> = {
-  critical: 'text-critical-lift',
-  warning: 'text-warning-lift',
-  live: 'text-brand-lift',
+  critical: 'text-critical-ink',
+  warning: 'text-warning-ink',
+  live: 'text-brand-600',
 };
 
 /**
- * A row is `ink-850` on `ink-900` — the source's `#1E1E1E` on `#141414`, which
- * is the whole reason its list reads as separated without a single divider.
+ * A row is `ink-50` on white — the reference component's "rows one step off the
+ * panel", inverted for a light surface. That single step is what lets the list
+ * read as separated items without a single divider between them.
  */
 function Row({
   tone,
@@ -356,72 +351,69 @@ function Row({
   expectedMin?: number;
 }) {
   const body = (
-    <>
-      <div className="flex items-start gap-[10px]">
-        <span className="mt-[1px] grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-white/[0.07]">
-          <Icon name={icon} size={11} className={TONE_ICON[tone]} />
-        </span>
+    <div className="flex items-start gap-[10px]">
+      <span className="mt-[1px] grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-white">
+        <Icon name={icon} size={11} className={TONE_ICON[tone]} />
+      </span>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <p className="min-w-0 flex-1 truncate text-body font-medium text-white">{title}</p>
-            {meta ? (
-              <span className="ltr-num shrink-0 font-mono text-mono-sm text-white/35 tabular-nums">
-                {meta}
-              </span>
-            ) : null}
-          </div>
-
-          {detail ? (
-            <p className="mt-[2px] line-clamp-2 text-xs leading-relaxed text-white/50">{detail}</p>
-          ) : null}
-
-          {raw ? (
-            <p className="ltr-num mt-[6px] rounded-in border border-critical-lift/25 bg-critical-lift/[0.08] px-[9px] py-[6px] font-mono text-mono-sm leading-relaxed text-critical-lift">
-              {raw}
-            </p>
-          ) : null}
-
-          {typeof progress === 'number' ? (
-            <div className="mt-[7px]">
-              <span className="block h-[4px] w-full overflow-hidden rounded-full bg-white/10">
-                <motion.span
-                  className={cn(
-                    'block h-full rounded-full',
-                    overrunning ? 'bg-warning-lift' : 'bg-brand-lift',
-                  )}
-                  initial={false}
-                  animate={{ width: `${progress}%` }}
-                  transition={{ duration: 0.3 }}
-                />
-              </span>
-              <p className={cn('mt-[4px] text-xs', overrunning ? 'text-warning-lift' : 'text-white/40')}>
-                {overrunning
-                  ? `بياخد وقت أطول من المعتاد — المتوقع ${expectedMin} دقيقة`
-                  : `${progress}% · المتوقع ${expectedMin} دقيقة`}
-              </p>
-            </div>
-          ) : null}
-
-          {href && hrefLabel ? (
-            <span className="mt-[7px] inline-flex items-center gap-[4px] rounded-full border border-white/15 bg-white/[0.06] px-[8px] py-[2px] font-mono text-mono-sm text-white/65 transition-colors duration-150 ease-brand group-hover/row:border-white/35 group-hover/row:bg-white/15 group-hover/row:text-white">
-              {hrefLabel}
-              <Icon name="chevron-left" size={10} className="ltr:rotate-180" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <p className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">{title}</p>
+          {meta ? (
+            <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-500 tabular-nums">
+              {meta}
             </span>
           ) : null}
         </div>
+
+        {detail ? (
+          <p className="mt-[2px] line-clamp-2 text-xs leading-relaxed text-ink-600">{detail}</p>
+        ) : null}
+
+        {raw ? (
+          <p className="ltr-num mt-[6px] rounded-in bg-critical-wash px-[9px] py-[6px] font-mono text-mono-sm leading-relaxed text-critical-ink">
+            {raw}
+          </p>
+        ) : null}
+
+        {typeof progress === 'number' ? (
+          <div className="mt-[7px]">
+            <span className="block h-[4px] w-full overflow-hidden rounded-full bg-ink-150">
+              <motion.span
+                className={cn(
+                  'block h-full rounded-full',
+                  overrunning ? 'bg-warning-lift' : 'bg-brand-500',
+                )}
+                initial={false}
+                animate={{ width: `${progress}%` }}
+                transition={{ duration: 0.3 }}
+              />
+            </span>
+            <p className={cn('mt-[4px] text-xs', overrunning ? 'text-warning-ink' : 'text-ink-500')}>
+              {overrunning
+                ? `المدة تجاوزت المعتاد — المتوقع ${expectedMin} دقيقة`
+                : `${progress}٪ · المتوقع ${expectedMin} دقيقة`}
+            </p>
+          </div>
+        ) : null}
+
+        {href && hrefLabel ? (
+          <span className="mt-[6px] inline-block font-medium text-brand-600 underline decoration-brand-600/30 decoration-1 underline-offset-[3px] transition-[text-decoration-color] duration-150 ease-brand group-hover/row:decoration-brand-600">
+            {hrefLabel}
+          </span>
+        ) : null}
       </div>
-    </>
+    </div>
   );
 
-  const shell = 'group/row block rounded-in bg-ink-850 px-[10px] py-[10px]';
+  const shell = 'group/row block rounded-in bg-ink-50 px-[10px] py-[10px]';
 
   /* A row with a fix is a link; a row without one is not pretending to be
      clickable. */
   return href ? (
     <Link
       href={href}
-      className={cn(shell, 'mb-[6px] transition-colors duration-150 ease-brand hover:bg-ink-800')}
+      className={cn(shell, 'mb-[6px] transition-colors duration-150 ease-brand hover:bg-ink-100')}
     >
       {body}
     </Link>

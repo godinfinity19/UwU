@@ -1129,73 +1129,6 @@ html.rv-off [data-reveal] {
   }
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   The hero's clip deck.
-
-   Each card needs its OWN fanned position, so this cannot be a Tailwind
-   `group-hover` variant — a group variant applies one shared value to every
-   member. Instead each card carries two positions as custom properties
-   (`--rest` and `--fan`, written inline by the component because they depend on
-   the card's depth) and these rules choose between them.
-
-   `:focus-within` is not decoration: without it the deck is a mouse-only
-   control, and its cards are links.
-   ═══════════════════════════════════════════════════════════════════════════ */
-@layer components {
-  .clip-deck-card {
-    transform: var(--rest);
-    transition:
-      transform 500ms cubic-bezier(0.2, 0.8, 0.25, 1),
-      border-color 240ms cubic-bezier(0.2, 0.8, 0.25, 1),
-      box-shadow 240ms cubic-bezier(0.2, 0.8, 0.25, 1);
-  }
-
-  .clip-deck:hover .clip-deck-card,
-  .clip-deck:focus-within .clip-deck-card {
-    transform: var(--fan);
-  }
-
-  /* The count is the answer to "how many are under there" — once they are all
-     visible it is answering a question nobody is asking any more. */
-  .clip-deck-count {
-    transition: opacity 240ms cubic-bezier(0.2, 0.8, 0.25, 1);
-  }
-  .clip-deck:hover .clip-deck-count,
-  .clip-deck:focus-within .clip-deck-count {
-    opacity: 0;
-  }
-
-  /* A slow breath at rest, so the deck reads as alive before it is touched. It
-     is on the WRAPPER, not the cards — the cards' own transform is already
-     carrying the fan, and animating the same property from two places is how
-     one silently wins. */
-  .clip-deck-float {
-    animation: deck-float 7s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-  .clip-deck:hover .clip-deck-float,
-  .clip-deck:focus-within .clip-deck-float {
-    animation-play-state: paused;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .clip-deck-float {
-      animation: none;
-    }
-    .clip-deck-card {
-      transition-duration: 1ms;
-    }
-  }
-}
-
-@keyframes deck-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-7px);
-  }
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    The tier plate — one component in three states.
@@ -1292,7 +1225,7 @@ html.rv-off [data-reveal] {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   The notification island — the ONE dark surface in a light-only product.
+   The notification island — white, borderless, and on the product's own radii.
 
    The design contract is paper + ink and has no dark theme. This is not a theme;
    it is an OBJECT, the same way `.on-ink` and the tier plate are: a near-black
@@ -1313,14 +1246,27 @@ html.rv-off [data-reveal] {
    ═══════════════════════════════════════════════════════════════════════════ */
 @layer components {
   .island {
-    background-color: rgb(24 23 26 / 0.9);
-    -webkit-backdrop-filter: blur(20px) saturate(165%);
-    backdrop-filter: blur(20px) saturate(165%);
+    background-color: rgb(255 255 255 / 0.94);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    /*
+      FOUR layers and NO border, by instruction.
+
+      Removing the border removes the only thing that normally states a white
+      panel's edge against warm paper, so the shadow has to do both jobs at once:
+      the first two layers are tight and comparatively dark — that is the EDGE,
+      standing in for the hairline the panel no longer has — and the last two are
+      wide and soft, which is the LIFT. Collapse them into one blur and the panel
+      either floats with no boundary or gains a grey rim.
+
+      Ink rather than pure black: a neutral shadow over a warm canvas reads cold,
+      and #18171A is the ink every other shadow in this system is mixed from.
+    */
     box-shadow:
-      0 0.6px 1.6px -1.5px rgb(0 0 0 / 0.24),
-      0 2.3px 6px -3px rgb(0 0 0 / 0.2),
-      0 10px 26px -4.5px rgb(0 0 0 / 0.18),
-      inset 0 0 0 1px rgb(255 255 255 / 0.07);
+      0 0.6px 1.6px -1.5px rgb(24 23 26 / 0.2),
+      0 2.3px 6px -3px rgb(24 23 26 / 0.17),
+      0 10px 26px -4.5px rgb(24 23 26 / 0.1),
+      0 22px 48px -18px rgb(24 23 26 / 0.14);
     /* The morph animates width and radius; telling the compositor up front is
        the difference between a spring and a stutter on a mid-range laptop. */
     will-change: width, border-radius;
@@ -1330,14 +1276,14 @@ html.rv-off [data-reveal] {
      rather than as blur — so it goes fully opaque instead. */
   @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .island {
-      background-color: #18171a;
+      background-color: #ffffff;
     }
   }
 
   /* Transparency is its own accessibility preference, separate from motion. */
   @media (prefers-reduced-transparency: reduce) {
     .island {
-      background-color: #18171a;
+      background-color: #ffffff;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
