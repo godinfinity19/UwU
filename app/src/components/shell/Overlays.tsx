@@ -1,7 +1,11 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+
+import { disconnectPlatform } from '@/app/(dashboard)/connections/platform-actions';
+import { publishClipToTargets, startClipJob } from '@/app/(dashboard)/pipeline/actions';
 
 import { ANALYTICS_CAPABILITY, capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
@@ -79,9 +83,11 @@ function PublishSheet() {
   const open = overlay.kind === 'publish';
   const clip = open ? overlay.clip : null;
 
+  const router = useRouter();
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [at, setAt] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [state, setState] = useState<Record<Platform, PerPlatform>>(() => blank());
 
   function blank(): Record<Platform, PerPlatform> {
@@ -143,15 +149,47 @@ function PublishSheet() {
   const needsConfirm =
     verdicts[chosen[0] ?? 'youtube']?.allowed && (verdicts[chosen[0] ?? 'youtube'] as { requiresConfirmation: boolean }).requiresConfirmation;
 
-  const submit = () => {
+  /**
+   * The real fan-out.
+   *
+   * The design source ended here with `toast('ok', '3 posts on their way')` and
+   * published nothing — a claim with no action behind it, which is the single
+   * worst kind of dead button because the reader has no reason to check. It calls
+   * `publishClipToTargets`, which re-runs the same guard server-side and holds a
+   * per-(clip, platform) lock so re-opening the sheet cannot double-post.
+   *
+   * The toast now reports what the SERVER said, success or failure — never a
+   * pre-written success string.
+   */
+  const submit = async () => {
     if (needsConfirm && !confirming) {
       setConfirming(true);
       return;
     }
-    toast('ok', `${chosen.length} ${chosen.length === 1 ? 'منشور' : 'منشورات'} ${when === 'now' ? 'في الطريق' : 'اتجدولوا'}`);
+    if (busy) return;
+
+    setBusy(true);
+    const scheduledAt = when === 'later' && at ? new Date(at).toISOString() : null;
+    const targets = chosen.map((platform) => ({
+      platform,
+      title: state[platform].title.trim() || null,
+      hashtags: state[platform].hashtags
+        .split(/[\s,،]+/)
+        .map((h) => h.replace(/^#/, '').trim())
+        .filter(Boolean)
+        .slice(0, 30),
+      scheduledAt,
+    }));
+
+    const res = await publishClipToTargets(clip.id, targets);
+    setBusy(false);
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر النشر — جرّب تاني.');
+    if (!res?.ok) return;
+
     setConfirming(false);
     setSeeded(null);
     closeOverlay();
+    router.refresh();
   };
 
   return (
@@ -346,6 +384,7 @@ function PlatformDrawer() {
   const { overlay, closeOverlay, view, openOverlay, toast } = useStudio();
   const t = useT();
   const L = useLabels();
+  const router = useRouter();
   const open = overlay.kind === 'platform';
   const platform = open ? overlay.platform : null;
   const conn = platform ? view.connections.all.find((c) => c.platform === platform) : null;
@@ -374,16 +413,31 @@ function PlatformDrawer() {
                 body: 'هيتشال التوكن المشفّر وهيتوقف النشر على المنصة دي.',
                 confirmLabel: 'افصل',
                 tone: 'danger',
-                onConfirm: () => toast('info', `${L.platform(platform)} اتفصل`),
+                // Real: deletes every vault key the platform registry lists for
+                // this platform. The design source only toasted "disconnected".
+                onConfirm: async () => {
+                  const form = new FormData();
+                  form.set('platform', platform);
+                  const res = await disconnectPlatform(null, form);
+                  toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر الفصل.');
+                  if (res?.ok) {
+                    closeOverlay();
+                    router.refresh();
+                  }
+                },
               })
             }
           >
             افصل الحساب
           </Button>
         ) : (
-          <Button variant="solid" icon="link" onClick={() => toast('info', 'بيفتح تسجيل الدخول…')}>
+          /* A plain link, not a click handler: the start route 302-redirects to
+             the platform's consent screen, and it must be a real navigation so
+             the CSRF `state` cookie it sets is committed before we leave. The
+             design source toasted "opening sign-in…" and stayed put. */
+          <ButtonLink href={`/api/connections/${platform}/oauth/start`} variant="solid" icon="link">
             سجّل الدخول بـ{L.platform(platform)}
-          </Button>
+          </ButtonLink>
         )
       }
     >
@@ -447,8 +501,23 @@ function Metric({ k, v }: { k: string; v: number }) {
   );
 }
 
+/**
+ * App credentials — the drawer explains, `/connections` does.
+ *
+ * The design source rendered editable Client ID / Client Secret fields whose save
+ * button called `toast('ok', 'saved encrypted')` and wrote nothing. A form that
+ * claims to have encrypted a secret it discarded is the most dangerous dead
+ * button in this product: the owner would stop looking for the reason connecting
+ * kept failing.
+ *
+ * The real form already exists on `/connections` — it resolves the vault keys
+ * from the provider registry server-side, because the client must not be the
+ * thing that decides which `SecretKey` a value lands under. Rebuilding it here
+ * would be a second copy of that decision (§1 one source of truth), so this
+ * drawer keeps the explanation and hands over to it.
+ */
 function AppConfigDrawer() {
-  const { overlay, closeOverlay, toast } = useStudio();
+  const { overlay, closeOverlay } = useStudio();
   const L = useLabels();
   const open = overlay.kind === 'appConfig';
   const platform = open ? overlay.platform : null;
@@ -461,25 +530,23 @@ function AppConfigDrawer() {
       title={`بيانات تطبيق ${L.platform(platform)}`}
       sub="مرة واحدة — بعدها الربط بضغطة"
       footer={
-        <Button
-          variant="solid"
-          icon="save"
-          onClick={() => {
-            toast('ok', 'البيانات اتحفظت مشفّرة');
-            closeOverlay();
-          }}
-        >
-          احفظ
-        </Button>
+        // No onClick: ButtonLink is a navigation, and the drawer unmounts with
+        // the route change.
+        <ButtonLink href="/connections" variant="solid" icon="link">
+          افتح صفحة الاتصالات
+        </ButtonLink>
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Client ID">
-          <input className={cn(inputClass, 'ltr-num')} placeholder="1234567890-abc.apps..." />
-        </Field>
-        <Field label="Client Secret" hint="بيتشفّر بـAES-256-GCM قبل ما يلمس قاعدة البيانات، ومبيرجعش للمتصفح أبدًا.">
-          <input type="password" className={cn(inputClass, 'ltr-num')} placeholder="••••••••••••" />
-        </Field>
+        {/* Deliberately NOT inputs. The values are written on /connections,
+            where the server resolves which vault key each one lands under. */}
+        <div className="flex flex-col gap-2 rounded-in border border-ink-150 bg-ink-50 px-3 py-3">
+          <p className="eyebrow">اللي محتاج يتدخل مرة واحدة</p>
+          <p className="text-body leading-relaxed text-ink-700">
+            Client ID و Client Secret بتاع تطبيق {L.platform(platform)} — بيتشفّروا بـAES-256-GCM قبل
+            ما يلمسوا قاعدة البيانات، ومبيرجعوش للمتصفح تاني أبدًا.
+          </p>
+        </div>
         <Field label="Redirect URI" hint="مسار واحد لكل المنصات — إضافة منصة تسجيل، مش تعديل.">
           <input readOnly value="https://dashboard.uwumat9.com/auth/callback" className={cn(inputClass, 'ltr-num bg-ink-50')} />
         </Field>
@@ -499,11 +566,37 @@ function AppConfigDrawer() {
 
 function ManualUrlDialog() {
   const { overlay, closeOverlay, toast } = useStudio();
+  const router = useRouter();
   const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
   const open = overlay.kind === 'manualUrl';
 
   const valid = /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/.+/i.test(url.trim());
   const touched = url.trim().length > 0;
+
+  /**
+   * The design source toasted "the video is queued" and queued nothing.
+   *
+   * `startClipJob` is the real trigger, and it is deliberately the ONLY path that
+   * bypasses the pipeline's dedup: pasting a link by hand is explicit human
+   * intent, so a video that was cut before is re-cut rather than silently
+   * skipped — the exact bug that once had the owner waiting for drafts that were
+   * never coming. Its message says which of the two happened, so it is shown
+   * verbatim instead of a fixed string.
+   */
+  const submit = async () => {
+    if (busy || !valid) return;
+    setBusy(true);
+    const form = new FormData();
+    form.set('url', url.trim());
+    const res = await startClipJob(null, form);
+    setBusy(false);
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء المعالجة.');
+    if (!res?.ok) return;
+    setUrl('');
+    closeOverlay();
+    router.refresh();
+  };
 
   return (
     <Modal
@@ -517,17 +610,8 @@ function ManualUrlDialog() {
           <Button variant="ghost" onClick={closeOverlay}>
             إلغاء
           </Button>
-          <Button
-            variant="solid"
-            icon="wand"
-            disabled={!valid}
-            onClick={() => {
-              toast('ok', 'الفيديو دخل الطابور');
-              setUrl('');
-              closeOverlay();
-            }}
-          >
-            ابدأ المعالجة
+          <Button variant="solid" icon="wand" disabled={!valid || busy} onClick={submit}>
+            {busy ? 'بنبعت…' : 'ابدأ المعالجة'}
           </Button>
         </>
       }
