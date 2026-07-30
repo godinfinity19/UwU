@@ -25,7 +25,6 @@ import { EASE } from '@/lib/motion';
 import { StudioProvider } from '@/lib/studio/provider';
 import type { StudioData } from '@/lib/types';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
-import { ActivityCenter } from '@/components/shell/ActivityCenter';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import { MobileNav } from '@/components/shell/MobileNav';
 import { Overlays } from '@/components/shell/Overlays';
@@ -79,9 +78,12 @@ export function DashboardShell({
           </div>
         </div>
 
+        {/* The activity capsule that used to float here is gone. It reported the
+            same runs the header island now reports, and a fixed element pinned
+            over the bottom of every page is a permanent tax on the last row of
+            content for news that is usually "nothing is happening". */}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Overlays />
-        <ActivityCenter />
       </MotionConfig>
     </StudioProvider>
   );

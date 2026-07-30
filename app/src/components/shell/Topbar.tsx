@@ -14,6 +14,7 @@ import { nowInstant } from '@/lib/now';
 import { usePrefs, useT, type Currency } from '@/lib/prefs';
 import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
+import { NotificationIsland } from '@/components/shell/NotificationIsland';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -39,7 +40,6 @@ export function Topbar({
   const pathname = usePathname();
   const reduce = useReduce();
   const [condensed, setCondensed] = useState(false);
-  const { view, setActivityOpen } = useStudio();
   const t = useT();
 
   useEffect(() => {
@@ -59,8 +59,6 @@ export function Topbar({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onOpenPalette]);
-
-  const alerts = view.alerts.length;
 
   return (
     <header
@@ -106,12 +104,11 @@ export function Topbar({
         <WorldClocks />
         <LocaleSwitch />
 
-        <IconButton
-          name="bell"
-          label={alerts > 0 ? t('a11y.alerts') : t('a11y.noAlerts')}
-          badge={alerts}
-          onClick={() => setActivityOpen(true)}
-        />
+        {/* The island replaces BOTH the old bell and the floating bottom
+            capsule. It is the only place the product reports what is running
+            and what is blocked — two surfaces for one story was two places to
+            look and two chances to miss the one that mattered. */}
+        <NotificationIsland />
 
         <Account userName={userName} email={email} />
       </div>

@@ -1290,3 +1290,62 @@ html.rv-off [data-reveal] {
     transform: scale(0.85);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   The notification island — the ONE dark surface in a light-only product.
+
+   The design contract is paper + ink and has no dark theme. This is not a theme;
+   it is an OBJECT, the same way `.on-ink` and the tier plate are: a near-black
+   element sitting on paper, which the ink ladder already provides for.
+
+   The material is measured from the Framer community component the owner chose
+   («Notification Center», Ali Çorak): a near-black panel, rows one step lighter,
+   and a three-layer shadow rather than one blur. Its `#141414` / `#1E1E1E` land
+   on our `ink-900` (#18171A) and `ink-850` (#201F24) — close enough that the
+   look is reproduced with ZERO new colours.
+
+   ── one deliberate deviation ──────────────────────────────────────────────
+   The source's inner ring is `inset 0 0 0 1px #000`, which is invisible on its
+   own dark panel — it was there to bite against a white page. On a warm paper
+   canvas a black-on-black edge does nothing, so ours is white at 7%: it draws
+   the glass edge the source was reaching for and keeps the panel from reading
+   as a flat cut-out hole in the page.
+   ═══════════════════════════════════════════════════════════════════════════ */
+@layer components {
+  .island {
+    background-color: rgb(24 23 26 / 0.9);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    backdrop-filter: blur(20px) saturate(165%);
+    box-shadow:
+      0 0.6px 1.6px -1.5px rgb(0 0 0 / 0.24),
+      0 2.3px 6px -3px rgb(0 0 0 / 0.2),
+      0 10px 26px -4.5px rgb(0 0 0 / 0.18),
+      inset 0 0 0 1px rgb(255 255 255 / 0.07);
+    /* The morph animates width and radius; telling the compositor up front is
+       the difference between a spring and a stutter on a mid-range laptop. */
+    will-change: width, border-radius;
+  }
+
+  /* Without backdrop-filter the 90% fill lets the page show through as noise
+     rather than as blur — so it goes fully opaque instead. */
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .island {
+      background-color: #18171a;
+    }
+  }
+
+  /* Transparency is its own accessibility preference, separate from motion. */
+  @media (prefers-reduced-transparency: reduce) {
+    .island {
+      background-color: #18171a;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .island {
+      will-change: auto;
+    }
+  }
+}
