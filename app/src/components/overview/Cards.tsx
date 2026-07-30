@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { compact, duration, group, money, pct, shortDate, signed, since, weekday } from '@/lib/format';
@@ -58,14 +58,96 @@ function Container({
 
 /* ── KPIs ────────────────────────────────────────────────────────────────── */
 
+/**
+ * The shape behind a headline number — fourteen real daily buckets.
+ *
+ * Hand-drawn SVG rather than the shared `Sparkline`: this one is 64×26 inside a
+ * card, so it carries no axis, no hover readout and no point labels. Borrowing
+ * the full chart here would mean stripping four features and fighting its
+ * sizing; the honest version is thirty lines.
+ *
+ * Quiet by default and legible on hover — the line strengthens and its final
+ * point appears, which is the "where are we now" the reader is looking for. It
+ * rides `group/card`, the hover `LinkCard` already owns, so the whole tile
+ * responds as one surface instead of two things reacting separately.
+ */
+function KpiSpark({ values, tone }: { values?: number[]; tone?: 'ok' | 'warn' | 'bad' | undefined }) {
+  const gradientId = useId();
+  if (!values || values.length < 2) return null;
+
+  const W = 64;
+  const H = 26;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min;
+
+  /* A flat series is real information — a run of zeroes, or a metric that has not
+     moved. It draws as a baseline rather than as noise scaled to fill the box,
+     which is what dividing by a zero span would produce. */
+  const y = (v: number): number => (span === 0 ? H - 3 : H - 3 - ((v - min) / span) * (H - 6));
+  const x = (i: number): number => (i / (values.length - 1)) * W;
+
+  const line = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const area = `${line} L${W},${H} L0,${H} Z`;
+
+  const stroke =
+    tone === 'warn' ? 'text-warning-ink' : tone === 'bad' ? 'text-critical-ink' : tone === 'ok' ? 'text-success-ink' : 'text-brand-500';
+
+  const lastX = x(values.length - 1);
+  const lastY = y(values[values.length - 1] ?? 0);
+
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      width={W}
+      height={H}
+      aria-hidden
+      /* aria-hidden: the number beside it and the caption under it already say
+         everything this shows. A screen reader does not need the path data. */
+      className={cn('shrink-0 overflow-visible', stroke)}
+      preserveAspectRatio="none"
+    >
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#${gradientId})`} />
+      <path
+        d={line}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="opacity-55 transition-opacity duration-240 ease-brand group-hover/card:opacity-100"
+      />
+      <circle
+        cx={lastX}
+        cy={lastY}
+        r={2.5}
+        fill="currentColor"
+        className="opacity-0 transition-opacity duration-240 ease-brand group-hover/card:opacity-100"
+      />
+    </svg>
+  );
+}
+
 export function KpiRow() {
   const { view, stateOf } = useStudio();
   const { locale } = usePrefs();
   const state = stateOf('kpis');
 
+  /* Every series is counted from the same rows the number above it is counted
+     from (`deriveKpiSeries`), against the same day buckets as the trend chart —
+     so a card cannot show a rising line over a falling number. */
+  const s = view.kpiSeries;
+
   const items = [
     {
       k: 'مقاطع منشورة',
+      series: s.publishedClips,
       v: view.publishing.publishedClips,
       d: `${signed(view.publishing.monthDelta)} عن نفس الوقت الشهر اللي فات`,
       tone: view.publishing.monthDelta >= 0 ? ('ok' as const) : ('bad' as const),
@@ -73,12 +155,14 @@ export function KpiRow() {
     },
     {
       k: 'منشورات على المنصات',
+      series: s.publishedPosts,
       v: view.publishing.publishedPosts,
       d: `${view.publishing.perPlatform.filter((p) => p.posts > 0).length} من ٥ منصات`,
       href: '/analytics',
     },
     {
       k: 'مستنّي مراجعة',
+      series: s.awaitingReview,
       v: view.clips.counts.draft,
       d: view.clips.readyHighScore.length > 0 ? `${view.clips.readyHighScore.length} منهم بدرجة ٨٥+` : 'مفيش عاجل',
       tone: view.clips.counts.draft > 6 ? ('warn' as const) : undefined,
@@ -86,6 +170,7 @@ export function KpiRow() {
     },
     {
       k: 'متوسط الانتشار',
+      series: s.virality,
       v: view.clips.averageVirality,
       d: 'تقدير الذكاء الاصطناعي · من ١٠٠',
       suffix: '%',
@@ -115,9 +200,17 @@ export function KpiRow() {
             <p className="eyebrow">{item.k}</p>
             <GoDot />
           </div>
-          <p className="mt-3 text-kpi font-bold tabular-nums">
-            <CountUp value={item.v} format={(n) => `${compact(Math.round(n), locale)}${item.suffix ?? ''}`} />
-          </p>
+
+          {/* The number and its shape on one baseline: the figure answers "how
+              many", the line answers "which way", and the second question is
+              usually the one being asked. */}
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <p className="text-kpi font-bold leading-none tabular-nums">
+              <CountUp value={item.v} format={(n) => `${compact(Math.round(n), locale)}${item.suffix ?? ''}`} />
+            </p>
+            <KpiSpark values={item.series} tone={item.tone} />
+          </div>
+
           <p
             className={cn(
               'mt-2 text-xs',

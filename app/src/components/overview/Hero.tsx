@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 
+import { cn } from '@/lib/cn';
 import { compact, since } from '@/lib/format';
 import { swapVariants } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
@@ -76,18 +77,96 @@ export function Hero() {
             </>
           )}
 
-          {view.automation.lastPulse ? (
-            <span className="ms-auto flex items-center gap-2 font-mono text-mono-sm text-white/55">
-              <span className="relative grid h-[14px] w-[14px] place-items-center">
-                <span className="h-[6px] w-[6px] rounded-full bg-brand-lift" />
-                <span aria-hidden className="absolute inset-0 animate-pulse-ring rounded-full border border-brand-lift" />
-              </span>
-              n8n · {since(view.automation.lastPulse, locale)}
-            </span>
-          ) : null}
+          <N8nPulse />
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * The automation's heartbeat — one dot, four states it can actually be in.
+ *
+ * The design source drew a single pulsing dot and rendered it only when a pulse
+ * existed, so the two states that matter most — "never connected" and "connected
+ * but the workflow is not installed" — showed **nothing at all**, which is the
+ * one moment the owner needs to be told something. The states come straight from
+ * `deriveAutomation`, so this cannot claim a health the data does not support.
+ *
+ * It stays a dot on purpose (the owner's constraint): the difference is carried
+ * by fill, ring and motion, not by size or an icon. Only the live state animates
+ * — a pulse that never stops means nothing, and a pulse on a dead connection is
+ * a lie.
+ */
+function N8nPulse() {
+  const { view } = useStudio();
+  const { locale } = usePrefs();
+  const a = view.automation;
+
+  const state = !view.data.n8n.connected
+    ? 'offline'
+    : !view.data.n8n.workflowInstalled
+      ? 'setup'
+      : a.failedRuns > 0
+        ? 'degraded'
+        : 'live';
+
+  const S = {
+    live: {
+      dot: 'bg-brand-lift',
+      ring: 'border-brand-lift/70',
+      pulse: true,
+      text: 'text-white/60',
+      label: a.lastPulse ? `n8n · ${since(a.lastPulse, locale)}` : 'n8n · شغّال',
+      href: null as string | null,
+    },
+    degraded: {
+      dot: 'bg-warning-lift',
+      ring: 'border-warning-lift/60',
+      pulse: false,
+      text: 'text-warning-lift/90',
+      label: `n8n · ${a.failedRuns} تشغيلة فشلت`,
+      href: '/connections',
+    },
+    setup: {
+      // hollow, not filled: the connection exists, the work does not
+      dot: 'bg-transparent border border-white/70',
+      ring: 'border-white/25',
+      pulse: false,
+      text: 'text-white/70',
+      label: 'n8n · الـworkflow مش مثبّت',
+      href: '/connections',
+    },
+    offline: {
+      dot: 'bg-white/25',
+      ring: 'border-white/10',
+      pulse: false,
+      text: 'text-white/45',
+      label: 'n8n · مش مربوط',
+      href: '/connections',
+    },
+  }[state];
+
+  const body = (
+    <>
+      <span className="relative grid h-[14px] w-[14px] place-items-center">
+        <span className={cn('h-[6px] w-[6px] rounded-full', S.dot)} />
+        <span aria-hidden className={cn('absolute inset-0 rounded-full border', S.ring, S.pulse && 'animate-pulse-ring')} />
+      </span>
+      {S.label}
+    </>
+  );
+
+  const className = cn('ms-auto flex items-center gap-2 font-mono text-mono-sm', S.text);
+
+  /* A state that needs action is a link; a healthy one is a readout. A readout
+     that looks clickable and is not is its own small lie. */
+  return S.href ? (
+    <Link href={S.href} className={cn(className, 'rounded-in px-1 underline-offset-4 hover:underline')}>
+      {body}
+    </Link>
+  ) : (
+    <span className={className}>{body}</span>
   );
 }
 
@@ -146,9 +225,15 @@ function Alerts() {
 
   return (
     <div className="max-w-prose">
-      <StatusPill tone="bad" className="mb-3 border-critical-lift/40 bg-critical-lift/15 text-white">
+      {/* The design source used a washed critical tint here, which on the hero's
+          near-black gradient read as a faint pink smudge — barely legible and
+          fighting the warm palette. A solid persimmon gradient sits ON the black
+          instead of floating over it, and both stops are existing brand tokens,
+          so no new colour enters the system. */}
+      <span className="mb-3 inline-flex items-center gap-[6px] rounded-full bg-gradient-to-l from-brand-600 to-brand-500 px-[10px] py-[3px] text-xs font-medium text-white shadow-[0_1px_10px_rgb(217_84_43_/_0.45)]">
+        <Icon name="alert" size={12} />
         {t('ov.hero.blockedCount', { n: view.alerts.length })}
-      </StatusPill>
+      </span>
       <h2 className="text-hero font-semibold text-white">{t('ov.hero.alertTitle')}</h2>
 
       <ul className="mt-3 flex flex-col gap-[6px]">
@@ -163,12 +248,19 @@ function Alerts() {
                 size={14}
                 className={a.tone === 'critical' ? 'mt-[3px] shrink-0 text-critical-lift' : 'mt-[3px] shrink-0 text-warning-lift'}
               />
+              {/* The fix label is INLINE, inside the same text flow, so it hugs
+                  the end of the sentence whatever its length. It used to be a
+                  flex sibling pinned to the far edge by `flex-1` on the text,
+                  which left a long gap of nothing between a short warning and its
+                  own action — and made the column of labels read as a separate
+                  list that happened to be next to the alerts. */}
               <span className="min-w-0 flex-1 text-body leading-snug text-white/85">
                 <span className="font-medium text-white">{t(a.titleKey, a.params)}</span>
-                <span className="text-white/60"> — {t(a.detailKey, a.params)}</span>
-              </span>
-              <span className="mt-[2px] shrink-0 font-mono text-mono-sm text-white/50 underline-offset-2 group-hover/alert:text-white group-hover/alert:underline">
-                {t(a.fixLabelKey)}
+                <span className="text-white/60"> — {t(a.detailKey, a.params)}</span>{' '}
+                <span className="ms-1 inline-flex items-center gap-[3px] whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-[7px] py-[1px] align-middle font-mono text-mono-sm text-white/70 transition-colors duration-150 ease-brand group-hover/alert:border-white/40 group-hover/alert:bg-white/20 group-hover/alert:text-white">
+                  {t(a.fixLabelKey)}
+                  <Icon name="chevron-left" size={10} className="ltr:rotate-180" />
+                </span>
               </span>
             </Link>
           </li>

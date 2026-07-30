@@ -9,6 +9,7 @@ import { usePrefs } from '@/lib/prefs';
 import { useDialog } from '@/lib/useDialog';
 import { useReduce } from '@/components/motion/reduce';
 import { IconButton } from '@/components/ui/Button';
+import { Portal } from '@/components/ui/Portal';
 
 /**
  * A side sheet, for work that belongs *beside* the list rather than on top of
@@ -49,10 +50,13 @@ export function Drawer({
 
   const offscreen = dir === 'rtl' ? -width : width;
 
+  /* Portalled for the same reason as Modal: `fixed` resolves against the nearest
+     transformed ancestor, and every Framer Motion element is one. */
   return (
-    <AnimatePresence>
-      {open ? (
-        <div className="fixed inset-0 z-[70] flex no-print">
+    <Portal>
+      <AnimatePresence>
+        {open ? (
+          <div className="fixed inset-0 z-[70] flex no-print">
           <motion.button
             type="button"
             aria-label="إغلاق"
@@ -93,9 +97,10 @@ export function Drawer({
               </footer>
             ) : null}
           </motion.aside>
-        </div>
-      ) : null}
-    </AnimatePresence>
+          </div>
+        ) : null}
+      </AnimatePresence>
+    </Portal>
   );
 }
 

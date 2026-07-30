@@ -8,6 +8,7 @@ import { T } from '@/lib/motion';
 import { useDialog } from '@/lib/useDialog';
 import { useReduce } from '@/components/motion/reduce';
 import { IconButton } from '@/components/ui/Button';
+import { Portal } from '@/components/ui/Portal';
 
 /**
  * One dialog implementation. Handles the four things every hand-rolled modal
@@ -43,10 +44,14 @@ export function Modal({
 
   useDialog(open, onClose, panel);
 
+  /* Portalled: `fixed` resolves against the nearest transformed ancestor, and
+     every card in this app sits inside a Framer Motion element — so an in-place
+     dialog rendered *inside the card* and got clipped by its overflow. */
   return (
-    <AnimatePresence>
-      {open ? (
-        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 pt-10 sm:pt-20 no-print">
+    <Portal>
+      <AnimatePresence>
+        {open ? (
+          <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 pt-10 sm:pt-20 no-print">
           <motion.button
             type="button"
             aria-label="Close dialog"
@@ -85,9 +90,10 @@ export function Modal({
               </footer>
             ) : null}
           </motion.div>
-        </div>
-      ) : null}
-    </AnimatePresence>
+          </div>
+        ) : null}
+      </AnimatePresence>
+    </Portal>
   );
 }
 

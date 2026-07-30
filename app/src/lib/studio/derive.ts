@@ -237,7 +237,72 @@ export function derivePublishing(clips: Clip[], posts: Post[]): PublishingView {
 
 /* ── best time to post ───────────────────────────────────────────────────── */
 
-export type Slot = { day: number; hour: number; score: number; samples: number };
+/**
+ * A 14-day series behind each of the four headline numbers.
+ *
+ * A KPI is a single number, and a single number cannot say whether it is rising,
+ * falling or flat — which is usually the question the reader actually has. These
+ * are the shapes drawn beside each one.
+ *
+ * **Every series is counted from real rows**, bucketed against the SAME day keys
+ * `derivePublishing` uses, so the sparkline under a number and the trend chart
+ * elsewhere on the page cannot disagree. Where a metric has no honest daily
+ * series it is not invented — `virality` is the average of the clips *created*
+ * that day and is null-filled (0) on days with none, which the chart renders as a
+ * gap in the line rather than a drop to zero.
+ */
+export type KpiSeries = {
+  /** distinct clips that reached `published`, per day */
+  publishedClips: number[];
+  /** clip × platform rows published, per day — the same buckets as `trend` */
+  publishedPosts: number[];
+  /** drafts created per day: the inflow of review work */
+  awaitingReview: number[];
+  /** mean virality of the clips created that day */
+  virality: number[];
+  /** the day keys all four are aligned to, oldest first */
+  labels: string[];
+};
+
+export function deriveKpiSeries(data: StudioData): KpiSeries {
+  const labels: string[] = [];
+  for (let i = 13; i >= 0; i -= 1) labels.push(dayKeyIn(new Date(nowInstant().getTime() - i * DAY)));
+  const slotOf = new Map(labels.map((k, i) => [k, i]));
+
+  const publishedPosts = Array<number>(14).fill(0);
+  const clipsPerDay: Array<Set<string>> = labels.map(() => new Set());
+  for (const p of data.posts) {
+    if (p.status !== 'published' || p.publishedAt === null) continue;
+    const slot = slotOf.get(dayKeyIn(p.publishedAt));
+    if (slot === undefined) continue;
+    publishedPosts[slot] = (publishedPosts[slot] ?? 0) + 1;
+    clipsPerDay[slot]?.add(p.clipId);
+  }
+
+  const awaitingReview = Array<number>(14).fill(0);
+  const viralitySum = Array<number>(14).fill(0);
+  const viralityCount = Array<number>(14).fill(0);
+  for (const c of data.clips) {
+    const slot = slotOf.get(dayKeyIn(c.createdAt));
+    if (slot === undefined) continue;
+    if (c.status === 'draft') awaitingReview[slot] = (awaitingReview[slot] ?? 0) + 1;
+    viralitySum[slot] = (viralitySum[slot] ?? 0) + c.viralityScore;
+    viralityCount[slot] = (viralityCount[slot] ?? 0) + 1;
+  }
+
+  return {
+    publishedClips: clipsPerDay.map((s) => s.size),
+    publishedPosts,
+    awaitingReview,
+    virality: viralitySum.map((sum, i) => {
+      const n = viralityCount[i] ?? 0;
+      return n === 0 ? 0 : Math.round(sum / n);
+    }),
+    labels,
+  };
+}
+
+export type Slot ={ day: number; hour: number; score: number; samples: number };
 
 export type BestTimeView = {
   /** 7 × 24, row-major from Saturday — null where there is no sample at all */
@@ -1082,6 +1147,7 @@ export function deriveStudio(data: StudioData, options: { firstRun: boolean; pan
   const goals = deriveGoals(data.goals, data.clips, data.posts);
   const calendar = deriveCalendar(data.posts, data.clips);
   const costs = deriveCosts(data);
+  const kpiSeries = deriveKpiSeries(data);
 
   const alerts = deriveAlerts({ connections, automation, sources, publishing, reconciler });
 
@@ -1109,6 +1175,7 @@ export function deriveStudio(data: StudioData, options: { firstRun: boolean; pan
     goals,
     calendar,
     costs,
+    kpiSeries,
     alerts,
     opportunities,
     todayCount: publishedToday(data.posts),
