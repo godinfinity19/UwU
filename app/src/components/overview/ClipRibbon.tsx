@@ -56,8 +56,19 @@ export function ClipRibbon() {
   const FACE_W = 92;
   const FACE_H = 164; // 9:16
   const step = 360 / clips.length;
-  // The radius that makes `clips.length` faces of FACE_W sit edge to edge.
-  const radius = Math.round(FACE_W / 2 / Math.tan(Math.PI / clips.length));
+
+  /**
+   * Radius, with a floor.
+   *
+   * The apothem is the radius at which `n` faces of `FACE_W` sit exactly edge to
+   * edge — correct for a solid prism, and wrong for what this is. At three faces
+   * it works out to ~27px, which packs them into a tight triangle whose corners
+   * visibly intersect under perspective. The floor keeps the faces apart so the
+   * object reads as a carousel of separate cards, which is both prettier and what
+   * a workspace with only a few clips will actually be showing.
+   */
+  const apothem = FACE_W / 2 / Math.tan(Math.PI / clips.length);
+  const radius = Math.round(Math.max(150, apothem));
 
   return (
     <div
