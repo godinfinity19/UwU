@@ -1068,3 +1068,63 @@ html.rv-off [data-reveal] {
     box-shadow: 0 20px 27px 0 rgb(24 23 26 / 0.14);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Legal / marketing prose — the ten pages ported out of uwumat9-site (D4).
+   Their markup arrived as plain semantic HTML with its class attributes
+   stripped, so the elements are styled here instead of at each call site. Every
+   value is a token from the system above; nothing new is introduced.
+   ═══════════════════════════════════════════════════════════════════════════ */
+@layer components {
+  .legal-prose {
+    @apply text-body leading-relaxed text-ink-700;
+  }
+  .legal-prose h1 {
+    @apply mb-6 font-display text-hero font-semibold leading-tight text-ink-900;
+  }
+  .legal-prose h2 {
+    @apply mb-3 mt-10 font-display text-sub font-semibold text-ink-900;
+  }
+  .legal-prose h3 {
+    @apply mb-2 mt-6 font-display text-lead font-semibold text-ink-900;
+  }
+  .legal-prose p {
+    @apply mb-4;
+  }
+  .legal-prose ul,
+  .legal-prose ol {
+    @apply mb-4 space-y-2 ps-6;
+  }
+  .legal-prose ul {
+    @apply list-disc;
+  }
+  .legal-prose ol {
+    @apply list-decimal;
+  }
+  .legal-prose a {
+    @apply font-medium text-brand-600 underline decoration-brand-200 underline-offset-2;
+  }
+  .legal-prose a:hover {
+    @apply text-brand-700 decoration-brand-500;
+  }
+  .legal-prose strong {
+    @apply font-semibold text-ink-900;
+  }
+  .legal-prose hr {
+    @apply my-10 border-ink-150;
+  }
+  .legal-prose table {
+    @apply my-6 w-full border-collapse text-card;
+  }
+  .legal-prose th,
+  .legal-prose td {
+    @apply border border-ink-150 p-3 text-start align-top;
+  }
+  .legal-prose th {
+    @apply bg-ink-50 font-semibold text-ink-900;
+  }
+  /* The ported pages carry a section wrapper per clause. */
+  .legal-prose section + section {
+    @apply mt-10;
+  }
+}

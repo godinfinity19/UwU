@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/lib/guardrails/rate-limit'
+import { dashboardUrl } from '@/lib/urls'
 
 export type LoginState = { ok: boolean; message: string } | null
 
@@ -47,7 +48,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const { error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) return { ok: false, message: friendlyLoginError(error.message) }
 
-  redirect('/overview')
+  // Absolute: this action runs on the APEX, and the dashboard is another host.
+  redirect(`${dashboardUrl()}/overview`)
 }
 
 const signupSchema = z.object({
@@ -93,7 +95,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   }
 
   // Auto-confirm is on → session is live, go straight to the dashboard.
-  if (data.session) redirect('/overview')
+  if (data.session) redirect(`${dashboardUrl()}/overview`)
 
   return {
     ok: true,

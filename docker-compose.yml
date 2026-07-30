@@ -40,6 +40,23 @@ services:
       - 'traefik.http.routers.rf-dashboard.tls=true'
       - 'traefik.http.routers.rf-dashboard.tls.certresolver=mytlschallenge'
       - 'traefik.http.services.rf-dashboard.loadbalancer.server.port=3000'
+      # ── Apex router (install brief §5.3 step 2) ──────────────────────────────
+      # The same container also answers uwumat9.com once its DNS points here. The
+      # ten legal/marketing pages and the landing page are already built into this
+      # app, so the code side is ready.
+      #
+      # LEFT COMMENTED ON PURPOSE. Traefik requests an ACME certificate the moment
+      # a Host rule appears, and apex DNS still resolves to Cloudflare Pages — so
+      # the HTTP-01 challenge would be served by Pages, fail, and retry against
+      # Let's Encrypt's rate limit for a domain we cannot yet answer for.
+      #
+      # Enable these five lines in the SAME deploy that moves the apex A record to
+      # this VPS, not before. Leave rf-dashboard exactly as it is.
+      # - 'traefik.http.routers.rf-apex.rule=Host(`uwumat9.com`) || Host(`www.uwumat9.com`)'
+      # - 'traefik.http.routers.rf-apex.entrypoints=web,websecure'
+      # - 'traefik.http.routers.rf-apex.tls=true'
+      # - 'traefik.http.routers.rf-apex.tls.certresolver=mytlschallenge'
+      # - 'traefik.http.services.rf-apex.loadbalancer.server.port=3000'
 
 networks:
   # Our private network (kept for any future internal-only services).

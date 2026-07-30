@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { isSupabaseConfigured } from '@/lib/env'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { dashboardUrl } from '@/lib/urls'
 import { LoginForm } from './login-form'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +15,7 @@ export default async function LoginPage() {
     const {
       data: { user },
     } = await supabase.auth.getUser()
-    if (user) redirect('/overview')
+    if (user) redirect(`${dashboardUrl()}/overview`)
   }
 
   // The fallback paints the same navy cover gradient as the form, so the

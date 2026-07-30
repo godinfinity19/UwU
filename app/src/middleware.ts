@@ -3,32 +3,55 @@ import { isSupabaseConfigured } from '@/lib/env'
 import { updateSession } from '@/lib/supabase/middleware'
 
 /**
- * The dashboard host owns the dashboard; the apex owns the public landing page.
+ * Two hosts, one app, one container.
  *
- * Detection is by host PREFIX rather than an env var on purpose. The apex is not
- * served by this app yet — it is still Cloudflare Pages — so a rule keyed on a
- * configured apex hostname would have nothing to compare against today, and
- * `localhost` has to keep serving the landing page for local work. "Is this the
- * dashboard host?" is the one question that answers correctly on every surface
- * this app currently runs on, and it stays correct once the apex moves here.
+ * The apex serves the landing page, auth, and the ten legal/marketing pages.
+ * `dashboard.` serves the dashboard. Anything asked of the wrong host is sent to
+ * the right one, and the session cookie is widened (see lib/supabase/*) so the
+ * hop keeps you signed in.
  *
- * Only the ROOT path is redirected. Every other path is left exactly as it was —
- * in particular `/auth/<platform>/callback`, whose five URLs are registered in
- * five external developer consoles and must never be rewritten or redirected.
+ * Host is matched by the `dashboard.` PREFIX rather than a configured hostname:
+ * `localhost` has to keep serving both halves for local work, and the apex is
+ * only just moving onto this app, so there is no stable apex name to compare
+ * against. "Is this the dashboard host?" answers correctly on every surface.
  */
+const APEX_ALLOWED = new Set([
+  '/',
+  '/login',
+  '/signup',
+  '/forgot',
+  '/auth/callback',
+  '/api/health',
+  '/terms',
+  '/privacy',
+  '/about',
+  '/aup',
+  '/careers',
+  '/contact',
+  '/faq',
+  '/features',
+  '/partners',
+  '/pricing',
+  '/tools',
+])
+
 function isDashboardHost(request: NextRequest): boolean {
   const host = request.headers.get('host')?.toLowerCase() ?? ''
   return host.startsWith('dashboard.')
 }
 
-export async function middleware(request: NextRequest) {
-  // The dashboard host has no landing page: its root is the overview.
-  // `(dashboard)/layout.tsx` still gates on the session, so a signed-out visitor
-  // continues on to /login from there — this redirect does not grant anything.
-  if (request.nextUrl.pathname === '/' && isDashboardHost(request)) {
-    return NextResponse.redirect(new URL('/overview', request.url), 302)
-  }
+/**
+ * The five platform OAuth callbacks are registered in five external developer
+ * consoles. Redirecting or rewriting one breaks live publishing on that platform
+ * and needs re-approval to fix. They are exempt on EVERY host, checked before
+ * anything else, and `/auth/callback` (Supabase's own, no platform segment) is
+ * deliberately not caught by this — it is in APEX_ALLOWED instead.
+ */
+function isPlatformCallback(pathname: string): boolean {
+  return /^\/auth\/[^/]+\/callback/.test(pathname)
+}
 
+async function refresh(request: NextRequest): Promise<NextResponse> {
   // Degrade gracefully: if Supabase isn't configured yet, let pages render so the
   // owner sees a clear setup message instead of a hard crash.
   if (!isSupabaseConfigured()) {
@@ -42,6 +65,45 @@ export async function middleware(request: NextRequest) {
     // resilient client, so unauthenticated users are still redirected there.
     return NextResponse.next()
   }
+}
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl
+
+  if (isPlatformCallback(pathname)) return refresh(request)
+
+  const onDashboard = isDashboardHost(request)
+
+  if (onDashboard) {
+    // The dashboard host has no landing page: its root is the overview. The
+    // redirect grants nothing — (dashboard)/layout.tsx still gates on the
+    // session, so a signed-out visitor carries on to /login from there.
+    if (pathname === '/') {
+      return NextResponse.redirect(new URL('/overview', request.url), 302)
+    }
+    return refresh(request)
+  }
+
+  /**
+   * On the apex. Only the paths above belong here; a dashboard path asked of the
+   * apex is forwarded. Note `/tools` is in APEX_ALLOWED and is ALSO a dashboard
+   * route — that is why this gate is host-first and path-second, and why /tools
+   * has to be checked on both hosts.
+   *
+   * Guarded by `dashboardHost`: with no DASHBOARD_URL configured there is nowhere
+   * to forward to, and redirecting to a relative path on the same host would
+   * loop. Unconfigured, the apex simply serves everything, which is exactly
+   * today's single-host behaviour.
+   */
+  if (!APEX_ALLOWED.has(pathname)) {
+    const dashboardHost = process.env.DASHBOARD_URL?.trim()
+    if (dashboardHost) {
+      const target = new URL(pathname + request.nextUrl.search, dashboardHost)
+      return NextResponse.redirect(target, 302)
+    }
+  }
+
+  return refresh(request)
 }
 
 export const config = {

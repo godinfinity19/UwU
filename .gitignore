@@ -69,3 +69,8 @@ R2-CREDENTIALS.txt
 
 # Wrangler local cache (account id + last-deploy metadata) — machine state, not source.
 .wrangler/
+
+# Transplant payload — a staging folder, not source. Its files were copied to their
+# real homes during the design transplant; the 16.5 MB of brand PNGs here are
+# duplicates of app/public/brand/*, so tracking both doubles them in history.
+Migration/
