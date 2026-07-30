@@ -19,7 +19,8 @@ import {
   WeekCard,
 } from '@/components/overview/Cards';
 import { Hero } from '@/components/overview/Hero';
-import { PageHeader, ProductionActions } from '@/components/shell/PageHeader';
+import { TierBadge } from '@/components/overview/TierBadge';
+import { PageHeader } from '@/components/shell/PageHeader';
 
 /**
  * The overview — thirteen containers on twelve columns.
@@ -39,7 +40,15 @@ export default function OverviewPage() {
 
   return (
     <>
-      <PageHeader title={t('ov.title')} lede={t('ov.lede')} actions={<ProductionActions />} />
+      {/*
+        The header carries the tier plate, not the production buttons.
+
+        Both of those actions survive — "process the latest video" and "paste a
+        link" are in the hero immediately below, and again on /pipeline and
+        /studio — so nothing became unreachable. What the header gains is the one
+        thing that was nowhere in the product: which package this workspace is on.
+      */}
+      <PageHeader title={t('ov.title')} lede={t('ov.lede')} actions={<TierBadge />} />
 
       <Hero />
 

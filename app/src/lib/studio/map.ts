@@ -34,6 +34,8 @@
 import { SERIES_HEX } from '@/lib/series';
 import {
   PLATFORMS,
+  TIERS,
+  type Tier,
   clipSchema,
   connectionSchema,
   contentProfileSchema,
@@ -643,6 +645,8 @@ export type SettingsRow = {
   require_publish_confirmation: boolean | null;
   /** added by migration 0011; absent before it is applied */
   allow_publish_without_review?: boolean | null;
+  /** added by migration 0012; absent before it is applied */
+  tier?: string | null;
 };
 
 /**
@@ -667,6 +671,9 @@ export function mapSettings(row: SettingsRow | null): Settings {
     // Both fallbacks are the STRICT end: an absent row, or a database that has not
     // run migration 0011 yet, must never read as "publish anything without review".
     allowPublishWithoutReview: row?.allow_publish_without_review ?? false,
+    // `free` for anything unrecognised, including a database still on 0011.
+    // Showing an owner a paid tier they never bought is the worse failure.
+    tier: (TIERS as readonly string[]).includes(str(row?.tier)) ? (str(row?.tier) as Tier) : 'free',
   };
 
   const parsed = settingsSchema.safeParse(candidate);
@@ -680,6 +687,7 @@ export function mapSettings(row: SettingsRow | null): Settings {
     aiFallback: 'gemini',
     requirePublishConfirmation: true,
     allowPublishWithoutReview: false,
+    tier: 'free',
   });
 }
 

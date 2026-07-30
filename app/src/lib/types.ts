@@ -348,7 +348,21 @@ export const settingsSchema = z.object({
    * declared first rule.
    */
   allowPublishWithoutReview: z.boolean(),
+  /**
+   * The workspace's subscription tier.
+   *
+   * ⚠️ **Display state only.** Nothing in this codebase is gated by it — no limit
+   * moves, no feature switches off, no payment is taken. It exists so the product
+   * can *show* which package a workspace is on, and so billing has one obvious
+   * place to write when it arrives. Do not start reading it as a permission
+   * without wiring the gate at the same time; a tier that silently means nothing
+   * is the same class of lie as a setting nothing enforces.
+   */
+  tier: z.enum(['free', 'creator', 'business']),
 });
+
+export const TIERS = ['free', 'creator', 'business'] as const;
+export type Tier = (typeof TIERS)[number];
 export type Settings = z.infer<typeof settingsSchema>;
 
 /* ── people ──────────────────────────────────────────────────────────────── */

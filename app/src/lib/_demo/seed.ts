@@ -739,6 +739,9 @@ export const settings: StudioData['settings'] = {
   requirePublishConfirmation: true,
   // The mock shows the protected posture, which is also the product default.
   allowPublishWithoutReview: false,
+  // The landing page's mock shows the paid tier — it is a shop window, and the
+  // plate is one of the things it is showing off.
+  tier: 'creator',
 };
 
 export const members: StudioData['members'] = [
