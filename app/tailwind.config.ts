@@ -397,28 +397,20 @@ const config: Config = {
         shimmer: { '100%': { transform: 'translateX(100%)' } },
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
 
-        /* LEGACY: `animate-float` / `float-slow` / `spin-slow` / `pulse-glow`
-           were used by the HeroOrb and the decor layer. The orb is deleted in
-           Phase 4, but keep these until that phase's gate passes — removing a
-           keyframe a live component references is a silent no-op animation. */
-        float: {
-          '0%, 100%': { translate: '0 0' },
-          '50%': { translate: '0 -10px' },
-        },
-        'spin-slow': { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } },
-        'pulse-glow': { '0%, 100%': { opacity: '0.55' }, '50%': { opacity: '0.9' } },
+        /* The hero's clip ribbon: a Y-axis turn, so it must NOT be `rotate()`
+           (that is the Z axis and would spin the ring flat instead of turning
+           it). Paired with `perspective` + `transform-style: preserve-3d` on the
+           wrapper — without those it renders as a stack of flat cards. */
+        ribbon: { from: { transform: 'rotateY(0deg)' }, to: { transform: 'rotateY(-360deg)' } },
       },
       animation: {
         rise: 'rise 420ms cubic-bezier(.2,.8,.25,1) both',
         'pulse-ring': 'pulse-ring 2s cubic-bezier(.2,.8,.25,1) infinite',
         shimmer: 'shimmer 1.6s cubic-bezier(.2,.8,.25,1) infinite',
         'fade-in': 'fade-in 240ms cubic-bezier(.2,.8,.25,1) both',
-
-        /* LEGACY — see the keyframes note above */
-        float: 'float 6s ease-in-out infinite',
-        'float-slow': 'float 9s ease-in-out infinite',
-        'spin-slow': 'spin-slow 24s linear infinite',
-        'pulse-glow': 'pulse-glow 5s ease-in-out infinite',
+        /* Deliberately slow. A hero decoration that demands attention is
+           competing with the page it decorates. */
+        ribbon: 'ribbon 36s linear infinite',
       },
     },
   },

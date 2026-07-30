@@ -8,6 +8,7 @@ import { compact, since } from '@/lib/format';
 import { swapVariants } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import { useStudio } from '@/lib/studio/provider';
+import { ClipRibbon } from '@/components/overview/ClipRibbon';
 import { ParallaxPoster } from '@/components/motion/ParallaxPoster';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -52,8 +53,12 @@ export function Hero() {
   return (
     <section className="on-ink relative isolate min-h-[236px] overflow-hidden rounded-card border border-ink-900 text-white shadow-card">
       <ParallaxPoster accent={view.data.sources[0]?.tint ?? '#D9542B'} />
+      <ClipRibbon />
 
-      <div className="relative flex min-h-[236px] flex-col justify-between gap-5 p-6">
+      {/* `lg:pe-[240px]` reserves the ribbon's column. Without it the hero's text
+          runs under a rotating object — which reads as a layout bug, not depth.
+          The ribbon hides itself below `lg`, and the padding goes with it. */}
+      <div className="relative flex min-h-[236px] flex-col justify-between gap-5 p-6 lg:pe-[240px]">
         <AnimatePresence mode="wait">
           <motion.div key={view.hero} variants={swapVariants} initial="enter" animate="center" exit="exit">
             {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
