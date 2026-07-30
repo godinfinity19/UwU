@@ -8,7 +8,9 @@ import { motion } from 'framer-motion'
 import { Clapperboard, Loader2, LogIn, Mail, UserPlus } from 'lucide-react'
 import { loginAction, signupAction, type LoginState } from './actions'
 import { isSupabaseConfigured } from '@/lib/env'
-import { GradientBackdrop } from '@/components/appearance/gradient-backdrop'
+// The old `GradientBackdrop` component was one div with one class. It went with
+// the rest of the retired Appearance system; the class it rendered still exists
+// and is now the paper canvas + dot field, so the div is inlined below.
 import { cn } from '@/lib/utils'
 
 type Tab = 'login' | 'signup'
@@ -176,7 +178,7 @@ export function LoginForm() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-16">
-      <GradientBackdrop />
+      <div aria-hidden className="ocean-bg fixed inset-0 -z-10" />
       {/* Accent bloom behind the panel — the system's depth cue, in the pair. */}
       <span
         aria-hidden

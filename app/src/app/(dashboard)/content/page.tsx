@@ -1,62 +1,219 @@
-import { LibraryBig } from 'lucide-react'
-import { PageHeader, EmptyState, Badge } from '@/components/ui'
-import { FadeIn } from '@/components/motion/primitives'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getOrgId } from '@/lib/data/org'
-import { getDashboardClips } from '@/lib/data/clips'
-import { ContentLibrary } from './content-library'
+'use client';
 
-export const dynamic = 'force-dynamic'
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+
+import { cn } from '@/lib/cn';
+import { useStudio } from '@/lib/studio/provider';
+import { CLIP_STATUSES, type ClipStatus } from '@/lib/types';
+import { ClipCard } from '@/components/clips/ClipCard';
+import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { PageHeader } from '@/components/shell/PageHeader';
+import { Card } from '@/components/ui/Card';
+import { Icon } from '@/components/ui/Icon';
+import { inputClass } from '@/components/ui/Modal';
+import { Segmented } from '@/components/ui/Segmented';
+import { Empty, ErrorState, Loading, SkelBlock } from '@/components/ui/States';
 
 /**
- * The content library — every clip ever produced with status filters, the way
- * YouTube Studio's Content tab works. The pipeline page stays the workbench
- * (work in progress only); finished work lives and is found here.
+ * The archive — every clip the workspace ever produced, filterable by where it
+ * ended up. The pipeline stays the workbench (work in progress only); finished
+ * work lives and is found here, the way YouTube Studio's Content tab works.
+ *
+ * Filtering and search happen on the client and never refetch: the whole library
+ * is already in memory by the time this page paints — `loadStudioData` ran once
+ * in the dashboard layout — and a spinner between tab clicks would be a spinner
+ * for work that is not happening.
+ *
+ * Every control on a card is the shared `ClipCard`'s, so approve / reject /
+ * reset / edit / publish / delete all reach the same Server Actions the pipeline
+ * uses. This page adds no action of its own.
  */
-export default async function ContentPage() {
-  const supabase = createSupabaseServerClient()
 
-  let orgId: string | null = null
-  try {
-    orgId = await getOrgId(supabase)
-  } catch {
-    orgId = null
-  }
+type Tab = 'all' | ClipStatus;
 
-  if (!orgId) {
-    return (
-      <div>
-        <PageHeader title="المحتوى" description="كل المقاطع اللي اتعملت — بفلترة حسب الحالة." />
-        <EmptyState
-          icon={<LibraryBig className="h-10 w-10" />}
-          title="سجّل الدخول للاستمرار"
-          description="محتاجين نعرف حسابك لعرض محتواك."
-        />
-      </div>
-    )
-  }
+const TAB_LABEL: Record<Tab, string> = {
+  all: 'الكل',
+  draft: 'مسوّدات',
+  approved: 'معتمد',
+  scheduled: 'مجدول',
+  published: 'منشور',
+  failed: 'فشل',
+  rejected: 'مرفوض',
+};
 
-  const clips = await getDashboardClips(orgId)
-  const published = clips.filter((c) => c.status === 'published').length
+const EMPTY_BY_TAB: Record<Tab, string> = {
+  all: 'لسه مفيش أي محتوى — شغّل خط الإنتاج الأول.',
+  draft: 'مفيش مسودات مستنية المراجعة.',
+  approved: 'مفيش مقاطع معتمدة مستنية النشر.',
+  scheduled: 'مفيش رفع شغّال دلوقتي.',
+  published: 'مفيش حاجة اتنشرت لسه.',
+  failed: 'مفيش مقاطع فاشلة.',
+  rejected: 'مفيش مقاطع مرفوضة.',
+};
+
+export default function ContentPage(): ReactElement {
+  const { view, stateOf, retry } = useStudio();
+  const [tab, setTab] = useState<Tab>('all');
+  const [query, setQuery] = useState('');
+  const state = stateOf('pipeline');
+
+  const rows = useMemo(() => {
+    const base = tab === 'all' ? view.clips.all : view.clips.byStatus[tab];
+    const q = query.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (c) =>
+        c.caption.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        c.hashtags.some((h) => h.toLowerCase().includes(q)),
+    );
+  }, [tab, query, view.clips]);
+
+  const countOf = (t: Tab): number => (t === 'all' ? view.clips.total : view.clips.counts[t]);
+
+  /**
+   * A tab the archive has no rows for is not a choice, it is a dead end — so the
+   * bar only offers statuses that actually exist (the previous library did the
+   * same). The active tab is always kept, otherwise emptying the last rejected
+   * clip would pull the selected tab out from under the reader mid-session.
+   */
+  const tabs = (['all', ...CLIP_STATUSES] as Tab[]).filter(
+    (t) => t === 'all' || t === tab || countOf(t) > 0,
+  );
+
+  const sourceOf = (id: string) => view.sources.all.find((s) => s.id === id);
 
   return (
-    <div className="relative">
-      <div className="relative space-y-8">
-        <PageHeader
-          title="المحتوى"
-          description="مكتبة كل المقاطع — منشور، جارٍ الرفع، معتمد، مسودة، مرفوض."
+    <>
+      <PageHeader title="المحتوى" lede="المكتبة الكاملة — كل مقطع اتعمل، بأرشيفه." />
+
+      <RevealBlock>
+        <Card>
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Stat k="كل المقاطع" v={view.clips.total} d={`من ${view.sources.done.length} مصدر`} />
+            <Stat
+              k="منشور"
+              v={view.clips.counts.published}
+              d={`${view.publishing.publishedPosts} منشور على المنصات`}
+            />
+            <Stat
+              k="بدون ترجمة"
+              v={view.clips.uncaptioned.length}
+              d="الترجمة اختيارية بالتصميم"
+              tone={view.clips.uncaptioned.length > 0 ? 'warn' : undefined}
+            />
+            <Stat
+              k="متوسط الانتشار"
+              v={<span className="ltr-num">{view.clips.averageVirality}%</span>}
+              d="تقدير الذكاء الاصطناعي"
+            />
+          </dl>
+        </Card>
+      </RevealBlock>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented<Tab>
+          label="فلترة بالحالة"
+          grow={false}
+          value={tab}
+          onChange={setTab}
+          items={tabs.map((t) => ({ key: t, label: `${TAB_LABEL[t]} ${countOf(t)}` }))}
+        />
+        <label className="relative ms-auto min-w-[220px] flex-1 sm:max-w-[300px]">
+          <span className="sr-only">بحث في المحتوى</span>
+          <Icon
+            name="search"
+            size={14}
+            className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500"
+          />
+          {/* ps-8 clears the 12px inset plus the 14px glyph — the placeholder must
+              not start underneath the icon in either reading direction. */}
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ابحث بالكابشن أو الهاشتاج…"
+            className={cn(inputClass, 'ps-8')}
+          />
+        </label>
+      </div>
+
+      {state === 'loading' ? (
+        <Loading label="المحتوى">
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => (
+              <SkelBlock key={i} className="h-[190px] w-full rounded-card" />
+            ))}
+          </div>
+        </Loading>
+      ) : state === 'error' ? (
+        <ErrorState cause="المكتبة رجعت خطأ من قاعدة البيانات — المقاطع مش محمّلة." onRetry={retry} />
+      ) : rows.length === 0 ? (
+        <Empty
+          icon="library"
+          headline={query ? `مفيش نتائج لـ «${query}»` : 'مفيش مقاطع في التصنيف ده'}
+          body={query ? 'جرّب كلمة أقصر أو شيل الفلتر.' : EMPTY_BY_TAB[tab]}
+          /* The only honest action: production is where a library starts. Offered
+             only when the archive is genuinely empty — not when a filter is. */
           action={
-            <div className="flex gap-2">
-              <Badge tone="success">{published} منشور</Badge>
-              <Badge tone="brand">{clips.length} إجمالي</Badge>
-            </div>
+            view.clips.total === 0 && !query ? { label: 'ابدأ إنتاج', href: '/studio' } : undefined
           }
         />
+      ) : (
+        <>
+          <p className="text-xs text-ink-500">
+            {rows.length} من {view.clips.total} مقطع
+          </p>
+          <RevealGroup className="grid gap-4 lg:grid-cols-2">
+            {rows.map((clip) => (
+              <RevealItem key={clip.id}>
+                <ClipCard clip={clip} source={sourceOf(clip.sourceId)} compactMode />
+              </RevealItem>
+            ))}
+          </RevealGroup>
+        </>
+      )}
+    </>
+  );
+}
 
-        <FadeIn>
-          <ContentLibrary clips={clips} />
-        </FadeIn>
-      </div>
+/* ── local pieces ────────────────────────────────────────────────────────── */
+
+/**
+ * The reference reached for a shared `Bits` module this repo never landed, and
+ * `/goals` already re-expressed the same atom locally. Two-line presentational
+ * pieces used by one page belong next to it, not in a fifth vocabulary file.
+ */
+function Stat({
+  k,
+  v,
+  d,
+  tone,
+}: {
+  k: string;
+  v: ReactNode;
+  d?: ReactNode;
+  tone?: 'ok' | 'warn' | 'bad';
+}): ReactElement {
+  return (
+    <div className="min-w-0">
+      <dt className="eyebrow">{k}</dt>
+      <dd>
+        <p
+          className={cn(
+            'mt-2 truncate text-stat font-bold tabular-nums',
+            tone === 'ok'
+              ? 'text-success-ink'
+              : tone === 'warn'
+                ? 'text-warning-ink'
+                : tone === 'bad'
+                  ? 'text-critical-ink'
+                  : 'text-ink-900',
+          )}
+        >
+          {v}
+        </p>
+        {d ? <p className="mt-1 truncate text-xs text-ink-500">{d}</p> : null}
+      </dd>
     </div>
-  )
+  );
 }

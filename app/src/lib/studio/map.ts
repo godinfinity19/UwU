@@ -206,11 +206,19 @@ export type ClipRow = {
   publishing_since?: string | null;
 };
 
-export function mapClips(rows: ClipRow[]): Mapped<Clip> {
+/**
+ * @param signedThumbnails object key → short-lived signed URL, minted by the
+ * loader. Absent keys are normal: the media bucket is private and the loader only
+ * signs a bounded newest-first window, so an older clip falls back to the design's
+ * tinted preview frame instead of a broken image.
+ */
+export function mapClips(rows: ClipRow[], signedThumbnails?: Map<string, string>): Mapped<Clip> {
   return collect(
     rows.map((r) => {
       const createdAt = iso(r.created_at, new Date(0).toISOString());
+      const thumbKey = r.thumb_storage_path ?? r.thumb_path ?? null;
       return {
+        thumbnailUrl: thumbKey ? (signedThumbnails?.get(thumbKey) ?? null) : null,
         id: r.id,
         sourceId: str(r.source_video_id),
         title: str(r.title) || str(r.caption).slice(0, 80) || 'مقطع',
@@ -223,7 +231,7 @@ export function mapClips(rows: ClipRow[]): Mapped<Clip> {
         // 0006 added `storage_path`/`thumb_storage_path` alongside 0001's
         // `vertical_path`/`thumb_path`; rows exist under both spellings.
         storageKey: r.storage_path ?? r.vertical_path ?? null,
-        hasThumbnail: Boolean(r.thumb_storage_path ?? r.thumb_path),
+        hasThumbnail: thumbKey !== null,
         // Claiming burnt-in captions that are not there is a lie the owner would
         // only discover after publishing, so the default is false, not true.
         hasCaptions: r.has_captions ?? false,

@@ -1,16 +1,25 @@
-import Link from 'next/link'
-import { Clapperboard, LibraryBig } from 'lucide-react'
-import { PageHeader, EmptyState, Badge } from '@/components/ui'
-import { FadeIn, Stagger, StaggerItem } from '@/components/motion/primitives'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getOrgId } from '@/lib/data/org'
-import { getN8nConnection } from '@/lib/data/connections'
 import { getDashboardClips } from '@/lib/data/clips'
-import { PipelineControls } from './pipeline-controls'
-import { ClipCard } from './clip-card'
+import { getOrgId } from '@/lib/data/org'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { PageHeader } from '@/components/shell/PageHeader'
+import { Empty } from '@/components/ui/States'
+import { PipelineBoard } from './pipeline-board'
+import type { ClipMedia } from './clip-preview'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * The pipeline's server half — and it exists for exactly one reason.
+ *
+ * Every row on this page comes from the single `loadStudioData()` snapshot the
+ * dashboard layout already took, so the page does NOT re-query clips for its
+ * content. What it must still do per request is mint the signed media links:
+ * clip video and thumbnail objects are private, `getDashboardClips` presigns them
+ * for one hour through the active object store, and a one-hour link cannot live in
+ * a snapshot that is derived and re-derived on the client. Drop this and every
+ * preview on the review bench goes blank — which is the same as asking the owner
+ * to approve clips they cannot watch.
+ */
 export default async function PipelinePage() {
   const supabase = createSupabaseServerClient()
 
@@ -23,83 +32,23 @@ export default async function PipelinePage() {
 
   if (!orgId) {
     return (
-      <div>
-        <PageHeader title="خط الإنتاج والمسودات" description="من فيديو طويل ← مقاطع رأسية جاهزة." />
-        <EmptyState
-          icon={<Clapperboard className="h-10 w-10" />}
-          title="سجّل الدخول للاستمرار"
-          description="محتاجين نعرف حسابك لعرض مسوداتك."
+      <>
+        <PageHeader title="خط الإنتاج" lede="الشغل النشط بس — مسوّدات، معتمد، مجدول." />
+        <Empty
+          icon="lock"
+          headline="سجّل الدخول للاستمرار"
+          body="محتاجين نعرف حسابك عشان نعرض مسوداتك."
+          action={{ label: 'تسجيل الدخول', href: '/login' }}
         />
-      </div>
+      </>
     )
   }
 
-  const [conn, allClips] = await Promise.all([getN8nConnection(orgId), getDashboardClips(orgId)])
-  const connected = Boolean(conn?.base_url)
-
-  // The pipeline is the WORKBENCH: only clips that still need a decision or are
-  // mid-flight. Finished work (published/rejected) moves to /content — the owner
-  // asked for exactly YouTube Studio's split, where publishing makes a clip
-  // leave the production line instead of lingering forever.
-  const WORK_IN_PROGRESS = ['draft', 'approved', 'scheduled'] as const
-  const clips = allClips.filter((c) => (WORK_IN_PROGRESS as readonly string[]).includes(c.status))
-  const finished = allClips.length - clips.length
-
-  const counts = {
-    draft: clips.filter((c) => c.status === 'draft').length,
-    approved: clips.filter((c) => c.status === 'approved').length,
+  const clips = await getDashboardClips(orgId)
+  const media: Record<string, ClipMedia> = {}
+  for (const clip of clips) {
+    media[clip.id] = { previewUrl: clip.preview_url, thumbUrl: clip.thumb_url }
   }
 
-  return (
-    <div className="relative">
-      <div className="relative space-y-8">
-        <PageHeader
-          title="خط الإنتاج والمسودات"
-          description="شغّل النظام، راجع المقاطع، واعتمد أو ارفض قبل النشر."
-          action={
-            <div className="flex gap-2">
-              <Badge tone="brand">{counts.draft} مسودة</Badge>
-              <Badge tone="success">{counts.approved} معتمد</Badge>
-            </div>
-          }
-        />
-
-        <FadeIn>
-          <PipelineControls connected={connected} />
-        </FadeIn>
-
-        {clips.length === 0 ? (
-          <EmptyState
-            icon={<Clapperboard className="h-10 w-10" />}
-            title={finished > 0 ? 'كل الشغل هنا خلص ✅' : 'لسه مفيش مقاطع'}
-            description={
-              finished > 0
-                ? 'كل المقاطع اتنشرت أو اتحسمت — تلاقيها في صفحة «المحتوى». اضغط «معالجة آخر فيديو» لإنتاج مقاطع جديدة.'
-                : 'اضغط «معالجة آخر فيديو» أو الصق رابط يوتيوب فوق — المسودات هتظهر هنا كبطاقات بمعاينة وكابشن ودرجة انتشار.'
-            }
-          />
-        ) : (
-          <Stagger className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {clips.map((clip) => (
-              <StaggerItem key={clip.id}>
-                <ClipCard clip={clip} />
-              </StaggerItem>
-            ))}
-          </Stagger>
-        )}
-
-        {finished > 0 && (
-          <FadeIn>
-            <Link
-              href="/content"
-              className="btn-ghost inline-flex min-h-[44px] items-center gap-2 px-6 py-3 text-base"
-            >
-              <LibraryBig className="h-4 w-4" />
-              {finished} مقطع خلّص — شوفه في صفحة المحتوى
-            </Link>
-          </FadeIn>
-        )}
-      </div>
-    </div>
-  )
+  return <PipelineBoard media={media} />
 }

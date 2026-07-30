@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getObjectStore } from '@/lib/storage/object-store'
 import { deleteFromPlatform } from '@/lib/publishing/delete'
+import { postUrlFor } from '@/lib/publishing/post-url'
 import type { Clip, ClipStatus, Database, Platform } from '@/types/db'
 
 /** A clip enriched for the dashboard: source title + signed media + post link. */
@@ -20,29 +21,11 @@ type Admin = SupabaseClient<Database>
 const SIGN_TTL_SECONDS = 60 * 60 // 1h — long enough to review, short enough to expire.
 const MAX_CLIPS = 100
 
-/**
- * Open/closed: register a platform's public post-URL builder here — adding a new
- * platform is a registration, not an edit to the query/URL logic (§4).
- *
- * A builder returns null when the platform has no public URL to link to, and the
- * card then shows no link rather than a broken one.
- */
-const POST_URL_BUILDERS: Record<Platform, (externalId: string) => string | null> = {
-  youtube: (id) => `https://www.youtube.com/shorts/${id}`,
-  // TikTok deliberately has NO link. We upload to the inbox, so what we store is a
-  // publish_id, not a video id — `/@me/video/<publish_id>` was a dead page. An
-  // inbox draft has no public URL at all: it arrives as a NOTIFICATION in the
-  // TikTok mobile app's Inbox tab (not in Drafts) and only gets a URL once the
-  // owner finishes posting it there.
-  tiktok: () => null,
-  facebook: (id) => `https://www.facebook.com/reel/${id}`,
-  // Snapchat's Spotlight API returns an opaque spotlight_id, not a slug that maps
-  // to a public /spotlight/<id> web URL — so there's no reliable link to show.
-  snapchat: () => null,
-  // Instagram's media_publish returns an opaque media id (not the /reel/<shortcode>
-  // slug), so there's no reliable public URL without an extra Graph lookup.
-  instagram: () => null,
-}
+// The post-URL builders moved to `lib/publishing/post-url.ts` — this module
+// imports the service-role client, so a client component could never reach them
+// here, and the only alternative was to re-declare the map at the call site. Two
+// copies of "which platforms have a public link" is exactly the drift that leaves
+// one screen with a dead link and another with a correct one.
 
 const isStr = (v: string | null | undefined): v is string => Boolean(v)
 
@@ -78,9 +61,8 @@ async function loadClipPosts(admin: Admin, clipIds: string[]): Promise<Map<strin
 /** The clip's primary "watch" link: the first published post whose platform has a URL. */
 function primaryPostLink(posts: ClipPost[]): { url: string; platform: Platform } | null {
   for (const p of posts) {
-    if (p.status !== 'published' || !p.external_post_id) continue
-    const build = POST_URL_BUILDERS[p.platform]
-    const url = build ? build(p.external_post_id) : null
+    if (p.status !== 'published') continue
+    const url = postUrlFor(p.platform, p.external_post_id)
     if (url) return { url, platform: p.platform }
   }
   return null

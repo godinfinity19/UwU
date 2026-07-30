@@ -31,6 +31,7 @@
  */
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { getObjectStore } from '@/lib/storage/object-store';
 import { listSecretKeys } from '@/lib/secrets';
 import { studioDataSchema, PLATFORMS, type Platform, type StudioData } from '@/lib/types';
 import {
@@ -83,6 +84,21 @@ const LIMITS = {
   ideas: 100,
   tools: 200,
 } as const;
+
+/**
+ * How many clips get a signed poster URL, newest first.
+ *
+ * Clip media lives in a PRIVATE bucket, so a usable URL exists only for as long as
+ * a signature does — it belongs to the request, not to the row. Signing all 800 on
+ * every navigation would be waste (the Supabase Storage backend signs over the
+ * network), so this covers roughly what any one screen can show and older cards
+ * fall back to the design's tinted preview frame — a real state, not a broken
+ * image. Raise it if a route ever renders more than this at once.
+ */
+const SIGN_LIMIT = 240;
+
+/** How long a poster URL stays valid. Long enough to review, short enough to expire. */
+const SIGN_TTL_SECONDS = 60 * 60;
 
 /** Postgres / PostgREST codes that mean "this table or column is not there yet". */
 const ABSENT_CODES = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205']);
@@ -205,7 +221,25 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
   ]);
 
   const sources = mapSources(sourceRows as unknown as SourceRow[]);
-  const clips = mapClips(clipRows as unknown as ClipRow[]);
+
+  /**
+   * Sign the newest posters so the cards show the real frame.
+   *
+   * Without this every clip card renders the design's tinted placeholder, which
+   * looks like a product that lost its thumbnails. The rows arrive ordered
+   * newest-first, so slicing takes the ones a screen is actually likely to show.
+   */
+  const clipRowsTyped = clipRows as unknown as ClipRow[];
+  const thumbKeys = clipRowsTyped
+    .slice(0, SIGN_LIMIT)
+    .map((r) => r.thumb_storage_path ?? r.thumb_path)
+    .filter((k): k is string => typeof k === 'string' && k.length > 0);
+
+  const signedThumbnails = thumbKeys.length
+    ? await getObjectStore().presignGet(thumbKeys, SIGN_TTL_SECONDS)
+    : new Map<string, string>();
+
+  const clips = mapClips(clipRowsTyped, signedThumbnails);
   const posts = mapPosts(
     postRows as unknown as PostRow[],
     latestMetricByPost(metricRows as unknown as MetricRow[]),

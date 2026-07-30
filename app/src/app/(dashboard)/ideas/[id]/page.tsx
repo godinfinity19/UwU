@@ -1,150 +1,58 @@
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { ArrowRight } from 'lucide-react'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { Badge, Card, CardBody, PageHeader, SectionTitle } from '@/components/ui'
-import { Money } from '@/components/currency-provider'
-import { FadeIn } from '@/components/motion/primitives'
-import { IDEA_STATUS_LABELS, IDEA_STATUS_TONE, PLATFORM_LABELS } from '@/lib/constants'
-import type { Platform } from '@/types/db'
+import type { ReactElement } from 'react'
+import { z } from 'zod'
 
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { IdeaDetail, type PlatformNote } from './detail'
+
+// This route reads a live row per request, so it can never be cached.
 export const dynamic = 'force-dynamic'
 
-export default async function IdeaDetailPage({ params }: { params: { id: string } }) {
+/**
+ * The server half of one idea: the three prose fields the studio snapshot cannot
+ * carry.
+ *
+ * Everything else on this page — title, tag, summary, benefit, timing, cost, the
+ * platform list itself — comes from the snapshot the dashboard layout already
+ * loaded, and is NOT re-queried here. What is missing from it is real: `details`
+ * stores `length`, `quota` and `best_time` as Arabic prose, while the studio
+ * contract models duration and hour as numbers, so the mapper substitutes its own
+ * defaults (60s, 20:00) for every row. Those defaults are not data, and the words
+ * are — so the words are read here and handed to the client half.
+ *
+ * The read is RLS-scoped (anon key + the caller's session), exactly as before.
+ */
+// `.catch` per field, not per object: a row that stored a number where prose was
+// expected loses that one field, not its two healthy neighbours.
+const prose = z.string().trim().min(1).optional().catch(undefined)
+
+const detailsSchema = z.object({ length: prose, quota: prose, best_time: prose })
+
+export default async function IdeaDetailPage({
+  params,
+}: {
+  params: { id: string }
+}): Promise<ReactElement> {
   const supabase = createSupabaseServerClient()
 
-  const [{ data: idea }, { data: platforms }] = await Promise.all([
-    supabase.from('ideas').select('*').eq('id', params.id).maybeSingle(),
-    supabase.from('idea_platforms').select('*').eq('idea_id', params.id),
-  ])
+  const { data } = await supabase
+    .from('idea_platforms')
+    .select('platform, details')
+    .eq('idea_id', params.id)
 
-  if (!idea) notFound()
-
-  return (
-    <div className="relative">
-
-      <div className="relative">
-        <Link
-          href="/ideas"
-          className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-base text-brand transition-colors hover:text-brand-dark hover:underline"
-        >
-          <ArrowRight className="h-4 w-4" /> رجوع للأفكار
-        </Link>
-
-        <FadeIn>
-          <PageHeader
-            title={`${idea.emoji ?? '💡'} ${idea.title}`}
-            description={idea.summary ?? undefined}
-            action={<Badge tone={IDEA_STATUS_TONE[idea.status]}>{IDEA_STATUS_LABELS[idea.status]}</Badge>}
-          />
-        </FadeIn>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
-            {idea.benefit && (
-              <Card>
-                <CardBody>
-                  <SectionTitle>الفائدة</SectionTitle>
-                  <p className="text-base leading-relaxed text-fg">{idea.benefit}</p>
-                </CardBody>
-              </Card>
-            )}
-
-            <Card>
-              <CardBody>
-                <SectionTitle>التوزيع على المنصات</SectionTitle>
-                {platforms && platforms.length > 0 ? (
-                  <div className="space-y-4">
-                    {platforms.map((p) => (
-                      // Nested inside a card, so this is the flat #1a1f37 tile —
-                      // one gradient surface per stack, never two.
-                      <div
-                        key={p.id}
-                        className="rounded-xl bg-card2/70 p-4 ring-1 ring-inset ring-border/40"
-                      >
-                        <div className="mb-2 text-base font-medium text-fg">
-                          {PLATFORM_LABELS[p.platform as Platform] ?? p.platform}
-                        </div>
-                        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm text-muted sm:grid-cols-4">
-                          {p.details.format && (
-                            <div>
-                              <dt>الصيغة</dt>
-                              <dd className="mt-0.5 text-fg">{p.details.format}</dd>
-                            </div>
-                          )}
-                          {p.details.length && (
-                            <div>
-                              <dt>المدة</dt>
-                              <dd className="mt-0.5 text-fg">{p.details.length}</dd>
-                            </div>
-                          )}
-                          {p.details.quota && (
-                            <div>
-                              <dt>الكمية</dt>
-                              <dd className="mt-0.5 text-fg">{p.details.quota}</dd>
-                            </div>
-                          )}
-                          {p.details.best_time && (
-                            <div>
-                              <dt>أفضل وقت</dt>
-                              <dd className="mt-0.5 text-fg">{p.details.best_time}</dd>
-                            </div>
-                          )}
-                        </dl>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-base text-muted">لا توجد تفاصيل منصات لهذه الفكرة.</p>
-                )}
-              </CardBody>
-            </Card>
-          </div>
-
-          <div className="space-y-6">
-            <Card>
-              <CardBody>
-                <SectionTitle>معلومات سريعة</SectionTitle>
-                <dl className="space-y-4 text-base">
-                  {idea.tag && (
-                    <div className="flex items-center justify-between">
-                      <dt className="text-muted">التصنيف</dt>
-                      <dd>
-                        <Badge tone="brand">{idea.tag}</Badge>
-                      </dd>
-                    </div>
-                  )}
-                  {idea.timing && (
-                    <div className="flex items-center justify-between">
-                      <dt className="text-muted">التوقيت</dt>
-                      <dd className="text-fg">{idea.timing}</dd>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <dt className="text-muted">التكلفة الشهرية</dt>
-                    <dd className="font-medium text-fg">
-                      <CostRange low={idea.cost_low} high={idea.cost_high} />
-                    </dd>
-                  </div>
-                </dl>
-              </CardBody>
-            </Card>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Currency-aware range needs the client currency context via <Money>.
-function CostRange({ low, high }: { low: number | null; high: number | null }) {
-  if (low === null && high === null) return <>—</>
-  if (low !== null && high !== null && low !== high) {
-    return (
-      <span className="ltr tnum inline-block">
-        <Money amountUsd={low} /> – <Money amountUsd={high} />
-      </span>
-    )
+  // Parsed, not cast: `details` is untyped jsonb at the database boundary, and a
+  // row carrying a number where prose is expected must be dropped, not rendered.
+  const notes: Record<string, PlatformNote> = {}
+  for (const row of data ?? []) {
+    const parsed = detailsSchema.safeParse(row.details ?? {})
+    if (!parsed.success) continue
+    notes[row.platform] = {
+      length: parsed.data.length ?? null,
+      quota: parsed.data.quota ?? null,
+      bestTime: parsed.data.best_time ?? null,
+    }
   }
-  return <Money amountUsd={(low ?? high) as number} />
+
+  // The 404 belongs to the client half: the snapshot is the source of truth for
+  // which ideas exist, and an idea with no platform rows is not shown at all.
+  return <IdeaDetail notes={notes} />
 }

@@ -131,6 +131,19 @@ export const clipSchema = z
     /** null until the encode lands — a clip row exists before its media does */
     storageKey: z.string().nullable(),
     hasThumbnail: z.boolean(),
+    /**
+     * A short-lived signed URL for the poster frame, minted by the loader.
+     *
+     * Optional rather than required: the clip media lives in a PRIVATE bucket, so
+     * a usable URL only exists for as long as a signature does — it is a property
+     * of the request, not of the row. The loader signs a bounded newest-first
+     * window (see `SIGN_LIMIT`), so an older card legitimately has none and falls
+     * back to the design's tinted preview frame rather than a broken image.
+     *
+     * `hasThumbnail` above stays the source of truth for "an object exists"; this
+     * only answers "can the browser fetch it right now".
+     */
+    thumbnailUrl: z.string().nullable().optional(),
     hasCaptions: z.boolean(),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),

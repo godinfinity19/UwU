@@ -10,8 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { useCurrency } from '@/components/currency-provider'
-import { USD_TO_EGP } from '@/lib/utils'
+import { usePrefs } from '@/lib/prefs'
 import { CHART, TOOLTIP_ITEM_STYLE, TOOLTIP_LABEL_STYLE, TOOLTIP_STYLE } from './theme'
 
 interface Point {
@@ -31,9 +30,11 @@ const FILL_LOW = 'cost-bar-fill-info'
 const FILL_HIGH = 'cost-bar-fill-primary'
 
 export function CostBarChart({ data }: { data: Point[] }) {
-  const { currency } = useCurrency()
-  const rate = currency === 'EGP' ? USD_TO_EGP : 1
-  const scaled = data.map((d) => ({ name: d.name, low: d.low * rate, high: d.high * rate }))
+  // `usePrefs`, not the older CurrencyProvider: this was the last consumer of a
+  // second, parallel currency context, and two sources for "which currency am I
+  // looking at" is one too many. `fx` carries the same USD→EGP conversion.
+  const { currency, fx } = usePrefs()
+  const scaled = data.map((d) => ({ name: d.name, low: fx(d.low), high: fx(d.high) }))
 
   return (
     <div className="h-64 w-full" dir="ltr">

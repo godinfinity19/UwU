@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
 
+import { processLatest } from '@/app/(dashboard)/pipeline/actions';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import { useStudio } from '@/lib/studio/provider';
@@ -60,11 +62,31 @@ export function PageHeader({
  * greying out. A disabled control with no explanation is the most frustrating
  * thing in software; a button that says "Connect n8n" and goes there is the
  * same pixel doing a useful job.
+ *
+ * ⚠️ The design source shipped this MISLABELLED: the primary button read
+ * "عالِج آخر فيديو" (process the latest video) and called `openOverlay({ kind:
+ * 'manualUrl' })` — exactly what its own secondary button does. So the two
+ * buttons were the same action under different names, and `processLatest`, the
+ * one that asks the resolver for the channel's newest landscape upload, was
+ * reachable from nowhere in the entire new chrome. It now does what it says.
  */
 export function ProductionActions() {
-  const { view, openOverlay } = useStudio();
+  const { view, openOverlay, toast } = useStudio();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
   const t = useT();
   const { primaryAction } = view.automation;
+
+  const runProcessLatest = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    const res = await processLatest(null, new FormData());
+    setBusy(false);
+    // The action's own message: it distinguishes "started" from "the newest video
+    // is vertical" from "already cut". A fixed success string would erase that.
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء التشغيل.');
+    if (res?.ok) router.refresh();
+  };
 
   return (
     <>
@@ -78,8 +100,8 @@ export function ProductionActions() {
           {t(primaryAction.labelKey)}
         </ButtonLink>
       ) : (
-        <Button variant="solid" icon="wand" onClick={() => openOverlay({ kind: 'manualUrl' })}>
-          {t(primaryAction.labelKey)}
+        <Button variant="solid" icon="wand" disabled={busy} onClick={runProcessLatest}>
+          {busy ? t('action.saving') : t(primaryAction.labelKey)}
         </Button>
       )}
       <Button variant="outline" icon="link" onClick={() => openOverlay({ kind: 'manualUrl' })}>

@@ -1,69 +1,38 @@
-import { Clapperboard, Film } from 'lucide-react'
-import { PageHeader, EmptyState, Badge } from '@/components/ui'
-import { FadeIn } from '@/components/motion/primitives'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getOrgId } from '@/lib/data/org'
-import { getN8nConnection } from '@/lib/data/connections'
 import { getSourceVideos } from '@/lib/data/sources'
-import { PipelineControls } from '../pipeline/pipeline-controls'
-import { SourceGrid } from './source-grid'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { StudioSources } from './studio-sources'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * The Studio: the single entry point. Paste a long-video link (or process the
- * channel's latest), then every original video shows up as a card — click one to
- * see the clips extracted from it, laid out as a workflow (`/studio/[id]`).
+ * The studio — the source library, and the only door work enters through.
+ *
+ * This half stays on the server for exactly ONE reason: **source covers are
+ * presigned per request**. The `StudioData` snapshot the (dashboard) layout loads
+ * already carries every other fact a source has — status, duration, the claim,
+ * the worker's error, the frame size — so the client half reads all of that from
+ * `useStudio()` rather than fetching it twice. What the snapshot cannot carry is a
+ * URL to a private object: the clip posters live in a private bucket and are
+ * reachable only through a signed link that dies in an hour. Baking those into a
+ * cached snapshot would serve dead links, so they are minted here, on every
+ * request, and handed down as props.
+ *
+ * `getSourceVideos` also computes each source's cover from its first clip's
+ * thumbnail — source videos have no poster of their own.
  */
-export default async function StudioPage() {
+export default async function StudioPage(): Promise<React.ReactElement> {
   const supabase = createSupabaseServerClient()
+  /* No auth guard here: the (dashboard) layout is the gate and already resolved
+     the org for this request. A second "sign in to continue" screen below a shell
+     that only renders for a signed-in user was unreachable code. */
+  const orgId = await getOrgId(supabase)
+  const sources = await getSourceVideos(orgId)
 
-  let orgId: string | null = null
-  try {
-    orgId = await getOrgId(supabase)
-  } catch {
-    orgId = null
+  const covers: Record<string, string> = {}
+  for (const source of sources) {
+    if (source.cover_url !== null) covers[source.id] = source.cover_url
   }
 
-  if (!orgId) {
-    return (
-      <div>
-        <PageHeader title="الاستوديو" description="الصق رابط فيديو طويل ← مقاطع رأسية جاهزة للنشر." />
-        <EmptyState
-          icon={<Clapperboard className="h-10 w-10" />}
-          title="سجّل الدخول للاستمرار"
-          description="محتاجين نعرف حسابك لعرض مصادرك."
-        />
-      </div>
-    )
-  }
-
-  const [conn, sources] = await Promise.all([getN8nConnection(orgId), getSourceVideos(orgId)])
-  const connected = Boolean(conn?.base_url)
-
-  return (
-    <div className="relative">
-      <div className="relative space-y-8">
-        <PageHeader
-          title="الاستوديو"
-          description="الصق رابط فيديو طويل، والنظام يقصّه مقاطع — كل فيديو أصلي وكليباته في مكان واحد."
-          action={<Badge tone={sources.length ? 'brand' : 'muted'}>{sources.length} فيديو</Badge>}
-        />
-
-        <FadeIn>
-          <PipelineControls connected={connected} />
-        </FadeIn>
-
-        {sources.length === 0 ? (
-          <EmptyState
-            icon={<Film className="h-10 w-10" />}
-            title="لسه مفيش فيديوهات"
-            description="الصق رابط يوتيوب فوق أو اضغط «معالجة آخر فيديو» — الفيديو الأصلي هيظهر هنا وكليباته جواه."
-          />
-        ) : (
-          <SourceGrid sources={sources} />
-        )}
-      </div>
-    </div>
-  )
+  return <StudioSources covers={covers} />
 }

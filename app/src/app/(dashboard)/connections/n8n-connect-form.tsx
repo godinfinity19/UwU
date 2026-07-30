@@ -1,19 +1,32 @@
 'use client'
 
-import { useFormState } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CheckCircle2, ChevronDown, PlugZap, Wand2 } from 'lucide-react'
-import { installN8nWorkflows, saveAndTestN8n, testN8n, type ConnState } from './actions'
-import { SubmitButton } from '@/components/submit-button'
-import { CardBody, SectionTitle } from '@/components/ui'
-import { cn } from '@/lib/utils'
-import type { N8nConnection, N8nStatus } from '@/types/db'
+import type { ReactNode } from 'react'
+import { useFormState, useFormStatus } from 'react-dom'
 
-/** Status reads as a glowing dot inside a quiet pill — never a colour fill. */
-const STATUS: Record<N8nStatus, { label: string; dot: string }> = {
-  disconnected: { label: 'غير متصل', dot: 'bg-muted' },
-  connected: { label: 'تم الاتصال', dot: 'bg-success-fill' },
-  error: { label: 'تحذير — مشكلة في الاتصال', dot: 'bg-warning-fill' },
+import { cn } from '@/lib/cn'
+import { T } from '@/lib/motion'
+import { Button } from '@/components/ui/Button'
+import { Icon } from '@/components/ui/Icon'
+import { StatusPill, type Tone } from '@/components/ui/Pill'
+import type { N8nConnection, N8nStatus } from '@/types/db'
+import { installN8nWorkflows, saveAndTestN8n, testN8n, type ConnState } from './actions'
+
+/**
+ * The n8n connect form — two fields and three real server actions.
+ *
+ * It renders bare (no card of its own): the page owns the surface, so this is a
+ * column inside it rather than a second nested panel.
+ *
+ * Every button here is wired, and every message shown is the one the action
+ * returned — including `installN8nWorkflows`, which currently answers "not yet"
+ * and says so in its own words instead of being dressed up as a success.
+ */
+
+const STATUS: Record<N8nStatus, { label: string; tone: Tone }> = {
+  disconnected: { label: 'غير متصل', tone: 'muted' },
+  connected: { label: 'تم الاتصال', tone: 'ok' },
+  error: { label: 'مشكلة في الاتصال', tone: 'bad' },
 }
 
 export function N8nConnectForm({ connection }: { connection: N8nConnection | null }) {
@@ -22,134 +35,162 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
   const [installState, installAction] = useFormState<ConnState, FormData>(installN8nWorkflows, null)
 
   const feedback = saveState ?? testState
-  // Reflect the just-run result immediately (before revalidation lands).
+  /* Reflect the just-run result immediately — the row revalidates a beat later,
+     and a pill that lags the action it reports is worse than no pill. */
   const status: N8nStatus = feedback
     ? feedback.ok
       ? 'connected'
       : 'error'
     : (connection?.status ?? 'disconnected')
-  const isConnected = status === 'connected'
   const hasKey = Boolean(connection?.api_key_ciphertext)
   const s = STATUS[status]
 
   return (
-    // The gradient card with its glowing hairline; it's a static panel, not a
-    // link, so it doesn't lift. The connection state is carried by the pill.
-    <div className="card">
-      <CardBody className="space-y-5">
-        <div className="flex items-center justify-between">
-          <SectionTitle>
-            <span className="flex items-center gap-2">
-              <PlugZap className="h-5 w-5 text-brand-dark" /> n8n
-            </span>
-          </SectionTitle>
-          <span className="inline-flex items-center gap-2 rounded-pill border border-border/60 bg-white/5 px-3 py-1 text-sm text-fg">
-            <span className="relative flex h-2 w-2 shrink-0">
-              {isConnected && (
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success-fill/60" />
-              )}
-              <span
-                aria-hidden
-                className={cn('relative inline-flex h-2 w-2 rounded-full ring-2 ring-white/10', s.dot)}
-              />
-            </span>
-            {s.label}
-          </span>
-        </div>
-
-        <p className="text-base text-muted">
-          اربط سيرفر n8n الخاص بيك بحاجتين بس: الرابط + مفتاح API. السِر المشترك بيتولّد ويتخزّن مشفّر
-          تلقائيًا.
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-body leading-relaxed text-ink-500">
+          اربط سيرفر n8n بحاجتين بس: الرابط + مفتاح API. السِر المشترك بيتولّد ويتخزّن مشفّر تلقائيًا.
         </p>
+        <StatusPill tone={s.tone}>{s.label}</StatusPill>
+      </div>
 
-        <form action={saveAction} className="space-y-4">
-          <Field
-            id="base_url"
-            name="base_url"
-            label="رابط n8n"
-            type="url"
-            required
-            defaultValue={connection?.base_url ?? ''}
-            placeholder="https://n8n.your-domain.com"
-            help={
-              <ul className="mt-2 list-disc space-y-1 ps-5">
-                <li><b>Hostinger:</b> من لوحة الـ VPS، أو الدومين اللي شكله <code className="ltr inline-block rounded-md border border-border/50 bg-card2/80 px-1.5 py-0.5 text-brand-dark">https://n8n.srvXXXX.hstgr.cloud</code></li>
-                <li><b>n8n Cloud:</b> رابط الـ workspace بتاعك <code className="ltr inline-block rounded-md border border-border/50 bg-card2/80 px-1.5 py-0.5 text-brand-dark">https://اسمك.app.n8n.cloud</code></li>
-                <li><b>Contabo / استضافة ذاتية:</b> الدومين اللي ركّبت عليه n8n (مثلًا <code className="ltr inline-block rounded-md border border-border/50 bg-card2/80 px-1.5 py-0.5 text-brand-dark">https://n8n.دومينك.com</code>)</li>
-                <li><b>Railway / Render:</b> الرابط العام اللي بيديهولك المزوّد بعد الـ deploy.</li>
-              </ul>
-            }
-          />
+      <form action={saveAction} className="flex flex-col gap-4">
+        <Field
+          id="base_url"
+          name="base_url"
+          label="رابط n8n"
+          type="url"
+          required
+          defaultValue={connection?.base_url ?? ''}
+          placeholder="https://n8n.your-domain.com"
+          help={
+            <ul className="flex list-disc flex-col gap-1 ps-5">
+              <li>
+                <b className="font-semibold text-ink-700">Hostinger:</b> من لوحة الـ VPS، أو الدومين اللي
+                شكله <Code>https://n8n.srvXXXX.hstgr.cloud</Code>
+              </li>
+              <li>
+                <b className="font-semibold text-ink-700">n8n Cloud:</b> رابط الـ workspace بتاعك{' '}
+                <Code>https://اسمك.app.n8n.cloud</Code>
+              </li>
+              <li>
+                <b className="font-semibold text-ink-700">Contabo / استضافة ذاتية:</b> الدومين اللي ركّبت
+                عليه n8n
+              </li>
+              <li>
+                <b className="font-semibold text-ink-700">Railway / Render:</b> الرابط العام اللي بيديهولك
+                المزوّد بعد الـ deploy.
+              </li>
+            </ul>
+          }
+        />
 
-          <Field
-            id="api_key"
-            name="api_key"
-            label="مفتاح n8n API"
-            type="password"
-            required={!hasKey}
-            placeholder={hasKey ? '•••••••• (محفوظ — اكتب مفتاح جديد للتغيير)' : 'n8n_api_...'}
-            help={
-              <ol className="mt-2 list-decimal space-y-1 ps-5">
-                <li>افتح n8n بتاعك.</li>
-                <li>تحت على الشمال: <b>Settings (⚙️)</b>.</li>
-                <li>اختار <b>n8n API</b> → <b>Create an API key</b>.</li>
-                <li>انسخ المفتاح والصقه هنا (بيظهر مرة واحدة بس).</li>
-              </ol>
-            }
-          />
+        <Field
+          id="api_key"
+          name="api_key"
+          label="مفتاح n8n API"
+          type="password"
+          required={!hasKey}
+          placeholder={hasKey ? '•••••••• (محفوظ — اكتب مفتاح جديد للتغيير)' : 'n8n_api_...'}
+          help={
+            <ol className="flex list-decimal flex-col gap-1 ps-5">
+              <li>افتح n8n بتاعك.</li>
+              <li>
+                تحت على الشمال: <b className="font-semibold text-ink-700">Settings</b>.
+              </li>
+              <li>
+                اختار <b className="font-semibold text-ink-700">n8n API</b> →{' '}
+                <b className="font-semibold text-ink-700">Create an API key</b>.
+              </li>
+              <li>انسخ المفتاح والصقه هنا (بيظهر مرة واحدة بس).</li>
+            </ol>
+          }
+        />
 
-          <div className="flex flex-wrap items-center gap-3">
-            <SubmitButton>حفظ واختبار</SubmitButton>
-            <AnimatePresence mode="wait">
-              {feedback && (
-                <motion.span
-                  key={feedback.message}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0 }}
-                  className={cn(
-                    'flex items-center gap-1.5 text-sm',
-                    feedback.ok ? 'text-success' : 'text-warning',
-                  )}
-                >
-                  {feedback.ok && (
-                    <motion.span
-                      initial={{ scale: 0, rotate: -30 }}
-                      animate={{ scale: 1, rotate: 0 }}
-                      transition={{ type: 'spring', stiffness: 500, damping: 14 }}
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                    </motion.span>
-                  )}
-                  {feedback.message}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </div>
-        </form>
-
-        <div className="flex flex-wrap items-center gap-3 border-t border-divider/25 pt-5">
-          <form action={testAction}>
-            <button
-              type="submit"
-              className="btn-ghost inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm"
-            >
-              <PlugZap className="h-4 w-4" /> اختبار الاتصال
-            </button>
-          </form>
-          <form action={installAction}>
-            {/* Secondary accent: the info blue→cyan gradient. */}
-            <button
-              type="submit"
-              className="btn-info inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm"
-            >
-              <Wand2 className="h-4 w-4" /> تركيب الـ workflows
-            </button>
-          </form>
-          {installState && <span className="text-sm text-muted">{installState.message}</span>}
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton variant="solid" icon="save" idle="حفظ واختبار" busy="بنحفظ ونختبر…" />
+          <AnimatePresence mode="wait">
+            {feedback ? (
+              <motion.span
+                key={feedback.message}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={T.swap}
+                role={feedback.ok ? 'status' : 'alert'}
+                className={cn(
+                  'flex items-start gap-[6px] text-xs leading-relaxed',
+                  feedback.ok ? 'text-success-ink' : 'text-critical-ink',
+                )}
+              >
+                <Icon name={feedback.ok ? 'check-circle' : 'alert'} size={13} className="mt-[2px] shrink-0" />
+                {feedback.message}
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
         </div>
-      </CardBody>
+      </form>
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-ink-150 pt-5">
+        <form action={testAction}>
+          <SubmitButton variant="outline" icon="refresh" idle="اختبار الاتصال" busy="بنختبر…" />
+        </form>
+        <form action={installAction}>
+          <SubmitButton variant="outline" icon="upload" idle="تركيب الـ workflows" busy="بنركّب…" />
+        </form>
+        {installState ? (
+          <p
+            role={installState.ok ? 'status' : 'alert'}
+            className={cn(
+              'flex-1 basis-full text-xs leading-relaxed',
+              installState.ok ? 'text-success-ink' : 'text-warning-ink',
+            )}
+          >
+            {installState.message}
+          </p>
+        ) : (
+          /* Said BEFORE the press, not after. `installN8nWorkflows` has no
+             installer behind it yet, and a control whose only honest answer
+             arrives once you have already clicked it is a dead button wearing a
+             live one's clothes. There is no capability key for this seam — see
+             the note in the handover. */
+          <p className="flex basis-full items-start gap-2 rounded-in border border-ink-200 bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
+            <Icon name="info" size={13} className="mt-[2px] shrink-0" />
+            تركيب الـworkflows تلقائيًا لسه مش متنفّذ — دلوقتي بتركّبه من n8n نفسه، والزر هيشتغل مع مرحلة
+            الـmedia-worker.
+          </p>
+        )}
+      </div>
     </div>
+  )
+}
+
+/** submit control that reports its own form's pending state */
+function SubmitButton({
+  variant,
+  icon,
+  idle,
+  busy,
+}: {
+  variant: 'solid' | 'outline'
+  icon: 'save' | 'refresh' | 'upload'
+  idle: string
+  busy: string
+}) {
+  const { pending } = useFormStatus()
+  return (
+    <Button type="submit" variant={variant} icon={icon} disabled={pending}>
+      {pending ? busy : idle}
+    </Button>
+  )
+}
+
+/** an inline Latin run inside Arabic prose — isolated, never on a block */
+function Code({ children }: { children: ReactNode }) {
+  return (
+    <code className="ltr rounded-xs border border-ink-150 bg-ink-50 px-[5px] py-px font-mono text-mono-lg text-ink-700">
+      {children}
+    </code>
   )
 }
 
@@ -170,11 +211,11 @@ function Field({
   required?: boolean
   defaultValue?: string
   placeholder?: string
-  help: React.ReactNode
+  help: ReactNode
 }) {
   return (
     <div>
-      <label className="label-base" htmlFor={id}>
+      <label className="eyebrow mb-2 block" htmlFor={id}>
         {label}
       </label>
       <input
@@ -188,12 +229,16 @@ function Field({
         placeholder={placeholder}
         className="input-base text-start"
       />
-      <details className="group mt-2 text-sm text-muted">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-brand-dark">
-          <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
+      {/* A disclosure, not a permanent wall of instructions: the owner needs this
+          once per install and never again. */}
+      <details className="group mt-2">
+        <summary className="flex min-h-[30px] cursor-pointer list-none items-center gap-[6px] text-xs text-brand-600">
+          <Icon name="chevron-down" size={12} className="shrink-0 transition-transform group-open:rotate-180" />
           إزاي أجيبه؟
         </summary>
-        <div className="rounded-xl border border-border/60 bg-card2/70 p-4 leading-relaxed">{help}</div>
+        <div className="mt-2 rounded-in border border-ink-150 bg-ink-50 p-3 text-xs leading-relaxed text-ink-600">
+          {help}
+        </div>
       </details>
     </div>
   )

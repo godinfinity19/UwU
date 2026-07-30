@@ -66,7 +66,11 @@ export function VerticalPreview({ clip, source, expiresAt = null, onRefresh, siz
       )}
       style={{ aspectRatio: '9 / 16' }}
     >
-      {/* the frame itself — a tinted field standing in for the encode */}
+      {/* The tinted field. In the design source this WAS the preview; here it is the
+          backdrop the real poster sits on, and the fallback when there is no poster
+          to show — an older clip outside the loader's signing window, or a row whose
+          encode has not landed yet. Either way it is a designed state, never a
+          broken image. */}
       <span
         aria-hidden
         className="absolute inset-0"
@@ -74,6 +78,27 @@ export function VerticalPreview({ clip, source, expiresAt = null, onRefresh, siz
           background: `linear-gradient(158deg, ${source?.tint ?? 'var(--ink-700)'} 0%, var(--ink-900) 72%)`,
         }}
       />
+
+      {/* The real frame. `clip.thumbnailUrl` is a short-lived signed URL for a
+          private object, so it is read off the clip rather than passed in — every
+          existing call site gets real media without changing. */}
+      {clip.thumbnailUrl ? (
+        // reason: next/image is wrong for a signed URL. The optimiser fetches the
+        // source itself and caches the result by path, so it would bake in a
+        // signature that expires within the hour and then serve a broken image
+        // from cache; it would also need a remotePatterns entry per storage host.
+        // The element is decorative (alt=""), lazy, and sized by the 9:16 figure,
+        // so the LCP concern the rule guards against does not apply here.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={clip.thumbnailUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : null}
+
       <span aria-hidden className="hatch absolute inset-0 opacity-25" />
       <span aria-hidden className="grain absolute inset-0" />
       <span aria-hidden className="scrim-poster absolute inset-x-0 bottom-0 h-1/2" />

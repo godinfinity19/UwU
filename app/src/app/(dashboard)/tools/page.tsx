@@ -1,201 +1,433 @@
-import type { ReactNode } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Coins, Gift, Layers, Wrench } from 'lucide-react'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { Badge, Card, CardBody, EmptyState, PageHeader, SectionTitle } from '@/components/ui'
-import { Money } from '@/components/currency-provider'
-import { FadeIn, MotionCard, Stagger, StaggerItem } from '@/components/motion/primitives'
+'use client';
 
-export const dynamic = 'force-dynamic'
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
-export default async function ToolsPage() {
-  const supabase = createSupabaseServerClient()
+import { cn } from '@/lib/cn';
+import { group, money } from '@/lib/format';
+import { usePrefs, useT } from '@/lib/prefs';
+import { useStudio } from '@/lib/studio/provider';
+import type { Tool } from '@/lib/types';
+import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { PageHeader } from '@/components/shell/PageHeader';
+import { Callout } from '@/components/ui/Callout';
+import { Card, CardHead, LinkCard } from '@/components/ui/Card';
+import { Icon } from '@/components/ui/Icon';
+import { inputClass } from '@/components/ui/Modal';
+import { StatusPill } from '@/components/ui/Pill';
+import { Segmented } from '@/components/ui/Segmented';
+import { Empty, Loading, SkelBlock, SkelLine } from '@/components/ui/States';
 
-  const [{ data: toolsData }, { data: scenarios }] = await Promise.all([
-    supabase.from('tools').select('*').order('category', { ascending: true }),
-    supabase.from('cost_scenarios').select('*').order('low', { ascending: true }),
-  ])
+/**
+ * Tools and cost.
+ *
+ * The page answers a question the rest of the product cannot: *what does this
+ * whole thing cost, and what would it cost if we bought it instead of building
+ * it.* Every price is a **range with a unit**, never a single number — a tool
+ * that is "$0–18 monthly" is neither a free tool nor an $18 tool, and collapsing
+ * that to either is how budgets get built on fiction.
+ *
+ * Two things differ from the design source, both forced by the live schema:
+ *
+ *  · **The cost strip has two forms.** `tools.in_use` and `usage_lines` arrive
+ *    with migration 0010, so on today's database no tool is marked in-use and
+ *    nothing is metered — floor, ceiling and actual are all genuinely 0.
+ *    `stateOf('costs')` reports that, and instead of a wall of zeroes the page
+ *    shows what it really does know (the catalogue: how many tools, how many
+ *    free, how many categories, the price band) and names the missing half.
+ *
+ *  · **A scenario carries one figure, not a band.** The table stores `low`/`high`
+ *    but the studio contract keeps only the ceiling, which is the honest single
+ *    number to budget against — so it is labelled as the ceiling rather than
+ *    printed as if it were the price.
+ *
+ * Nothing here writes. There is no screen that adds a tool or marks one in use,
+ * so the page offers no control that pretends otherwise.
+ */
+export default function ToolsPage(): ReactElement {
+  const { view, stateOf, degraded } = useStudio();
+  const { currency, fx, locale } = usePrefs();
+  const t = useT();
+  const params = useSearchParams();
 
-  const tools = toolsData ?? []
-  const grouped = groupByCategory(tools)
+  const tools = view.data.tools;
+  const scenarios = view.data.scenarios;
+  const cost = view.costs;
+  const costState = stateOf('costs');
 
-  // --- Real aggregates for the stat strip ---
-  const freeCount = tools.filter((t) => t.price_low === 0 && t.price_high === 0).length
-  const categoryCount = Object.keys(grouped).length
-  const lows = tools.map((t) => t.price_low).filter((v): v is number => v != null)
-  const highs = tools.map((t) => t.price_high).filter((v): v is number => v != null)
-  const minPrice = lows.length ? Math.min(...lows) : null
-  const maxPrice = highs.length ? Math.max(...highs) : null
+  /* A tool page links here with `?scenario=<id>`, so the picker opens on the
+     scenario the reader arrived from instead of resetting to the first one. */
+  const requested = params.get('scenario');
+  const [scenario, setScenario] = useState<string>(() =>
+    requested !== null && scenarios.some((s) => s.id === requested) ? requested : (scenarios[0]?.id ?? ''),
+  );
+  const [filter, setFilter] = useState<'all' | 'inUse'>('all');
+  const [query, setQuery] = useState('');
+
+  const active = scenarios.find((s) => s.id === scenario);
+
+  const rows = useMemo(() => {
+    const base = filter === 'inUse' ? tools.filter((x) => x.inUse) : tools;
+    const q = query.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (x) =>
+        x.name.toLowerCase().includes(q) ||
+        x.category.toLowerCase().includes(q) ||
+        x.purpose.toLowerCase().includes(q) ||
+        x.alternatives.some((a) => a.toLowerCase().includes(q)),
+    );
+  }, [tools, filter, query]);
+
+  const byCategory = useMemo(() => {
+    const map = new Map<string, Tool[]>();
+    for (const x of rows) {
+      const list = map.get(x.category);
+      if (list) list.push(x);
+      else map.set(x.category, [x]);
+    }
+    return [...map.entries()];
+  }, [rows]);
+
+  /* Catalogue readings — true on today's schema, unlike floor/ceiling/actual. */
+  const freeCount = tools.filter((x) => x.priceMinUsd === 0 && x.priceMaxUsd === 0).length;
+  const categoryCount = new Set(tools.map((x) => x.category)).size;
+  const cheapestUsd = tools.length > 0 ? Math.min(...tools.map((x) => x.priceMinUsd)) : 0;
+  const dearestUsd = tools.length > 0 ? Math.max(...tools.map((x) => x.priceMaxUsd)) : 0;
+
+  /* The source hard-coded `id === 'sc-buy'` to mark the buy-it-ready option. Real
+     ids are uuids, so that test could never fire — and calling a row "the
+     ready-made competitor" is a claim no column backs. The gap between the
+     dearest and the cheapest scenario is a fact, so that is what is stated. */
+  const scenarioFloorUsd = scenarios.length > 0 ? Math.min(...scenarios.map((s) => s.monthlyUsd)) : 0;
+  const scenarioCeilingUsd = scenarios.length > 0 ? Math.max(...scenarios.map((s) => s.monthlyUsd)) : 0;
+  const activeIsDearest =
+    active !== undefined && scenarios.length > 1 && active.monthlyUsd === scenarioCeilingUsd && scenarioCeilingUsd > scenarioFloorUsd;
+
+  const priceLabel = (min: number, max: number, unit: string): string => {
+    if (min === 0 && max === 0) return t('status.free');
+    if (min === max) return `${money(fx(min), currency, locale)} ${unit}`;
+    return `${money(fx(min), currency, locale)} – ${money(fx(max), currency, locale)} ${unit}`;
+  };
+
+  const money0 = (usd: number): string => money(fx(usd), currency, locale);
 
   return (
-    <div className="relative">
+    <>
+      <PageHeader
+        title={t('tools.title')}
+        lede={`${t('tools.lede', { n: tools.length })} الأسعار محفوظة بالدولار وبتتبع مبدّل العملة في الشريط العلوي.`}
+      />
 
-      <div className="relative">
-        <FadeIn>
-          <PageHeader
-            title="الأدوات والتكاليف"
-            description="كل الأدوات اللازمة للمصنع + سيناريوهات الميزانية."
-          />
-        </FadeIn>
+      {tools.length === 0 ? null : costState === 'loading' ? (
+        <RevealBlock>
+          <Loading label={t('tools.cost')}>
+            <Card>
+              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i}>
+                    <SkelLine w="60%" h={8} />
+                    <SkelBlock className="mt-3 h-[26px] w-[75%]" />
+                    <SkelLine w="85%" h={7} className="mt-2" />
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          </Loading>
+        </RevealBlock>
+      ) : costState === 'empty' ? (
+        <RevealBlock>
+          <Card>
+            <CardHead title="الكتالوج" sub={`${group(tools.length, locale)} أداة`} />
+            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Stat k="إجمالي الأدوات" v={group(tools.length, locale)} d="كل الصفوف المسجّلة" />
+              <Stat
+                k="أدوات مجانية"
+                v={group(freeCount, locale)}
+                d="سعرها صفر في الحدّين"
+                tone={freeCount > 0 ? 'ok' : undefined}
+              />
+              <Stat k="عدد الفئات" v={group(categoryCount, locale)} d="مقسّمة تحت" />
+              <Stat k="نطاق الأسعار" v={`${money0(cheapestUsd)} – ${money0(dearestUsd)}`} d="من أرخص حدّ أدنى لأغلى سقف" tight />
+            </dl>
+            <div className="mt-4">
+              <Callout icon="info" tone="info" title="مفيش تكلفة فعلية محسوبة لسه">
+                الأرقام دي كتالوج أسعار، مش فاتورة. علامة «شغّالة» جايّة من عمود{' '}
+                <code className="ltr-num font-mono">tools.in_use</code> والاستهلاك المقيس من جدول{' '}
+                <code className="ltr-num font-mono">usage_lines</code>، والاتنين بيوصلوا مع هجرة{' '}
+                <span className="ltr-num font-mono">0010</span>
+                {degraded.includes('usage_lines') ? ' — واللي لسه مش مطبّقة على قاعدة البيانات دي' : ''}. لحد ما تتطبّق،
+                الحد الأدنى والسقف والفعلي كلهم صفر — وعرضهم كده كان هيقرا إن المنتج مكسور، مش إن محدش صرف حاجة.
+              </Callout>
+            </div>
+          </Card>
+        </RevealBlock>
+      ) : (
+        <RevealBlock>
+          <Card>
+            <CardHead title={t('tools.cost')} sub={`${group(cost.inUse.length, locale)} أداة شغّالة`} />
+            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Stat
+                k={t('tools.stat.inUse')}
+                v={group(cost.inUse.length, locale)}
+                d={`من ${group(tools.length, locale)}`}
+              />
+              <Stat k={t('tools.stat.floor')} v={money0(cost.floorUsd)} d={t('tools.stat.floorSub')} tight />
+              <Stat k={t('tools.stat.ceiling')} v={money0(cost.ceilingUsd)} d={t('tools.stat.ceilingSub')} tight />
+              {/* Green only when there is something to be green about — a bold
+                  zero in the success colour teaches the reader to stop trusting
+                  the colours. */}
+              <Stat
+                k={t('tools.stat.actual')}
+                v={money0(cost.actualUsd)}
+                d={t('tools.stat.actualSub')}
+                tone={cost.actualUsd > 0 ? 'ok' : undefined}
+                tight
+              />
+            </dl>
+            {view.data.usage.length === 0 ? (
+              <div className="mt-4">
+                <Callout icon="info" tone="info">
+                  «الفعلي» صفر لأن مفيش استهلاك مقيس لسه —{' '}
+                  {degraded.includes('usage_lines')
+                    ? 'جدول usage_lines مش منشور في قاعدة البيانات.'
+                    : 'الجدول موجود بس مفيش صفوف فيه.'}{' '}
+                  الحد الأدنى والسقف محسوبين من الأدوات المعلّمة إنها شغّالة بس.
+                </Callout>
+              </div>
+            ) : null}
+          </Card>
+        </RevealBlock>
+      )}
 
-        {tools.length > 0 && (
-          <Stagger className="mb-12 grid grid-cols-2 gap-6 lg:grid-cols-4">
-            <StaggerItem>
-              <StatTile label="إجمالي الأدوات" value={tools.length} icon={<Wrench className="h-5 w-5" />} />
-            </StaggerItem>
-            <StaggerItem>
-              <StatTile label="أدوات مجانية" value={freeCount} icon={<Gift className="h-5 w-5" />} tone="success" />
-            </StaggerItem>
-            <StaggerItem>
-              <StatTile label="عدد الفئات" value={categoryCount} icon={<Layers className="h-5 w-5" />} />
-            </StaggerItem>
-            {minPrice !== null && maxPrice !== null && (
-              <StaggerItem>
-                <StatTile
-                  label="نطاق الأسعار"
-                  tone="warning"
-                  icon={<Coins className="h-5 w-5" />}
-                  value={
-                    <span className="ltr inline-block">
-                      <Money amountUsd={minPrice} /> – <Money amountUsd={maxPrice} />
-                    </span>
-                  }
-                />
-              </StaggerItem>
-            )}
-          </Stagger>
-        )}
+      <RevealBlock>
+        <Card>
+          <CardHead title={t('tools.scenarios')} sub={`${group(scenarios.length, locale)} سيناريو`} />
+          {scenarios.length === 0 ? (
+            <Empty
+              icon="tool"
+              headline="مفيش سيناريوهات ميزانية"
+              body="جدول cost_scenarios فاضي. السيناريوهات بتتظبّط من قاعدة البيانات — مفيش شاشة لإضافتها من الواجهة."
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <Segmented
+                label={t('tools.scenarioLabel')}
+                grow={false}
+                value={scenario}
+                onChange={setScenario}
+                items={scenarios.map((s) => ({ key: s.id, label: s.name }))}
+              />
 
-        {scenarios && scenarios.length > 0 && (
-          <div className="mb-12">
-            <SectionTitle>سيناريوهات التكلفة</SectionTitle>
-            <Stagger className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {scenarios.map((s) => (
-                <StaggerItem key={s.id}>
-                  <Card className="h-full">
-                    <CardBody className="flex h-full flex-col">
-                      <h3 className="text-base font-medium text-fg">{s.name}</h3>
-                      {s.description && (
-                        <p className="mt-2 text-sm leading-relaxed text-muted">{s.description}</p>
-                      )}
-                      <p className="font-display mt-auto pt-6 text-xl font-medium text-fg">
-                        <span className="ltr tnum inline-block">
-                          <Money amountUsd={s.low} /> – <Money amountUsd={s.high} />
+              {active ? (
+                <div className="flex flex-col gap-4 rounded-lg border border-ink-150 bg-ink-50/60 p-4 sm:flex-row sm:items-start">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sub font-semibold">{active.name}</p>
+                    {active.blurb ? (
+                      <p className="mt-1 max-w-prose text-body leading-relaxed text-ink-600">{active.blurb}</p>
+                    ) : null}
+
+                    {active.toolIds.length > 0 ? (
+                      <div className="mt-3 flex flex-wrap gap-1">
+                        {active.toolIds.map((id) => {
+                          const tool = tools.find((x) => x.id === id);
+                          if (!tool) return null;
+                          return (
+                            <Link
+                              key={id}
+                              href={`/tools/${id}`}
+                              className="rounded-sm border border-ink-150 bg-white px-[7px] py-[3px] text-xs text-ink-600 transition-colors duration-150 ease-brand hover:border-ink-300 hover:text-ink-900"
+                            >
+                              {tool.name}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      /* `cost_scenarios.items` holds priced line objects, not tool
+                         ids, and the contract keeps only the ids — so there is
+                         nothing to link. Saying so beats an empty row of chips. */
+                      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
+                        <Icon name="info" size={13} className="mt-[2px] shrink-0" />
+                        <span>
+                          بنود السيناريو ده محفوظة كأسطر بأسعارها في{' '}
+                          <code className="ltr-num font-mono">cost_scenarios.items</code> ومش مربوطة بصفوف الأدوات، فمفيش
+                          روابط أدوات هنا.
                         </span>
                       </p>
-                      <p className="mt-1 text-sm text-muted">شهريًا</p>
-                    </CardBody>
-                  </Card>
-                </StaggerItem>
-              ))}
-            </Stagger>
-          </div>
-        )}
+                    )}
+                  </div>
 
-        <SectionTitle>الأدوات</SectionTitle>
-        {tools.length === 0 ? (
-          <EmptyState title="لا توجد أدوات بعد" description="طبّق ملف الـ seed لعرض قائمة الأدوات." />
-        ) : (
-          <div className="space-y-10">
-            {Object.entries(grouped).map(([category, items]) => (
-              <div key={category}>
-                <div className="mb-4 flex items-center gap-3">
-                  <h3 className="text-sm font-medium text-muted-strong">{category}</h3>
-                  <span className="rounded-pill bg-card2 px-3 py-0.5 text-sm tnum text-muted ring-1 ring-inset ring-border/50">
-                    {items.length}
-                  </span>
+                  <div className="shrink-0 text-start sm:text-end">
+                    <p className="eyebrow">سقف شهري</p>
+                    <p className="mt-1 text-kpi font-bold tabular-nums">{money0(active.monthlyUsd)}</p>
+                    {activeIsDearest ? (
+                      <p className="mt-2 max-w-[190px] text-xs leading-relaxed text-warning-ink">
+                        أغلى سيناريو معروض — بيفرق {money0(active.monthlyUsd - scenarioFloorUsd)} عن أرخص واحد.
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-                <Stagger className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {items.map((tool) => (
-                    <StaggerItem key={tool.id}>
-                      <Link href={`/tools/${tool.id}`} className="group block h-full">
-                        {/* Interactive surface: Vision UI answers a pointer with
-                            a small lift, a blue edge and the accent glow. */}
-                        <MotionCard className="hover-lift flex h-full flex-col p-6 hover:border-brand/50 hover:shadow-glow">
-                          <div className="flex items-start justify-between gap-3">
-                            <h4 className="text-base font-medium text-fg">{tool.name}</h4>
-                            <span className="shrink-0 whitespace-nowrap text-sm font-medium">
-                              {tool.price_low === 0 && tool.price_high === 0 ? (
-                                <Badge tone="success">مجاني</Badge>
-                              ) : (
-                                <span className="ltr tnum inline-block text-fg">
-                                  <Money amountUsd={tool.price_low ?? 0} />
-                                  {tool.price_high && tool.price_high !== tool.price_low ? (
-                                    <>
-                                      {' – '}
-                                      <Money amountUsd={tool.price_high} />
-                                    </>
-                                  ) : null}
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                          {tool.purpose && (
-                            <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">{tool.purpose}</p>
-                          )}
-                          <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-sm font-medium text-brand transition-colors group-hover:text-brand-dark">
-                            التفاصيل
-                            <ArrowLeft className="h-4 w-4" />
+              ) : null}
+            </div>
+          )}
+        </Card>
+      </RevealBlock>
+
+      {tools.length > 0 ? (
+        <RevealBlock className="flex flex-wrap items-center gap-3">
+          {/* The in-use filter appears only when something is in use: until
+              migration 0010 lands the flag is false for every row, and a tab that
+              can only ever return nothing is a control that lies about the data. */}
+          {cost.inUse.length > 0 ? (
+            <Segmented<'all' | 'inUse'>
+              label={t('tools.filter')}
+              grow={false}
+              value={filter}
+              onChange={setFilter}
+              items={[
+                { key: 'all', label: `الكل ${tools.length}` },
+                { key: 'inUse', label: `شغّالة ${cost.inUse.length}` },
+              ]}
+            />
+          ) : null}
+
+          <label
+            className={cn(
+              'relative min-w-[220px] flex-1 sm:max-w-[300px]',
+              cost.inUse.length > 0 && 'ms-auto',
+            )}
+          >
+            <span className="sr-only">{t('tools.searchLabel')}</span>
+            <Icon
+              name="search"
+              size={14}
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-500 start-3"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('tools.search')}
+              className={cn(inputClass, 'ps-8')}
+            />
+          </label>
+        </RevealBlock>
+      ) : null}
+
+      {tools.length === 0 ? (
+        <RevealBlock>
+          <Card>
+            <CardHead title={t('nav.tools')} />
+            {/* Not "no data yet": `tools` is a required read, so an empty list
+                means the catalogue was never seeded. The fix is in the database. */}
+            <Empty
+              icon="tool"
+              headline="مفيش أدوات في الكتالوج"
+              body="جدول tools فاضي — طبّق ملف الـseed أو ضيف الصفوف من قاعدة البيانات. مفيش شاشة لإضافة أداة من الواجهة."
+            />
+          </Card>
+        </RevealBlock>
+      ) : rows.length === 0 ? (
+        <RevealBlock>
+          <Card>
+            <Empty
+              icon="tool"
+              headline={query.trim() ? t('tools.noMatch', { q: query.trim() }) : 'مفيش أداة معلّمة إنها شغّالة'}
+              body={
+                query.trim()
+                  ? 'البحث بيدوّر على الاسم والتصنيف والغرض والبدائل. جرّب كلمة أقصر.'
+                  : 'شيل الفلتر عشان تشوف الكتالوج كله.'
+              }
+            />
+          </Card>
+        </RevealBlock>
+      ) : (
+        <RevealGroup className="flex flex-col gap-6">
+          {byCategory.map(([category, list]) => (
+            <RevealItem key={category}>
+              <section>
+                <h2 className="eyebrow mb-3">
+                  {category} · {list.length}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {list.map((tool) => {
+                    const free = tool.priceMinUsd === 0 && tool.priceMaxUsd === 0;
+                    return (
+                      <LinkCard key={tool.id} href={`/tools/${tool.id}`} label={tool.name} className="gap-2">
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 truncate text-card font-semibold">{tool.name}</span>
+                          {tool.inUse ? <StatusPill tone="ok">{t('status.live')}</StatusPill> : null}
+                        </span>
+
+                        {tool.purpose ? (
+                          <span className="line-clamp-2 text-xs leading-relaxed text-ink-500">{tool.purpose}</span>
+                        ) : null}
+
+                        <span className="mt-auto flex items-baseline justify-between gap-2 pt-2">
+                          <span
+                            className={cn(
+                              'font-mono text-mono-lg font-medium tabular-nums',
+                              free ? 'text-success-ink' : 'text-ink-900',
+                            )}
+                          >
+                            {priceLabel(tool.priceMinUsd, tool.priceMaxUsd, tool.unit)}
                           </span>
-                        </MotionCard>
-                      </Link>
-                    </StaggerItem>
-                  ))}
-                </Stagger>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
+                          {tool.alternatives.length > 0 ? (
+                            <span className="shrink-0 font-mono text-mono-sm text-ink-500">
+                              {tool.alternatives.length} {t('tools.alt')}
+                            </span>
+                          ) : null}
+                        </span>
+                      </LinkCard>
+                    );
+                  })}
+                </div>
+              </section>
+            </RevealItem>
+          ))}
+        </RevealGroup>
+      )}
+    </>
+  );
 }
 
-function groupByCategory<T extends { category: string | null }>(items: T[]): Record<string, T[]> {
-  return items.reduce<Record<string, T[]>>((acc, item) => {
-    const key = item.category ?? 'أخرى'
-    ;(acc[key] ??= []).push(item)
-    return acc
-  }, {})
-}
-
-type StatTone = 'brand' | 'success' | 'warning'
-
-// Vision UI's mini-stat anatomy: the icon lives in a small gradient well, and
-// the neutral default is the info blue→cyan gradient with a white glyph. The
-// semantic tones keep their meaning through a soft tint of the same hue, since
-// the system only ships gradient utilities for the two accents.
-const STAT_TILE_TONES: Record<StatTone, string> = {
-  brand: 'bg-gradient-info text-white',
-  success: 'bg-success-fill/15 text-success ring-1 ring-inset ring-success-fill/25',
-  warning: 'bg-warning-fill/15 text-warning ring-1 ring-inset ring-warning-fill/25',
-}
-
-/** Compact non-link stat tile for the list-page header (icon + label + value). */
-function StatTile({
-  icon,
-  label,
-  value,
-  tone = 'brand',
+/**
+ * One cell of a head strip — the eyebrow/stat ladder the overview uses.
+ *
+ * The design source imported this from a shared `Bits` module this repo
+ * deliberately never landed, so it lives next to the page that uses it. `tight`
+ * exists because a money string in EGP is three times the width of one in USD,
+ * and a truncated price is worse than a smaller one.
+ */
+function Stat({
+  k,
+  v,
+  d,
+  tone,
+  tight = false,
 }: {
-  icon: ReactNode
-  label: string
-  value: ReactNode
-  tone?: StatTone
-}) {
+  k: string;
+  v: ReactNode;
+  d?: string;
+  tone?: 'ok' | 'warn';
+  tight?: boolean;
+}): ReactElement {
   return (
-    <Card className="h-full">
-      <CardBody className="flex items-center gap-4 p-6">
-        <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-button ${STAT_TILE_TONES[tone]}`}
+    <div className="min-w-0">
+      <dt className="eyebrow">{k}</dt>
+      <dd>
+        <p
+          className={cn(
+            'mt-2 truncate font-bold tabular-nums',
+            tight ? 'text-sub' : 'text-stat',
+            tone === 'ok' ? 'text-success-ink' : tone === 'warn' ? 'text-warning-ink' : 'text-ink-900',
+          )}
         >
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-sm text-muted">{label}</p>
-          <p className="font-display mt-1 text-xl font-medium tnum text-fg">{value}</p>
-        </div>
-      </CardBody>
-    </Card>
-  )
+          {v}
+        </p>
+        {d ? <p className="mt-1 truncate text-xs text-ink-500">{d}</p> : null}
+      </dd>
+    </div>
+  );
 }

@@ -3,7 +3,6 @@ import { isSupabaseConfigured } from '@/lib/env'
 import { getOrgId } from '@/lib/data/org'
 import { loadStudioData } from '@/lib/studio/load'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { CurrencyProvider } from '@/components/currency-provider'
 import { DashboardShell } from '@/components/shell/DashboardShell'
 import { SetupNotice } from '@/components/setup-notice'
 
@@ -47,18 +46,19 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const orgId = await getOrgId(supabase)
   const { data, dropped, degraded, loadedAt } = await loadStudioData(orgId)
 
+  // No CurrencyProvider: currency now lives in the one `PrefsProvider` mounted in
+  // the root layout, alongside locale and numerals. Two contexts answering "which
+  // currency am I looking at" is how the toggle and the figures drift apart.
   return (
-    <CurrencyProvider>
-      <DashboardShell
-        data={data}
-        dropped={dropped}
-        degraded={degraded}
-        loadedAt={loadedAt}
-        userName={displayName}
-        email={email}
-      >
-        {children}
-      </DashboardShell>
-    </CurrencyProvider>
+    <DashboardShell
+      data={data}
+      dropped={dropped}
+      degraded={degraded}
+      loadedAt={loadedAt}
+      userName={displayName}
+      email={email}
+    >
+      {children}
+    </DashboardShell>
   )
 }
