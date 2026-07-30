@@ -1,64 +1,30 @@
-import type { Metadata } from 'next'
-import { isSupabaseConfigured } from '@/lib/env'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import {
-  Features,
-  FinalCta,
-  Footer,
-  Hero,
-  HowItWorks,
-  MarketingNav,
-  StatsBand,
-} from '@/components/marketing'
-import { GradientBackdrop } from '@/components/appearance/gradient-backdrop'
+import type { Metadata } from 'next';
 
-export const dynamic = 'force-dynamic'
-
-export const metadata: Metadata = {
-  title: 'مصنع الريلز — حوّل فيديو واحد طويل إلى ريلز يومية جاهزة للنشر',
-  description:
-    'الذكاء الاصطناعي يختار أفضل اللحظات، يقصّها 9:16 بجودة 1080، وينشرها على يوتيوب وفيسبوك وإنستجرام — تلقائيًا.',
-}
+import { Landing } from './_site/Landing';
 
 /**
- * Public landing page. Signed-in visitors are NOT redirected away — they get a
- * "دخول للوحة التحكم" affordance instead, so the marketing page stays browsable.
+ * The root domain — uwumat9.com — is the public site.
  *
- * «Vision UI» (ADR-035): one continuous navy "space" canvas — the fixed cover
- * gradient painted by the body — with every section floating on it. Sections no
- * longer own a background band; separation comes from rhythm, from the gradient
- * `.card` surfaces inside them, and from the blurred accent blooms in the hero
- * and the closing panel. The nav is a frosted `.surface-chrome` bar over it all.
+ * This file used to `redirect('/overview')`. It does not any more, because the
+ * dashboard is moving to its own host (dashboard.uwumat9.com) where `/overview`
+ * stays exactly where it is. Nothing about the app's routes changed; only what
+ * answers `/`.
+ *
+ * A server component, so it can export metadata. The page body is a client
+ * component because it hands formatter functions to `CountUp`, and a function
+ * cannot cross the server→client boundary.
  */
-export default async function HomePage() {
-  const isAuthed = await getIsAuthenticated()
+export const metadata: Metadata = {
+  title: 'UwUMat9 — فيديو واحد يدخل، كل المنصات تخرج',
+  description:
+    'ارفع فيديو واحد. الاستديو يقصّه لمقاطع قصيرة، يكتب الكابشن، ويجدول النشر على يوتيوب وتيك توك وإنستجرام وفيسبوك وسناب شات — من مكان واحد.',
+  openGraph: {
+    title: 'UwUMat9 — فيديو واحد يدخل، كل المنصات تخرج',
+    description: 'مصنع محتوى مؤتمت: قص، كابشن، جدولة، ونشر على خمس منصات من رفعة واحدة.',
+    type: 'website',
+  },
+};
 
-  return (
-    <div className="relative overflow-x-clip">
-      <GradientBackdrop />
-      <MarketingNav isAuthed={isAuthed} />
-      <main>
-        <Hero isAuthed={isAuthed} />
-        <HowItWorks />
-        <Features />
-        <StatsBand />
-        <FinalCta isAuthed={isAuthed} />
-      </main>
-      <Footer />
-    </div>
-  )
-}
-
-/** Best-effort auth probe — a flaky Supabase call must never break the public page. */
-async function getIsAuthenticated(): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false
-  try {
-    const supabase = createSupabaseServerClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    return Boolean(user)
-  } catch {
-    return false
-  }
+export default function RootPage() {
+  return <Landing />;
 }

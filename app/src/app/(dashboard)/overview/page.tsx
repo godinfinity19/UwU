@@ -5,7 +5,6 @@ import { getOrgId } from '@/lib/data/org'
 import { getAudienceGeo, type GeoDatum } from '@/lib/data/audience-geo'
 import { KpiCard } from '@/components/kpi-card'
 import { AiInsightCard } from '@/components/ai-insight-card'
-import { HeroSection } from '@/components/hero'
 import { AudienceMapCard } from '@/components/audience-map'
 import { Card, CardBody, EmptyState, SectionTitle } from '@/components/ui'
 import {
@@ -128,19 +127,41 @@ export default async function OverviewPage() {
 
   return (
     <div className="space-y-8">
-      {/* Vision UI's flagship layout: a KPI row over a mixed grid of gradient
-          chart cards, all on 24px gutters above the deep-navy cover canvas.
-          Hero — the dashboard's front door: live stats + an interactive 3D orb. */}
+      {/* The dashboard's front door. This replaced a WebGL hero: the old
+          `HeroSection` rendered an interactive three.js orb, which cost
+          three + @react-three/fiber (~600 kB of dependency) to decorate a page
+          whose job is to report numbers. The numbers are now the hero, in the
+          incoming system's own card language, and the 3D dependency is gone. */}
       <FadeIn>
-        <HeroSection
-          title="مصنع الريلز بتاعك، شغّال على مدار الساعة"
-          subtitle="من الفيديو الطويل لريلز منشور — أتمتة كاملة بالذكاء الاصطناعي عبر كل منصاتك."
-          stats={heroStats}
-          ctaHref="/pipeline"
-          ctaLabel="افتح خط الإنتاج"
-          secondaryHref="/connections"
-          secondaryLabel="اربط منصاتك"
-        />
+        <Card>
+          <CardBody className="flex flex-wrap items-end justify-between gap-8">
+            <div className="min-w-0 max-w-xl">
+              <h1 className="font-display text-hero font-semibold leading-tight text-fg">
+                مصنع الريلز بتاعك، شغّال على مدار الساعة
+              </h1>
+              <p className="mt-3 text-lead leading-relaxed text-muted">
+                من الفيديو الطويل لريلز منشور — أتمتة كاملة بالذكاء الاصطناعي عبر كل منصاتك.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link href="/pipeline" className="btn-pop">
+                  افتح خط الإنتاج
+                </Link>
+                <Link href="/connections" className="btn-ghost">
+                  اربط منصاتك
+                </Link>
+              </div>
+            </div>
+
+            <dl className="flex flex-wrap gap-x-10 gap-y-4">
+              {heroStats.map((stat) => (
+                <div key={stat.label}>
+                  <dt className="text-xs text-muted">{stat.label}</dt>
+                  <dd className="mt-1 font-display text-stat font-bold tnum text-fg">{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardBody>
+        </Card>
       </FadeIn>
 
       {/* KPI row */}
