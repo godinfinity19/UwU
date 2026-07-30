@@ -12,7 +12,7 @@
  *
  * Never import this from a dashboard route.
  */
-import { ANALYTICS_CAPABILITY, canAct, capability, type CapabilityKey } from '@/lib/_demo/capability';
+import { ANALYTICS_CAPABILITY, canAct, capability, type CapabilityKey } from '@/lib/capability';
 import type { MessageKey, Params } from '@/lib/messages';
 import { dayKeyIn, hourIn, hoursSince, weekdayIn } from '@/lib/format';
 import { NOW } from '@/lib/now';

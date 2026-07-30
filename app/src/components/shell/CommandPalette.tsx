@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { ALL_NAV } from '@/lib/nav';
 import { useLabels, useT } from '@/lib/prefs';
-import { useStudio } from '@/lib/_demo/store';
+import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { DELETE_CAPABILITY, capability } from '@/lib/_demo/capability';
+import { DELETE_CAPABILITY, capability } from '@/lib/capability';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_KEY, type Platform } from '@/lib/types';

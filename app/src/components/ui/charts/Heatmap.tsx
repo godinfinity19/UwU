@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { weekdayLabels } from '@/lib/format';
 import { usePrefs } from '@/lib/prefs';
-import type { BestTimeView } from '@/lib/_demo/derive';
+import type { BestTimeView } from '@/lib/studio/derive';
 
 /**
  * Hour × weekday, as a sequential heat map.

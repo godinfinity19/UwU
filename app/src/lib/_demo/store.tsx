@@ -24,7 +24,7 @@ import {
 } from 'react';
 
 import { SEED } from '@/lib/_demo/seed';
-import { deriveStudio, type StudioView } from '@/lib/_demo/derive';
+import { deriveStudio, type StudioView } from '@/lib/studio/derive';
 import type { Clip, Platform, StudioData } from '@/lib/types';
 
 /**

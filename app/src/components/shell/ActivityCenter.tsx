@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { since } from '@/lib/format';
 import { T } from '@/lib/motion';
 import { usePrefs, useLabels } from '@/lib/prefs';
-import { useStudio } from '@/lib/_demo/store';
+import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { ButtonLink, IconButton } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';

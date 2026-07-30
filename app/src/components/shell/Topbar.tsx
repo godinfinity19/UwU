@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { signOut } from '@/lib/auth/actions';
 import { cn } from '@/lib/cn';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
 import { T } from '@/lib/motion';
 import { titleKeyFor } from '@/lib/nav';
 import { NOW } from '@/lib/now';
 import { usePrefs, useT, type Currency } from '@/lib/prefs';
-import { useStudio } from '@/lib/_demo/store';
+import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button, IconButton } from '@/components/ui/Button';
@@ -25,7 +26,16 @@ import { StatusPill } from '@/components/ui/Pill';
  * the real `<h1>` leaves the viewport — so the reader never loses their place,
  * and the heading is never on screen twice at once.
  */
-export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
+export function Topbar({
+  onOpenPalette,
+  userName,
+  email,
+}: {
+  onOpenPalette: () => void;
+  /** the signed-in user, from the server — not the first `owner` row */
+  userName: string;
+  email: string;
+}) {
   const pathname = usePathname();
   const reduce = useReduce();
   const [condensed, setCondensed] = useState(false);
@@ -103,7 +113,7 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
           onClick={() => setActivityOpen(true)}
         />
 
-        <Account />
+        <Account userName={userName} email={email} />
       </div>
     </header>
   );
@@ -235,11 +245,18 @@ function LocaleSwitch() {
    <Avatar> itself twice, so it is imported at the top of this file as well. */
 export { Avatar };
 
-function Account() {
+/**
+ * The account menu.
+ *
+ * Identity comes from the server session, not from `view.data.members` — the
+ * design source picked the first row with `role: 'owner'`, which is the signed-in
+ * person only for as long as the workspace has exactly one seat.
+ */
+function Account({ userName, email }: { userName: string; email: string }) {
   const { view } = useStudio();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const owner = view.data.members.find((m) => m.role === 'owner') ?? view.data.members[0];
+  const isOwner = view.data.members.find((m) => m.email === email)?.role !== 'member';
 
   useEffect(() => {
     if (!open) return;
@@ -249,8 +266,6 @@ function Account() {
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
-
-  if (!owner) return null;
 
   return (
     <div ref={box} className="relative">
@@ -262,7 +277,7 @@ function Account() {
         aria-label="حسابي"
         className="flex items-center gap-2 rounded-full border border-ink-200 bg-white/70 p-[3px] pe-2 transition-colors duration-150 ease-brand hover:border-ink-300"
       >
-        <Avatar name={owner.name} size={26} />
+        <Avatar name={userName} size={26} />
         <Icon name="chevron-down" size={12} className="text-ink-500" />
       </button>
 
@@ -277,15 +292,15 @@ function Account() {
             className="absolute end-0 top-full z-10 mt-1 w-[230px] rounded-lg border border-ink-150 bg-white p-2 shadow-pop"
           >
             <div className="flex items-center gap-3 px-2 py-2">
-              <Avatar name={owner.name} size={34} />
+              <Avatar name={userName} size={34} />
               <div className="min-w-0">
-                <p className="truncate text-body font-semibold">{owner.name}</p>
-                <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{owner.email}</p>
+                <p className="truncate text-body font-semibold">{userName}</p>
+                <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{email}</p>
               </div>
             </div>
             <div className="px-2 pb-2">
-              <StatusPill tone="info" icon="shield">
-                مالك
+              <StatusPill tone={isOwner ? 'info' : 'neutral'} icon={isOwner ? 'shield' : 'eye'}>
+                {isOwner ? 'مالك' : 'عضو'}
               </StatusPill>
             </div>
             <div className="my-1 h-px bg-ink-150" />
@@ -304,9 +319,16 @@ function Account() {
               <Icon name="settings" size={14} /> الإعدادات
             </Link>
             <div className="my-1 h-px bg-ink-150" />
-            <Button size="sm" variant="ghost" icon="logout" className="w-full justify-start">
-              تسجيل الخروج
-            </Button>
+            {/* The design source left this as a <Button> with no handler — a dead
+                control in the one menu where it matters. It posts to the real
+                sign-out Server Action, which clears the httpOnly session cookie
+                on the server; a client-side redirect would navigate away and
+                leave the session valid. */}
+            <form action={signOut}>
+              <Button type="submit" size="sm" variant="ghost" icon="logout" className="w-full justify-start">
+                تسجيل الخروج
+              </Button>
+            </form>
           </motion.div>
         ) : null}
       </AnimatePresence>

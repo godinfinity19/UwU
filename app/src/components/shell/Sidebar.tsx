@@ -4,12 +4,12 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { capability } from '@/lib/_demo/capability';
+import { capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { HELP, NAV, isActive, type NavItem } from '@/lib/nav';
 import { useT } from '@/lib/prefs';
-import { useView } from '@/lib/_demo/store';
+import { useView } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, Logomark } from '@/components/ui/Icon';
 import { CountChip } from '@/components/ui/Pill';

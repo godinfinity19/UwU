@@ -11,8 +11,8 @@ import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import { Icon } from '@/components/ui/Icon';
-import { capability } from '@/lib/_demo/capability';
-import type { GuardVerdict } from '@/lib/_demo/derive';
+import { capability } from '@/lib/capability';
+import type { GuardVerdict } from '@/lib/studio/derive';
 
 export function GuardRefusal({ verdict, className }: { verdict: GuardVerdict; className?: string }) {
   const t = useT();

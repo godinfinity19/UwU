@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { duration, hoursSince, span } from '@/lib/format';
 import { T } from '@/lib/motion';
 import type { Clip, SourceVideo } from '@/lib/types';
-import { deriveQuality } from '@/lib/_demo/derive';
+import { deriveQuality } from '@/lib/studio/derive';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 
-import { capability, type CapabilityKey, type CapabilityState } from '@/lib/_demo/capability';
+import { capability, type CapabilityKey, type CapabilityState } from '@/lib/capability';
 import { cn } from '@/lib/cn';
 import { Icon } from '@/components/ui/Icon';
 

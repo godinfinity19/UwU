@@ -3,16 +3,16 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
 
-import { ANALYTICS_CAPABILITY, capability } from '@/lib/_demo/capability';
+import { ANALYTICS_CAPABILITY, capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
-import { evaluatePublishGuard, type GuardVerdict } from '@/lib/_demo/derive';
+import { evaluatePublishGuard, type GuardVerdict } from '@/lib/studio/derive';
 import { clock, span } from '@/lib/format';
 import { T } from '@/lib/motion';
 import { NOW } from '@/lib/now';
 import type { MessageKey } from '@/lib/messages';
 import { usePrefs, useLabels, useT } from '@/lib/prefs';
 import { platformBg } from '@/lib/series';
-import { useStudio } from '@/lib/_demo/store';
+import { useStudio } from '@/lib/studio/provider';
 import { PLATFORMS, type Platform } from '@/lib/types';
 import { GuardRefusal } from '@/components/ui/GuardRefusal';
 import { Button, ButtonLink, IconButton } from '@/components/ui/Button';

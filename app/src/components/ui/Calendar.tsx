@@ -10,7 +10,7 @@ import { NOW, TZ } from '@/lib/now';
 import { usePrefs, useLabels } from '@/lib/prefs';
 import { platformBg } from '@/lib/series';
 import { type Platform } from '@/lib/types';
-import type { CalendarEntry } from '@/lib/_demo/derive';
+import type { CalendarEntry } from '@/lib/studio/derive';
 import { Icon } from '@/components/ui/Icon';
 
 /**

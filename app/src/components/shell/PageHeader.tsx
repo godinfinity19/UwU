@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
-import { useStudio } from '@/lib/_demo/store';
+import { useStudio } from '@/lib/studio/provider';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 

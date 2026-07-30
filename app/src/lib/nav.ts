@@ -1,5 +1,5 @@
 import type { IconName } from '@/components/ui/Icon';
-import type { CapabilityKey } from '@/lib/_demo/capability';
+import type { CapabilityKey } from '@/lib/capability';
 import type { MessageKey } from '@/lib/messages';
 
 /**
