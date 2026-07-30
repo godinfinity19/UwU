@@ -8,6 +8,7 @@ import { CLIP_STATUSES, type ClipStatus } from '@/lib/types';
 import { ClipCard } from '@/components/clips/ClipCard';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
+import { ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
@@ -85,7 +86,17 @@ export default function ContentPage(): ReactElement {
 
   return (
     <>
-      <PageHeader title="المحتوى" lede="المكتبة الكاملة — كل مقطع اتعمل، بأرشيفه." />
+      <PageHeader
+        title="المحتوى"
+        lede="المكتبة الكاملة — كل مقطع اتعمل، بأرشيفه."
+        actions={
+          /* The review policy governs the cards on this page, so it is reachable
+             from here rather than buried in the global settings. */
+          <ButtonLink href="/content/settings" variant="outline" icon="settings">
+            إعداد المحتوى
+          </ButtonLink>
+        }
+      />
 
       <RevealBlock>
         <Card>

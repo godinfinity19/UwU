@@ -576,13 +576,27 @@ export function evaluatePublishGuard(input: {
 }): GuardVerdict {
   const { platform, connections, settings, publishedToday: todayCount, clipStatus } = input;
 
-  // 1 — the rule with no setting attached
-  if (clipStatus !== 'approved') {
+  /**
+   * 1 — human review.
+   *
+   * This used to be "the rule with no setting attached", and it was the source of
+   * a real contradiction: the guard refused every draft while
+   * `publishClipToTargets` let one through, so whether a draft could publish
+   * depended on which door you came in by. It is now a switch the owner owns, on
+   * `/content/settings`, and BOTH doors read it.
+   *
+   * `published` is never re-publishable regardless of the switch — that is a
+   * double-post, not a review question, and the per-(clip, platform) lock in the
+   * action is the real defence. Refusing it here too means the sheet says so
+   * before the click rather than after.
+   */
+  const reviewed = clipStatus === 'approved' || (settings.allowPublishWithoutReview && clipStatus === 'draft');
+  if (!reviewed) {
     return {
       allowed: false,
       reasonKey: 'guard.notApproved',
       causeLabelKey: 'guard.reviewIt',
-      causeHref: '/pipeline',
+      causeHref: '/content/settings',
       notEnforced: null,
     };
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -66,6 +67,14 @@ export function ClipCard({
   const [editing, setEditing] = useState(false);
 
   const posts = view.data.posts.filter((p) => p.clipId === clip.id);
+  /**
+   * A draft that cannot publish until a person approves it. Read from the same
+   * settings row `evaluatePublishGuard` and `publishClipToTargets` read, so the
+   * badge cannot say "waiting on you" while publishing would actually have
+   * succeeded — or stay silent while it would have been refused.
+   */
+  const needsReview = clip.status === 'draft' && !view.data.settings.allowPublishWithoutReview;
+
   const publishedOn = posts.filter((p) => p.status === 'published');
   const failedOn = posts.filter((p) => p.status === 'failed');
   const status = STATUS[clip.status];
@@ -119,6 +128,21 @@ export function ClipCard({
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-start gap-2">
             <StatusPill tone={status.tone}>{status.label}</StatusPill>
+
+            {/* "Needs review" is a claim about what is BLOCKING, not a restatement
+                of the status — so it appears only while the review policy is
+                actually on. With `allowPublishWithoutReview` a draft can publish,
+                and badging it as waiting on the owner would be false. The policy
+                lives on /content/settings and the badge links there, so the reader
+                can see why it is there and turn it off in one move. */}
+            {needsReview ? (
+              <Link href="/content/settings" className="outline-offset-2">
+                <StatusPill tone="warn" icon="eye">
+                  يحتاج مراجعة
+                </StatusPill>
+              </Link>
+            ) : null}
+
             {held ? (
               <StatusPill tone="warn" icon="spinner">
                 محجوز للنشر
@@ -207,7 +231,22 @@ export function ClipCard({
       <footer className="flex flex-wrap items-center gap-2 border-t border-ink-150 px-3 py-[10px]">
         {clip.status === 'draft' ? (
           <>
-            <Button size="sm" variant="solid" icon="check" disabled={moving} onClick={() => void move('approve')}>
+            {/* With review turned off a draft is publishable, so the affordance
+                appears — the guard would allow the click. While review is on it
+                stays absent: a button that will be refused is worse than no
+                button, which is the rule this whole footer is built on. */}
+            {!needsReview ? (
+              <Button size="sm" variant="solid" icon="upload" onClick={() => openOverlay({ kind: 'publish', clip })}>
+                نشر
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant={needsReview ? 'solid' : 'outline'}
+              icon="check"
+              disabled={moving}
+              onClick={() => void move('approve')}
+            >
               اعتماد
             </Button>
             <Button size="sm" variant="outline" icon="x-circle" disabled={moving} onClick={() => void move('reject')}>

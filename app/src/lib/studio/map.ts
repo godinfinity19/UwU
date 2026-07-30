@@ -641,6 +641,8 @@ export type SettingsRow = {
   ai_primary_provider: string | null;
   ai_fallback_provider: string | null;
   require_publish_confirmation: boolean | null;
+  /** added by migration 0011; absent before it is applied */
+  allow_publish_without_review?: boolean | null;
 };
 
 /**
@@ -662,6 +664,9 @@ export function mapSettings(row: SettingsRow | null): Settings {
     aiPrimary: str(row?.ai_primary_provider) || 'gemini',
     aiFallback: str(row?.ai_fallback_provider) || 'gemini',
     requirePublishConfirmation: row?.require_publish_confirmation ?? true,
+    // Both fallbacks are the STRICT end: an absent row, or a database that has not
+    // run migration 0011 yet, must never read as "publish anything without review".
+    allowPublishWithoutReview: row?.allow_publish_without_review ?? false,
   };
 
   const parsed = settingsSchema.safeParse(candidate);
@@ -674,6 +679,7 @@ export function mapSettings(row: SettingsRow | null): Settings {
     aiPrimary: 'gemini',
     aiFallback: 'gemini',
     requirePublishConfirmation: true,
+    allowPublishWithoutReview: false,
   });
 }
 

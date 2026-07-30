@@ -737,6 +737,8 @@ export const settings: StudioData['settings'] = {
   aiPrimary: 'gemini',
   aiFallback: 'gemini',
   requirePublishConfirmation: true,
+  // The mock shows the protected posture, which is also the product default.
+  allowPublishWithoutReview: false,
 };
 
 export const members: StudioData['members'] = [

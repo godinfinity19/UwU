@@ -83,11 +83,13 @@ export async function countPublishedToday(orgId: string, timeZone: string): Prom
   }).length
 }
 
-/** The two settings the publish guard reads, plus the timezone its day boundary needs. */
+/** The settings the publish guard reads, plus the timezone its day boundary needs. */
 export type PublishPolicy = {
   require_publish_confirmation: boolean
   daily_post_limit: number
   timezone: string
+  /** may a clip publish straight from `draft`, with no human approval step? */
+  allow_publish_without_review: boolean
 }
 
 /**
@@ -99,16 +101,20 @@ export type PublishPolicy = {
  */
 export async function getPublishPolicy(orgId: string): Promise<PublishPolicy> {
   const admin = createSupabaseAdminClient()
-  const { data, error } = await admin
-    .from('settings')
-    .select('require_publish_confirmation, daily_post_limit, timezone')
-    .eq('org_id', orgId)
-    .maybeSingle()
+  // `select('*')`: `allow_publish_without_review` arrives with migration 0011, and
+  // naming a column PostgREST cannot find fails the whole query — which would take
+  // the publish guard down rather than degrade it.
+  const { data, error } = await admin.from('settings').select('*').eq('org_id', orgId).maybeSingle()
   if (error) throw new Error(`getPublishPolicy failed: ${error.message}`)
+
+  const row = data as { allow_publish_without_review?: boolean | null } | null
 
   return {
     require_publish_confirmation: data?.require_publish_confirmation ?? true,
     daily_post_limit: typeof data?.daily_post_limit === 'number' ? data.daily_post_limit : 5,
     timezone: data?.timezone ?? 'Africa/Cairo',
+    // Strict by default: an absent row, or a database still on 0010, must never
+    // read as "publish anything without review".
+    allow_publish_without_review: row?.allow_publish_without_review ?? false,
   }
 }

@@ -334,6 +334,20 @@ export const settingsSchema = z.object({
   aiPrimary: z.enum(['gemini', 'nim', 'ollama']),
   aiFallback: z.enum(['gemini', 'nim', 'ollama']),
   requirePublishConfirmation: z.boolean(),
+  /**
+   * May a clip be published straight from `draft`, with no human approval step?
+   *
+   * Two different questions live near each other and must not be confused:
+   * `requirePublishConfirmation` asks "must someone press confirm at the moment of
+   * publishing" (an anti-autopilot guard); this one asks "must the clip have been
+   * REVIEWED and moved to `approved` first" (a content-quality gate). An owner can
+   * reasonably want one without the other.
+   *
+   * Default false — review required. That is the safe end and it matches the
+   * TRANSITIONS table above, whose `draft → approved` rule is the product's
+   * declared first rule.
+   */
+  allowPublishWithoutReview: z.boolean(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

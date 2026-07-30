@@ -7,9 +7,10 @@ import { getOrgId } from '@/lib/data/org'
 import { createPipelineTrigger } from '@/lib/n8n'
 import type { PipelineTrigger, TriggerResult } from '@/lib/n8n'
 import { PUBLISH_PLATFORMS } from '@/lib/publishing/targets'
-import type { Platform } from '@/types/db'
+import type { ClipStatus, Platform } from '@/types/db'
 import {
   CLIP_ACTIONS,
+  getClipStatus,
   setClipStatus,
   setClipStatusIfCurrent,
   deleteClipCompletely,
@@ -168,6 +169,29 @@ export async function publishClipToTargets(
     return { ok: false, message: guard.reason }
   }
 
+  /**
+   * Human review, enforced on THIS side of the wire.
+   *
+   * The UI's guard (`evaluatePublishGuard` in lib/studio/derive.ts) reads the same
+   * setting to grey out rows, but this action is directly callable, so the answer
+   * cannot live only in the sheet. Until now the two disagreed outright: the guard
+   * refused every draft while this action let one through, so whether a draft could
+   * publish depended on which door you came in by. `/content/settings` owns the
+   * switch and both doors read it.
+   */
+  const status = await getClipStatus(org.orgId, id.data)
+  if (status === null) return { ok: false, message: 'المقطع مش موجود.' }
+  const reviewed = status === 'approved' || (policy.allow_publish_without_review && status === 'draft')
+  if (!reviewed) {
+    return {
+      ok: false,
+      message:
+        status === 'draft'
+          ? 'المقطع لسه مسوّدة ومحتاج مراجعة. اعتمده من صفحة المحتوى، أو شغّل «النشر بدون مراجعة» من إعداد المحتوى.'
+          : 'المقطع مش في حالة تسمح بالنشر.',
+    }
+  }
+
   const nowMs = Date.now()
   const isFuture = (iso: string | null): boolean => iso != null && new Date(iso).getTime() > nowMs
 
@@ -197,7 +221,22 @@ export async function publishClipToTargets(
     let published = 0
     let failed = 0
     if (nowTargets.length) {
-      const gated = await setClipStatusIfCurrent(org.orgId, id.data, ['draft', 'approved'], 'scheduled')
+      /**
+       * The atomic claim. `from` is narrowed by the review setting, so a draft can
+       * only be claimed when publishing-without-review is on — the same rule as
+       * above, but enforced by the WHERE clause, which is what makes two
+       * simultaneous clicks safe.
+       *
+       * If the claim fails the clip was not in a publishable state (someone else
+       * got there first, or it moved), and we stop. It previously fired the
+       * publish webhook anyway and only used `gated` to decide whether to roll the
+       * status back — so a lost race still published.
+       */
+      const claimable: ClipStatus[] = policy.allow_publish_without_review ? ['draft', 'approved'] : ['approved']
+      const gated = await setClipStatusIfCurrent(org.orgId, id.data, claimable, 'scheduled')
+      if (!gated) {
+        return { ok: false, message: 'حالة المقطع اتغيّرت قبل ما نبدأ — حدّث الصفحة وجرّب تاني.' }
+      }
       const storageUrl = await getClipPresignedUrl(org.orgId, id.data)
       for (const t of nowTargets) {
         const res = await trigger.publishClip({
@@ -211,7 +250,8 @@ export async function publishClipToTargets(
         else failed += 1
       }
       // Nothing actually went out → don't leave the clip stuck on 'scheduled'.
-      if (published === 0 && gated) await setClipStatus(org.orgId, id.data, 'approved')
+      // `gated` is necessarily true here — we returned above if the claim failed.
+      if (published === 0) await setClipStatus(org.orgId, id.data, 'approved')
     }
 
     revalidatePath('/studio')

@@ -40,6 +40,26 @@ async function loadSourceTitles(admin: Admin, sourceIds: string[]): Promise<Map<
 
 type ClipPost = { platform: Platform; status: string; external_post_id: string | null }
 
+/**
+ * A clip's current status, org-scoped. Null when there is no such clip here.
+ *
+ * The publish path needs this BEFORE it does anything: whether a draft may go out
+ * without human review is a setting now, and the answer decides whether we even
+ * begin. Reading it separately (rather than inferring it from a failed guarded
+ * update) is what lets the refusal name the actual reason.
+ */
+export async function getClipStatus(orgId: string, clipId: string): Promise<ClipStatus | null> {
+  const admin = createSupabaseAdminClient()
+  const { data, error } = await admin
+    .from('clips')
+    .select('status')
+    .eq('org_id', orgId)
+    .eq('id', clipId)
+    .maybeSingle()
+  if (error) throw new Error(`getClipStatus failed: ${error.message}`)
+  return (data?.status as ClipStatus | undefined) ?? null
+}
+
 /** All posts per clip (one query) — the source of truth for per-platform state. */
 async function loadClipPosts(admin: Admin, clipIds: string[]): Promise<Map<string, ClipPost[]>> {
   const byClip = new Map<string, ClipPost[]>()
