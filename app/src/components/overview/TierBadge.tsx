@@ -71,6 +71,23 @@ const LOOK: Record<Tier, TierLook> = {
   },
 };
 
+/**
+ * The pattern classes, written out in full.
+ *
+ * `tier-pattern--${look.pattern}` looks equivalent and is not. These live in
+ * `@layer components`, and Tailwind decides what to emit from that layer by
+ * SCANNING THE SOURCE TEXT — a template literal produces a class that exists in
+ * the markup and not in the stylesheet, so the pattern silently disappears while
+ * typecheck, lint and build all stay green. `lib/series.ts` documents the same
+ * trap for `bg-series-N`; this is that trap, and it shipped once before a live
+ * check on the served CSS caught it.
+ */
+const PATTERN_CLASS: Record<TierLook['pattern'], string> = {
+  steps: 'tier-pattern--steps',
+  sparks: 'tier-pattern--sparks',
+  facets: 'tier-pattern--facets',
+};
+
 /** Fixed offsets, not random: a re-render must not reshuffle the sparkles. */
 const SPARKS = [
   { x: 14, y: 30, s: 3, d: 0 },
@@ -107,7 +124,7 @@ export function TierBadge() {
       }}
     >
       {/* the pattern that makes the tier legible without reading the words */}
-      <span aria-hidden className={`tier-pattern tier-pattern--${look.pattern}`} />
+      <span aria-hidden className={cn('tier-pattern', PATTERN_CLASS[look.pattern])} />
 
       {/* the object, oversized and mostly off the plate — an artefact behind the
           label rather than an icon beside it */}
