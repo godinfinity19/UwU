@@ -12,11 +12,18 @@ The project's long-term memory lives in five files. They are how this codebase
 "learns from itself" and stays coherent across sessions. **Never let them go stale.**
 
 **At the START of every task:**
+0. Read **`ISSUES.md`** — the living register. It is what is broken *right now*, the
+   traps that will bite again if forgotten, the weak logic, and the mistakes already
+   made. Read it before touching anything; a trap you re-trigger is a trap that was
+   written down and skipped.
 1. Read `CLAUDE.md` (this file), `ROADMAP.md`, and `DECISIONS.md`.
 2. Skim the "Harvested notes" section below (architecture, conventions, security, design, OAuth) and `docs/MASTER_OVERVIEW.md` when touching code.
 3. State a short plan (bullets) before large changes.
 
 **At the END of every task:**
+0. Update **`ISSUES.md`** — move what you closed (with the commit that closed it),
+   add what you found even if you did not fix it, and add any mistake you made to
+   §5. An unwritten mistake repeats.
 1. Update `ROADMAP.md` — Done log, Current focus, Lessons learned, Gotchas/tech debt.
 2. Update `CHANGELOG.md` — under `[Unreleased]`.
 3. Add an ADR to `DECISIONS.md` if you made an architectural choice.
@@ -83,7 +90,8 @@ philosophy in §1 and record the new decision.
 - Small, atomic commits. One logical change each. Never commit broken code to `main`.
 
 ## 11) Documentation discipline
-- The canonical docs are 8 files: `CLAUDE.md`, `docs/PRD.md`, `docs/api.md`, `docs/agent.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
+- The canonical docs are 9 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/api.md`, `docs/agent.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`.
+- **`ISSUES.md` is the living register** and the only one that answers "what is wrong *today*". `ROADMAP.md` holds direction and a done log; `DECISIONS.md` holds why a shape was chosen; `ISSUES.md` holds open defects, permanent traps, weak-but-working logic, and a log of mistakes actually made. They do not overlap: a trap belongs in ISSUES because it recurs, a decision belongs in DECISIONS because it was settled. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - Public functions/modules get a short doc comment (purpose, params, returns).
 

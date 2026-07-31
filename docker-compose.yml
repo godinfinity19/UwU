@@ -59,17 +59,34 @@ services:
       # same container answers both hosts; `app/src/middleware.ts` tells them apart
       # by the `dashboard.` prefix.
       #
-      # ⚠️ `www.uwumat9.com` is deliberately NOT in this rule yet. Its A record is
-      # still PROXIED (orange), and Traefik asks Let's Encrypt for a certificate
-      # covering every host in the rule — the HTTP-01 challenge for a proxied name
-      # is answered by Cloudflare, not by us, so it fails, and repeated failures
-      # burn the per-domain rate limit for a week. Add `|| Host(`www.uwumat9.com`)`
-      # in the SAME deploy that turns that record grey, not before.
       - 'traefik.http.routers.rf-apex.rule=Host(`uwumat9.com`)'
       - 'traefik.http.routers.rf-apex.service=rf-web'
       - 'traefik.http.routers.rf-apex.entrypoints=web,websecure'
       - 'traefik.http.routers.rf-apex.tls=true'
       - 'traefik.http.routers.rf-apex.tls.certresolver=mytlschallenge'
+
+      # ── www → apex, 301, at the edge ─────────────────────────────────────────
+      # One canonical host per page. Serving the same content on both names
+      # splits its search ranking between two URLs and gives platform reviewers
+      # two addresses for one privacy policy.
+      #
+      # It is done HERE rather than as a Cloudflare Redirect Rule because the www
+      # record is DNS-only (grey) — Cloudflare never sees the request, so a rule
+      # there would silently never fire. It gets its own router (not a second Host
+      # in the apex rule) so the redirect middleware applies to www ALONE; the two
+      # still share one service and one certificate resolver.
+      #
+      # `$$1` is not a typo: Compose expands `$1` itself, so the literal Traefik
+      # capture group has to be escaped.
+      - 'traefik.http.middlewares.rf-www-redirect.redirectregex.regex=^https?://www\.uwumat9\.com/(.*)'
+      - 'traefik.http.middlewares.rf-www-redirect.redirectregex.replacement=https://uwumat9.com/$${1}'
+      - 'traefik.http.middlewares.rf-www-redirect.redirectregex.permanent=true'
+      - 'traefik.http.routers.rf-www.rule=Host(`www.uwumat9.com`)'
+      - 'traefik.http.routers.rf-www.service=rf-web'
+      - 'traefik.http.routers.rf-www.middlewares=rf-www-redirect'
+      - 'traefik.http.routers.rf-www.entrypoints=web,websecure'
+      - 'traefik.http.routers.rf-www.tls=true'
+      - 'traefik.http.routers.rf-www.tls.certresolver=mytlschallenge'
 
 networks:
   # Our private network (kept for any future internal-only services).
