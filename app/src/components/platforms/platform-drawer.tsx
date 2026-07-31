@@ -134,7 +134,17 @@ export function PlatformDrawer({
                 </TabButton>
               )}
               <TabButton active={tab === 'connect'} onClick={() => setTab('connect')}>
-                <KeyRound className="h-4 w-4" /> {isOAuth ? 'تسجيل الدخول' : 'الربط اليدوي'}
+                {/*
+                  The label follows the STATE, not the platform kind.
+
+                  It was hard-coded to «تسجيل الدخول» for every OAuth platform,
+                  so a page that was connected and publishing still had a tab
+                  telling its owner to sign in — the tab is about the connection,
+                  and once the connection exists "sign in" is the wrong noun for
+                  what is behind it (an account, and a way to disconnect).
+                */}
+                <KeyRound className="h-4 w-4" />{' '}
+                {connected ? 'الاتصال' : isOAuth ? 'تسجيل الدخول' : 'الربط اليدوي'}
               </TabButton>
             </div>
 

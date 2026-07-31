@@ -301,16 +301,33 @@ export function OAuthConnect({
     <div className="space-y-4">
       {connected ? (
         <div className="card card-static border-border/40 flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <span className="inline-flex items-center gap-3 text-base font-medium text-fg">
+          <span className="inline-flex min-w-0 items-center gap-3">
             <span className="bg-gradient-info flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-white">
               <PlatformIcon platform={platformId} className="h-5 w-5" />
             </span>
-            <span className="inline-flex items-center gap-2 text-success">
-              <span
-                aria-hidden
-                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
-              />
-              متصل ✅
+            {/*
+              WHICH account, not just "connected".
+
+              A green tick over a platform with several pages answers the wrong
+              question: this workspace's Meta token carries `pages_show_list` for
+              TWO pages, so "متصل" alone leaves the owner unable to tell which one
+              a publish will land on. The name comes from the token row's own
+              meta, so it can only ever say what the exchange actually recorded —
+              and stays silent rather than guessing when it recorded nothing.
+            */}
+            <span className="flex min-w-0 flex-col">
+              <span className="inline-flex items-center gap-2 text-base font-medium text-success">
+                <span
+                  aria-hidden
+                  className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
+                />
+                متصل
+              </span>
+              {status.accountName && (
+                <span className="mt-0.5 truncate text-sm text-muted" title={status.accountName}>
+                  {status.accountName}
+                </span>
+              )}
             </span>
           </span>
           <form action={discAction}>

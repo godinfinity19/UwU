@@ -260,6 +260,20 @@ async function metaExchange(
     access_token: long.access_token,
   }).toString()}`
   const pages = await getJson(pagesUrl, metaPagesSchema)
+  /**
+   * ⚠️ **This takes the FIRST page, and that is a known, temporary defect.**
+   *
+   * `/me/accounts` returns every Page the person administers in an order Meta
+   * does not promise. This workspace's own token carries `pages_show_list` for
+   * **two** pages, so a sign-in today silently binds publishing to whichever one
+   * Graph happened to list first — and the owner is never told which.
+   *
+   * The correct flow (what every mature Meta integration does) is to hold the
+   * user token, show the pages with their names, avatars and linked Instagram
+   * accounts, and let the person CHOOSE. Until that lands, the count is recorded
+   * in `meta.availablePages` so the UI can at least say out loud that a choice
+   * was made on the owner's behalf rather than presenting it as the only option.
+   */
   const page = pages.data?.[0] ?? null
 
   // No manageable Page: keep the long-lived user token (no regression) and derive
@@ -296,6 +310,10 @@ async function metaExchange(
       pageId: page.id,
       pageName: page.name ?? null,
       instagramBusinessId: igId,
+      /* How many the person actually administers. `> 1` means this connection is
+         a choice the product made for them — the UI says so until the picker
+         exists, and the number is what proves it rather than a guess. */
+      availablePages: pages.data?.length ?? 1,
     },
     derivedSecrets,
   }
