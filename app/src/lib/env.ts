@@ -91,15 +91,44 @@ export function getR2Config(): R2Config | null {
   }
 }
 
-/** Server-only 32-byte key for AES-256-GCM secret encryption at rest. */
-export function getEncryptionKey(): Buffer {
-  const raw = process.env.TOKEN_ENCRYPTION_KEY
-  if (!raw) {
-    throw new Error('TOKEN_ENCRYPTION_KEY is missing (server-only, see .env.example).')
-  }
-  const key = Buffer.from(raw, 'base64')
+function parseKey(raw: string | undefined, name: string): Buffer {
+  const key = Buffer.from(raw ?? '', 'base64')
   if (key.length !== 32) {
-    throw new Error('TOKEN_ENCRYPTION_KEY must decode to 32 bytes (base64).')
+    throw new Error(`${name} must decode to 32 bytes (base64).`)
   }
   return key
+}
+
+/**
+ * The ACTIVE 32-byte key — everything new is encrypted with this one.
+ * Server-only, AES-256-GCM (see `lib/crypto/encryption.ts`).
+ */
+export function getEncryptionKey(): Buffer {
+  if (!process.env.TOKEN_ENCRYPTION_KEY) {
+    throw new Error('TOKEN_ENCRYPTION_KEY is missing (server-only, see .env.example).')
+  }
+  return parseKey(process.env.TOKEN_ENCRYPTION_KEY, 'TOKEN_ENCRYPTION_KEY')
+}
+
+/**
+ * The RETIRING key — set only while a rotation is in flight, and never used to
+ * encrypt anything.
+ *
+ * ## Why a second key has to exist at all
+ *
+ * A single key has no way out. If it leaks, the only remedy is to re-enter every
+ * secret by hand — every platform token, every API key — because nothing on disk
+ * can be read without it. Rotation is the way out, and rotation is impossible
+ * while exactly one key may exist at a time: the old ciphertext has to stay
+ * readable long enough to be rewritten under the new key.
+ *
+ * So the window is deliberate and it is meant to be SHORT: set this to the old
+ * key, deploy, run the rotation, then delete it. Leaving it set indefinitely
+ * quietly doubles the number of keys that can decrypt your vault, which is the
+ * opposite of the point.
+ */
+export function getPreviousEncryptionKey(): Buffer | null {
+  const raw = process.env.TOKEN_ENCRYPTION_KEY_PREVIOUS?.trim()
+  if (!raw) return null
+  return parseKey(raw, 'TOKEN_ENCRYPTION_KEY_PREVIOUS')
 }

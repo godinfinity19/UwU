@@ -1,6 +1,8 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getActiveOrg } from '@/lib/org/active'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { SettingsForm } from './settings-form'
+import { KeyRotationCard } from './key-rotation'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +20,11 @@ export default async function SettingsPage(): Promise<JSX.Element> {
   const supabase = createSupabaseServerClient()
   const { data: settings } = await supabase.from('settings').select('*').maybeSingle()
 
+  /* Rotation rewrites secrets for the whole installation, so the card is not
+     rendered at all for anyone but the owner — and the action refuses again on
+     its own, because hiding a Server Action's button hides nothing. */
+  const { role } = await getActiveOrg(supabase)
+
   return (
     <>
       <PageHeader
@@ -25,6 +32,7 @@ export default async function SettingsPage(): Promise<JSX.Element> {
         lede="ما يعمل، وما يُحفظ ولا يقرؤه أحد بعد — كلاهما مكتوب هنا."
       />
       <SettingsForm settings={settings} />
+      {role === 'owner' && <KeyRotationCard />}
     </>
   )
 }
