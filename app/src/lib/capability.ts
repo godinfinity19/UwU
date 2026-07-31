@@ -134,17 +134,16 @@ const REGISTRY = {
     seam: 'automation_level is written, never read',
   },
   'settings.dailyLimit': {
-    state: 'planned',
-    note: 'يُحفظ الحد اليومي لكن لا أحد يفرضه — `evaluatePublishGuard()` مكتوبة ولا يستدعيها أحد.',
-    seam: 'evaluatePublishGuard() has no call site',
+    state: 'live',
+    note: 'مفروض على الخادم — يُرفض النشر بعد بلوغ الحد. القيمة ٠ تعني «بلا حد».',
   },
   'settings.defaultPlatforms': {
     state: 'planned',
     note: 'يُحفظ الاختيار لكن نافذة النشر لا تفتح عليه.',
   },
   'settings.publishConfirmation': {
-    state: 'planned',
-    note: 'يُحفظ الإعداد لكن لا تظهر خطوة تأكيد فعليًا.',
+    state: 'partial',
+    note: 'مفروض على الخادم: أي نداء غير بشري يُرفض وهو مفعّل. لا تظهر نافذة تأكيد إضافية للبشر — نافذة النشر نفسها هي الموافقة.',
   },
   'settings.timezone': {
     state: 'partial',

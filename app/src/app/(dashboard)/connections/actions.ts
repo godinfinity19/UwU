@@ -4,12 +4,18 @@ import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getOrgId } from '@/lib/data/org'
+import { denyReason, getActiveOrg } from '@/lib/org/active'
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
+import { assertPublicHttpUrl } from '@/lib/net/safe-url'
 
 export type ConnState = { ok: boolean; message: string } | null
 
+/**
+ * `.url()` is deliberately NOT the destination check — it accepts
+ * `http://localhost`, `http://169.254.169.254` and bare container names. The real
+ * gate is `assertPublicHttpUrl` below; this only bounds the shape and length.
+ */
 const schema = z.object({
   base_url: z.string().url().max(300),
   api_key: z.string().min(1).max(4000),
@@ -34,11 +40,18 @@ async function pingN8n(baseUrl: string, apiKey: string): Promise<{ ok: boolean; 
 export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Promise<ConnState> {
   const supabase = createSupabaseServerClient()
   let orgId: string
+  let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {
-    orgId = await getOrgId(supabase)
+    ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
     return { ok: false, message: 'سجّل الدخول من جديد.' }
   }
+
+  /* This writes a credential and points the server at a host of the caller's
+     choosing. Both are owner/admin territory; RLS does not cover it, because the
+     read below runs through the user's own client but the DECISION does not. */
+  const denied = denyReason(role, 'settings.write')
+  if (denied) return { ok: false, message: denied }
 
   const base_url = String(formData.get('base_url') ?? '')
     .trim()
@@ -57,7 +70,25 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
     .eq('org_id', orgId)
     .maybeSingle()
 
-  // Keep the saved key when the field is left blank (masked "•••• محفوظ").
+  /* ── THE CREDENTIAL LEAK THIS REPLACES ──────────────────────────────────
+     "Keep the saved key when the field is left blank" is a genuine convenience,
+     and it was also a way to walk off with the key: point `base_url` at a host
+     you control, leave the field empty, press save — and the server decrypts the
+     stored key and hands it to you in a request header.
+
+     The convenience is only sound while the DESTINATION is unchanged. The moment
+     it moves, the key has to be typed again. Anyone entitled to redirect the
+     connection already knows its key; anyone who does not, must not learn it by
+     redirecting. */
+  const destinationMoved = Boolean(existing?.base_url) && existing?.base_url !== base_url
+  if (typedKey === '' && destinationMoved) {
+    return {
+      ok: false,
+      message: 'غيّرت رابط n8n — أعد كتابة مفتاح API. المفتاح المحفوظ لا يُرسل إلى عنوان جديد.',
+    }
+  }
+
+  // Blank field + unchanged destination → keep the saved key (masked "•••• محفوظ").
   const apiKey =
     typedKey !== ''
       ? typedKey
@@ -69,6 +100,11 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
   if (!parsed.success) {
     return { ok: false, message: 'يلزم رابط n8n صحيح (https://) + مفتاح API.' }
   }
+
+  // Defence in depth: even a legitimately-typed key must not be fetched toward
+  // loopback, private space, or a container name reachable only from inside.
+  const target = await assertPublicHttpUrl(parsed.data.base_url)
+  if (!target.ok) return { ok: false, message: target.reason }
 
   const result = await pingN8n(parsed.data.base_url, parsed.data.api_key)
 
@@ -95,11 +131,16 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
 export async function testN8n(_prev: ConnState, _formData: FormData): Promise<ConnState> {
   const supabase = createSupabaseServerClient()
   let orgId: string
+  let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {
-    orgId = await getOrgId(supabase)
+    ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
     return { ok: false, message: 'سجّل الدخول من جديد.' }
   }
+
+  // Testing sends the decrypted key over the wire and rewrites connection state.
+  const denied = denyReason(role, 'settings.write')
+  if (denied) return { ok: false, message: denied }
 
   // scoped for the same reason as the read in `saveAndTestN8n` above
   const { data: conn } = await supabase
@@ -109,6 +150,13 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
     .maybeSingle()
   if (!conn?.base_url || !conn.api_key_ciphertext) {
     return { ok: false, message: 'احفظ الرابط والمفتاح أولًا.' }
+  }
+
+  /* Re-vetted rather than trusted: this row may predate the destination check,
+     so a URL that could never be saved today can still be sitting in the table. */
+  const target = await assertPublicHttpUrl(conn.base_url)
+  if (!target.ok) {
+    return { ok: false, message: `الرابط المحفوظ لم يعد مقبولًا: ${target.reason}` }
   }
 
   const result = await pingN8n(conn.base_url, decryptSecret(conn.api_key_ciphertext))

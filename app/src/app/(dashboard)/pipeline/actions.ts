@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getOrgId } from '@/lib/data/org'
+import { denyReason, getActiveOrg, require_ } from '@/lib/org/active'
+import type { Capability, MemberRole } from '@/lib/org/types'
 import { createPipelineTrigger } from '@/lib/n8n'
 import type { PipelineTrigger, TriggerResult } from '@/lib/n8n'
 import { PUBLISH_PLATFORMS } from '@/lib/publishing/targets'
@@ -42,13 +43,28 @@ const clipId = z.string().uuid()
  *  platforms the modal actually offers (§2 one source of truth / §5). */
 const publishPlatform = z.enum(PUBLISH_PLATFORMS.map((p) => p.id) as [Platform, ...Platform[]])
 
-async function resolveOrg(): Promise<{ orgId: string } | { error: ActionState }> {
+/**
+ * The actor: which org, and what they may do in it.
+ *
+ * It used to return the org id alone, which is why every action in this file
+ * knew WHERE it was writing and not WHETHER the caller was allowed to. A Server
+ * Action is a public HTTP endpoint — hiding the button hides nothing — so the
+ * role travels with the org from here on.
+ */
+async function resolveOrg(): Promise<{ orgId: string; role: MemberRole } | { error: ActionState }> {
   const supabase = createSupabaseServerClient()
   try {
-    return { orgId: await getOrgId(supabase) }
+    const { orgId, role } = await getActiveOrg(supabase)
+    return { orgId, role }
   } catch {
     return { error: { ok: false, message: 'سجّل الدخول من جديد.' } }
   }
+}
+
+/** The capability gate in this file's return shape: `null` means allowed. */
+function deny(role: MemberRole, capability: Capability): ActionState | null {
+  const reason = denyReason(role, capability)
+  return reason ? { ok: false, message: reason } : null
 }
 
 /** Turn an internal error into a safe user message + a server-side log (§6). */
@@ -68,6 +84,9 @@ function toUserMessage(e: unknown, fallback: string): string {
 async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): Promise<ActionState> {
   const org = await resolveOrg()
   if ('error' in org) return org.error
+  // Cutting a source video spends the org's monthly quota — an edit, not a read.
+  const denied = deny(org.role, 'content.edit')
+  if (denied) return denied
   try {
     await assertMonthlyQuota(org.orgId)
     const trigger = await createPipelineTrigger(org.orgId)
@@ -157,6 +176,14 @@ export async function publishClipToTargets(
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
+
+  /* Publishing is the one irreversible act in the product: it puts the org's
+     name on somebody else's platform. `content.publish` is held by owner and
+     admin only — a `member` may cut and edit clips, and still cannot send one
+     out. Checked before the guard below, because "you may not publish at all"
+     outranks "not right now". */
+  const denied = deny(org.role, 'content.publish')
+  if (denied) return denied
 
   /**
    * The guardrail, enforced SERVER-SIDE — which it previously was not.
@@ -288,6 +315,13 @@ export async function deleteClip(formData: FormData): Promise<void> {
   const org = await resolveOrg()
   if ('error' in org) return
 
+  /* These two actions return void, so there is no state to refuse into — and a
+     silent no-op would be worse than an error, because the row would still be on
+     screen and the caller would believe it was gone. `require_` throws into the
+     dashboard's error boundary, which is the honest outcome for a request that
+     should never have been made from a UI that hides the control. */
+  require_(org.role, 'content.edit')
+
   await deleteClipCompletely(org.orgId, parsed.data)
   revalidatePath('/pipeline')
 }
@@ -301,6 +335,7 @@ export async function updateClipStatus(formData: FormData): Promise<void> {
 
   const org = await resolveOrg()
   if ('error' in org) return
+  require_(org.role, 'content.edit')
 
   await setClipStatus(org.orgId, parsed.data.id, CLIP_ACTIONS[parsed.data.action])
   revalidatePath('/pipeline')
@@ -337,6 +372,8 @@ export async function saveClipMetadata(_prev: ActionState, formData: FormData): 
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
+  const denied = deny(org.role, 'content.edit')
+  if (denied) return denied
 
   try {
     await updateClipMetadata(org.orgId, parsed.data.id, {

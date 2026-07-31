@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getOrgId } from '@/lib/data/org'
+import { denyReason, getActiveOrg } from '@/lib/org/active'
 
 export type FormState = { ok: boolean; message: string } | null
 
@@ -21,11 +21,19 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   const supabase = createSupabaseServerClient()
 
   let orgId: string
+  let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {
-    orgId = await getOrgId(supabase)
+    ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
     return { ok: false, message: 'تعذّر تحديد حسابك، سجّل الدخول من جديد.' }
   }
+
+  /* `daily_post_limit` and `require_publish_confirmation` are the two values the
+     publish guard reads, so this form edits safety policy, not preferences. RLS
+     covers the write; this covers the decision, and says so in Arabic instead of
+     surfacing a Postgres refusal. */
+  const denied = denyReason(role, 'settings.write')
+  if (denied) return { ok: false, message: denied }
 
   const parsed = schema.safeParse({
     automation_level: formData.get('automation_level'),

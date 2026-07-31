@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getOrgId } from '@/lib/data/org'
+import { denyReason, getActiveOrg } from '@/lib/org/active'
 
 export type FormState = { ok: boolean; message: string } | null
 
@@ -33,11 +33,18 @@ export async function saveContentProfile(
   const supabase = createSupabaseServerClient()
 
   let orgId: string
+  let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {
-    orgId = await getOrgId(supabase)
+    ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
     return { ok: false, message: 'تعذّر تحديد حسابك، سجّل الدخول من جديد.' }
   }
+
+  /* The content profile steers what the AI writes for the whole org, so it is
+     editorial content rather than a personal preference — `content.edit`, which
+     a viewer does not hold. */
+  const denied = denyReason(role, 'content.edit')
+  if (denied) return { ok: false, message: denied }
 
   const budgetRaw = emptyToNull(formData.get('budget_monthly'))
   const deviceRaw = emptyToNull(formData.get('device'))

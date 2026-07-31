@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { getOrgId } from '@/lib/data/org'
+import { denyReason, getActiveOrg } from '@/lib/org/active'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -23,9 +23,20 @@ const schema = z.object({
  * have exactly one home. That home is `settings.allow_publish_without_review`.
  *
  * Turning it ON is the permissive direction, so the write is org-scoped through
- * the authenticated session first (`getOrgId` reads the caller's own profile) and
- * only then uses the service-role client to upsert. A caller cannot name someone
- * else's org.
+ * the authenticated session first and only then uses the service-role client to
+ * upsert. A caller cannot name someone else's org.
+ *
+ * ## Org scope was not enough, and the reason is worth keeping
+ *
+ * This originally checked only the org, and reasoned carefully about it — while
+ * never mentioning the ROLE. That reads as an oversight and is actually a trap:
+ * choosing the service-role client (for a legitimate reason — the RLS policy on
+ * `settings` would refuse the user's own client here) ALSO steps outside the
+ * `can_write_org` policy that was the only thing enforcing roles on this table.
+ *
+ * The result was that a `viewer` — somebody invited purely to look — could switch
+ * off the review gate for the whole organisation. Whenever this file reaches for
+ * the admin client, it owes the check that the client just bypassed.
  */
 export async function saveContentSettings(
   _prev: ContentSettingsState,
@@ -37,11 +48,15 @@ export async function saveContentSettings(
   if (!parsed.success) return { ok: false, message: 'قيمة غير صالحة.' }
 
   let orgId: string
+  let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {
-    orgId = await getOrgId(createSupabaseServerClient())
+    ;({ orgId, role } = await getActiveOrg(createSupabaseServerClient()))
   } catch {
     return { ok: false, message: 'سجّل الدخول من جديد.' }
   }
+
+  const denied = denyReason(role, 'settings.write')
+  if (denied) return { ok: false, message: denied }
 
   const admin = createSupabaseAdminClient()
   const { error } = await admin

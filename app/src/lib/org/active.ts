@@ -214,9 +214,23 @@ export async function getActiveOrgId(supabase: SupabaseClient<Database>): Promis
  * user's own client without making anything safer.
  */
 
+const NO_PERMISSION_AR = 'لا تملك صلاحية تنفيذ هذا الإجراء داخل هذه المؤسسة.'
+
+/**
+ * `null` when the role holds the capability, otherwise the refusal to show.
+ *
+ * Server Actions return form state rather than throw — a thrown error inside one
+ * surfaces as a framework error page, which is the wrong shape for "you are a
+ * viewer and this button was not for you". This is the form every mutating
+ * action uses; `require_` below is the same check for call sites where throwing
+ * IS right. One grant table, one sentence, two shapes.
+ */
+export function denyReason(role: MemberRole, capability: Capability): string | null {
+  return can(role, capability) ? null : NO_PERMISSION_AR
+}
+
 /** Throws a message the UI can show verbatim. Server-side use only. */
 export function require_(role: MemberRole, capability: Capability): void {
-  if (!can(role, capability)) {
-    throw new Error('لا تملك صلاحية تنفيذ هذا الإجراء داخل هذه المؤسسة.')
-  }
+  const reason = denyReason(role, capability)
+  if (reason) throw new Error(reason)
 }
