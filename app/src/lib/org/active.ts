@@ -199,13 +199,19 @@ export async function getActiveOrgId(supabase: SupabaseClient<Database>): Promis
  * ONE table: the UI hides what you cannot do, the server refuses it, and neither
  * can drift from the other.
  *
- * ⚠️ **These are application-level checks, and today they are the ONLY level.**
- * `0002_rls.sql` still grants `authenticated` full DML on every table, so the
- * database will happily execute a write this table forbids. Migration 0014
- * revokes that and adds role-aware policies. Until it lands, a determined member
- * with the anon key can bypass every rule here — which is exactly the honesty
- * the team pages already carry about `profiles.role`, and it must not be quietly
- * dropped now that the roles have become real-looking.
+ * **Migration 0014 is applied, so these are no longer the only level.** Every
+ * org-scoped table now carries `for insert/update/delete` policies gated on
+ * `can_write_org(org_id)`, and the org, its memberships and its invitations on
+ * `can_administer_org(id)`. A viewer holding the anon key is refused by Postgres,
+ * not merely by a hidden button.
+ *
+ * ⚠️ What that leaves is a **duplication**, not a hole: the same rule is written
+ * twice — here in TypeScript and there in SQL. They must be changed together. The
+ * blanket `authenticated` grants from `0002` are deliberately still in place and
+ * are NOT the gap they look like: a grant is all-or-nothing per table and only
+ * decides which tables you may *attempt*, while the policies decide which rows
+ * and how. Revoking them would break every Server Action that writes through the
+ * user's own client without making anything safer.
  */
 
 /** Throws a message the UI can show verbatim. Server-side use only. */

@@ -94,7 +94,11 @@ export function Sidebar({
         />
       ))}
 
-      <div className="mt-auto flex flex-col gap-4 pt-2">
+      {/* `shrink-0` for the same reason the account plate carries it: this is a
+          flex column with `overflow-y-auto`, and the default `flex-shrink: 1`
+          compresses items below their content height once the nav is taller than
+          the viewport — silently, because the blocks inside clip. */}
+      <div className="mt-auto flex shrink-0 flex-col gap-4 pt-2">
         <Group label="" items={[HELP]} pathname={pathname} counts={{}} tones={{}} reduce={!!reduce} />
         <PipelineCard
           running={view.activity.running.length}
@@ -123,7 +127,7 @@ function Group({
 }) {
   const t = useT();
   return (
-    <div>
+    <div className="shrink-0">
       {label ? <p className="eyebrow mb-2 px-[10px]">{label}</p> : null}
       <nav className="flex flex-col gap-px" aria-label={label || t('nav.help')}>
         {items.map((item) => {

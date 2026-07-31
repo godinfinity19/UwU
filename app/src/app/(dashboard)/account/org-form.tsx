@@ -17,11 +17,11 @@ import { Card } from '@/components/ui/Card';
  * is the single grants table — the UI hiding a control the server would allow
  * (or showing one it refuses) is how permission systems become folklore.
  *
- * ⚠️ And the honest caveat, stated in the UI rather than only in a comment:
- * these checks are application-level. `0002_rls.sql` still grants `authenticated`
- * full DML on every table, so the database itself does not yet refuse a write
- * this page hides. Migration 0014 closes that. Saying so is the same discipline
- * `/team` already applies to `profiles.role`.
+ * Migration 0014 added the second level: `can_administer_org(id)` gates the
+ * `update` policy on `organizations`, so a member who forges the request is
+ * refused by Postgres and not only by this disabled field. What remains is a
+ * duplication to keep in step — the grants table here and the SQL predicate
+ * there are two expressions of one rule.
  */
 export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -99,9 +99,12 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
           </p>
         )}
 
-        <p className="rounded-in border border-warning-line bg-warning-wash px-3 py-2 text-xs leading-relaxed text-warning-ink">
-          الصلاحيات مطبَّقة حاليًا على مستوى التطبيق فقط؛ قاعدة البيانات لا ترفض الكتابة بعد. يُستكمل ذلك
-          في التهجير التالي.
+        {/* Was a warning; 0014 made it false. Kept as a statement of fact rather
+            than deleted, because "who can change this, and where is that
+            decided" is worth answering on a form that changes a whole agency. */}
+        <p className="rounded-in border border-info-line bg-info-wash px-3 py-2 text-xs leading-relaxed text-info-ink">
+          هذه الصلاحية مفروضة في قاعدة البيانات نفسها، لا في الواجهة وحدها: سياسة التعديل على جدول
+          المؤسسات ترفض أي طلب لا يملك صاحبه دور مالك أو مسؤول.
         </p>
       </form>
     </Card>

@@ -67,10 +67,11 @@ export function Topbar({
       )}
     >
       {/*
-        The title is the only thing that occupies the left half, and only once
-        the real <h1> has scrolled away. Everything else lives in one row of
-        equally-weighted controls on the right — a header that carries live
-        readouts at rest is a header that competes with the page.
+        Three zones, reading from the start: the page title (only once the real
+        <h1> has scrolled away), the search field, then the utility controls
+        pushed to the end. A header that carries live readouts at rest is a header
+        that competes with the page, so everything in that last group is quiet
+        until you ask it something.
       */}
       <AnimatePresence mode="wait">
         {condensed ? (
@@ -87,21 +88,18 @@ export function Topbar({
         ) : null}
       </AnimatePresence>
 
-      <div className="ms-auto flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={onOpenPalette}
-          className="hidden items-center gap-2 rounded-full border border-ink-200 bg-white/70 py-[6px] pe-2 ps-3 text-xs text-ink-500 transition-colors duration-150 ease-brand hover:border-ink-300 hover:text-ink-900 sm:flex"
-        >
-          <Icon name="search" size={13} />
-          <span>{t('action.search')}</span>
-          <kbd className="ltr-num rounded-sm border border-ink-200 bg-ink-50 px-[5px] py-px font-mono text-mono-xs text-ink-500">
-            ⌘K
-          </kbd>
-        </button>
+      {/*
+        The search sits at the START of the row and the rest of the controls take
+        the `ms-auto`. It used to be the last item inside that group, which parked
+        it at the far end beside four icon-sized controls — a field wearing a
+        chip's proportions, as far as possible from where the eye lands. Search is
+        the widest thing in this header because it is the one control you aim at
+        rather than glance at.
+      */}
+      <SearchField onOpen={onOpenPalette} label={t('action.search')} reduce={!!reduce} />
 
+      <div className="ms-auto flex shrink-0 items-center gap-2">
         <WorldClocks />
-        <LocaleSwitch />
 
         {/* The island replaces BOTH the old bell and the floating bottom
             capsule. It is the only place the product reports what is running
@@ -109,9 +107,85 @@ export function Topbar({
             look and two chances to miss the one that mattered. */}
         <NotificationIsland />
 
+        <LocaleSwitch />
         <OrgSwitcher active={activeOrg} orgs={orgs} />
       </div>
     </header>
+  );
+}
+
+/* ── search ──────────────────────────────────────────────────────────────── */
+
+/**
+ * The palette's trigger, shaped like the field it opens.
+ *
+ * Three deliberate choices:
+ *
+ *  · **A rectangle with soft corners (`rounded-in`, 10px on a 36px field), not a
+ *    pill.** A pill is the product's shape for *state* — the locale switch, the
+ *    status chips, the plan badge. Search is an input, and inputs in this system
+ *    are rectangles. Reading the shape should tell you which of the two a control
+ *    is, before you have read its label.
+ *
+ *  · **No `⌘K` badge.** It advertised the shortcut to people who do not use
+ *    shortcuts, and to people who do it was a reminder they did not need. The
+ *    binding still works — it is registered in `Topbar` and unaffected by this.
+ *
+ *  · **The hover is a motion, not a colour swap.** The border lifts, the field
+ *    takes a real white fill, the magnifier nudges toward the text, and a single
+ *    soft sheen crosses the surface once. All of it is `transform`/`opacity` bar
+ *    the fill, and all of it stops under `prefers-reduced-motion`.
+ */
+function SearchField({
+  onOpen,
+  label,
+  reduce,
+}: {
+  onOpen: () => void;
+  label: string;
+  reduce: boolean;
+}) {
+  const [hover, setHover] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      className={cn(
+        'group/search relative hidden shrink-0 overflow-hidden rounded-in border border-ink-200 bg-white/70',
+        'h-[36px] w-[240px] items-center gap-2 px-3 text-xs text-ink-500 lg:w-[320px]',
+        'transition-[border-color,background-color,box-shadow] duration-240 ease-brand',
+        'hover:border-ink-300 hover:bg-white hover:text-ink-900 hover:shadow-[0_2px_10px_-4px_rgb(24_23_26_/_0.25)]',
+        'focus-visible:border-ink-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 sm:flex',
+      )}
+    >
+      {/* one sheen, crossing once per hover — not a loop, which would be a
+          decoration that never stops asking for attention */}
+      {!reduce ? (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 w-1/4"
+          style={{
+            background: 'linear-gradient(90deg, transparent, rgb(24 23 26 / 0.05), transparent)',
+          }}
+          initial={false}
+          animate={hover ? { x: ['-120%', '520%'] } : { x: '-120%' }}
+          transition={hover ? { duration: 0.85, ease: [0.2, 0.8, 0.25, 1] } : { duration: 0.2 }}
+        />
+      ) : null}
+
+      <motion.span
+        className="relative flex shrink-0 items-center"
+        animate={reduce ? {} : { scale: hover ? 1.12 : 1 }}
+        transition={{ type: 'spring', stiffness: 460, damping: 24 }}
+      >
+        <Icon name="search" size={14} />
+      </motion.span>
+
+      <span className="relative min-w-0 flex-1 truncate text-start">{label}</span>
+    </button>
   );
 }
 

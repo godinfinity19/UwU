@@ -28,13 +28,13 @@ import { Icon } from '@/components/ui/Icon';
  * back to your default rather than granting anything. That is what allows the
  * cookie to share the session's zone-wide `Domain` without being signed.
  *
- * ## Roles are shown, and are not yet enforced by the database
+ * ## Roles are shown, and ARE enforced by the database
  *
- * The pill next to each org is real state from `memberships.role`, and the
- * server actions check it. But `0002_rls.sql` still grants `authenticated` full
- * DML on every table, so a determined member with the anon key can still write.
- * Migration 0014 closes that. Until then this is an application-level rule, and
- * the product should not imply otherwise.
+ * The pill next to each org is real state from `memberships.role`; the server
+ * actions check it, and since migration 0014 the row-level policies check it
+ * again. `can_write_org(org_id)` gates every write on every org-scoped table, so
+ * the pill is describing a rule Postgres holds rather than one the UI is politely
+ * observing.
  */
 
 const ROLE_LABEL: Record<MemberRole, string> = {

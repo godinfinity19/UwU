@@ -12,33 +12,39 @@ import { Icon } from '@/components/ui/Icon';
  * The hero's clip deck — the newest work the factory produced, as a stack of real
  * posters that fans into a row under the pointer.
  *
- * ## Why this is Framer Motion and not CSS any more
+ * ## Three bugs are fixed here, and only the third was visible in the code
  *
- * The first implementation drove the fan from `.clip-deck:hover` in `globals.css`.
- * It never opened. The container carried `pointer-events: none` so that the hero's
- * text stayed selectable underneath it, and only the cards re-enabled pointer
- * events — which leaves the *gaps between the fanned cards* dead. The moment the
- * deck began to open, the pointer fell into one of those gaps, `:hover` dropped,
- * the deck closed, the pointer was over a card again… A CSS hover on a container
- * that is not itself a hit target cannot express "the deck is open".
+ * **1. A CSS `:hover` on a `pointer-events: none` container.** The first version
+ * drove the fan from `.clip-deck:hover`. The container disabled pointer events so
+ * the hero's text stayed selectable, and only the cards re-enabled them — which
+ * leaves the *gaps between fanned cards* dead. The deck opened, the pointer fell
+ * into a gap, `:hover` dropped, the deck shut. Motion state moved into React.
  *
- * Motion state now lives in React, which fixes the cause rather than the symptom:
- * the hit box is a real element that **grows with the fan**, so once you are on
- * the deck you stay on it, and closing is a genuine pointer-leave.
+ * **2. THE ACTUAL CAUSE — the hero's content div was painting over the deck.**
+ * `Hero.tsx` renders `<ClipRibbon />` and then a full-width `relative` div holding
+ * the copy and the buttons. A positioned element later in the DOM paints above an
+ * earlier one at the same z-index, and **padding still receives pointer events** —
+ * so `lg:pe-[266px]`, the very reservation that makes room for the deck, was a
+ * transparent sheet laid over it. The deck rendered, and nothing could touch it:
+ * no hover, no click, exactly as reported. The container is `z-10` now.
+ * *This is why a hover that "does nothing" is worth inspecting as a stacking
+ * question before it is inspected as an animation one.*
  *
- * ## The choreography
+ * **3. The hit box moved while you were aiming at it.** It animated its own width
+ * from one card to the full fan, so the target changed size under the pointer
+ * mid-gesture. It is a fixed `FAN_W` now — the whole reserved column is the
+ * target, which is both stable and generous, and there is nothing else in that
+ * column to steal a click from.
  *
- * Deliberate rather than decorative, in four parts:
+ * ## Why it is 2D
  *
- *  1. **Depth is real.** The stack sits under `perspective` and the resting pose is
- *     a `rotateY`, so the cards *turn* toward you as they open instead of sliding.
- *  2. **It opens outward-in.** Fanning, the deepest card leaves first (it has the
- *     furthest to travel); closing, the order reverses so the deck collapses back
- *     onto its top card. Same stagger, read in opposite directions.
- *  3. **It lands as a fan, not a grid** — a few degrees of rotation and a shallow
- *     arc in `y`, so the row keeps the character of a hand of cards.
- *  4. **The card under the pointer lifts** out of the row, which is what makes it
- *     obvious that each one is a separate link.
+ * The cards used to carry `rotateY` under a `perspective`. Two costs, both real:
+ * a rotated card's `border-radius` rasterises against the 3D projection, so the
+ * back cards read with *sharp corners* while only the front one looked rounded —
+ * and 3D hit testing is the least predictable part of the platform, which is a bad
+ * thing to have underneath a control that must be clickable. Depth is carried by
+ * offset, rotation, scale and shadow instead. Every card is visibly the same
+ * rounded object.
  *
  * ## What it refuses to do
  *
@@ -46,18 +52,18 @@ import { Icon } from '@/components/ui/Icon';
  *   returns null. A deck of grey rectangles is decoration pretending to be data.
  * - **Fans toward the hero's empty middle**, never off the edge — transforms are
  *   physical and ignore `dir`, so the direction is explicit and RTL-proof.
- * - **Holds still under `prefers-reduced-motion`**: no float, no 3D turn, and the
- *   fan becomes a short fade-and-slide rather than a spring.
+ * - **Holds still under `prefers-reduced-motion`**: no float, and the fan becomes
+ *   a short slide rather than a spring.
  * - **Hidden below `lg`**, where the hero's words are the content.
  */
 
-const FACE_W = 94;
-const FACE_H = 148; // 9:16
+const FACE_W = 96;
+const FACE_H = 152; // 9:16
 /** how far apart the cards sit once fanned — a hair of overlap keeps it a *fan* */
-const FAN_GAP = 68;
+const FAN_GAP = 66;
 const MAX_CARDS = 3;
 
-/** the fanned row's full extent, which is also the open hit box */
+/** the fanned row's full extent, which is also the (fixed) hit box */
 const FAN_W = FACE_W + FAN_GAP * (MAX_CARDS - 1);
 
 /**
@@ -65,7 +71,7 @@ const FAN_W = FACE_W + FAN_GAP * (MAX_CARDS - 1);
  * gesture is that it feels like one — but damped hard enough that three cards
  * moving at once never reads as wobble.
  */
-const SPRING: Transition = { type: 'spring', stiffness: 320, damping: 30, mass: 0.85 };
+const SPRING: Transition = { type: 'spring', stiffness: 300, damping: 28, mass: 0.9 };
 const SPRING_SOFT: Transition = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 };
 
 /**
@@ -75,12 +81,13 @@ const SPRING_SOFT: Transition = { type: 'spring', stiffness: 420, damping: 34, m
  */
 const deckCard: Variants = {
   rest: (d: number) => ({
-    x: d * 9,
-    y: d * 7,
-    z: -d * 34,
-    rotateY: -14,
-    rotate: 0,
-    scale: 1 - d * 0.03,
+    // The back cards peek out to the END side, so their rounded corners are the
+    // part you can see. A stack whose hidden edges are the round ones looks like
+    // a stack of sharp rectangles, which is what the previous pose produced.
+    x: d * 11,
+    y: d * 5,
+    rotate: d * 3.5,
+    scale: 1 - d * 0.035,
     opacity: 1,
     // closing: the top card settles first and the deepest last, so the deck
     // visibly collapses back onto itself
@@ -89,10 +96,8 @@ const deckCard: Variants = {
   fan: (d: number) => ({
     x: d * FAN_GAP,
     // a shallow arc — the middle card sits a few pixels proud of its neighbours
-    y: -6 + Math.abs(d - (MAX_CARDS - 1) / 2) * 5,
-    z: 0,
-    rotateY: 0,
-    rotate: -3 + d * 3,
+    y: -8 + Math.abs(d - (MAX_CARDS - 1) / 2) * 6,
+    rotate: -3.5 + d * 3.5,
     scale: 1,
     opacity: 1,
     // opening: the deepest card leaves first, because it has the furthest to go
@@ -100,13 +105,11 @@ const deckCard: Variants = {
   }),
 };
 
-/** the reduced-motion pose: same two states, no travel, no turn, no spring */
+/** the reduced-motion pose: same two states, no arc, no rotation, no spring */
 const deckCardFlat: Variants = {
   rest: (d: number) => ({
-    x: d * 9,
-    y: d * 7,
-    z: 0,
-    rotateY: 0,
+    x: d * 11,
+    y: d * 5,
     rotate: 0,
     scale: 1,
     opacity: 1 - d * 0.15,
@@ -115,8 +118,6 @@ const deckCardFlat: Variants = {
   fan: (d: number) => ({
     x: d * FAN_GAP,
     y: 0,
-    z: 0,
-    rotateY: 0,
     rotate: 0,
     scale: 1,
     opacity: 1,
@@ -140,27 +141,27 @@ export function ClipRibbon() {
 
   return (
     <div
-      className="pointer-events-none absolute inset-y-0 end-7 hidden items-center lg:flex"
-      style={{ perspective: '1100px', perspectiveOrigin: '65% 50%' }}
+      /* `z-10` is load-bearing — see note 2 in the header. Without it the hero's
+         own content div paints over this and eats every pointer event, which is
+         indistinguishable from "the animation is broken". */
+      className="pointer-events-none absolute inset-y-0 end-7 z-10 hidden items-center lg:flex"
     >
       {/*
-        THE HIT BOX, and the reason the old version could not work.
+        THE HIT BOX. Fixed at the fanned width so the target never moves while you
+        are aiming at it, and `pointer-events-auto` so the gaps between the opened
+        cards belong to the deck rather than to the hero underneath.
 
-        It is a real pointer target that grows to the fanned width, so the gaps
-        between the opened cards belong to the deck. Hover is React state, not a
-        CSS pseudo-class on a `pointer-events: none` ancestor.
+        It is safe for it to be this generous: `Hero.tsx` reserves exactly this
+        column with `lg:pe-[266px]`, so there is nothing else inside it.
 
         `onFocusCapture`/`onBlurCapture` rather than the bubbling pair: focus and
         blur do not bubble, and the cards — not this box — are what receives focus.
       */}
-      <motion.div
+      <div
         className="pointer-events-auto relative"
-        style={{ height: FACE_H, transformStyle: 'preserve-3d' }}
-        animate={{ width: open ? FAN_W : FACE_W }}
-        transition={SPRING_SOFT}
-        initial={false}
-        onHoverStart={() => setOpen(true)}
-        onHoverEnd={() => setOpen(false)}
+        style={{ width: FAN_W, height: FACE_H }}
+        onPointerEnter={() => setOpen(true)}
+        onPointerLeave={() => setOpen(false)}
         onFocusCapture={() => setOpen(true)}
         onBlurCapture={() => setOpen(false)}
       >
@@ -170,12 +171,12 @@ export function ClipRibbon() {
             is how one of them silently wins. */}
         <motion.div
           className="absolute inset-y-0 start-0"
-          style={{ width: FACE_W, transformStyle: 'preserve-3d' }}
-          animate={open || reduce ? { y: 0 } : { y: [0, -7, 0] }}
+          style={{ width: FACE_W }}
+          animate={open || reduce ? { y: 0, rotate: 0 } : { y: [0, -8, 0], rotate: [0, -0.9, 0] }}
           transition={
             open || reduce
-              ? { duration: 0.35, ease: [0.2, 0.8, 0.25, 1] }
-              : { duration: 7, repeat: Infinity, ease: 'easeInOut' }
+              ? { duration: 0.4, ease: [0.2, 0.8, 0.25, 1] }
+              : { duration: 8, repeat: Infinity, ease: 'easeInOut' }
           }
         >
           {/* Painted back-to-front: the deepest card is rendered first, so the
@@ -192,18 +193,18 @@ export function ClipRibbon() {
               <motion.div
                 key={clip.id}
                 className="absolute inset-0"
-                style={{ width: FACE_W, height: FACE_H, transformStyle: 'preserve-3d' }}
+                style={{ width: FACE_W, height: FACE_H }}
                 custom={depth}
                 variants={variants}
                 initial="rest"
                 animate={open ? 'fan' : 'rest'}
-                whileHover={reduce ? undefined : { y: -16, scale: 1.06, transition: SPRING_SOFT }}
-                whileTap={reduce ? undefined : { scale: 0.98, transition: { duration: 0.12 } }}
+                whileHover={reduce ? undefined : { y: -18, scale: 1.07, transition: SPRING_SOFT }}
+                whileTap={reduce ? undefined : { scale: 0.97, transition: { duration: 0.12 } }}
               >
                 <Link
                   href={href}
                   aria-label={clip.caption || 'فتح صفحة المقطع'}
-                  className="group/deck block h-full w-full overflow-hidden rounded-xl border border-white/15 bg-ink-900 shadow-[0_14px_38px_rgb(0_0_0_/_0.5)] transition-[border-color,box-shadow] duration-240 ease-brand hover:border-white/55 hover:shadow-[0_20px_50px_rgb(0_0_0_/_0.62)] focus-visible:border-white focus-visible:outline-none"
+                  className="group/deck relative block h-full w-full overflow-hidden rounded-xl ring-1 ring-white/20 shadow-[0_14px_38px_rgb(0_0_0_/_0.5)] transition-[box-shadow] duration-240 ease-brand hover:shadow-[0_22px_54px_rgb(0_0_0_/_0.62)] hover:ring-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- reason: a
                       short-lived signed URL for a private object; next/image caches
@@ -248,7 +249,7 @@ export function ClipRibbon() {
             );
           })}
         </motion.div>
-      </motion.div>
+      </div>
     </div>
   );
 }

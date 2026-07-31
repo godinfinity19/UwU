@@ -143,8 +143,18 @@ export function UserCard({
         className={cn(
           /* A square plate, not a strip: it is the object the rail belongs to,
              not the first item in it. No border, by instruction — the depth is
-             carried by the gradient and one soft shadow. */
-          'group/plate relative w-full overflow-hidden rounded-canvas p-[14px] text-start text-white',
+             carried by the gradient and one soft shadow.
+
+             ⚠️ `shrink-0` is NOT defensive styling, it is the bug fix. The rail is
+             `flex flex-col` with `overflow-y-auto`, and a flex item's default
+             `flex-shrink: 1` lets the browser compress it BELOW its content
+             height once the nav is taller than the viewport. This plate also
+             carries `overflow-hidden`, so the compression did not overflow
+             visibly — it silently clipped the plate down to a short strip with
+             the plan pill cut off entirely. Every fixed-height block in a
+             scrolling flex column needs this. */
+          'group/plate relative w-full shrink-0 overflow-hidden rounded-canvas p-4 text-start text-white',
+          'flex min-h-[168px] flex-col justify-between gap-3',
           'shadow-[0_2px_10px_rgb(24_23_26_/_0.18),0_14px_34px_-16px_rgb(24_23_26_/_0.45)]',
           'transition-shadow duration-240 ease-brand',
           'hover:shadow-[0_3px_14px_rgb(24_23_26_/_0.24),0_20px_44px_-18px_rgb(24_23_26_/_0.55)]',
@@ -165,28 +175,12 @@ export function UserCard({
           }}
         />
 
-        <span className="relative flex items-start gap-3">
-          <PersonMark name={userName} url={avatarUrl} size={42} />
-
-          <span className="min-w-0 flex-1 pt-[2px]">
-            {/* the greeting arrives after mount — see the note above */}
-            <span className="block h-[13px]">
-              <AnimatePresence>
-                {greeting ? (
-                  <motion.span
-                    key={greeting}
-                    initial={{ opacity: 0, y: 3 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, ease: [0.2, 0.8, 0.25, 1] }}
-                    className="block truncate font-mono text-mono-sm text-white/45"
-                  >
-                    {greeting}
-                  </motion.span>
-                ) : null}
-              </AnimatePresence>
-            </span>
-            <span className="mt-[2px] block truncate text-card font-semibold">{userName}</span>
-          </span>
+        {/* The avatar gets its own row rather than sharing one with the name.
+            On a 204px-wide rail a portrait beside two lines of text is a strip;
+            the mark on top of the words is a plate — and it is the difference
+            between "the first nav item" and "the thing the rail belongs to". */}
+        <span className="relative flex items-start justify-between gap-2">
+          <PersonMark name={userName} url={avatarUrl} size={52} />
 
           {/* The gear is a REAL link to settings, not a decoration on the plate.
               `stopPropagation` so it does not also open the menu — one control,
@@ -195,10 +189,32 @@ export function UserCard({
             href="/settings"
             aria-label="الإعدادات"
             onClick={(e) => e.stopPropagation()}
-            className="relative -mt-[2px] grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full text-white/40 transition-colors duration-150 ease-brand hover:bg-white/10 hover:text-white"
+            className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full text-white/40 transition-[color,background-color,transform] duration-240 ease-brand hover:bg-white/10 hover:text-white hover:rotate-45"
           >
-            <Icon name="settings" size={14} />
+            <Icon name="settings" size={15} />
           </Link>
+        </span>
+
+        <span className="relative block min-w-0">
+          {/* the greeting arrives after mount — see the note above */}
+          <span className="block h-[14px]">
+            <AnimatePresence>
+              {greeting ? (
+                <motion.span
+                  key={greeting}
+                  initial={{ opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.28, ease: [0.2, 0.8, 0.25, 1] }}
+                  className="block truncate font-mono text-mono-sm text-white/45"
+                >
+                  {greeting}
+                </motion.span>
+              ) : null}
+            </AnimatePresence>
+          </span>
+          <span className="mt-[3px] block truncate text-lead font-semibold leading-tight">
+            {userName}
+          </span>
         </span>
 
         {/* ── the plan, moved here from the page header ─────────────────────
@@ -206,7 +222,7 @@ export function UserCard({
             button because that is what sits in a header's action slot. It is a
             STATE, not an action, and state belongs with the identity it
             describes. */}
-        <span className="relative mt-[13px] flex items-center gap-2 rounded-full bg-white/[0.07] px-[10px] py-[5px]">
+        <span className="relative flex items-center gap-2 rounded-full bg-white/[0.07] px-[10px] py-[6px]">
           <span aria-hidden className="text-mono-lg" style={{ color: TIER_ACCENT[tier] }}>
             {TIER_MARK[tier]}
           </span>

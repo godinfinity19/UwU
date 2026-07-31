@@ -251,21 +251,30 @@ export function TeamClient({
           </dl>
 
           {/*
-            The warning that used to sit on this page said any new signup took
-            ownership of the same organization. Migration 0013 made that false —
-            every account now gets its own provisioned org — so it is gone rather
-            than left to cry wolf.
+            This callout has now been rewritten TWICE as the ground moved, and
+            both rewrites were the same discipline rather than housekeeping.
 
-            This is what is still true, and it is stated with the same prominence
-            the old one had, because understating a live gap is the same failure
-            as overstating a closed one.
+            v1 warned that any new signup took ownership of the shared org. 0013
+            made that false and it was deleted rather than left to cry wolf.
+            v2 warned that roles were application-level only and that the blanket
+            write grants were still open. **0014 is applied now**, so that is
+            false too: `can_write_org(org_id)` gates insert/update/delete on every
+            org-scoped table, and `can_administer_org(id)` gates the org, its
+            memberships and its invitations. A viewer is refused by Postgres, not
+            by a hidden button.
+
+            So this is no longer a warning. What replaces it is the caveat that IS
+            live — the same rule is written twice, once in SQL and once in
+            `lib/org/types.ts`, and the two can drift.
           */}
-          <p className="mt-3 flex items-start gap-2 rounded-in border border-warning-line bg-warning-wash px-3 py-2 text-xs leading-relaxed text-warning-ink">
-            <Icon name="lock" size={13} className="mt-[2px] shrink-0" />
+          <p className="mt-3 flex items-start gap-2 rounded-in border border-info-line bg-info-wash px-3 py-2 text-xs leading-relaxed text-info-ink">
+            <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
             <span>
-              فصل المؤسسات مفروض في قاعدة البيانات؛ أما الأدوار فتُفرض حاليًا على مستوى التطبيق وسياسات
-              القراءة والكتابة الجديدة. تظلّ منح الكتابة القديمة الممنوحة لكل حساب مسجَّل قائمة حتى يُطبَّق
-              التهجير <code className="ltr-num font-mono">0014</code>، وحينها يصبح المنع على مستوى الصفوف نفسها.
+              فصل المؤسسات والأدوار كلاهما مفروض في قاعدة البيانات نفسها بعد التهجير{' '}
+              <code className="ltr-num font-mono">0014</code>: لا تمرّ كتابةٌ أو حذفٌ إلا إذا سمح دورك
+              بذلك، ويُرفض ما عداه على مستوى الصف لا على مستوى الواجهة. وتبقى ملاحظة واحدة قائمة — جدول
+              الصلاحيات في الواجهة صورةٌ ثانية للقاعدة نفسها، فأي تغيير في الأدوار يلزم أن يقع في
+              الموضعين معًا.
             </span>
           </p>
         </Card>

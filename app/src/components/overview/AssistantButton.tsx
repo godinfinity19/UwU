@@ -28,9 +28,14 @@ import { Icon } from '@/components/ui/Icon';
  *
  *  · a slow conic sweep around the border, so the edge is alive without anything
  *    moving position (movement in a header competes with the page for attention)
- *  · six sparks on FIXED offsets with staggered delays — fixed, because a
- *    re-render must not reshuffle them, which reads as a glitch rather than as
- *    twinkle
+ *  · **a sparkle FIELD that drifts across the fill** — a tiled pattern on a
+ *    double-width layer translating in `x`, not a handful of dots blinking in
+ *    place. Six fixed twinkles was the first attempt and it read as static: the
+ *    sparks were pinned to the button, so nothing about the surface moved. A
+ *    pattern that travels says "there is something alive behind this" and it says
+ *    it with one transform, which is the cheapest thing a GPU can be asked to do.
+ *  · a second twinkle layer drifting the other way at a different rate, so the
+ *    field never visibly repeats even though each layer tiles
  *  · a shimmer that crosses the fill only on hover, so at rest the button is
  *    calm and the reward is for reaching toward it
  *  · a press that scales down, which is the only motion the whole product uses
@@ -47,15 +52,33 @@ import { Icon } from '@/components/ui/Icon';
  * pre-written success. When the assistant ships, this link does not change.
  */
 
-/** fixed offsets and delays — a re-render must not reshuffle the sparks */
-const SPARKS = [
-  { x: 12, y: 26, s: 2.5, d: 0 },
-  { x: 31, y: 68, s: 2, d: 620 },
-  { x: 52, y: 22, s: 3, d: 1240 },
-  { x: 70, y: 62, s: 2, d: 380 },
-  { x: 86, y: 32, s: 2.5, d: 1720 },
-  { x: 44, y: 78, s: 2, d: 980 },
-] as const;
+/**
+ * The sparkle field, as a tiled background rather than a list of elements.
+ *
+ * Each layer is one `background-image` of many radial gradients over a tile, and
+ * the layer is drawn twice as wide as the button so it can translate a whole tile
+ * width and land exactly where it started — a seamless loop with no snap. Two
+ * layers at different tile sizes, opposite directions and different periods mean
+ * the combined field has a period long enough never to read as a repeat.
+ *
+ * A background-image beats N `<span>`s here for a reason that is not just tidiness:
+ * six absolutely-positioned motion elements are six animated nodes the compositor
+ * tracks, and they were pinned to the button, so the *surface* never moved. One
+ * layer translating in `x` is a single composited transform, and it is the thing
+ * that actually makes the fill feel alive.
+ */
+const SPARK_FIELD_A =
+  'radial-gradient(1.6px 1.6px at 12% 24%, rgb(255 255 255 / 0.95), transparent 60%),' +
+  'radial-gradient(1.1px 1.1px at 34% 71%, rgb(255 255 255 / 0.75), transparent 60%),' +
+  'radial-gradient(2px 2px at 57% 18%, rgb(255 214 190 / 0.95), transparent 60%),' +
+  'radial-gradient(1.2px 1.2px at 78% 58%, rgb(255 255 255 / 0.8), transparent 60%),' +
+  'radial-gradient(1.5px 1.5px at 92% 34%, rgb(255 255 255 / 0.85), transparent 60%)';
+
+const SPARK_FIELD_B =
+  'radial-gradient(1.3px 1.3px at 20% 62%, rgb(255 255 255 / 0.7), transparent 60%),' +
+  'radial-gradient(1.8px 1.8px at 46% 30%, rgb(255 176 130 / 0.9), transparent 60%),' +
+  'radial-gradient(1px 1px at 68% 80%, rgb(255 255 255 / 0.65), transparent 60%),' +
+  'radial-gradient(1.4px 1.4px at 88% 14%, rgb(255 255 255 / 0.8), transparent 60%)';
 
 export function AssistantButton() {
   const reduce = useReducedMotion();
@@ -67,7 +90,12 @@ export function AssistantButton() {
       aria-label="افتح المساعد الذكي"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      className="group/ai relative inline-flex h-[44px] items-center gap-[10px] overflow-hidden rounded-full ps-[14px] pe-[18px] text-white shadow-[0_2px_12px_rgb(24_23_26_/_0.28),0_10px_28px_-14px_rgb(217_84_43_/_0.5)]"
+      /* `rounded-card` (16px), not `rounded-full`. A pill in a header's action
+         slot is the shape of a chip — a label you read. This is the page's one
+         action, and a rectangle with soft corners is what the rest of the
+         product's buttons are; the radius is what tells you which of the two it
+         is before you have read a word of it. */
+      className="group/ai relative inline-flex h-[46px] items-center gap-[10px] overflow-hidden rounded-card ps-[14px] pe-[18px] text-white shadow-[0_2px_12px_rgb(24_23_26_/_0.28),0_10px_28px_-14px_rgb(217_84_43_/_0.5)]"
       style={{
         backgroundImage:
           'linear-gradient(104deg, #0B0A0C 0%, #1A1518 34%, #3A2016 62%, #8A3418 84%, #B8421F 100%)',
@@ -80,7 +108,7 @@ export function AssistantButton() {
       {!reduce ? (
         <motion.span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-full"
+          className="pointer-events-none absolute inset-0 rounded-card"
           style={{
             padding: 1,
             background:
@@ -96,34 +124,38 @@ export function AssistantButton() {
       ) : (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-brand-lift/35"
+          className="pointer-events-none absolute inset-0 rounded-card ring-1 ring-inset ring-brand-lift/35"
         />
       )}
 
-      {/* ── the sparks ──────────────────────────────────────────────────── */}
-      {!reduce
-        ? SPARKS.map((s) => (
-            <motion.span
-              key={`${s.x}-${s.y}`}
-              aria-hidden
-              className="pointer-events-none absolute rounded-full bg-white"
-              style={{
-                insetInlineStart: `${s.x}%`,
-                top: `${s.y}%`,
-                width: s.s,
-                height: s.s,
-                boxShadow: '0 0 6px rgb(255 255 255 / 0.8)',
-              }}
-              animate={{ opacity: [0, 0.95, 0.2, 0], scale: [0.5, 1, 0.8, 0.5] }}
-              transition={{
-                duration: 2.6,
-                repeat: Infinity,
-                ease: 'easeInOut',
-                delay: s.d / 1000,
-              }}
-            />
-          ))
-        : null}
+      {/* ── the sparkle field, drifting across the fill ──────────────────────
+          Two tiled layers, each twice the button's width, translating by exactly
+          one tile so the loop is seamless. Opposite directions and different
+          periods so the combined field does not visibly repeat. */}
+      {!reduce ? (
+        <>
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 start-0 w-[200%]"
+            style={{ backgroundImage: SPARK_FIELD_A, backgroundSize: '68px 46px' }}
+            animate={{ x: [0, -68], opacity: [0.55, 0.95, 0.55] }}
+            transition={{
+              x: { duration: 9, repeat: Infinity, ease: 'linear' },
+              opacity: { duration: 3.4, repeat: Infinity, ease: 'easeInOut' },
+            }}
+          />
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 start-0 w-[200%]"
+            style={{ backgroundImage: SPARK_FIELD_B, backgroundSize: '52px 46px' }}
+            animate={{ x: [-52, 0], opacity: [0.9, 0.45, 0.9] }}
+            transition={{
+              x: { duration: 13, repeat: Infinity, ease: 'linear' },
+              opacity: { duration: 4.6, repeat: Infinity, ease: 'easeInOut' },
+            }}
+          />
+        </>
+      ) : null}
 
       {/* ── the hover shimmer ───────────────────────────────────────────── */}
       {!reduce ? (
@@ -141,12 +173,14 @@ export function AssistantButton() {
       ) : null}
 
       {/* ── the mark ────────────────────────────────────────────────────── */}
+      {/* `rounded-in`, echoing the button's own corner rather than fighting it —
+          a circle inside a rounded rectangle reads as two unrelated shapes. */}
       <motion.span
-        className="relative grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-white/[0.12]"
-        animate={reduce ? {} : { scale: hover ? 1.08 : 1 }}
+        className="relative grid h-[28px] w-[28px] shrink-0 place-items-center rounded-in bg-white/[0.12]"
+        animate={reduce ? {} : { scale: hover ? 1.08 : 1, rotate: hover ? 8 : 0 }}
         transition={{ type: 'spring', stiffness: 420, damping: 26 }}
       >
-        <Icon name="sparkles" size={14} className="text-brand-lift" />
+        <Icon name="sparkles" size={15} className="text-brand-lift" />
       </motion.span>
 
       <span className="relative flex min-w-0 flex-col leading-none">
