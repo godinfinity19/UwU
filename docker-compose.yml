@@ -34,29 +34,42 @@ services:
     labels:
       - 'traefik.enable=true'
       - 'traefik.docker.network=n8n_default'
+
+      # ── ONE service, referenced BY NAME from every router ────────────────────
+      # This container answers two hostnames, and Traefik will only infer a
+      # router's service when the container defines exactly ONE. The moment the
+      # apex router was added with a service of its own there were two, the
+      # inference became ambiguous, and Traefik dropped BOTH routers — which took
+      # the live dashboard down with a 404, not just the new host.
+      #
+      # So there is one service and each router names it. Adding a third hostname
+      # later means adding a router that also says `.service=rf-web`, and nothing
+      # else.
+      - 'traefik.http.services.rf-web.loadbalancer.server.port=3000'
+
       # Route dashboard.uwumat9.com → this container's port 3000.
       - 'traefik.http.routers.rf-dashboard.rule=Host(`dashboard.uwumat9.com`)'
+      - 'traefik.http.routers.rf-dashboard.service=rf-web'
       - 'traefik.http.routers.rf-dashboard.entrypoints=web,websecure'
       - 'traefik.http.routers.rf-dashboard.tls=true'
       - 'traefik.http.routers.rf-dashboard.tls.certresolver=mytlschallenge'
-      - 'traefik.http.services.rf-dashboard.loadbalancer.server.port=3000'
-      # ── Apex router (install brief §5.3 step 2) ──────────────────────────────
-      # The same container also answers uwumat9.com once its DNS points here. The
-      # ten legal/marketing pages and the landing page are already built into this
-      # app, so the code side is ready.
+      # ── Apex router ─────────────────────────────────────────────────────────
+      # ENABLED 2026-08-01: uwumat9.com now has an A record to this VPS with
+      # Cloudflare's proxy OFF, and the old Pages custom domains were removed. The
+      # same container answers both hosts; `app/src/middleware.ts` tells them apart
+      # by the `dashboard.` prefix.
       #
-      # LEFT COMMENTED ON PURPOSE. Traefik requests an ACME certificate the moment
-      # a Host rule appears, and apex DNS still resolves to Cloudflare Pages — so
-      # the HTTP-01 challenge would be served by Pages, fail, and retry against
-      # Let's Encrypt's rate limit for a domain we cannot yet answer for.
-      #
-      # Enable these five lines in the SAME deploy that moves the apex A record to
-      # this VPS, not before. Leave rf-dashboard exactly as it is.
-      # - 'traefik.http.routers.rf-apex.rule=Host(`uwumat9.com`) || Host(`www.uwumat9.com`)'
-      # - 'traefik.http.routers.rf-apex.entrypoints=web,websecure'
-      # - 'traefik.http.routers.rf-apex.tls=true'
-      # - 'traefik.http.routers.rf-apex.tls.certresolver=mytlschallenge'
-      # - 'traefik.http.services.rf-apex.loadbalancer.server.port=3000'
+      # ⚠️ `www.uwumat9.com` is deliberately NOT in this rule yet. Its A record is
+      # still PROXIED (orange), and Traefik asks Let's Encrypt for a certificate
+      # covering every host in the rule — the HTTP-01 challenge for a proxied name
+      # is answered by Cloudflare, not by us, so it fails, and repeated failures
+      # burn the per-domain rate limit for a week. Add `|| Host(`www.uwumat9.com`)`
+      # in the SAME deploy that turns that record grey, not before.
+      - 'traefik.http.routers.rf-apex.rule=Host(`uwumat9.com`)'
+      - 'traefik.http.routers.rf-apex.service=rf-web'
+      - 'traefik.http.routers.rf-apex.entrypoints=web,websecure'
+      - 'traefik.http.routers.rf-apex.tls=true'
+      - 'traefik.http.routers.rf-apex.tls.certresolver=mytlschallenge'
 
 networks:
   # Our private network (kept for any future internal-only services).
