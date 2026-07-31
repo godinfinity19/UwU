@@ -247,6 +247,18 @@ export function OAuthConnect({
   const connected = status.state === 'connected'
   const [discState, discAction] = useFormState(disconnectPlatform, null)
 
+  /**
+   * Can the OAuth round-trip even start?
+   *
+   * `getAppCredentials` needs BOTH keys — either one missing makes the start
+   * route bounce. `status.setKeys` already carries the App keys (see the
+   * `appKeys` note in `lib/platforms/status.ts`), so this asks the same question
+   * the server will ask, from the same data, one render earlier.
+   */
+  const appReady =
+    status.setKeys.includes(config.clientId.vaultKey) &&
+    status.setKeys.includes(config.clientSecret.vaultKey)
+
   // Instagram is provisioned by the Facebook connection (same Meta app, Path A):
   // no sign-in button and no App-credentials form of its own — its token + business
   // id are derived when Facebook connects. Show a derived status instead.
@@ -268,8 +280,17 @@ export function OAuthConnect({
           </div>
         ) : (
           <div className="card card-static border-border/40 px-4 py-4 text-sm leading-relaxed text-muted">
-            إنستجرام يُفعَّل تلقائيًا مع فيسبوك — اربط <span className="font-medium text-fg">فيسبوك</span> أولًا،
-            ويجب أن يكون حساب إنستجرام (أعمال/Creator) مربوطًا بصفحة الفيسبوك. بعد الربط سوف يظهر «متصل ✅» هنا وحده.
+            {/* The derivation's own sentence when the vault has one — it
+                distinguishes "Facebook is not linked" from "Facebook is linked
+                but the Page has no professional Instagram account on it", which
+                are different problems with different fixes. */}
+            {status.noteAr ?? (
+              <>
+                إنستجرام يُفعَّل تلقائيًا مع فيسبوك — اربط{' '}
+                <span className="font-medium text-fg">فيسبوك</span> أولًا، ويجب أن يكون حساب إنستجرام
+                (أعمال/Creator) مربوطًا بصفحة الفيسبوك.
+              </>
+            )}
           </div>
         )}
       </div>
@@ -297,8 +318,33 @@ export function OAuthConnect({
             <DisconnectButton />
           </form>
         </div>
-      ) : (
+      ) : appReady ? (
         <SignInButton platform={platformId} label={config.labelAr} />
+      ) : (
+        /**
+         * ⚠️ A sign-in button whose prerequisites are missing is not a button.
+         *
+         * `/api/connections/[platform]/oauth/start` calls `getAppCredentials`,
+         * which returns null unless BOTH the client id and the client secret are
+         * in the vault — and then bounces straight back to this page. From the
+         * owner's side that is a button that "does nothing", and it cost a real
+         * day: the Meta App Secret had never been saved (the field is optional in
+         * the manual form), so BOTH Facebook and Instagram sign-in silently
+         * bounced while the card said «متصل» from a hand-entered Page token.
+         *
+         * So the button does not exist until it can work, and what replaces it
+         * says which value is missing and where to put it.
+         */
+        <div className="card card-static border-warning-line bg-warning-wash px-4 py-4">
+          <p className="text-sm font-medium text-warning-ink">
+            تسجيل الدخول غير متاح بعد — بيانات تطبيق {meta.labelAr} ناقصة
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-warning-ink/80">
+            أدخل <span className="font-medium">{config.clientId.labelAr}</span> و
+            <span className="font-medium"> {config.clientSecret.labelAr}</span> في «إعدادات المطوّر»
+            أسفل هذه البطاقة، ثم سيظهر زر تسجيل الدخول.
+          </p>
+        </div>
       )}
 
       {discState && !discState.ok && <p className="text-sm text-danger">{discState.message}</p>}

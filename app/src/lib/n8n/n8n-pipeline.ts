@@ -24,7 +24,23 @@ const PLATFORM_TOKEN_KEY: Partial<Record<Platform, SecretKey>> = {
   youtube: SECRET_KEYS.youtubeOauthAccessToken,
   facebook: SECRET_KEYS.facebookPageToken,
   snapchat: SECRET_KEYS.snapchatAccessToken,
-  instagram: SECRET_KEYS.instagramAccessToken,
+  /**
+   * ⚠️ Instagram reads the **Facebook Page token**, not a token of its own.
+   *
+   * Instagram publishing is Path A (ADR-030): the credential IS the Page token —
+   * `metaExchange` literally did `derivedSecrets.push({ instagramAccessToken,
+   * value: page.access_token })`, i.e. it wrote the same string under a second
+   * key. That copy is not a convenience, it is a **drift surface**, and it drifted
+   * in production: the live vault held `instagram_business_id` with **no**
+   * `instagram_access_token`, because the Facebook sign-in that provisioned it
+   * predated the derivation. Instagram read as disconnected while Facebook was
+   * publishing fine, and no amount of UI could have made that state honest.
+   *
+   * Pointing at the Page token deletes the class of bug: Instagram works in the
+   * same instant Facebook works, and a half-provisioned state cannot exist.
+   * `instagram_business_id` stays — that IS Instagram-specific identity.
+   */
+  instagram: SECRET_KEYS.facebookPageToken,
 }
 
 /**

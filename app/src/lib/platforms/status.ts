@@ -14,6 +14,11 @@ import type { DisconnectReason, PlatformId, PlatformStatus } from './types'
 const NOTE_COMPLETE_FIELDS_AR = 'أكمل الحقول الناقصة'
 const NOTE_OAUTH_SIGN_IN_AR = 'سجّل الدخول من الداشبورد ليكتمل الاتصال'
 const NOTE_OAUTH_EXPIRED_AR = 'انتهت صلاحية الربط — سجّل الدخول من جديد'
+/** Facebook is linked, but the Page has no professional Instagram account on it. */
+const NOTE_IG_NO_BUSINESS_AR =
+  'فيسبوك مربوط، لكن الصفحة ليس عليها حساب إنستجرام احترافي — اربط الحساب بالصفحة ثم سجّل الدخول بفيسبوك مرة أخرى'
+/** Instagram has no sign-in of its own — it comes with Facebook. */
+const NOTE_IG_NEEDS_FACEBOOK_AR = 'إنستجرام يُفعَّل مع فيسبوك — اربط فيسبوك أولًا'
 
 /**
  * Access-token vault key per OAuth platform. Hardcoded (mirrors
@@ -25,8 +30,26 @@ const OAUTH_TOKEN_KEY: Partial<Record<PlatformId, SecretKey>> = {
   tiktok: SECRET_KEYS.tiktokAccessToken,
   youtube: SECRET_KEYS.youtubeOauthAccessToken,
   facebook: SECRET_KEYS.facebookPageToken,
-  instagram: SECRET_KEYS.instagramAccessToken,
+  /* Instagram's credential IS the Facebook Page token (ADR-030 Path A) — see the
+     note on PLATFORM_TOKEN_KEY in `lib/n8n/n8n-pipeline.ts`. Reading the same key
+     is what makes "Instagram is connected" mean the same thing here, in the
+     publish path and on the overview. */
+  instagram: SECRET_KEYS.facebookPageToken,
   snapchat: SECRET_KEYS.snapchatAccessToken,
+}
+
+/**
+ * A platform whose connection is DERIVED from another one's.
+ *
+ * Instagram has no sign-in of its own: the same Meta app, the same scopes, the
+ * same exchange, and the same token. A second "sign in with Instagram" button is
+ * a second door to one room — and it is the door the owner pressed, concluding
+ * the product was broken when the real gap was a missing Meta App Secret.
+ *
+ * The UI reads this to render Instagram as derived state instead of an action.
+ */
+export const DERIVES_FROM: Partial<Record<PlatformId, PlatformId>> = {
+  instagram: 'facebook',
 }
 
 /** Compute the status of every registered platform for one org (one vault read). */
@@ -46,7 +69,30 @@ function computeStatus(
   const setKeys = meta.fields.map((f) => f.vaultKey).filter((key) => present.has(key))
 
   const tokenKey = OAUTH_TOKEN_KEY[id]
-  if (tokenKey) return computeOAuthStatus(id, tokenKey, present, setKeys, metaByKey.get(tokenKey))
+  if (tokenKey) {
+    const base = computeOAuthStatus(id, tokenKey, present, setKeys, metaByKey.get(tokenKey))
+
+    /**
+     * Instagram needs one thing Facebook does not: the linked IG business id.
+     *
+     * Sharing the Page token is what makes the credential impossible to drift —
+     * but a Page with no linked professional Instagram account has a perfectly
+     * valid token and nowhere to publish. Reporting that as "connected" would
+     * hand the publish path a target it cannot resolve, which is the same class
+     * of lie the shared token just removed. So the id is a second requirement,
+     * with its own sentence.
+     */
+    if (id === 'instagram' && base.state === 'connected' && !present.has(SECRET_KEYS.instagramBusinessId)) {
+      return {
+        ...base,
+        state: 'partial',
+        missingKeys: [SECRET_KEYS.instagramBusinessId],
+        reason: 'incomplete-fields',
+        noteAr: NOTE_IG_NO_BUSINESS_AR,
+      }
+    }
+    return base
+  }
 
   const missingKeys = meta.fields
     .filter((f) => f.required)
@@ -118,7 +164,15 @@ function computeOAuthStatus(
     state: connected ? 'connected' : 'disconnected',
     setKeys: allSet,
     missingKeys: connected ? [] : [tokenKey],
-    noteAr: connected ? null : expiredBeyondRepair ? NOTE_OAUTH_EXPIRED_AR : NOTE_OAUTH_SIGN_IN_AR,
+    /* A derived platform must not tell the reader to "sign in from the
+       dashboard" — it has no sign-in. It names the platform it comes with. */
+    noteAr: connected
+      ? null
+      : expiredBeyondRepair
+        ? NOTE_OAUTH_EXPIRED_AR
+        : DERIVES_FROM[id]
+          ? NOTE_IG_NEEDS_FACEBOOK_AR
+          : NOTE_OAUTH_SIGN_IN_AR,
     reason,
     connectedAt,
     expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
