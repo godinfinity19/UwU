@@ -1,0 +1,74 @@
+name: CI
+
+# Every push and every pull request runs the same four gates that must pass
+# locally before a deploy. The point is not ceremony: three of these four have
+# each caught a real defect in this repo, and the fourth (dead classes) catches a
+# failure mode that `tsc`, `eslint` AND `next build` all report as success.
+on:
+  push:
+    branches: [main, design-transplant]
+  pull_request:
+    branches: [main]
+
+# A second push to the same branch cancels the first — a queue of runs against
+# superseded commits tells you nothing and costs minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # `next build` inlines NEXT_PUBLIC_* at build time, so they must exist for
+      # the build to complete. These are deliberately fake: CI proves the code
+      # COMPILES and the pages RENDER, and it must never hold a credential that
+      # reaches the real project. The app is written to degrade to a setup notice
+      # rather than crash when Supabase is unreachable, which is what makes this
+      # safe (see `isSupabaseConfigured` in app/src/lib/env.ts).
+      NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      # 32 bytes of zero, base64 — satisfies the length check, decrypts nothing.
+      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # `npm ci` — not `npm install`. It installs exactly what the lockfile says
+      # and fails if the lockfile and package.json disagree, so CI can never pass
+      # against a dependency tree that a fresh clone would not reproduce.
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: app
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: app
+        run: npm run lint
+
+      # Runs the production build itself, so a failure that only appears during
+      # static generation cannot reach a deploy.
+      - name: Build
+        working-directory: app
+        run: npm run build
+
+      # THE PROJECT-SPECIFIC GATE. tailwind.config.ts REPLACES Tailwind's
+      # spacing/fontSize/colors/borderRadius scales, so a class outside a
+      # replaced scale emits ZERO CSS while typecheck, lint and build all stay
+      # green (ADR-036). This script is the only thing that catches it.
+      # `--no-build` reuses the build from the step above. Without it the script
+      # runs `next build` again, which would double the slowest part of CI to
+      # produce byte-identical output.
+      - name: Dead classes
+        run: node scripts/check-dead-classes.mjs --no-build

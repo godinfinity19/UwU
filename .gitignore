@@ -50,6 +50,13 @@ Thumbs.db
 !.vscode/settings.json
 .idea/
 
+# Agent settings that are MACHINE-local by convention. `settings.local.json` held
+# absolute Windows paths to one developer's lean-ctx install, so it could only
+# ever be wrong on anybody else's clone — and a `.bak` beside it was pure noise.
+# The shared, reviewable half is `.claude/settings.json`, which stays tracked.
+.claude/settings.local.json
+.claude/settings.local.json.bak
+
 # Secrets saved at the owner's request — never commit
 R2-CREDENTIALS.txt
 
