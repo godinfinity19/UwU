@@ -462,9 +462,32 @@ function FrameRail() {
 
   return (
     <div className="hidden w-[196px] shrink-0 flex-col gap-4 border-e border-ink-150 bg-white p-3 sm:flex">
-      <span className="flex items-center gap-2">
-        <Logomark size={24} />
-        <span className="text-body font-semibold tracking-tight">{t('app.name')}</span>
+      {/* The real rail replaced its logomark with the account plate — a signed-in
+          reader does not need to be told which product they are in on every page.
+          The frame follows, because a shop window that shows a layout the product
+          abandoned is advertising the wrong thing. Static and unnamed on purpose:
+          this is a picture, and inventing a customer's name to put in it would be
+          the fabricated-testimonial mistake in miniature. */}
+      <span
+        aria-hidden
+        className="flex h-[74px] shrink-0 flex-col justify-between rounded-lg p-[10px] text-white"
+        style={{
+          backgroundImage:
+            'linear-gradient(152deg, #0B0A0C 0%, #18171A 38%, #201F24 68%, #FF8A5C24 100%)',
+        }}
+      >
+        <span className="flex items-center justify-between">
+          <span className="grid h-[26px] w-[26px] place-items-center rounded-full border border-white/15 bg-white/10 text-mono-sm font-semibold">
+            <Logomark size={13} />
+          </span>
+          <Icon name="settings" size={12} className="text-white/40" />
+        </span>
+        <span className="flex items-center gap-[5px] rounded-full bg-white/[0.07] px-[7px] py-[3px]">
+          <span className="text-mono-xs" style={{ color: '#FF8A5C' }}>
+            ✦
+          </span>
+          <span className="truncate text-mono-xs text-white/85">باقة المبدع</span>
+        </span>
       </span>
 
       {[work, plan].map((group, gi) =>
@@ -502,15 +525,17 @@ function FrameRail() {
 /**
  * The chrome strip — the shape of the real topbar, without its behaviour.
  *
- * It was 44px tall with three 28px controls at `gap-2`, and every one of them was
- * hugging the next. Worse, the search was sized by its own label: a `pe-2 ps-3` pill
- * shrink-wrapped around the word «بحث» and a ⌘K key, which made the product's widest
- * control into its narrowest. So:
+ * It was 44px tall with three 28px controls at `gap-2`, all hugging each other, and
+ * the search was sized by its own label — which made the product's widest control
+ * into its narrowest. So the strip is **52px** and the controls are **32** at
+ * `gap-3`.
  *
- *   · the strip is **52px**, and the controls are **32** at `gap-3`
- *   · the search has a **declared width** — 210px, 300 from `lg` — with the label at
- *     the start and the shortcut pushed to the far end by `ms-auto`. That is the real
- *     `Topbar`'s anatomy; it just never had room to show it here.
+ * ⚠️ **This is a picture of the product, so it has to keep matching it.** The real
+ * `Topbar` moved its search to the START of the row, gave it a declared 240/320px,
+ * made it a soft-cornered rectangle instead of a pill, and dropped the `⌘K` badge.
+ * All four are mirrored here. A shop window showing a control the product no longer
+ * has is the same defect as a stale screenshot in a README, except it is served to
+ * every visitor.
  *
  * `lg:` is the *page's* breakpoint, not the frame's — but the frame is only 1100px
  * wide on the same screens where `lg` is true, so the two agree.
@@ -519,13 +544,11 @@ function FrameTopbar() {
   const t = useT();
   return (
     <div className="flex h-[52px] shrink-0 items-center gap-3 border-b border-ink-150 px-4">
-      <span className="ms-auto flex h-[32px] w-[210px] items-center gap-2 rounded-full border border-ink-200 bg-white/70 pe-2 ps-3 lg:w-[300px]">
+      <span className="flex h-[32px] w-[210px] items-center gap-2 rounded-in border border-ink-200 bg-white/70 px-3 lg:w-[300px]">
         <Icon name="search" size={13} className="shrink-0 text-ink-500" />
         <span className="truncate text-xs text-ink-500">{t('action.search')}</span>
-        <kbd className="ltr-num ms-auto shrink-0 rounded-sm border border-ink-200 bg-ink-50 px-[5px] py-px font-mono text-mono-xs text-ink-500">
-          ⌘K
-        </kbd>
       </span>
+      <span className="ms-auto" />
       <span className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-in border border-ink-200 bg-white text-ink-500">
         <Icon name="bell" size={14} />
       </span>
