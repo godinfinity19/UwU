@@ -31,6 +31,7 @@
  * depends on, and a generated type would silently widen that set.
  */
 
+import type { PlatformStatus } from '@/lib/platforms/types';
 import { SERIES_HEX } from '@/lib/series';
 import {
   PLATFORMS,
@@ -333,34 +334,44 @@ export const RENEWAL: Record<Platform, Renewal> = {
   snapchat: 'rotating',
 };
 
-export type AccountRow = {
-  platform: string | null;
-  handle: string | null;
-  status: string | null;
-  token_expires_at: string | null;
-  created_at: string;
-};
-
 /**
  * Always exactly five connections — the contract enforces `.length(5)` because
  * the platforms card, the publish sheet and the connections page all count
- * against the same denominator. A platform with no row is not missing from the
+ * against the same denominator. A platform with no token is not missing from the
  * product; it is disconnected, and it says so with a route to the fix.
  *
- * The shape also guarantees a blocked connection carries a reason and a fix
- * href, so the UI cannot render a dead end. `appConfigured` comes from the
- * encrypted vault and is passed in — this function stays pure.
+ * ## ⚠️ The vault is the ONLY authority on "is this connected"
+ *
+ * This used to read the `platform_accounts` table — and **nothing has ever
+ * written that table.** The connections page knew, and said so in a comment, and
+ * worked around it by reading the vault directly; every *other* surface believed
+ * the table. So the overview, the hero's alert list, the platforms card and the
+ * publish sheet all reported five disconnected platforms to an owner who had
+ * TikTok, YouTube and Facebook connected and publishing. The product was
+ * arguing with itself about its own state, and the half that was wrong was the
+ * half on the front page.
+ *
+ * `getPlatformStatuses()` computes this from the encrypted vault's key *names*
+ * and non-secret `meta` — the same call the connections page makes — so there is
+ * now one answer. Do not reintroduce a second source: if a `platform_accounts`
+ * row is ever wanted (for history, say), it must be written **from** the vault,
+ * never read as a competing truth.
+ *
+ * `appConfigured` is also vault-derived and passed in; this function stays pure.
  */
-export function mapConnections(rows: AccountRow[], appConfigured: Record<Platform, boolean>): Mapped<Connection> {
-  const byPlatform = new Map<string, AccountRow>();
-  for (const r of rows) if (r.platform) byPlatform.set(r.platform, r);
+export function mapConnections(
+  statuses: PlatformStatus[],
+  appConfigured: Record<Platform, boolean>,
+): Mapped<Connection> {
+  const byPlatform = new Map<string, PlatformStatus>(statuses.map((s) => [s.id, s]));
 
   return collect(
     PLATFORMS.map((platform) => {
-      const row = byPlatform.get(platform);
-      const expiresAt = nullableIso(row?.token_expires_at);
-      const expired = expiresAt !== null && Date.parse(expiresAt) <= Date.now();
-      const connected = row?.status === 'connected' && !expired;
+      /* A platform the vault never reported is disconnected with no token — the
+         same state as one whose row is absent, which is what it is. */
+      const s = byPlatform.get(platform);
+      const connected = s?.state === 'connected';
+      const expired = s?.reason === 'expired';
       const status: Connection['status'] = connected ? 'connected' : expired ? 'expired' : 'disconnected';
       const name = `platform.${platform}`;
 
@@ -380,9 +391,9 @@ export function mapConnections(rows: AccountRow[], appConfigured: Record<Platfor
       return {
         platform,
         status,
-        accountName: row?.handle ?? null,
-        connectedAt: row ? nullableIso(row.created_at) : null,
-        expiresAt,
+        accountName: s?.accountName ?? null,
+        connectedAt: nullableIso(s?.connectedAt),
+        expiresAt: nullableIso(s?.expiresAt),
         renewal: RENEWAL[platform],
         appConfigured: appConfigured[platform],
         blockedBy,

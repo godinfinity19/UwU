@@ -15,16 +15,48 @@ const hourAr = (h: number): string => `${((h + 11) % 12) + 1} ${h < 12 ? 'ص' : 
 
 const CAIRO_MMDD = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', month: '2-digit', day: '2-digit' })
 
-/** Views across recent uploads as a left→right timeline (API is newest-first). */
-function buildViewsTrend(posts: PostInsight[]): TrendPoint[] {
-  return posts
-    .filter((p) => p.views != null)
-    .slice()
-    .reverse()
-    .map((p, i) => ({
-      label: p.publishedAt ? CAIRO_MMDD.format(new Date(p.publishedAt)).replace('-', '/') : `#${i + 1}`,
-      value: p.views ?? 0,
-    }))
+/**
+ * The per-post timeline (API is newest-first, so it is reversed to read
+ * left→right), measured on **whatever the platform actually reports**.
+ *
+ * Views where they exist, total engagement where they do not. Facebook has no
+ * impressions metric at all any more, so a views-only chart rendered an empty
+ * tile for a page with a quarter of a million followers and months of real
+ * likes, comments and shares. The unit is returned alongside the points so the
+ * tile can name what it is charting instead of always claiming "views".
+ */
+type Trend = { points: TrendPoint[]; unitAr: string; titleAr: string }
+
+function buildTrend(posts: PostInsight[]): Trend {
+  const stamp = (p: PostInsight, i: number) =>
+    p.publishedAt ? CAIRO_MMDD.format(new Date(p.publishedAt)).replace('-', '/') : `#${i + 1}`
+
+  const withViews = posts.filter((p) => p.views != null)
+  if (withViews.length >= 2) {
+    return {
+      points: withViews
+        .slice()
+        .reverse()
+        .map((p, i) => ({ label: stamp(p, i), value: p.views ?? 0 })),
+      unitAr: ' مشاهدة',
+      titleAr: 'مشاهدات',
+    }
+  }
+
+  const withEngagement = posts.filter(
+    (p) => p.likes != null || p.comments != null || p.shares != null,
+  )
+  return {
+    points: withEngagement
+      .slice()
+      .reverse()
+      .map((p, i) => ({
+        label: stamp(p, i),
+        value: (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0),
+      })),
+    unitAr: ' تفاعل',
+    titleAr: 'تفاعل',
+  }
 }
 
 type StatTone = 'brand' | 'neutral' | 'success'
@@ -221,29 +253,50 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
   }
 
   // Charts are built only from real post metrics — no fabricated series.
-  const viewsTrend = buildViewsTrend(data.recentPosts)
+  const trend = buildTrend(data.recentPosts)
   const totalLikes = data.recentPosts.reduce((s, p) => s + (p.likes ?? 0), 0)
   const totalComments = data.recentPosts.reduce((s, p) => s + (p.comments ?? 0), 0)
-  const totalEngagement = totalLikes + totalComments
-  // Two series → the accent pair: info blue and the violet's lavender end.
+  const totalShares = data.recentPosts.reduce((s, p) => s + (p.shares ?? 0), 0)
+  const totalEngagement = totalLikes + totalComments + totalShares
+  /* Shares only become a slice when the platform reports them — a permanent
+     zero-width wedge in the legend is a metric the reader keeps re-reading. */
   const engagementSlices: DonutSlice[] = [
     { label: 'إعجابات', value: totalLikes, color: CHART.brand },
     { label: 'تعليقات', value: totalComments, color: CHART.sky },
+    ...(totalShares > 0 ? [{ label: 'مشاركات', value: totalShares, color: CHART.violet }] : []),
   ]
 
   return (
     <div className="space-y-6">
       <div className="flex gap-3">
         <StatTile icon={<TrendingUp className="h-4 w-4" />} label="متابعون" value={fmt(data.totals.followers)} tone="brand" />
-        <StatTile icon={<Eye className="h-4 w-4" />} label="مشاهدات" value={fmt(data.totals.views)} tone="neutral" />
+        {/* The middle tile reports the platform's own currency. Facebook has no
+            impressions metric to give, so it showed a permanent «—» beside two
+            real numbers, which reads as a broken tile rather than as an absent
+            metric. When views are unavailable it becomes total engagement, and
+            the LABEL changes with the value — never a number under the wrong
+            word. */}
+        {data.totals.views !== null ? (
+          <StatTile icon={<Eye className="h-4 w-4" />} label="مشاهدات" value={fmt(data.totals.views)} tone="neutral" />
+        ) : (
+          <StatTile
+            icon={<Heart className="h-4 w-4" />}
+            label={`تفاعل آخر ${data.recentPosts.length} منشورًا`}
+            value={fmt(totalEngagement)}
+            tone="neutral"
+          />
+        )}
         <StatTile icon={<BarChart3 className="h-4 w-4" />} label="منشورات" value={fmt(data.totals.posts)} tone="success" />
       </div>
 
-      {(viewsTrend.length >= 2 || totalEngagement > 0) && (
+      {(trend.points.length >= 2 || totalEngagement > 0) && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {viewsTrend.length >= 2 && (
-            <ChartTile title={`مشاهدات آخر ${viewsTrend.length} منشور`} icon={<LineChart className="h-4 w-4 shrink-0 text-brand-dark" />}>
-              <AreaTrend data={viewsTrend} color={CHART.brandLight} height={120} showAxis={false} valueSuffix=" مشاهدة" />
+          {trend.points.length >= 2 && (
+            <ChartTile
+              title={`${trend.titleAr} آخر ${trend.points.length} منشورًا`}
+              icon={<LineChart className="h-4 w-4 shrink-0 text-brand-dark" />}
+            >
+              <AreaTrend data={trend.points} color={CHART.brandLight} height={120} showAxis={false} valueSuffix={trend.unitAr} />
             </ChartTile>
           )}
           {totalEngagement > 0 && (

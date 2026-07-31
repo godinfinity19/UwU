@@ -85,9 +85,32 @@ export function computeBestTimes(
   posts: PostInsight[],
   nicheDefault?: BestTimeSlot[],
 ): { slots: BestTimeSlot[]; basisAr: string } {
-  let points = collectDataPoints(posts, (post) => post.engagementRate)
-  if (points.length < MIN_POSTS_FOR_DATA) {
-    points = collectDataPoints(posts, (post) => post.views)
+  /**
+   * Three tiers, tried whole-dataset at a time so units never mix inside one
+   * mean. The third exists because Facebook has **no** views metric at all —
+   * Meta removed page/post impressions — so without it every Facebook page in
+   * the product fell through to the Egyptian evenings heuristic and was told its
+   * own posting history was "not enough data", while sitting on months of real
+   * likes, comments and shares.
+   */
+  const TIERS: Array<{ metric: (p: PostInsight) => number | null; basis: string }> = [
+    { metric: (p) => p.engagementRate, basis: 'تفاعل لكل ألف مشاهدة' },
+    { metric: (p) => p.views, basis: 'عدد المشاهدات' },
+    {
+      metric: (p) =>
+        p.likes === null && p.comments === null && p.shares === null
+          ? null
+          : (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0),
+      basis: 'مجموع التفاعل (إعجاب + تعليق + مشاركة)',
+    },
+  ]
+
+  let points: DataPoint[] = []
+  let basisMetric = ''
+  for (const tier of TIERS) {
+    points = collectDataPoints(posts, tier.metric)
+    basisMetric = tier.basis
+    if (points.length >= MIN_POSTS_FOR_DATA) break
   }
   if (points.length < MIN_POSTS_FOR_DATA) {
     return { slots: nicheDefault ?? DEFAULT_EVENING_SLOTS, basisAr: DEFAULT_BASIS_AR }
@@ -121,7 +144,7 @@ export function computeBestTimes(
 
   return {
     slots,
-    basisAr: `محسوب من آخر ${points.length} منشور (تفاعل لكل ألف مشاهدة)`,
+    basisAr: `محسوب من آخر ${points.length} منشورًا — ${basisMetric}`,
   }
 }
 
@@ -148,9 +171,9 @@ export function pickBestPost(
     (post) => post.engagementRate,
     (post) => post.views,
     (post) =>
-      post.likes === null && post.comments === null
+      post.likes === null && post.comments === null && post.shares === null
         ? null
-        : (post.likes ?? 0) + (post.comments ?? 0),
+        : (post.likes ?? 0) + (post.comments ?? 0) + (post.shares ?? 0),
   ]
 
   for (const metric of tiers) {

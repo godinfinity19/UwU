@@ -35,6 +35,13 @@ export type PlatformMeta = {
   hasInsights: boolean
 }
 
+/**
+ * Why a platform is not connected. A discriminator, not a sentence — the Arabic
+ * note is derived FROM this, and the overview's alert copy is chosen from it too.
+ * Comparing note strings to decide behaviour is how the two surfaces drift apart.
+ */
+export type DisconnectReason = 'expired' | 'no-token' | 'incomplete-fields' | null
+
 /** Live status of one platform connection (computed from the vault, no decrypt). */
 export type PlatformStatus = {
   id: PlatformId
@@ -45,6 +52,20 @@ export type PlatformStatus = {
   missingKeys: string[]
   /** Optional human note (e.g. "التوكن منتهي — أعد الربط"). */
   noteAr: string | null
+  /** `null` exactly when `state === 'connected'`. */
+  reason: DisconnectReason
+  /**
+   * The three facts below come from the token row's non-secret `meta`, so the
+   * overview can render a connection without a second source. They were the
+   * reason `platform_accounts` existed; nothing ever wrote that table, so the
+   * whole dashboard reported every platform as disconnected while the vault knew
+   * otherwise. Read the vault, and there is one answer instead of two.
+   */
+  connectedAt: string | null
+  /** when the access token dies; `null` when nothing expires (e.g. a Page token) */
+  expiresAt: string | null
+  /** the account the exchange reported, when it reported one */
+  accountName: string | null
 }
 
 // ── Insights ────────────────────────────────────────────────────────────────
@@ -55,9 +76,21 @@ export type PostInsight = {
   url: string | null
   thumbnailUrl: string | null
   publishedAt: string | null // ISO
+  /**
+   * ⚠️ `null` is a real answer and it is Facebook's permanent one.
+   *
+   * Meta removed `post_impressions` / `page_impressions` from the Pages Insights
+   * API (they answer «(#100) The value must be a valid insights metric» on v25),
+   * and `post_video_views` returns an empty series for Reels. Verified against
+   * the live Graph API, not assumed. So any surface that ranks or charts by views
+   * has to have an engagement path too, or Facebook renders as an empty panel on
+   * a page with a quarter of a million followers.
+   */
   views: number | null
   likes: number | null
   comments: number | null
+  /** shares/reposts, where the platform reports them */
+  shares: number | null
   /** likes+comments per 1000 views (null when views unknown). */
   engagementRate: number | null
 }

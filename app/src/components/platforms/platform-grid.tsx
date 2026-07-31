@@ -180,6 +180,27 @@ function PlatformTile({
   )
 }
 
+/**
+ * The status of a platform the vault said nothing about.
+ *
+ * One helper rather than two identical literals: `PlatformStatus` gained four
+ * fields when the overview stopped reading the (never-written) `platform_accounts`
+ * table, and two hand-written fallbacks are two places to forget.
+ */
+function unknownStatus(id: PlatformId): PlatformStatus {
+  return {
+    id,
+    state: 'disconnected',
+    setKeys: [],
+    missingKeys: [],
+    noteAr: null,
+    reason: 'no-token',
+    connectedAt: null,
+    expiresAt: null,
+    accountName: null,
+  }
+}
+
 /** The platform containers grid + a detail slide-over (one open at a time). */
 export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformStatus[] }) {
   const { statuses, refresh } = useLiveStatuses(initialStatuses)
@@ -192,9 +213,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
     if (toast?.ok) refresh()
   }, [toast, refresh])
 
-  const activeStatus: PlatformStatus | null = active
-    ? byId.get(active) ?? { id: active, state: 'disconnected', setKeys: [], missingKeys: [], noteAr: null }
-    : null
+  const activeStatus: PlatformStatus | null = active ? byId.get(active) ?? unknownStatus(active) : null
 
   return (
     <>
@@ -204,8 +223,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {PLATFORM_ORDER.map((id) => {
-          const status: PlatformStatus =
-            byId.get(id) ?? { id, state: 'disconnected', setKeys: [], missingKeys: [], noteAr: null }
+          const status: PlatformStatus = byId.get(id) ?? unknownStatus(id)
           return (
             <PlatformTile
               key={id}

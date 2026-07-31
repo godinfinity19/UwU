@@ -33,6 +33,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { loadRoster } from '@/lib/org/roster';
 import { getObjectStore } from '@/lib/storage/object-store';
+import { getPlatformStatuses } from '@/lib/platforms/status';
 import { listSecretKeys } from '@/lib/secrets';
 import { studioDataSchema, PLATFORMS, type Platform, type StudioData } from '@/lib/types';
 import {
@@ -51,7 +52,6 @@ import {
   mapSources,
   mapTools,
   mapUsage,
-  type AccountRow,
   type ClipRow,
   type GoalRow,
   type IdeaPlatformRow,
@@ -186,7 +186,7 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
     clipRows,
     postRows,
     metricRows,
-    accountRows,
+    platformStatuses,
     n8nRow,
     jobRows,
     ideaRows,
@@ -205,7 +205,11 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
     required('clips', () => scoped('clips').order('created_at', { ascending: false }).limit(LIMITS.clips)),
     required('posts', () => scoped('posts').order('created_at', { ascending: false }).limit(LIMITS.posts)),
     required('metrics', () => scoped('metrics').order('captured_at', { ascending: false }).limit(LIMITS.metrics)),
-    required('platform_accounts', () => scoped('platform_accounts')),
+    /* ⚠️ The VAULT, not `platform_accounts`. That table has never been written by
+       anything, so reading it reported five disconnected platforms to an owner
+       with three live connections — and the connections page, which already read
+       the vault, disagreed with the whole rest of the product. One authority. */
+    getPlatformStatuses(orgId),
     db.from('n8n_connections').select('base_url, status, last_tested_at').eq('org_id', orgId).maybeSingle(),
     optional('jobs', () => scoped('jobs').order('created_at', { ascending: false }).limit(LIMITS.jobs), degraded),
     required('ideas', () => scoped('ideas').order('created_at', { ascending: false }).limit(LIMITS.ideas)),
@@ -250,7 +254,7 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
     postRows as unknown as PostRow[],
     latestMetricByPost(metricRows as unknown as MetricRow[]),
   );
-  const connections = mapConnections(accountRows as unknown as AccountRow[], appConfigured);
+  const connections = mapConnections(platformStatuses, appConfigured);
   const runs = mapRuns(jobRows as unknown as JobRow[]);
   const ideas = mapIdeas(ideaRows as unknown as IdeaRow[], ideaPlatformRows as unknown as IdeaPlatformRow[]);
   const tools = mapTools(toolRows as unknown as ToolRow[]);

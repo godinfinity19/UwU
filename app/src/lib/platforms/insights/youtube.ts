@@ -197,6 +197,9 @@ async function fetchRecentVideos(
       views,
       likes,
       comments,
+      /* The Data API v3 stopped reporting shares per video years ago — null is
+         the honest answer, and YouTube ranks on views anyway. */
+      shares: null,
       engagementRate: computeEngagementRate(views, likes, comments),
     }
   })

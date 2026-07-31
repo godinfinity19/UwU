@@ -1,6 +1,6 @@
 import { SECRET_KEYS, listSecretKeys, type SecretKey } from '@/lib/secrets'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from './registry'
-import type { PlatformId, PlatformStatus } from './types'
+import type { DisconnectReason, PlatformId, PlatformStatus } from './types'
 
 /**
  * Live connection status, computed from vault key *names* only — values are
@@ -60,6 +60,12 @@ function computeStatus(
     setKeys,
     missingKeys,
     noteAr: state === 'partial' ? NOTE_COMPLETE_FIELDS_AR : null,
+    reason: state === 'connected' ? null : 'incomplete-fields',
+    /* Field-based platforms record nothing about when or for whom a key was
+       entered, so these are honestly null rather than guessed from a row date. */
+    connectedAt: null,
+    expiresAt: null,
+    accountName: null,
   }
 }
 
@@ -81,7 +87,20 @@ function computeOAuthStatus(
   const expiresAt = typeof tokenMeta?.expiresAt === 'number' ? tokenMeta.expiresAt : null
   const hasRefresh = typeof tokenMeta?.refreshToken === 'string' && tokenMeta.refreshToken.length > 0
   const expiredBeyondRepair = expiresAt !== null && Date.now() >= expiresAt && !hasRefresh
-  const connected = present.has(tokenKey) && !expiredBeyondRepair
+  const hasToken = present.has(tokenKey)
+  const connected = hasToken && !expiredBeyondRepair
+  const reason: DisconnectReason = connected ? null : expiredBeyondRepair ? 'expired' : 'no-token'
+
+  /* Identity, when the exchange reported one. Meta names the Page, the others
+     return an opaque id — either is better than a card that says "connected" and
+     names nothing, and null is better than inventing a handle. */
+  const accountName =
+    typeof tokenMeta?.pageName === 'string' && tokenMeta.pageName.length > 0
+      ? tokenMeta.pageName
+      : typeof tokenMeta?.identity === 'string' && tokenMeta.identity.length > 0
+        ? tokenMeta.identity
+        : null
+  const connectedAt = typeof tokenMeta?.connectedAt === 'string' ? tokenMeta.connectedAt : null
   // Surface the App creds too — they aren't platform "fields" but the owner sets
   // them to enable sign-in, so listing them as set-keys keeps the drawer honest.
   const appKeys =
@@ -100,5 +119,9 @@ function computeOAuthStatus(
     setKeys: allSet,
     missingKeys: connected ? [] : [tokenKey],
     noteAr: connected ? null : expiredBeyondRepair ? NOTE_OAUTH_EXPIRED_AR : NOTE_OAUTH_SIGN_IN_AR,
+    reason,
+    connectedAt,
+    expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
+    accountName,
   }
 }
