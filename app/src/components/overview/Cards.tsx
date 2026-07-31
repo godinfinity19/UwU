@@ -236,24 +236,42 @@ export function KpiRow() {
 
 /* ── the fourteen-day trend ──────────────────────────────────────────────── */
 
+/**
+ * Fourteen days of publishing.
+ *
+ * It shares an 8·4 row with `GoalCard`, and it is the widest chart on the page —
+ * so it is also the one that most needs to *look* like a chart rather than like a
+ * decorative squiggle. Three things do that work: the plot is tall enough to
+ * have a shape, the zero line is drawn so a run of empty days reads as zero
+ * instead of as missing data, and the two ends of the window are labelled so the
+ * reader knows what fourteen days they are looking at without hovering.
+ *
+ * The peak is called out in words beside the total, because on a sparse series
+ * the single interesting fact is "the best day was N" and making somebody hunt
+ * for it with a pointer is making them work for a number the card already knows.
+ */
 export function TrendCard() {
   const { view } = useStudio();
   const { locale } = usePrefs();
   /* The listeners go on the whole card, not the 2px line — the hit target is
      the full card height above the plot. */
   const { ref, index, onPointerMove, onPointerLeave } = useSeriesHover(view.publishing.trend.length);
-  const total = view.publishing.trend.reduce((a, b) => a + b, 0);
+  const trend = view.publishing.trend;
+  const total = trend.reduce((a, b) => a + b, 0);
+  const peak = Math.max(0, ...trend);
   /* The chart does not know its buckets are days — this is what tells it. */
   const dayLabels = view.publishing.trendLabels.map((k) => shortDate(k, locale));
+  const first = dayLabels[0];
+  const last = dayLabels[dayLabels.length - 1];
 
   return (
     <Card>
-      <CardHead title="الإنتاج — آخر ١٤ يومًا" sub={`${total} منشور`}>
+      <CardHead title="الإنتاج — آخر ١٤ يومًا" sub={`${total} منشور · أعلى يوم ${peak}`}>
         <Tag>يومي</Tag>
       </CardHead>
       <Container
         section="trend"
-        skeleton={<SkelBlock className="h-[110px] w-full" />}
+        skeleton={<SkelBlock className="h-[168px] w-full" />}
         empty={
           <Empty
             icon="film"
@@ -263,14 +281,27 @@ export function TrendCard() {
           />
         }
       >
-        <div ref={ref} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} className="relative">
+        <div
+          ref={ref}
+          onPointerMove={onPointerMove}
+          onPointerLeave={onPointerLeave}
+          className="relative flex flex-col gap-2 pt-2"
+        >
           <Sparkline
-            values={view.publishing.trend}
+            values={trend}
             hoverIndex={index}
-            height={104}
+            height={152}
+            baseline
             label="منشورات آخر ١٤ يومًا"
             pointLabels={dayLabels}
           />
+          {/* The window's own edges, so the axis exists without a gridline.
+              `justify-between` rather than a scale: fourteen tick labels at this
+              width would be unreadable, and the two that matter are the ends. */}
+          <div className="flex items-center justify-between font-mono text-mono-xs text-ink-400">
+            <span className="ltr-num">{first}</span>
+            <span className="ltr-num">{last}</span>
+          </div>
         </div>
       </Container>
     </Card>
@@ -382,22 +413,45 @@ export function PlatformsCard() {
 
 /* ── goals ───────────────────────────────────────────────────────────────── */
 
+/**
+ * ⚠️ **`if (!g) return null` used to sit here, and it was a layout bug.**
+ *
+ * This card is the 4-column half of an 8·4 row. Returning `null` did not just
+ * hide the card — it left four columns of the grid empty beside a trend chart
+ * that then read as a mis-sized panel floating in dead space. That is exactly
+ * how it looked on a workspace with no goals set, which is every new workspace.
+ *
+ * A card whose data is absent renders its **empty state**, which is what
+ * `Container` is for: `stateOf('goals')` already answers `'empty'` when there
+ * are no goals, and the empty state links to `/goals` so the absence is also the
+ * way out of it. An early return can never do that.
+ */
 export function GoalCard() {
   const { view } = useStudio();
   const [period, setPeriod] = useState(0);
   const t = useT();
   const g = view.goals[period] ?? view.goals[0];
 
-  if (!g) return null;
-
   return (
     <Card>
-      <CardHead title="الهدف" sub={t(g.goal.labelKey as MessageKey)} />
+      <CardHead title="الهدف" sub={g ? t(g.goal.labelKey as MessageKey) : 'لم يُحدَّد بعد'} />
       <Container
         section="goals"
         skeleton={<SkelBlock className="mx-auto h-[156px] w-[156px] rounded-full" />}
-        empty={<Empty icon="goals" headline="لا توجد أهداف" action={{ label: 'حدّد هدفًا', href: '/goals' }} />}
+        empty={
+          <Empty
+            icon="goals"
+            headline="لا توجد أهداف"
+            body="حدِّد عدد المقاطع التي تريد نشرها في الشهر، وسيقيس هذا الكارت وتيرتك عليه."
+            action={{ label: 'حدّد هدفًا', href: '/goals' }}
+          />
+        }
       >
+        {/* `stateOf('goals')` is `'empty'` whenever `view.goals` is empty, so the
+            branch above owns that case and `g` is defined here. The guard stays
+            because TypeScript cannot know that, and a crash is worse than a
+            second empty state. */}
+        {!g ? null : (
         <div className="flex flex-col items-center gap-3">
           <ProgressRing
             value={g.pct}
@@ -432,6 +486,7 @@ export function GoalCard() {
             ))}
           </div>
         </div>
+        )}
       </Container>
     </Card>
   );

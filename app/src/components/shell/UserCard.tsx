@@ -153,8 +153,13 @@ export function UserCard({
              visibly — it silently clipped the plate down to a short strip with
              the plan pill cut off entirely. Every fixed-height block in a
              scrolling flex column needs this. */
-          'group/plate relative w-full shrink-0 overflow-hidden rounded-canvas p-4 text-start text-white',
-          'flex min-h-[168px] flex-col justify-between gap-3',
+          /* `gap-3`, not `justify-between` across a 168px box. Spreading three
+             rows to the corners of a tall plate is what left the avatar stranded
+             at the top with the name floating far below it — the eye read them
+             as two unrelated things instead of as one identity. The plate is
+             sized by its content now and the rows sit together. */
+          'group/plate relative w-full shrink-0 overflow-hidden rounded-canvas p-[14px] text-start text-white',
+          'flex flex-col gap-[14px]',
           'shadow-[0_2px_10px_rgb(24_23_26_/_0.18),0_14px_34px_-16px_rgb(24_23_26_/_0.45)]',
           'transition-shadow duration-240 ease-brand',
           'hover:shadow-[0_3px_14px_rgb(24_23_26_/_0.24),0_20px_44px_-18px_rgb(24_23_26_/_0.55)]',
@@ -175,45 +180,51 @@ export function UserCard({
           }}
         />
 
-        {/* The avatar gets its own row rather than sharing one with the name.
-            On a 204px-wide rail a portrait beside two lines of text is a strip;
-            the mark on top of the words is a plate — and it is the difference
-            between "the first nav item" and "the thing the rail belongs to". */}
-        <span className="relative flex items-start justify-between gap-2">
-          <PersonMark name={userName} url={avatarUrl} size={52} />
+        {/* The gear is a REAL link to settings, not a decoration. It is
+            positioned rather than laid out so it cannot push the name around,
+            and `stopPropagation` keeps it from also opening the menu — one
+            control, one outcome. */}
+        <Link
+          href="/settings"
+          aria-label="الإعدادات"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute end-[10px] top-[10px] z-10 grid h-[26px] w-[26px] place-items-center rounded-full text-white/35 transition-[color,background-color,transform] duration-240 ease-brand hover:rotate-45 hover:bg-white/10 hover:text-white"
+        >
+          <Icon name="settings" size={14} />
+        </Link>
 
-          {/* The gear is a REAL link to settings, not a decoration on the plate.
-              `stopPropagation` so it does not also open the menu — one control,
-              one outcome. */}
-          <Link
-            href="/settings"
-            aria-label="الإعدادات"
-            onClick={(e) => e.stopPropagation()}
-            className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full text-white/40 transition-[color,background-color,transform] duration-240 ease-brand hover:bg-white/10 hover:text-white hover:rotate-45"
-          >
-            <Icon name="settings" size={15} />
-          </Link>
-        </span>
+        {/* Avatar and name on ONE row. The mark is what you recognise and the
+            name is what confirms it — separating them onto two rows made the
+            plate read as a header with a stray portrait above it. */}
+        <span className="relative flex min-w-0 items-center gap-3 pe-[26px]">
+          <PersonMark name={userName} url={avatarUrl} size={46} />
 
-        <span className="relative block min-w-0">
-          {/* the greeting arrives after mount — see the note above */}
-          <span className="block h-[14px]">
-            <AnimatePresence>
-              {greeting ? (
-                <motion.span
-                  key={greeting}
-                  initial={{ opacity: 0, y: 3 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.28, ease: [0.2, 0.8, 0.25, 1] }}
-                  className="block truncate font-mono text-mono-sm text-white/45"
-                >
-                  {greeting}
-                </motion.span>
-              ) : null}
-            </AnimatePresence>
-          </span>
-          <span className="mt-[3px] block truncate text-lead font-semibold leading-tight">
-            {userName}
+          <span className="min-w-0 flex-1">
+            {/* the greeting arrives after mount — see the note above */}
+            <span className="block h-[13px]">
+              <AnimatePresence>
+                {greeting ? (
+                  <motion.span
+                    key={greeting}
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, ease: [0.2, 0.8, 0.25, 1] }}
+                    className="block truncate font-mono text-mono-sm text-white/45"
+                  >
+                    {greeting}
+                  </motion.span>
+                ) : null}
+              </AnimatePresence>
+            </span>
+            {/* `text-card`, not `text-lead`: a long handle at lead size wraps or
+                truncates on a 204px rail, and a name you cannot read whole is
+                worse than a name one step smaller. */}
+            <span className="mt-[2px] block truncate text-card font-semibold leading-tight">
+              {userName}
+            </span>
+            <span className="ltr-num mt-[1px] block truncate font-mono text-mono-xs text-white/35">
+              {handle ? `@${handle}` : email}
+            </span>
           </span>
         </span>
 
@@ -222,14 +233,23 @@ export function UserCard({
             button because that is what sits in a header's action slot. It is a
             STATE, not an action, and state belongs with the identity it
             describes. */}
-        <span className="relative flex items-center gap-2 rounded-full bg-white/[0.07] px-[10px] py-[6px]">
-          <span aria-hidden className="text-mono-lg" style={{ color: TIER_ACCENT[tier] }}>
+        <span className="relative flex items-center gap-2 rounded-in border border-white/[0.06] bg-white/[0.07] px-[10px] py-[7px]">
+          <span aria-hidden className="text-mono-lg leading-none" style={{ color: TIER_ACCENT[tier] }}>
             {TIER_MARK[tier]}
           </span>
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-white/85">
             {TIER_LABEL[tier]}
           </span>
-          <Icon name="chevron-down" size={11} className={cn('shrink-0 text-white/35 transition-transform duration-240 ease-brand', open && 'rotate-180')} />
+          {/* The chevron belongs to the PLATE, not to the plan — it is the menu's
+              affordance and this row is the widest thing to hang it on. */}
+          <Icon
+            name="chevron-down"
+            size={11}
+            className={cn(
+              'shrink-0 text-white/35 transition-transform duration-240 ease-brand',
+              open && 'rotate-180',
+            )}
+          />
         </span>
       </button>
 

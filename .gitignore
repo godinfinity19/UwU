@@ -74,3 +74,6 @@ R2-CREDENTIALS.txt
 # real homes during the design transplant; the 16.5 MB of brand PNGs here are
 # duplicates of app/public/brand/*, so tracking both doubles them in history.
 Migration/
+
+# graphify: generated knowledge-graph artifacts (5MB+), rebuilt by /graphify
+graphify-out/

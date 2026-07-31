@@ -63,12 +63,14 @@ export function Hero() {
           other. */}
       <N8nPulse />
 
-      {/* The padding reserves the deck's column, and the number is derived, not
-          picked: the deck fans to 230px (94 + 68 × 2) and sits 28px from the end,
-          so anything under 258px puts the hero's text beneath the opened fan — a
-          layout bug wearing depth's clothes. The deck hides below `lg` and the
-          reservation goes with it. */}
-      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6 lg:pe-[266px]">
+      {/* The padding reserves the deck's column, and the number is DERIVED, not
+          picked: the deck fans to 284px (88 + 98 × 2) and sits 28px from the end,
+          so anything under 312px puts the hero's text beneath the opened fan — a
+          layout bug wearing depth's clothes. It grew from 266 when `FAN_GAP` was
+          raised above the card width so the fan could actually finish opening;
+          **if you change `FACE_W` or `FAN_GAP` in `ClipRibbon`, change this too.**
+          The deck hides below `lg` and the reservation goes with it. */}
+      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6 lg:pe-[320px]">
         <AnimatePresence mode="wait">
           <motion.div key={view.hero} variants={swapVariants} initial="enter" animate="center" exit="exit">
             {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}

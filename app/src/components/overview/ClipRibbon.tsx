@@ -24,7 +24,7 @@ import { Icon } from '@/components/ui/Icon';
  * `Hero.tsx` renders `<ClipRibbon />` and then a full-width `relative` div holding
  * the copy and the buttons. A positioned element later in the DOM paints above an
  * earlier one at the same z-index, and **padding still receives pointer events** —
- * so `lg:pe-[266px]`, the very reservation that makes room for the deck, was a
+ * so the very padding reservation that makes room for the deck was a
  * transparent sheet laid over it. The deck rendered, and nothing could touch it:
  * no hover, no click, exactly as reported. The container is `z-10` now.
  * *This is why a hover that "does nothing" is worth inspecting as a stacking
@@ -57,10 +57,20 @@ import { Icon } from '@/components/ui/Icon';
  * - **Hidden below `lg`**, where the hero's words are the content.
  */
 
-const FACE_W = 96;
-const FACE_H = 152; // 9:16
-/** how far apart the cards sit once fanned — a hair of overlap keeps it a *fan* */
-const FAN_GAP = 66;
+const FACE_W = 88;
+const FACE_H = 139; // 9:16
+
+/**
+ * ⚠️ **`FAN_GAP` must exceed `FACE_W`, or the deck cannot finish opening.**
+ *
+ * It was 66 against a 96-wide face, which left every pair overlapping by 30px —
+ * so the "open" state was still a stack with slivers showing, and no amount of
+ * animation tuning could fix that because the geometry forbade it. The gap is
+ * now `FACE_W + 10`: the cards land side by side with a real 10px channel
+ * between them, which is what makes the row read as three separate things you
+ * can click rather than one object that shuffled.
+ */
+const FAN_GAP = FACE_W + 10;
 const MAX_CARDS = 3;
 
 /** the fanned row's full extent, which is also the (fixed) hit box */
@@ -71,8 +81,8 @@ const FAN_W = FACE_W + FAN_GAP * (MAX_CARDS - 1);
  * gesture is that it feels like one — but damped hard enough that three cards
  * moving at once never reads as wobble.
  */
-const SPRING: Transition = { type: 'spring', stiffness: 300, damping: 28, mass: 0.9 };
-const SPRING_SOFT: Transition = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 };
+const SPRING: Transition = { type: 'spring', stiffness: 360, damping: 30, mass: 0.7 };
+const SPRING_SOFT: Transition = { type: 'spring', stiffness: 460, damping: 34, mass: 0.6 };
 
 /**
  * `custom` carries the card's depth (0 = top of the deck) so one variant object
@@ -84,32 +94,35 @@ const deckCard: Variants = {
     // The back cards peek out to the END side, so their rounded corners are the
     // part you can see. A stack whose hidden edges are the round ones looks like
     // a stack of sharp rectangles, which is what the previous pose produced.
-    x: d * 11,
-    y: d * 5,
-    rotate: d * 3.5,
-    scale: 1 - d * 0.035,
+    x: d * 13,
+    y: d * 6,
+    rotate: d * 4,
+    scale: 1 - d * 0.04,
     opacity: 1,
     // closing: the top card settles first and the deepest last, so the deck
     // visibly collapses back onto itself
-    transition: { ...SPRING, delay: d * 0.045 },
+    transition: { ...SPRING, delay: d * 0.04 },
   }),
   fan: (d: number) => ({
     x: d * FAN_GAP,
-    // a shallow arc — the middle card sits a few pixels proud of its neighbours
-    y: -8 + Math.abs(d - (MAX_CARDS - 1) / 2) * 6,
-    rotate: -3.5 + d * 3.5,
+    // Every card lands flat, level and unrotated. The previous pose kept a few
+    // degrees of tilt and a shallow arc, which is a nice flourish on a fan that
+    // overlaps — but once the cards are fully separated it just reads as three
+    // posters that failed to line up.
+    y: 0,
+    rotate: 0,
     scale: 1,
     opacity: 1,
     // opening: the deepest card leaves first, because it has the furthest to go
-    transition: { ...SPRING, delay: (MAX_CARDS - 1 - d) * 0.055 },
+    transition: { ...SPRING, delay: (MAX_CARDS - 1 - d) * 0.05 },
   }),
 };
 
 /** the reduced-motion pose: same two states, no arc, no rotation, no spring */
 const deckCardFlat: Variants = {
   rest: (d: number) => ({
-    x: d * 11,
-    y: d * 5,
+    x: d * 13,
+    y: d * 6,
     rotate: 0,
     scale: 1,
     opacity: 1 - d * 0.15,
@@ -152,7 +165,8 @@ export function ClipRibbon() {
         cards belong to the deck rather than to the hero underneath.
 
         It is safe for it to be this generous: `Hero.tsx` reserves exactly this
-        column with `lg:pe-[266px]`, so there is nothing else inside it.
+        column in its end-padding, so there is nothing else inside it. That
+        number is derived from `FAN_W` — see the note there.
 
         `onFocusCapture`/`onBlurCapture` rather than the bubbling pair: focus and
         blur do not bubble, and the cards — not this box — are what receives focus.
@@ -204,7 +218,7 @@ export function ClipRibbon() {
                 <Link
                   href={href}
                   aria-label={clip.caption || 'فتح صفحة المقطع'}
-                  className="group/deck relative block h-full w-full overflow-hidden rounded-xl ring-1 ring-white/20 shadow-[0_14px_38px_rgb(0_0_0_/_0.5)] transition-[box-shadow] duration-240 ease-brand hover:shadow-[0_22px_54px_rgb(0_0_0_/_0.62)] hover:ring-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="group/deck relative block h-full w-full overflow-hidden rounded-lg ring-1 ring-white/25 shadow-[0_14px_38px_rgb(0_0_0_/_0.55)] transition-[box-shadow] duration-240 ease-brand hover:shadow-[0_22px_54px_rgb(0_0_0_/_0.68)] hover:ring-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- reason: a
                       short-lived signed URL for a private object; next/image caches
