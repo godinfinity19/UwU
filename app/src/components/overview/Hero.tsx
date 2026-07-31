@@ -5,11 +5,14 @@ import Link from 'next/link';
 
 import { cn } from '@/lib/cn';
 import { compact, since } from '@/lib/format';
-import { swapVariants } from '@/lib/motion';
+import { HERO_ROW_LEAD, heroChild, heroChildFlat, heroParent } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import { useStudio } from '@/lib/studio/provider';
-import { ClipRibbon } from '@/components/overview/ClipRibbon';
+import { HeroSparkles } from '@/components/overview/HeroSparkles';
+import { HeroTicker } from '@/components/overview/HeroTicker';
+import { RecentVideo } from '@/components/overview/RecentVideo';
 import { ParallaxPoster } from '@/components/motion/ParallaxPoster';
+import { useReduce } from '@/components/motion/reduce';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
@@ -25,11 +28,30 @@ import { SkelBlock, SkelLine } from '@/components/ui/States';
  * The state is derived, not chosen: it falls out of whether anything is wrong.
  * That is why "everything is fine" cannot be faked by a card that forgot to
  * check, and why fixing the last alert visibly changes the top of the page.
+ *
+ * ## Four surfaces, one clock
+ *
+ * The copy, the action row, the recent-video card and the sparkle field all take
+ * their timing from `lib/motion.ts` (`HERO_*`), so the hero arrives as one event
+ * rather than as four components that each happen to animate. The copy leads, the
+ * row follows a third of a second later, and the sparks land last — after the
+ * data, which is what makes them read as its consequence.
+ *
+ * **The animation is on MOUNT, not on scroll.** Every other block in the app
+ * enters through `Reveal` + an IntersectionObserver; the hero is already on
+ * screen when the page arrives, so an observer either fires on the first frame
+ * (an entrance with no beat) or, on a short viewport, never fires at all.
+ *
+ * ## `overflow-hidden` on the section is a contract
+ *
+ * `HeroSparkles` starts its sparks hundreds of pixels outside the section and
+ * relies on this element to clip them until they cross the edge. There is no
+ * second mask. Remove the class and sparks fly across the page.
  */
 export function Hero() {
   const { view, stateOf, openOverlay } = useStudio();
-  const { locale } = usePrefs();
   const t = useT();
+  const child = useHeroChild();
   const state = stateOf('hero');
 
   if (state === 'loading') {
@@ -53,7 +75,8 @@ export function Hero() {
   return (
     <section className="on-ink relative isolate min-h-[252px] overflow-hidden rounded-card border border-ink-900 text-white shadow-card">
       <ParallaxPoster accent={view.data.sources[0]?.tint ?? '#D9542B'} />
-      <ClipRibbon />
+      <HeroSparkles />
+      <RecentVideo />
 
       {/* The automation's health, anchored in the top-end corner opposite the
           alert badge. It used to sit in the button row behind an `ms-auto`, which
@@ -63,41 +86,73 @@ export function Hero() {
           other. */}
       <N8nPulse />
 
-      {/* The padding reserves the deck's column, and the number is DERIVED, not
-          picked: the deck fans to 284px (88 + 98 × 2) and sits 28px from the end,
-          so anything under 312px puts the hero's text beneath the opened fan — a
-          layout bug wearing depth's clothes. It grew from 266 when `FAN_GAP` was
-          raised above the card width so the fan could actually finish opening;
-          **if you change `FACE_W` or `FAN_GAP` in `ClipRibbon`, change this too.**
-          The deck hides below `lg` and the reservation goes with it. */}
-      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6 lg:pe-[320px]">
-        <AnimatePresence mode="wait">
-          <motion.div key={view.hero} variants={swapVariants} initial="enter" animate="center" exit="exit">
-            {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
-          </motion.div>
-        </AnimatePresence>
+      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6">
+        {/* ── the copy ───────────────────────────────────────────────────────
+            The end-padding reserves the recent-video card's column and ONLY this
+            block carries it, because the card occupies the top of that column and
+            not the bottom. The number is DERIVED: `end-6` (24px) + `CARD_W` (272)
+            + clearance. **Change `CARD_W` in `RecentVideo` and change this.** The
+            card hides below `lg` and the reservation goes with it.
 
-        <div className="flex flex-wrap items-center gap-2">
-          {view.hero === 'setup' ? (
-            <ButtonLink href="/connections" variant="onInkSolid" icon="link">
-              {t('ov.hero.setupCta')}
-            </ButtonLink>
-          ) : (
-            <>
-              <Button variant="onInkSolid" icon="wand" onClick={() => openOverlay({ kind: 'manualUrl' })}>
-                {t(view.automation.primaryAction.labelKey)}
-              </Button>
-              <ButtonLink href="/pipeline" variant="onInk" icon="layers">
-                {t('nav.pipeline')}
-                {view.clips.counts.draft > 0 ? ` · ${view.clips.counts.draft}` : ''}
-              </ButtonLink>
-            </>
-          )}
-
+            The presence child doubles as the copy's stagger parent, so the state
+            exchange and the first-paint entrance are one animation rather than a
+            block fade with a second entrance nested inside it. */}
+        <div className="lg:pe-[320px]">
+          <AnimatePresence mode="wait">
+            <motion.div key={view.hero} variants={heroParent} initial="hidden" animate="shown" exit="out">
+              {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
+            </motion.div>
+          </AnimatePresence>
         </div>
+
+        {/* ── the action row ─────────────────────────────────────────────────
+            Buttons at the start, the news line taking whatever is left. They wrap
+            onto separate lines below `sm`, which is the right failure: a ticker
+            squeezed beside two buttons on a phone has no room to be read. */}
+        <motion.div
+          className="flex flex-wrap items-center gap-3"
+          variants={heroParent}
+          custom={HERO_ROW_LEAD}
+          initial="hidden"
+          animate="shown"
+        >
+          <motion.div variants={child} className="flex flex-wrap items-center gap-2">
+            {view.hero === 'setup' ? (
+              <ButtonLink href="/connections" variant="onInkSolid" icon="link">
+                {t('ov.hero.setupCta')}
+              </ButtonLink>
+            ) : (
+              <>
+                <Button variant="onInkSolid" icon="wand" onClick={() => openOverlay({ kind: 'manualUrl' })}>
+                  {t(view.automation.primaryAction.labelKey)}
+                </Button>
+                <ButtonLink href="/pipeline" variant="onInk" icon="layers">
+                  {t('nav.pipeline')}
+                  {view.clips.counts.draft > 0 ? ` · ${view.clips.counts.draft}` : ''}
+                </ButtonLink>
+              </>
+            )}
+          </motion.div>
+
+          <motion.div variants={child} className="min-w-0 flex-1 basis-full sm:basis-0">
+            <HeroTicker />
+          </motion.div>
+        </motion.div>
       </div>
     </section>
   );
+}
+
+/**
+ * The travelling entrance, or the flat one.
+ *
+ * `useReduce()` is false on the render that mounts and flips a commit later, so
+ * framer has already written `y: 14` inline by the time the flat variant arrives
+ * — which is why `heroChildFlat` names `y` as well as `opacity`. See the note
+ * above `revealChildFlat` in `lib/motion.ts`.
+ */
+function useHeroChild() {
+  return useReduce() ? heroChildFlat : heroChild;
 }
 
 /**
@@ -201,40 +256,55 @@ function Live() {
   const { view } = useStudio();
   const { locale } = usePrefs();
   const t = useT();
+  const child = useHeroChild();
 
   return (
     <div className="max-w-prose">
-      <StatusPill tone="ok" className="mb-3 border-white/25 bg-white/10 text-white">
-        {t('ov.hero.allGood')}
-      </StatusPill>
+      {/* Each line is its own variant child, so the badge, the headline and the
+          body arrive one beat apart. `motion.div` wrappers rather than motion on
+          the elements themselves: `StatusPill` is not a motion component, and
+          giving the h2 its own transform would fight the type's own metrics. */}
+      <motion.div variants={child}>
+        <StatusPill tone="ok" className="mb-3 border-white/25 bg-white/10 text-white">
+          {t('ov.hero.allGood')}
+        </StatusPill>
+      </motion.div>
       {/*
         h2, not h1. `PageHeader` already emitted the page's only h1 immediately
         above this, so a second one at level 1 gives the route two top-level
         headings — a heading rotor that lands twice at the top, and a type scale
         (hero 26px) that outranks the page title (24px) it is subordinate to.
       */}
-      <h2 className="text-hero font-semibold text-white">
+      <motion.h2 variants={child} className="text-hero font-semibold text-white">
         {t('ov.hero.liveTitle', {
           clips: compact(view.publishing.publishedClips, locale),
           ready: view.clips.counts.approved,
         })}
-      </h2>
-      <p className="mt-2 text-body leading-relaxed text-white/70">
+      </motion.h2>
+      <motion.p variants={child} className="mt-2 text-body leading-relaxed text-white/70">
         {t('ov.hero.liveBody', { n: view.clips.counts.draft })}
-      </p>
+      </motion.p>
     </div>
   );
 }
 
 function Setup() {
   const t = useT();
+  const child = useHeroChild();
+
   return (
     <div className="max-w-prose">
-      <StatusPill tone="info" className="mb-3 border-white/25 bg-white/10 text-white">
-        {t('ov.hero.firstRun')}
-      </StatusPill>
-      <h2 className="text-hero font-semibold text-white">{t('ov.hero.setupTitle')}</h2>
-      <p className="mt-2 text-body leading-relaxed text-white/70">{t('ov.hero.setupBody')}</p>
+      <motion.div variants={child}>
+        <StatusPill tone="info" className="mb-3 border-white/25 bg-white/10 text-white">
+          {t('ov.hero.firstRun')}
+        </StatusPill>
+      </motion.div>
+      <motion.h2 variants={child} className="text-hero font-semibold text-white">
+        {t('ov.hero.setupTitle')}
+      </motion.h2>
+      <motion.p variants={child} className="mt-2 text-body leading-relaxed text-white/70">
+        {t('ov.hero.setupBody')}
+      </motion.p>
     </div>
   );
 }
@@ -247,6 +317,7 @@ function Setup() {
 function Alerts() {
   const { view } = useStudio();
   const t = useT();
+  const child = useHeroChild();
   const shown = view.alerts.slice(0, 3);
   const rest = view.alerts.length - shown.length;
 
@@ -265,7 +336,8 @@ function Alerts() {
         persimmon at low alpha, which is what stops the dark pill from
         disappearing into the dark hero.
       */}
-      <span
+      <motion.span
+        variants={child}
         className="mb-[10px] inline-flex items-center gap-[5px] rounded-full px-[9px] py-[2px] text-mono-lg font-medium text-white/95 shadow-[0_2px_12px_rgb(0_0_0_/_0.45),inset_0_1px_0_rgb(255_255_255_/_0.06)]"
         style={{
           /*
@@ -282,12 +354,14 @@ function Alerts() {
       >
         <Icon name="alert" size={10} className="text-brand-lift/85" />
         {t('ov.hero.blockedCount', { n: view.alerts.length })}
-      </span>
-      <h2 className="text-hero font-semibold text-white">{t('ov.hero.alertTitle')}</h2>
+      </motion.span>
+      <motion.h2 variants={child} className="text-hero font-semibold text-white">
+        {t('ov.hero.alertTitle')}
+      </motion.h2>
 
       <ul className="mt-3 flex flex-col gap-[6px]">
         {shown.map((a) => (
-          <li key={a.id}>
+          <motion.li key={a.id} variants={child}>
             <Link
               href={a.fixHref}
               className="group/alert flex items-start gap-2 rounded-in px-1 py-[3px] transition-colors duration-150 ease-brand hover:bg-white/10"
@@ -322,12 +396,14 @@ function Alerts() {
                 </span>
               </span>
             </Link>
-          </li>
+          </motion.li>
         ))}
       </ul>
 
       {rest > 0 ? (
-        <p className="mt-2 ps-1 font-mono text-mono-sm text-white/50">{t('unit.andMore', { n: rest })}</p>
+        <motion.p variants={child} className="mt-2 ps-1 font-mono text-mono-sm text-white/50">
+          {t('unit.andMore', { n: rest })}
+        </motion.p>
       ) : null}
     </div>
   );

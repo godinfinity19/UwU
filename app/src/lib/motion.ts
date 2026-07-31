@@ -113,3 +113,61 @@ export const numberSwap: Variants = {
  * little way into the viewport before it counts as arrived.
  */
 export const VIEWPORT = { once: true, amount: 'some', margin: '0px 0px -8% 0px' } as const;
+
+/* ── the hero's first paint ────────────────────────────────────────────────
+ *
+ * The rest of the product enters on scroll (`revealParent` + `VIEWPORT`), which
+ * is exactly wrong for the hero: it is already on screen when the page arrives,
+ * so an IntersectionObserver either fires on the first frame — an entrance with
+ * no beat to it — or, on a short viewport, never fires at all. The hero animates
+ * on MOUNT instead, and it is the one block in the app that does.
+ *
+ * Four surfaces share this clock so they read as one arrival rather than four
+ * independent effects: the copy, the action row, the recent-video card and the
+ * sparkles. Change a number here and all four move together, which is the only
+ * reason the timings are in this file instead of in the components.
+ */
+
+/** the gap between two consecutive lines of the hero's copy */
+export const HERO_BEAT = 0.07;
+/** how long the hero waits before its first line moves */
+export const HERO_LEAD = 0.06;
+/** the action row + ticker follow the copy rather than racing it */
+export const HERO_ROW_LEAD = 0.34;
+/**
+ * When the sparkles fire — after the data has landed, not with it.
+ *
+ * `HERO_LEAD + 3 beats + DUR.enter ≈ 0.69`, so this lands as the last line is
+ * still settling: the effect reads as a consequence of the data arriving, which
+ * is what was asked for, rather than as decoration that happened to share a
+ * timeline with it.
+ */
+export const HERO_SPARK_LEAD = 0.55;
+
+/**
+ * `custom` carries the delay, so one parent variant serves both the copy block
+ * and the action row below it. Children never read `custom` — `heroChild` is an
+ * object, not a function — so passing it down is harmless.
+ */
+export const heroParent: Variants = {
+  hidden: {},
+  shown: (delay: number = HERO_LEAD) => ({
+    transition: { staggerChildren: HERO_BEAT, delayChildren: delay },
+  }),
+  /* leaving reverses, so the block visibly collapses from the bottom up rather
+     than dissolving all at once */
+  out: { transition: { staggerChildren: 0.03, staggerDirection: -1 } },
+};
+
+export const heroChild: Variants = {
+  hidden: { opacity: 0, y: 14 },
+  shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  out: { opacity: 0, y: -8, transition: { duration: DUR.fast, ease: EASE } },
+};
+
+/** same three states with the travel removed — see the note above `revealChildFlat` */
+export const heroChildFlat: Variants = {
+  hidden: { opacity: 0, y: 0 },
+  shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  out: { opacity: 0, y: 0, transition: { duration: DUR.fast, ease: EASE } },
+};
