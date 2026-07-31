@@ -49,7 +49,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body leading-relaxed text-ink-500">
-          اربط سيرفر n8n بحاجتين بس: الرابط + مفتاح API. السِر المشترك بيتولّد ويتخزّن مشفّر تلقائيًا.
+          اربط خادم n8n بأمرين فقط: الرابط + مفتاح API. السِر المشترك يتولّد ويُخزَّن مشفّرًا تلقائيًا.
         </p>
         <StatusPill tone={s.tone}>{s.label}</StatusPill>
       </div>
@@ -66,20 +66,20 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
           help={
             <ul className="flex list-disc flex-col gap-1 ps-5">
               <li>
-                <b className="font-semibold text-ink-700">Hostinger:</b> من لوحة الـ VPS، أو الدومين اللي
-                شكله <Code>https://n8n.srvXXXX.hstgr.cloud</Code>
+                <b className="font-semibold text-ink-700">Hostinger:</b> من لوحة الـ VPS، أو الدومين الذي
+                يشبه <Code>https://n8n.srvXXXX.hstgr.cloud</Code>
               </li>
               <li>
-                <b className="font-semibold text-ink-700">n8n Cloud:</b> رابط الـ workspace بتاعك{' '}
+                <b className="font-semibold text-ink-700">n8n Cloud:</b> رابط الـ workspace الخاص بك{' '}
                 <Code>https://اسمك.app.n8n.cloud</Code>
               </li>
               <li>
-                <b className="font-semibold text-ink-700">Contabo / استضافة ذاتية:</b> الدومين اللي ركّبت
+                <b className="font-semibold text-ink-700">Contabo / استضافة ذاتية:</b> الدومين الذي ثبّتّ
                 عليه n8n
               </li>
               <li>
-                <b className="font-semibold text-ink-700">Railway / Render:</b> الرابط العام اللي بيديهولك
-                المزوّد بعد الـ deploy.
+                <b className="font-semibold text-ink-700">Railway / Render:</b> الرابط العام الذي يمنحك
+                إياه المزوّد بعد الـ deploy.
               </li>
             </ul>
           }
@@ -94,21 +94,21 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
           placeholder={hasKey ? '•••••••• (محفوظ — اكتب مفتاح جديد للتغيير)' : 'n8n_api_...'}
           help={
             <ol className="flex list-decimal flex-col gap-1 ps-5">
-              <li>افتح n8n بتاعك.</li>
+              <li>افتح n8n الخاص بك.</li>
               <li>
-                تحت على الشمال: <b className="font-semibold text-ink-700">Settings</b>.
+                في أسفل اليسار: <b className="font-semibold text-ink-700">Settings</b>.
               </li>
               <li>
-                اختار <b className="font-semibold text-ink-700">n8n API</b> →{' '}
+                اختر <b className="font-semibold text-ink-700">n8n API</b> →{' '}
                 <b className="font-semibold text-ink-700">Create an API key</b>.
               </li>
-              <li>انسخ المفتاح والصقه هنا (بيظهر مرة واحدة بس).</li>
+              <li>انسخ المفتاح والصقه هنا (يظهر مرة واحدة فقط).</li>
             </ol>
           }
         />
 
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton variant="solid" icon="save" idle="حفظ واختبار" busy="بنحفظ ونختبر…" />
+          <SubmitButton variant="solid" icon="save" idle="حفظ واختبار" busy="جارٍ الحفظ والاختبار…" />
           <AnimatePresence mode="wait">
             {feedback ? (
               <motion.span
@@ -133,10 +133,10 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
 
       <div className="flex flex-wrap items-center gap-3 border-t border-ink-150 pt-5">
         <form action={testAction}>
-          <SubmitButton variant="outline" icon="refresh" idle="اختبار الاتصال" busy="بنختبر…" />
+          <SubmitButton variant="outline" icon="refresh" idle="اختبار الاتصال" busy="جارٍ الاختبار…" />
         </form>
         <form action={installAction}>
-          <SubmitButton variant="outline" icon="upload" idle="تركيب الـ workflows" busy="بنركّب…" />
+          <SubmitButton variant="outline" icon="upload" idle="تركيب الـ workflows" busy="جارٍ التركيب…" />
         </form>
         {installState ? (
           <p
@@ -233,7 +233,7 @@ function Field({
       <details className="group mt-2">
         <summary className="flex min-h-[30px] cursor-pointer list-none items-center gap-[6px] text-xs text-brand-600">
           <Icon name="chevron-down" size={12} className="shrink-0 transition-transform group-open:rotate-180" />
-          إزاي أجيبه؟
+          كيف أحصل عليه؟
         </summary>
         <div className="mt-2 rounded-in border border-ink-150 bg-ink-50 p-3 text-xs leading-relaxed text-ink-600">
           {help}

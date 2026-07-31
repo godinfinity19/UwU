@@ -23,7 +23,7 @@ export default async function ProfilePage(): Promise<JSX.Element> {
     <>
       <PageHeader
         title="ملف المحتوى"
-        lede="السياق اللي المفروض الذكاء الاصطناعي يقراه قبل أي حاجة. كل ما يبقى أدق، النتايج تبقى أحسن."
+        lede="السياق الذي يُفترض أن يقرأه الذكاء الاصطناعي قبل أي شيء. كلما كان أدق، كانت النتائج أفضل."
       />
       <ProfileForm profile={profile} />
     </>

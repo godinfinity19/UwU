@@ -1,21 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { compact, duration, group, money, pct, shortDate, signed, since, weekday } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
+import { ROLE_LABEL_AR, type MemberRole } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
 import { platformBg } from '@/lib/series';
 import { useStudio, type Section } from '@/lib/studio/provider';
-import { BUCKET_KEY } from '@/lib/studio/derive';
+import { derivePlan, STAGE_TITLE, STATE_LABEL } from '@/lib/studio/opportunities';
 import { CLIP_STATUSES, type ClipStatus } from '@/lib/types';
 import { CountUp } from '@/components/motion/CountUp';
 import { Avatar } from '@/components/ui/Avatar';
 import { Card, CardHead, GoDot, LinkCard } from '@/components/ui/Card';
-import { Icon } from '@/components/ui/Icon';
-import { StatusPill, Tag } from '@/components/ui/Pill';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { StatusPill, Tag, type Tone } from '@/components/ui/Pill';
 import { Empty, ErrorState, Loading, PartialNotice, SkelBlock, SkelLine } from '@/components/ui/States';
 import { DayBars } from '@/components/ui/charts/DayBars';
 import { ProgressRing } from '@/components/ui/charts/ProgressRing';
@@ -44,7 +45,15 @@ function Container({
   section: Section;
   children: React.ReactNode;
   skeleton: React.ReactNode;
-  empty: React.ReactNode;
+  /**
+   * Optional for exactly one reason: a section whose `stateOf` can never answer
+   * `'empty'` has no empty state to design. `opportunities` is that section —
+   * `derivePlan` returns the same ladder for every workspace, so there is no row
+   * count that can fall to zero. Omitting it anywhere `'empty'` IS reachable
+   * would render a blank card, so the rule is: omit only when the provider
+   * proves the branch is dead.
+   */
+  empty?: React.ReactNode;
 }) {
   const { stateOf, retry } = useStudio();
   const state = stateOf(section);
@@ -52,7 +61,7 @@ function Container({
   if (state === 'loading') return <Loading label={section}>{skeleton}</Loading>;
   if (state === 'empty') return <>{empty}</>;
   if (state === 'error')
-    return <ErrorState cause={`فشل تحميل «${section}» — الطلب رجع 502 من البوابة.`} onRetry={retry} escalated />;
+    return <ErrorState cause={`فشل تحميل «${section}» — عاد الطلب بالرمز 502 من البوابة.`} onRetry={retry} escalated />;
   return <>{children}</>;
 }
 
@@ -149,7 +158,7 @@ export function KpiRow() {
       k: 'مقاطع منشورة',
       series: s.publishedClips,
       v: view.publishing.publishedClips,
-      d: `${signed(view.publishing.monthDelta)} عن نفس الوقت الشهر اللي فات`,
+      d: `${signed(view.publishing.monthDelta)} عن نفس الوقت من الشهر الماضي`,
       tone: view.publishing.monthDelta >= 0 ? ('ok' as const) : ('bad' as const),
       href: '/content',
     },
@@ -161,10 +170,10 @@ export function KpiRow() {
       href: '/analytics',
     },
     {
-      k: 'مستنّي مراجعة',
+      k: 'بانتظار المراجعة',
       series: s.awaitingReview,
       v: view.clips.counts.draft,
-      d: view.clips.readyHighScore.length > 0 ? `${view.clips.readyHighScore.length} منهم بدرجة ٨٥+` : 'مفيش عاجل',
+      d: view.clips.readyHighScore.length > 0 ? `${view.clips.readyHighScore.length} منها بدرجة ٨٥+` : 'لا شيء عاجل',
       tone: view.clips.counts.draft > 6 ? ('warn' as const) : undefined,
       href: '/pipeline',
     },
@@ -239,7 +248,7 @@ export function TrendCard() {
 
   return (
     <Card>
-      <CardHead title="الإنتاج — آخر ١٤ يوم" sub={`${total} منشور`}>
+      <CardHead title="الإنتاج — آخر ١٤ يومًا" sub={`${total} منشور`}>
         <Tag>يومي</Tag>
       </CardHead>
       <Container
@@ -248,8 +257,8 @@ export function TrendCard() {
         empty={
           <Empty
             icon="film"
-            headline="مفيش نشر في آخر أسبوعين"
-            body="ابدأ بمعالجة فيديو وهيظهر هنا."
+            headline="لا نشر في آخر أسبوعين"
+            body="ابدأ بمعالجة فيديو وسوف يظهر هنا."
             action={{ label: 'افتح الاستديو', href: '/studio' }}
           />
         }
@@ -259,7 +268,7 @@ export function TrendCard() {
             values={view.publishing.trend}
             hoverIndex={index}
             height={104}
-            label="منشورات آخر ١٤ يوم"
+            label="منشورات آخر ١٤ يومًا"
             pointLabels={dayLabels}
           />
         </div>
@@ -289,7 +298,7 @@ export function StatusCard() {
       <Container
         section="pipeline"
         skeleton={<SkelBlock className="h-[132px] w-full" />}
-        empty={<Empty icon="scissors" headline="مفيش مقاطع لسه" action={{ label: 'ابدأ إنتاج', href: '/studio' }} />}
+        empty={<Empty icon="scissors" headline="لا توجد مقاطع بعد" action={{ label: 'ابدأ الإنتاج', href: '/studio' }} />}
       >
         <ul className="flex flex-col gap-[7px]">
           {CLIP_STATUSES.map((s) => {
@@ -334,7 +343,7 @@ export function PlatformsCard() {
       <Container
         section="platforms"
         skeleton={<SkelBlock className="h-[150px] w-full" />}
-        empty={<Empty icon="link" headline="مفيش منصة مربوطة" body="اربط منصة واحدة على الأقل عشان تقدر تنشر." action={{ label: 'اربط منصة', href: '/connections' }} />}
+        empty={<Empty icon="link" headline="لا توجد منصة مربوطة" body="اربط منصة واحدة على الأقل لتتمكن من النشر." action={{ label: 'اربط منصة', href: '/connections' }} />}
       >
         <ul className="flex flex-col gap-[9px]">
           {view.publishing.perPlatform.map((p) => {
@@ -364,7 +373,7 @@ export function PlatformsCard() {
           })}
         </ul>
         {view.connections.blocked.length > 0 ? (
-          <PartialNotice what={`${view.connections.blocked.length} منصة موقوفة — النشر بيتخطّاها.`} href="/connections" cta="أصلح" />
+          <PartialNotice what={`${view.connections.blocked.length} منصة موقوفة — النشر يتخطّاها.`} href="/connections" cta="أصلح" />
         ) : null}
       </Container>
     </Card>
@@ -387,7 +396,7 @@ export function GoalCard() {
       <Container
         section="goals"
         skeleton={<SkelBlock className="mx-auto h-[156px] w-[156px] rounded-full" />}
-        empty={<Empty icon="goals" headline="مفيش أهداف" action={{ label: 'حدّد هدف', href: '/goals' }} />}
+        empty={<Empty icon="goals" headline="لا توجد أهداف" action={{ label: 'حدّد هدفًا', href: '/goals' }} />}
       >
         <div className="flex flex-col items-center gap-3">
           <ProgressRing
@@ -403,7 +412,7 @@ export function GoalCard() {
           </ProgressRing>
 
           <p className={cn('text-center text-xs leading-relaxed', g.ahead ? 'text-success-ink' : 'text-warning-ink')}>
-            {g.ahead ? 'قدّام الوتيرة' : `متأخّر ${g.expected - g.achieved} مقطع`} — عدّى {g.elapsedPct}% من المدة
+            {g.ahead ? 'متقدّم على الوتيرة' : `متأخّر ${g.expected - g.achieved} مقطع`} — مضى {g.elapsedPct}% من المدة
           </p>
 
           <div className="flex w-full gap-1">
@@ -430,13 +439,25 @@ export function GoalCard() {
 
 /* ── opportunities ───────────────────────────────────────────────────────── */
 
+/**
+ * The plan, condensed to what is actionable now.
+ *
+ * There is no `empty` prop below and that is deliberate: `derivePlan` returns the
+ * same ladder for every workspace, so a plan with nothing in it is not a state
+ * this card can reach. What the card can reach is a *finished* ladder, which is a
+ * real achievement rather than an absence — hence the distinct closing row.
+ */
 export function OpportunitiesCard() {
   const { view } = useStudio();
-  const t = useT();
+  const plan = useMemo(() => derivePlan(view), [view]);
+
+  /* Done steps are worth counting but not worth a row: the card exists to answer
+     "what next", and a finished step answers "what already". */
+  const open = plan.steps.filter((s) => s.state !== 'done').slice(0, 4);
 
   return (
     <Card>
-      <CardHead title="الفرص" sub={`${view.opportunities.length} من محرّك القواعد`}>
+      <CardHead title="الخطة" sub={`${plan.doneCount} من ${plan.total} خطوة مكتملة`}>
         <Link href="/opportunities" className="eyebrow underline-offset-2 hover:text-ink-900 hover:underline">
           الكل
         </Link>
@@ -449,31 +470,38 @@ export function OpportunitiesCard() {
             <SkelBlock className="h-[52px] w-full" />
           </div>
         }
-        empty={<Empty icon="check-circle" headline="مفيش فرص مفتوحة" body="كل القواعد الثمانية ساكتة دلوقتي — ده وضع كويس." />}
       >
-        {/* Rows inside a card are separated by a dotted rule, not boxed. A card
-            already is a box; drawing four more inside it is what turns a
-            dashboard into a filing cabinet. */}
-        <ul className="-mt-1 flex flex-col">
-          {view.opportunities.slice(0, 4).map((o) => (
-            <li key={o.id} className="rule-dotted">
-              <Link
-                href={o.href}
-                className="group/op -mx-2 flex items-start gap-3 rounded-in px-2 py-[10px] transition-colors duration-150 ease-brand hover:bg-ink-50"
-              >
-                <span className="eyebrow mt-[3px] w-[42px] shrink-0">{t(BUCKET_KEY[o.bucket])}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body font-medium text-ink-900">{t(o.titleKey, o.params)}</span>
-                  <span className="mt-[2px] block truncate text-xs text-ink-500">{t(o.whyKey, o.params)}</span>
-                </span>
-                <span className="mt-1 flex shrink-0 items-center gap-1 font-mono text-mono-sm text-ink-500 group-hover/op:text-brand-600">
-                  {t(o.actionKey)}
-                  <Icon name="chevron-left" size={11} className="ltr:rotate-180" />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {open.length === 0 ? (
+          <p className="py-2 text-sm text-ink-500">
+            كل خطوات الخطة منجزة. لا يوجد ما ينتظر إعدادًا الآن.
+          </p>
+        ) : (
+          /* Rows inside a card are separated by a dotted rule, not boxed. A card
+             already is a box; drawing four more inside it is what turns a
+             dashboard into a filing cabinet. */
+          <ul className="-mt-1 flex flex-col">
+            {open.map((step) => (
+              <li key={step.id} className="rule-dotted">
+                <Link
+                  href={`/opportunities/${step.id}`}
+                  className="group/op -mx-2 flex items-start gap-3 rounded-in px-2 py-[10px] transition-colors duration-150 ease-brand hover:bg-ink-50"
+                >
+                  <span className="eyebrow mt-[3px] w-[42px] shrink-0">{STAGE_TITLE[step.stage]}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-body font-medium text-ink-900">{step.title}</span>
+                    <span className="mt-[2px] block truncate text-xs text-ink-500">
+                      {step.blocker ?? step.reason}
+                    </span>
+                  </span>
+                  <span className="mt-1 flex shrink-0 items-center gap-1 font-mono text-mono-sm text-ink-500 group-hover/op:text-brand-600">
+                    {STATE_LABEL[step.state]}
+                    <Icon name="chevron-left" size={11} className="ltr:rotate-180" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </Container>
     </Card>
   );
@@ -503,8 +531,8 @@ export function CostCard() {
         <CardHead title="الأدوات والتكاليف" />
         <Empty
           icon="tool"
-          headline="مفيش تكلفة مسجّلة لسه"
-          body="علّم الأدوات اللي بتستخدمها فعلًا، وسجّل الاستهلاك، وهنحسب تكلفة الشهر الحقيقية هنا."
+          headline="لا توجد تكلفة مسجّلة بعد"
+          body="علّم الأدوات التي تستخدمها فعلًا، وسجّل الاستهلاك، وسوف نحسب تكلفة الشهر الحقيقية هنا."
           action={{ label: 'افتح الأدوات', href: '/tools' }}
         />
       </Card>
@@ -521,7 +549,7 @@ export function CostCard() {
         <CountUp value={fx(cost.actualUsd)} format={(n) => money(n, currency, locale)} />
       </p>
       <p className="mt-2 text-xs text-ink-500">
-        السقف لو كل الأدوات مدفوعة: {money(fx(cost.ceilingUsd), currency, locale)}
+        السقف لو كانت كل الأدوات مدفوعة: {money(fx(cost.ceilingUsd), currency, locale)}
       </p>
       <dl className="mt-4 flex flex-col gap-[6px]">
         {view.data.usage.slice(0, 3).map((u) => {
@@ -560,7 +588,7 @@ export function WeekCard() {
       <Container
         section="trend"
         skeleton={<SkelBlock className="h-[132px] w-full" />}
-        empty={<Empty icon="calendar" headline="أسبوع فاضي" action={{ label: 'اجدول نشر', href: '/calendar' }} />}
+        empty={<Empty icon="calendar" headline="أسبوع فارغ" action={{ label: 'جدوِل نشرًا', href: '/calendar' }} />}
       >
         <DayBars
           values={last7}
@@ -568,7 +596,7 @@ export function WeekCard() {
           longLabels={long}
           caption="منشورات لكل يوم، آخر ٧ أيام"
           seriesKey="week"
-          emptyHint="مفيش نشر"
+          emptyHint="لا نشر"
         />
       </Container>
     </Card>
@@ -786,6 +814,23 @@ export function IdeasCard() {
 
 /* ── the team ────────────────────────────────────────────────────────────── */
 
+/* Four roles, four readings. `owner` and `admin` both carry authority and share
+   the shield, but not the tone — an org has exactly one owner and confusing the
+   two is how somebody asks the wrong person for access. */
+const ROLE_TONE: Record<MemberRole, Tone> = {
+  owner: 'info',
+  admin: 'ok',
+  member: 'neutral',
+  viewer: 'muted',
+};
+
+const ROLE_ICON: Record<MemberRole, IconName> = {
+  owner: 'shield',
+  admin: 'shield',
+  member: 'user',
+  viewer: 'eye',
+};
+
 export function TeamCard() {
   const { view } = useStudio();
   const { locale } = usePrefs();
@@ -806,19 +851,24 @@ export function TeamCard() {
         <ul className="-mt-1 flex flex-col">
           {view.data.members.map((m) => (
             <li key={m.id} className="rule-dotted">
+              {/* One destination, `/team`, rather than a per-member route. The
+                  member page that used to live at `/team/[id]` read the old
+                  profiles roster and described a role model the database did not
+                  have; `/team` reads `memberships` and carries the controls that
+                  actually change a role. */}
               <Link
-                href={`/team/${m.id}`}
+                href="/team"
                 className="-mx-2 flex items-center gap-3 rounded-in px-2 py-[9px] transition-colors duration-150 ease-brand hover:bg-ink-50"
               >
                 <Avatar name={m.name} size={28} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body text-ink-900">{m.name}</span>
-                  <span className="block truncate text-xs text-ink-500">
-                    {m.lastSeen ? t('team.lastSeen', { t: since(m.lastSeen, locale) }) : t('team.neverSeen')}
+                  <span className="ltr-num block truncate font-mono text-mono-xs text-ink-500">
+                    {m.handle ? `@${m.handle}` : m.email}
                   </span>
                 </span>
-                <StatusPill tone={m.role === 'owner' ? 'info' : 'neutral'} icon={m.role === 'owner' ? 'shield' : 'eye'}>
-                  {t(m.role === 'owner' ? 'role.owner' : 'role.member')}
+                <StatusPill tone={ROLE_TONE[m.role]} icon={ROLE_ICON[m.role]}>
+                  {ROLE_LABEL_AR[m.role]}
                 </StatusPill>
               </Link>
             </li>

@@ -76,7 +76,7 @@ export function SourceDetail({
     return (
       <ErrorState
         headline={t('studio.details')}
-        cause="المصدر موجود في قاعدة البيانات لكنه خارج آخر لقطة بيانات — اعمل تحديث."
+        cause="المصدر موجود في قاعدة البيانات لكنه خارج آخر لقطة بيانات — حدّث الصفحة."
         onRetry={retry}
       />
     );
@@ -255,7 +255,7 @@ export function SourceDetail({
                   ) : (
                     <span className="inline-flex items-center gap-[5px] text-xs text-ink-400">
                       <Icon name="minus" size={12} />
-                      المعاينة لسه بتتجهّز على السيرفر
+                      المعاينة ما تزال تتجهّز على الخادم
                     </span>
                   )}
 

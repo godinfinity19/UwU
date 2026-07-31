@@ -26,7 +26,7 @@ async function pingN8n(baseUrl: string, apiKey: string): Promise<{ ok: boolean; 
     if (res.status === 401) return { ok: false, message: 'مفتاح API غير صحيح — راجعه من إعدادات n8n.' }
     return { ok: false, message: `n8n ردّ بحالة ${res.status}.` }
   } catch {
-    return { ok: false, message: 'تعذّر الوصول لـ n8n — راجع الرابط وإن السيرفر شغّال.' }
+    return { ok: false, message: 'تعذّر الوصول لـ n8n — راجع الرابط وتأكّد من أن الخادم يعمل.' }
   }
 }
 
@@ -67,7 +67,7 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
 
   const parsed = schema.safeParse({ base_url, api_key: apiKey })
   if (!parsed.success) {
-    return { ok: false, message: 'محتاج رابط n8n صحيح (https://) + مفتاح API.' }
+    return { ok: false, message: 'يلزم رابط n8n صحيح (https://) + مفتاح API.' }
   }
 
   const result = await pingN8n(parsed.data.base_url, parsed.data.api_key)
@@ -108,7 +108,7 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
     .eq('org_id', orgId)
     .maybeSingle()
   if (!conn?.base_url || !conn.api_key_ciphertext) {
-    return { ok: false, message: 'احفظ الرابط والمفتاح الأول.' }
+    return { ok: false, message: 'احفظ الرابط والمفتاح أولًا.' }
   }
 
   const result = await pingN8n(conn.base_url, decryptSecret(conn.api_key_ciphertext))
@@ -129,6 +129,6 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
 export async function installN8nWorkflows(_prev: ConnState, _formData: FormData): Promise<ConnState> {
   return {
     ok: false,
-    message: 'تركيب الـ workflows تلقائيًا بيتفعّل في الخطوة الجاية (media-worker) — قريبًا.',
+    message: 'التركيب التلقائي لمسارات العمل يُفعَّل في المرحلة القادمة (media-worker) — قريبًا.',
   }
 }

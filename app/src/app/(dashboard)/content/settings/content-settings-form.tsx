@@ -23,7 +23,7 @@ import { saveContentSettings, type ContentSettingsState } from './actions';
  * depended on which door you came in by. Now both read this row.
  *
  * The consequence of each position is written out rather than implied, because the
- * permissive one removes the product's declared first rule ("مفيش نشر بدون موافقة
+ * permissive one removes the product's declared first rule ("لا نشر بدون موافقة
  * إنسان") and the reader deserves to see that before they flip it, not after.
  */
 export function ContentSettingsForm() {
@@ -44,7 +44,7 @@ export function ContentSettingsForm() {
     <>
       <PageHeader
         title="إعداد المحتوى"
-        lede="مين اللي بيقرّر إن المقطع يتنشر — إنت ولا الأتمتة."
+        lede="من الذي يقرّر نشر المقطع — أنت أم الأتمتة."
         back={{ href: '/content', label: 'المحتوى' }}
       />
 
@@ -53,7 +53,7 @@ export function ContentSettingsForm() {
           <Card>
             <CardHead
               title="مراجعة قبل النشر"
-              sub={on ? 'مقفولة — النشر بيعدّي على طول' : 'شغّالة — لازم تعتمد بنفسك'}
+              sub={on ? 'معطّلة — النشر يمر مباشرة' : 'مفعّلة — يجب أن تعتمد بنفسك'}
             >
               <StatusPill tone={on ? 'warn' : 'ok'} icon={on ? 'alert' : 'shield'}>
                 {on ? 'بدون مراجعة' : 'محمي'}
@@ -71,13 +71,13 @@ export function ContentSettingsForm() {
             />
 
             <div className="flex items-start gap-4">
-              <Toggle checked={on} onChange={setOn} label="اسمح بالنشر من غير مراجعة" />
+              <Toggle checked={on} onChange={setOn} label="اسمح بالنشر دون مراجعة" />
               <div className="min-w-0 flex-1">
-                <p className="text-body font-medium text-ink-900">اسمح بالنشر من غير مراجعة</p>
+                <p className="text-body font-medium text-ink-900">اسمح بالنشر دون مراجعة</p>
                 <p className="mt-1 text-xs leading-relaxed text-ink-500">
-                  لما تكون شغّالة، أي مقطع جديد يقدر يتنشر من حالة «مسوّدة» على طول من غير ما حد
-                  يبصّ عليه. لما تكون مقفولة، لازم تفتح صفحة المحتوى، تراجع المقطع، وتضغط «اعتماد»
-                  الأول.
+                  عند تفعيله، يمكن نشر أي مقطع جديد من حالة «مسوّدة» مباشرة دون أن يطّلع عليه
+                  أحد. وعند تعطيله، يجب أن تفتح صفحة المحتوى وتراجع المقطع وتضغط «اعتماد»
+                  أولًا.
                 </p>
               </div>
             </div>
@@ -89,24 +89,24 @@ export function ContentSettingsForm() {
                 on={!on}
                 icon="shield"
                 tone="ok"
-                title="المراجعة شغّالة (الوضع الافتراضي)"
-                body="مفيش مقطع بيوصل لمنصة قبل ما تشوفه وتوافق. المقاطع الجديدة بتستنّى في صفحة المحتوى بعلامة «يحتاج مراجعة»."
+                title="المراجعة مفعّلة (الوضع الافتراضي)"
+                body="لا يصل أي مقطع إلى منصة قبل أن تراه وتوافق. المقاطع الجديدة تنتظر في صفحة المحتوى بعلامة «يحتاج مراجعة»."
               />
               <Consequence
                 on={on}
                 icon="alert"
                 tone="warn"
-                title="المراجعة مقفولة"
-                body="المقاطع تقدر تتنشر من غير ما تشوفها. الكابشن والهاشتاجات بيتولدوا بالذكاء الاصطناعي، فأي غلطة فيهم هتوصل للجمهور من غير ما حد يوقفها."
+                title="المراجعة معطّلة"
+                body="يمكن أن تُنشر المقاطع دون أن تراها. الكابشن والهاشتاجات يتولّدان بالذكاء الاصطناعي، فأي خطأ فيهما سيصل إلى الجمهور دون أن يوقفه أحد."
               />
             </ul>
 
             {waiting > 0 ? (
               <p className="mt-4 flex items-center gap-2 rounded-in border border-ink-150 bg-ink-50 px-3 py-2 text-xs text-ink-600">
                 <Icon name="layers" size={13} className="shrink-0" />
-                فيه {waiting} مقطع مستنّي مراجعة دلوقتي.
+                يوجد {waiting} مقطع ينتظر المراجعة حاليًا.
                 <ButtonLink href="/content" variant="ghost" size="sm" className="ms-auto shrink-0">
-                  راجعهم
+                  راجعها
                 </ButtonLink>
               </p>
             ) : null}
@@ -133,7 +133,7 @@ function SaveButton() {
   const { pending } = useFormStatus();
   return (
     <Button type="submit" variant="solid" icon="save" disabled={pending}>
-      {pending ? 'بنحفظ…' : 'احفظ'}
+      {pending ? 'جارٍ الحفظ…' : 'احفظ'}
     </Button>
   );
 }

@@ -25,10 +25,10 @@ export default function DashboardError({
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-prose flex-col items-center justify-center gap-4 px-5 text-center">
-      <h1 className="font-display text-page font-semibold text-ink-900">مش قادرين نحمّل الداشبورد</h1>
+      <h1 className="font-display text-page font-semibold text-ink-900">تعذّر تحميل لوحة التحكم</h1>
       <p className="text-body leading-relaxed text-ink-500">
-        حصل خطأ وإحنا بنقرأ بيانات المساحة. المشكلة مسجّلة عندنا بالتفصيل — جرّب تاني، ولو فضلت
-        كذا مرة يبقى فيه حاجة محتاجة تصليح مش مجرد إعادة تحميل.
+        حدث خطأ أثناء قراءة بيانات المساحة. المشكلة مسجّلة عندنا بالتفصيل — حاول مرة أخرى، وإذا تكرر
+        الخطأ عدة مرات فهناك شيء يحتاج إصلاحًا لا مجرد إعادة تحميل.
       </p>
       {error.digest ? (
         <p className="ltr-num font-mono text-mono-sm text-ink-400">مرجع الخطأ: {error.digest}</p>
@@ -38,7 +38,7 @@ export default function DashboardError({
         onClick={reset}
         className="mt-2 grid h-11 place-items-center rounded-full bg-ink-900 px-6 text-body font-medium text-white transition-colors duration-150 hover:bg-ink-700"
       >
-        جرّب تاني
+        حاول مرة أخرى
       </button>
     </div>
   )

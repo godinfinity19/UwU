@@ -182,7 +182,7 @@ export function ClipCard({
       {/* where it landed — a platform icon only ever means a real published row */}
       {publishedOn.length > 0 || failedOn.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-ink-150 bg-ink-50/60 px-3 py-2">
-          <span className="eyebrow">اتنشر على</span>
+          <span className="eyebrow">نُشر على</span>
           {publishedOn.map((p) => (
             <span
               key={p.id}
@@ -219,9 +219,9 @@ export function ClipCard({
         <p className="flex items-start gap-2 border-t border-ink-150 bg-ink-50/60 px-3 py-2 text-xs leading-relaxed text-ink-600">
           <Icon name="info" size={13} className="mt-[2px] shrink-0 text-success-ink" />
           <span>
-            وصل تيك توك — ومش هتلاقيه في <strong className="font-semibold">Drafts</strong>. افتح تطبيق الموبايل ←{' '}
+            وصل تيك توك — ولن تجده في <strong className="font-semibold">Drafts</strong>. افتح تطبيق الهاتف ←{' '}
             <strong className="font-semibold ltr">Inbox</strong> ←{' '}
-            <strong className="font-semibold ltr">System notifications</strong> ← رسالة «TikTok Platform» وكمّل النشر
+            <strong className="font-semibold ltr">System notifications</strong> ← رسالة «TikTok Platform» وأكمل النشر
             من هناك.
           </span>
         </p>
@@ -264,7 +264,7 @@ export function ClipCard({
               نشر
             </Button>
             <Button size="sm" variant="ghost" icon="history" disabled={moving} onClick={() => void move('reset')}>
-              إرجاع لمسوّدة
+              إرجاع إلى مسوّدة
             </Button>
           </>
         ) : null}
@@ -280,7 +280,7 @@ export function ClipCard({
 
         {clip.status === 'rejected' || clip.status === 'failed' ? (
           <Button size="sm" variant="ghost" icon="history" disabled={moving} onClick={() => void move('reset')}>
-            إرجاع لمسوّدة
+            إرجاع إلى مسوّدة
           </Button>
         ) : null}
 
@@ -337,7 +337,7 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
       open
       onClose={onClose}
       title="تعديل المقطع"
-      sub="القيم دي هي اللي نافذة النشر بتبدأ منها على كل منصة"
+      sub="هذه القيم هي التي تبدأ منها نافذة النشر على كل منصة"
       width={520}
       footer={
         <>
@@ -345,7 +345,7 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
             إلغاء
           </Button>
           <Button variant="solid" icon="check" disabled={busy} onClick={() => void submit()}>
-            {busy ? 'بيحفظ…' : 'احفظ'}
+            {busy ? 'جارٍ الحفظ…' : 'احفظ'}
           </Button>
         </>
       }
@@ -360,7 +360,7 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
           />
         </FormRow>
 
-        <FormRow label="الكابشن" htmlFor={`clip-caption-${clip.id}`}>
+        <FormRow label="التعليق" htmlFor={`clip-caption-${clip.id}`}>
           <textarea
             id={`clip-caption-${clip.id}`}
             rows={4}

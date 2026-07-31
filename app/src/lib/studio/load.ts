@@ -31,6 +31,7 @@
  */
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { loadRoster } from '@/lib/org/roster';
 import { getObjectStore } from '@/lib/storage/object-store';
 import { listSecretKeys } from '@/lib/secrets';
 import { studioDataSchema, PLATFORMS, type Platform, type StudioData } from '@/lib/types';
@@ -213,7 +214,12 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
     required('cost_scenarios', () => scoped('cost_scenarios')),
     db.from('content_profile').select('*').eq('org_id', orgId).maybeSingle(),
     db.from('settings').select('*').eq('org_id', orgId).maybeSingle(),
-    required('profiles', () => scoped('profiles').order('created_at', { ascending: true })),
+    /* NOT `scoped('profiles')`. A profile's `org_id` stopped being the tenancy in
+       migration 0013 — it now means "this user's default workspace" — so reading
+       profiles here would list someone in the agency they signed up under rather
+       than the agency being viewed, and hide anyone invited in from elsewhere.
+       `loadRoster` reads `memberships`, which is the roster. */
+    loadRoster(orgId).then((r) => r.members),
     optional('goals', () => scoped('goals').order('starts_at', { ascending: true }), degraded),
     optional('plans', () => scoped('plans').order('created_at', { ascending: false }), degraded),
     optional('usage_lines', () => scoped('usage_lines').order('label', { ascending: true }), degraded),
@@ -249,7 +255,7 @@ export async function loadStudioData(orgId: string): Promise<StudioLoad> {
   const ideas = mapIdeas(ideaRows as unknown as IdeaRow[], ideaPlatformRows as unknown as IdeaPlatformRow[]);
   const tools = mapTools(toolRows as unknown as ToolRow[]);
   const scenarios = mapScenarios(scenarioRows as unknown as ScenarioRow[]);
-  const members = mapMembers(memberRows as unknown as MemberRow[]);
+  const members = mapMembers(memberRows satisfies MemberRow[]);
   const goals = mapGoals(goalRows as unknown as GoalRow[]);
   const plans = mapPlans(planRows as unknown as PlanRow[]);
   const usage = mapUsage(usageRows as unknown as UsageRow[]);

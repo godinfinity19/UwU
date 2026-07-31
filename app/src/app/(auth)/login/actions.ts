@@ -26,12 +26,12 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const email = String(formData.get('email') ?? '').trim()
   const password = String(formData.get('password') ?? '')
 
-  if (!email) return { ok: false, message: 'اكتب الإيميل.' }
+  if (!email) return { ok: false, message: 'اكتب البريد الإلكتروني.' }
 
   // Brute-force guardrail (Constitution §8).
   const limit = rateLimit(rateLimitKey('login', email), LOGIN_LIMIT, LOGIN_WINDOW_MS)
   if (!limit.allowed) {
-    return { ok: false, message: 'محاولات كتير أوي — استنى شوية وحاول تاني.' }
+    return { ok: false, message: 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.' }
   }
 
   const supabase = createSupabaseServerClient()
@@ -42,7 +42,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       options: { emailRedirectTo: `${getOrigin()}/auth/callback` },
     })
     if (error) return { ok: false, message: friendlyLoginError(error.message) }
-    return { ok: true, message: 'بعتنا لك رابط دخول على الإيميل ✉️' }
+    return { ok: true, message: 'أرسلنا إليك رابط دخول على بريدك ✉️' }
   }
 
   const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -53,10 +53,10 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
 }
 
 const signupSchema = z.object({
-  email: z.string().trim().email('اكتب إيميل صحيح.'),
+  email: z.string().trim().email('اكتب بريدًا إلكترونيًا صحيحًا.'),
   password: z
     .string()
-    .min(PASSWORD_MIN_LENGTH, `كلمة السر لازم تكون ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`),
+    .min(PASSWORD_MIN_LENGTH, `يجب أن تكون كلمة السر ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`),
   /**
    * The signup form has ALWAYS rendered this field as required, and this action
    * has always thrown it away — it parsed `{email, password}` and never passed
@@ -90,7 +90,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
 
   const limit = rateLimit(rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
   if (!limit.allowed) {
-    return { ok: false, message: 'محاولات كتير أوي — استنى شوية وحاول تاني.' }
+    return { ok: false, message: 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.' }
   }
 
   const supabase = createSupabaseServerClient()
@@ -112,7 +112,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   // With confirmations enabled, Supabase "succeeds" for an existing email but
   // returns a user with no identities — surface it instead of a silent no-op.
   if (data.user && data.user.identities?.length === 0) {
-    return { ok: false, message: 'الإيميل ده مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.' }
+    return { ok: false, message: 'هذا البريد مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.' }
   }
 
   // Auto-confirm is on → session is live, go straight to the dashboard.
@@ -139,11 +139,11 @@ function getOrigin(): string {
 function friendlyLoginError(message: string): string {
   const m = message.toLowerCase()
   if (m.includes('not confirmed')) {
-    return 'الحساب مش مؤكَّد. راجع بريدك وفعّله من رابط التأكيد، أو ادخل برابط الإيميل.'
+    return 'الحساب غير مؤكَّد. راجع بريدك وفعّله من رابط التأكيد، أو ادخل برابط البريد.'
   }
-  if (m.includes('invalid')) return 'الإيميل أو كلمة السر غير صحيحة.'
+  if (m.includes('invalid')) return 'البريد أو كلمة السر غير صحيحة.'
   if (m.includes('rate') || m.includes('too many')) {
-    return 'محاولات كتير أوي — استنى شوية وحاول تاني.'
+    return 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
   }
   return `فشل الدخول: ${message}`
 }
@@ -151,13 +151,13 @@ function friendlyLoginError(message: string): string {
 function friendlySignupError(message: string): string {
   const m = message.toLowerCase()
   if (m.includes('already registered') || m.includes('already exists')) {
-    return 'الإيميل ده مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.'
+    return 'هذا البريد مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.'
   }
   if (m.includes('password')) {
     return `كلمة السر ضعيفة — استخدم ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`
   }
   if (m.includes('rate') || m.includes('too many')) {
-    return 'محاولات كتير أوي — استنى شوية وحاول تاني.'
+    return 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
   }
   return `فشل إنشاء الحساب: ${message}`
 }

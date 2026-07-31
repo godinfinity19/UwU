@@ -11,7 +11,32 @@
  * because of how the product is built.
  */
 
+import { PLANS, PLAN_ORDER, monthlyReelAllowance } from '@/lib/plans/catalog';
 import type { IconName } from '@/components/ui/Icon';
+
+/**
+ * The landing page's numeral system, in **one** place — and its existence is a flag.
+ *
+ * `lib/format.ts` renders Latin digits, because `lib/i18n.ts` sets `NUMERALS = 'latn'`:
+ * the whole dashboard shows `19`, not `١٩`, inside Arabic UI. That is a deliberate,
+ * named decision with a single point of control and I am not touching it.
+ *
+ * This page's prose, though, is Arabic-Indic throughout — ٩:١٦, ٥ منصات — and none of
+ * it goes through a formatter, because it is all string literals. So the landing
+ * page's numerals were never governed by the product's numeral system at all. The
+ * first version of the pricing count-up used `group()` and became the one Latin
+ * number on a page of Arabic-Indic ones.
+ *
+ * So: everything the page *formats* comes through here, and it matches the prose. The
+ * open question — whether the landing page should adopt the product's Latin numerals
+ * for consistency with the app, or keep its own for the marketing voice — is now one
+ * line plus a sweep of the literals in this file, rather than a hunt.
+ *
+ * It is declared HERE, above every export that reads it, because `HERO` and `TIERS`
+ * format numbers at module-evaluation time — a `const` used before its declaration
+ * is a temporal-dead-zone throw, not a hoisted `undefined`.
+ */
+export const siteNum = new Intl.NumberFormat('ar-EG', { numberingSystem: 'arab' });
 
 /** the five platforms, in the product's fixed categorical order */
 export const PLATFORMS: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
@@ -75,13 +100,16 @@ export const HERO = {
   /** the fixed half of the headline; the rotating half is `HEADLINE_ROTATE` */
   title: 'فيديو واحد،',
   description:
-    'ارفع الجلسة الطويلة مرة واحدة — والاستديو يقصّها مقاطع قصيرة، يكتب الكابشن بلهجتك، ويجدول النشر على الخمس منصات. انت بتوافق بس.',
+    'ارفع الجلسة الطويلة مرة واحدة — يقصّها الاستوديو مقاطع قصيرة، ويكتب الوصف بلغة الفيديو نفسه، ويجدول النشر على المنصات الخمس. دورك هو الموافقة فحسب.',
   placeholder: 'الصق رابط فيديو يوتيوب طويل',
   cta: 'جرّبه',
   /* `✦` and not `·` — the same separator the reference uses, and the only
-     decorative glyph on the page */
-  micro: 'مفيش كارت مطلوب  ✦  ٣ فيديوهات في الشهر مجانًا للأبد',
-  invalid: 'اكتب رابط كامل يبدأ بـ https://',
+     decorative glyph on the page.
+     The figure is read from the catalogue, never typed: a landing page whose
+     free tier says one thing while `assertMonthlyQuota` admits another is a
+     promise the server refuses at the till. */
+  micro: `دون بطاقة ائتمان  ✦  ${siteNum.format(PLANS.free.monthlySourceVideos)} فيديو مصدر شهريًا مجانًا`,
+  invalid: 'اكتب رابطًا كاملًا يبدأ بـ https://',
 } as const;
 
 /**
@@ -157,21 +185,21 @@ export const SLIDES: Slide[] = [
   {
     kind: 'review',
     stars: 5,
-    quote: 'كنت بقعد ساعتين أقص وأكتب كابشن. بقت ربع ساعة مراجعة.',
+    quote: 'كنت أقضي ساعتين في القص وكتابة الأوصاف. صارت ربع ساعة مراجعة.',
     name: 'اسم العميل',
-    role: 'ريفيو مؤقت',
+    role: 'مراجعة مؤقتة',
   },
   {
     kind: 'tip',
-    title: 'انشر في وقتك انت',
-    body: 'أفضل وقت محسوب من تفاعلك، مش من قائمة عامة.',
+    title: 'انشر في وقتك أنت',
+    body: 'أفضل وقت يُحسب من تفاعلك، لا من قائمة عامة.',
     href: '#what',
-    cta: 'إزاي بيتحسب',
+    cta: 'كيف يُحسب',
   },
 ];
 
 export const NAV_LINKS = [
-  { href: '#how', label: 'إزاي بيشتغل' },
+  { href: '#how', label: 'كيف يعمل' },
   { href: '#what', label: 'المميزات' },
   { href: '#price', label: 'الأسعار' },
   { href: '#faq', label: 'أسئلة' },
@@ -180,9 +208,9 @@ export const NAV_LINKS = [
 /** the KPI strip — same shape as the dashboard's, because it is the same component */
 export const FACTS: { label: string; value: number; suffix?: string; note: string }[] = [
   { label: 'منصات من رفعة واحدة', value: 5, note: 'يوتيوب · تيك توك · إنستجرام · فيسبوك · سناب' },
-  { label: 'متوسط طول المقطع', value: 90, suffix: 'ث', note: 'مقصوص على جملة كاملة مش على وقت ثابت' },
-  { label: 'تبويبات بتفتحها بإيدك', value: 0, note: 'النشر والجدولة من نفس الشاشة' },
-  { label: 'خطوات عليك انت', value: 1, note: 'المراجعة. الباقي بيمشي لوحده' },
+  { label: 'متوسط طول المقطع', value: 90, suffix: 'ث', note: 'يُقَصّ عند جملة كاملة لا عند زمن ثابت' },
+  { label: 'تبويبات تفتحها بنفسك', value: 0, note: 'النشر والجدولة من الشاشة نفسها' },
+  { label: 'خطوات تقع عليك', value: 1, note: 'المراجعة. وما عداها يمضي وحده' },
 ];
 
 /**
@@ -215,7 +243,7 @@ export const FACTS: { label: string; value: number; suffix?: string; note: strin
 export const MECHANICS = {
   eyebrow: 'المحرّك',
   title: 'مصدر واحد، وكل منصة تتكلّم لغتها.',
-  lede: 'ترفع الجلسة الطويلة مرة واحدة. الاستديو يقراها ويطلّع لكل منصة النسخة اللي بتشتغل عندها — المقاس، والطول، والكابشن، والهاشتاجات. نفس الفكرة، بخمس لهجات.',
+  lede: 'ترفع الجلسة الطويلة مرة واحدة. يقرؤها الاستوديو ويُخرج لكل منصة النسخة التي تصلح لها — المقاس، والطول، والوصف، والوسوم. الفكرة نفسها، بخمس لهجات.',
   cardKicker: 'المصدر الواحد',
   cardTitle: 'مصدر واحد',
   cardFoot: 'فيديو واحد داخل · خمس نسخ خارجة',
@@ -237,11 +265,11 @@ export const MECHANICS = {
  * the compiler asking what it gets.
  */
 export const SOURCE_COPY: Record<PlatformMark['key'], string> = {
-  youtube: 'Shorts رأسي ٩:١٦. العنوان بيتكتب قصير عشان ميتقطّعش في التوصيات، والروابط بتروح للوصف.',
-  facebook: 'Reels رأسي. أول سطر في الكابشن هو الخُطّاف — الباقي بيتلوى تحت «المزيد» فبيتكتب تاني.',
-  instagram: 'Reels ٩:١٦ مع غلاف مقتطع من أحسن فريم، والهاشتاجات بتتوزّع على السياق مش بتترصّ في الآخر.',
-  tiktok: '٩:١٦ بمساحة آمنة تحت لواجهة التطبيق. الكابشن والهاشتاجات في نفس الحقل، فالعدّ بيتحسب سوا.',
-  snapchat: 'Spotlight رأسي، مفيش حروف على حرف الشاشة، والصوت بيبدأ من أول ثانية مش بعد مقدمة.',
+  youtube: 'Shorts رأسي ٩:١٦. يُكتب العنوان قصيرًا كي لا يُقتطع في التوصيات، وتُحال الروابط إلى الوصف.',
+  facebook: 'Reels رأسي. السطر الأول من الوصف هو الخُطّاف — وما بعده ينطوي تحت «المزيد»، فيُعاد كتابته.',
+  instagram: 'Reels ٩:١٦ بغلاف مقتطع من أفضل لقطة، وتُوزَّع الوسوم على السياق بدل رصّها في النهاية.',
+  tiktok: '٩:١٦ بمساحة آمنة أسفل الشاشة لواجهة التطبيق. الوصف والوسوم في الحقل نفسه، فيُحسب طولهما معًا.',
+  snapchat: 'Spotlight رأسي، بلا حروف على حافة الشاشة، ويبدأ الصوت من الثانية الأولى لا بعد مقدمة.',
 };
 
 /**
@@ -266,17 +294,17 @@ export const ENVIRONMENTS: {
   state: 'live' | 'soon';
   lines: [string, string];
 }[] = [
-  { name: 'n8n', state: 'live', lines: ['سيرفرك الخاص', 'بيئتك، مفاتيحك'] },
-  { name: 'Make', state: 'soon', lines: ['سيرفرك الخاص', 'بيئتك، مفاتيحك'] },
-  { name: 'Zapier', state: 'soon', lines: ['سيرفرك الخاص', 'بيئتك، مفاتيحك'] },
-  { name: 'Albato', state: 'soon', lines: ['سيرفرك الخاص', 'بيئتك، مفاتيحك'] },
-  { name: 'ActivePieces', state: 'soon', lines: ['سيرفرك الخاص', 'بيئتك، مفاتيحك'] },
+  { name: 'n8n', state: 'live', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
+  { name: 'Make', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
+  { name: 'Zapier', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
+  { name: 'Albato', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
+  { name: 'ActivePieces', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
 ];
 
 export const ENV_SECTION = {
   eyebrow: 'البيئة',
-  title: 'بيشتغل جوّه سيرفرك، مش جوّه سيرفرنا',
-  lede: 'الأتمتة بتعيش في بيئتك انت. المفاتيح بتتخزّن مشفّرة عندك، والاستديو بيدق الجرس بس.',
+  title: 'يعمل داخل خادمك، لا داخل خادمنا',
+  lede: 'الأتمتة تعيش في بيئتك أنت. المفاتيح تُخزَّن مشفَّرة لديك، والاستوديو يقرع الجرس لا أكثر.',
 } as const;
 
 /**
@@ -296,26 +324,6 @@ export const ENV_SECTION = {
  * `span` is the column count. `pattern` is the watermark behind the card. `feed`
  * marks the one card whose body is a live list instead of a paragraph.
  */
-/**
- * The landing page's numeral system, in **one** place — and its existence is a flag.
- *
- * `lib/format.ts` renders Latin digits, because `lib/i18n.ts` sets `NUMERALS = 'latn'`:
- * the whole dashboard shows `19`, not `١٩`, inside Arabic UI. That is a deliberate,
- * named decision with a single point of control and I am not touching it.
- *
- * This page's prose, though, is Arabic-Indic throughout — ٩:١٦, ٥ منصات, ٣ فيديوهات —
- * and none of it goes through a formatter, because it is all string literals. So the
- * landing page's numerals were never governed by the product's numeral system at all.
- * The first version of the pricing count-up used `group()` and became the one Latin
- * number on a page of Arabic-Indic ones, inside a card whose own feature list says ٣.
- *
- * So: everything the page *formats* comes through here, and it matches the prose. The
- * open question — whether the landing page should adopt the product's Latin numerals
- * for consistency with the app, or keep its own for the marketing voice — is now one
- * line plus a sweep of the literals in this file, rather than a hunt.
- */
-export const siteNum = new Intl.NumberFormat('ar-EG', { numberingSystem: 'arab' });
-
 export const FEATURES: {
   icon: IconName;
   eyebrow: string;
@@ -335,7 +343,7 @@ export const FEATURES: {
     icon: 'scissors',
     eyebrow: 'القص',
     title: 'قص ريلز على جملة كاملة',
-    body: 'كل مقطع له بداية ونهاية طبيعية، ومعاه خريطة توريك جاي من فين في الفيديو الأصلي — عشان تشوف لو المودل بيحلب نفس الخمس دقايق ولا بيقرا الساعة كلها.',
+    body: 'لكل مقطع بداية ونهاية طبيعيتان، ومعه خريطة تدلّك على موضعه من الفيديو الأصلي — لترى بنفسك أيستنزف النموذج الدقائق الخمس ذاتها أم يقرأ الساعة كاملة.',
     span: 7,
     ink: true,
     pattern: 'cut',
@@ -344,8 +352,8 @@ export const FEATURES: {
   {
     icon: 'captions',
     eyebrow: 'الكابشن',
-    title: 'كابشن تلقائي بلغة الفيديو',
-    body: 'كابشن وهاشتاجات لكل منصة على حدة، مبنية على اللي اتقال في المقطع مش على قالب.',
+    title: 'وصف تلقائي بلغة الفيديو',
+    body: 'وصف ووسوم لكل منصة على حدة، مبنيّة على ما قيل في المقطع لا على قالب جاهز.',
     span: 5,
     demo: 'caption',
   },
@@ -353,7 +361,7 @@ export const FEATURES: {
     icon: 'sparkles',
     eyebrow: 'المساعد',
     title: 'منظومة واحدة، مساعد واحد',
-    body: 'الأدوات اللي بتقرا مفتوحة، واللي بتكتب بتعدّي على نفس الحارس اللي الأزرار بتعدّي عليه — عشان ميبقاش فيه مسار نشر تاني غير محسوب.',
+    body: 'أدوات القراءة مفتوحة، وأدوات الكتابة تمرّ على الحارس نفسه الذي تمرّ عليه الأزرار — كي لا يوجد مسار نشر ثانٍ غير محسوب.',
     span: 7,
     pattern: 'grid',
     demo: 'gate',
@@ -362,7 +370,7 @@ export const FEATURES: {
     icon: 'team',
     eyebrow: 'الفريق',
     title: 'مهام الفريق',
-    body: 'طابور مراجعة يعرف مين ماسك إيه.',
+    body: 'طابور مراجعة يعرف مَن يتولّى ماذا.',
     span: 5,
     demo: 'feed',
   },
@@ -370,9 +378,9 @@ export const FEATURES: {
 
 /** the three rows inside the team-tasks card, cycling one at a time */
 export const TEAM_FEED: { name: string; status: string }[] = [
-  { name: 'محمود', status: 'بيراجع' },
-  { name: 'سارة', status: 'بتعدّل' },
-  { name: 'كريم', status: 'بيخطّط' },
+  { name: 'محمود', status: 'يراجع' },
+  { name: 'سارة', status: 'تُعدّل' },
+  { name: 'كريم', status: 'يخطّط' },
 ];
 
 export const STEPS: { icon: IconName; n: string; title: string; body: string }[] = [
@@ -380,30 +388,52 @@ export const STEPS: { icon: IconName; n: string; title: string; body: string }[]
     icon: 'upload',
     n: '٠١',
     title: 'ارفع',
-    body: 'رابط أو ملف. الاستديو بيقراه، بيفرّغ الصوت، وبيدوّر على اللحظات اللي تستاهل تتقص.',
+    body: 'رابط أو ملف. يقرؤه الاستوديو، ويفرّغ الصوت، ويبحث عن اللحظات الجديرة بالقص.',
   },
   {
     icon: 'check-circle',
     n: '٠٢',
     title: 'راجع',
-    body: 'كل مقطع بدرجة وكابشن مقترح، وبتشوف جزء الفيديو اللي جاي منه. توافق أو تعدّل أو ترفض.',
+    body: 'لكل مقطع درجة ووصف مقترح، وترى الجزء الذي جاء منه من الفيديو. توافق أو تُعدّل أو ترفض.',
   },
   {
     icon: 'send',
     n: '٠٣',
     title: 'انشر',
-    body: 'اللي وافقت عليه بيروح لكل منصة موصولة بمقاسها — دلوقتي، أو في أفضل وقت محسوب من بياناتك.',
+    body: 'ما وافقت عليه يذهب إلى كل منصة متصلة بمقاسها — الآن، أو في أفضل وقت يُحسب من بياناتك.',
   },
 ];
 
 /** the closing panel — the wireframe's last section, verbatim */
 export const CLOSING = {
-  title: 'مش عارف تبدأ منين؟',
-  lede: 'كلّمنا وهنمشي معاك على أول فيديو خطوة بخطوة — أو ابدأ بنفسك دلوقتي، الحساب مجاني.',
+  title: 'لا تعرف من أين تبدأ؟',
+  lede: 'تواصل معنا لنسير معك في أول فيديو خطوة بخطوة — أو ابدأ بنفسك الآن، فالحساب مجاني.',
   primary: 'ابدأ بنفسك',
-  secondary: 'تواصل معانا',
+  secondary: 'تواصل معنا',
 } as const;
 
+/**
+ * The pricing cards — **derived from `lib/plans/catalog.ts`, never retyped.**
+ *
+ * This block used to be three hand-written literals, and every one of them
+ * disagreed with the product: it advertised ٣ videos a month on the free tier
+ * where `assertMonthlyQuota` admits **one**, ٣٠ on the paid tier where the
+ * catalogue says twelve, and «فيديوهات بلا حد» for a plan capped at forty. A
+ * landing page that promises an allowance the server refuses at the first upload
+ * is not a marketing exaggeration; it is a page that sells a product we then
+ * decline to deliver.
+ *
+ * `amount` is `0` on every card **on purpose.** There is no payment integration
+ * anywhere in this repository — no checkout, no provider, no webhook — so a
+ * figure here would be an invented commercial fact, and `per` carries the
+ * catalogue's own `priceNoteAr` instead. The moment a provider exists, the price
+ * belongs in `catalog.ts` beside the allowance it buys, and this file keeps
+ * reading it from there.
+ *
+ * `href` is what makes the card a real control rather than a decorative button:
+ * the free tier goes to signup, and the paid tiers go to the contact route,
+ * because being contacted IS how a paid plan is bought today.
+ */
 export const TIERS: {
   name: string;
   /** the number, not a string: the same value feeds `CountUp` and the rendered
@@ -413,67 +443,59 @@ export const TIERS: {
   note: string;
   featured: boolean;
   cta: string;
+  href: string;
   rows: string[];
-}[] = [
-  {
-    name: 'البداية',
+}[] = PLAN_ORDER.map((id) => {
+  const plan = PLANS[id];
+  const free = id === 'free';
+  return {
+    name: plan.nameAr,
     amount: 0,
-    per: 'مجانًا',
-    note: 'للتجربة على فيديو أو اتنين في الشهر.',
-    featured: false,
-    cta: 'ابدأ مجانًا',
-    rows: ['٣ فيديوهات في الشهر', 'منصّتين موصولين', 'قص وكابشن تلقائي', 'جدولة أساسية'],
-  },
-  {
-    name: 'المنشئ',
-    amount: 19,
-    per: 'دولار / شهر',
-    note: 'للي بينشر بانتظام على كل المنصات.',
-    featured: true,
-    cta: 'ابدأ ١٤ يوم تجربة',
+    per: plan.priceNoteAr,
+    note: plan.taglineAr,
+    // The middle card is the recommended one, as in every pricing table.
+    featured: id === 'creator',
+    cta: free ? 'ابدأ مجانًا' : 'تواصل معنا',
+    href: free ? '/signup' : '#contact',
     rows: [
-      '٣٠ فيديو في الشهر',
-      'الخمس منصات',
-      'أفضل وقت نشر محسوب من بياناتك',
-      'أهداف شهرية ومتابعة الوتيرة',
-      'تحليلات لكل منصة',
+      `${siteNum.format(plan.monthlySourceVideos)} فيديو مصدر شهريًا`,
+      `حتى ${siteNum.format(monthlyReelAllowance(plan))} مقطعًا قصيرًا في الشهر`,
+      `${siteNum.format(plan.seats)} من المقاعد`,
+      'المنصات الخمس، وجدولة، وتحليلات',
+      ...(id === 'free' ? [] : ['دعم ذو أولوية']),
+      ...(id === 'business' ? ['جلسة تهيئة مباشرة عند التركيب'] : []),
     ],
-  },
-  {
-    name: 'الفريق',
-    amount: 49,
-    per: 'دولار / شهر',
-    note: 'لما يبقى فيه أكتر من واحد بيراجع وينشر.',
-    featured: false,
-    cta: 'كلّمنا',
-    rows: ['فيديوهات بلا حد', 'أعضاء وأدوار وصلاحيات', 'طابور مراجعة وموافقات', 'سجل كامل لكل تشغيلة', 'دعم بأولوية'],
-  },
-];
+  };
+});
 
 export const FAQ: { q: string; a: string }[] = [
   {
-    q: 'إزاي بيختار اللحظات اللي بيقصّها؟',
-    a: 'بيفرّغ الصوت الأول، وبعدين بيدوّر على الأماكن اللي فيها جملة كاملة ليها بداية ونهاية — سؤال وجوابه، أو نقطة اتشرحت وخلصت. كل مقطع بيطلع بدرجة، وانت شايف جزء الفيديو الأصلي اللي جاي منه، فتحكم بنفسك مش تصدّق الدرجة وخلاص.',
+    q: 'كيف يختار اللحظات التي يقصّها؟',
+    a: 'يفرّغ الصوت أولًا، ثم يبحث عن المواضع التي تحوي جملة كاملة لها بداية ونهاية — سؤال وجوابه، أو فكرة شُرحت وانتهت. يخرج كل مقطع بدرجة، وترى الجزء الذي جاء منه من الفيديو الأصلي، فتحكم بنفسك بدل أن تصدّق الدرجة وحدها.',
   },
   {
-    q: 'هل بينشر من غير ما أوافق؟',
-    a: 'لأ. مفيش مقطع بيسيب المنصة قبل موافقتك، والجدولة نفسها بتحصل بعد الموافقة. النشر التلقائي الكامل إعداد بتفتحه بنفسك، وبيفضل مقفول افتراضيًا.',
+    q: 'هل ينشر دون موافقتي؟',
+    a: 'لا. لا يغادر أي مقطع إلى منصة قبل موافقتك، والجدولة نفسها تقع بعد الموافقة. والنشر التلقائي الكامل إعدادٌ تفتحه بنفسك، ويبقى مغلقًا افتراضيًا.',
   },
   {
-    q: 'لو منصّة رفضت النشر بيحصل إيه؟',
-    a: 'بيتوقف عندها هي بس والباقي بيكمّل. المنصة اللي وقفت بتظهر في «نظرة عامة» مكتوب عليها السبب — توكن انتهى، حساب مش موصول، بيانات ناقصة — ومعاها الزرار اللي يصلّحها. مفيش فشل صامت.',
+    q: 'ماذا يحدث إن رفضت منصة النشر؟',
+    a: 'يتوقف عندها وحدها ويمضي الباقي. وتظهر المنصة المتوقّفة في «نظرة عامة» مكتوبًا عليها السبب — رمز وصول منتهٍ، أو حساب غير متصل، أو بيانات ناقصة — ومعها الزر الذي يصلحها. لا فشل صامت.',
   },
   {
-    q: 'مين بيشوف الفيديوهات بتاعتي؟',
-    a: 'إنت وأعضاء فريقك اللي انت مضيفهم. مفاتيح المنصات بتتخزّن مشفّرة ومبترجعش للمتصفح تاني بعد ما تتدخل — ولا حتى لك.',
+    q: 'من يرى مقاطعي؟',
+    a: 'أنت وأعضاء فريقك الذين أضفتهم. وتُخزَّن مفاتيح المنصات مشفَّرة ولا تعود إلى المتصفح بعد إدخالها — ولا حتى إليك.',
   },
   {
-    q: 'أقدر أستخدمه بالعربي؟',
-    a: 'أيوه. الواجهة عربي وإنجليزي، والاتجاه بيتقلب مع اللغة. الكابشن والهاشتاجات بتتولّد بلغة الفيديو نفسه.',
+    q: 'هل أستطيع استخدامه بالعربية؟',
+    a: 'نعم. الواجهة عربية وإنجليزية، ويتبدّل الاتجاه مع اللغة. ويُولَّد الوصف والوسوم بلغة الفيديو نفسه.',
   },
   {
-    q: 'أقدر ألغي في أي وقت؟',
-    a: 'أيوه، من الإعدادات وبضغطة واحدة، وبتكمّل لآخر الشهر المدفوع. مفيش مكالمة ومفيش نموذج تملاه.',
+    /* The honest answer, not the reassuring one. There is no billing provider in
+       this codebase, so there is no subscription to cancel from settings and no
+       "paid month" to run out — saying otherwise would promise a control that
+       does not exist on any screen. */
+    q: 'كيف يتم الاشتراك والإلغاء؟',
+    a: 'الباقة المجانية تبدأ بالتسجيل فورًا ودون بطاقة. أمّا الباقتان المدفوعتان فتُفعَّلان بالتواصل معنا اليوم — لم تُدمَج بوابة دفع بعد، ولذلك لا يوجد خصم تلقائي ولا اشتراك يتجدّد من تلقاء نفسه، ويكفي أن تخبرنا للتوقّف.',
   },
 ];
 
@@ -481,7 +503,7 @@ export const FOOT_COLS: { title: string; links: { label: string; href: string }[
   {
     title: 'المنتج',
     links: [
-      { label: 'إزاي بيشتغل', href: '#how' },
+      { label: 'كيف يعمل', href: '#how' },
       { label: 'المميزات', href: '#what' },
       { label: 'الأسعار', href: '#price' },
       { label: 'أسئلة', href: '#faq' },

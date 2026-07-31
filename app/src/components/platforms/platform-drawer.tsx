@@ -155,7 +155,7 @@ export function PlatformDrawer({
                   <InsightsPanel platform={platformId} />
                 ) : (
                   <p className="rounded-card border border-dashed border-border/70 bg-card2/40 px-6 py-16 text-center text-sm text-muted">
-                    اربط المنصة بالمفاتيح عشان تشوف التحليلات وأفضل أوقات النشر.
+                    اربط المنصة بالمفاتيح لعرض التحليلات وأفضل أوقات النشر.
                   </p>
                 )
               ) : isOAuthPlatform(platformId) ? (
@@ -164,7 +164,7 @@ export function PlatformDrawer({
                 <div className="space-y-4">
                   <ManualConnectForm meta={meta} status={status} />
                   <p className="text-xs leading-relaxed text-muted">
-                    كل المفاتيح بتتخزّن مشفّرة في الخزنة — ومش بتتعرض تاني بعد الحفظ.
+                    كل المفاتيح تُخزَّن مشفّرة في الخزنة — ولا تُعرض مرة أخرى بعد الحفظ.
                   </p>
                 </div>
               )}

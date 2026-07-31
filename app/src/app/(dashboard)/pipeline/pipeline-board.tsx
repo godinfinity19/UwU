@@ -94,7 +94,7 @@ export function PipelineBoard({ media }: { media: Record<string, ClipMedia> }) {
               </ButtonLink>
             ) : (
               <Button variant="solid" icon="wand" disabled={starting} onClick={() => void runLatest()}>
-                {starting ? 'بنبعت…' : t('action.processLatest')}
+                {starting ? 'جارٍ الإرسال…' : t('action.processLatest')}
               </Button>
             )}
             <Button variant="outline" icon="link" onClick={() => openOverlay({ kind: 'manualUrl' })}>
@@ -169,7 +169,7 @@ export function PipelineBoard({ media }: { media: Record<string, ClipMedia> }) {
       {/* the archive is one navigation away, and says how much is in it */}
       {archived > 0 ? (
         <ButtonLink href="/content" variant="outline" icon="library" className="self-start">
-          {t('unit.clips', { n: archived })} خلّصوا — شوفهم في المحتوى
+          {t('unit.clips', { n: archived })} انتهت — اطّلع عليها في المحتوى
         </ButtonLink>
       ) : null}
     </>
@@ -190,8 +190,8 @@ function LaneEmpty({ lane, archived }: { lane: Lane; archived: number }) {
   return archived > 0 ? (
     <Empty
       icon="check-circle"
-      headline="كل الشغل هنا خلص"
-      body="كل المقاطع اتنشرت أو اتحسمت — تلاقيها في صفحة «المحتوى». ابدأ فيديو جديد وقت ما تكون جاهز."
+      headline="كل العمل هنا انتهى"
+      body="كل المقاطع نُشرت أو حُسمت — تجدها في صفحة «المحتوى». ابدأ فيديو جديدًا متى كنت جاهزًا."
       action={{ label: 'افتح المحتوى', href: '/content' }}
     />
   ) : (
@@ -222,11 +222,11 @@ function StuckNotice({ stuck }: { stuck: StuckPublish[] }) {
     <Callout
       tone="warn"
       icon="history"
-      title={`${stuck.length} ${stuck.length === 1 ? 'مقطع واقف' : 'مقاطع واقفة'} في «جاري النشر»`}
+      title={`${stuck.length} ${stuck.length === 1 ? 'مقطع متوقف' : 'مقاطع متوقفة'} في «جاري النشر»`}
     >
       <p className="text-xs leading-relaxed">
-        n8n استلم الطلب ورجّع 200، وبعدين التشغيلة ماتت من غير ما تقول. المصحّح بيرجّعهم لـ«معتمد» في أول استطلاع —{' '}
-        <strong className="font-semibold">بيرجّع لورا بس</strong>، عمره ما بيقدّم حاجة لـ«منشور».
+        n8n استلم الطلب وأعاد 200، ثم ماتت التشغيلة دون إعلان. المصحّح يعيدها إلى «معتمد» في أول استطلاع —{' '}
+        <strong className="font-semibold">يرجع إلى الخلف فقط</strong>، ولا يقدّم شيئًا إلى «منشور» أبدًا.
       </p>
       <ul className="mt-2 flex flex-col gap-1">
         {stuck.map((s) => (

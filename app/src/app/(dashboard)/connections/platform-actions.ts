@@ -67,11 +67,11 @@ export async function savePlatformKeys(
   } catch (e) {
     // Vault errors carry key names only (no values) — safe to log, not to show.
     console.error('[platform-actions] save failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'حصل خطأ أثناء الحفظ — جرّب تاني.' }
+    return { ok: false, message: 'حدث خطأ أثناء الحفظ — حاول مرة أخرى.' }
   }
 
   if (savedCount === 0) {
-    return { ok: false, message: 'اكتب قيمة واحدة على الأقل — الحقول الفاضية بتحتفظ بالمحفوظ.' }
+    return { ok: false, message: 'اكتب قيمة واحدة على الأقل — الحقول الفارغة تحتفظ بالمحفوظ.' }
   }
 
   revalidatePath(CONNECTIONS_PATH)
@@ -95,7 +95,7 @@ export async function disconnectPlatform(
     }
   } catch (e) {
     console.error('[platform-actions] disconnect failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'حصل خطأ أثناء الفصل — جرّب تاني.' }
+    return { ok: false, message: 'حدث خطأ أثناء الفصل — حاول مرة أخرى.' }
   }
 
   revalidatePath(CONNECTIONS_PATH)

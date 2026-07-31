@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 
 import { cn } from '@/lib/cn';
 import { money } from '@/lib/format';
@@ -10,25 +10,38 @@ import { usePrefs, useT } from '@/lib/prefs';
 import { useStudio } from '@/lib/studio/provider';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
+import { ButtonLink } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
+import { CapabilityNote } from '@/components/ui/Capability';
 import { Card, CardHead } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
-import { StatusPill } from '@/components/ui/Pill';
+import { IntegrationBadge, KIND_SUB, Provenance, integrationOf } from '../tools-client';
 
 /**
- * One tool: what it costs, when you need it, and what you would use instead.
+ * One tool: what it does for this system, what could be built with it, and —
+ * last — what to budget for it.
+ *
+ * The order is the argument. This page used to open on the price as a KPI,
+ * which turned a research row into a product listing; the catalogue's job is
+ * build-vs-buy research, and nothing in this product purchases, activates or
+ * meters a tool. So the integration story leads, and the price sits in a card
+ * of its own labelled as a planning reference.
+ *
+ * `tools.in_use` is rendered nowhere on this page. The column has no writer —
+ * no screen sets it and migration 0010 is what adds it — so a pill reading it
+ * would report a database default as a fact about the stack. The one place it
+ * survives is the cost reference on the index page, where it is labelled as a
+ * flag, not a state.
  *
  * A client route because the row comes from the request-level snapshot the
- * dashboard layout already loaded — reading `tools` again on the server would be
- * a second source of truth for the same row.
+ * dashboard layout already loaded — reading `tools` again on the server would
+ * be a second source of truth for the same row. `tools` is a *required* read,
+ * so it never degrades to empty the way `plans` and `goals` do: an id that is
+ * not in the snapshot is a genuinely wrong address, and a bare 404 is the
+ * correct answer.
  *
- * `tools` is a *required* read, so it never degrades to empty the way `plans` and
- * `goals` do: an id that is not in the snapshot is a genuinely wrong address, and
- * a bare 404 is the correct answer. (`in_use` is the one column that can be
- * absent — see the note in the details panel.)
- *
- * Everything here is a reading. The only control on the page is the tool's own
- * website, which is a real navigation.
+ * Nothing here writes. The only actions are real navigations: the app route
+ * where the wiring is managed, and the tool's own website.
  */
 export default function ToolPage(): ReactElement {
   const params = useParams<{ id: string }>();
@@ -39,9 +52,18 @@ export default function ToolPage(): ReactElement {
   const tool = view.data.tools.find((x) => x.id === params.id);
   if (!tool) notFound();
 
+  const integration = integrationOf(tool);
   const free = tool.priceMinUsd === 0 && tool.priceMaxUsd === 0;
   const isRange = !free && tool.priceMinUsd !== tool.priceMaxUsd;
   const money0 = (usd: number): string => money(fx(usd), currency, locale);
+
+  /* Wired rows carry the route where their wiring lives; a connectable row
+     without one still gets a real door, because n8n — managed from the
+     connections page — is how every public interface is reached. A reference
+     row gets no link at all: there is nothing in this app to open for it. */
+  const wiringHref =
+    integration.href ?? (integration.kind === 'connectable' ? '/connections' : undefined);
+  const wiringLabel = integration.hrefLabel ?? t('action.openConnections');
 
   /* Real once `cost_scenarios.items` carries tool ids; today it holds priced line
      objects, so this resolves to nothing and the panel simply does not render —
@@ -52,20 +74,74 @@ export default function ToolPage(): ReactElement {
     <>
       <PageHeader
         title={tool.name}
-        back={{ href: '/tools', label: t('tools.title') }}
+        back={{ href: '/tools', label: 'الأدوات والتكامل' }}
         eyebrow={tool.category}
         lede={tool.purpose || undefined}
-        /* Only the positive claim is made. `in_use` is false for every row until
-           migration 0010 adds the column, so stamping "not in use" on every tool
-           would be reporting a missing column as a fact about the stack. */
-        actions={tool.inUse ? <StatusPill tone="ok">شغّالة في الستاك</StatusPill> : null}
+        actions={<IntegrationBadge kind={integration.kind} />}
       />
 
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
+        <RevealItem className="flex lg:col-span-7">
+          <Card>
+            <CardHead title="موقعها من هذا النظام" sub={KIND_SUB[integration.kind]} />
+
+            <p className="max-w-prose text-body leading-relaxed text-ink-700">{integration.role}</p>
+
+            {/* The connection claim made concrete: the door is a workflow node,
+                not a switch in this app — saying so here keeps the link honest. */}
+            {integration.kind === 'connectable' ? (
+              <p className="mt-3 max-w-prose text-body leading-relaxed text-ink-600">
+                طريق الوصل هو n8n: عقدة HTTP داخل مسار العمل تستدعي واجهة الأداة مباشرة. لا يوجد زر تفعيل في هذا التطبيق
+                — الوصل خطوة تُبنى في المسار.
+              </p>
+            ) : null}
+
+            {tool.whenNeeded ? (
+              <div className="mt-4">
+                <p className="eyebrow">متى تحتاجها</p>
+                <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-600">{tool.whenNeeded}</p>
+              </div>
+            ) : null}
+
+            {tool.note ? (
+              <div className="mt-4">
+                <Callout icon="info" tone="info">
+                  {tool.note}
+                </Callout>
+              </div>
+            ) : null}
+
+            {/* For the AI providers the wiring claim is not a judgement call:
+                the capability registry — the same source the settings page
+                reads — states how finished it is, so its text renders here. */}
+            {integration.capabilityId ? (
+              <div className="mt-4">
+                <CapabilityNote id={integration.capabilityId} />
+              </div>
+            ) : null}
+
+            {wiringHref ? (
+              <div className="mt-4">
+                <ButtonLink href={wiringHref} variant="outline" icon="link">
+                  {wiringLabel}
+                </ButtonLink>
+              </div>
+            ) : null}
+
+            <div className="mt-4">
+              <Provenance>
+                تصنيف الوصل مكتوب في شفرة هذه الصفحات ومطابَق باسم الأداة، إذ لا يحمل جدول{' '}
+                <code className="ltr-num font-mono">tools</code> عمودًا يصف الوصل — والاسم غير المعروف يُعرض كمرجع بدل أن
+                يُدّعى عنه شيء.
+              </Provenance>
+            </div>
+          </Card>
+        </RevealItem>
+
         <RevealItem className="flex lg:col-span-5">
           <Card>
-            <CardHead title={t('tools.cost')} />
-            <p className={cn('text-kpi font-bold tabular-nums', free && 'text-success-ink')}>
+            <CardHead title="سعر مرجعي" sub="للتخطيط فقط" />
+            <p className={cn('text-stat font-bold tabular-nums', free && 'text-success-ink')}>
               {free
                 ? t('status.free')
                 : isRange
@@ -79,11 +155,20 @@ export default function ToolPage(): ReactElement {
             {isRange ? (
               <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
                 <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-                <span>{t('tools.rangeNote')}</span>
+                <span>
+                  الحد الأدنى هو الطبقة المجانية أو أرخص خطة، والحد الأعلى هو الاستخدام الجاد — الرقم الفعلي يقع بينهما
+                  حسب الحجم.
+                </span>
               </p>
             ) : null}
 
-            {/* The one action on the page, and it is a real one. Not a
+            <div className="mt-3">
+              <Provenance>
+                رقم كتالوج للموازنة، لا فاتورة — لا يشتري هذا النظام الأداة ولا يفعّلها من هذه الصفحة.
+              </Provenance>
+            </div>
+
+            {/* The one external action on the page, and it is a real one. Not a
                 <ButtonLink>: that renders next/link, which has no business
                 prefetching a third-party origin. */}
             {tool.url ? (
@@ -96,37 +181,6 @@ export default function ToolPage(): ReactElement {
                 <Icon name="external" size={15} />
                 زيارة الموقع
               </a>
-            ) : null}
-          </Card>
-        </RevealItem>
-
-        <RevealItem className="flex lg:col-span-7">
-          <Card>
-            <CardHead title="التفاصيل" />
-            <dl>
-              <KV k={t('tools.kv.category')} v={tool.category} />
-              <KV k={t('tools.kv.when')} v={tool.whenNeeded || '—'} />
-              <KV k="الحالة" v={tool.inUse ? t('tools.kv.inUse') : '—'} />
-              <KV k={t('tools.kv.unit')} v={tool.unit} mono />
-            </dl>
-
-            {tool.note ? (
-              <div className="mt-4">
-                <Callout icon="info" tone="info">
-                  {tool.note}
-                </Callout>
-              </div>
-            ) : null}
-
-            {!tool.inUse ? (
-              <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
-                <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-                <span>
-                  «الحالة» بتتقري من عمود <code className="ltr-num font-mono">tools.in_use</code> اللي هجرة{' '}
-                  <span className="ltr-num font-mono">0010</span> بتضيفه. لحد ما يتطبّق مفيش أداة بتقدر تتعلّم إنها
-                  شغّالة، ومفيش شاشة بتعلّمها — فالخانة سايبة فاضية بدل ما تقول «مش مستخدمة» عن حاجة مش معروفة.
-                </span>
-              </p>
             ) : null}
           </Card>
         </RevealItem>
@@ -146,7 +200,9 @@ export default function ToolPage(): ReactElement {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-xs leading-relaxed text-ink-500">{t('tools.altNote')}</p>
+            <p className="mt-3 text-xs leading-relaxed text-ink-500">
+              تُذكر البدائل لإبقاء قرار «نبني أم نشتري» مفتوحًا — قائمة مقارنة، لا عرض شراء.
+            </p>
           </Card>
         </RevealBlock>
       ) : null}
@@ -154,7 +210,7 @@ export default function ToolPage(): ReactElement {
       {inScenarios.length > 0 ? (
         <RevealBlock>
           <Card>
-            <CardHead title={t('tools.inScenarios')} sub={String(inScenarios.length)} />
+            <CardHead title="ضمن سيناريوهات الميزانية" sub={String(inScenarios.length)} />
             <ul className="flex flex-col gap-2">
               {inScenarios.map((s) => (
                 <li key={s.id}>
@@ -172,34 +228,10 @@ export default function ToolPage(): ReactElement {
                 </li>
               ))}
             </ul>
+            <p className="mt-3 text-xs leading-relaxed text-ink-500">الرقم أمام كل سيناريو هو سقفه الشهري.</p>
           </Card>
         </RevealBlock>
       ) : null}
     </>
-  );
-}
-
-/**
- * A label/value row. The design source imported this from a prototype `Bits`
- * collection that was deliberately not landed, so it matches the one the plans
- * and goals pages draw locally.
- *
- * No `dir="ltr"` on the value: `money()` goes through `Intl`, which already emits
- * the marks the string needs, and `direction: ltr` on a block element is the
- * mistake `globals.css` warns about.
- */
-function KV({ k, v, mono = false }: { k: string; v: ReactNode; mono?: boolean }): ReactElement {
-  return (
-    <div className="rule-dotted flex items-baseline justify-between gap-4 py-[7px]">
-      <dt className="shrink-0 text-xs text-ink-500">{k}</dt>
-      <dd
-        className={cn(
-          'min-w-0 text-end leading-relaxed',
-          mono ? 'font-mono text-mono-lg text-ink-700 tabular-nums' : 'text-xs font-medium text-ink-900',
-        )}
-      >
-        {v}
-      </dd>
-    </div>
   );
 }

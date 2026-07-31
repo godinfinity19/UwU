@@ -25,6 +25,7 @@ import {
 } from '@/lib/data/posts'
 import { evaluatePublishGuard } from '@/lib/guardrails/policy'
 import { findProcessedSource, youtubeVideoId } from '@/lib/data/sources'
+import { assertMonthlyQuota } from '@/lib/plans/quota'
 import { UserFacingError } from '@/lib/errors'
 
 export type ActionState = { ok: boolean; message: string } | null
@@ -56,11 +57,19 @@ function toUserMessage(e: unknown, fallback: string): string {
   return e instanceof UserFacingError ? e.message : fallback
 }
 
-/** Shared create-trigger → run → revalidate scaffold for the "start" actions. */
+/**
+ * Shared create-trigger → run → revalidate scaffold for the "start" actions.
+ *
+ * The plan quota is asserted HERE rather than inside `createPipelineTrigger`,
+ * because `publishClipToTargets` and the publish-due cron build the same trigger:
+ * a spent allowance must refuse a NEW source video, never strand clips that were
+ * already cut and paid for.
+ */
 async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): Promise<ActionState> {
   const org = await resolveOrg()
   if ('error' in org) return org.error
   try {
+    await assertMonthlyQuota(org.orgId)
     const trigger = await createPipelineTrigger(org.orgId)
     const result = await fn(trigger)
     revalidatePath('/pipeline')
@@ -97,7 +106,7 @@ export async function startClipJob(_prev: ActionState, formData: FormData): Prom
   if (result?.ok && existing) {
     return {
       ...result,
-      message: `الفيديو ده اتقطّع قبل كده (${existing.clip_count} مقطع) — بنعيد قصّه دلوقتي ✅ المقاطع الجديدة هتتضاف جنب القديمة خلال ~١٥ دقيقة.`,
+      message: `هذا الفيديو قُصّ من قبل (${existing.clip_count} مقطع) — نعيد قصّه الآن ✅ ستُضاف المقاطع الجديدة بجانب القديمة خلال ~١٥ دقيقة.`,
     }
   }
   return result
@@ -144,7 +153,7 @@ export async function publishClipToTargets(
   const id = z.string().uuid().safeParse(clipId)
   if (!id.success) return { ok: false, message: 'مقطع غير صالح.' }
   const parsed = z.array(publishTargetSchema).min(1).max(10).safeParse(rawTargets)
-  if (!parsed.success) return { ok: false, message: 'اختار منصة واحدة على الأقل.' }
+  if (!parsed.success) return { ok: false, message: 'اختر منصة واحدة على الأقل.' }
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
@@ -155,7 +164,7 @@ export async function publishClipToTargets(
    * `evaluatePublishGuard` has existed in `lib/guardrails/policy.ts` since the
    * first phase, its own doc comment claims "no action bypasses these", and it had
    * **no call site**: the transplanted capability registry documents the gap
-   * verbatim ("الحد اليومي بيتحفظ بس محدش بيفرضه"). So `daily_post_limit` and
+   * verbatim ("يُحفظ الحد اليومي لكن لا أحد يفرضه"). So `daily_post_limit` and
    * `require_publish_confirmation` were settings the owner could change that
    * changed nothing — a lie told by the settings page.
    *
@@ -180,15 +189,15 @@ export async function publishClipToTargets(
    * switch and both doors read it.
    */
   const status = await getClipStatus(org.orgId, id.data)
-  if (status === null) return { ok: false, message: 'المقطع مش موجود.' }
+  if (status === null) return { ok: false, message: 'المقطع غير موجود.' }
   const reviewed = status === 'approved' || (policy.allow_publish_without_review && status === 'draft')
   if (!reviewed) {
     return {
       ok: false,
       message:
         status === 'draft'
-          ? 'المقطع لسه مسوّدة ومحتاج مراجعة. اعتمده من صفحة المحتوى، أو شغّل «النشر بدون مراجعة» من إعداد المحتوى.'
-          : 'المقطع مش في حالة تسمح بالنشر.',
+          ? 'المقطع ما يزال مسوّدة ويحتاج مراجعة. اعتمده من صفحة المحتوى، أو فعّل «النشر دون مراجعة» من إعداد المحتوى.'
+          : 'المقطع ليس في حالة تسمح بالنشر.',
     }
   }
 
@@ -235,7 +244,7 @@ export async function publishClipToTargets(
       const claimable: ClipStatus[] = policy.allow_publish_without_review ? ['draft', 'approved'] : ['approved']
       const gated = await setClipStatusIfCurrent(org.orgId, id.data, claimable, 'scheduled')
       if (!gated) {
-        return { ok: false, message: 'حالة المقطع اتغيّرت قبل ما نبدأ — حدّث الصفحة وجرّب تاني.' }
+        return { ok: false, message: 'تغيّرت حالة المقطع قبل أن نبدأ — حدّث الصفحة وحاول مرة أخرى.' }
       }
       const storageUrl = await getClipPresignedUrl(org.orgId, id.data)
       for (const t of nowTargets) {
@@ -338,7 +347,7 @@ export async function saveClipMetadata(_prev: ActionState, formData: FormData): 
     revalidatePath('/pipeline')
     revalidatePath('/content')
     revalidatePath('/studio')
-    return { ok: true, message: 'اتحفظت التعديلات ✅' }
+    return { ok: true, message: 'تم حفظ التعديلات ✅' }
   } catch (e) {
     return { ok: false, message: toUserMessage(e, 'تعذّر حفظ التعديلات.') }
   }

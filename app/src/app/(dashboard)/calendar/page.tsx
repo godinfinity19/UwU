@@ -73,7 +73,7 @@ export default function CalendarPage(): ReactElement {
     <>
       <PageHeader
         title={t('nav.calendar')}
-        lede="كل منشور مجدول، على ميعاده، بتوقيت القاهرة."
+        lede="كل منشور مجدول، في موعده، بتوقيت القاهرة."
         actions={
           /* The reference had a button here that toasted "suggesting times…" and
              suggested nothing. The best-hour ranking is real — it is computed in
@@ -89,8 +89,8 @@ export default function CalendarPage(): ReactElement {
           <div className="flex flex-wrap items-center gap-3 rounded-card border border-critical-line bg-critical-wash/60 p-4">
             <Icon name="alert" size={16} className="shrink-0 text-critical-ink" />
             <p className="min-w-0 flex-1 text-body leading-relaxed text-ink-900">
-              <strong className="font-semibold">{overdue.length} منشور فات موعده.</strong> الطابور بيتحرّك بنبضة جدولة
-              جاية من n8n للداشبورد؛ لو النبضة مجتش، الصفوف تفضل مستنّية زي ما هي.
+              <strong className="font-semibold">{overdue.length} منشور فات موعده.</strong> الطابور يتحرّك بنبضة جدولة
+              قادمة من n8n إلى لوحة التحكم؛ إذا لم تصل النبضة، تبقى الصفوف منتظرة كما هي.
             </p>
             <ButtonLink href="/connections" size="sm" variant="outline" icon="link" className="shrink-0">
               {t('action.fix')}
@@ -135,7 +135,7 @@ export default function CalendarPage(): ReactElement {
           />
           {offset !== 0 ? (
             <Button size="sm" variant="ghost" onClick={() => setOffset(0)}>
-              النهاردة
+              اليوم
             </Button>
           ) : null}
         </div>
@@ -174,8 +174,8 @@ export default function CalendarPage(): ReactElement {
           <CardHead title={t('nav.calendar')} />
           <Empty
             icon="calendar"
-            headline="مفيش حاجة مجدولة"
-            body="من خط الإنتاج، افتح نافذة النشر لأي مقطع واختار «جدولة» — الصف هيظهر هنا على ميعاده."
+            headline="لا يوجد شيء مجدول"
+            body="من خط الإنتاج، افتح نافذة النشر لأي مقطع واختر «جدولة» — سيظهر الصف هنا في موعده."
             action={{ label: 'افتح خط الإنتاج', href: '/pipeline' }}
           />
         </Card>
@@ -198,7 +198,7 @@ export default function CalendarPage(): ReactElement {
                * here — see `needsSharedChange`.
                */
               onReschedule={() =>
-                toast('info', 'نقل الموعد لسه مش منفّذ — مفيش حاجة اتغيّرت. اعمل الجدولة من نافذة النشر.')
+                toast('info', 'نقل الموعد غير منفّذ بعد — لم يتغيّر شيء. نفّذ الجدولة من نافذة النشر.')
               }
               onOpen={setOpen}
             />
@@ -211,7 +211,7 @@ export default function CalendarPage(): ReactElement {
             </span>
             <span className="flex items-center gap-2">
               <Icon name="lock" size={13} className="shrink-0" />
-              السحب لتغيير الموعد مش منفّذ لسه — الجدولة بتتعمل من نافذة النشر في خط الإنتاج.
+              السحب لتغيير الموعد غير منفّذ بعد — الجدولة تتم من نافذة النشر في خط الإنتاج.
             </span>
           </div>
         </>
@@ -240,7 +240,7 @@ export default function CalendarPage(): ReactElement {
             {open.overdue ? (
               <div className="mb-4 flex items-start gap-2 rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-xs leading-relaxed text-critical-ink">
                 <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
-                الموعد ده عدّى والمنشور لسه في الطابور.
+                هذا الموعد قد مضى والمنشور ما يزال في الطابور.
               </div>
             ) : null}
 
@@ -254,7 +254,7 @@ export default function CalendarPage(): ReactElement {
                   type, which is worse than not offering it. */}
               <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
                 <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-                تعديل موعد صف مجدول لسه مش منفّذ. الطريقة الشغّالة: الغِ من المنصة لو لزم، واجدول من جديد من نافذة النشر.
+                تعديل موعد صف مجدول غير منفّذ بعد. الطريقة المتاحة: ألغِ من المنصة إن لزم، ثم جدوِل من جديد من نافذة النشر.
               </p>
             </DrawerSection>
 

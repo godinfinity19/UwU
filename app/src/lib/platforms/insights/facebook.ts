@@ -92,7 +92,7 @@ export const fetchFacebookInsights: InsightsAdapter = async (
     getSecret(orgId, SECRET_KEYS.facebookPageId),
     getSecret(orgId, SECRET_KEYS.facebookPageToken),
   ])
-  if (!pageId || !pageToken) throw new UserFacingError('اربط فيسبوك الأول')
+  if (!pageId || !pageToken) throw new UserFacingError('اربط فيسبوك أولًا')
 
   // Page fields and published posts have no data dependency — fetch in parallel.
   const [page, posts] = await Promise.all([

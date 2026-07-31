@@ -119,7 +119,7 @@ export default function AnalyticsPage(): ReactElement {
 
   return (
     <>
-      <PageHeader title={t('nav.analytics')} lede="المقاس الحقيقي — واللي مش متقاس، مكتوب إنه مش متقاس." />
+      <PageHeader title={t('nav.analytics')} lede="المقاس الحقيقي — وما ليس مقاسًا، مكتوب أنه غير مقاس." />
 
       <Segmented<'all' | Platform>
         label="نطاق التحليلات"
@@ -139,12 +139,12 @@ export default function AnalyticsPage(): ReactElement {
             <span className="grid h-[36px] w-[36px] place-items-center rounded-in border border-ink-200 bg-white text-ink-500">
               <Icon name="gauge" size={17} />
             </span>
-            <p className="text-sub font-semibold">تحليلات {L.platform(scope)} مش موصّلة</p>
+            <p className="text-sub font-semibold">تحليلات {L.platform(scope)} غير موصولة</p>
             <p className="max-w-prose text-body leading-relaxed text-ink-600">
-              {scopeCap.note} النشر عليها شغّال — بس مفيش أي رقم راجع منها.
+              {scopeCap.note} النشر عليها يعمل — لكن لا يعود منها أي رقم.
             </p>
             <p className="text-xs text-ink-500">
-              المنشورات على المنصة دي: <strong className="font-semibold text-ink-900">{posts.length}</strong>
+              المنشورات على هذه المنصة: <strong className="font-semibold text-ink-900">{posts.length}</strong>
             </p>
           </div>
         </RevealBlock>
@@ -157,7 +157,7 @@ export default function AnalyticsPage(): ReactElement {
               <Stat
                 k="مشاهدات"
                 v={measured === 0 ? <NoData /> : compact(views, locale)}
-                d={measured === 0 ? 'المنصة مبترجّعش الرقم ده' : `من ${measured} منشور مقاس`}
+                d={measured === 0 ? 'المنصة لا تعيد هذا الرقم' : `من ${measured} منشور مقاس`}
               />
               <Stat
                 k="لايكات"
@@ -167,7 +167,7 @@ export default function AnalyticsPage(): ReactElement {
               <Stat
                 k="تعليقات"
                 v={comments === 0 && posts.length > 0 ? <NoData /> : compact(comments, locale)}
-                d="بتتحسب ×٣ في الترتيب"
+                d="تُحتسب ×٣ في الترتيب"
               />
               <Stat
                 k="تغطية القياس"
@@ -184,8 +184,8 @@ export default function AnalyticsPage(): ReactElement {
             <CardHead title="القياس" />
             <Empty
               icon="gauge"
-              headline="مفيش منشورات على المنصات لسه"
-              body="أول ما مقطع يتنشر، أرقام المنصة بتتسجّل هنا — المشاهدات والتفاعل وأفضل وقت للنشر."
+              headline="لا توجد منشورات على المنصات بعد"
+              body="فور نشر أي مقطع، تُسجَّل أرقام المنصة هنا — المشاهدات والتفاعل وأفضل وقت للنشر."
               action={{ label: 'افتح خط الإنتاج', href: '/pipeline' }}
             />
           </Card>
@@ -208,8 +208,8 @@ export default function AnalyticsPage(): ReactElement {
                     <div className="mb-4 flex items-start gap-2 rounded-in border border-warning-line bg-warning-wash/70 px-3 py-2 text-xs leading-relaxed text-warning-ink">
                       <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
                       <span>
-                        <strong className="font-semibold">دي مواعيد مصرية افتراضية، مش محسوبة من بياناتك.</strong> محتاج
-                        ٨ منشورات على الأقل بأرقام تفاعل قبل ما الحساب يبقى له معنى — عندك دلوقتي{' '}
+                        <strong className="font-semibold">هذه مواعيد مصرية افتراضية، غير محسوبة من بياناتك.</strong> يلزم
+                        ٨ منشورات على الأقل بأرقام تفاعل حتى يصبح للحساب معنى — ولديك الآن{' '}
                         {view.bestTime.samples}.
                       </span>
                     </div>
@@ -244,8 +244,8 @@ export default function AnalyticsPage(): ReactElement {
                 ))}
               </ol>
               <p className="mt-3 text-xs leading-relaxed text-ink-500">
-                الترتيب بمتوسط التفاعل مع <strong className="font-medium text-ink-700">تنعيم لابلاس</strong> — من غيره،
-                منشور واحد محظوظ في ساعة فاضية بيتفوّق على ساعة فيها عشرين منشور محترم.
+                الترتيب بمتوسط التفاعل مع <strong className="font-medium text-ink-700">تنعيم لابلاس</strong> — من دونه،
+                يتفوّق منشور واحد محظوظ في ساعة خالية على ساعة فيها عشرون منشورًا جيدًا.
               </p>
             </Panel>
           </RevealItem>
@@ -300,8 +300,8 @@ export default function AnalyticsPage(): ReactElement {
             {top.length === 0 ? (
               <Empty
                 icon="gauge"
-                headline="مفيش منشورات بأرقام"
-                body="المنصات المتصلة دلوقتي مبترجّعش تفاعل."
+                headline="لا توجد منشورات بأرقام"
+                body="المنصات المتصلة حاليًا لا تعيد أي تفاعل."
               />
             ) : (
               <ul className="flex flex-col gap-2">
@@ -357,7 +357,7 @@ export default function AnalyticsPage(): ReactElement {
             <Stat
               k="بدرجة ٨٥+"
               v={view.clips.readyHighScore.length}
-              d="جاهزة ومستنّية قرار"
+              d="جاهزة وبانتظار قرار"
               tone={view.clips.readyHighScore.length > 0 ? 'ok' : undefined}
             />
           </dl>
@@ -370,8 +370,8 @@ export default function AnalyticsPage(): ReactElement {
             {view.clips.total === 0 ? (
               <Empty
                 icon="scissors"
-                headline="مفيش مقاطع لسه"
-                body="شغّل خط الإنتاج على فيديو، وكل مقطع بيتولد بدرجة انتشار."
+                headline="لا توجد مقاطع بعد"
+                body="شغّل خط الإنتاج على فيديو، وكل مقطع يتولّد بدرجة انتشار."
                 action={{ label: 'افتح الاستديو', href: '/studio' }}
               />
             ) : (
@@ -405,9 +405,9 @@ export default function AnalyticsPage(): ReactElement {
         </RevealItem>
 
         <RevealItem className="lg:col-span-5">
-          <Panel title="أعلى المقاطع بالانتشار" sub="تقدير، مش قياس">
+          <Panel title="أعلى المقاطع بالانتشار" sub="تقدير، لا قياس">
             {topClips.length === 0 ? (
-              <Empty icon="scissors" headline="مفيش مقاطع مقيّمة" />
+              <Empty icon="scissors" headline="لا توجد مقاطع مقيّمة" />
             ) : (
               <ul className="-mt-1 flex flex-col">
                 {topClips.map((c) => (
@@ -431,8 +431,8 @@ export default function AnalyticsPage(): ReactElement {
             {/* the honest ceiling on this list: a score is a prediction, and the
                 platforms that would settle it mostly report nothing */}
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              الدرجة تقدير من النموذج وقت القص — مش أداء حقيقي. المقارنة بينها وبين الأرقام الفعلية بتحتاج منصات
-              بترجّع قياس.
+              الدرجة تقدير من النموذج وقت القص — وليست أداءً حقيقيًا. المقارنة بينها وبين الأرقام الفعلية تتطلب منصات
+              تعيد القياس.
             </p>
           </Panel>
         </RevealItem>
@@ -449,8 +449,8 @@ export default function AnalyticsPage(): ReactElement {
           </dl>
           <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            فيسبوك بيرجّع تفاعل من غير مشاهدات، فأي «معدل تفاعل» ليه هيبقى قسمة على مجهول. علشان كده مش معروض أصلًا بدل
-            ما يتعرض غلط.
+            فيسبوك يعيد التفاعل دون المشاهدات، فأي «معدل تفاعل» له سيكون قسمة على مجهول. لذلك لا يُعرض أصلًا بدل
+            أن يُعرض خطأً.
           </p>
         </Panel>
       </RevealBlock>
@@ -530,10 +530,10 @@ function KV({ k, v }: { k: string; v: ReactNode }): ReactElement {
  * A dash in a dotted box is not a styling choice: rendering an unmeasured cell as
  * `0` is the one thing this page exists to refuse.
  */
-function NoData({ label = 'مش متقاس' }: { label?: string }): ReactElement {
+function NoData({ label = 'غير مقاس' }: { label?: string }): ReactElement {
   return (
     <span
-      title="المنصة مبترجّعش الرقم ده"
+      title="المنصة لا تعيد هذا الرقم"
       className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[2px] font-mono text-mono-sm font-normal text-ink-500"
     >
       <Icon name="minus" size={11} strokeWidth={2} />

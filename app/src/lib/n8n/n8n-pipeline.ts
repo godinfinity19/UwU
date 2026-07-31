@@ -81,12 +81,12 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post(
       'clip-job',
       { url, force },
-      'بدأ التشغيل ✅ — القص بياخد حوالي ١٥ دقيقة، والمسودات هتظهر في الاستوديو أول ما تجهز.',
+      'بدأ التشغيل ✅ — يستغرق القص نحو ١٥ دقيقة، وتظهر المسودات في الاستوديو فور جهوزها.',
     )
   }
 
   processLatest(): Promise<TriggerResult> {
-    return this.post('latest', {}, 'بدأ التشغيل ✅ — بنجيب آخر فيديو ونقصّه، المسودات هتظهر قريب.')
+    return this.post('latest', {}, 'بدأ التشغيل ✅ — نجلب آخر فيديو ونقصّه، وتظهر المسودات قريبًا.')
   }
 
   async publishClip({ clipId, platform, storageUrl, title, hashtags }: PublishRequest): Promise<TriggerResult> {
@@ -109,7 +109,7 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post(
       'publish',
       { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [], accountId },
-      `جارٍ الرفع على ${label} ✅ — هيظهر «منشور» خلال لحظات.`,
+      `جارٍ الرفع على ${label} ✅ — ستظهر حالة «منشور» خلال لحظات.`,
     )
   }
 }

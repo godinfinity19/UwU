@@ -131,7 +131,7 @@ function N8nPulse() {
       ring: 'border-brand-lift/70',
       pulse: true,
       text: 'text-white/60',
-      label: a.lastPulse ? `n8n · ${since(a.lastPulse, locale)}` : 'n8n · شغّال',
+      label: a.lastPulse ? `n8n · ${since(a.lastPulse, locale)}` : 'n8n · نشِط',
       href: null as string | null,
     },
     degraded: {
@@ -148,7 +148,7 @@ function N8nPulse() {
       ring: 'border-white/25',
       pulse: false,
       text: 'text-white/70',
-      label: 'n8n · الـworkflow مش مثبّت',
+      label: 'n8n · الـworkflow غير مثبّت',
       href: '/connections',
     },
     offline: {
@@ -156,7 +156,7 @@ function N8nPulse() {
       ring: 'border-white/10',
       pulse: false,
       text: 'text-white/45',
-      label: 'n8n · مش مربوط',
+      label: 'n8n · غير مربوط',
       href: '/connections',
     },
   }[state];

@@ -31,9 +31,9 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
 }
 
 export const DEVICE_LABELS: Record<Device, string> = {
-  phone: 'موبايل',
-  computer: 'كمبيوتر',
-  both: 'الاثنين',
+  phone: 'هاتف',
+  computer: 'حاسوب',
+  both: 'كلاهما',
 }
 
 export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {

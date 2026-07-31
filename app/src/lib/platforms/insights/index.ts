@@ -22,7 +22,7 @@ export async function getPlatformInsights(
   platform: PlatformId,
 ): Promise<PlatformInsights> {
   const adapter = ADAPTERS[platform]
-  if (!adapter) throw new UserFacingError('التحليلات للمنصة دي جاية قريب')
+  if (!adapter) throw new UserFacingError('تحليلات هذه المنصة غير متاحة بعد')
 
   const cacheKey = `${orgId}:${platform}`
   const hit = cache.get(cacheKey)

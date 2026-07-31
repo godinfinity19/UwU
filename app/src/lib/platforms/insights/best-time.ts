@@ -24,7 +24,7 @@ const DEFAULT_EVENING_SLOTS: BestTimeSlot[] = [
 ]
 
 const DEFAULT_BASIS_AR =
-  'إعداد افتراضي — لسه مفيش بيانات كافية؛ بيتحسّن تلقائيًا مع كل منشور'
+  'إعداد افتراضي — لا توجد بيانات كافية بعد؛ يتحسّن تلقائيًا مع كل منشور'
 
 const WEEKDAY_INDEX: Record<string, number> = {
   Sun: 0,

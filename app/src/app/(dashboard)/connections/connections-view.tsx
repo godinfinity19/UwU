@@ -65,7 +65,7 @@ export function ConnectionsView({
     <>
       <PageHeader
         title="الاتصال والحسابات"
-        lede="n8n وحسابات المنصات. كل المفاتيح بتتخزّن مشفّرة في الخزنة ومبترجعش للمتصفح تاني."
+        lede="n8n وحسابات المنصات. كل المفاتيح تُخزَّن مشفّرة في الخزنة ولا تعود إلى المتصفح مرة أخرى."
       />
 
       <RevealBlock>
@@ -77,21 +77,21 @@ export function ConnectionsView({
             tone={connectedCount > 0 ? 'ok' : 'warn'}
           />
           <Stat
-            k="مستنّية ربط"
+            k="بانتظار الربط"
             v={openCount}
-            d={openCount > 0 ? 'النشر بيتخطّاها' : 'كلها موصولة'}
+            d={openCount > 0 ? 'النشر يتخطّاها' : 'كلها موصولة'}
             tone={openCount > 0 ? 'warn' : 'ok'}
           />
           <Stat
             k="بيانات تطبيق ناقصة"
             v={missingAppConfig}
-            d="محتاجة إدخال مرة واحدة"
+            d="تحتاج إدخالًا مرة واحدة"
             tone={missingAppConfig > 0 ? 'warn' : undefined}
           />
           <Stat
             k="n8n"
-            v={automation.online ? 'شغّال' : 'واقف'}
-            d={automation.lastPulse ? `آخر نبضة ${since(automation.lastPulse, locale)}` : 'مفيش نبضة لسه'}
+            v={automation.online ? 'يعمل' : 'متوقف'}
+            d={automation.lastPulse ? `آخر نبضة ${since(automation.lastPulse, locale)}` : 'لا نبضة بعد'}
             tone={automation.online ? 'ok' : 'bad'}
           />
         </dl>
@@ -114,7 +114,7 @@ export function ConnectionsView({
                     </StatusPill>
                   }
                 />
-                <KV k="الـworkflow" v={view.data.n8n.workflowInstalled ? 'مثبّت' : 'مش مثبّت'} />
+                <KV k="الـworkflow" v={view.data.n8n.workflowInstalled ? 'مثبّت' : 'غير مثبّت'} />
                 <KV k="آخر نبضة" v={automation.lastPulse ? since(automation.lastPulse, locale) : '—'} />
                 <KV k="تشغيلات فشلت (٢٤ ساعة)" v={automation.failedRuns} mono />
                 <KV k="المداخل" v={<span className="ltr">clip-job · latest · publish</span>} mono />
@@ -123,9 +123,9 @@ export function ConnectionsView({
               <p className="flex items-start gap-2 rounded-in border border-info-line bg-info-wash/60 px-3 py-2 text-xs leading-relaxed text-info-ink">
                 <Icon name="lock" size={13} className="mt-[2px] shrink-0" />
                 <span>
-                  الجدولة عايشة في الداشبورد مش في n8n، لأن إطلاق منشور محتاج توكن مفكوك — وn8n مش قادر
-                  يفك الخزنة. n8n بيدق الجرس بس، والداشبورد هو اللي بيشتغل. نتيجتها: آلية جدولة واحدة
-                  موحّدة لكل المنصات.
+                  الجدولة تعيش في لوحة التحكم لا في n8n، لأن إطلاق منشور يحتاج توكن مفكوكًا — وn8n لا
+                  يستطيع فك الخزنة. n8n يدق الجرس فقط، ولوحة التحكم هي التي تعمل. النتيجة: آلية جدولة
+                  واحدة موحّدة لكل المنصات.
                 </span>
               </p>
             </div>
@@ -136,7 +136,7 @@ export function ConnectionsView({
       {/* the renewal kinds, before the tiles — the distinction people miss */}
       <RevealBlock delay={0.08}>
         <Card>
-          <CardHead title="تجديد التوكن" sub="ثلاث أنواع، ثلاث طرق للفشل" />
+          <CardHead title="تجديد التوكن" sub="ثلاثة أنواع، ثلاث طرق للفشل" />
           <TokenRenewal stateById={stateById} />
         </Card>
       </RevealBlock>
@@ -152,7 +152,7 @@ export function ConnectionsView({
             <div className="min-w-0">
               <h2 className="text-sub font-semibold">حسابات المنصات</h2>
               <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-500">
-                كل منصة ليها حاوية بحالتها اللحظية — اضغط على أي منصة لتسجيل الدخول أو للربط اليدوي
+                كل منصة لها حاوية بحالتها اللحظية — اضغط على أي منصة لتسجيل الدخول أو للربط اليدوي
                 بالمفاتيح (حسب وثائق المنصة الرسمية)، ولعرض التحليلات وأفضل أوقات النشر.
               </p>
             </div>
@@ -176,8 +176,8 @@ export function ConnectionsView({
           <CardHead title="الفصل" />
           <CapabilityNote id="connections.disconnect" />
           <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-500">
-            فيسبوك بس هو اللي بيمسح صف التوكن المشفّر فعلًا. الباقي بيشيل بيانات التطبيق ويسيب التوكن —
-            يعني الحاوية بتقول «غير متصل» والدخول لسه شغّال. البند ده في أول قائمة الإصلاحات.
+            فيسبوك وحده هو الذي يمسح صف التوكن المشفّر فعلًا. الباقي يزيل بيانات التطبيق ويترك التوكن —
+            أي أن الحاوية تقول «غير متصل» والدخول ما يزال يعمل. هذا البند في أول قائمة الإصلاحات.
           </p>
         </Card>
       </RevealBlock>
@@ -238,17 +238,17 @@ function KV({ k, v, mono = false }: { k: string; v: ReactNode; mono?: boolean })
 const RENEWAL_COPY: Record<Renewal, { label: string; detail: string; tone: Tone }> = {
   fixed: {
     label: 'تجديد تلقائي ثابت',
-    detail: 'نفس توكن التحديث بيتستخدم كل مرة — لو اشتغل مرة هيشتغل دائمًا.',
+    detail: 'توكن التحديث نفسه يُستخدم كل مرة — إذا عمل مرة فسيعمل دائمًا.',
     tone: 'ok',
   },
   rotating: {
     label: 'تجديد تلقائي دوّار',
-    detail: 'التوكن بيتبدّل كل تجديد. لو تجديد واحد ضاع في النص، السلسلة بتتكسر ولازم ربط جديد.',
+    detail: 'التوكن يتبدّل مع كل تجديد. إذا ضاع تجديد واحد في المنتصف، تنكسر السلسلة ويلزم ربط جديد.',
     tone: 'warn',
   },
   'manual-only': {
-    label: 'مفيش تجديد',
-    detail: 'المنصة دي مبتديش توكن تحديث أصلًا. بتموت في ميعادها ولازم تسجّل دخول بإيدك.',
+    label: 'لا تجديد',
+    detail: 'هذه المنصة لا تمنح توكن تحديث أصلًا. ينتهي التوكن في موعده ويلزم تسجيل الدخول يدويًا.',
     tone: 'bad',
   },
 }
@@ -317,10 +317,10 @@ function TokenRenewal({ stateById }: { stateById: Map<PlatformId, ConnectionStat
               ) : h.hoursLeft === null ? (
                 <>
                   <p className="font-mono text-mono-lg text-ink-400">—</p>
-                  <p className="eyebrow mt-[2px]">المهلة مش مسجّلة</p>
+                  <p className="eyebrow mt-[2px]">المهلة غير مسجّلة</p>
                 </>
               ) : h.hoursLeft <= 0 ? (
-                <span className="font-mono text-mono-lg font-semibold text-critical-ink">خلاص انتهت</span>
+                <span className="font-mono text-mono-lg font-semibold text-critical-ink">انتهت بالفعل</span>
               ) : (
                 <>
                   <p
@@ -331,7 +331,7 @@ function TokenRenewal({ stateById }: { stateById: Map<PlatformId, ConnectionStat
                   >
                     {days !== null && days >= 1 ? `${days}d` : `${Math.round(h.hoursLeft)}h`}
                   </p>
-                  <p className="eyebrow mt-[2px]">{h.willAutoRenew ? 'قبل التجديد' : 'قبل ما يقف'}</p>
+                  <p className="eyebrow mt-[2px]">{h.willAutoRenew ? 'قبل التجديد' : 'قبل التوقف'}</p>
                 </>
               )}
             </div>

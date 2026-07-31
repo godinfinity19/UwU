@@ -154,7 +154,7 @@ export function Calendar({
               ))}
 
               {list.length > cap ? (
-                <span className="ps-1 text-mono-sm font-mono text-ink-500">+{list.length - cap} كمان</span>
+                <span className="ps-1 text-mono-sm font-mono text-ink-500">+{list.length - cap} أخرى</span>
               ) : null}
             </div>
           );

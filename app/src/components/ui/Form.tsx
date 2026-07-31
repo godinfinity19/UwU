@@ -233,13 +233,13 @@ export function SaveBar({
           >
             <Icon name="info" size={15} className="shrink-0 text-white/70" />
             <p className="min-w-0 flex-1 truncate text-xs">
-              {count} {count === 1 ? 'حقل اتغيّر' : count === 2 ? 'حقلين اتغيّروا' : 'حقول اتغيّرت'} ولسه مش متحفوظين
+              {count} {count === 1 ? 'حقل تغيّر' : count === 2 ? 'حقلان تغيّرا' : 'حقول تغيّرت'} ولم تُحفظ بعد
             </p>
             <Button size="sm" variant="onInk" onClick={onReset}>
-              رجّع
+              تراجع
             </Button>
             <Button size="sm" variant="onInkSolid" icon="save" onClick={onSave} disabled={saving}>
-              {saving ? 'بيحفظ…' : 'احفظ'}
+              {saving ? 'جارٍ الحفظ…' : 'احفظ'}
             </Button>
           </div>
         </motion.div>

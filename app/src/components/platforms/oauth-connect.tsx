@@ -268,8 +268,8 @@ export function OAuthConnect({
           </div>
         ) : (
           <div className="card card-static border-border/40 px-4 py-4 text-sm leading-relaxed text-muted">
-            إنستجرام بيتفعّل تلقائيًا مع فيسبوك — اربط <span className="font-medium text-fg">فيسبوك</span> الأول،
-            ولازم يكون حساب إنستجرام (أعمال/Creator) مربوط بصفحة الفيسبوك. بعد الربط هيظهر «متصل ✅» هنا لوحده.
+            إنستجرام يُفعَّل تلقائيًا مع فيسبوك — اربط <span className="font-medium text-fg">فيسبوك</span> أولًا،
+            ويجب أن يكون حساب إنستجرام (أعمال/Creator) مربوطًا بصفحة الفيسبوك. بعد الربط سوف يظهر «متصل ✅» هنا وحده.
           </div>
         )}
       </div>
@@ -306,7 +306,7 @@ export function OAuthConnect({
       <DeveloperCreds platformId={platformId} config={config} status={status} docsUrl={meta.docsUrl} />
 
       <p className="text-xs leading-relaxed text-muted">
-        تسجيل الدخول بيوجّهك لصفحة المنصة وبيرجّعك هنا — والتوكن بيتخزّن مشفّرًا في الخزنة تلقائيًا.
+        تسجيل الدخول يوجّهك إلى صفحة المنصة ثم يعيدك هنا — والتوكن يُخزَّن مشفّرًا في الخزنة تلقائيًا.
       </p>
     </div>
   )

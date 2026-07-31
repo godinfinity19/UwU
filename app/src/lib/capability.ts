@@ -1,18 +1,4 @@
 /**
- * ⚠️ DEMO DATA / DEMO LOGIC — NOT the application's data layer.
- *
- * This file arrived with the transplanted design system. It exists so the landing
- * page's hero can render a miniature dashboard with live-looking numbers, and so
- * the shell components have something to bind to. Every number it produces is
- * invented.
- *
- * The REAL data layer is Supabase, reached from Server Components and Server
- * Actions via app/src/lib/data/* and app/src/lib/supabase/*. If you are looking
- * for clips, posts, sources or settings, this is not it.
- *
- * Never import this from a dashboard route.
- */
-/**
  * ── The capability registry ──────────────────────────────────────────────────
  *
  * One file declares, for every feature the product *appears* to offer, whether
@@ -53,20 +39,20 @@ const REGISTRY = {
   // ── analytics ──────────────────────────────────────────────────────────────
   'analytics.facebook': {
     state: 'partial',
-    note: 'فيسبوك بيرجّع تفاعل وتعليقات بس — المشاهدات ومعدل التفاعل مش متاحين من الـAPI.',
+    note: 'فيسبوك يعيد التفاعل والتعليقات فقط — المشاهدات ومعدل التفاعل غير متاحة من الـAPI.',
     seam: 'Meta Graph v25 — views is null on Reels insights for this permission set',
   },
   'analytics.instagram': {
     state: 'planned',
-    note: 'تحليلات إنستجرام لسه مش موصّلة.',
+    note: 'تحليلات إنستجرام غير موصولة بعد.',
   },
   'analytics.snapchat': {
     state: 'planned',
-    note: 'تحليلات سناب شات لسه مش موصّلة.',
+    note: 'تحليلات سناب شات غير موصولة بعد.',
   },
   'analytics.tiktok': {
     state: 'planned',
-    note: 'تحليلات تيك توك لسه مش موصّلة.',
+    note: 'تحليلات تيك توك غير موصولة بعد.',
   },
   'analytics.youtube': { state: 'live', note: '' },
 
@@ -80,23 +66,23 @@ const REGISTRY = {
   // ── clip production ────────────────────────────────────────────────────────
   'clip.overlap.check': {
     state: 'planned',
-    note: 'مفيش فحص تلقائي لتداخل اللحظات — الطلب بيتبعت للنموذج والنتيجة مش بتتأكد.',
+    note: 'لا يوجد فحص تلقائي لتداخل اللحظات — يُرسَل الطلب إلى النموذج ولا يُتحقق من النتيجة.',
     seam: 'no interval-intersection assertion after Gemini returns',
   },
   'clip.status.failed': {
     state: 'planned',
-    note: 'حالة «فشل» موجودة في السكيما لكن مفيش كود بيكتبها — المقطع بيرجع لمسوّدة بدلها.',
+    note: 'حالة «فشل» موجودة في السكيما لكن لا يوجد كود يكتبها — يعود المقطع إلى مسوّدة بدلًا منها.',
   },
   'clip.window.enforced': {
     state: 'partial',
-    note: 'مدة ٩٥–١٢٠ ثانية مطلوبة في البرومبت بس مش مفروضة بعد الرد.',
+    note: 'مدة ٩٥–١٢٠ ثانية مطلوبة في البرومبت فقط، وغير مفروضة بعد الرد.',
     seam: 'prompt-level only — add a zod refine on the parsed moment list',
   },
 
   // ── connections ────────────────────────────────────────────────────────────
   'connections.disconnect': {
     state: 'partial',
-    note: 'الفصل بيمسح بيانات التطبيق بس وبيسيب التوكن — المنصة بتفضل موصولة فعليًا.',
+    note: 'الفصل يمسح بيانات التطبيق فقط ويترك التوكن — تظل المنصة موصولة فعليًا.',
     seam: 'only facebook clears the encrypted token row',
   },
   'connections.oauth': { state: 'live', note: '' },
@@ -109,77 +95,77 @@ const REGISTRY = {
   'provider.gemini': { state: 'live', note: '' },
   'provider.nim': {
     state: 'planned',
-    note: 'nim مذكور في الإعدادات بس مفيش تنفيذ — Gemini هو المزوّد الفعلي دائمًا.',
+    note: 'nim مذكور في الإعدادات دون تنفيذ — Gemini هو المزوّد الفعلي دائمًا.',
   },
   'provider.ollama': {
     state: 'planned',
-    note: 'ollama مذكور في الإعدادات بس مفيش تنفيذ — Gemini هو المزوّد الفعلي دائمًا.',
+    note: 'ollama مذكور في الإعدادات دون تنفيذ — Gemini هو المزوّد الفعلي دائمًا.',
   },
 
   // ── publishing ─────────────────────────────────────────────────────────────
   'publish.deleteOnPlatform.facebook': { state: 'live', note: '' },
   'publish.deleteOnPlatform.instagram': {
     state: 'planned',
-    note: 'الحذف من إنستجرام مش منفّذ — المنشور بيفضل موجود على المنصة.',
+    note: 'الحذف من إنستجرام غير منفّذ — يظل المنشور موجودًا على المنصة.',
   },
   'publish.deleteOnPlatform.snapchat': {
     state: 'planned',
-    note: 'الحذف من سناب شات مش منفّذ — المنشور بيفضل موجود على المنصة.',
+    note: 'الحذف من سناب شات غير منفّذ — يظل المنشور موجودًا على المنصة.',
   },
   'publish.deleteOnPlatform.tiktok': {
     state: 'planned',
-    note: 'الحذف من تيك توك مش منفّذ — المسوّدة بتفضل في الـinbox.',
+    note: 'الحذف من تيك توك غير منفّذ — تظل المسوّدة في الـinbox.',
   },
   'publish.deleteOnPlatform.youtube': {
     state: 'planned',
-    note: 'الحذف من يوتيوب مش منفّذ — الفيديو بيفضل موجود (خاص) على القناة.',
+    note: 'الحذف من يوتيوب غير منفّذ — يظل الفيديو موجودًا (خاصًا) على القناة.',
   },
   'publish.schedule': { state: 'live', note: '' },
 
   // ── settings ───────────────────────────────────────────────────────────────
   'settings.aiProvider': {
     state: 'planned',
-    note: 'الاختيار بيتحفظ بس مبيغيّرش المزوّد — Gemini مثبّت.',
+    note: 'يُحفظ الاختيار لكنه لا يغيّر المزوّد — Gemini مثبّت.',
     seam: 'settings.ai_primary_provider is written, never read',
   },
   'settings.automationAuto': {
     state: 'planned',
-    note: 'مستوى «تلقائي بالكامل» مش منفّذ — كل نشر لسه بيعدّي على مراجعة بشرية.',
+    note: 'مستوى «تلقائي بالكامل» غير منفّذ — كل نشر يمر على مراجعة بشرية.',
     seam: 'automation_level is written, never read',
   },
   'settings.dailyLimit': {
     state: 'planned',
-    note: 'الحد اليومي بيتحفظ بس محدش بيفرضه — `evaluatePublishGuard()` مكتوبة ومحدش بينديها.',
+    note: 'يُحفظ الحد اليومي لكن لا أحد يفرضه — `evaluatePublishGuard()` مكتوبة ولا يستدعيها أحد.',
     seam: 'evaluatePublishGuard() has no call site',
   },
   'settings.defaultPlatforms': {
     state: 'planned',
-    note: 'الاختيار بيتحفظ بس نافذة النشر مبتفتحش عليه.',
+    note: 'يُحفظ الاختيار لكن نافذة النشر لا تفتح عليه.',
   },
   'settings.publishConfirmation': {
     state: 'planned',
-    note: 'الإعداد بيتحفظ بس مفيش خطوة تأكيد بتظهر فعلًا.',
+    note: 'يُحفظ الإعداد لكن لا تظهر خطوة تأكيد فعليًا.',
   },
   'settings.timezone': {
     state: 'partial',
-    note: 'المنطقة الزمنية بتتحكم في العرض بس، مش في لحظة الإطلاق.',
+    note: 'المنطقة الزمنية تتحكم في العرض فقط، لا في لحظة الإطلاق.',
   },
 
   // ── source intake ──────────────────────────────────────────────────────────
   'source.dedupeBeforeDownload': {
     state: 'partial',
-    note: 'فحص التكرار بيحصل بعد التنزيل — زر «آخر فيديو» ممكن ينزّل نفس الملف تاني.',
+    note: 'فحص التكرار يجري بعد التنزيل — قد يُنزّل زر «آخر فيديو» الملف نفسه مرة أخرى.',
     seam: 'unique index catches it post-download, not pre',
   },
   'source.verticalGuard': {
     state: 'partial',
-    note: 'المصدر الرأسي بيتمنع، لكن لو المقاسات ناقصة أو الفيديو مربّع بيعدّي.',
+    note: 'يُمنع المصدر الرأسي، لكن إذا كانت المقاسات ناقصة أو الفيديو مربّعًا فإنه يمر.',
   },
 
   // ── the team ───────────────────────────────────────────────────────────────
   'team.invite': {
     state: 'planned',
-    note: 'الدعوات لسه مش موصّلة — الأدوار بتتظبط من قاعدة البيانات.',
+    note: 'الدعوات غير موصولة بعد — تُضبط الأدوار من قاعدة البيانات.',
   },
   'team.roles': { state: 'live', note: '' },
 } as const satisfies Record<string, Capability>;

@@ -300,8 +300,8 @@ export function Landing() {
         <Section id="what" live>
           <SectionHead
             eyebrow="المميزات"
-            title="الشغل الممل بيتعمل لوحده. القرار يفضل عندك."
-            lede="أربع حاجات بس، وكل واحدة بتحل مشكلة كانت بتاخد منك وقت فعلًا."
+            title="العمل الرتيب يجري وحده. والقرار يبقى عندك."
+            lede="أربعة أمور فحسب، يحلّ كلٌّ منها مشكلة كانت تستهلك وقتك فعلًا."
             center
           />
           <Features />
@@ -314,7 +314,7 @@ export function Landing() {
 
         {/* ── 4 · steps ────────────────────────────────────────────────── */}
         <Section tone="canvas">
-          <SectionHead eyebrow="بالترتيب" title="تلات خطوات، وواحدة بس منهم عليك" center />
+          <SectionHead eyebrow="بالترتيب" title="ثلاث خطوات، واحدة منها فقط تقع عليك" center />
           {/* `RevealBlock`, not `RevealGroup`: the steps are grid cells placed by
               explicit column, and a per-item wrapper would become the grid item */}
           <RevealBlock className="mx-auto w-full max-w-[1080px]">
@@ -324,7 +324,12 @@ export function Landing() {
 
         {/* ── 5 · pricing ──────────────────────────────────────────────── */}
         <Section id="price" tone="canvas">
-          <SectionHead eyebrow="الأسعار" title="جرّب مجانًا، وادفع قليل" lede="فيها أكتر من السعر." center />
+          <SectionHead
+            eyebrow="الباقات"
+            title="ابدأ مجانًا، وارتقِ حين يصير الإيقاع أسرع"
+            lede="الحدّ المعروض هنا هو الحدّ نفسه الذي يطبّقه الخادم — لا أكثر ولا أقل."
+            center
+          />
 
           {/* 85% of the shell, three equal cards at ~28% each — the sketch's own
               proportions, and the featured tier is filled, never scaled */}
@@ -344,29 +349,34 @@ export function Landing() {
 
                     <p className="mt-5 flex items-baseline gap-2">
                       {/*
-                        `CountUp` is the dashboard's own component, and the price is a
-                        `number` in `content.ts` now rather than the string '١٩' — one
-                        value feeds both the count and the rendered figure, so a tier
-                        cannot display one price and count to another.
+                        A figure only when there IS one. `amount` is 0 on every tier
+                        today because this codebase has no payment provider, and
+                        counting up to ٠ beside «يُحدَّد عند التواصل» would be a price
+                        tag on a product with no till — theatre where the reader is
+                        looking for the single hardest fact on the page.
 
-                        `siteNum`, not `lib/format`'s `group()` — see the note on
-                        `siteNum` in `content.ts` for the numeral-system conflict that
-                        forces the choice.
-
-                        And the free tier does not animate: `CountUp` refuses anything
-                        under 2, because counting 0 → 0 is theatre with no information
-                        in it.
+                        The branch, not the deletion, because the shape has to survive
+                        a provider arriving: put the figure in `catalog.ts` and this
+                        renders it. `CountUp` is the dashboard's own component and
+                        `siteNum` is the page's numeral system — see the note on
+                        `siteNum` in `content.ts` for why it is not `group()`.
                       */}
-                      <CountUp
-                        value={t.amount}
-                        format={(n) => siteNum.format(Math.round(n))}
-                        className="text-tile font-bold tabular-nums"
-                      />
-                      <span className="text-xs text-ink-500">{t.per}</span>
+                      {t.amount > 0 ? (
+                        <>
+                          <CountUp
+                            value={t.amount}
+                            format={(n) => siteNum.format(Math.round(n))}
+                            className="text-tile font-bold tabular-nums"
+                          />
+                          <span className="text-xs text-ink-500">{t.per}</span>
+                        </>
+                      ) : (
+                        <span className="text-lead font-semibold tracking-tight">{t.per}</span>
+                      )}
                     </p>
 
                     <ButtonLink
-                      href="/signup"
+                      href={t.href}
                       variant={t.featured ? 'solid' : 'outline'}
                       className="mt-5 w-full"
                     >
@@ -400,7 +410,7 @@ export function Landing() {
             Still native `<details>`: keyboard-operable for free, and it opens with
             the bundle blocked. `group-open` does the chevron; no state, no script. */}
         <Section id="faq">
-          <SectionHead eyebrow="أسئلة" title="اللي بيتسأل قبل التجربة" center />
+          <SectionHead eyebrow="أسئلة" title="ما يُسأل قبل التجربة" center />
 
           {/* 49% of the shell — the sketch's question column is markedly narrower
               than every other band on the page, and that is what keeps a long
@@ -426,7 +436,11 @@ export function Landing() {
             The wireframe's last panel, and the mascot on it is the one asking the
             question: `empty.png` is the pose with the question marks. She is on ink,
             which is the only surface she is allowed on. */}
-        <div className="mx-auto max-w-shell px-4 pb-16 lg:px-6 lg:pb-20">
+        {/* `id="contact"` because the two paid pricing cards link to it. There is
+            no checkout in this product, so "buy" genuinely means "talk to us" —
+            and a CTA whose anchor does not exist is a dead button that merely
+            fails quietly instead of visibly. */}
+        <div id="contact" className="mx-auto max-w-shell px-4 pb-16 lg:px-6 lg:pb-20 scroll-mt-24">
           <RevealBlock>
             {/* 3.8 : 1 in the sketch — wide and short, with the copy in a compact
                 column at the start, the buttons under it, and the mascot small at

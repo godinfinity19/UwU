@@ -422,14 +422,14 @@ function summarize(
       const step = active[0]?.currentStepLabel ?? 'المعالجة'
       return runningCount > 1
         ? `${runningCount} عمليات قيد التنفيذ — ${step}…`
-        : `شغّال الآن: ${step}…`
+        : `قيد التنفيذ الآن: ${step}…`
     }
     case 'stuck':
-      return 'العملية بتاخد وقت أطول من المعتاد — يمكن تكون معلّقة.'
+      return 'العملية تستغرق وقتًا أطول من المعتاد — قد تكون معلّقة.'
     case 'error':
       return 'آخر عملية فشلت — راجع السجل بالأسفل.'
     case 'idle':
-      return 'مفيش عمليات شغّالة دلوقتي.'
+      return 'لا توجد عمليات قيد التنفيذ الآن.'
     default:
       return 'غير متصل بـ n8n.'
   }
@@ -458,7 +458,7 @@ async function buildSnapshot(orgId: string): Promise<PipelineSnapshot> {
 
   const creds = await getN8nCredentials(orgId)
   if (!creds) {
-    return disconnectedSnapshot(counts, 'اربط n8n من صفحة «الاتصال والحسابات» عشان تتابع الحالة.')
+    return disconnectedSnapshot(counts, 'اربط n8n من صفحة «الاتصال والحسابات» لمتابعة الحالة.')
   }
 
   let executions: N8nExecution[]
@@ -469,7 +469,7 @@ async function buildSnapshot(orgId: string): Promise<PipelineSnapshot> {
     workflows = await loadWorkflowMap(orgId, creds, executions)
   } catch (e) {
     console.error('[pipeline/status] n8n unreachable:', e instanceof Error ? e.message : e)
-    return disconnectedSnapshot(counts, 'تعذّر الوصول لـ n8n الآن — بيتحدّث تلقائيًا لما يرجع.')
+    return disconnectedSnapshot(counts, 'تعذّر الوصول لـ n8n الآن — تتحدّث الحالة تلقائيًا عند عودته.')
   }
 
   const now = Date.now()

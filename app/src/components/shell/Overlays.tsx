@@ -185,7 +185,7 @@ function PublishSheet() {
     // sheet and asked for it. See the param's doc in the action.
     const res = await publishClipToTargets(clip.id, targets, true);
     setBusy(false);
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر النشر — جرّب تاني.');
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر النشر — أعد المحاولة.');
     if (!res?.ok) return;
 
     setConfirming(false);
@@ -214,7 +214,7 @@ function PublishSheet() {
               ? 'أكّد النشر'
               : when === 'now'
                 ? `انشر على ${chosen.length}`
-                : `اجدول على ${chosen.length}`}
+                : `جدوِل على ${chosen.length}`}
           </Button>
         </>
       }
@@ -244,8 +244,8 @@ function PublishSheet() {
             <div>
               <p className="text-body font-semibold text-ink-900">تأكيد قبل النشر</p>
               <p className="mt-1 text-xs leading-relaxed text-warning-ink">
-                هينزل على {chosen.map((p) => L.platform(p)).join(' · ')}
-                {when === 'later' && at ? ` في ${at}` : ' دلوقتي حالًا'}. النشر مبيترجعش.
+                سوف يُنشر على {chosen.map((p) => L.platform(p)).join(' · ')}
+                {when === 'later' && at ? ` في ${at}` : ' حالًا'}. لا يمكن التراجع عن النشر.
               </p>
               <CapabilityNote id="settings.publishConfirmation" className="mt-2" />
             </div>
@@ -274,7 +274,7 @@ function PublishSheet() {
 
                   {capability(ANALYTICS_CAPABILITY[platform]).state === 'planned' && allowed ? (
                     <span
-                      title="هتنشر عليها من غير أي قياس"
+                      title="سوف يُنشر عليها دون أي قياس"
                       className="shrink-0 rounded-sm border border-dashed border-ink-300 px-[6px] py-px font-mono text-mono-sm text-ink-500"
                     >
                       بدون قياس
@@ -309,7 +309,7 @@ function PublishSheet() {
                       className="overflow-hidden"
                     >
                       <div className="flex flex-col gap-3 border-t border-ink-150 p-3">
-                        <FormRow label="العنوان على المنصة دي" hint="فاضي معناه إنه هياخد كابشن المقطع زي ما هو.">
+                        <FormRow label="العنوان على هذه المنصة" hint="تركه فارغًا يعني استخدام تعليق المقطع كما هو.">
                           <input
                             value={row.title}
                             onChange={(e) => setState((s) => ({ ...s, [platform]: { ...s[platform], title: e.target.value } }))}
@@ -329,13 +329,13 @@ function PublishSheet() {
                         {platform === 'youtube' ? (
                           <p className="flex items-start gap-2 text-xs text-ink-500">
                             <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-                            يوتيوب بينشر <strong className="font-semibold">خاص</strong> دايمًا — تخليه عام من يوتيوب نفسه.
+                            يوتيوب ينشر المقطع <strong className="font-semibold">خاصًا</strong> دائمًا — اجعله عامًا من يوتيوب نفسه.
                           </p>
                         ) : null}
                         {platform === 'tiktok' ? (
                           <p className="flex items-start gap-2 text-xs text-ink-500">
                             <Icon name="info" size={12} className="mt-[2px] shrink-0" />
-                            تيك توك بيستقبل <strong className="font-semibold">مسوّدة في الـinbox</strong> بس — مفيش رابط عام.
+                            تيك توك يستقبل <strong className="font-semibold">مسوّدة في الـinbox</strong> فقط — لا يوجد رابط عام.
                           </p>
                         ) : null}
                       </div>
@@ -350,7 +350,7 @@ function PublishSheet() {
         {blocked.length > 0 ? (
           <p className="flex items-center gap-2 text-xs text-ink-500">
             <Icon name="info" size={13} className="shrink-0" />
-            {blocked.length} من {PLATFORMS.length} موقوفة — كل واحدة مكتوب جنبها السبب.
+            {blocked.length} من {PLATFORMS.length} موقوفة — السبب مكتوب بجانب كلٍّ منها.
           </p>
         ) : null}
 
@@ -363,12 +363,12 @@ function PublishSheet() {
             value={when}
             onChange={setWhen}
             items={[
-              { key: 'now', label: 'انشر دلوقتي' },
+              { key: 'now', label: 'انشر الآن' },
               { key: 'later', label: 'جدولة' },
             ]}
           />
           {when === 'later' ? (
-            <Field label="الموعد" hint={`بتوقيت القاهرة — دلوقتي ${clock(nowInstant().toISOString(), locale)}`}>
+            <Field label="الموعد" hint={`بتوقيت القاهرة — الآن ${clock(nowInstant().toISOString(), locale)}`}>
               <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={cn(inputClass, 'ltr-num')} />
             </Field>
           ) : null}
@@ -402,7 +402,7 @@ function PlatformDrawer() {
       open={open}
       onClose={closeOverlay}
       title={L.platform(platform)}
-      sub={conn.accountName ?? 'مش مربوط'}
+      sub={conn.accountName ?? 'غير مربوط'}
       footer={
         conn.status === 'connected' ? (
           <Button
@@ -412,7 +412,7 @@ function PlatformDrawer() {
               openOverlay({
                 kind: 'confirm',
                 title: `فصل ${L.platform(platform)}`,
-                body: 'هيتشال التوكن المشفّر وهيتوقف النشر على المنصة دي.',
+                body: 'سوف يُحذف التوكن المشفّر ويتوقف النشر على هذه المنصة.',
                 confirmLabel: 'افصل',
                 tone: 'danger',
                 // Real: deletes every vault key the platform registry lists for
@@ -461,7 +461,7 @@ function PlatformDrawer() {
         ) : null}
       </DrawerSection>
 
-      <DrawerSection title="القياس" hint="اللي المنصة دي بترجّعه فعلًا من أرقام.">
+      <DrawerSection title="القياس" hint="ما تعيده هذه المنصة فعلًا من أرقام.">
         {capability(analyticsKey).state === 'live' ? (
           <dl className="grid grid-cols-3 gap-3">
             <Metric k="منشورات" v={posts.length} />
@@ -478,7 +478,7 @@ function PlatformDrawer() {
         )}
       </DrawerSection>
 
-      <DrawerSection title="بيانات التطبيق" hint="بتتدخل مرة واحدة. بتتخزّن مشفّرة ومبتخرجش للمتصفح تاني.">
+      <DrawerSection title="بيانات التطبيق" hint="تُدخل مرة واحدة. تُخزَّن مشفّرة ولا تعود إلى المتصفح مرة أخرى.">
         <div className="flex items-center justify-between gap-3 rounded-in border border-ink-150 bg-ink-50 px-3 py-2">
           <span className="text-xs text-ink-600">{conn.appConfigured ? 'مُدخلة' : 'ناقصة'}</span>
           <Button size="sm" variant="outline" icon="sliders" onClick={() => openOverlay({ kind: 'appConfig', platform })}>
@@ -543,19 +543,19 @@ function AppConfigDrawer() {
         {/* Deliberately NOT inputs. The values are written on /connections,
             where the server resolves which vault key each one lands under. */}
         <div className="flex flex-col gap-2 rounded-in border border-ink-150 bg-ink-50 px-3 py-3">
-          <p className="eyebrow">اللي محتاج يتدخل مرة واحدة</p>
+          <p className="eyebrow">ما يلزم إدخاله مرة واحدة</p>
           <p className="text-body leading-relaxed text-ink-700">
-            Client ID و Client Secret بتاع تطبيق {L.platform(platform)} — بيتشفّروا بـAES-256-GCM قبل
-            ما يلمسوا قاعدة البيانات، ومبيرجعوش للمتصفح تاني أبدًا.
+            Client ID و Client Secret الخاصان بتطبيق {L.platform(platform)} — يُشفَّران بـAES-256-GCM قبل
+            أن يصلا إلى قاعدة البيانات، ولا يعودان إلى المتصفح مرة أخرى أبدًا.
           </p>
         </div>
-        <Field label="Redirect URI" hint="مسار واحد لكل المنصات — إضافة منصة تسجيل، مش تعديل.">
+        <Field label="Redirect URI" hint="مسار واحد لكل المنصات — إضافة منصة تسجيل، لا تعديل.">
           <input readOnly value="https://dashboard.uwumat9.com/auth/callback" className={cn(inputClass, 'ltr-num bg-ink-50')} />
         </Field>
         <p className="flex items-start gap-2 rounded-in border border-info-line bg-info-wash/60 px-3 py-2 text-xs leading-relaxed text-info-ink">
           <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
-          الأسرار كلها في خزنة مشفّرة، والـservice-role هو الوحيد اللي بيقراها. حتى لو التوكن اتسرّب من المتصفح مفيش
-          صف بيبان.
+          الأسرار كلها في خزنة مشفّرة، والـservice-role هو الوحيد الذي يقرأها. حتى لو تسرّب التوكن من المتصفح لا يظهر
+          أي صف.
         </p>
       </div>
     </Drawer>
@@ -613,14 +613,14 @@ function ManualUrlDialog() {
             إلغاء
           </Button>
           <Button variant="solid" icon="wand" disabled={!valid || busy} onClick={submit}>
-            {busy ? 'بنبعت…' : 'ابدأ المعالجة'}
+            {busy ? 'جارٍ الإرسال…' : 'ابدأ المعالجة'}
           </Button>
         </>
       }
     >
       <Field
         label="رابط الفيديو"
-        hint="لازم يكون ٥ دقايق على الأقل، وأفقي. الشرط التاني مبيتأكدش غير بعد التنزيل."
+        hint="يجب أن يكون ٥ دقائق على الأقل، وأفقيًا. الشرط الثاني لا يُتحقَّق منه إلا بعد التنزيل."
       >
         <input
           value={url}
@@ -631,7 +631,7 @@ function ManualUrlDialog() {
       </Field>
       {touched && !valid ? (
         <p role="alert" className="mt-2 flex items-center gap-[6px] text-xs text-critical-ink">
-          <Icon name="alert" size={12} /> ده مش رابط يوتيوب صالح.
+          <Icon name="alert" size={12} /> هذا ليس رابط يوتيوب صالحًا.
         </p>
       ) : null}
       <div className="mt-4">

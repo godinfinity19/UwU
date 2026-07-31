@@ -69,7 +69,7 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
               )}
             >
               <StatusPill tone={STATUS_TONE[status]}>{labels.status(status)}</StatusPill>
-              {orphan ? <span className="ms-1 font-mono text-mono-sm text-ink-400">مفيش انتقال</span> : null}
+              {orphan ? <span className="ms-1 font-mono text-mono-sm text-ink-400">لا انتقال</span> : null}
             </button>
           );
         })}
@@ -110,7 +110,7 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
               <div className="flex shrink-0 items-center gap-[6px]">
                 {edge.guarded ? (
                   <span
-                    title="التحديث بيشترط الحالة الحالية"
+                    title="التحديث يشترط الحالة الحالية"
                     className="grid h-6 w-6 place-items-center rounded-sm border border-ink-200 bg-white text-ink-600"
                   >
                     <Icon name="lock" size={11} />
@@ -126,9 +126,9 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
       </ol>
 
       <Callout tone="info" icon="lock">
-        القفل معناه <strong className="font-semibold">بوابة محروسة</strong>: التحديث بيذكر الحالة الحالية في شرطه
-        (<code className="ltr-num font-mono">setClipStatusIfCurrent</code>)، فالضغطة التانية بتلاقيها اتغيّرت وبترفض. دي
-        اللي بتمنع النشر المزدوج — مش تعطيل الزرار.
+        القفل يعني <strong className="font-semibold">بوابة محروسة</strong>: التحديث يذكر الحالة الحالية في شرطه
+        (<code className="ltr-num font-mono">setClipStatusIfCurrent</code>)، فالضغطة الثانية تجدها قد تغيّرت فتُرفض. هذه
+        هي التي تمنع النشر المزدوج — لا تعطيل الزر.
       </Callout>
 
       {/*
@@ -138,8 +138,8 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
         codebase does not make — which is worse than drawing nothing.
       */}
       <Callout tone="warn" icon="alert">
-        استثناء حقيقي مش مرسوم فوق: نافذة النشر بتفتح البوابة من «مسوّدة» كذلك، مش من «معتمد» بس. اللي بيمنع التكرار هنا
-        هو فحص لكل (مقطع، منصة) — مش حالة المقطع.
+        استثناء حقيقي غير مرسوم أعلاه: نافذة النشر تفتح البوابة من «مسوّدة» كذلك، لا من «معتمد» فقط. ما يمنع التكرار هنا
+        هو فحص لكل (مقطع، منصة) — لا حالة المقطع.
       </Callout>
     </div>
   );

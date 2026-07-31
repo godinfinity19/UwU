@@ -75,7 +75,7 @@ export default function GoalsPage(): ReactElement {
                 <Stat
                   k={t('goals.stat.behind')}
                   v={behind.length}
-                  d={behind.length > 0 ? t('goals.stat.behindSub') : 'مفيش'}
+                  d={behind.length > 0 ? t('goals.stat.behindSub') : 'لا يوجد'}
                   tone={behind.length > 0 ? 'warn' : undefined}
                 />
                 <Stat
@@ -198,8 +198,8 @@ function NoGoals(): ReactElement {
             headline={t('ov.goal.empty')}
             body={
               tableMissing
-                ? 'جدول الأهداف لسه مش موجود في قاعدة البيانات — هجرة 0010 هي اللي بتضيفه. أول ما يتطبّق، كل هدف هيتقاس هنا على وتيرته.'
-                : 'الجدول موجود بس مفيش صفوف فيه. الأهداف بتتظبّط من قاعدة البيانات دلوقتي، ومفيش شاشة لإضافتها لسه.'
+                ? 'جدول الأهداف غير موجود في قاعدة البيانات بعد — الهجرة 0010 هي التي تضيفه. فور تطبيقها، سيُقاس كل هدف هنا على وتيرته.'
+                : 'الجدول موجود لكن لا صفوف فيه. الأهداف تُضبط من قاعدة البيانات حاليًا، ولا توجد شاشة لإضافتها بعد.'
             }
             /* The only honest action on this page: if nothing has been published
                there is no count for a goal to measure, and production is where
@@ -214,7 +214,7 @@ function NoGoals(): ReactElement {
       {published > 0 ? (
         <RevealBlock>
           <Card>
-            <CardHead title="الرقم اللي أي هدف بيتقاس عليه" />
+            <CardHead title="الرقم الذي يُقاس عليه أي هدف" />
             <dl className="grid grid-cols-2 gap-4">
               <Stat k={t('goals.stat.published')} v={published} d={t('goals.stat.publishedSub')} />
               <Stat
@@ -247,8 +247,8 @@ function PaceExplainer(): ReactElement {
       <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
         <Icon name="info" size={13} className="mt-[2px] shrink-0" />
         <span>
-          الصفحة بتقرا جدول <span className="ltr">goals</span> وبتقيسه بس — مفيش إضافة ولا تعديل هدف من الواجهة لسه،
-          والصفوف بتتظبّط من قاعدة البيانات.
+          الصفحة تقرأ جدول <span className="ltr">goals</span> وتقيسه فقط — لا إضافة ولا تعديل هدف من الواجهة بعد،
+          والصفوف تُضبط من قاعدة البيانات.
         </span>
       </p>
     </Card>

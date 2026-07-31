@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useMemo } from 'react';
 
 import { capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
@@ -10,6 +11,7 @@ import { T } from '@/lib/motion';
 import { HELP, NAV, isActive, type NavItem } from '@/lib/nav';
 import type { MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
+import { derivePlan } from '@/lib/studio/opportunities';
 import { useView } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { UserCard } from '@/components/shell/UserCard';
@@ -47,10 +49,18 @@ export function Sidebar({
   const reduce = useReduce();
   const t = useT();
 
+  /* `ready`, not "unfinished". The rail's numbers are a promise that the number
+     is actionable, and a blocked step is by definition not — counting it would
+     send the reader to a page to look at a lock. */
+  const planReady = useMemo(
+    () => derivePlan(view).steps.filter((s) => s.state === 'ready').length,
+    [view],
+  );
+
   const counts: Record<string, number | undefined> = {
     '/pipeline': view.clips.counts.draft + view.clips.counts.approved || undefined,
     '/calendar': view.publishing.overdue.length || undefined,
-    '/opportunities': view.opportunities.length || undefined,
+    '/opportunities': planReady || undefined,
     '/connections': view.connections.blocked.length || undefined,
   };
 

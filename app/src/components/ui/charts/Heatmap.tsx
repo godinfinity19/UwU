@@ -55,7 +55,7 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
             <span className="text-xs text-ink-600">{labels[hover.day]}</span>
             <span className="text-xs text-ink-400">·</span>
             <span className="text-xs text-ink-600">
-              {hovered === null ? 'مفيش منشورات في الساعة دي' : `متوسط تفاعل ${Math.round(hovered)}`}
+              {hovered === null ? 'لا منشورات في هذه الساعة' : `متوسط تفاعل ${Math.round(hovered)}`}
             </span>
           </>
         ) : (
@@ -89,7 +89,7 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
                     onMouseLeave={() => setHover(null)}
                     onBlur={() => setHover(null)}
                     aria-label={`${labels[day]} ${String(hour).padStart(2, '0')}:00 — ${
-                      empty ? 'مفيش بيانات' : `متوسط ${Math.round(value)}`
+                      empty ? 'لا بيانات' : `متوسط ${Math.round(value)}`
                     }`}
                     className={cn(
                       'h-[18px] flex-1 rounded-[3px] transition-transform duration-150 ease-brand hover:scale-[1.35] focus-visible:scale-[1.35]',
@@ -113,7 +113,7 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
             <span className="text-[10px] text-ink-500">أعلى</span>
             <span className="ms-2 flex items-center gap-[6px]">
               <span className="hatch h-[10px] w-[16px] rounded-[2px] bg-ink-50" />
-              <span className="text-[10px] text-ink-500">مفيش منشورات</span>
+              <span className="text-[10px] text-ink-500">لا منشورات</span>
             </span>
             <span className="flex items-center gap-[6px]">
               <span className="h-[10px] w-[16px] rounded-[2px] bg-brand-300 ring-[1.5px] ring-ink-900" />

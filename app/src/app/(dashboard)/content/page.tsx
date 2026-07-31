@@ -43,13 +43,13 @@ const TAB_LABEL: Record<Tab, string> = {
 };
 
 const EMPTY_BY_TAB: Record<Tab, string> = {
-  all: 'لسه مفيش أي محتوى — شغّل خط الإنتاج الأول.',
-  draft: 'مفيش مسودات مستنية المراجعة.',
-  approved: 'مفيش مقاطع معتمدة مستنية النشر.',
-  scheduled: 'مفيش رفع شغّال دلوقتي.',
-  published: 'مفيش حاجة اتنشرت لسه.',
-  failed: 'مفيش مقاطع فاشلة.',
-  rejected: 'مفيش مقاطع مرفوضة.',
+  all: 'لا يوجد أي محتوى بعد — شغّل خط الإنتاج أولًا.',
+  draft: 'لا توجد مسودات تنتظر المراجعة.',
+  approved: 'لا توجد مقاطع معتمدة تنتظر النشر.',
+  scheduled: 'لا يوجد رفع جارٍ حاليًا.',
+  published: 'لم يُنشر شيء بعد.',
+  failed: 'لا توجد مقاطع فاشلة.',
+  rejected: 'لا توجد مقاطع مرفوضة.',
 };
 
 export default function ContentPage(): ReactElement {
@@ -88,7 +88,7 @@ export default function ContentPage(): ReactElement {
     <>
       <PageHeader
         title="المحتوى"
-        lede="المكتبة الكاملة — كل مقطع اتعمل، بأرشيفه."
+        lede="المكتبة الكاملة — كل مقطع أُنتج، بأرشيفه."
         actions={
           /* The review policy governs the cards on this page, so it is reachable
              from here rather than buried in the global settings. */
@@ -157,12 +157,12 @@ export default function ContentPage(): ReactElement {
           </div>
         </Loading>
       ) : state === 'error' ? (
-        <ErrorState cause="المكتبة رجعت خطأ من قاعدة البيانات — المقاطع مش محمّلة." onRetry={retry} />
+        <ErrorState cause="المكتبة أعادت خطأ من قاعدة البيانات — المقاطع غير محمّلة." onRetry={retry} />
       ) : rows.length === 0 ? (
         <Empty
           icon="library"
-          headline={query ? `مفيش نتائج لـ «${query}»` : 'مفيش مقاطع في التصنيف ده'}
-          body={query ? 'جرّب كلمة أقصر أو شيل الفلتر.' : EMPTY_BY_TAB[tab]}
+          headline={query ? `لا نتائج لـ «${query}»` : 'لا توجد مقاطع في هذا التصنيف'}
+          body={query ? 'جرّب كلمة أقصر أو أزل الفلتر.' : EMPTY_BY_TAB[tab]}
           /* The only honest action: production is where a library starts. Offered
              only when the archive is genuinely empty — not when a filter is. */
           action={

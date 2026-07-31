@@ -695,30 +695,36 @@ export function mapSettings(row: SettingsRow | null): Settings {
    members
    ══════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * The shape `loadRoster` returns, restated structurally.
+ *
+ * It is not imported from `lib/org/roster` on purpose: that module carries
+ * `import 'server-only'`, and `map.ts` is a pure mapping layer that must stay
+ * free of runtime dependencies so it can be unit-tested without a database.
+ */
 export type MemberRow = {
-  id: string;
-  display_name: string | null;
-  email: string | null;
-  role: string | null;
-  created_at: string;
-  /** added by migration 0010; absent before it is applied */
-  last_seen_at?: string | null;
+  userId: string;
+  name: string;
+  email: string;
+  handle: string | null;
+  avatarUrl: string | null;
+  role: string;
+  joinedAt: string | null;
 };
 
 export function mapMembers(rows: MemberRow[]): Mapped<Member> {
   return collect(
     rows.map((r) => ({
-      id: r.id,
-      name: str(r.display_name) || str(r.email) || 'عضو',
+      id: r.userId,
+      name: str(r.name) || str(r.email) || 'عضو',
       email: str(r.email),
-      role: r.role === 'member' ? 'member' : 'owner',
-      joinedAt: iso(r.created_at, new Date(0).toISOString()),
-      // Null renders as "لم يُشاهد" rather than claiming a session that was never
-      // recorded — nothing writes this column until presence tracking exists.
-      lastSeen: nullableIso(r.last_seen_at),
+      handle: r.handle,
+      avatarUrl: r.avatarUrl,
+      role: r.role,
+      joinedAt: iso(r.joinedAt, new Date(0).toISOString()),
     })),
-    // `email` is `.email()` in the contract, so a profile row with no address is
-    // dropped and counted. It cannot be invited, mentioned or notified.
+    // `email` is `.email()` in the contract, so a member whose profile carries no
+    // address is dropped and counted. They cannot be mentioned or notified.
     (v) => memberSchema.safeParse(v),
   );
 }

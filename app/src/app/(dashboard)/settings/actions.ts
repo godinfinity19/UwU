@@ -39,7 +39,7 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   })
 
   if (!parsed.success) {
-    return { ok: false, message: 'في إعدادات غير صحيحة، راجع الحقول.' }
+    return { ok: false, message: 'توجد إعدادات غير صحيحة، راجع الحقول.' }
   }
 
   const { error } = await supabase

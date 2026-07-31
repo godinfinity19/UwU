@@ -91,7 +91,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     brandColor: '#E4405F',
     docsUrl: 'https://developers.facebook.com/docs/instagram-platform/instagram-graph-api',
     descriptionAr:
-      'بيتفعّل تلقائيًا مع فيسبوك — بمجرد ربط صفحة فيسبوك مرتبطة بحساب إنستجرام أعمال، الداشبورد بيجيب الـ Business ID والتوكن لوحده (نفس تطبيق Meta).',
+      'يُفعَّل تلقائيًا مع فيسبوك — بمجرد ربط صفحة فيسبوك مرتبطة بحساب إنستجرام أعمال، يجلب الداشبورد الـ Business ID والتوكن وحده (نفس تطبيق Meta).',
     hasInsights: false,
     fields: [],
   },
@@ -113,7 +113,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
       {
         vaultKey: 'threads_access_token',
         labelAr: 'توكن Threads',
-        hintAr: 'Threads API له توكن منفصل من graph.threads.net — مش نفس توكن فيسبوك',
+        hintAr: 'Threads API له توكن منفصل من graph.threads.net — ليس نفس توكن فيسبوك',
         placeholder: 'TH…',
         secret: true,
         required: true,
@@ -141,7 +141,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
         vaultKey: 'tiktok_client_secret',
         labelAr: 'سر العميل (Client Secret)',
         hintAr:
-          'نفس صفحة التطبيق → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/tiktok/callback (وللتجربة محليًا: http://localhost:3000/auth/tiktok/callback) — بعد الحفظ اضغط «تسجيل الدخول بتيك توك» والتوكن بيتخزّن مشفّرًا تلقائيًا.',
+          'نفس صفحة التطبيق → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/tiktok/callback (وللتجربة محليًا: http://localhost:3000/auth/tiktok/callback) — بعد الحفظ اضغط «تسجيل الدخول بتيك توك» ويُخزَّن التوكن مشفّرًا تلقائيًا.',
         secret: true,
         required: true,
       },
@@ -168,7 +168,7 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
         vaultKey: 'snapchat_client_secret',
         labelAr: 'سر العميل (OAuth2 Client Secret)',
         hintAr:
-          'نفس صفحة الـ OAuth app → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/snapchat/callback (وللتجربة محليًا: http://localhost:3000/auth/snapchat/callback) — بعد الحفظ اضغط «تسجيل الدخول بسناب شات» والتوكن بيتخزّن مشفّرًا تلقائيًا.',
+          'نفس صفحة الـ OAuth app → Client Secret. اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/snapchat/callback (وللتجربة محليًا: http://localhost:3000/auth/snapchat/callback) — بعد الحفظ اضغط «تسجيل الدخول بسناب شات» ويُخزَّن التوكن مشفّرًا تلقائيًا.',
         secret: true,
         required: true,
       },

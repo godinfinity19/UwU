@@ -44,7 +44,7 @@ import { saveSettings, type FormState } from './actions'
  *
  * `lib/constants.PLATFORMS` lists five, but the zod enum behind this form only
  * admits these three, so offering Snapchat or Instagram here would produce a
- * chip that fails the whole save with "في إعدادات غير صحيحة" and no clue which
+ * chip that fails the whole save with "توجد إعدادات غير صحيحة" and no clue which
  * field did it. Narrow the offer instead of shipping a trap.
  */
 const WRITABLE_PLATFORMS = ['youtube', 'tiktok', 'facebook'] as const
@@ -122,7 +122,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <CapabilityNote id="settings.automationAuto" />
           <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-500">
             <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-            حتى على «تلقائي»، النشر بيعدّي على حاجز السيرفر — مفيش مسار في الكود بينشر بدون ما يسأل الحاجز الأول.
+            حتى على «تلقائي»، يمر النشر على حاجز الخادم — لا يوجد مسار في الكود ينشر دون أن يسأل الحاجز أولًا.
           </p>
         </FormSection>
 
@@ -130,7 +130,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <FormRow
             label="الحد اليومي للمنشورات"
             htmlFor="daily_post_limit"
-            hint={`النهاردة اتنشر ${view.todayCount}. صفر معناه بدون حد.`}
+            hint={`نُشر اليوم ${view.todayCount}. صفر يعني بلا حد.`}
           >
             <input
               id="daily_post_limit"
@@ -155,7 +155,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
             }
           >
             <p className="text-xs leading-relaxed text-ink-500">
-              خطوة تأكيد إضافية قبل أي نشر — والحاجز نفسه بيرفض الطلب على السيرفر لو التأكيد ناقص.
+              خطوة تأكيد إضافية قبل أي نشر — والحاجز نفسه يرفض الطلب على الخادم إذا غاب التأكيد.
             </p>
             {/* An unchecked checkbox is absent from FormData, and the action reads
                 `=== 'on'` — so the off state is a missing input, not a `false`. */}
@@ -167,13 +167,13 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <p className="flex items-start gap-2 rounded-in border border-success-line bg-success-wash/60 px-3 py-2 text-xs leading-relaxed text-success-ink">
             <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
             <span>
-              الإعدادين دول مفروضين على السيرفر في{' '}
-              <code className="ltr font-mono">evaluatePublishGuard()</code> — أي طلب نشر بيعدّي عليهم، حتى لو اتنده
-              من برّه الواجهة.
+              هذان الإعدادان مفروضان على الخادم في{' '}
+              <code className="ltr font-mono">evaluatePublishGuard()</code> — أي طلب نشر يمر عليهما، حتى لو استُدعي
+              من خارج الواجهة.
             </span>
           </p>
 
-          <FormRow label="المنصات الافتراضية" hint="المفروض إنها المفاتيح اللي بتتفتح لوحدها في نافذة النشر.">
+          <FormRow label="المنصات الافتراضية" hint="يُفترض أنها المفاتيح التي تُفعَّل تلقائيًا في نافذة النشر.">
             <ChipGroup<WritablePlatform>
               label="المنصات الافتراضية"
               value={draft.defaultPlatforms}
@@ -186,11 +186,11 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           </FormRow>
           <CapabilityNote id="settings.defaultPlatforms" />
           <p className="text-xs leading-relaxed text-ink-500">
-            سناب شات وإنستجرام مش معروضين هنا لأن الحفظ نفسه مش بيقبلهم في العمود ده.
+            سناب شات وإنستجرام غير معروضين هنا لأن الحفظ نفسه لا يقبلهما في هذا العمود.
           </p>
         </FormSection>
 
-        <FormSection title="التوقيت" hint="بيحدّد بداية اليوم اللي الحد اليومي بيتحسب عليه.">
+        <FormSection title="التوقيت" hint="يحدّد بداية اليوم الذي يُحسب عليه الحد اليومي.">
           <FormRow label="المنطقة الزمنية" htmlFor="timezone">
             <select
               id="timezone"
@@ -209,7 +209,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <CapabilityNote id="settings.timezone" />
         </FormSection>
 
-        <FormSection title="مزوّد الذكاء الاصطناعي" hint="المزوّد الأساسي والاحتياطي، والاتنين بيتحفظوا في نفس الصف.">
+        <FormSection title="مزوّد الذكاء الاصطناعي" hint="المزوّد الأساسي والاحتياطي، وكلاهما يُحفظ في الصف نفسه.">
           <FormRow label="الأساسي">
             <Segmented<AiProvider>
               label="المزوّد الأساسي"
@@ -238,7 +238,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
         <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-500">
           <Icon name="info" size={13} className="mt-[2px] shrink-0" />
           <span>
-            قائمة الفجوات المعلنة كلها — مش بنود الصفحة دي بس — موجودة في{' '}
+            قائمة الفجوات المعلنة كلها — لا بنود هذه الصفحة فقط — موجودة في{' '}
             <Link href="/help" className="font-medium text-ink-900 underline underline-offset-2">
               الدليل
             </Link>

@@ -65,7 +65,7 @@ export function ConfirmDialog({
     >
       <p className="text-body leading-relaxed text-ink-700">{body}</p>
       {note ? (
-        <Callout icon="info" tone="warn" title="اللي هيحصل فعليًا">
+        <Callout icon="info" tone="warn" title="ما سيحدث فعليًا">
           {note}
         </Callout>
       ) : null}

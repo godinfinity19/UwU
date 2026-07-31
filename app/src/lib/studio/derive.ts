@@ -46,7 +46,7 @@ import {
  *  R2  connections are the sole authority on whether publishing works  → deriveConnections / canPublishTo
  *  R3  one publish moves the KPI, the platform stats and the goal      → derivePublishing / deriveGoals
  *  R4  n8n's state decides whether the primary button acts or repairs  → deriveAutomation
- *  R5  opportunities are rules-engine output, never an authored list   → OPPORTUNITY_RULES
+ *  R5  the plan is a ladder every workspace always sees, never a list  → lib/studio/opportunities.ts
  *  R6  a new workspace is guided, never rendered as a wall of zeroes   → heroStateFor
  */
 
@@ -869,201 +869,6 @@ export function deriveAlerts(input: {
   return out;
 }
 
-/* ── opportunities (R5) ──────────────────────────────────────────────────── */
-
-export type OpportunityBucket = 'revenue' | 'risk' | 'efficiency';
-export type Impact = 'high' | 'medium' | 'low';
-
-/** same rule as the alerts: keys and parameters, never sentences */
-export type Opportunity = {
-  id: string;
-  bucket: OpportunityBucket;
-  titleKey: MessageKey;
-  whyKey: MessageKey;
-  actionKey: MessageKey;
-  params?: Params;
-  href: string;
-  impact: Impact;
-};
-
-export const BUCKET_KEY: Record<OpportunityBucket, MessageKey> = {
-  revenue: 'bucket.revenue',
-  risk: 'bucket.risk',
-  efficiency: 'bucket.efficiency',
-};
-
-export const IMPACT_KEY: Record<Impact, MessageKey> = {
-  high: 'impact.high',
-  medium: 'impact.medium',
-  low: 'impact.low',
-};
-
-type RuleInput = {
-  clips: ClipsView;
-  publishing: PublishingView;
-  connections: ConnectionsView;
-  goals: GoalView[];
-  bestTime: BestTimeView;
-  sources: SourcesView;
-  settings: StudioData['settings'];
-  posts: Post[];
-};
-
-/**
- * Eight independent rules. Each reads the data and either fires or does not —
- * none of them knows about the others, and none of them is an authored card.
- * That is the whole difference between a recommendations panel and a list
- * somebody wrote once and forgot to update.
- */
-export const OPPORTUNITY_RULES: ((i: RuleInput) => Opportunity | null)[] = [
-  // 1 — approved work sitting unpublished
-  ({ clips }) => {
-    const n = clips.counts.approved;
-    if (n < 3) return null;
-    return {
-      id: 'op-backlog',
-      bucket: 'revenue',
-      titleKey: 'op.backlog.title',
-      whyKey: 'op.backlog.why',
-      actionKey: 'op.backlog.do',
-      params: { n },
-      href: '/pipeline',
-      impact: 'high',
-    };
-  },
-
-  // 2 — high-scoring drafts nobody reviewed
-  ({ clips }) => {
-    const n = clips.readyHighScore.filter((c) => c.status === 'draft').length;
-    if (n === 0) return null;
-    return {
-      id: 'op-highscore',
-      bucket: 'revenue',
-      titleKey: 'op.highscore.title',
-      whyKey: 'op.highscore.why',
-      actionKey: 'op.highscore.do',
-      params: { n },
-      href: '/pipeline',
-      impact: 'high',
-    };
-  },
-
-  // 3 — a token about to die with no automatic renewal
-  ({ connections }) => {
-    const at = connections.health.find((h) => !h.willAutoRenew && h.hoursLeft !== null && h.hoursLeft < 24 * 60);
-    if (!at || at.hoursLeft === null) return null;
-    return {
-      id: 'op-token',
-      bucket: 'risk',
-      titleKey: 'op.token.title',
-      whyKey: 'op.token.why',
-      actionKey: 'op.token.do',
-      params: { name: PLATFORM_KEY[at.connection.platform], n: Math.round(at.hoursLeft / 24) },
-      href: '/connections',
-      impact: 'high',
-    };
-  },
-
-  // 4 — a platform that publishes with no measurement at all
-  ({ connections }) => {
-    const dark = connections.connected.filter((c) => capability(ANALYTICS_CAPABILITY[c.platform]).state === 'planned');
-    if (dark.length === 0) return null;
-    return {
-      id: 'op-dark',
-      bucket: 'efficiency',
-      titleKey: 'op.dark.title',
-      whyKey: 'op.dark.why',
-      actionKey: 'op.dark.do',
-      /* the list is assembled from keys, so the join happens after translation */
-      params: { n: dark.length, list: dark.map((d) => PLATFORM_KEY[d.platform]).join('|') },
-      href: '/tools',
-      impact: 'medium',
-    };
-  },
-
-  // 5 — publishing away from the measured best hour
-  ({ bestTime, posts }) => {
-    if (bestTime.isDefault || bestTime.top.length === 0) return null;
-    const best = bestTime.top[0] as Slot;
-    const recent = posts
-      .filter((p) => p.status === 'published' && p.publishedAt !== null)
-      .sort((a, b) => new Date(b.publishedAt as string).getTime() - new Date(a.publishedAt as string).getTime())
-      .slice(0, 8);
-    if (recent.length < 5) return null;
-    const near = recent.filter((p) => Math.abs(hourIn(p.publishedAt as string) - best.hour) <= 1).length;
-    if (near >= recent.length / 2) return null;
-    return {
-      id: 'op-timing',
-      bucket: 'efficiency',
-      titleKey: 'op.timing.title',
-      whyKey: 'op.timing.why',
-      actionKey: 'op.timing.do',
-      params: { hour: `${String(best.hour).padStart(2, '0')}:00`, near, total: recent.length },
-      href: '/calendar',
-      impact: 'medium',
-    };
-  },
-
-  // 6 — behind pace, on a period that still has time to recover
-  ({ goals }) => {
-    const behind = goals.find((g) => !g.ahead && g.daysLeft > 0);
-    if (!behind) return null;
-    return {
-      id: 'op-pace',
-      bucket: 'revenue',
-      titleKey: 'op.pace.title',
-      whyKey: 'op.pace.why',
-      actionKey: 'op.pace.do',
-      params: {
-        label: behind.goal.labelKey,
-        n: behind.expected - behind.achieved,
-        elapsed: behind.elapsedPct,
-        pct: behind.pct,
-        days: behind.daysLeft,
-      },
-      href: '/goals',
-      impact: 'high',
-    };
-  },
-
-  // 7 — a source that produced fewer clips than the frozen rule promises
-  ({ clips, sources }) => {
-    const short = sources.done.filter((s) => clips.all.filter((c) => c.sourceId === s.id).length < 3);
-    if (short.length === 0) return null;
-    const first = short[0] as SourceVideo;
-    return {
-      id: 'op-short',
-      bucket: 'efficiency',
-      titleKey: 'op.short.title',
-      whyKey: 'op.short.why',
-      actionKey: 'op.short.do',
-      params: { n: short.length, title: first.title },
-      href: '/studio',
-      impact: 'low',
-    };
-  },
-
-  // 8 — a ceiling set far above the real rate
-  ({ settings, publishing }) => {
-    const perDay = publishing.trend.reduce((a, b) => a + b, 0) / 14;
-    if (perDay === 0 || settings.dailyPostLimit < perDay * 3) return null;
-    return {
-      id: 'op-limit',
-      bucket: 'efficiency',
-      titleKey: 'op.limit.title',
-      whyKey: 'op.limit.why',
-      actionKey: 'op.limit.do',
-      params: { limit: settings.dailyPostLimit, avg: perDay.toFixed(1) },
-      href: '/settings',
-      impact: 'low',
-    };
-  },
-];
-
-export function deriveOpportunities(input: RuleInput): Opportunity[] {
-  return OPPORTUNITY_RULES.map((rule) => rule(input)).filter((x): x is Opportunity => x !== null);
-}
-
 /* ── the calendar ────────────────────────────────────────────────────────── */
 
 export type CalendarEntry = {
@@ -1151,17 +956,6 @@ export function deriveStudio(data: StudioData, options: { firstRun: boolean; pan
 
   const alerts = deriveAlerts({ connections, automation, sources, publishing, reconciler });
 
-  const opportunities = deriveOpportunities({
-    clips,
-    publishing,
-    connections,
-    goals,
-    bestTime,
-    sources,
-    settings: data.settings,
-    posts: data.posts,
-  });
-
   return {
     data,
     sources,
@@ -1177,7 +971,6 @@ export function deriveStudio(data: StudioData, options: { firstRun: boolean; pan
     costs,
     kpiSeries,
     alerts,
-    opportunities,
     todayCount: publishedToday(data.posts),
     hero: heroStateFor({ firstRun: options.firstRun, alerts }),
   };

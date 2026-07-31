@@ -1,75 +1,170 @@
 'use client';
 
+import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
-import { BUCKET_KEY, IMPACT_KEY } from '@/lib/studio/derive';
 import { useT } from '@/lib/prefs';
+import {
+  derivePlan,
+  STAGE_ICON,
+  STAGE_LEDE,
+  STAGE_TITLE,
+  STATE_ICON,
+  STATE_LABEL,
+  STATE_TONE,
+  type PlanStep,
+} from '@/lib/studio/opportunities';
 import { useStudio } from '@/lib/studio/provider';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ButtonLink } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
 import { Card, CardHead } from '@/components/ui/Card';
-import { StatusPill } from '@/components/ui/Pill';
-import { BUCKET_ICON, BUCKET_TONE } from '../buckets';
+import { Icon } from '@/components/ui/Icon';
+import { StatusPill, Tag } from '@/components/ui/Pill';
+import { ErrorState, Loading, PartialNotice, SkelBlock } from '@/components/ui/States';
 
 /**
- * One opportunity, read out of the same derived array the list renders.
+ * One step of the plan, read out of the same `derivePlan` result the list renders.
  *
- * There is no row to fetch: the id addresses a rule *result*, so a card whose
- * condition has since been resolved genuinely no longer exists and 404 is the
- * honest answer — not an empty detail page for a problem that went away.
+ * Under the rules engine this id addressed a rule *result*, so a resolved card
+ * genuinely stopped existing and this page 404'd on it — a link that worked
+ * yesterday died the moment the problem it named went away. A plan step is the
+ * opposite kind of thing: it exists for every workspace at all times, done or
+ * not, so the only way to reach `notFound` now is a URL that never named a step.
+ * A finished step stays readable, marked «منجز» — which is what makes the page
+ * shareable at all.
  */
-export default function OpportunityDetailPage() {
+export default function PlanStepPage() {
   const params = useParams<{ id: string }>();
-  const { view } = useStudio();
+  const { view, stateOf, retry, degraded } = useStudio();
   const t = useT();
+  const plan = useMemo(() => derivePlan(view), [view]);
 
-  const op = view.opportunities.find((o) => o.id === params.id);
-  if (!op) notFound();
+  /* same reading as the list: only the request's own loading/error answers are
+     honoured — `empty` still describes the retired engine's output */
+  const state = stateOf('opportunities');
+
+  if (state === 'loading') {
+    return (
+      <>
+        <PageHeader title={t('opps.title')} lede="جارٍ قراءة بيانات مساحة العمل لعرض حالة هذه الخطوة." />
+        <Loading label={t('opps.title')}>
+          <SkelBlock className="h-[76px] w-full" />
+          <SkelBlock className="h-[160px] w-full" />
+          <SkelBlock className="h-[120px] w-full" />
+        </Loading>
+      </>
+    );
+  }
+
+  if (state === 'error') {
+    return (
+      <>
+        <PageHeader title={t('opps.title')} />
+        <ErrorState
+          headline={t('opps.title')}
+          cause="تعذّرت قراءة بيانات مساحة العمل، وحالة هذه الخطوة تُشتق منها — فلا يمكن عرض حالة لا نعرفها."
+          onRetry={retry}
+        />
+      </>
+    );
+  }
+
+  const step = plan.steps.find((s) => s.id === params.id);
+  if (!step) notFound();
+
+  const dependsOn = step.needs
+    .map((id) => plan.steps.find((s) => s.id === id))
+    .filter((s): s is PlanStep => s !== undefined);
+  const unlocks = plan.steps.filter((s) => s.needs.includes(step.id));
 
   return (
     <>
       <PageHeader
-        title={t(op.titleKey, op.params)}
+        title={step.title}
         back={{ href: '/opportunities', label: t('opps.title') }}
         actions={
           <>
-            <StatusPill tone={BUCKET_TONE[op.bucket]} icon={BUCKET_ICON[op.bucket]}>
-              {t(BUCKET_KEY[op.bucket])}
+            <StatusPill tone={STATE_TONE[step.state]} icon={STATE_ICON[step.state]}>
+              {STATE_LABEL[step.state]}
             </StatusPill>
-            {/* the rule that fired chose this destination — the button is
-                navigation to the screen that can end the condition */}
-            <ButtonLink href={op.href} variant="solid">
-              {t(op.actionKey)}
+            {/* Navigation, never an act: the step is *done* on its own screen, and
+                the label only stays imperative while doing it is what comes next. */}
+            <ButtonLink
+              href={step.href}
+              variant={step.state === 'ready' ? 'solid' : 'outline'}
+              iconAfter="arrow-right"
+            >
+              {step.state === 'ready' ? step.cta : 'افتح الشاشة'}
             </ButtonLink>
           </>
         }
       />
 
-      <Callout icon="info" tone="info" title={t('opps.why')}>
-        {t(op.whyKey, op.params)}
+      {degraded.length > 0 ? (
+        <PartialNotice
+          what={`بعض الجداول لم تُقرأ (${degraded.join('، ')})، فقد تظهر حالة هذه الخطوة أقل من الحقيقة.`}
+          href="/help"
+          cta="تفاصيل"
+        />
+      ) : null}
+
+      <Callout icon="info" tone="info" title="لماذا هذه الخطوة">
+        {step.reason}
       </Callout>
 
+      {step.blocker ? (
+        <Callout icon="lock" tone="warn" title="ما الذي يوقفها">
+          {step.blocker}
+        </Callout>
+      ) : null}
+
       <Card>
-        <CardHead title={t('action.details')} />
+        <CardHead title="موقعها في الخطة" />
         <dl>
           <Row
-            k={t('opps.category')}
+            k="المرحلة"
             v={
-              <StatusPill tone={BUCKET_TONE[op.bucket]} icon={BUCKET_ICON[op.bucket]}>
-                {t(BUCKET_KEY[op.bucket])}
+              <span className="inline-flex items-center gap-2">
+                <Tag>
+                  <Icon name={STAGE_ICON[step.stage]} size={10} className="me-1" />
+                  {STAGE_TITLE[step.stage]}
+                </Tag>
+                <span className="text-xs text-ink-500">{STAGE_LEDE[step.stage]}</span>
+              </span>
+            }
+          />
+          <Row
+            k="الحالة"
+            v={
+              <StatusPill tone={STATE_TONE[step.state]} icon={STATE_ICON[step.state]}>
+                {STATE_LABEL[step.state]}
               </StatusPill>
             }
           />
-          <Row k={t('opps.expectedImpact')} v={t(IMPACT_KEY[op.impact])} />
-          <Row k={t('opps.theAction')} v={t(op.actionKey)} />
-          {/* rule ids are Latin identifiers, so the run is isolated */}
-          <Row k={t('opps.id')} v={<span className="ltr">{op.id}</span>} mono />
+          <Row
+            k="خطوات تنتظرها"
+            v={
+              step.unblocks > 0 ? (
+                <span className="tabular-nums">{step.unblocks}</span>
+              ) : (
+                'لا شيء — إنجازها لا يفتح خطوة أخرى'
+              )
+            }
+          />
+          {/* step ids are Latin identifiers, so the run is isolated */}
+          <Row k="المعرّف" v={<span className="ltr">{step.id}</span>} mono />
         </dl>
-        <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-500">{t('opps.noDismiss')}</p>
+        <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-500">
+          الحالة مشتقّة من بيانات مساحة عملك لحظة التحميل. لا يوجد هنا زر إنجاز أو شطب: الخطوة تنتقل إلى «منجز» من
+          تلقاء نفسها متى تحقّق شرطها.
+        </p>
       </Card>
+
+      {dependsOn.length > 0 ? <StepList title="تُنجَز بعد" sub="متطلبات قبلها" steps={dependsOn} /> : null}
+      {unlocks.length > 0 ? <StepList title="تفتح الطريق أمام" sub="خطوات تنتظرها" steps={unlocks} /> : null}
     </>
   );
 }
@@ -83,5 +178,35 @@ function Row({ k, v, mono = false }: { k: string; v: ReactNode; mono?: boolean }
         {v}
       </dd>
     </div>
+  );
+}
+
+/**
+ * Neighbouring steps as rows that ARE links. A plain `<Card>` with explicit row
+ * anchors rather than a `LinkCard`, because each row targets a different step and
+ * a card can only be one link.
+ */
+function StepList({ title, sub, steps }: { title: string; sub: string; steps: PlanStep[] }) {
+  return (
+    <Card>
+      <CardHead title={title} sub={sub} />
+      <div>
+        {steps.map((s) => (
+          <Link
+            key={s.id}
+            href={`/opportunities/${s.id}`}
+            className="rule-dotted group/row flex items-center justify-between gap-3 py-[9px]"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-body font-medium group-hover/row:text-brand-600">{s.title}</span>
+              <span className="mt-[2px] block truncate text-xs text-ink-500">{s.reason}</span>
+            </span>
+            <StatusPill tone={STATE_TONE[s.state]} icon={STATE_ICON[s.state]}>
+              {STATE_LABEL[s.state]}
+            </StatusPill>
+          </Link>
+        ))}
+      </div>
+    </Card>
   );
 }

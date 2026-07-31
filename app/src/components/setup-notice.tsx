@@ -10,14 +10,14 @@ export function SetupNotice() {
             ⚙️
           </span>
           <div>
-            <h1 className="font-display text-xl font-medium text-fg">محتاج نظبّط Supabase الأول</h1>
-            <p className="text-sm text-muted">التطبيق شغّال، بس لسه مش متوصّل بقاعدة البيانات.</p>
+            <h1 className="font-display text-xl font-medium text-fg">يلزم ضبط Supabase أولًا</h1>
+            <p className="text-sm text-muted">التطبيق يعمل، لكنه غير متصل بقاعدة البيانات بعد.</p>
           </div>
         </div>
 
         <ol className="mb-6 list-decimal space-y-2 ps-6 text-base text-fg">
           <li>
-            اعمل مشروع مجاني على <span className="font-semibold">Supabase</span> وخُد الـ URL والمفاتيح.
+            أنشئ مشروعًا مجانيًا على <span className="font-semibold">Supabase</span> وخُذ الـ URL والمفاتيح.
           </li>
           <li>
             انسخ <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">app/.env.example</code>{' '}
@@ -29,7 +29,7 @@ export function SetupNotice() {
             <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">supabase/</code>.
           </li>
           <li>
-            أعد تشغيل السيرفر:{' '}
+            أعد تشغيل الخادم:{' '}
             <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">npm run dev</code>.
           </li>
         </ol>

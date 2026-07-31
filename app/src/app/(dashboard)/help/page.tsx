@@ -30,12 +30,12 @@ import { StateMachine } from './state-machine';
 /* R1–R6, and the function that makes each one true. The mapping is asserted in
    the header comment of `lib/studio/derive.ts` — same six lines, same order. */
 const RULES: readonly (readonly [string, string, string])[] = [
-  ['R1', 'كل عطل بيطلع في «نظرة عامة» ومعاه طريق لإصلاحه', 'deriveAlerts'],
+  ['R1', 'كل عطل يظهر في «نظرة عامة» ومعه طريق لإصلاحه', 'deriveAlerts'],
   ['R2', 'الاتصالات هي المرجع الوحيد لإمكانية النشر', 'deriveConnections · canPublishTo'],
-  ['R3', 'نشرة واحدة بتحرّك المؤشر وجدول المنصات والهدف مع بعض', 'derivePublishing · deriveGoals'],
-  ['R4', 'حالة n8n بتحدّد إذا الزرار الأساسي بيشتغل ولا بيصلّح', 'deriveAutomation'],
-  ['R5', 'الفرص ناتج محرّك قواعد، مش قائمة مكتوبة', 'OPPORTUNITY_RULES'],
-  ['R6', 'الحساب الجديد بيتوجّه، مش بيتعرض أصفار', 'heroStateFor'],
+  ['R3', 'نشرة واحدة تحرّك المؤشر وجدول المنصات والهدف معًا', 'derivePublishing · deriveGoals'],
+  ['R4', 'حالة n8n تحدّد هل الزر الأساسي يشغّل أم يصلّح', 'deriveAutomation'],
+  ['R5', 'الخطة سُلَّم ثابت تُشتق حالة كل خطوة فيه من بيانات المؤسسة', 'derivePlan'],
+  ['R6', 'الحساب الجديد يُوجَّه، ولا تُعرض له أصفار', 'heroStateFor'],
 ];
 
 /**
@@ -51,59 +51,59 @@ type RuleState = 'enforced' | 'partial' | 'external';
 
 const FROZEN: readonly { rule: string; state: RuleState; evidence: string }[] = [
   {
-    rule: 'مفيش نشر تلقائي — كل نشرة بيبدأها إنسان',
+    rule: 'لا نشر تلقائي — كل نشرة يبدأها إنسان',
     state: 'enforced',
-    evidence: 'مفيش مسار بينشر من نفسه، ومستوى «تلقائي بالكامل» مش منفّذ',
+    evidence: 'لا يوجد مسار ينشر من تلقاء نفسه، ومستوى «تلقائي بالكامل» غير منفّذ',
   },
   {
     rule: 'الانتقال بين حالات المقطع ذرّي',
     state: 'enforced',
-    evidence: 'التحديث بيشترط الحالة الحالية في نفس العملية',
+    evidence: 'التحديث يشترط الحالة الحالية في العملية نفسها',
   },
   {
-    rule: '«منشور» بتتكتب من n8n بس',
+    rule: '«منشور» تُكتب من n8n فقط',
     state: 'enforced',
-    evidence: 'مفيش سطر في الداشبورد بيكتب الحالة دي',
+    evidence: 'لا يوجد سطر في لوحة التحكم يكتب هذه الحالة',
   },
   {
-    rule: 'المصحّح بيرجّع لورا بس',
+    rule: 'المصحّح يرجع إلى الخلف فقط',
     state: 'enforced',
-    evidence: 'مجدول ← معتمد فقط، عمره ما بيقدّم لـ«منشور»',
+    evidence: 'مجدول ← معتمد فقط، ولا يقدّم إلى «منشور» أبدًا',
   },
   {
     rule: 'كل الميديا خاصة — روابط موقّعة ساعة واحدة',
     state: 'enforced',
-    evidence: 'مدة التوقيع ٦٠ × ٦٠ ثانية، وبعدها الرابط بيموت',
+    evidence: 'مدة التوقيع ٦٠ × ٦٠ ثانية، وبعدها يموت الرابط',
   },
   {
-    rule: 'كل سرّ مشفّر قبل ما يلمس Postgres',
+    rule: 'كل سرّ مشفّر قبل أن يلمس Postgres',
     state: 'enforced',
     evidence: 'AES-256-GCM على أسرار المؤسسة وتوكنات المنصات',
   },
   {
-    rule: 'مفيش نشر مزدوج لنفس (مقطع، منصة)',
+    rule: 'لا نشر مزدوج للثنائية نفسها (مقطع، منصة)',
     state: 'partial',
-    evidence: 'الفحص بيسبق الكتابة، ومفيش قيد فريد في القاعدة بيمنع التسابق',
+    evidence: 'الفحص يسبق الكتابة، ولا يوجد قيد فريد في القاعدة يمنع التسابق',
   },
   {
-    rule: 'النشر لازم يعدّي على «معتمد»',
+    rule: 'النشر يجب أن يمر على «معتمد»',
     state: 'partial',
-    evidence: 'نافذة النشر بتسمح بالنشر من «مسوّدة» كذلك',
+    evidence: 'نافذة النشر تسمح بالنشر من «مسوّدة» كذلك',
   },
   {
     rule: 'مدة المقطع ٩٥–١٢٠ ثانية',
     state: 'partial',
-    evidence: 'مطلوبة في البرومبت، مش مفروضة بعد رد النموذج',
+    evidence: 'مطلوبة في البرومبت، غير مفروضة بعد رد النموذج',
   },
   {
-    rule: 'اللحظات مش متداخلة',
+    rule: 'اللحظات غير متداخلة',
     state: 'partial',
-    evidence: 'مفيش فحص تلاقي بعد ما النموذج يرجّع اللحظات',
+    evidence: 'لا يوجد فحص تقاطع بعد أن يعيد النموذج اللحظات',
   },
   {
     rule: '٣ مقاطع لكل فيديو مصدر',
     state: 'external',
-    evidence: 'رقم مثبّت في workflow الـn8n، مش في الداشبورد',
+    evidence: 'رقم مثبّت في workflow الـn8n، لا في لوحة التحكم',
   },
 ];
 
@@ -157,12 +157,12 @@ export default function HelpPage(): JSX.Element {
     <>
       <PageHeader
         title="الدليل"
-        lede="القواعد اللي المنتج ماشي عليها، ومين بيقدر يعمل إيه، وإيه اللي لسه مش موصّل."
+        lede="القواعد التي يسير عليها المنتج، وصلاحيات كل دور، وما الذي لم يوصَل بعد."
       />
 
       <RevealBlock>
         <Card>
-          <CardHead title="آلة حالة المقطع" sub="ست حالات · تمن انتقالات" />
+          <CardHead title="آلة حالة المقطع" sub="ست حالات · ثمانية انتقالات" />
           <StateMachine />
         </Card>
       </RevealBlock>
@@ -187,9 +187,9 @@ export default function HelpPage(): JSX.Element {
             <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
               <span>
-                الصفحة كلها بتقرا لقطة واحدة بتتحمّل مرة لكل طلب، وكل رقم عابر للحاويات بيتحسب في{' '}
-                <code className="ltr-num font-mono">derive.ts</code>. مفيش كمبوننت بيعدّ حاجة بنفسه — وده السبب الوحيد
-                إن الأرقام مستحيل تختلف.
+                الصفحة كلها تقرأ لقطة واحدة تُحمَّل مرة لكل طلب، وكل رقم عابر للحاويات يُحسب في{' '}
+                <code className="ltr-num font-mono">derive.ts</code>. لا يوجد مكوّن يعدّ شيئًا بنفسه — وهذا هو السبب
+                الوحيد في أن الأرقام يستحيل أن تختلف.
               </span>
             </p>
           </Card>
@@ -212,8 +212,8 @@ export default function HelpPage(): JSX.Element {
             <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
               <Icon name="lock" size={13} className="mt-[2px] shrink-0 text-success-ink" />
               <span>
-                القفل = الكود بيرفض الخرق. التنبيه = النية موجودة والفرض ناقص. المعلومة = القاعدة متطبّقة في الـworkflow،
-                مش هنا.
+                القفل = الكود يرفض الخرق. التنبيه = النية موجودة والفرض ناقص. المعلومة = القاعدة مطبّقة في الـworkflow،
+                لا هنا.
               </span>
             </p>
           </Card>
@@ -224,11 +224,11 @@ export default function HelpPage(): JSX.Element {
         <Card>
           <CardHead
             title="سجل القدرات"
-            sub={`${counts.live} شغّال · ${counts.partial} جزئي · ${counts.planned} مش متنفّذ`}
+            sub={`${counts.live} يعمل · ${counts.partial} جزئي · ${counts.planned} غير منفّذ`}
           />
           <p className="mb-4 max-w-prose text-body leading-relaxed text-ink-600">
-            ملف واحد بيعلن، لكل ميزة، إذا كانت موصّلة فعلًا. الواجهة بتقرا منه بدل ما تفترض — فأي كنترول مربوط ببند «مش
-            متنفّذ» بيرندر معطّل ومعاه السبب. النسيان بقى هو المستحيل، مش الشرح.
+            ملف واحد يعلن، لكل ميزة، ما إذا كانت موصولة فعلًا. الواجهة تقرأ منه بدل أن تفترض — فأي عنصر تحكم مربوط ببند
+            «غير منفّذ» يظهر معطّلًا ومعه السبب. أصبح النسيان هو المستحيل، لا الشرح.
           </p>
           <ul className="flex flex-col gap-2">
             {openGaps.map(({ key, cap }) => (
@@ -249,15 +249,15 @@ export default function HelpPage(): JSX.Element {
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="lg:col-span-5">
           <Card>
-            <CardHead title="المدد المتوقّعة" sub="اللي شريط التقدّم بيقيس عليه" />
+            <CardHead title="المدد المتوقّعة" sub="ما يقيس عليه شريط التقدّم" />
             <dl className="-mt-1">
               {(Object.keys(EXPECTED_SEC) as RunKind[]).map((kind) => (
                 <Row key={kind} k={t(RUN_KEY[kind])} v={expectedLabel(EXPECTED_SEC[kind])} mono />
               ))}
             </dl>
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              التقدّم زمني مقابل المتوقّع، مسقوف عند ٩٨٪ — عشان ميوصلش ١٠٠٪ وهو لسه شغّال. وبعد ما يعدّي المتوقّع، النص
-              بيتغيّر لـ«بياخد وقت أطول من المعتاد»؛ الشريط عمره ما بيتجمّد.
+              التقدّم زمني مقابل المتوقّع، مسقوف عند ٩٨٪ — حتى لا يصل إلى ١٠٠٪ وهو ما يزال يعمل. وبعد تجاوز المتوقّع،
+              يتغيّر النص إلى «يستغرق وقتًا أطول من المعتاد»؛ والشريط لا يتجمّد أبدًا.
             </p>
           </Card>
         </RevealItem>
@@ -269,14 +269,14 @@ export default function HelpPage(): JSX.Element {
               <Row k="المنحنى" v={<span className="ltr-num">{CURVE}</span>} mono />
               <Row k="المدد" v={<span className="ltr-num">{DURATIONS}</span>} mono />
               <Row k="التتابع بين العناصر" v={<span className="ltr-num">{STAGGER_MS}</span>} mono />
-              <Row k="دخول الأقسام" v="مرة واحدة — مفيش إعادة عند الرجوع لفوق" />
-              <Row k="لو الدخول مشتغلش" v="مؤقّت بيكشف اللي على الشاشة، وكلاس CSS بيفكّ الإخفاء لو الجافاسكريبت مجاش" />
+              <Row k="دخول الأقسام" v="مرة واحدة — لا إعادة عند العودة إلى الأعلى" />
+              <Row k="إذا لم يعمل الدخول" v="مؤقّت يكشف ما على الشاشة، وكلاس CSS يفك الإخفاء إذا لم تصل الجافاسكريبت" />
               <Row k="prefers-reduced-motion" v={<span className="ltr-num">0.001ms</span>} mono />
             </dl>
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              الأسكرول هو اللي بيحرّك الصفحة. الدخول مبني على مراقب تقاطع، ومعاه شبكتين أمان — لأن أي محتوى بيبدأ مخفي
-              ممكن يفضل مخفي لو المراقب مبلّغش، والفشل ده صامت. مع تفضيل تقليل الحركة، كل انتقال CSS بيتحوّل لـ0.001ms
-              والدخول بيفضل ظهور بدون إزاحة.
+              التمرير هو الذي يحرّك الصفحة. الدخول مبني على مراقب تقاطع، ومعه شبكتا أمان — لأن أي محتوى يبدأ مخفيًا
+              قد يبقى مخفيًا إذا لم يبلّغ المراقب، وهذا الفشل صامت. مع تفضيل تقليل الحركة، يتحوّل كل انتقال CSS إلى
+              0.001ms ويبقى الدخول ظهورًا دون إزاحة.
             </p>
           </Card>
         </RevealItem>

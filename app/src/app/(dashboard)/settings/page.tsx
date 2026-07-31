@@ -22,7 +22,7 @@ export default async function SettingsPage(): Promise<JSX.Element> {
     <>
       <PageHeader
         title="الإعدادات"
-        lede="اللي شغّال، واللي بيتحفظ ولسه محدش بيقراه — الاتنين مكتوبين هنا."
+        lede="ما يعمل، وما يُحفظ ولا يقرؤه أحد بعد — كلاهما مكتوب هنا."
       />
       <SettingsForm settings={settings} />
     </>

@@ -40,45 +40,45 @@ type Tool = {
 };
 
 const TOOLS: Tool[] = [
-  { name: 'list_clips', icon: 'scissors', kind: 'read', what: 'يقرا المقاطع وحالاتها.', guard: null },
-  { name: 'get_analytics', icon: 'gauge', kind: 'read', what: 'يقرا الأرقام المتاحة فعلًا لكل منصة.', guard: null },
-  { name: 'best_time', icon: 'clock', kind: 'read', what: 'يرجّع أفضل ٥ مواعيد المحسوبة.', guard: null },
+  { name: 'list_clips', icon: 'scissors', kind: 'read', what: 'يقرأ المقاطع وحالاتها.', guard: null },
+  { name: 'get_analytics', icon: 'gauge', kind: 'read', what: 'يقرأ الأرقام المتاحة فعلًا لكل منصة.', guard: null },
+  { name: 'best_time', icon: 'clock', kind: 'read', what: 'يعيد أفضل ٥ مواعيد محسوبة.', guard: null },
   {
     name: 'approve_clip',
     icon: 'check-circle',
     kind: 'write',
-    what: 'يحوّل مسوّدة لمعتمد.',
-    guard: 'مراجعة بشرية — بيتسجّل باسم المالك في سجل الأفعال.',
+    what: 'يحوّل مسوّدة إلى معتمد.',
+    guard: 'مراجعة بشرية — يُسجَّل باسم المالك في سجل الأفعال.',
   },
   {
     name: 'schedule_post',
     icon: 'calendar',
     kind: 'write',
-    what: 'يجدول منشور على منصة.',
-    guard: 'نفس البوابة المحروسة اللي نافذة النشر بتعدّي عليها.',
+    what: 'يجدول منشورًا على منصة.',
+    guard: 'البوابة المحروسة نفسها التي تمر عليها نافذة النشر.',
   },
   {
     name: 'publish_now',
     icon: 'upload',
     kind: 'write',
     what: 'ينشر فورًا.',
-    guard: 'evaluatePublishGuard على السيرفر: الاتصال + الحد اليومي + تأكيد بشري. أي نداء غير بشري بيترفض.',
+    guard: 'evaluatePublishGuard على الخادم: الاتصال + الحد اليومي + تأكيد بشري. أي نداء غير بشري يُرفض.',
   },
   {
     name: 'update_settings',
     icon: 'sliders',
     kind: 'write',
-    what: 'يغيّر إعداد.',
-    guard: 'ممنوع على البنود المعلنة «مش متنفّذة» — نفس سجل القدرات.',
+    what: 'يغيّر إعدادًا.',
+    guard: 'ممنوع على البنود المعلنة «غير منفّذة» — سجل القدرات نفسه.',
   },
 ];
 
 /** examples of the intent, not buttons — there is nothing to send them to */
 const EXAMPLES = [
-  'إيه أعلى ٣ مقاطع مستنّية مراجعة؟',
-  'اجدول المعتمد كله على أفضل وقت الأسبوع الجاي',
-  'ليه إنستجرام مالوش أرقام؟',
-  'قدّ إيه صرفنا الشهر ده؟',
+  'ما أعلى ٣ مقاطع تنتظر المراجعة؟',
+  'جدوِل المعتمد كله على أفضل وقت في الأسبوع المقبل',
+  'لماذا لا توجد أرقام لإنستجرام؟',
+  'كم أنفقنا هذا الشهر؟',
 ];
 
 export default function AssistantPage(): ReactElement {
@@ -100,14 +100,14 @@ export default function AssistantPage(): ReactElement {
       />
 
       <RevealBlock>
-        <NotBuilt id="assistant.chat" headline="الشات لسه مش شغّال">
+        <NotBuilt id="assistant.chat" headline="المحادثة لا تعمل بعد">
           <p className="max-w-prose text-xs leading-relaxed text-ink-500">
-            الجدولين <span className="ltr font-mono">agent_chats</span> و{' '}
-            <span className="ltr font-mono">agent_actions</span> موجودين في السكيما وفاضيين. الناقص هو الربط بالنموذج —
-            والواجهة تحت جاهزة تستقبله.
+            الجدولان <span className="ltr font-mono">agent_chats</span> و{' '}
+            <span className="ltr font-mono">agent_actions</span> موجودان في السكيما وفارغان. الناقص هو الربط بالنموذج —
+            والواجهة أدناه جاهزة لاستقباله.
           </p>
           <ButtonLink href="/help" size="sm" variant="outline" icon="help">
-            اعرف إيه اللي شغّال وإيه اللي لأ
+            اعرف ما يعمل وما لا يعمل
           </ButtonLink>
         </NotBuilt>
       </RevealBlock>
@@ -123,7 +123,7 @@ export default function AssistantPage(): ReactElement {
                 <span className="mx-auto grid h-10 w-10 place-items-center rounded-full border border-ink-200 bg-white text-ink-500">
                   <Icon name="bot" size={18} />
                 </span>
-                <p className="text-body text-ink-500">هنا هتظهر الرسائل — وكل نداء أداة كارت منفصل تحت الرد.</p>
+                <p className="text-body text-ink-500">هنا ستظهر الرسائل — وكل نداء أداة بطاقة منفصلة تحت الرد.</p>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -161,9 +161,9 @@ export default function AssistantPage(): ReactElement {
         <Card>
           <CardHead title="الأدوات المسموحة" sub={`${TOOLS.length} أداة مخطّطة`} />
           <p className="mb-4 max-w-prose text-body leading-relaxed text-ink-600">
-            ولا واحدة منهم موجودة دلوقتي — دي العقود اللي النموذج هيتوصّل بيها. اللي بتقرا مفتوحة. اللي بتكتب بتعدّي على{' '}
-            <strong className="font-semibold text-ink-900">نفس الحارس</strong> اللي الأزرار بتعدّي عليه، عشان ميبقاش
-            فيه مسار نشر تاني غير محسوب.
+            لا توجد أي منها الآن — هذه هي العقود التي سيتصل النموذج عبرها. أدوات القراءة مفتوحة، وأدوات الكتابة تمر على{' '}
+            <strong className="font-semibold text-ink-900">الحارس نفسه</strong> الذي تمر عليه الأزرار، حتى لا يكون
+            هناك مسار نشر ثانٍ غير محسوب.
           </p>
 
           <ul className="flex flex-col gap-2">
@@ -194,7 +194,7 @@ export default function AssistantPage(): ReactElement {
                   tone={tool.kind === 'write' ? 'warn' : 'neutral'}
                   icon={tool.kind === 'write' ? 'lock' : 'eye'}
                 >
-                  {tool.kind === 'write' ? 'بتكتب' : 'بتقرا'}
+                  {tool.kind === 'write' ? 'تكتب' : 'تقرأ'}
                 </StatusPill>
               </li>
             ))}
@@ -202,8 +202,8 @@ export default function AssistantPage(): ReactElement {
 
           <p className="mt-4 flex items-start gap-2 rounded-in border border-info-line bg-info-wash/60 px-3 py-2 text-xs leading-relaxed text-info-ink">
             <Icon name="logs" size={13} className="mt-[2px] shrink-0" />
-            كل نداء كتابة لازم يتسجّل في <span className="ltr font-mono">agent_actions</span> بالمُدخل والنتيجة. من غير
-            السجل ده، مساعد بينشر بالنيابة عنك حاجة مستحيل تراجعها.
+            كل نداء كتابة يجب أن يُسجَّل في <span className="ltr font-mono">agent_actions</span> بالمُدخل والنتيجة. من دون
+            هذا السجل، يصبح المساعد الذي ينشر بالنيابة عنك شيئًا يستحيل أن تراجعه.
           </p>
           <p className="mt-2 text-xs leading-relaxed text-ink-500">{cap.note}</p>
         </Card>

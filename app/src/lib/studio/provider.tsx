@@ -180,8 +180,12 @@ export function StudioProvider({
           return view.publishing.publishedPosts === 0 ? 'empty' : 'ready';
         case 'goals':
           return view.goals.length === 0 ? 'empty' : 'ready';
+        // The plan is a ladder, not a query result: `derivePlan` returns the same
+        // steps for every workspace and only their states differ, so `empty` is a
+        // state this section cannot reach. Loading and error still answer for the
+        // request itself, which is why the section stays in the union.
         case 'opportunities':
-          return view.opportunities.length === 0 ? 'empty' : 'ready';
+          return 'ready';
         case 'ideas':
           return view.data.ideas.length === 0 ? 'empty' : 'ready';
         case 'sources':

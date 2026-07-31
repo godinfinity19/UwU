@@ -79,7 +79,7 @@ function AuthAside() {
           كل المنصات تخرج.
         </p>
         <p className="mt-3 max-w-[34ch] text-body leading-relaxed text-white/65">
-          القص والكابشن والنشر والجدولة — من مكان واحد، وانت بتوافق بس.
+          القص والكابشن والنشر والجدولة — من مكان واحد، وأنت تكتفي بالموافقة.
         </p>
       </div>
     </aside>

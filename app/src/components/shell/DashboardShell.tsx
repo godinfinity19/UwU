@@ -73,7 +73,7 @@ export function DashboardShell({
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
         >
-          تخطّي للمحتوى
+          تخطَّ إلى المحتوى
         </a>
 
         <div className="mx-auto flex min-h-dvh max-w-shell">

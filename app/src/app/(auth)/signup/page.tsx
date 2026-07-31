@@ -11,14 +11,14 @@ export default function SignupPage() {
   return (
     <>
       <p className="eyebrow">ابدأ من هنا</p>
-      <h1 className="mt-2 text-page font-semibold tracking-tight">اعمل حساب جديد</h1>
+      <h1 className="mt-2 text-page font-semibold tracking-tight">أنشئ حسابًا جديدًا</h1>
       <p className="mt-2 max-w-[38ch] text-body leading-relaxed text-ink-500">
-        اربط منصّة واحدة على الأقل، وارفع أول فيديو — الباقي بيمشي لوحده.
+        اربط منصّة واحدة على الأقل، وارفع أول فيديو — والباقي يسير وحده.
       </p>
 
       <SignupFormShell className="mt-8 flex flex-col gap-5">
         <Field label="الاسم">
-          <input name="name" autoComplete="name" placeholder="اسمك اللي هيظهر للفريق" required className={inputClass} />
+          <input name="name" autoComplete="name" placeholder="اسمك كما سيظهر للفريق" required className={inputClass} />
         </Field>
 
         <Field label="الإيميل">
@@ -30,7 +30,7 @@ export default function SignupPage() {
           name="password"
           autoComplete="new-password"
           placeholder="٨ حروف على الأقل"
-          hint="لو بتستعمل مدير كلمات سر، سيبه يولّدها — دي أقوى حاجة تعملها لحسابك."
+          hint="إن كنت تستعمل مدير كلمات سر، دعه يولّدها — هذا أقوى ما تفعله لحسابك."
         />
 
         <label className="flex cursor-pointer items-start gap-3 text-body leading-relaxed text-ink-600">
@@ -47,15 +47,15 @@ export default function SignupPage() {
           </span>
         </label>
 
-        <AuthSubmit label="اعمل الحساب" pending="بيتعمل…" />
+        <AuthSubmit label="أنشئ الحساب" pending="جارٍ الإنشاء…" />
 
         <p className="text-xs leading-relaxed text-ink-500">
-          مش هنبعتلك أي إيميل تسويقي. بس اللي بيخصّ حسابك والتشغيلات.
+          لن نرسل لك أي بريد تسويقي. ما يخصّ حسابك والتشغيلات فقط.
         </p>
       </SignupFormShell>
 
       <p className="mt-6 text-body text-ink-500">
-        عندك حساب؟{' '}
+        لديك حساب؟{' '}
         <Link href="/login" className="font-medium text-brand-600 hover:text-brand-700">
           سجّل دخولك
         </Link>

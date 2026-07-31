@@ -31,7 +31,7 @@ export function ClipPreview({ media, caption }: { media: ClipMedia | undefined; 
     return (
       <p className="flex items-center gap-2 rounded-in border border-dashed border-ink-200 bg-ink-50/60 px-3 py-2 text-xs text-ink-500">
         <Icon name="film" size={13} className="shrink-0" />
-        المعاينة لسه بتتجهّز على السيرفر.
+        المعاينة ما تزال تتجهّز على الخادم.
       </p>
     );
   }
@@ -55,7 +55,7 @@ export function ClipPreview({ media, caption }: { media: ClipMedia | undefined; 
             }
           />
         </span>
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-700">شوف المقطع قبل ما تقرّر</span>
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-700">شاهد المقطع قبل أن تقرّر</span>
         <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border border-ink-200 bg-white text-ink-700">
           <Icon name="play" size={12} />
         </span>
@@ -65,7 +65,7 @@ export function ClipPreview({ media, caption }: { media: ClipMedia | undefined; 
         {gone ? (
           <p className="flex items-start gap-2 rounded-lg border border-warning-line bg-warning-wash/70 p-4 text-body leading-relaxed text-warning-ink">
             <Icon name="alert" size={15} className="mt-[3px] shrink-0" />
-            المعاينة مش متاحة — الملف المؤقت اتحذف من التخزين بعد ١٠ أيام. اعمل الفيديو تاني لو محتاجه.
+            المعاينة غير متاحة — الملف المؤقت حُذف من التخزين بعد ١٠ أيام. أعد إنتاج الفيديو إن احتجت إليه.
           </p>
         ) : (
           /* No <track>: Arabic captions are burnt into the encode itself, so there

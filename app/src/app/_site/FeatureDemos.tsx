@@ -157,11 +157,11 @@ export function ClipStrip() {
  * against what it emits before publishing.
  */
 const CAPTIONS: Record<PlatformMark['key'], { text: string; tags: string[] }> = {
-  youtube: { text: 'إزاي تقص ساعة لخمس مقاطع', tags: [] },
-  facebook: { text: 'الجزء اللي محدش بيتكلم عنه في الأول.', tags: ['#ريلز'] },
-  instagram: { text: 'خمس دقايق تفرق.', tags: ['#محتوى', '#ريلز'] },
-  tiktok: { text: 'الحقيقة في آخر عشر ثواني', tags: ['#فوريو', '#محتوى', '#نصايح'] },
-  snapchat: { text: 'شوف الآخر.', tags: [] },
+  youtube: { text: 'كيف تقصّ ساعة إلى خمسة مقاطع', tags: [] },
+  facebook: { text: 'الجزء الذي لا يتحدّث عنه أحد في البداية.', tags: ['#ريلز'] },
+  instagram: { text: 'خمس دقائق تُحدث الفارق.', tags: ['#محتوى', '#ريلز'] },
+  tiktok: { text: 'الحقيقة في العشر ثوانٍ الأخيرة', tags: ['#لك', '#محتوى', '#نصائح'] },
+  snapchat: { text: 'انظر إلى النهاية.', tags: [] },
 };
 
 export function CaptionSwap() {
@@ -225,7 +225,7 @@ export function CaptionSwap() {
             ) : (
               /* an empty tag row is a claim too — YouTube and Snapchat genuinely do
                  not want hashtags, and showing the absence is showing the feature */
-              <p className="mt-2 font-mono text-mono text-ink-400">مفيش هاشتاجات — مش محلها</p>
+              <p className="mt-2 font-mono text-mono text-ink-400">لا وسوم — ليس موضعها</p>
             )}
           </motion.div>
         </AnimatePresence>

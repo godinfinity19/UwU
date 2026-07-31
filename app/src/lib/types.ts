@@ -65,29 +65,29 @@ export type Transition = {
 };
 
 export const TRANSITIONS: readonly Transition[] = [
-  { from: 'none', to: 'draft', by: 'n8n', rule: 'كل مقطع بيتولد كمسوّدة — مفيش مسار تاني لدخول المقاطع.' },
-  { from: 'draft', to: 'approved', by: 'owner', rule: 'مراجعة بشرية. القاعدة الأولى: مفيش نشر بدون موافقة إنسان.' },
+  { from: 'none', to: 'draft', by: 'n8n', rule: 'كل مقطع يُولَّد كمسوّدة — لا يوجد مسار آخر لدخول المقاطع.' },
+  { from: 'draft', to: 'approved', by: 'owner', rule: 'مراجعة بشرية. القاعدة الأولى: لا نشر بدون موافقة إنسان.' },
   { from: 'draft', to: 'rejected', by: 'owner', rule: 'مراجعة بشرية.' },
-  { from: 'rejected', to: 'draft', by: 'owner', rule: 'إعادة تعيين — المرفوض بيرجع للطابور.' },
+  { from: 'rejected', to: 'draft', by: 'owner', rule: 'إعادة تعيين — يعود المرفوض إلى الطابور.' },
   {
     from: 'approved',
     to: 'scheduled',
     by: 'dashboard',
     guarded: true,
-    rule: 'بوابة محروسة: التحديث بيشترط الحالة الحالية. الضغطة التانية بتلاقيها اتغيّرت وبترفض.',
+    rule: 'بوابة محروسة: التحديث يشترط الحالة الحالية. الضغطة الثانية تجدها قد تغيّرت فترفض.',
   },
   {
     from: 'scheduled',
     to: 'published',
     by: 'n8n',
     guarded: true,
-    rule: 'n8n بس اللي بيكتب «منشور» — مفيش أي كود تاني ليه الصلاحية دي.',
+    rule: 'n8n وحده يكتب «منشور» — لا يملك أي كود آخر هذه الصلاحية.',
   },
   {
     from: 'scheduled',
     to: 'approved',
     by: 'reconciler',
-    rule: 'المصحّح بيرجّع لورا بس. عمره ما بيقدّم لـ«منشور» — أسوأ خطأ ممكن هو نشر مزدوج.',
+    rule: 'المصحّح يُرجِع إلى الخلف فقط. لا يتقدّم أبدًا إلى «منشور» — أسوأ خطأ ممكن هو نشر مزدوج.',
   },
   { from: 'published', to: 'draft', by: 'owner', rule: 'إعادة تعيين يدوية.' },
 ] as const;
@@ -367,13 +367,28 @@ export type Settings = z.infer<typeof settingsSchema>;
 
 /* ── people ──────────────────────────────────────────────────────────────── */
 
+/**
+ * A member of the ACTIVE organization.
+ *
+ * `id` is the auth user id, not a `profiles` row id — the two were the same
+ * thing while a profile's `org_id` was the tenancy, and migration 0013 separated
+ * them. `role` carries all four roles for the same reason: `admin` and `viewer`
+ * exist now, and folding them into `member` on the way in would make the
+ * overview disagree with the team page about the same person.
+ *
+ * `lastSeen` was removed rather than kept nullable. Nothing has ever written
+ * `profiles.last_seen_at`, so every row rendered "never seen" — a column that
+ * always answers the same way is not data, it is a rumour about a feature that
+ * does not exist.
+ */
 export const memberSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string().email(),
-  role: z.enum(['owner', 'member']),
+  handle: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  role: z.enum(['owner', 'admin', 'member', 'viewer']),
   joinedAt: z.string().datetime(),
-  lastSeen: z.string().datetime().nullable(),
 });
 export type Member = z.infer<typeof memberSchema>;
 

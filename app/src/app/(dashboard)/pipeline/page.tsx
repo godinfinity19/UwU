@@ -33,11 +33,11 @@ export default async function PipelinePage() {
   if (!orgId) {
     return (
       <>
-        <PageHeader title="خط الإنتاج" lede="الشغل النشط بس — مسوّدات، معتمد، مجدول." />
+        <PageHeader title="خط الإنتاج" lede="العمل النشط فقط — مسوّدات، معتمد، مجدول." />
         <Empty
           icon="lock"
           headline="سجّل الدخول للاستمرار"
-          body="محتاجين نعرف حسابك عشان نعرض مسوداتك."
+          body="نحتاج معرفة حسابك حتى نعرض مسوداتك."
           action={{ label: 'تسجيل الدخول', href: '/login' }}
         />
       </>

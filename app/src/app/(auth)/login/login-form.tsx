@@ -93,7 +93,7 @@ function LoginTab() {
         )}
         <SubmitButton
           icon={mode === 'magic' ? <Mail className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
-          label={mode === 'magic' ? 'ابعت رابط الدخول' : 'دخول'}
+          label={mode === 'magic' ? 'أرسل رابط الدخول' : 'دخول'}
         />
       </form>
 
@@ -102,7 +102,7 @@ function LoginTab() {
         onClick={() => setMode(mode === 'password' ? 'magic' : 'password')}
         className="mt-5 w-full text-center text-base text-brand-dark transition-colors hover:underline"
       >
-        {mode === 'password' ? 'الدخول برابط على الإيميل بدلًا من كلمة السر' : 'الدخول بكلمة السر'}
+        {mode === 'password' ? 'الدخول برابط على البريد بدلًا من كلمة السر' : 'الدخول بكلمة السر'}
       </button>
 
       <StateMessage state={state} />
@@ -212,8 +212,8 @@ export function LoginForm() {
         <div className="card p-6">
           {!configured && (
             <div className={cn(NOTICE_CLASS, 'mb-5 text-warning')}>
-              Supabase لسه مش متظبّط. حدّد المفاتيح في <code className="ltr">app/.env.local</code>{' '}
-              الأول.
+              Supabase غير مضبوط بعد. حدّد المفاتيح في <code className="ltr">app/.env.local</code>{' '}
+              أولًا.
             </div>
           )}
 

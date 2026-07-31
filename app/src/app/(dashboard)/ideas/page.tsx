@@ -58,7 +58,7 @@ export default function IdeasPage(): ReactElement {
       ) : state === 'error' ? (
         <ErrorState
           headline={t('ideas.title')}
-          cause="مقدرناش نقرأ جدول الأفكار من قاعدة البيانات."
+          cause="تعذّرت قراءة جدول الأفكار من قاعدة البيانات."
           onRetry={retry}
         />
       ) : state === 'empty' ? (
@@ -125,17 +125,17 @@ export default function IdeasPage(): ReactElement {
       {/* Renders in every state on purpose: when the list is short or empty, the
           reason is the first thing worth reading. */}
       <Card>
-        <CardHead title="من فين بتيجي الأفكار" sub="قراءة فقط" />
+        <CardHead title="من أين تأتي الأفكار" sub="قراءة فقط" />
         <p className="max-w-prose text-body leading-relaxed text-ink-600">
-          الأفكار بتتقري من جدولين في قاعدة البيانات — <code className="ltr-num font-mono">ideas</code> و
-          <code className="ltr-num font-mono">idea_platforms</code> — ومفيش إجراء في الواجهة بيضيف فكرة أو
-          بيعدّلها. لما الإجراء ده يتنفّذ، الزر هيظهر هنا.
+          الأفكار تُقرأ من جدولين في قاعدة البيانات — <code className="ltr-num font-mono">ideas</code> و
+          <code className="ltr-num font-mono">idea_platforms</code> — ولا يوجد إجراء في الواجهة يضيف فكرة أو
+          يعدّلها. عندما يُنفَّذ هذا الإجراء، سيظهر الزر هنا.
         </p>
         <p className="mt-3 flex max-w-prose items-start gap-2 text-xs leading-relaxed text-ink-500">
           <Icon name="info" size={13} className="mt-[2px] shrink-0" />
           <span>
-            الفكرة اللي ملهاش ولا صف منصة واحد مبتتعرضش هنا — فكرة مالهاش منصة تتنشر عليها مفيش منها تنفيذ. فالعدد
-            فوق ممكن يطلع أقل من عدد الصفوف في الجدول، وده مقصود.
+            الفكرة التي لا تملك أي صف منصة لا تُعرض هنا — فكرة بلا منصة تُنشر عليها لا تنفيذ لها. لذلك قد يظهر العدد
+            أعلاه أقل من عدد الصفوف في الجدول، وهذا مقصود.
           </span>
         </p>
       </Card>

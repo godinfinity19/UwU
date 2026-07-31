@@ -12,7 +12,7 @@ import type { PlatformId, PlatformStatus } from './types'
  */
 
 const NOTE_COMPLETE_FIELDS_AR = 'أكمل الحقول الناقصة'
-const NOTE_OAUTH_SIGN_IN_AR = 'سجّل الدخول من الداشبورد عشان يكتمل الاتصال'
+const NOTE_OAUTH_SIGN_IN_AR = 'سجّل الدخول من الداشبورد ليكتمل الاتصال'
 const NOTE_OAUTH_EXPIRED_AR = 'انتهت صلاحية الربط — سجّل الدخول من جديد'
 
 /**

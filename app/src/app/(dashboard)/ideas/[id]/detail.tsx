@@ -161,8 +161,8 @@ export function IdeaDetail({ notes }: { notes: Record<string, PlatformNote> }): 
             <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
               <span>
-                الفكرة دي قراءة فقط — مفيش إجراء في الواجهة بيعدّلها. و«{t('action.startProduction')}» بيفتح نافذة معالجة
-                رابط، فالفيديو اللي هيتقطّع مش بيتربط بالفكرة دي في قاعدة البيانات.
+                هذه الفكرة قراءة فقط — لا يوجد إجراء في الواجهة يعدّلها. و«{t('action.startProduction')}» يفتح نافذة معالجة
+                رابط، فالفيديو الذي سيُقطّع لا يُربط بهذه الفكرة في قاعدة البيانات.
               </span>
             </p>
           </Card>

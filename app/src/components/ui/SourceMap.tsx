@@ -57,7 +57,7 @@ export function SourceMap({
         <span className="text-xs text-ink-500">
           <span className="ltr-num font-mono tabular-nums">{duration(covered)}</span> من{' '}
           <span className="ltr-num font-mono tabular-nums">{duration(total)}</span> —{' '}
-          {coveragePct.toFixed(1)}% من التسجيل اتحوّل لمقاطع
+          {coveragePct.toFixed(1)}% من التسجيل تحوّل إلى مقاطع
         </span>
       </figcaption>
 
@@ -81,7 +81,7 @@ export function SourceMap({
               onMouseLeave={() => set(null)}
               onFocus={() => set(clip.id)}
               onBlur={() => set(null)}
-              aria-label={`لقطة ${i + 1} — من ${duration(clip.startSec)} لـ ${duration(clip.endSec)}`}
+              aria-label={`لقطة ${i + 1} — من ${duration(clip.startSec)} إلى ${duration(clip.endSec)}`}
               style={{ insetInlineStart: `${startPct}%`, width: `${Math.max(1.2, widthPct)}%` }}
               className={cn(
                 'absolute inset-y-0 origin-bottom rounded-[3px] border transition-colors duration-150 ease-brand',

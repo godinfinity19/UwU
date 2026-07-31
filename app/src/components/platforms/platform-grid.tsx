@@ -14,11 +14,11 @@ const STATUS_POLL_MS = 15000
 
 /** Friendly Arabic message per OAuth-callback failure reason. */
 const OAUTH_ERROR_AR: Record<string, string> = {
-  app_credentials_missing: 'أدخل Client ID و Secret الأول من «إعدادات المطوّر».',
+  app_credentials_missing: 'أدخل Client ID و Secret أولًا من «إعدادات المطوّر».',
   denied: 'أُلغي تسجيل الدخول من صفحة المنصة.',
-  state_mismatch: 'فشل الربط — جرّب تاني.',
-  pkce_missing: 'فشل الربط — جرّب تاني.',
-  exchange_failed: 'فشل الربط — جرّب تاني.',
+  state_mismatch: 'فشل الربط — أعد المحاولة.',
+  pkce_missing: 'فشل الربط — أعد المحاولة.',
+  exchange_failed: 'فشل الربط — أعد المحاولة.',
   unknown_platform: 'منصة غير معروفة.',
 }
 
@@ -47,7 +47,7 @@ function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
     if (ok) {
       setToast({ ok: true, text: `تم ربط ${platformLabel(ok)} ✅` })
     } else if (err) {
-      const text = (reason && OAUTH_ERROR_AR[reason]) || 'فشل الربط — جرّب تاني.'
+      const text = (reason && OAUTH_ERROR_AR[reason]) || 'فشل الربط — أعد المحاولة.'
       setToast({ ok: false, text: `${platformLabel(err)}: ${text}` })
     }
     router.replace(pathname, { scroll: false }) // clear params, keep scroll

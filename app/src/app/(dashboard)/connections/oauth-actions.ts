@@ -68,13 +68,13 @@ export async function saveOAuthAppCredentials(
   } catch (e) {
     // Vault errors carry key names only (no values) — safe to log, not to show.
     console.error('[oauth-actions] save failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'حصل خطأ أثناء الحفظ — جرّب تاني.' }
+    return { ok: false, message: 'حدث خطأ أثناء الحفظ — حاول مرة أخرى.' }
   }
 
   if (savedCount === 0) {
-    return { ok: false, message: 'اكتب قيمة واحدة على الأقل — الحقول الفاضية بتحتفظ بالمحفوظ.' }
+    return { ok: false, message: 'اكتب قيمة واحدة على الأقل — الحقول الفارغة تحتفظ بالمحفوظ.' }
   }
 
   revalidatePath(CONNECTIONS_PATH)
-  return { ok: true, message: 'تم حفظ بيانات المطوّر في الخزنة ✅ دلوقتي اضغط زر تسجيل الدخول.' }
+  return { ok: true, message: 'تم حفظ بيانات المطوّر في الخزنة ✅ اضغط الآن زر تسجيل الدخول.' }
 }

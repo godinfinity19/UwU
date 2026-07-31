@@ -76,14 +76,14 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
 
   return (
     <form ref={formRef} action={formAction}>
-      <Callout icon="alert" tone="warn" title="ده بيتحفظ — لكن لسه محدش بيقراه">
-        كل حقل هنا بيتحفظ في قاعدة البيانات وبيرجع هنا زي ما هو بالحرف، لكن مفيش لسه كود بيحطّه في برومبت الذكاء
-        الاصطناعي — لا في اختيار اللحظات ولا في كتابة الكابشن. سياسة الكابشن الحالية متكتوبة جوه الـworkflow نفسه، مش
-        متاخدة من الصفحة دي.
+      <Callout icon="alert" tone="warn" title="هذا يُحفظ — لكن لا يقرؤه أحد بعد">
+        كل حقل هنا يُحفظ في قاعدة البيانات ويعود كما هو بالحرف، لكن لا يوجد بعد كود يضعه في برومبت الذكاء
+        الاصطناعي — لا في اختيار اللحظات ولا في كتابة الكابشن. سياسة الكابشن الحالية مكتوبة داخل الـworkflow نفسه،
+        وليست مأخوذة من هذه الصفحة.
       </Callout>
 
       <FormPage className="pt-5">
-        <FormSection title="المجال والوصف" hint="أول حاجة أي نموذج المفروض يقراها. الوصف الدقيق بيقلّل اللحظات الغلط.">
+        <FormSection title="المجال والوصف" hint="أول ما يُفترض أن يقرأه أي نموذج. الوصف الدقيق يقلّل اللحظات الخاطئة.">
           <FormRow label="المجال" htmlFor="niche" hint="جملة قصيرة — مثال: ريادة أعمال، طبخ، تقنية.">
             <input
               id="niche"
@@ -96,7 +96,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           <FormRow
             label="وصف المحتوى"
             htmlFor="content_description"
-            hint="فقرة. اكتب اللي بتعمله فعلًا، مش اللي نفسك تعمله."
+            hint="فقرة. اكتب ما تفعله فعلًا، لا ما تتمنى فعله."
           >
             <textarea
               id="content_description"
@@ -109,7 +109,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           </FormRow>
         </FormSection>
 
-        <FormSection title="الهدف والجمهور" hint="المفروض توجّه ترتيب اللحظات: اللي يخدم الهدف ياخد درجة أعلى.">
+        <FormSection title="الهدف والجمهور" hint="يُفترض أن توجّه ترتيب اللحظات: ما يخدم الهدف يأخذ درجة أعلى.">
           <FormRow label="الهدف الأساسي" htmlFor="main_goal" hint="مثال: زيادة المتابعين، مبيعات، وعي بالبراند.">
             <input
               id="main_goal"
@@ -122,7 +122,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           <FormRow
             label="الجمهور المستهدف"
             htmlFor="target_audience"
-            hint="السن والمكان والمرحلة — كلهم بيأثروا على اللهجة."
+            hint="العمر والمكان والمرحلة — كلها تؤثر في اللهجة."
           >
             <input
               id="target_audience"
@@ -138,7 +138,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           <FormRow
             label="اللغات"
             htmlFor="languages"
-            hint="مفصولة بفاصلة — مثال: عربي، إنجليزي. ده مش بيغيّر لغة الواجهة."
+            hint="مفصولة بفاصلة — مثال: عربي، إنجليزي. هذا لا يغيّر لغة الواجهة."
           >
             <input
               id="languages"
@@ -152,9 +152,9 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
 
         <FormSection
           title="النبرة والحدود"
-          hint="أهم قسم في الصفحة — لما يتوصّل بالبرومبت، النبرة هتتطبّق على كل كابشن."
+          hint="أهم قسم في الصفحة — عندما يوصَل بالبرومبت، ستُطبَّق النبرة على كل كابشن."
         >
-          <FormRow label="نبرة المحتوى" htmlFor="tone" hint="مثال: ودّي، احترافي، هادي.">
+          <FormRow label="نبرة المحتوى" htmlFor="tone" hint="مثال: ودّي، احترافي، هادئ.">
             <input
               id="tone"
               name="tone"
@@ -166,7 +166,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           <FormRow
             label="ملاحظات وممنوعات"
             htmlFor="notes"
-            hint="اكتبها كما تحب إن النموذج يقراها — النص بيتحفظ بالحرف بدون إعادة صياغة."
+            hint="اكتبها كما تحب أن يقرأها النموذج — النص يُحفظ بالحرف دون إعادة صياغة."
           >
             <textarea
               id="notes"
@@ -180,8 +180,8 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           <p className="flex items-start gap-2 rounded-in border border-warning-line bg-warning-wash/60 px-3 py-2 text-xs leading-relaxed text-warning-ink">
             <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
             <span>
-              الممنوعات المطبّقة حاليًا مكتوبة جوه برومبت الـworkflow، ومفيش فلتر بيراجع ناتج النموذج بعدها —
-              <strong className="font-semibold"> مراجعتك البشرية في خط الإنتاج هي خط الدفاع الفعلي</strong>، مش النص ده.
+              الممنوعات المطبّقة حاليًا مكتوبة داخل برومبت الـworkflow، ولا يوجد فلتر يراجع ناتج النموذج بعدها —
+              <strong className="font-semibold"> مراجعتك البشرية في خط الإنتاج هي خط الدفاع الفعلي</strong>، لا هذا النص.
             </span>
           </p>
         </FormSection>
@@ -204,8 +204,8 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
             htmlFor="budget_monthly"
             hint={
               draft.budget_monthly.trim() === '' || !Number.isFinite(budgetUsd)
-                ? 'بالدولار الأمريكي. سيبها فاضية لو مش محدّدة.'
-                : `المعروض دلوقتي ${money(fx(budgetUsd), currency, locale)}`
+                ? 'بالدولار الأمريكي. اتركها فارغة إن لم تكن محدّدة.'
+                : `المعروض الآن ${money(fx(budgetUsd), currency, locale)}`
             }
           >
             <input
@@ -235,7 +235,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
               ))}
             </select>
           </FormRow>
-          <FormRow label="الخطة الحالية" htmlFor="current_plan" hint="إيه اللي بتعمله دلوقتي؟">
+          <FormRow label="الخطة الحالية" htmlFor="current_plan" hint="ماذا تفعل حاليًا؟">
             <input
               id="current_plan"
               name="current_plan"

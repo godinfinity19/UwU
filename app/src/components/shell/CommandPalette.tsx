@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { ALL_NAV } from '@/lib/nav';
 import { useLabels, useT } from '@/lib/prefs';
+import { derivePlan } from '@/lib/studio/opportunities';
 import { useStudio } from '@/lib/studio/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -95,13 +96,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       });
     }
 
-    for (const o of view.opportunities) {
+    /* Only the unfinished steps. The palette is a way to reach something you
+       still have to do; listing a step you already completed would put the
+       ladder's history in the way of its next rung. */
+    for (const step of derivePlan(view).steps) {
+      if (step.state === 'done') continue;
       out.push({
-        id: o.id,
+        id: step.id,
         group: t('cmd.g.opps'),
-        label: t(o.titleKey, o.params),
-        sub: t(o.actionKey),
-        href: o.href,
+        label: step.title,
+        sub: step.state === 'blocked' ? (step.blocker ?? step.reason) : step.cta,
+        href: `/opportunities/${step.id}`,
         icon: 'sparkles',
       });
     }
@@ -201,7 +206,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
             <div ref={list} className="max-h-[46vh] overflow-y-auto p-2">
               {results.length === 0 ? (
-                <p className="px-3 py-8 text-center text-body text-ink-500">مفيش نتائج لـ «{query}»</p>
+                <p className="px-3 py-8 text-center text-body text-ink-500">لا نتائج لـ «{query}»</p>
               ) : null}
 
               {results.map((r, i) => {
