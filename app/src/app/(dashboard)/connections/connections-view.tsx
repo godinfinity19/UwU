@@ -6,10 +6,8 @@ import { cn } from '@/lib/cn'
 import { since } from '@/lib/format'
 import { PLATFORM_ORDER } from '@/lib/platforms/registry'
 import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
-import { useLabels, usePrefs } from '@/lib/prefs'
-import { platformBg } from '@/lib/series'
+import { usePrefs } from '@/lib/prefs'
 import { useStudio } from '@/lib/studio/provider'
-import type { Renewal } from '@/lib/types'
 import type { N8nConnection } from '@/types/db'
 import { RevealBlock } from '@/components/motion/Reveal'
 import { PlatformGrid } from '@/components/platforms/platform-grid'
@@ -17,9 +15,8 @@ import { PageHeader } from '@/components/shell/PageHeader'
 import { CapabilityNote } from '@/components/ui/Capability'
 import { Card, CardHead } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
-import { StatusPill, type Tone } from '@/components/ui/Pill'
+import { StatusPill } from '@/components/ui/Pill'
 import { N8nConnectForm } from './n8n-connect-form'
-import { OAuthOutcome } from './oauth-outcome'
 
 /**
  * Connections — the page with the most real wiring in the product.
@@ -108,8 +105,46 @@ export function ConnectionsView({
         </dl>
       </RevealBlock>
 
-      {/* n8n first — nothing downstream works without it */}
-      <RevealBlock delay={0.04}>
+      {/* ── the platform containers ──────────────────────────────────────────
+          FIRST on the page, which is a reversal.
+
+          n8n used to open this screen on the reasoning that "nothing downstream
+          works without it" — true of the machinery, false of the visit. Nobody
+          comes here to look at n8n; they come to connect an account or to see
+          why one stopped working. The plumbing that has to exist is not the same
+          thing as the subject of the page.
+
+          Deliberately NOT gated on `stateOf('platforms')`: that section reports
+          `empty` when nothing is connected, which is the exact moment this grid
+          is the most useful thing on the screen. Each tile carries its own state.
+
+          Outside any motion wrapper on purpose — the grid mounts a `position:
+          fixed` dialog, and an animated ancestor's transform would become its
+          containing block and pin it inside this section. */}
+      <div className="flex flex-col gap-5">
+        <RevealBlock delay={0.04}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sub font-semibold">حسابات المنصات</h2>
+              <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-500">
+                كل منصة لها حاوية بحالتها اللحظية — اضغط على أي منصة لربطها أو لعرض تحليلاتها
+                وأفضل أوقات النشر.
+              </p>
+            </div>
+            <StatusPill tone={connectedCount > 0 ? 'ok' : 'muted'} className="mb-1">
+              <span className="ltr">
+                {connectedCount}/{PLATFORM_ORDER.length}
+              </span>
+              متصلة
+            </StatusPill>
+          </div>
+        </RevealBlock>
+
+        <PlatformGrid initialStatuses={statuses} />
+      </div>
+
+      {/* n8n after the accounts: it is the machinery, not the subject. */}
+      <RevealBlock delay={0.12}>
         <Card>
           <CardHead title="n8n" sub="workflow واحد موحّد" />
           <div className="grid gap-6 lg:grid-cols-2">
@@ -144,43 +179,18 @@ export function ConnectionsView({
         </Card>
       </RevealBlock>
 
-      {/* the renewal kinds, before the tiles — the distinction people miss */}
-      <RevealBlock delay={0.08}>
-        <Card>
-          <CardHead title="تجديد التوكن" sub="ثلاثة أنواع، ثلاث طرق للفشل" />
-          <TokenRenewal stateById={stateById} />
-        </Card>
-      </RevealBlock>
+      {/* «تجديد التوكن» was a whole card here and is gone.
 
-      {/* ── the platform containers ──────────────────────────────────────────
-          Deliberately NOT gated on `stateOf('platforms')`. That section reports
-          `empty` when nothing is connected yet — which is the exact moment this
-          grid is the most useful thing on the screen. Each tile carries its own
-          state instead. */}
-      <div className="flex flex-col gap-5">
-        <RevealBlock delay={0.12}>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-sub font-semibold">حسابات المنصات</h2>
-              <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-500">
-                كل منصة لها حاوية بحالتها اللحظية — اضغط على أي منصة لتسجيل الدخول أو للربط اليدوي
-                بالمفاتيح (حسب وثائق المنصة الرسمية)، ولعرض التحليلات وأفضل أوقات النشر.
-              </p>
-            </div>
-            <StatusPill tone={connectedCount > 0 ? 'ok' : 'muted'} className="mb-1">
-              <span className="ltr">
-                {connectedCount}/{PLATFORM_ORDER.length}
-              </span>
-              متصلة
-            </StatusPill>
-          </div>
-        </RevealBlock>
+          It rendered a five-row taxonomy of renewal kinds — auto-fixed, auto-
+          rotating, none — with no action on any row, above the tiles it was
+          describing. A static classification table is reference material, not a
+          screen: it took the most valuable vertical space on the page to teach a
+          distinction that only matters at the moment a specific connection dies,
+          and at that moment the platform's own card is where you already are.
 
-        {/* Outside any motion wrapper on purpose: the grid mounts a
-            `position: fixed` slide-over, and an animated ancestor's transform
-            would become its containing block and pin it to this section. */}
-        <PlatformGrid initialStatuses={statuses} />
-      </div>
+          What survives of it lives where it can act: the card says when a token
+          expires, and the connect panel says whether it can be renewed without
+          you. Nothing was lost except a table nobody could press. */}
 
       <RevealBlock delay={0.16}>
         <Card>
@@ -244,111 +254,9 @@ function KV({ k, v, mono = false }: { k: string; v: ReactNode; mono?: boolean })
   )
 }
 
-/* ── token renewal, as a kind ─────────────────────────────────────────────── */
-
-const RENEWAL_COPY: Record<Renewal, { label: string; detail: string; tone: Tone }> = {
-  fixed: {
-    label: 'تجديد تلقائي ثابت',
-    detail: 'توكن التحديث نفسه يُستخدم كل مرة — إذا عمل مرة فسيعمل دائمًا.',
-    tone: 'ok',
-  },
-  rotating: {
-    label: 'تجديد تلقائي دوّار',
-    detail: 'التوكن يتبدّل مع كل تجديد. إذا ضاع تجديد واحد في المنتصف، تنكسر السلسلة ويلزم ربط جديد.',
-    tone: 'warn',
-  },
-  'manual-only': {
-    label: 'لا تجديد',
-    detail: 'هذه المنصة لا تمنح توكن تحديث أصلًا. ينتهي التوكن في موعده ويلزم تسجيل الدخول يدويًا.',
-    tone: 'bad',
-  },
-}
-
-/**
- * Three renewal kinds that fail in three different ways.
- *
- * Flattening them into "expires in N days" is the mistake this panel exists to
- * prevent: four hours on a self-renewing token is routine, and forty days on
- * Meta's is a deadline. Same number, opposite meaning. So the *kind* is the
- * primary thing on the row and the countdown is secondary to it.
- *
- * The connected reading comes from the vault (`stateById`), not from the
- * snapshot, so it agrees with the tiles below. The countdown comes from the
- * snapshot — and when it is absent the row says the deadline is not recorded
- * rather than claiming the token never expires, which would be a flat lie on
- * the two Meta platforms.
- */
-function TokenRenewal({ stateById }: { stateById: Map<PlatformId, ConnectionState> }) {
-  const { view } = useStudio()
-  const L = useLabels()
-
-  return (
-    <ul className="flex flex-col gap-2">
-      {view.connections.health.map((h) => {
-        const copy = RENEWAL_COPY[h.connection.renewal]
-        const linked = stateById.get(h.connection.platform) === 'connected'
-        const days = h.hoursLeft === null ? null : Math.round(h.hoursLeft / 24)
-        const urgent = linked && h.urgent
-
-        return (
-          <li
-            key={h.connection.platform}
-            className={cn(
-              'flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:gap-4',
-              urgent ? 'border-warning-line bg-warning-wash/50' : 'border-ink-150 bg-white',
-            )}
-          >
-            <span className="flex shrink-0 items-center gap-2 sm:w-[104px]">
-              <span
-                aria-hidden
-                className={cn(
-                  'h-[9px] w-[9px] shrink-0 rounded-full',
-                  platformBg(h.connection.platform),
-                  !linked && 'opacity-35',
-                )}
-              />
-              <span className="truncate text-body font-medium text-ink-900">
-                {L.platform(h.connection.platform)}
-              </span>
-            </span>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusPill tone={linked ? copy.tone : 'muted'} icon={h.willAutoRenew ? 'refresh' : 'lock'}>
-                  {copy.label}
-                </StatusPill>
-                {linked ? null : <StatusPill tone="muted">غير متصل</StatusPill>}
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-ink-500">{copy.detail}</p>
-            </div>
-
-            <div className="shrink-0 text-end">
-              {!linked ? (
-                <span className="font-mono text-mono-lg text-ink-400">—</span>
-              ) : h.hoursLeft === null ? (
-                <>
-                  <p className="font-mono text-mono-lg text-ink-400">—</p>
-                  <p className="eyebrow mt-[2px]">المهلة غير مسجّلة</p>
-                </>
-              ) : h.hoursLeft <= 0 ? (
-                <span className="font-mono text-mono-lg font-semibold text-critical-ink">انتهت بالفعل</span>
-              ) : (
-                <>
-                  <p
-                    className={cn(
-                      'ltr-num font-mono text-mono-lg tabular-nums',
-                      urgent ? 'font-semibold text-warning-ink' : 'text-ink-600',
-                    )}
-                  >
-                    {days !== null && days >= 1 ? `${days}d` : `${Math.round(h.hoursLeft)}h`}
-                  </p>
-                  <p className="eyebrow mt-[2px]">{h.willAutoRenew ? 'قبل التجديد' : 'قبل التوقف'}</p>
-                </>
-              )}
-            </div>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
+/* The token-renewal taxonomy (`RENEWAL_COPY` + `TokenRenewal`) used to live
+   here and is deleted, not commented out. It rendered five rows classifying how
+   each platform's token renews, with no action on any row — reference material
+   occupying the page's best vertical space. What mattered from it (when a token
+   dies, and whether it can renew itself) belongs on the platform's own card,
+   where you already are at the moment it matters. */

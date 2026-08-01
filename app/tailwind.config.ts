@@ -354,11 +354,21 @@ const config: Config = {
 
         /* ── LEGACY BRIDGE · boxShadow ────────────────────────────────────
            `shadow-glow` (26×) and `shadow-product` (5×) were custom keys in the
-           old config. `glow` becomes a persimmon halo rather than a blue one —
-           the one-hue rule applies to shadows too. Everything else the legacy
-           files use (`shadow-sm`, `shadow-lg`, `shadow-inner`) survives because
-           this block EXTENDS rather than replaces. */
-        glow: '0 0 20px rgba(217,84,43,0.28)',
+           old config. Everything else the legacy files use (`shadow-sm`,
+           `shadow-lg`, `shadow-inner`) survives because this block EXTENDS
+           rather than replaces.
+
+           ⚠️ `glow` WAS `0 0 20px rgba(217,84,43,0.28)` — a persimmon halo
+           around every hovered container, on 26 call sites. That is the "why is
+           everything orange" the owner reported: a brand-hued bloom is the
+           loudest thing a surface can do, and doing it on every card spends the
+           accent on hover states instead of on the one action that matters.
+
+           It is a NEUTRAL elevation now — the surface rises, it does not light
+           up. The name is kept because renaming 26 call sites would be a large
+           diff for no behavioural gain, and the value is the contract. */
+        glow:
+          '0 2px 4px rgba(24,23,26,0.05), 0 14px 34px -14px rgba(24,23,26,0.26)',
         product: '0 20px 27px 0 rgba(24,23,26,0.14)',
       },
       backgroundImage: {
