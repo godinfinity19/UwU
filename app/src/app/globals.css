@@ -876,23 +876,82 @@ html.rv-off [data-reveal] {
   }
 
   /* ── the dialog scrim ─────────────────────────────────────────────────────
-     The "orange glow around the dialog" was never a shadow. It was the page
-     showing THROUGH: `.overlay-glass` is 40% ink over a 3px blur, and behind
-     this particular dialog sit six dark cards with a moving colour tide, so the
-     tide simply bled around the white sheet and pooled at its edges. A shadow
-     cannot be removed to fix that — the scrim has to actually cover.
+     The "irregular orange light behind the dialog" was never a shadow and never
+     a glow. It was the page showing THROUGH: `.overlay-glass` is 40% ink over a
+     3px blur, and behind this particular dialog sit six dark cards with a moving
+     colour tide — so the tide bled around the sheet and pooled at its edges in
+     soft orange blobs. Nothing could be *removed* to fix it. The scrim had to
+     start covering.
 
-     62% ink at 12px is the point where the tiles become texture rather than
-     content: the dialog is the only lit surface, the eye has one place to go,
-     and there is no coloured halo because there is no colour left to leak. */
+     ⚠️ `saturate(0.22)` is the load-bearing part, not the opacity.
+     A glass dialog NEEDS something behind it — a surface that refracts a flat
+     void is just a grey rectangle — so the answer was never to black the page
+     out. Draining the colour instead keeps the luminance shapes that make the
+     glass read as glass, and leaves nothing chromatic to leak. What is behind
+     becomes weather, not a light source. */
   .scrim-dialog {
-    background-color: rgb(24 23 26 / 0.62);
-    backdrop-filter: blur(12px) saturate(85%);
-    -webkit-backdrop-filter: blur(12px) saturate(85%);
+    background-color: rgb(20 19 22 / 0.52);
+    backdrop-filter: blur(20px) saturate(0.22);
+    -webkit-backdrop-filter: blur(20px) saturate(0.22);
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .scrim-dialog {
-      background-color: rgb(24 23 26 / 0.78);
+      background-color: rgb(20 19 22 / 0.82);
+    }
+  }
+
+  /* ── glass, as a dialog surface ───────────────────────────────────────────
+     The frosted panel the owner asked to have back. Not a white card with a
+     shadow: a translucent pane that takes the blurred page behind it, lifts its
+     saturation so the light through it stays warm rather than grey, and carries
+     a bright inner hairline along the top edge — the specular line that reads as
+     the thickness of the glass. Without that line a translucent box reads as a
+     rendering artefact; with it, it reads as a physical object.
+
+     0.82 is the floor, not a preference: over the scrim it lands around #d6d4d1,
+     which keeps ink text above 9:1. Any thinner is prettier in a screenshot and
+     unreadable in daylight. */
+  .glass-panel {
+    background-color: rgb(255 255 255 / 0.82);
+    backdrop-filter: blur(34px) saturate(175%);
+    -webkit-backdrop-filter: blur(34px) saturate(175%);
+    border: 1px solid rgb(255 255 255 / 0.6);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.75),
+      0 28px 80px -28px rgb(20 19 22 / 0.55);
+  }
+
+  /* A tile ON the glass. Deliberately NO second `backdrop-filter`: the parent
+     already blurred that backdrop, so a nested one costs a second full-surface
+     composite and buys nothing — the material model allows two layers, and the
+     panel is the first. Depth here comes from a lighter fill and a brighter
+     specular edge, which is how it works on real glass too. */
+  .glass-tile {
+    background-color: rgb(255 255 255 / 0.55);
+    border: 1px solid rgb(255 255 255 / 0.62);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55);
+    border-radius: theme(borderRadius.card);
+  }
+  .glass-tile-hover:hover {
+    background-color: rgb(255 255 255 / 0.72);
+  }
+
+  /* Both fall back to solid, and they must: a 55% fill with no blur behind it is
+     a legibility bug, not a lighter look. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-panel {
+      background-color: rgb(252 251 249 / 0.98);
+    }
+    .glass-tile {
+      background-color: rgb(255 255 255 / 0.94);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass-panel {
+      background-color: rgb(252 251 249 / 0.98);
+    }
+    .glass-tile {
+      background-color: rgb(255 255 255 / 0.94);
     }
   }
 

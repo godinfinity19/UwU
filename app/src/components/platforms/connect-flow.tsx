@@ -63,12 +63,31 @@ export function ConnectFlow({
   /** The vault changed — re-read it, so `appReady` and the faces follow. */
   onChanged?: () => void
 }) {
-  const manualKeys = manualFieldKeys(meta.id, meta.fields.map((f) => f.vaultKey))
-  const hasManual = manualKeys.length > 0
-  const hasAuto = isOAuthPlatform(meta.id) && meta.id !== 'instagram'
-  const bothDoors = hasManual && hasAuto
+  /**
+   * ⚠️ BOTH doors, on every platform. This used to compute which doors a
+   * platform "deserved" and skip the chooser when there was one — TikTok landed
+   * straight on the automatic path, Threads straight on the manual one, and
+   * Facebook was the only place the pattern was visible at all. That is a
+   * per-platform special case wearing the clothes of a helpful shortcut, and it
+   * turned a PRODUCT PATTERN into a thing that happens on one screen.
+   *
+   * The two doors are the way this product connects anything. What varies is
+   * what is BEHIND each door, and each door says so on its own face — an
+   * automatic path a platform does not offer says that, in one line, instead of
+   * being erased and taking the pattern with it.
+   */
+  const autoAvailable = isOAuthPlatform(meta.id)
+  /* Can pasted keys alone finish the job? For TikTok and Snapchat, no: their
+     registry "fields" are the App registration, and the publish token only ever
+     comes from a sign-in. The manual door still exists and still saves them — it
+     just does not pretend the connection ends there. */
+  const manualCompletes =
+    manualFieldKeys(
+      meta.id,
+      meta.fields.map((f) => f.vaultKey),
+    ).length > 0
 
-  const [door, setDoor] = useState<Door>(bothDoors ? 'choose' : hasAuto ? 'auto' : 'manual')
+  const [door, setDoor] = useState<Door>('choose')
 
   /* Instagram is not a thing you connect: it arrives with Facebook (ADR-030
      Path A — same Meta app, same exchange, same token). A door here would be a
@@ -87,37 +106,37 @@ export function ConnectFlow({
     )
   }
 
-  if (!hasManual && !hasAuto) {
-    return (
-      <Stage keyName="none">
-        <h3 className="text-lead font-semibold text-fg">لا يوجد ربط لهذه المنصة بعد</h3>
-        <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
-          هذه المنصة مسجّلة في المنتج، ولم يُبنَ لها مسار ربط حتى الآن.
-        </p>
-      </Stage>
-    )
-  }
-
   return (
     <AnimatePresence mode="wait" initial={false}>
       {door === 'choose' && (
         <Stage keyName="choose" from="end">
           <h3 className="text-lead font-semibold text-fg">كيف تريد ربط {meta.labelAr}؟</h3>
           <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
-            الطريقتان تنتهيان بالمكان نفسه — التوكن مشفّرًا في الخزنة. الفرق هو من يجلبه.
+            الطريقتان تنتهيان بالمكان نفسه — القيم مشفّرة في الخزنة. الفرق هو من يجلبها.
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <DoorCard
               title="الربط التلقائي"
-              lede={`سجّل الدخول على ${meta.labelAr} ووافق على الصلاحيات. نحن لا نرى كلمة مرورك.`}
-              badge="الأسرع"
+              lede={
+                autoAvailable
+                  ? `سجّل الدخول على ${meta.labelAr} ووافق على الصلاحيات. نحن لا نرى كلمة مرورك.`
+                  : `${meta.labelAr} لا يوفّر تسجيل دخول من الداشبورد بعد — الربط عنده بالمفاتيح.`
+              }
+              badge={autoAvailable ? 'الأسرع' : 'غير متاح بعد'}
+              tone={autoAvailable ? 'ready' : 'muted'}
               icon={<SparkleIcon className="h-11 w-11" />}
               onClick={() => setDoor('auto')}
             />
             <DoorCard
               title="الربط اليدوي"
-              lede="عندك المفاتيح بالفعل؟ الصقها هنا وتُحفظ مشفّرة فورًا."
+              lede={
+                manualCompletes
+                  ? 'عندك المفاتيح بالفعل؟ الصقها هنا وتُحفظ مشفّرة فورًا.'
+                  : `مفاتيح تطبيقك على ${meta.labelAr} — تُدخَل مرة واحدة، وتُفعِّل الربط التلقائي.`
+              }
+              badge={manualCompletes ? undefined : 'خطوة تمهيدية'}
+              tone={manualCompletes ? 'ready' : 'muted'}
               icon={<MechanicalKeyIcon className="h-11 w-11" />}
               onClick={() => setDoor('manual')}
             />
@@ -133,20 +152,42 @@ export function ConnectFlow({
 
       {door === 'auto' && (
         <Stage keyName="auto" from="start">
-          {bothDoors && <BackLink onClick={() => setDoor('choose')} />}
-          <AutoDoor meta={meta} status={status} onChanged={onChanged} />
+          <BackLink onClick={() => setDoor('choose')} />
+          {autoAvailable ? (
+            <AutoDoor meta={meta} status={status} onChanged={onChanged} />
+          ) : (
+            <>
+              <h3 className="text-lead font-semibold text-fg">
+                لا يوجد تسجيل دخول لـ{meta.labelAr} بعد
+              </h3>
+              <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
+                {meta.labelAr} لم يُبنَ له مسار OAuth في الداشبورد حتى الآن، فالطريق الوحيد اليوم هو
+                المفاتيح. هذا بند مفتوح عندنا، لا حدّ من المنصة.
+              </p>
+              <button
+                type="button"
+                onClick={() => setDoor('manual')}
+                className="btn-pop mt-5 inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm"
+              >
+                <MechanicalKeyIcon className="h-4 w-4" />
+                افتح الربط اليدوي
+              </button>
+            </>
+          )}
         </Stage>
       )}
 
       {door === 'manual' && (
         <Stage keyName="manual" from="start">
-          {bothDoors && <BackLink onClick={() => setDoor('choose')} />}
+          <BackLink onClick={() => setDoor('choose')} />
           <h3 className="text-lead font-semibold text-fg">مفاتيح {meta.labelAr}</h3>
           <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
-            {meta.descriptionAr}
+            {manualCompletes
+              ? meta.descriptionAr
+              : `هذه القيم تسجّل تطبيقنا لدى ${meta.labelAr} ولا تربط حسابًا بذاتها — ${meta.labelAr} لا يمنح توكن نشر إلا بتسجيل الدخول. احفظها هنا، ثم ارجع وافتح «الربط التلقائي».`}
           </p>
           <div className="mt-5">
-            <ManualConnectForm meta={meta} status={status} onlyKeys={manualKeys} onSaved={onChanged} />
+            <ManualConnectForm meta={meta} status={status} onSaved={onChanged} />
           </div>
           <HowTo steps={meta.manualStepsAr} label={`كيف أحصل على مفاتيح ${meta.labelAr}؟`} />
         </Stage>
@@ -295,12 +336,15 @@ function DoorCard({
   title,
   lede,
   badge,
+  tone = 'ready',
   icon,
   onClick,
 }: {
   title: string
   lede: string
   badge?: string
+  /** `muted` = this door opens, and what is behind it is a caveat. */
+  tone?: 'ready' | 'muted'
   icon: React.ReactNode
   onClick: () => void
 }) {
@@ -315,18 +359,27 @@ function DoorCard({
       whileTap={{ scale: 0.985 }}
       variants={{ rest: { y: 0 }, hover: { y: -3 } }}
       transition={{ duration: 0.24, ease: EASE }}
-      className={cn(
-        'group flex flex-col items-start gap-3 rounded-card border border-ink-150 bg-white p-5 text-start',
-        'transition-[border-color,box-shadow] duration-240 hover:border-ink-300 hover:shadow-lift',
-      )}
+      className="glass-tile glass-tile-hover group flex flex-col items-start gap-3 p-5 text-start transition-[background-color,box-shadow] duration-240 hover:shadow-lift"
     >
-      <span className="flex h-14 w-14 items-center justify-center rounded-in bg-ink-50 text-ink-700 transition-colors group-hover:bg-ink-100 group-hover:text-ink-900">
+      <span
+        className={cn(
+          'flex h-14 w-14 items-center justify-center rounded-in transition-colors',
+          tone === 'ready'
+            ? 'bg-white/70 text-ink-800 group-hover:text-ink-900'
+            : 'bg-white/45 text-ink-500 group-hover:text-ink-700',
+        )}
+      >
         {icon}
       </span>
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-card font-semibold text-ink-900">{title}</span>
         {badge && (
-          <span className="rounded-full bg-brand-50 px-2 py-[2px] text-[11px] font-semibold text-brand-700">
+          <span
+            className={cn(
+              'rounded-full px-2 py-[2px] text-[11px] font-semibold',
+              tone === 'ready' ? 'bg-brand-50 text-brand-700' : 'bg-ink-100 text-ink-600',
+            )}
+          >
             {badge}
           </span>
         )}
@@ -358,12 +411,12 @@ function HowTo({
   if (steps.length === 0) return null
 
   return (
-    <div className="mt-5 overflow-hidden rounded-card border border-ink-150">
+    <div className="glass-tile mt-5 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-900"
+        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium text-ink-600 transition-colors hover:bg-white/40 hover:text-ink-900"
       >
         {label}
         <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} />
@@ -378,7 +431,7 @@ function HowTo({
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.28, ease: EASE }}
           >
-            <ol className="border-t border-ink-150 px-4 py-4">
+            <ol className="border-t border-white/55 px-4 py-4">
               {steps.map((step, i) => (
                 <li key={step} className="rule-dotted flex gap-3 py-2.5 last:pb-0">
                   <span className="mt-[1px] grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink-100 font-mono text-[11px] font-semibold text-ink-700 tabular-nums">

@@ -78,7 +78,7 @@ const STAT_TONE: Record<StatTone, string> = {
  */
 function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: StatTone }) {
   return (
-    <div className="card card-static border-border/40 flex min-w-0 flex-1 flex-col p-4">
+    <div className="glass-tile flex min-w-0 flex-1 flex-col p-4">
       <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-button', STAT_TONE[tone])}>
         {icon}
       </span>
@@ -95,7 +95,7 @@ function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: 
 /** Wrapper for a mini chart, with a small captioned header. */
 function ChartTile({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="card card-static border-border/40 min-w-0 p-4">
+    <div className="glass-tile min-w-0 p-4">
       <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
         {icon}
         {title}
@@ -312,7 +312,7 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
           <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
             <Award className="h-4 w-4 shrink-0 text-warning" /> الأفضل أداءً
           </p>
-          <div className="card card-static border-border/40 divide-y divide-divider/20 overflow-hidden">
+          <div className="glass-tile divide-y divide-divider/20 overflow-hidden">
             {data.bestOfWeek && <PostRow post={data.bestOfWeek} badge="الأسبوع" />}
             {data.bestOfMonth && data.bestOfMonth.id !== data.bestOfWeek?.id && (
               <PostRow post={data.bestOfMonth} badge="الشهر" />
@@ -326,7 +326,7 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
       {data.recentPosts.length > 0 && (
         <div>
           <p className="mb-3 text-sm font-medium text-fg">آخر المنشورات</p>
-          <div className="card card-static border-border/40 max-h-64 divide-y divide-divider/20 overflow-y-auto">
+          <div className="glass-tile max-h-64 divide-y divide-divider/20 overflow-y-auto">
             {data.recentPosts.slice(0, 10).map((p) => (
               <PostRow key={p.id} post={p} />
             ))}

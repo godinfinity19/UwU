@@ -115,7 +115,12 @@ export function PlatformDrawer({
             role="dialog"
             aria-modal="true"
             aria-label={meta.labelAr}
-            className="sheet absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,720px)] flex-col overflow-hidden rounded-card"
+            /* `.glass-panel`, not `.sheet`. A solid white card floating over a
+               darkened page is a poster; the frosted pane takes the blurred
+               page with it, which is the material this product's dialogs are
+               made of. `.sheet` stays what it is for menus, where a popover
+               that lets the page through is just harder to read. */
+            className="glass-panel absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,720px)] flex-col overflow-hidden rounded-card"
             initial={{ opacity: 0, scale: 0.965, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.975, y: 10 }}
@@ -239,7 +244,7 @@ function Header({
   const [menu, setMenu] = useState(false)
 
   return (
-    <div className="flex items-center gap-4 border-b border-ink-150 px-6 py-5">
+    <div className="flex items-center gap-4 border-b border-white/50 px-6 py-5">
       <span
         className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card"
         style={{ backgroundColor: `${brandColor}1a`, color: brandColor }}
@@ -384,13 +389,18 @@ function FadingScroll({ children }: { children: React.ReactNode }) {
       <div ref={ref} onScroll={measure} className="no-scrollbar h-full overflow-y-auto px-6 py-6">
         {children}
       </div>
+      {/* The fade goes to the PANEL's own tone, not to white. On a translucent
+          surface a solid-white fade is a white bar sitting on frosted glass. */}
       <div
         aria-hidden
         className={cn(
           'pointer-events-none absolute inset-x-0 bottom-0 h-20 transition-opacity duration-240',
           atEnd ? 'opacity-0' : 'opacity-100',
         )}
-        style={{ background: 'linear-gradient(to top, #ffffff 12%, rgb(255 255 255 / 0) 100%)' }}
+        style={{
+          background:
+            'linear-gradient(to top, rgb(255 255 255 / 0.9) 8%, rgb(255 255 255 / 0) 100%)',
+        }}
       />
     </div>
   )

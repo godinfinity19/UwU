@@ -58,7 +58,7 @@ export function ManualConnectForm({
   }, [saveState, onSaved])
 
   return (
-    <div className="rounded-card border border-ink-150 bg-white p-5">
+    <div className="glass-tile p-5">
       <form action={saveAction} className="space-y-4">
         <input type="hidden" name="platform" value={meta.id} />
         {fields.map((f) => {

@@ -323,14 +323,14 @@ export function DeveloperCreds({
   }, [saveState, onSaved])
 
   return (
-    // Nested inside the drawer, so it takes the card material without a second
-    // glowing ring.
-    <div className="card card-static border-border/40 overflow-hidden">
+    // Nested on the drawer's glass, so it takes the tile material — a lighter
+    // fill and a brighter specular edge, never a second backdrop blur.
+    <div className="glass-tile overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium text-muted transition-colors hover:text-fg"
+        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium text-muted transition-colors hover:bg-white/40 hover:text-fg"
       >
         <span className="inline-flex items-center gap-2">
           <KeyRound className="h-4 w-4 shrink-0" /> إعدادات المطوّر (مرة واحدة)
@@ -339,7 +339,7 @@ export function DeveloperCreds({
       </button>
 
       {open && (
-        <div className="border-t border-divider/25 p-4">
+        <div className="border-t border-white/55 p-4">
           <p className="mb-4 text-xs leading-relaxed text-muted">
             من كونسول التطبيق، اضبط الـ Redirect URI على:
             <code className="ltr mx-1 rounded-md border border-border/60 bg-card2/80 px-1.5 py-0.5 text-xs text-brand-dark">
