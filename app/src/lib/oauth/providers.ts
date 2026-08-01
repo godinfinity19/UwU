@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { SECRET_KEYS } from '@/lib/secrets'
+import { GRAPH, GRAPH_VERSION, expiresAtFrom, getJson, postForm } from './graph'
+import { META_PAGE_FIELDS, metaPageSecrets, metaPagesSchema } from './meta-pages'
 import type { ExchangeInput, OAuthProvider, OAuthTokenResult, RefreshInput } from './types'
 
 /**
@@ -10,39 +11,6 @@ import type { ExchangeInput, OAuthProvider, OAuthTokenResult, RefreshInput } fro
  * docs — see docs/OAUTH_REFERENCE.md. Meta (Facebook/Instagram) has no refresh
  * token, so we exchange for a long-lived (60d) token during code exchange.
  */
-
-const GRAPH_VERSION = 'v25.0'
-const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
-
-const TOKEN_TIMEOUT_MS = 12000
-
-/** now + seconds → unix ms, or null when the platform doesn't report expiry. */
-function expiresAtFrom(seconds: number | null | undefined): number | null {
-  return typeof seconds === 'number' && seconds > 0 ? Date.now() + seconds * 1000 : null
-}
-
-async function postForm<T>(url: string, body: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
-  const res = await resilientFetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body).toString(),
-    signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
-  })
-  const json: unknown = await res.json().catch(() => null)
-  if (!res.ok) {
-    throw new Error(`token exchange failed (${res.status}): ${JSON.stringify(json)?.slice(0, 300)}`)
-  }
-  return schema.parse(json)
-}
-
-async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
-  const res = await resilientFetch(url, { signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS) })
-  const json: unknown = await res.json().catch(() => null)
-  if (!res.ok) {
-    throw new Error(`request failed (${res.status}): ${JSON.stringify(json)?.slice(0, 300)}`)
-  }
-  return schema.parse(json)
-}
 
 // ── TikTok ────────────────────────────────────────────────────────────────
 // Login Kit + Content Posting API. Requires PKCE (S256). `client_key` (not
@@ -212,21 +180,6 @@ const youtube: OAuthProvider = {
 const shortTokenSchema = z.object({ access_token: z.string(), expires_in: z.number().optional() })
 const longTokenSchema = z.object({ access_token: z.string(), expires_in: z.number().optional() })
 
-// /me/accounts → the managed Pages, each with its own (non-expiring) Page token
-// and, when linked, the Instagram business account id we publish IG Reels to.
-const metaPagesSchema = z.object({
-  data: z
-    .array(
-      z.object({
-        id: z.string(),
-        name: z.string().optional(),
-        access_token: z.string(),
-        instagram_business_account: z.object({ id: z.string() }).optional(),
-      }),
-    )
-    .optional(),
-})
-
 /** Shared Meta code→long-lived exchange, parameterized by scope set. */
 async function metaExchange(
   input: ExchangeInput,
@@ -251,53 +204,56 @@ async function metaExchange(
   }).toString()}`
   const long = await getJson(longUrl, longTokenSchema)
 
-  // Step 3: long-lived user token → the Page (and its linked IG business account)
-  // the publish path actually needs. One call yields the page id, its non-expiring
-  // Page token, and the linked IG id — returned as derivedSecrets so ONE Facebook
-  // sign-in provisions Facebook AND Instagram.
+  // Step 3: WHICH Page? A person may administer several, and `/me/accounts`
+  // returns them in an order Meta does not promise — so the answer belongs to
+  // them, not to whatever Graph happened to list first.
   const pagesUrl = `${GRAPH}/me/accounts?${new URLSearchParams({
-    fields: 'id,name,access_token,instagram_business_account{id}',
+    fields: META_PAGE_FIELDS,
     access_token: long.access_token,
   }).toString()}`
-  const pages = await getJson(pagesUrl, metaPagesSchema)
-  /**
-   * ⚠️ **This takes the FIRST page, and that is a known, temporary defect.**
-   *
-   * `/me/accounts` returns every Page the person administers in an order Meta
-   * does not promise. This workspace's own token carries `pages_show_list` for
-   * **two** pages, so a sign-in today silently binds publishing to whichever one
-   * Graph happened to list first — and the owner is never told which.
-   *
-   * The correct flow (what every mature Meta integration does) is to hold the
-   * user token, show the pages with their names, avatars and linked Instagram
-   * accounts, and let the person CHOOSE. Until that lands, the count is recorded
-   * in `meta.availablePages` so the UI can at least say out loud that a choice
-   * was made on the owner's behalf rather than presenting it as the only option.
-   */
-  const page = pages.data?.[0] ?? null
+  const pages = (await getJson(pagesUrl, metaPagesSchema)).data ?? []
 
-  // No manageable Page: keep the long-lived user token (no regression) and derive
-  // nothing — the owner still connected, just without a publishable Page yet.
+  const userToken = {
+    accessToken: long.access_token,
+    refreshToken: null,
+    expiresAt: expiresAtFrom(long.expires_in ?? 60 * 24 * 3600),
+    identity: null,
+  } as const
+
+  // Several: park the token and hand the choice over. NOTHING is provisioned on
+  // this path, which is what makes an abandoned picker harmless — whatever was
+  // connected before is still connected, unchanged.
+  if (pages.length > 1) {
+    return {
+      ...userToken,
+      meta: {
+        scope: scopes.join(','),
+        tokenType: 'long_lived_user',
+        note: 'awaiting_page_selection',
+        availablePages: pages.length,
+      },
+      selection: {
+        route: '/connections/meta/select',
+        pendingKey: SECRET_KEYS.metaPendingUserToken,
+      },
+    }
+  }
+
+  const page = pages[0]
+
+  // No manageable Page: the sign-in itself succeeded, there is simply nowhere to
+  // publish yet. Keep the user token and derive nothing.
   if (!page) {
     return {
-      accessToken: long.access_token,
-      refreshToken: null,
-      expiresAt: expiresAtFrom(long.expires_in ?? 60 * 24 * 3600),
-      identity: null,
+      ...userToken,
       meta: { scope: scopes.join(','), tokenType: 'long_lived_user', note: 'no_page' },
     }
   }
 
+  /* Exactly one: there is no choice to make, and a picker holding a single option
+     is friction dressed as consent. Provision it — and record that nobody chose,
+     so the UI never implies a decision that was not taken. */
   const igId = page.instagram_business_account?.id ?? null
-  const derivedSecrets: NonNullable<OAuthTokenResult['derivedSecrets']> = [
-    { key: SECRET_KEYS.facebookPageId, value: page.id },
-    { key: SECRET_KEYS.facebookPageToken, value: page.access_token },
-  ]
-  if (igId) {
-    // IG content publishing uses the PAGE token + the IG business id (Path A).
-    derivedSecrets.push({ key: SECRET_KEYS.instagramBusinessId, value: igId })
-    derivedSecrets.push({ key: SECRET_KEYS.instagramAccessToken, value: page.access_token })
-  }
 
   return {
     accessToken: page.access_token, // primary = the non-expiring Page token
@@ -309,13 +265,12 @@ async function metaExchange(
       tokenType: 'page',
       pageId: page.id,
       pageName: page.name ?? null,
+      accountName: page.name ?? null,
       instagramBusinessId: igId,
-      /* How many the person actually administers. `> 1` means this connection is
-         a choice the product made for them — the UI says so until the picker
-         exists, and the number is what proves it rather than a guess. */
-      availablePages: pages.data?.length ?? 1,
+      availablePages: 1,
+      selectedBy: 'only_option',
     },
-    derivedSecrets,
+    derivedSecrets: metaPageSecrets(page),
   }
 }
 

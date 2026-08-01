@@ -26,6 +26,16 @@ export const SECRET_KEYS = {
   facebookPageToken: 'facebook_page_token',
   metaAppId: 'meta_app_id',
   metaAppSecret: 'meta_app_secret',
+  /**
+   * The long-lived USER token, parked between the Meta sign-in and the moment the
+   * person picks which Page to publish as.
+   *
+   * It is a real secret with a real reach — it can enumerate and act on every Page
+   * the person administers — so it lives here rather than in a cookie, and the
+   * selection step DELETES it. If you find one older than a few minutes, somebody
+   * abandoned the picker: it is safe to remove.
+   */
+  metaPendingUserToken: 'meta_pending_user_token',
   instagramBusinessId: 'instagram_business_id',
   instagramAccessToken: 'instagram_access_token',
   threadsUserId: 'threads_user_id',

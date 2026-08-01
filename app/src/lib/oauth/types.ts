@@ -41,6 +41,28 @@ export type OAuthTokenResult = {
    * Omitted for single-token platforms (TikTok/YouTube/Snapchat).
    */
   derivedSecrets?: Array<{ key: SecretKey; value: string; meta?: Record<string, unknown> }>
+  /**
+   * Set when the exchange produced a token that is **not yet the answer**: the
+   * person administers more than one publishable destination and has to choose.
+   *
+   * Meta is the case that forced this. `/me/accounts` returns every Page somebody
+   * administers in an order Meta does not promise, so taking the first one binds
+   * publishing to an arbitrary Page and never says so. A count in the metadata was
+   * a confession, not a fix.
+   *
+   * When present, `storeOAuthToken` parks the token under `pendingKey` and
+   * provisions NOTHING, and the callback sends the person to `route` instead of
+   * reporting a connection. The existing connection — if any — is left untouched
+   * until they commit, so an abandoned picker degrades to "nothing changed".
+   *
+   * YouTube will want this too (a Google account can own several channels).
+   */
+  selection?: {
+    /** Dashboard path to send the person to, e.g. `/connections/meta/select`. */
+    route: string
+    /** Vault key the pre-selection token is parked under. */
+    pendingKey: SecretKey
+  }
 }
 
 /** Everything the start route needs to build the authorize redirect. */

@@ -12,6 +12,25 @@ export async function storeOAuthToken(
   provider: OAuthProvider,
   token: OAuthTokenResult,
 ): Promise<void> {
+  /**
+   * A choice is still owed (see `OAuthTokenResult.selection`). Park the token
+   * under its own key and provision NOTHING.
+   *
+   * Writing `provider.tokenKey` here would be the whole bug back in a new shape:
+   * `getPlatformStatuses` reads that key to decide "connected", so the platform
+   * would report itself ready while holding a user token that cannot publish
+   * anywhere. And overwriting it would destroy a working connection the moment
+   * somebody opened the sign-in screen and walked away.
+   */
+  if (token.selection) {
+    await setSecret(orgId, token.selection.pendingKey, token.accessToken, {
+      ...token.meta,
+      expiresAt: token.expiresAt,
+      startedAt: new Date().toISOString(),
+    })
+    return
+  }
+
   await setSecret(orgId, provider.tokenKey, token.accessToken, {
     ...token.meta,
     refreshToken: token.refreshToken,

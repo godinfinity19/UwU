@@ -68,8 +68,9 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
   const app = await getAppCredentials(orgId, provider)
   if (!app) return back(origin, provider.id, false, 'app_credentials_missing')
 
+  let token
   try {
-    const token = await provider.exchangeCode({
+    token = await provider.exchangeCode({
       code,
       clientId: app.clientId,
       clientSecret: app.clientSecret,
@@ -80,6 +81,14 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
   } catch (e) {
     console.error(`[oauth/callback] ${provider.id} exchange failed:`, e instanceof Error ? e.message : e)
     return back(origin, provider.id, false, 'exchange_failed')
+  }
+
+  /* The exchange succeeded but the connection is not finished: this person
+     administers more than one destination and has to say which. Announcing
+     success here and landing them back on /connections would be the old bug
+     wearing a green tick — so they go to the picker instead. */
+  if (token.selection) {
+    return NextResponse.redirect(new URL(token.selection.route, origin))
   }
 
   return back(origin, provider.id, true)
