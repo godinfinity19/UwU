@@ -81,15 +81,27 @@ export function PlatformDrawer({
             onClick={onClose}
           />
 
-          <motion.aside
-            // `end-0` is the logical form of the old `left-0` in this RTL app,
-            // so the x:'-101%' slide is unchanged — but the radius belongs on
-            // the visible INNER edge (`s`), not the one flush to the viewport.
-            className="overlay-glass absolute inset-y-0 end-0 flex w-full max-w-md flex-col overflow-hidden rounded-s-card sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-card"
-            initial={{ x: '-101%', opacity: 0.6 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: '-101%', opacity: 0.6 }}
-            transition={{ duration: 0.4, ease: EASE }}
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={meta.labelAr}
+            /*
+              CENTRED, not anchored to an edge.
+
+              It was a side sheet pinned to the inline-end at `max-w-md`, which
+              gave a panel carrying charts, a credentials form and a connection
+              state about 28rem to do it in — so everything inside was compressed
+              against one edge of a mostly-empty screen. A platform's details are
+              the whole subject while they are open; the shape should say so.
+
+              `inset-0 m-auto` with a fixed width and a capped height is the
+              centring that survives RTL, because it names no side at all.
+            */
+            className="overlay-glass absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,760px)] flex-col overflow-hidden rounded-card"
+            initial={{ opacity: 0, scale: 0.96, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 10 }}
+            transition={{ duration: 0.28, ease: EASE }}
           >
             {/* Header — the mark sits in the same info-gradient icon well as on
                 the grid tile; the platform's own colour stays in its glyph. */}
@@ -179,7 +191,7 @@ export function PlatformDrawer({
                 </div>
               )}
             </div>
-          </motion.aside>
+          </motion.div>
         </div>
       )}
     </AnimatePresence>

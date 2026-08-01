@@ -204,6 +204,17 @@ async function metaExchange(
   }).toString()}`
   const long = await getJson(longUrl, longTokenSchema)
 
+  /* WHO signed in. Recorded because Meta's data-deletion callback identifies the
+     person by their app-scoped user id and by nothing else — without this there
+     is no way to answer "delete what you hold for me" with anything but a shrug.
+     Best-effort: a failure here must not fail a sign-in that otherwise worked. */
+  const metaUserId = await getJson(
+    `${GRAPH}/me?${new URLSearchParams({ fields: 'id', access_token: long.access_token }).toString()}`,
+    z.object({ id: z.string() }),
+  )
+    .then((me) => me.id)
+    .catch(() => null)
+
   // Step 3: WHICH Page? A person may administer several, and `/me/accounts`
   // returns them in an order Meta does not promise — so the answer belongs to
   // them, not to whatever Graph happened to list first.
@@ -231,6 +242,7 @@ async function metaExchange(
         tokenType: 'long_lived_user',
         note: 'awaiting_page_selection',
         availablePages: pages.length,
+        metaUserId,
       },
       selection: {
         route: '/connections/meta/select',
@@ -246,7 +258,7 @@ async function metaExchange(
   if (!page) {
     return {
       ...userToken,
-      meta: { scope: scopes.join(','), tokenType: 'long_lived_user', note: 'no_page' },
+      meta: { scope: scopes.join(','), tokenType: 'long_lived_user', note: 'no_page', metaUserId },
     }
   }
 
@@ -269,6 +281,7 @@ async function metaExchange(
       instagramBusinessId: igId,
       availablePages: 1,
       selectedBy: 'only_option',
+      metaUserId,
     },
     derivedSecrets: metaPageSecrets(page),
   }

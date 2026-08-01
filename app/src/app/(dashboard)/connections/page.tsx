@@ -21,7 +21,10 @@ export const dynamic = 'force-dynamic'
  * questions (the local rows), so both sources are kept and each is used for what
  * it is authoritative about — see the notes in `connections-view.tsx`.
  */
-export default async function ConnectionsPage() {
+/** `?oauth_ok=` / `?oauth_error=&reason=` — what the round-trip just reported. */
+type Search = { oauth_ok?: string; oauth_error?: string; reason?: string }
+
+export default async function ConnectionsPage({ searchParams }: { searchParams: Search }) {
   const supabase = createSupabaseServerClient()
   const { data: n8n } = await supabase.from('n8n_connections').select('*').maybeSingle()
 
@@ -34,5 +37,15 @@ export default async function ConnectionsPage() {
     /* unauthenticated edge — layout redirects; render empty statuses */
   }
 
-  return <ConnectionsView n8n={n8n} statuses={statuses} />
+  return (
+    <ConnectionsView
+      n8n={n8n}
+      statuses={statuses}
+      outcome={{
+        ok: searchParams.oauth_ok ?? null,
+        error: searchParams.oauth_error ?? null,
+        reason: searchParams.reason ?? null,
+      }}
+    />
+  )
 }

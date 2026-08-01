@@ -137,6 +137,22 @@ export async function listSecretKeys(
   return (data ?? []).map((r) => ({ key: r.key, meta: r.meta as SecretMeta, updated_at: r.updated_at }))
 }
 
+/**
+ * Which orgs hold this secret at all — ids only, never values.
+ *
+ * Exists for the Meta data-deletion callback, which arrives signed by an app
+ * secret and has to work out WHICH tenant that signature belongs to before it can
+ * verify anything. That is a genuine chicken-and-egg: the secret identifies the
+ * org, and the org holds the secret. Listing the candidates and testing the
+ * signature against each is the honest resolution.
+ */
+export async function findOrgsWithSecret(key: SecretKey): Promise<string[]> {
+  const supabase = createSupabaseAdminClient()
+  const { data, error } = await supabase.from('org_secrets').select('org_id').eq('key', key)
+  if (error) throw new Error(`vault.findOrgsWithSecret(${key}) failed: ${error.message}`)
+  return [...new Set((data ?? []).map((r) => r.org_id as string))]
+}
+
 /** Remove a secret (e.g. on disconnect / rotation to empty). */
 export async function deleteSecret(orgId: string, key: SecretKey): Promise<void> {
   const supabase = createSupabaseAdminClient()

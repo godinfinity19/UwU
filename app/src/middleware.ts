@@ -24,6 +24,12 @@ const APEX_ALLOWED = new Set([
   '/api/health',
   '/terms',
   '/privacy',
+  /* Registered in the Meta app console. `/data-deletion` is the human page a
+     reviewer opens; `/api/data-deletion/meta` is the callback Meta POSTs to when
+     somebody removes the app. Both are quoted to a third party, so forwarding
+     either to another host would break an integration we cannot fix from here. */
+  '/data-deletion',
+  '/api/data-deletion/meta',
   '/about',
   '/aup',
   '/careers',

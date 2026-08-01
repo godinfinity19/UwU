@@ -6,6 +6,7 @@ export {
   setSecret,
   hasSecret,
   listSecretKeys,
+  findOrgsWithSecret,
   deleteSecret,
   type SecretKey,
   type SecretMeta,

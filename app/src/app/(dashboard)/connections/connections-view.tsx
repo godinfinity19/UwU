@@ -19,6 +19,7 @@ import { Card, CardHead } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { StatusPill, type Tone } from '@/components/ui/Pill'
 import { N8nConnectForm } from './n8n-connect-form'
+import { OAuthOutcome } from './oauth-outcome'
 
 /**
  * Connections — the page with the most real wiring in the product.
@@ -44,9 +45,12 @@ import { N8nConnectForm } from './n8n-connect-form'
 export function ConnectionsView({
   n8n,
   statuses,
+  outcome,
 }: {
   n8n: N8nConnection | null
   statuses: PlatformStatus[]
+  /** What the OAuth round-trip reported, straight from the query string. */
+  outcome: { ok: string | null; error: string | null; reason: string | null }
 }) {
   const { view } = useStudio()
   const { locale } = usePrefs()
@@ -67,6 +71,10 @@ export function ConnectionsView({
         title="الاتصال والحسابات"
         lede="n8n وحسابات المنصات. كل المفاتيح تُخزَّن مشفّرة في الخزنة ولا تعود إلى المتصفح مرة أخرى."
       />
+
+      {/* Above everything: an attempt that just failed is the most important
+          thing on the page, and it used to be the least visible. */}
+      <OAuthOutcome ok={outcome.ok} error={outcome.error} reason={outcome.reason} />
 
       <RevealBlock>
         <dl className="grid grid-cols-2 gap-4 rounded-card border border-ink-150 bg-white p-5 sm:grid-cols-4">

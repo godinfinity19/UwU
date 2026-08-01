@@ -335,6 +335,34 @@ export function OAuthConnect({
             <DisconnectButton />
           </form>
         </div>
+      ) : appReady && status.reason === 'expired' ? (
+        /**
+         * Was connected, and is not any more.
+         *
+         * "Never connected" and "the token died" are two different situations
+         * with two different feelings, and the product used to render them
+         * identically — an owner whose Facebook connection had simply aged out
+         * was shown the same first-time button as somebody who had never linked
+         * anything, with no hint that a working connection had ever existed.
+         *
+         * `reason === 'expired'` is the only case we can state with certainty:
+         * the token row is still there and its recorded expiry has passed. A
+         * disconnect DELETES the row, so afterwards there is genuinely nothing
+         * left to remember — and inventing "you were connected once" from an
+         * absence would be a guess.
+         */
+        <div className="space-y-3">
+          <div className="card card-static border-warning-line bg-warning-wash px-4 py-4">
+            <p className="text-sm font-medium text-warning-ink">انقطع الاتصال — انتهت صلاحية التوكن</p>
+            <p className="mt-1 text-sm leading-relaxed text-warning-ink/80">
+              {status.accountName
+                ? `كان مربوطًا بـ«${status.accountName}». `
+                : ''}
+              سجّل الدخول من جديد لاستعادته — لن تفقد أي إعداد أو محتوى.
+            </p>
+          </div>
+          <SignInButton platform={platformId} label={`إعادة ربط ${meta.labelAr}`} />
+        </div>
       ) : appReady ? (
         <SignInButton platform={platformId} label={config.labelAr} />
       ) : (

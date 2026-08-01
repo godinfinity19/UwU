@@ -2,7 +2,7 @@ import 'server-only'
 
 import { z } from 'zod'
 
-import { SECRET_KEYS, deleteSecret, getSecret, setSecret } from '@/lib/secrets'
+import { SECRET_KEYS, deleteSecret, getSecret, getSecretWithMeta, setSecret } from '@/lib/secrets'
 import { GRAPH, getJson } from './graph'
 import type { OAuthTokenResult } from './types'
 
@@ -152,10 +152,15 @@ export type CommitResult = { ok: boolean; message: string }
  * this person still administers at this moment.
  */
 export async function commitMetaPage(orgId: string, pageId: string): Promise<CommitResult> {
-  const userToken = await getSecret(orgId, SECRET_KEYS.metaPendingUserToken)
-  if (!userToken) {
+  const pending = await getSecretWithMeta(orgId, SECRET_KEYS.metaPendingUserToken)
+  if (!pending) {
     return { ok: false, message: 'انتهت جلسة الاختيار. اضغط «تسجيل الدخول بفيسبوك» من جديد.' }
   }
+  const userToken = pending.value
+  /* Carried forward from the pending row: Meta's data-deletion callback names the
+     person by this id and nothing else, so losing it here would make a deletion
+     request unanswerable. */
+  const metaUserId = typeof pending.meta.metaUserId === 'string' ? pending.meta.metaUserId : null
 
   let pages: MetaPage[]
   try {
@@ -186,6 +191,7 @@ export async function commitMetaPage(orgId: string, pageId: string): Promise<Com
     refreshToken: null,
     selectedBy: 'owner',
     availablePages: pages.length,
+    metaUserId,
     connectedAt,
   })
 
