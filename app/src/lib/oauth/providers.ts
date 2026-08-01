@@ -292,11 +292,32 @@ async function metaExchange(
 // there is no separate Instagram sign-in or credentials. `business_management`
 // lets /me/accounts return the page's `instagram_business_account` for business
 // assets; the `instagram_*` scopes let that Page token publish to Instagram.
+/**
+ * ⚠️ **Every scope here has to be justified in App Review, one screencast each.**
+ *
+ * Asking for a permission the product does not exercise is one of Meta's stated
+ * rejection reasons — the reviewer watches the recording for the permission being
+ * USED, and a scope with nothing to show sinks the whole submission, not just
+ * itself. So this list is exactly what the code calls, and nothing kept "in case".
+ *
+ * `pages_manage_engagement` was here and is gone: it grants managing comments and
+ * likes ON a Page, and nothing in this product does that — we publish Reels and
+ * read counts. It was six words in an array and a whole extra thing to prove.
+ *
+ * What each one is actually for:
+ *  · pages_show_list          → /me/accounts, which the Page picker is built on
+ *  · pages_read_engagement    → the likes/comments/shares the insights panel shows
+ *  · pages_manage_posts       → publishing a Reel to the Page
+ *  · instagram_basic          → reading the linked IG business account
+ *  · instagram_content_publish→ publishing a Reel to that IG account
+ *  · business_management      → without it, /me/accounts omits
+ *    `instagram_business_account` for Pages owned by a Business Portfolio — which
+ *    is exactly how this workspace's Page is owned
+ */
 const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
   'pages_manage_posts',
-  'pages_manage_engagement',
   'instagram_basic',
   'instagram_content_publish',
   'business_management',
