@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
-import { ChevronDown, KeyRound, Loader2, Sparkles, Unplug } from 'lucide-react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { ChevronDown, KeyRound, Loader2, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SecretKey } from '@/lib/secrets'
 import type { OAuthPlatform } from '@/lib/oauth'
@@ -109,42 +110,102 @@ function SignInButton({ platform, label }: { platform: OAuthPlatform; label: str
         'hover:shadow-glow motion-safe:hover:-translate-y-0.5 active:translate-y-0',
       )}
     >
-      {/* the sheen — one transform, left→right, physical on purpose */}
+      {/* Sparkles that live IN the surface rather than beside the label, and
+          breathe on their own — the button should look alive before it is
+          touched, because it is the one thing on this screen to press. */}
+      <Sparkfield />
+
+      {/* One sheen crossing on hover — a single composited transform. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-[-60%] w-[45%] -skew-x-12 bg-white/15 opacity-0 transition-[transform,opacity] duration-700 ease-brand group-hover:translate-x-[420%] group-hover:opacity-100 motion-reduce:hidden"
+        className="pointer-events-none absolute inset-y-0 left-[-60%] w-[45%] -skew-x-12 bg-white/20 opacity-0 transition-[transform,opacity] duration-700 ease-brand group-hover:translate-x-[420%] group-hover:opacity-100 motion-reduce:hidden"
       />
 
       <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10">
         <PlatformIcon platform={platform} className="h-[18px] w-[18px]" />
       </span>
-
       <span className="relative">{label}</span>
-
-      <span aria-hidden className="relative flex items-center gap-1">
-        <Sparkles className="h-4 w-4 text-white/70 transition-transform duration-240 ease-brand motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-110" />
-        <Sparkles className="h-3 w-3 text-white/45 transition-transform delay-75 duration-240 ease-brand motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-105" />
-      </span>
+      <Sparkles aria-hidden className="relative h-4 w-4 text-white/60" />
     </a>
   )
 }
 
-function DisconnectButton() {
-  const { pending } = useFormStatus()
+/** Where each spark sits inside the button, and how far apart in time. */
+const SPARKS = [
+  { x: '12%', y: '28%', size: 8, delay: 0 },
+  { x: '25%', y: '68%', size: 5, delay: 0.7 },
+  { x: '71%', y: '24%', size: 6, delay: 1.4 },
+  { x: '87%', y: '64%', size: 9, delay: 2.1 },
+  { x: '48%', y: '16%', size: 4, delay: 2.8 },
+]
+
+function Sparkfield() {
+  const reduce = useReducedMotion()
+  if (reduce) return null
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      onClick={(e) => {
-        if (!confirm('قطع الاتصال ومسح توكن المنصة من الخزنة؟')) e.preventDefault()
-      }}
-      className="inline-flex min-h-11 items-center gap-1.5 rounded-button border border-danger/40 px-4 py-2 text-sm font-bold text-danger transition-colors hover:bg-danger-fill/10 disabled:opacity-50"
-    >
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unplug className="h-4 w-4" />}
-      قطع الاتصال
-    </button>
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {SPARKS.map((s) => (
+        <motion.span
+          key={`${s.x}-${s.y}`}
+          className="absolute rounded-full bg-white"
+          style={{ left: s.x, top: s.y, width: s.size, height: s.size }}
+          initial={{ opacity: 0, scale: 0.4 }}
+          animate={{ opacity: [0, 0.85, 0], scale: [0.4, 1, 0.4] }}
+          transition={{
+            duration: 2.6,
+            delay: s.delay,
+            repeat: Infinity,
+            repeatDelay: 0.9,
+            ease: 'easeInOut',
+          }}
+        />
+      ))}
+    </span>
   )
 }
+
+/**
+ * The disconnect action, as a form that reports back.
+ *
+ * It owns the server action; the drawer's gear menu supplies the trigger.
+ * `onDone` is what makes the grid re-read the vault instead of showing a
+ * connection that no longer exists until the next poll.
+ */
+export function DisconnectForm({
+  platformId,
+  onDone,
+  children,
+}: {
+  platformId: string
+  onDone: () => void
+  children: React.ReactNode
+}) {
+  const [state, action] = useFormState(disconnectPlatform, null)
+
+  useEffect(() => {
+    if (state?.ok) onDone()
+  }, [state, onDone])
+
+  return (
+    <form action={action}>
+      <input type="hidden" name="platform" value={platformId} />
+      <button
+        type="submit"
+        onClick={(e) => {
+          if (!confirm('قطع الاتصال ومسح توكن المنصة من الخزنة؟')) e.preventDefault()
+        }}
+        className="w-full text-start"
+      >
+        {children}
+      </button>
+      {state && !state.ok && <p className="px-3 pb-1 text-xs text-danger">{state.message}</p>}
+    </form>
+  )
+}
+
+/* `DisconnectButton` lived here and is gone. Disconnecting is no longer a button
+   sitting beside a working connection — an invitation to end it by accident — it
+   is one item behind the drawer's gear, driven by `DisconnectForm` above. */
 
 function CredsSubmitButton() {
   const { pending } = useFormStatus()
@@ -257,11 +318,28 @@ function DeveloperCreds({
 }
 
 /**
- * OAuth connect block: sign-in button (or connected chip + disconnect) plus the
- * collapsible owner App-credentials form. Rendered instead of ManualConnectForm
- * for the four OAuth platforms.
+ * The whole surface a NOT-connected platform gets.
+ *
+ * The connected case is not here any more — the drawer owns it, because once a
+ * connection exists the subject of the screen is the account and its numbers,
+ * not the act of connecting. Splitting them is what removed the tab that said
+ * "sign in" over a live connection.
+ *
+ * Four states, and each one is a different thing to say:
+ *
+ *   · Instagram          → it is not a thing you connect. It arrives with
+ *                          Facebook (Path A, ADR-030), so there is no button.
+ *   · credentials absent → the button CANNOT succeed, so it is not drawn. What
+ *                          replaces it names the two missing values. This cost a
+ *                          real day: the Meta App Secret had never been saved,
+ *                          so sign-in bounced silently while the card claimed a
+ *                          connection from a hand-entered token.
+ *   · token expired      → there WAS a connection. Saying "sign in" to somebody
+ *                          whose link merely aged out throws away the one fact
+ *                          that would reassure them.
+ *   · ready              → one sentence, one button.
  */
-export function OAuthConnect({
+export function ConnectPanel({
   platformId,
   meta,
   status,
@@ -271,165 +349,71 @@ export function OAuthConnect({
   status: PlatformStatus
 }) {
   const config = OAUTH_UI[platformId]
-  const connected = status.state === 'connected'
-  const [discState, discAction] = useFormState(disconnectPlatform, null)
 
   /**
-   * Can the OAuth round-trip even start?
-   *
-   * `getAppCredentials` needs BOTH keys — either one missing makes the start
-   * route bounce. `status.setKeys` already carries the App keys (see the
-   * `appKeys` note in `lib/platforms/status.ts`), so this asks the same question
+   * Can the OAuth round-trip even start? `getAppCredentials` needs BOTH keys —
+   * either one missing makes the start route bounce. This asks the same question
    * the server will ask, from the same data, one render earlier.
    */
   const appReady =
     status.setKeys.includes(config.clientId.vaultKey) &&
     status.setKeys.includes(config.clientSecret.vaultKey)
 
-  // Instagram is provisioned by the Facebook connection (same Meta app, Path A):
-  // no sign-in button and no App-credentials form of its own — its token + business
-  // id are derived when Facebook connects. Show a derived status instead.
+  // Instagram is provisioned by the Facebook connection: no button, no form.
   if (platformId === 'instagram') {
     return (
-      <div className="space-y-4">
-        {connected ? (
-          <div className="card card-static border-border/40 flex items-center gap-3 px-4 py-4">
-            <span className="bg-gradient-info flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-white">
-              <PlatformIcon platform={platformId} className="h-5 w-5" />
-            </span>
-            <span className="inline-flex items-center gap-2 text-base font-medium text-success">
-              <span
-                aria-hidden
-                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
-              />
-              متصل ✅ (عبر فيسبوك)
-            </span>
-          </div>
-        ) : (
-          <div className="card card-static border-border/40 px-4 py-4 text-sm leading-relaxed text-muted">
-            {/* The derivation's own sentence when the vault has one — it
-                distinguishes "Facebook is not linked" from "Facebook is linked
-                but the Page has no professional Instagram account on it", which
-                are different problems with different fixes. */}
-            {status.noteAr ?? (
-              <>
-                إنستجرام يُفعَّل تلقائيًا مع فيسبوك — اربط{' '}
-                <span className="font-medium text-fg">فيسبوك</span> أولًا، ويجب أن يكون حساب إنستجرام
-                (أعمال/Creator) مربوطًا بصفحة الفيسبوك.
-              </>
-            )}
-          </div>
-        )}
+      <div className="space-y-3">
+        <h3 className="text-lead font-semibold text-fg">إنستجرام يأتي مع فيسبوك</h3>
+        <p className="max-w-[52ch] text-sm leading-relaxed text-muted">
+          {status.noteAr ??
+            'إنستجرام لا يُربط وحده — يُفعَّل تلقائيًا عند ربط فيسبوك، بشرط أن يكون حساب إنستجرام (أعمال أو Creator) مرتبطًا بصفحة الفيسبوك نفسها.'}
+        </p>
       </div>
     )
   }
 
   return (
-    <div className="space-y-4">
-      {connected ? (
-        <div className="card card-static border-border/40 flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <span className="inline-flex min-w-0 items-center gap-3">
-            <span className="bg-gradient-info flex h-10 w-10 shrink-0 items-center justify-center rounded-button text-white">
-              <PlatformIcon platform={platformId} className="h-5 w-5" />
-            </span>
-            {/*
-              WHICH account, not just "connected".
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-lead font-semibold text-fg">اربط حسابك على {meta.labelAr}</h3>
+        <p className="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-muted">
+          {status.reason === 'expired'
+            ? `انتهت صلاحية الاتصال${status.accountName ? ` بـ«${status.accountName}»` : ''}. سجّل الدخول من جديد لاستعادته — لن تفقد أي إعداد أو محتوى.`
+            : `ستُنقل إلى ${meta.labelAr} للموافقة، ثم تعود إلى هنا. لا نرى كلمة مرورك، والتوكن يُخزَّن مشفّرًا في الخزنة.`}
+        </p>
+      </div>
 
-              A green tick over a platform with several pages answers the wrong
-              question: this workspace's Meta token carries `pages_show_list` for
-              TWO pages, so "متصل" alone leaves the owner unable to tell which one
-              a publish will land on. The name comes from the token row's own
-              meta, so it can only ever say what the exchange actually recorded —
-              and stays silent rather than guessing when it recorded nothing.
-            */}
-            <span className="flex min-w-0 flex-col">
-              <span className="inline-flex items-center gap-2 text-base font-medium text-success">
-                <span
-                  aria-hidden
-                  className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
-                />
-                متصل
-              </span>
-              {status.accountName && (
-                <span className="mt-0.5 truncate text-sm text-muted" title={status.accountName}>
-                  {status.accountName}
-                </span>
-              )}
-            </span>
-          </span>
-          <form action={discAction}>
-            <input type="hidden" name="platform" value={platformId} />
-            <DisconnectButton />
-          </form>
-        </div>
-      ) : appReady && status.reason === 'expired' ? (
-        /**
-         * Was connected, and is not any more.
-         *
-         * "Never connected" and "the token died" are two different situations
-         * with two different feelings, and the product used to render them
-         * identically — an owner whose Facebook connection had simply aged out
-         * was shown the same first-time button as somebody who had never linked
-         * anything, with no hint that a working connection had ever existed.
-         *
-         * `reason === 'expired'` is the only case we can state with certainty:
-         * the token row is still there and its recorded expiry has passed. A
-         * disconnect DELETES the row, so afterwards there is genuinely nothing
-         * left to remember — and inventing "you were connected once" from an
-         * absence would be a guess.
-         */
-        <div className="space-y-3">
-          <div className="card card-static border-warning-line bg-warning-wash px-4 py-4">
-            <p className="text-sm font-medium text-warning-ink">انقطع الاتصال — انتهت صلاحية التوكن</p>
-            <p className="mt-1 text-sm leading-relaxed text-warning-ink/80">
-              {status.accountName
-                ? `كان مربوطًا بـ«${status.accountName}». `
-                : ''}
-              سجّل الدخول من جديد لاستعادته — لن تفقد أي إعداد أو محتوى.
-            </p>
-          </div>
-          <SignInButton platform={platformId} label={`إعادة ربط ${meta.labelAr}`} />
-        </div>
-      ) : appReady ? (
-        /* «قم بالاتصال» rather than «تسجيل الدخول بفيسبوك»: this button is only
-           ever rendered when nothing is connected, so the verb people expect is
-           the one about the connection, not about an account they may already
-           be signed into on that platform. */
-        <SignInButton platform={platformId} label={`قم بالاتصال بـ${meta.labelAr}`} />
+      {appReady ? (
+        <SignInButton
+          platform={platformId}
+          label={
+            status.reason === 'expired'
+              ? `إعادة الربط بـ${meta.labelAr}`
+              : `تسجيل الدخول بـ${meta.labelAr}`
+          }
+        />
       ) : (
-        /**
-         * ⚠️ A sign-in button whose prerequisites are missing is not a button.
-         *
-         * `/api/connections/[platform]/oauth/start` calls `getAppCredentials`,
-         * which returns null unless BOTH the client id and the client secret are
-         * in the vault — and then bounces straight back to this page. From the
-         * owner's side that is a button that "does nothing", and it cost a real
-         * day: the Meta App Secret had never been saved (the field is optional in
-         * the manual form), so BOTH Facebook and Instagram sign-in silently
-         * bounced while the card said «متصل» from a hand-entered Page token.
-         *
-         * So the button does not exist until it can work, and what replaces it
-         * says which value is missing and where to put it.
-         */
-        <div className="card card-static border-warning-line bg-warning-wash px-4 py-4">
+        /* A button whose prerequisites are missing is not a button — it is a
+           control that looks live and bounces, which is indistinguishable from a
+           broken product. */
+        <div className="rounded-card border border-warning-line bg-warning-wash px-4 py-4">
           <p className="text-sm font-medium text-warning-ink">
-            تسجيل الدخول غير متاح بعد — بيانات تطبيق {meta.labelAr} ناقصة
+            الربط غير متاح بعد — بيانات التطبيق ناقصة
           </p>
           <p className="mt-1 text-sm leading-relaxed text-warning-ink/80">
             أدخل <span className="font-medium">{config.clientId.labelAr}</span> و
-            <span className="font-medium"> {config.clientSecret.labelAr}</span> في «إعدادات المطوّر»
-            أسفل هذه البطاقة، ثم سيظهر زر تسجيل الدخول.
+            <span className="font-medium"> {config.clientSecret.labelAr}</span> في «إعدادات
+            المطوّر» أسفل هذه البطاقة. الاثنان معًا — أحدهما وحده لا يكفي.
           </p>
         </div>
       )}
 
-      {discState && !discState.ok && <p className="text-sm text-danger">{discState.message}</p>}
-
-      <DeveloperCreds platformId={platformId} config={config} status={status} docsUrl={meta.docsUrl} />
-
-      <p className="text-xs leading-relaxed text-muted">
-        تسجيل الدخول يوجّهك إلى صفحة المنصة ثم يعيدك هنا — والتوكن يُخزَّن مشفّرًا في الخزنة تلقائيًا.
-      </p>
+      <DeveloperCreds
+        platformId={platformId}
+        config={config}
+        status={status}
+        docsUrl={meta.docsUrl}
+      />
     </div>
   )
 }

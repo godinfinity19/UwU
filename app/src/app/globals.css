@@ -852,9 +852,29 @@ html.rv-off [data-reveal] {
   }
 
   /* Modal backdrop. Ink, not black: a neutral black scrim over a warm paper page
-     reads as a colour cast. */
+     reads as a colour cast.
+     ⚠️ This is the SCRIM BEHIND a dialog, never the dialog's own surface — the
+     platform drawer used it as its panel background and spent weeks rendering
+     card-coloured text on a 40%-ink ground. A dialog's surface is `.sheet`. */
   .overlay-glass {
     @apply bg-ink-900/40 backdrop-blur-[3px];
+  }
+
+  /* The surface a dialog actually sits on: a card that happens to float. */
+  .sheet {
+    @apply border border-ink-150 bg-white shadow-pop;
+  }
+
+  /* Hide the scrollbar and let a gradient say "there is more".
+     A visible scrollbar inside a 760px dialog is a piece of OS chrome cutting
+     through a composed surface; the fade carries the same information without
+     drawing a line. Keyboard and wheel scrolling are untouched. */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
   /* THE old signature — a radial hairline brightest at each edge's midpoint,

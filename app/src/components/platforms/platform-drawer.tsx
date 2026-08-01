@@ -1,57 +1,58 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChartNoAxesCombined, KeyRound, X } from 'lucide-react'
+import { Settings2, Unplug, X } from 'lucide-react'
+
 import { cn } from '@/lib/utils'
 import { PLATFORM_REGISTRY } from '@/lib/platforms/registry'
-import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
+import type { PlatformId, PlatformStatus } from '@/lib/platforms/types'
 import { PlatformIcon } from './platform-icons'
 import { InsightsPanel } from './insights-panel'
 import { ManualConnectForm } from './manual-connect-form'
-import { OAuthConnect, isOAuthPlatform } from './oauth-connect'
+import { ConnectPanel, DisconnectForm, isOAuthPlatform } from './oauth-connect'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
-/** Connection state reads as a glowing dot beside quiet, AA-safe text. */
-const STATE_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
-  connected: { label: 'متصل', dot: 'bg-success-fill ring-2 ring-success-fill/25', text: 'text-success' },
-  partial: { label: 'ناقص', dot: 'bg-warning-fill ring-2 ring-warning-fill/25', text: 'text-warning' },
-  disconnected: { label: 'غير متصل', dot: 'bg-muted ring-2 ring-muted/20', text: 'text-muted' },
-  error: { label: 'خطأ', dot: 'bg-danger-fill ring-2 ring-danger-fill/25', text: 'text-danger' },
-}
-
-type Tab = 'insights' | 'connect'
-
 /**
- * Slide-over panel that opens a single platform's details — analytics + manual
- * connect — in a focused, scrollable surface instead of expanding the grid
- * inline. It floats above content, so it rides the `menu` gradient every other
- * floating layer uses, with the system's wide overlay shadow. Anchored to the
- * physical inline-end (left, in this RTL app) so it never collides with the
- * right-side sidebar.
+ * One platform, in one dialog, in ONE of two states.
+ *
+ * ## What this replaces, and why the old shape was the bug
+ *
+ * It had TABS: «التحليلات» and a second one whose label changed with the state —
+ * «تسجيل الدخول» when nothing was connected. A tab that says "sign in" is
+ * indistinguishable from a button that signs you in, so the owner pressed it,
+ * the tab merely switched, and the product read as broken. He reported it three
+ * times. It was never the button; it was a tab wearing a button's words.
+ *
+ * There are no tabs now. A platform is either connected or it is not, and each
+ * state gets the whole surface:
+ *
+ *   NOT CONNECTED → one sentence saying what linking does, one button, and the
+ *                   developer credentials folded away underneath.
+ *   CONNECTED     → the account it is connected AS, its numbers, and a single
+ *                   gear holding the one destructive action.
+ *
+ * The second thing that was wrong was the surface itself: the panel used
+ * `.overlay-glass`, which is the 40%-ink SCRIM that belongs *behind* a dialog —
+ * so card-coloured text was being rendered on a dark ground. It is `.sheet` now,
+ * a white card that floats.
  */
 export function PlatformDrawer({
   platformId,
   status,
   onClose,
+  onChanged,
 }: {
   platformId: PlatformId | null
   status: PlatformStatus | null
   onClose: () => void
+  /** Something was connected or disconnected — re-read the vault, don't wait. */
+  onChanged?: () => void
 }) {
   const open = platformId != null
-  const [tab, setTab] = useState<Tab>('insights')
   const meta = platformId ? PLATFORM_REGISTRY[platformId] : null
   const connected = status?.state === 'connected'
-  const showInsightsTab = meta?.hasInsights ?? false
-  const isOAuth = platformId != null && isOAuthPlatform(platformId)
-
-  // Land on the most useful tab for this platform's current state.
-  useEffect(() => {
-    if (!meta) return
-    setTab(meta.hasInsights && connected ? 'insights' : 'connect')
-  }, [platformId, connected, meta])
 
   // ESC to close + body scroll lock while open.
   useEffect(() => {
@@ -73,11 +74,11 @@ export function PlatformDrawer({
       {open && meta && platformId && status && (
         <div className="fixed inset-0 z-50">
           <motion.div
-            className="absolute inset-0 bg-ink-900/40 backdrop-blur-sm"
+            className="overlay-glass absolute inset-0"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: 0.22 }}
             onClick={onClose}
           />
 
@@ -85,112 +86,81 @@ export function PlatformDrawer({
             role="dialog"
             aria-modal="true"
             aria-label={meta.labelAr}
-            /*
-              CENTRED, not anchored to an edge.
-
-              It was a side sheet pinned to the inline-end at `max-w-md`, which
-              gave a panel carrying charts, a credentials form and a connection
-              state about 28rem to do it in — so everything inside was compressed
-              against one edge of a mostly-empty screen. A platform's details are
-              the whole subject while they are open; the shape should say so.
-
-              `inset-0 m-auto` with a fixed width and a capped height is the
-              centring that survives RTL, because it names no side at all.
-            */
-            className="overlay-glass absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,760px)] flex-col overflow-hidden rounded-card"
-            initial={{ opacity: 0, scale: 0.96, y: 14 }}
+            className="sheet absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,720px)] flex-col overflow-hidden rounded-card"
+            initial={{ opacity: 0, scale: 0.965, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 10 }}
-            transition={{ duration: 0.28, ease: EASE }}
+            exit={{ opacity: 0, scale: 0.975, y: 10 }}
+            transition={{ duration: 0.3, ease: EASE }}
           >
-            {/* Header — the mark sits in the same info-gradient icon well as on
-                the grid tile; the platform's own colour stays in its glyph. */}
-            <div className="flex items-center gap-4 border-b border-divider/25 p-5">
-              <span className="bg-gradient-info flex h-12 w-12 shrink-0 items-center justify-center rounded-button text-white shadow-sm">
-                <PlatformIcon platform={platformId} className="h-6 w-6" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-display text-base font-medium text-fg">{meta.labelAr}</p>
-                <span
-                  className={cn(
-                    'mt-1 inline-flex items-center gap-2 text-xs',
-                    STATE_META[status.state].text,
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'h-2 w-2 shrink-0 rounded-full',
-                      STATE_META[status.state].dot,
-                      connected && 'animate-pulse',
+            <Header
+              platformId={platformId}
+              labelAr={meta.labelAr}
+              brandColor={meta.brandColor}
+              accountName={status.accountName}
+              connected={connected}
+              onClose={onClose}
+              onChanged={onChanged}
+            />
+
+            <FadingScroll>
+              {/* The two states never coexist, and the swap is a real transition
+                  rather than a re-render — the numbers arriving is the moment the
+                  connection becomes true, and it should look like it. */}
+              <AnimatePresence mode="wait" initial={false}>
+                {connected ? (
+                  <motion.div
+                    key="connected"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.32, ease: EASE }}
+                  >
+                    {meta.hasInsights ? (
+                      <InsightsPanel platform={platformId} />
+                    ) : (
+                      <p className="rounded-card border border-dashed border-ink-150 px-6 py-14 text-center text-sm text-muted">
+                        هذه المنصة موصولة — ولا يوجد لها قياس بعد.
+                      </p>
                     )}
-                  />
-                  {STATE_META[status.state].label}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="إغلاق"
-                className="hover-lift flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-card2 hover:text-fg"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Tabs */}
-            <div className="flex gap-2 px-5 pt-4">
-              {showInsightsTab && (
-                <TabButton active={tab === 'insights'} onClick={() => setTab('insights')}>
-                  <ChartNoAxesCombined className="h-4 w-4" /> التحليلات
-                </TabButton>
-              )}
-              <TabButton active={tab === 'connect'} onClick={() => setTab('connect')}>
-                {/*
-                  The label follows the STATE, not the platform kind.
-
-                  It was hard-coded to «تسجيل الدخول» for every OAuth platform,
-                  so a page that was connected and publishing still had a tab
-                  telling its owner to sign in — the tab is about the connection,
-                  and once the connection exists "sign in" is the wrong noun for
-                  what is behind it (an account, and a way to disconnect).
-                */}
-                <KeyRound className="h-4 w-4" />{' '}
-                {connected ? 'الاتصال' : isOAuth ? 'تسجيل الدخول' : 'الربط اليدوي'}
-              </TabButton>
-            </div>
-
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto p-5">
-              {status.noteAr && (
-                <p className="mb-4 flex items-start gap-2.5 rounded-xl border border-border/60 bg-card2/70 px-4 py-3 text-sm leading-relaxed text-muted-strong">
-                  <span
-                    aria-hidden
-                    className="mt-2 h-2 w-2 shrink-0 rounded-full bg-warning-fill ring-2 ring-warning-fill/25"
-                  />
-                  {status.noteAr}
-                </p>
-              )}
-
-              {tab === 'insights' ? (
-                showInsightsTab && connected ? (
-                  <InsightsPanel platform={platformId} />
+                  </motion.div>
                 ) : (
-                  <p className="rounded-card border border-dashed border-border/70 bg-card2/40 px-6 py-16 text-center text-sm text-muted">
-                    اربط المنصة بالمفاتيح لعرض التحليلات وأفضل أوقات النشر.
-                  </p>
-                )
-              ) : isOAuthPlatform(platformId) ? (
-                <OAuthConnect platformId={platformId} meta={meta} status={status} />
-              ) : (
-                <div className="space-y-4">
-                  <ManualConnectForm meta={meta} status={status} />
-                  <p className="text-xs leading-relaxed text-muted">
-                    كل المفاتيح تُخزَّن مشفّرة في الخزنة — ولا تُعرض مرة أخرى بعد الحفظ.
-                  </p>
-                </div>
-              )}
-            </div>
+                  <motion.div
+                    key="disconnected"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.28, ease: EASE }}
+                  >
+                    {status.noteAr && (
+                      <p className="mb-5 flex items-start gap-2.5 rounded-xl border border-ink-150 bg-ink-50/60 px-4 py-3 text-sm leading-relaxed text-ink-600">
+                        <span
+                          aria-hidden
+                          className="mt-2 h-2 w-2 shrink-0 rounded-full bg-warning-fill ring-2 ring-warning-fill/25"
+                        />
+                        {status.noteAr}
+                      </p>
+                    )}
+
+                    {isOAuthPlatform(platformId) ? (
+                      <ConnectPanel platformId={platformId} meta={meta} status={status} />
+                    ) : (
+                      <div className="space-y-4">
+                        <div>
+                          <h3 className="text-lead font-semibold text-fg">
+                            اربط حسابك على {meta.labelAr}
+                          </h3>
+                          <p className="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-muted">
+                            {meta.descriptionAr} كل المفاتيح تُخزَّن مشفّرة في الخزنة، ولا تعود
+                            إلى المتصفح مرة أخرى بعد الحفظ.
+                          </p>
+                        </div>
+                        <ManualConnectForm meta={meta} status={status} />
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </FadingScroll>
           </motion.div>
         </div>
       )}
@@ -198,27 +168,188 @@ export function PlatformDrawer({
   )
 }
 
-/** Segmented cell: `.chip` fills with the info gradient when selected. */
-function TabButton({
-  active,
-  onClick,
-  children,
+/**
+ * The mark, the name, the account — and, only when connected, one gear.
+ *
+ * The icon well was `bg-gradient-info`, a blue→cyan gradient left over from a
+ * retired design language, which rendered as an orange-ish tile under the new
+ * tokens and fought every platform's own colour. It is the platform's brand hue
+ * at 10%, with the glyph itself carrying the full colour — so Facebook reads
+ * blue, TikTok reads black, YouTube reads red, without any of them shouting.
+ */
+function Header({
+  platformId,
+  labelAr,
+  brandColor,
+  accountName,
+  connected,
+  onClose,
+  onChanged,
 }: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
+  platformId: PlatformId
+  labelAr: string
+  brandColor: string
+  accountName: string | null
+  connected: boolean
+  onClose: () => void
+  onChanged?: () => void
 }) {
+  const [menu, setMenu] = useState(false)
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-selected={active}
-      className={cn(
-        'chip inline-flex min-h-11 flex-1 items-center justify-center gap-1.5',
-        !active && 'text-muted hover:text-fg',
+    <div className="flex items-center gap-4 border-b border-ink-150 px-6 py-5">
+      <span
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card"
+        style={{ backgroundColor: `${brandColor}1a`, color: brandColor }}
+      >
+        <PlatformIcon platform={platformId} className="h-6 w-6" />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <p className="text-card font-semibold text-fg">{labelAr}</p>
+
+        {/* WHICH account — the fact a green tick cannot carry. It animates in
+            because it arrives after the connection, not with the header. */}
+        <AnimatePresence mode="wait" initial={false}>
+          {connected ? (
+            <motion.span
+              key={accountName ?? 'connected'}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.24, ease: EASE }}
+              className="mt-1 flex min-w-0 items-center gap-2 text-xs text-success"
+            >
+              <span
+                aria-hidden
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
+              />
+              <span className="truncate">{accountName ? accountName : 'متصل'}</span>
+            </motion.span>
+          ) : (
+            <motion.span
+              key="off"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.24, ease: EASE }}
+              className="mt-1 flex items-center gap-2 text-xs text-muted"
+            >
+              <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-ink-300" />
+              غير موصول
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* The one destructive action lives behind a gear, not beside the numbers.
+          A "disconnect" button sitting next to a working connection is an
+          invitation to end it by accident. */}
+      {connected && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenu((v) => !v)}
+            aria-label="إعدادات الاتصال"
+            aria-expanded={menu}
+            className="flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink-50 hover:text-fg"
+          >
+            <Settings2 className="h-[18px] w-[18px]" />
+          </button>
+
+          <AnimatePresence>
+            {menu && (
+              <>
+                <button
+                  type="button"
+                  aria-hidden
+                  tabIndex={-1}
+                  onClick={() => setMenu(false)}
+                  className="fixed inset-0 cursor-default"
+                />
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96, y: -6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97, y: -4 }}
+                  transition={{ duration: 0.16, ease: EASE }}
+                  /* `w-56` emits nothing — the spacing scale is replaced and 56
+                     is not a step in it. An arbitrary value always compiles. */
+                  className="sheet absolute end-0 top-full z-10 mt-2 w-[224px] rounded-card p-1.5"
+                >
+                  <DisconnectForm
+                    platformId={platformId}
+                    onDone={() => {
+                      setMenu(false)
+                      onChanged?.()
+                      onClose()
+                    }}
+                  >
+                    <span className="flex min-h-11 w-full items-center gap-2.5 rounded-in px-3 text-sm font-medium text-danger transition-colors hover:bg-danger-fill/10">
+                      <Unplug className="h-4 w-4 shrink-0" />
+                      قطع الاتصال
+                    </span>
+                  </DisconnectForm>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+        </div>
       )}
-    >
-      {children}
-    </button>
+
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="إغلاق"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink-50 hover:text-fg"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
+
+/**
+ * A scroll area with no scrollbar and a fade that says how much is left.
+ *
+ * The bar itself is OS chrome cutting a line through a composed surface. The
+ * gradient carries the same information — "there is more below" — and retires
+ * itself at the end, which a scrollbar never does.
+ */
+function FadingScroll({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [atEnd, setAtEnd] = useState(true)
+
+  const measure = () => {
+    const el = ref.current
+    if (!el) return
+    setAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 8)
+  }
+
+  // Measure once the content exists — a panel that fetches its numbers is short
+  // on the first frame and tall on the second.
+  useEffect(() => {
+    measure()
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    for (const child of Array.from(el.children)) ro.observe(child)
+    return () => ro.disconnect()
+  })
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div ref={ref} onScroll={measure} className="no-scrollbar h-full overflow-y-auto px-6 py-6">
+        {children}
+      </div>
+      <div
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute inset-x-0 bottom-0 h-20 transition-opacity duration-240',
+          atEnd ? 'opacity-0' : 'opacity-100',
+        )}
+        style={{ background: 'linear-gradient(to top, #ffffff 12%, rgb(255 255 255 / 0) 100%)' }}
+      />
+    </div>
   )
 }

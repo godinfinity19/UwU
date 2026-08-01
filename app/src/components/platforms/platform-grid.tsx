@@ -109,11 +109,31 @@ function useLiveStatuses(initial: PlatformStatus[]) {
       /* keep last-known statuses on transient failures */
     }
   }, [])
+  /**
+   * Three triggers, because a 15-second poll alone made the page feel dead.
+   *
+   * The one that actually mattered is `focus`: connecting happens in ANOTHER tab
+   * (or on the platform's own site, before the redirect lands), so the moment
+   * this window comes back is the moment its answer is stale — and waiting out
+   * the rest of an interval is exactly the "I have to refresh" the owner
+   * reported. `visibilitychange` covers the same event for a tab switch, and the
+   * interval stays as the floor for a token that expires while you sit there.
+   *
+   * All three call the same `/api/connections/status`, which is a vault read —
+   * no realtime channel, no subscription, no cost.
+   */
   useEffect(() => {
-    const id = setInterval(() => {
+    const onWake = () => {
       if (document.visibilityState === 'visible') load()
-    }, STATUS_POLL_MS)
-    return () => clearInterval(id)
+    }
+    const id = setInterval(onWake, STATUS_POLL_MS)
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', onWake)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', onWake)
+    }
   }, [load])
   return { statuses, refresh: load }
 }
@@ -143,7 +163,15 @@ function PlatformTile({
       className="card hover-lift group block w-full p-[22px] text-start hover:shadow-glow"
     >
       <div className="flex items-center gap-4">
-        <span className="bg-gradient-info flex h-12 w-12 shrink-0 items-center justify-center rounded-button text-white shadow-sm">
+        {/* The well was `bg-gradient-info` — a blue→cyan gradient inherited from a
+            retired design language, which renders orange-ish under the current
+            tokens and fights every platform's own colour. The platform's brand
+            hue at 10% with the glyph carrying it fully: Facebook reads blue,
+            TikTok black, YouTube red, none of them shouting. */}
+        <span
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card"
+          style={{ backgroundColor: `${meta.brandColor}1a`, color: meta.brandColor }}
+        >
           <PlatformIcon platform={id} className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
@@ -238,7 +266,12 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
         })}
       </div>
 
-      <PlatformDrawer platformId={active} status={activeStatus} onClose={() => setActive(null)} />
+      <PlatformDrawer
+        platformId={active}
+        status={activeStatus}
+        onClose={() => setActive(null)}
+        onChanged={refresh}
+      />
     </>
   )
 }
