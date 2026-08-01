@@ -4,7 +4,7 @@
  */
 export { OAUTH_PROVIDERS, getOAuthProvider, type OAuthProviderId } from './providers'
 export { getAppCredentials, storeOAuthToken } from './store'
-export { setOAuthSession, readOAuthSession, clearOAuthSession } from './session'
+export { setOAuthSession, readOAuthSession, clearOAuthSession, startedInPopup } from './session'
 export { createCodeVerifier, codeChallengeS256, randomToken, safeEqual } from './pkce'
 export type { OAuthProvider, OAuthTokenResult, OAuthPlatform } from './types'
 

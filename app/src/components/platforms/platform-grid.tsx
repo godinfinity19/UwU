@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpLeft, ChartNoAxesCombined, CheckCircle2, X, XCircle } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { ArrowUpLeft, ChartNoAxesCombined, CheckCircle2, KeyRound, RotateCw, X, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from '@/lib/platforms/registry'
 import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
 import { PlatformIcon } from './platform-icons'
 import { PlatformDrawer } from './platform-drawer'
+import { isOAuthPlatform, oauthAppReady } from './oauth-connect'
+import { openOAuthPopup, useOAuthMessage, type OAuthResult } from './oauth-popup'
 
 const STATUS_POLL_MS = 15000
 
@@ -23,6 +25,7 @@ const OAUTH_ERROR_AR: Record<string, string> = {
      a redirect URI that is not registered character-for-character. */
   exchange_failed: 'المنصة رفضت التبادل — الغالب أن رابط العودة غير مسجّل حرفيًا في لوحة التطبيق.',
   unknown_platform: 'منصة غير معروفة — الرابط غير صحيح.',
+  session_expired: 'انتهت جلستك أثناء الربط. سجّل الدخول إلى اللوحة ثم أعد المحاولة.',
 }
 
 function platformLabel(platform: string): string {
@@ -31,11 +34,25 @@ function platformLabel(platform: string): string {
 
 type Toast = { ok: boolean; text: string }
 
+function toastFor(result: OAuthResult): Toast | null {
+  if (result.ok) return { ok: true, text: `تم ربط ${platformLabel(result.ok)} ✅` }
+  if (result.error) {
+    const text = (result.reason && OAUTH_ERROR_AR[result.reason]) || 'فشل الربط — أعد المحاولة.'
+    return { ok: false, text: `${platformLabel(result.error)}: ${text}` }
+  }
+  return null
+}
+
 /**
- * Reads ?oauth_ok / ?oauth_error+reason left by the OAuth callback, surfaces an
- * overlay banner, then strips the params so a refresh won't re-show it.
+ * The outcome of an OAuth round-trip, from either of the two ways it can arrive.
+ *
+ * The query string is the full-page path: the callback redirected this window,
+ * so the params are read once and then stripped so a refresh cannot re-show a
+ * stale banner. The popup path never touches the URL — `/auth/done` posts the
+ * same shape straight into this window and closes — and that is what removed
+ * the refresh. Both feed one handler, so one place decides what a result means.
  */
-function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
+function useOAuthOutcome(onConnected: () => void): { toast: Toast | null; dismiss: () => void } {
   const searchParams = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -47,14 +64,26 @@ function useOAuthToast(): { toast: Toast | null; dismiss: () => void } {
 
   useEffect(() => {
     if (!ok && !err) return
-    if (ok) {
-      setToast({ ok: true, text: `تم ربط ${platformLabel(ok)} ✅` })
-    } else if (err) {
-      const text = (reason && OAUTH_ERROR_AR[reason]) || 'فشل الربط — أعد المحاولة.'
-      setToast({ ok: false, text: `${platformLabel(err)}: ${text}` })
-    }
+    setToast(toastFor({ ok, error: err, reason, redirect: null }))
+    if (ok) onConnected()
     router.replace(pathname, { scroll: false }) // clear params, keep scroll
-  }, [ok, err, reason, router, pathname])
+  }, [ok, err, reason, router, pathname, onConnected])
+
+  useOAuthMessage(
+    useCallback(
+      (result: OAuthResult) => {
+        /* Meta handed back more than one Page: the choice needs a full window,
+           so the popup told us where to go rather than rendering it itself. */
+        if (result.redirect) {
+          router.push(result.redirect)
+          return
+        }
+        setToast(toastFor(result))
+        if (result.ok) onConnected()
+      },
+      [router, onConnected],
+    ),
+  )
 
   return { toast, dismiss: () => setToast(null) }
 }
@@ -89,13 +118,10 @@ function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void 
   )
 }
 
-/** Connection state reads as a glowing dot beside quiet, AA-safe text. */
-const STATE_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
-  connected: { label: 'متصل', dot: 'bg-success-fill ring-2 ring-success-fill/25', text: 'text-success' },
-  partial: { label: 'ناقص', dot: 'bg-warning-fill ring-2 ring-warning-fill/25', text: 'text-warning' },
-  disconnected: { label: 'غير متصل', dot: 'bg-muted ring-2 ring-muted/20', text: 'text-muted' },
-  error: { label: 'خطأ', dot: 'bg-danger-fill ring-2 ring-danger-fill/25', text: 'text-danger' },
-}
+/* `STATE_META` lived here — the paper-palette version of the status row, left
+   behind when the tiles went to ink and `TILE_STATE` replaced it. Deleted rather
+   than kept: two tables describing the same four states is how one of them
+   quietly becomes wrong. */
 
 function useLiveStatuses(initial: PlatformStatus[]) {
   const [statuses, setStatuses] = useState(initial)
@@ -110,17 +136,18 @@ function useLiveStatuses(initial: PlatformStatus[]) {
     }
   }, [])
   /**
-   * Three triggers, because a 15-second poll alone made the page feel dead.
+   * The floor, not the mechanism.
    *
-   * The one that actually mattered is `focus`: connecting happens in ANOTHER tab
-   * (or on the platform's own site, before the redirect lands), so the moment
-   * this window comes back is the moment its answer is stale — and waiting out
-   * the rest of an interval is exactly the "I have to refresh" the owner
-   * reported. `visibilitychange` covers the same event for a tab switch, and the
-   * interval stays as the floor for a token that expires while you sit there.
+   * A connection made in THIS window now reports itself the instant it lands
+   * (see `oauth-popup.ts`), so none of these three triggers is what makes the
+   * page feel live any more. They cover what a message cannot: a token that
+   * expires while you sit here, and a connection made in another tab or by a
+   * colleague. `focus`/`visibilitychange` catch the second cheaply — the moment
+   * this window comes back is the moment its answer is stale — and the interval
+   * catches the first.
    *
-   * All three call the same `/api/connections/status`, which is a vault read —
-   * no realtime channel, no subscription, no cost.
+   * All of them call the same `/api/connections/status`, which is a vault read.
+   * No realtime channel, no subscription, no cost.
    */
   useEffect(() => {
     const onWake = () => {
@@ -138,22 +165,28 @@ function useLiveStatuses(initial: PlatformStatus[]) {
   return { statuses, refresh: load }
 }
 
+/* ── the three faces ──────────────────────────────────────────────────────────
+   A container that looks the same whether or not it is connected is a container
+   you have to READ to find out. These are three different objects: an
+   invitation, a live account, and a repair. Each is laid out around the single
+   thing it is for, so the state is legible from across the room and the one
+   action that matters is the only button on it. */
+
+type TileFace = 'invite' | 'live' | 'renew'
+
 /**
- * State, as it reads on an ink ground.
+ * Which face a status wears.
  *
- * The colours are literal rather than Tailwind classes for two reasons. The
- * config REPLACES the colour scale, so `text-emerald-300` emits nothing — the
- * dead-class gate caught exactly that here. And the token palette's semantic
- * tones (`--success` #0E7C5A and friends) are tuned for AA on warm paper, which
- * makes them too dark to read on ink. These are the same hues lifted for a dark
- * ground: the ONE place in the product allowed to hold its own values, because
- * it is the one deliberately dark surface.
+ * The distinction that earns its keep is `invite` vs `renew`: "you have never
+ * linked this" and "your link stopped working" are different problems, produce
+ * different feelings, and deserve different sentences. Everything else that is
+ * not connected is an invitation — including a half-entered set of manual keys,
+ * because nothing was ever working to lose.
  */
-const TILE_STATE: Record<ConnectionState, { label: string; color: string }> = {
-  connected: { label: 'متصل', color: '#4fbe95' },
-  partial: { label: 'ناقص', color: '#d4ad3c' },
-  disconnected: { label: 'غير موصول', color: 'rgba(255,255,255,0.42)' },
-  error: { label: 'خطأ', color: '#e87095' },
+function faceOf(status: PlatformStatus): TileFace {
+  if (status.state === 'connected') return 'live'
+  if (status.state === 'error' || status.reason === 'expired') return 'renew'
+  return 'invite'
 }
 
 /**
@@ -194,103 +227,311 @@ function onInk(hex: string): string {
   return luma < INK_LUMA_FLOOR ? '#ffffff' : hex
 }
 
+/** Well size and glyph size per face — the mark grows as the state improves. */
+const MARK_SIZE: Record<TileFace, { well: number; glyph: string }> = {
+  invite: { well: 46, glyph: 'h-[22px] w-[22px]' },
+  live: { well: 68, glyph: 'h-[34px] w-[34px]' },
+  renew: { well: 58, glyph: 'h-[27px] w-[27px]' },
+}
+
 /**
- * The platform container, on ink.
+ * The platform's mark, arriving.
  *
- * Built to the owner's reference — a dark card, a liquid gradient moving under
- * the surface, a rim that breathes, a pulsing status. The WebGL shader is a pair
- * of CSS pseudo-elements instead (see `.tile-ink` in globals.css for why); what
- * the shader was for — colour that drifts rather than sits — is kept.
+ * It springs in from nothing on every face change, and that is not decoration:
+ * the face IS the state, so a state change should be something caught out of
+ * the corner of the eye rather than noticed on the next visit. The entrance is
+ * `scale` + `opacity` only — both composited, both free — and a reduced-motion
+ * reader gets the mark already in place.
+ *
+ * On the `renew` face the glyph goes grey and one arc of its own brand colour
+ * travels the rim (`.mark-orbit`), because a mark that has lost its colour has
+ * also lost the only thing that said which platform it was.
+ */
+function MarkWell({ id, face, color }: { id: PlatformId; face: TileFace; color: string }) {
+  const reduce = useReducedMotion()
+  const size = MARK_SIZE[face]
+  const ailing = face === 'renew'
+
+  return (
+    <motion.span
+      className={cn('relative flex shrink-0 items-center justify-center rounded-in', ailing && 'mark-orbit')}
+      style={{
+        width: size.well,
+        height: size.well,
+        /* The well must be OPAQUE on `renew`, or the orbiting arc behind it
+           shows through the middle instead of only at the rim. */
+        backgroundColor: ailing ? '#131215' : `${color}1f`,
+        color: ailing ? 'rgb(255 255 255 / 0.55)' : color,
+        ...({ '--mark': color } as React.CSSProperties),
+      }}
+      initial={reduce ? false : { scale: 0.2, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 280, damping: 18, mass: 0.7 }}
+    >
+      <PlatformIcon platform={id} className={cn('relative', size.glyph)} />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-in ring-1 ring-inset ring-white/10"
+      />
+    </motion.span>
+  )
+}
+
+/**
+ * State, as it reads on an ink ground.
+ *
+ * The colours are literal rather than Tailwind classes for two reasons. The
+ * config REPLACES the colour scale, so `text-emerald-300` emits nothing — the
+ * dead-class gate caught exactly that here. And the token palette's semantic
+ * tones (`--success` #0E7C5A and friends) are tuned for AA on warm paper, which
+ * makes them too dark to read on ink. These are the same hues lifted for a dark
+ * ground: the ONE place in the product allowed to hold its own values, because
+ * it is the one deliberately dark surface.
+ */
+const TILE_STATE: Record<ConnectionState, { label: string; color: string }> = {
+  connected: { label: 'متصل', color: '#4fbe95' },
+  partial: { label: 'ناقص', color: '#d4ad3c' },
+  disconnected: { label: 'غير موصول', color: 'rgba(255,255,255,0.42)' },
+  error: { label: 'خطأ', color: '#e87095' },
+}
+
+/** What the one button on a tile does, and what it says. */
+type TileAction = { kind: 'oauth' | 'drawer'; label: string } | { kind: 'none' }
+
+function actionFor(id: PlatformId, face: TileFace, status: PlatformStatus): TileAction {
+  if (face === 'live') return { kind: 'none' }
+  // Instagram is not a thing you connect — it arrives with Facebook (ADR-030).
+  if (id === 'instagram') return { kind: 'none' }
+
+  if (isOAuthPlatform(id)) {
+    /* A button whose prerequisites are missing is not a button — it is a control
+       that looks live and bounces (ADR-043). Send them to where the App
+       credentials are entered instead, and say that is what it does. */
+    if (!oauthAppReady(id, status)) return { kind: 'drawer', label: 'أكمل بيانات التطبيق' }
+    const label = PLATFORM_REGISTRY[id].labelAr
+    return { kind: 'oauth', label: face === 'renew' ? `إعادة الربط بـ${label}` : `تسجيل الدخول بـ${label}` }
+  }
+  return { kind: 'drawer', label: 'ربط بالمفاتيح' }
+}
+
+/**
+ * The tile's action: glass, and nothing drawn around it.
+ *
+ * It carries the platform's own mark at the leading edge, so the button says
+ * which door it opens without the label being read — which matters most on the
+ * `renew` face, where the big mark above it has deliberately gone grey.
+ */
+function GlassAction({
+  id,
+  label,
+  color,
+  busy,
+  onClick,
+}: {
+  id: PlatformId
+  label: string
+  color: string
+  busy: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      className="btn-glass flex min-h-11 w-full items-center justify-center gap-2.5 rounded-in px-4 py-2.5 text-sm font-semibold disabled:opacity-70"
+    >
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/[0.14]"
+        style={{ color }}
+      >
+        {busy ? (
+          <RotateCw className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <PlatformIcon platform={id} className="h-3.5 w-3.5" />
+        )}
+      </span>
+      <span className="truncate">{busy ? 'جارٍ فتح نافذة التسجيل…' : label}</span>
+    </button>
+  )
+}
+
+/** The status line a face shows when it has no button to show instead. */
+function FootRow({
+  face,
+  state,
+  live,
+  hasInsights,
+  note,
+}: {
+  face: TileFace
+  state: { label: string; color: string }
+  live: boolean
+  hasInsights: boolean
+  note: string | null
+}) {
+  /* A platform with no button and no connection has one thing worth saying, and
+     it is not «غير موصول» — it is WHY. Instagram's note is the whole point of
+     its card. */
+  if (!live && note) {
+    return <p className="line-clamp-3 text-xs leading-relaxed text-white/60">{note}</p>
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex w-full items-center gap-3 border-t border-white/[0.1] pt-4',
+        face === 'invite' ? 'justify-between' : 'justify-center',
+      )}
+    >
+      <span className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: state.color }}>
+        <span aria-hidden className="relative flex h-2 w-2">
+          {live && (
+            <span
+              className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
+              style={{ backgroundColor: state.color }}
+            />
+          )}
+          <span
+            className="relative inline-flex h-2 w-2 rounded-full"
+            style={{ backgroundColor: state.color }}
+          />
+        </span>
+        {state.label}
+      </span>
+
+      {hasInsights ? (
+        <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
+          <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
+          تحليلات
+        </span>
+      ) : (
+        face === 'invite' && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            مفاتيح
+          </span>
+        )
+      )}
+    </div>
+  )
+}
+
+/**
+ * The platform container, on ink — one card, three faces.
+ *
+ * Built to the owner's reference: a dark card with a tide of orange moving under
+ * grain, a rim that breathes, and a mark that springs in. The WebGL shader is
+ * CSS instead (see `.tile-ink` in globals.css for why); what the shader was FOR
+ * — colour that drifts rather than sits — is kept.
  *
  * It is the one deliberately dark surface in a light-only system, because these
  * six cards are the only place where the CONTENT is other people's brands: on
  * ink, Facebook blue and YouTube red and Threads black sit beside one another
  * without the page taking a side.
  *
- * The connected state gets a real pulse — two stacked dots, one blurring outward
- * — because "is this live" is the single question the card is asked, and a
- * static dot answers it more quietly than it deserves.
+ * The card is a <div> with a full-bleed button BEHIND its content rather than a
+ * <button> wrapping everything, because a face carries its own action and a
+ * button inside a button is not a thing the DOM allows.
  */
 function PlatformTile({
   id,
   status,
   onOpen,
+  onConnect,
+  busy,
 }: {
   id: PlatformId
   status: PlatformStatus
   onOpen: () => void
+  onConnect: () => void
+  busy: boolean
 }) {
   const meta = PLATFORM_REGISTRY[id]
   const state = TILE_STATE[status.state]
-  const live = status.state === 'connected'
+  const face = faceOf(status)
   const mark = onInk(meta.brandColor)
+  const action = actionFor(id, face, status)
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="tile-ink group relative block w-full overflow-hidden rounded-card p-5 text-start"
-    >
-      {/* Above the liquid and the veil, both of which paint at z-index 0. */}
-      <span className="relative z-10 block">
-        <span className="flex items-start gap-4">
-          {/* The mark on its own tile — the platform's colour at 12% with the
-              glyph carrying it fully, which on ink reads as the brand rather
-              than as a coloured chip. */}
-          <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-in ring-1 ring-inset ring-white/10"
-            style={{ backgroundColor: `${mark}1f`, color: mark }}
+    <div className="tile-ink group relative overflow-hidden rounded-card">
+      <span aria-hidden className="tile-veil" />
+
+      {/* The card's own target. BEHIND the content so the face's own button
+          wins, and labelled because it holds no text of its own. */}
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`فتح ${meta.labelAr}`}
+        className="absolute inset-0 z-10 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white/70"
+      />
+
+      <ArrowUpLeft
+        aria-hidden
+        className="absolute end-4 top-4 z-20 h-4 w-4 text-white/25 transition-colors group-hover:text-white/70"
+      />
+
+      {/* pointer-events-none keeps the whole card clickable; the action opts
+          back in for itself. */}
+      <div className="pointer-events-none relative z-20 flex min-h-[244px] flex-col p-5">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={face}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className={cn('flex flex-1 flex-col', face !== 'invite' && 'items-center text-center')}
           >
-            <PlatformIcon platform={id} className="h-[22px] w-[22px]" />
-          </span>
+            <MarkWell id={id} face={face} color={mark} />
 
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-card font-semibold text-white">{meta.labelAr}</span>
-
-            {/* The account, when the exchange recorded a NAME for it — the fact
-                that turns "connected" into something you can act on. Opaque
-                handles deliberately do not reach here (see status.ts). */}
-            <span className="mt-1 block truncate text-xs leading-relaxed text-white/65">
-              {live && status.accountName ? status.accountName : meta.descriptionAr}
-            </span>
-          </span>
-
-          <ArrowUpLeft className="h-4 w-4 shrink-0 text-white/35 transition-colors group-hover:text-white/80" />
-        </span>
-
-        <span className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.1] pt-4">
-          <span
-            className="inline-flex items-center gap-2 text-xs font-medium"
-            style={{ color: state.color }}
-          >
-            <span aria-hidden className="relative flex h-2 w-2">
-              {live && (
-                <span
-                  className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
-                  style={{ backgroundColor: state.color }}
-                />
+            <h3
+              className={cn(
+                'max-w-full truncate font-semibold text-white',
+                face === 'live' ? 'mt-3.5 text-lead' : 'mt-4 text-card',
               )}
-              <span
-                className="relative inline-flex h-2 w-2 rounded-full"
-                style={{ backgroundColor: state.color }}
-              />
-            </span>
-            {state.label}
-          </span>
+            >
+              {meta.labelAr}
+            </h3>
 
-          <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
-            {meta.hasInsights ? (
-              <>
-                <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
-                تحليلات
-              </>
-            ) : (
-              'ربط بالمفاتيح'
-            )}
-          </span>
-        </span>
-      </span>
-    </button>
+            <p
+              className={cn(
+                'mt-1.5 max-w-full text-xs leading-relaxed text-white/65',
+                face === 'invite' ? 'line-clamp-2' : 'line-clamp-1',
+              )}
+            >
+              {face === 'live'
+                ? (status.accountName ?? 'الحساب موصول ويستقبل النشر')
+                : face === 'renew'
+                  ? 'انقطع الاتصال — سجّل الدخول مرة أخرى لاستعادته'
+                  : meta.descriptionAr}
+            </p>
+
+            <div className="mt-auto w-full pt-4">
+              {action.kind === 'none' ? (
+                <FootRow
+                  face={face}
+                  state={state}
+                  live={face === 'live'}
+                  hasInsights={meta.hasInsights}
+                  note={status.noteAr}
+                />
+              ) : (
+                <div className="pointer-events-auto">
+                  <GlassAction
+                    id={id}
+                    label={action.label}
+                    color={mark}
+                    busy={busy && action.kind === 'oauth'}
+                    onClick={action.kind === 'oauth' ? onConnect : onOpen}
+                  />
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
   )
 }
 
@@ -318,22 +559,37 @@ function unknownStatus(id: PlatformId): PlatformStatus {
 /** The platform containers grid + a detail slide-over (one open at a time). */
 export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformStatus[] }) {
   const { statuses, refresh } = useLiveStatuses(initialStatuses)
-  const { toast, dismiss } = useOAuthToast()
+  const { toast, dismiss } = useOAuthOutcome(refresh)
   const [active, setActive] = useState<PlatformId | null>(null)
+  const [connecting, setConnecting] = useState<PlatformId | null>(null)
   const byId = new Map(statuses.map((s) => [s.id, s]))
 
-  // A fresh OAuth connect just changed the vault — pull the new statuses now.
+  // The popup answered — either way it is no longer in flight, so the button
+  // stops saying it is opening one.
   useEffect(() => {
-    if (toast?.ok) refresh()
-  }, [toast, refresh])
+    if (toast) setConnecting(null)
+  }, [toast])
+
+  /**
+   * Start a connection in a child window.
+   *
+   * Called straight out of a click, because a popup opened outside a user
+   * gesture is blocked. If the browser blocks it anyway, fall through to the
+   * full-page navigation that shipped before this file — the callback lands on
+   * /connections exactly as it always did, and nothing is lost but the instant.
+   */
+  const connect = useCallback((id: PlatformId) => {
+    setConnecting(id)
+    if (!openOAuthPopup(id)) {
+      window.location.href = `/api/connections/${id}/oauth/start`
+    }
+  }, [])
 
   const activeStatus: PlatformStatus | null = active ? byId.get(active) ?? unknownStatus(active) : null
 
   return (
     <>
-      <AnimatePresence>
-        {toast && <OAuthToast toast={toast} onDismiss={dismiss} />}
-      </AnimatePresence>
+      <AnimatePresence>{toast && <OAuthToast toast={toast} onDismiss={dismiss} />}</AnimatePresence>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {PLATFORM_ORDER.map((id) => {
@@ -343,7 +599,9 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
               key={id}
               id={id}
               status={status}
+              busy={connecting === id}
               onOpen={() => setActive(id)}
+              onConnect={() => connect(id)}
             />
           )
         })}

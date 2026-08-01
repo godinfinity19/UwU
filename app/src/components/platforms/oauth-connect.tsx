@@ -11,6 +11,7 @@ import type { PlatformMeta, PlatformStatus } from '@/lib/platforms/types'
 import { disconnectPlatform } from '@/app/(dashboard)/connections/platform-actions'
 import { saveOAuthAppCredentials } from '@/app/(dashboard)/connections/oauth-actions'
 import { PlatformIcon } from './platform-icons'
+import { openOAuthPopup } from './oauth-popup'
 
 /**
  * OAuth connect surface for the four dashboard-OAuth platforms. It shows a
@@ -74,6 +75,27 @@ const OAUTH_UI: Record<OAuthPlatform, OAuthUiConfig> = {
   },
 }
 
+/**
+ * Can the OAuth round-trip even start?
+ *
+ * `getAppCredentials` needs BOTH the client id and the secret — either one
+ * missing makes the start route bounce straight back. This asks the same
+ * question the server will ask, from the same data, one render earlier, and it
+ * lives here because both the drawer and the tile need the answer and a second
+ * copy of `OAUTH_UI` is a second copy to drift.
+ *
+ * The day this was missing cost a real one: the Meta App Secret had never been
+ * saved, so "sign in with Facebook" bounced silently while the card claimed a
+ * connection from a hand-pasted token (ADR-043).
+ */
+export function oauthAppReady(platformId: OAuthPlatform, status: PlatformStatus): boolean {
+  const config = OAUTH_UI[platformId]
+  return (
+    status.setKeys.includes(config.clientId.vaultKey) &&
+    status.setKeys.includes(config.clientSecret.vaultKey)
+  )
+}
+
 /** Type guard: is this platform one of the four dashboard-OAuth platforms? */
 export function isOAuthPlatform(id: string): id is OAuthPlatform {
   return (
@@ -100,9 +122,25 @@ export function isOAuthPlatform(id: string): id is OAuthPlatform {
  * only the movement.
  */
 function SignInButton({ platform, label }: { platform: OAuthPlatform; label: string }) {
+  /**
+   * A child window, not a navigation.
+   *
+   * The drawer is the one place where the connection you are making is also the
+   * thing you are looking at — leaving the page to make it and coming back to a
+   * re-mounted drawer is the "why is it still saying مفصول" the owner hit. The
+   * popup keeps this window alive, and `/auth/done` posts the result into it
+   * (the grid listens). Blocked popup ⇒ fall back to the navigation this used to
+   * be, which still works end to end.
+   */
+  const openChild = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return // let the browser have it
+    if (openOAuthPopup(platform)) event.preventDefault()
+  }
+
   return (
     <a
       href={`/api/connections/${platform}/oauth/start`}
+      onClick={openChild}
       className={cn(
         'group relative flex min-h-[52px] w-full items-center justify-center gap-3 overflow-hidden',
         'rounded-card bg-ink-900 px-5 py-3.5 text-base font-semibold text-white',
@@ -350,14 +388,7 @@ export function ConnectPanel({
 }) {
   const config = OAUTH_UI[platformId]
 
-  /**
-   * Can the OAuth round-trip even start? `getAppCredentials` needs BOTH keys —
-   * either one missing makes the start route bounce. This asks the same question
-   * the server will ask, from the same data, one render earlier.
-   */
-  const appReady =
-    status.setKeys.includes(config.clientId.vaultKey) &&
-    status.setKeys.includes(config.clientSecret.vaultKey)
+  const appReady = oauthAppReady(platformId, status)
 
   // Instagram is provisioned by the Facebook connection: no button, no form.
   if (platformId === 'instagram') {
