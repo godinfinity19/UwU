@@ -47,6 +47,7 @@ export function Sparkline({
   label,
   pointLabels,
   baseline = false,
+  accent,
 }: {
   values: number[];
   hoverIndex?: number | null;
@@ -58,6 +59,16 @@ export function Sparkline({
   pointLabels?: string[];
   /** draw the zero line, so a flat run reads as zero rather than as "no data" */
   baseline?: boolean;
+  /**
+   * Override the line's colour.
+   *
+   * Persimmon is the default because on most surfaces this sparkline IS the
+   * card's one highlight. Analytics is the exception and passes the blue slot:
+   * that page is nothing but measurement, and a measurement page painted in the
+   * action colour teaches the reader that the action colour means nothing.
+   * A hex from `SERIES_HEX`, never an invented one.
+   */
+  accent?: string;
 }) {
   const { locale } = usePrefs();
   const uid = useId().replace(/[:]/g, '');
@@ -89,9 +100,12 @@ export function Sparkline({
   const markPt = pts[marked];
   const peakPt = pts[peakIndex];
 
-  const stroke = onInk ? 'rgba(255,255,255,0.92)' : '#D9542B';
-  const fillTop = onInk ? 'rgba(255,255,255,0.22)' : 'rgba(217,84,43,0.20)';
-  const dotFill = onInk ? '#FF8A5C' : '#D9542B';
+  /* `33` is 20% alpha as an 8-digit hex — one source for the line and its wash,
+     so an `accent` can never colour the stroke and leave the fill persimmon. */
+  const base = accent ?? '#D9542B';
+  const stroke = onInk ? 'rgba(255,255,255,0.92)' : base;
+  const fillTop = onInk ? 'rgba(255,255,255,0.22)' : `${base}33`;
+  const dotFill = onInk ? '#FF8A5C' : base;
 
   return (
     <div ref={wrapRef} className="pointer-events-none relative w-full" style={{ height }}>
@@ -187,14 +201,35 @@ export function Sparkline({
         />
       ) : null}
 
-      {/* hover readout — absolutely positioned, never reflows the card */}
+      {/* ── the hover readout ────────────────────────────────────────────────
+          Three defects, all in the positioning, all of which read as one thing
+          to somebody using it: the tooltip landed on top of the card's own
+          heading and its numbers ran into them.
+
+          It was pinned to `-top-1` with `-translate-y-full`, which places it
+          ENTIRELY ABOVE the chart box — i.e. outside its own container, over
+          whatever the card happens to have there, which is the title. It also
+          escaped sideways: at the first and last bucket a centred label hangs
+          half its width past the edge. And `z-10` competes with every other
+          `z-10` on the page rather than clearing them.
+
+          Now it follows the point and stays INSIDE: it flips to the other side
+          when the point sits high, so it never covers the line it is describing;
+          `left` is clamped so the ends cannot overhang; and it carries a real
+          floating surface — opaque fill, a hairline in its own tone and the
+          product's overlay shadow — because a layer that floats over data has to
+          be visibly a different layer, not text sharing the same plane. */}
       {active !== null && markPt ? (
         <span
           className={cn(
-            'absolute -top-1 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-sm px-2 py-1 font-mono text-mono-sm tabular-nums shadow-hair',
-            onInk ? 'bg-white text-ink-900' : 'bg-ink-900 text-white',
+            'absolute z-30 -translate-x-1/2 whitespace-nowrap rounded-in px-2.5 py-1 font-mono text-mono-sm tabular-nums shadow-pop ring-1',
+            markPt.y < H / 2 ? 'translate-y-[10px]' : '-translate-y-[calc(100%+10px)]',
+            onInk ? 'bg-white text-ink-900 ring-ink-150' : 'bg-ink-900 text-white ring-white/15',
           )}
-          style={{ left: `${(markPt.x / W) * 100}%` }}
+          style={{
+            left: `${Math.min(88, Math.max(12, (markPt.x / W) * 100))}%`,
+            top: `${(markPt.y / H) * 100}%`,
+          }}
         >
           {pointLabels?.[active]
             ? `${pointLabels[active]} · ${group(markPt.v, locale)}`

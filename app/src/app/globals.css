@@ -84,6 +84,16 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
+    /* Smooth scrolling, and the two things that make it feel finished rather
+       than merely enabled: `scroll-padding-top` so an anchored jump does not
+       land under the sticky topbar, and `overscroll-behavior-y: none` so the
+       page stops at its ends instead of rubber-banding the whole document under
+       a fixed shell. The reduced-motion block below forces this back to `auto`
+       — a smooth scroll is exactly the kind of movement that setting exists to
+       refuse. */
+    scroll-behavior: smooth;
+    scroll-padding-top: 88px;
+    overscroll-behavior-y: none;
   }
 
   body {

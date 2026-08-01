@@ -6,7 +6,7 @@ import { ANALYTICS_CAPABILITY, capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
 import { compact, duration, group, shortDate, weekdayLabels } from '@/lib/format';
 import { usePrefs, useLabels, useT } from '@/lib/prefs';
-import { platformBg } from '@/lib/series';
+import { SERIES_HEX, platformBg } from '@/lib/series';
 import { useStudio } from '@/lib/studio/provider';
 import { PLATFORMS, type Platform } from '@/lib/types';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
@@ -50,6 +50,21 @@ const VIRALITY_BANDS = [
 ] as const;
 
 const TOP_LIMIT = 5;
+
+/**
+ * This page's accent is NOT the brand.
+ *
+ * Persimmon means "press this" everywhere else in the product, and analytics is
+ * the one screen with nothing to press — it is a page of readings. Painted in
+ * the action colour it did two bad things at once: it shouted (a 168-cell heat
+ * grid, five bars and a trend line, all in the loudest hue the system owns) and
+ * it devalued the accent, because a colour that appears on everything stops
+ * marking anything.
+ *
+ * Slot 2 of the categorical palette (`SERIES_HEX[2]`) is the replacement: cool,
+ * already in the token block, 5.9:1 on paper. Nothing new entered the palette.
+ */
+const MEASURE_HEX = SERIES_HEX[2];
 
 export default function AnalyticsPage(): ReactElement {
   const { view, stateOf, retry } = useStudio();
@@ -265,6 +280,7 @@ export default function AnalyticsPage(): ReactElement {
                   height={120}
                   label="منشورات آخر ١٤ يوم"
                   pointLabels={dayLabels}
+                  accent={MEASURE_HEX}
                 />
               </div>
             )}
@@ -388,7 +404,7 @@ export default function AnalyticsPage(): ReactElement {
                         <span
                           className={cn(
                             'block h-full rounded-full transition-[width] duration-620 ease-brand',
-                            n === 0 ? 'bg-ink-200' : 'bg-brand-500',
+                            n === 0 ? 'bg-ink-200' : 'bg-series-2',
                           )}
                           style={{ width: `${Math.max(share, n > 0 ? 3 : 0)}%` }}
                         />
@@ -415,7 +431,7 @@ export default function AnalyticsPage(): ReactElement {
                     <span
                       className={cn(
                         'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-sm font-mono text-mono-sm font-semibold tabular-nums',
-                        c.viralityScore >= 85 ? 'bg-brand-50 text-brand-600' : 'bg-ink-100 text-ink-600',
+                        c.viralityScore >= 85 ? 'bg-series-2 text-white' : 'bg-ink-100 text-ink-600',
                       )}
                     >
                       {c.viralityScore}

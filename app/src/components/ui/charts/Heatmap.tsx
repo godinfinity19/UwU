@@ -26,7 +26,20 @@ import type { BestTimeView } from '@/lib/studio/derive';
  *    bad", which is the exact opposite conclusion.
  */
 
-const STEPS = ['bg-brand-50', 'bg-brand-100', 'bg-brand-200', 'bg-brand-300', 'bg-brand-500'] as const;
+/**
+ * The ramp is INK, not the brand.
+ *
+ * Persimmon is this product's action colour — it means "press this", and a
+ * 168-cell grid painted in it turns the loudest signal in the system into
+ * wallpaper, which is both noisy to look at and quietly destructive: once the
+ * accent is everywhere it no longer marks anything. Magnitude wants a neutral
+ * sequential ramp anyway, and ink light-to-dark is the canonical one — five
+ * steps that can genuinely be told apart, readable to every kind of colour
+ * vision, with the darkest cell reading as "most" without shouting.
+ *
+ * The brand survives in exactly one place on this grid: the ranked slots.
+ */
+const STEPS = ['bg-ink-100', 'bg-ink-200', 'bg-ink-400', 'bg-ink-600', 'bg-ink-900'] as const;
 
 export function Heatmap({ data, className }: { data: BestTimeView; className?: string }) {
   const { locale } = usePrefs();
@@ -94,7 +107,10 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
                     className={cn(
                       'h-[18px] flex-1 rounded-[3px] transition-transform duration-150 ease-brand hover:scale-[1.35] focus-visible:scale-[1.35]',
                       empty ? 'hatch bg-ink-50' : STEPS[bucket(value)],
-                      isTop && 'ring-[1.5px] ring-ink-900 ring-offset-1 ring-offset-white',
+                      /* The one brand mark left on the grid, and now it is
+                         legible: an ink ring on an ink-900 cell was invisible
+                         exactly where the ranking mattered most. */
+                      isTop && 'ring-[1.5px] ring-brand-600 ring-offset-1 ring-offset-white',
                     )}
                   />
                 );
@@ -116,7 +132,7 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
               <span className="text-[10px] text-ink-500">لا منشورات</span>
             </span>
             <span className="flex items-center gap-[6px]">
-              <span className="h-[10px] w-[16px] rounded-[2px] bg-brand-300 ring-[1.5px] ring-ink-900" />
+              <span className="h-[10px] w-[16px] rounded-[2px] bg-ink-400 ring-[1.5px] ring-brand-600" />
               <span className="text-[10px] text-ink-500">ضمن أفضل ٥</span>
             </span>
           </div>
