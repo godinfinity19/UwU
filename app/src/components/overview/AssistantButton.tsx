@@ -95,7 +95,12 @@ export function AssistantButton() {
          action, and a rectangle with soft corners is what the rest of the
          product's buttons are; the radius is what tells you which of the two it
          is before you have read a word of it. */
-      className="group/ai relative inline-flex h-[46px] items-center gap-[10px] overflow-hidden rounded-card ps-[14px] pe-[18px] text-white shadow-[0_2px_12px_rgb(24_23_26_/_0.28),0_10px_28px_-14px_rgb(217_84_43_/_0.5)]"
+      /* The persimmon half of this shadow is gone. `0 10px 28px -14px
+         rgb(217 84 43 / 0.5)` was the last literal orange bloom left in the
+         product — written inline, so no config change could ever reach it. A
+         brand-hued halo under a brand-coloured button is the accent shouting
+         its own name; the button is already the loudest object on the page. */
+      className="group/ai relative inline-flex h-[46px] items-center gap-[10px] overflow-hidden rounded-card ps-[14px] pe-[18px] text-white shadow-lift"
       style={{
         backgroundImage:
           'linear-gradient(104deg, #0B0A0C 0%, #1A1518 34%, #3A2016 62%, #8A3418 84%, #B8421F 100%)',

@@ -399,7 +399,7 @@ function FadingScroll({ children }: { children: React.ReactNode }) {
         )}
         style={{
           background:
-            'linear-gradient(to top, rgb(255 255 255 / 0.9) 8%, rgb(255 255 255 / 0) 100%)',
+            'linear-gradient(to top, rgb(255 255 255 / 0.62) 8%, rgb(255 255 255 / 0) 100%)',
         }}
       />
     </div>

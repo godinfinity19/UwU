@@ -36,6 +36,13 @@ if (-not $NoVerify) {
   npm run lint;      if ($LASTEXITCODE -ne 0) { throw 'lint failed — not deploying' }
   npm run build;     if ($LASTEXITCODE -ne 0) { throw 'build failed — not deploying' }
   Set-Location $Repo
+  # The build is green and the CSS can still be wrong. `check-bloom` reads the
+  # EMITTED stylesheet, which is the only place a config-level scale collision
+  # becomes visible — a persimmon shadow shipped four times while typecheck,
+  # lint and build all passed.
+  Write-Host '==> bloom + scale-collision gate' -ForegroundColor Cyan
+  node (Join-Path $Repo 'scripts\check-bloom.mjs')
+  if ($LASTEXITCODE -ne 0) { throw 'bloom gate failed — not deploying' }
 }
 
 # ---- 2. package source ------------------------------------------------------

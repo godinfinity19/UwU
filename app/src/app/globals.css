@@ -496,11 +496,12 @@
     background: #fbfaf7;
     box-shadow: 0 0 0 1px rgba(24, 23, 26, 0.16);
   }
+  /* The last coloured halo in the system, and it is gone too. The 5px pool at
+     9% was a bloom by any other name; the node is already SOLID persimmon, so
+     the state was never being carried by the glow. One crisp ring, no spread. */
   .thread-node-on {
     background: #d9542b;
-    box-shadow:
-      0 0 0 1px rgba(217, 84, 43, 0.28),
-      0 0 0 5px rgba(217, 84, 43, 0.09);
+    box-shadow: 0 0 0 3px rgba(251, 250, 247, 1);
   }
 
   /* ── the card spotlight ─────────────────────────────────────────────────
@@ -890,13 +891,13 @@ html.rv-off [data-reveal] {
      glass read as glass, and leaves nothing chromatic to leak. What is behind
      becomes weather, not a light source. */
   .scrim-dialog {
-    background-color: rgb(20 19 22 / 0.52);
-    backdrop-filter: blur(20px) saturate(0.22);
-    -webkit-backdrop-filter: blur(20px) saturate(0.22);
+    background-color: rgb(20 19 22 / 0.4);
+    backdrop-filter: blur(14px) saturate(0.2);
+    -webkit-backdrop-filter: blur(14px) saturate(0.2);
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .scrim-dialog {
-      background-color: rgb(20 19 22 / 0.82);
+      background-color: rgb(20 19 22 / 0.78);
     }
   }
 
@@ -908,13 +909,17 @@ html.rv-off [data-reveal] {
      the thickness of the glass. Without that line a translucent box reads as a
      rendering artefact; with it, it reads as a physical object.
 
-     0.82 is the floor, not a preference: over the scrim it lands around #d6d4d1,
-     which keeps ink text above 9:1. Any thinner is prettier in a screenshot and
-     unreadable in daylight. */
+     ⚠️ 0.82 was TOO OPAQUE and the panel read as plain white — which is the
+     whole thing this class exists not to do. Combined with a scrim that both
+     darkened hard and drained all colour, there was simply nothing left to see
+     through it. 0.62 over a lighter scrim shows the blurred shapes moving
+     behind, and still lands near #b9b7b4 in the worst case — ink text at 8:1,
+     well clear of AA. Below ~0.55 the shapes start competing with the text; that
+     is the floor, and this is not it. */
   .glass-panel {
-    background-color: rgb(255 255 255 / 0.82);
-    backdrop-filter: blur(34px) saturate(175%);
-    -webkit-backdrop-filter: blur(34px) saturate(175%);
+    background-color: rgb(255 255 255 / 0.62);
+    backdrop-filter: blur(40px) saturate(150%);
+    -webkit-backdrop-filter: blur(40px) saturate(150%);
     border: 1px solid rgb(255 255 255 / 0.6);
     /* Short throw here too — an 80px spread was the same big soft bloom the
        shadow scale just lost, and consistency about that is the point. */
@@ -929,13 +934,13 @@ html.rv-off [data-reveal] {
      panel is the first. Depth here comes from a lighter fill and a brighter
      specular edge, which is how it works on real glass too. */
   .glass-tile {
-    background-color: rgb(255 255 255 / 0.55);
-    border: 1px solid rgb(255 255 255 / 0.62);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55);
+    background-color: rgb(255 255 255 / 0.44);
+    border: 1px solid rgb(255 255 255 / 0.55);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
     border-radius: theme(borderRadius.card);
   }
   .glass-tile-hover:hover {
-    background-color: rgb(255 255 255 / 0.72);
+    background-color: rgb(255 255 255 / 0.62);
   }
 
   /* Both fall back to solid, and they must: a 55% fill with no blur behind it is

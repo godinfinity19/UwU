@@ -307,7 +307,36 @@ const config: Config = {
         DEFAULT: '#716F78',     // was #a0aec0 → ink-500 (4.62:1, the smallest text ink)
         strong: '#5E5C65',      // was #cbd5e0 → ink-600 (7.0:1)
       },
-      pop: '#D9542B',           // was #0075ff → brand-500
+      /* ⛔ `pop` IS NOT A COLOUR. Do not re-add it. Do not "bridge" it.
+         ────────────────────────────────────────────────────────────────────
+         THE ORANGE GLOW. Three rounds of hunting for a persimmon value found
+         nothing, because there was nothing to find in any call site — the
+         colour was being MANUFACTURED by the config itself.
+
+         `pop` existed here as a colour (#D9542B) AND in `boxShadow` as an
+         elevation. Tailwind generates a utility from each, both named
+         `.shadow-pop`, and the `boxShadowColor` plugin runs AFTER `boxShadow`
+         — so the later rule appends:
+
+             --tw-shadow-color: #d9542b;
+             --tw-shadow: var(--tw-shadow-colored);
+
+         …which swaps the neutral shadow for a PERSIMMON one. Every floating
+         surface in the product was casting an orange bloom: the account menu,
+         the org switcher, the topbar menu, the command palette, `Modal`,
+         `Drawer`, the toast, the chart tooltip, and `.sheet` (which @applies
+         `shadow-pop`). Making the shadow VALUE neutral could never fix it,
+         because the value was being discarded.
+
+         This is the exact trap already documented above for `card`, `tile` and
+         `ink` — two scales, one utility name, later plugin wins — and it is the
+         fourth member of that family. Deleting the colour is safe and was
+         verified, not assumed: `bg-pop`/`text-pop`/`border-pop` have ZERO call
+         sites, while `shadow-pop` has eight and every one of them wants the
+         elevation. `.btn-pop` is a component class and uses `bg-brand-500`.
+
+         RULE: a key may live in `colors` or in `boxShadow`/`fontSize`, never in
+         both. Check before adding one. */
     },
 
     extend: {
