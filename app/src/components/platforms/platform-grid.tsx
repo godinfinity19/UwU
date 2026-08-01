@@ -14,12 +14,15 @@ const STATUS_POLL_MS = 15000
 
 /** Friendly Arabic message per OAuth-callback failure reason. */
 const OAUTH_ERROR_AR: Record<string, string> = {
-  app_credentials_missing: 'أدخل Client ID و Secret أولًا من «إعدادات المطوّر».',
-  denied: 'أُلغي تسجيل الدخول من صفحة المنصة.',
-  state_mismatch: 'فشل الربط — أعد المحاولة.',
-  pkce_missing: 'فشل الربط — أعد المحاولة.',
-  exchange_failed: 'فشل الربط — أعد المحاولة.',
-  unknown_platform: 'منصة غير معروفة.',
+  app_credentials_missing:
+    'لم يبدأ تسجيل الدخول أصلًا — أدخل المعرّف والسرّ معًا من «إعدادات المطوّر»؛ أحدهما وحده لا يكفي.',
+  denied: 'أُلغي الإذن من شاشة المنصة. لم يتغيّر شيء.',
+  state_mismatch: 'انتهت مهلة التحقق (١٠ دقائق) أو اكتملت في نافذة أخرى. ابدأ من نفس التبويب.',
+  pkce_missing: 'فُقد مفتاح التحقق أثناء التنقّل. ابدأ من جديد.',
+  /* The single most useful sentence on this page: this failure is almost always
+     a redirect URI that is not registered character-for-character. */
+  exchange_failed: 'المنصة رفضت التبادل — الغالب أن رابط العودة غير مسجّل حرفيًا في لوحة التطبيق.',
+  unknown_platform: 'منصة غير معروفة — الرابط غير صحيح.',
 }
 
 function platformLabel(platform: string): string {

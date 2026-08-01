@@ -72,10 +72,13 @@ export function ConnectionsView({
         lede="n8n وحسابات المنصات. كل المفاتيح تُخزَّن مشفّرة في الخزنة ولا تعود إلى المتصفح مرة أخرى."
       />
 
-      {/* Above everything: an attempt that just failed is the most important
-          thing on the page, and it used to be the least visible. */}
-      <OAuthOutcome ok={outcome.ok} error={outcome.error} reason={outcome.reason} />
-
+      {/*
+        The OAuth outcome banner lives in `platform-grid.tsx` (`useOAuthToast`),
+        which has read these parameters all along — I added a SECOND reader here
+        and shipped two banners for one event. Removed rather than kept: the
+        grid's sits with the tiles it refers to, and it also refreshes the
+        statuses on success, which a banner above the fold cannot.
+      */}
       <RevealBlock>
         <dl className="grid grid-cols-2 gap-4 rounded-card border border-ink-150 bg-white p-5 sm:grid-cols-4">
           <Stat

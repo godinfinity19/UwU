@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
-import { ChevronDown, KeyRound, Loader2, LogIn, Unplug } from 'lucide-react'
+import { ChevronDown, KeyRound, Loader2, Sparkles, Unplug } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SecretKey } from '@/lib/secrets'
 import type { OAuthPlatform } from '@/lib/oauth'
@@ -85,19 +85,46 @@ export function isOAuthPlatform(id: string): id is OAuthPlatform {
 }
 
 /**
- * "Sign in with <platform>" — the violet primary gradient, like every other
- * primary CTA. The mark rides on currentColor so it stays white on the
- * gradient; the platform's own colour would fight the accent pair here.
+ * "Connect <platform>" — the one action on this card, and it should look like it.
+ *
+ * It was `btn-pop`, the same generic primary as "save to vault" two panels below,
+ * which made the page's single consequential control indistinguishable from its
+ * housekeeping. Now it carries the ink ground the shell uses for its own primary
+ * surfaces, the platform's mark on the leading edge, and one sheen that crosses
+ * the surface on hover with two sparkles rising beside it.
+ *
+ * The sheen is a single composited transform on a pseudo-free span rather than a
+ * per-element animation, and the whole flourish is withheld under
+ * `prefers-reduced-motion` — where the button keeps its colour change and loses
+ * only the movement.
  */
 function SignInButton({ platform, label }: { platform: OAuthPlatform; label: string }) {
   return (
     <a
       href={`/api/connections/${platform}/oauth/start`}
-      className="btn-pop flex min-h-[44px] w-full items-center justify-center gap-2.5 px-5 py-3 text-base"
+      className={cn(
+        'group relative flex min-h-[52px] w-full items-center justify-center gap-3 overflow-hidden',
+        'rounded-card bg-ink-900 px-5 py-3.5 text-base font-semibold text-white',
+        'shadow-card transition-[transform,box-shadow] duration-240 ease-brand',
+        'hover:shadow-glow motion-safe:hover:-translate-y-0.5 active:translate-y-0',
+      )}
     >
-      <PlatformIcon platform={platform} className="h-5 w-5" />
-      {label}
-      <LogIn className="h-4 w-4 opacity-80" />
+      {/* the sheen — one transform, left→right, physical on purpose */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-[-60%] w-[45%] -skew-x-12 bg-white/15 opacity-0 transition-[transform,opacity] duration-700 ease-brand group-hover:translate-x-[420%] group-hover:opacity-100 motion-reduce:hidden"
+      />
+
+      <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10">
+        <PlatformIcon platform={platform} className="h-[18px] w-[18px]" />
+      </span>
+
+      <span className="relative">{label}</span>
+
+      <span aria-hidden className="relative flex items-center gap-1">
+        <Sparkles className="h-4 w-4 text-white/70 transition-transform duration-240 ease-brand motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:scale-110" />
+        <Sparkles className="h-3 w-3 text-white/45 transition-transform delay-75 duration-240 ease-brand motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-105" />
+      </span>
     </a>
   )
 }
@@ -364,7 +391,11 @@ export function OAuthConnect({
           <SignInButton platform={platformId} label={`إعادة ربط ${meta.labelAr}`} />
         </div>
       ) : appReady ? (
-        <SignInButton platform={platformId} label={config.labelAr} />
+        /* «قم بالاتصال» rather than «تسجيل الدخول بفيسبوك»: this button is only
+           ever rendered when nothing is connected, so the verb people expect is
+           the one about the connection, not about an account they may already
+           be signed into on that platform. */
+        <SignInButton platform={platformId} label={`قم بالاتصال بـ${meta.labelAr}`} />
       ) : (
         /**
          * ⚠️ A sign-in button whose prerequisites are missing is not a button.
