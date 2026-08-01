@@ -1,11 +1,12 @@
 'use client'
 
+import { useEffect } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
-import { KeyRound, Loader2, Unplug } from 'lucide-react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import type { PlatformMeta, PlatformStatus } from '@/lib/platforms/types'
-import { savePlatformKeys, disconnectPlatform } from '@/app/(dashboard)/connections/platform-actions'
+import { savePlatformKeys } from '@/app/(dashboard)/connections/platform-actions'
 
-function SubmitButton({ children }: { children: React.ReactNode }) {
+function SubmitButton() {
   const { pending } = useFormStatus()
   return (
     <button
@@ -19,39 +20,48 @@ function SubmitButton({ children }: { children: React.ReactNode }) {
   )
 }
 
-function DisconnectButton() {
-  const { pending } = useFormStatus()
-  return (
-    <button
-      type="submit"
-      disabled={pending}
-      onClick={(e) => {
-        if (!confirm('فصل المنصة ومسح كل مفاتيحها من الخزنة؟')) e.preventDefault()
-      }}
-      className="inline-flex min-h-11 items-center gap-1.5 rounded-button border border-danger/40 px-4 py-2 text-sm font-bold text-danger transition-colors hover:bg-danger-fill/10 disabled:opacity-50"
-    >
-      <Unplug className="h-4 w-4" /> فصل المنصة
-    </button>
-  )
-}
-
 /**
- * Manual connect: one input per credential field from the platform's registry
- * entry (labels/hints follow the platform's own docs). Saved values are never
- * echoed back — a set secret shows as "محفوظ ✓" and an empty submit keeps it.
+ * Manual connect: one input per credential field, labels and hints straight from
+ * the platform's own docs. Saved values are never echoed back — a stored secret
+ * shows as «محفوظ ✓» and an empty submit keeps whatever is there.
+ *
+ * `onlyKeys` narrows the field list, and it is not a convenience. The registry
+ * lists every key a platform owns, and for an OAuth platform most of those are
+ * the App REGISTRATION — TikTok's two "fields" are its Client Key and Secret,
+ * which connect no account at all. Rendering them behind a door labelled «الربط
+ * اليدوي» promises something the platform does not offer. The caller passes the
+ * subset that genuinely is a connection (`manualFieldKeys`).
+ *
+ * The disconnect form that used to live at the bottom is gone. A destructive
+ * action sitting under the form you use to SET UP a connection is an invitation
+ * to end one by accident; it is one item behind the drawer's gear now, and it
+ * only appears once there is something to disconnect.
  */
-export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status: PlatformStatus }) {
+export function ManualConnectForm({
+  meta,
+  status,
+  onlyKeys,
+  onSaved,
+}: {
+  meta: PlatformMeta
+  status: PlatformStatus
+  /** Render only these vault keys, in registry order. Omit for all of them. */
+  onlyKeys?: string[]
+  /** The vault changed — the caller re-reads it so the UI can follow. */
+  onSaved?: () => void
+}) {
   const [saveState, saveAction] = useFormState(savePlatformKeys, null)
-  const [discState, discAction] = useFormState(disconnectPlatform, null)
-  const anySet = status.setKeys.length > 0
+  const fields = onlyKeys ? meta.fields.filter((f) => onlyKeys.includes(f.vaultKey)) : meta.fields
+
+  useEffect(() => {
+    if (saveState?.ok) onSaved?.()
+  }, [saveState, onSaved])
 
   return (
-    // Nested inside the drawer, so it takes the card material without a second
-    // glowing ring.
-    <div className="card card-static border-border/40 p-5">
+    <div className="rounded-card border border-ink-150 bg-white p-5">
       <form action={saveAction} className="space-y-4">
         <input type="hidden" name="platform" value={meta.id} />
-        {meta.fields.map((f) => {
+        {fields.map((f) => {
           const isSet = status.setKeys.includes(f.vaultKey)
           return (
             <div key={f.vaultKey}>
@@ -75,7 +85,7 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
           )
         })}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <SubmitButton>حفظ</SubmitButton>
+          <SubmitButton />
           <a
             href={meta.docsUrl}
             target="_blank"
@@ -86,19 +96,11 @@ export function ManualConnectForm({ meta, status }: { meta: PlatformMeta; status
           </a>
         </div>
         {saveState && (
-          <p className={`text-sm ${saveState.ok ? 'text-success' : 'text-danger'}`}>{saveState.message}</p>
+          <p className={`text-sm ${saveState.ok ? 'text-success' : 'text-danger'}`}>
+            {saveState.message}
+          </p>
         )}
       </form>
-
-      {anySet && (
-        <form action={discAction} className="mt-5 border-t border-divider/25 pt-5">
-          <input type="hidden" name="platform" value={meta.id} />
-          <DisconnectButton />
-          {discState && (
-            <p className={`mt-2 text-sm ${discState.ok ? 'text-success' : 'text-danger'}`}>{discState.message}</p>
-          )}
-        </form>
-      )}
     </div>
   )
 }

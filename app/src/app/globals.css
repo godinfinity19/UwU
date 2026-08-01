@@ -875,6 +875,27 @@ html.rv-off [data-reveal] {
     @apply border border-ink-150 bg-white shadow-pop;
   }
 
+  /* ── the dialog scrim ─────────────────────────────────────────────────────
+     The "orange glow around the dialog" was never a shadow. It was the page
+     showing THROUGH: `.overlay-glass` is 40% ink over a 3px blur, and behind
+     this particular dialog sit six dark cards with a moving colour tide, so the
+     tide simply bled around the white sheet and pooled at its edges. A shadow
+     cannot be removed to fix that — the scrim has to actually cover.
+
+     62% ink at 12px is the point where the tiles become texture rather than
+     content: the dialog is the only lit surface, the eye has one place to go,
+     and there is no coloured halo because there is no colour left to leak. */
+  .scrim-dialog {
+    background-color: rgb(24 23 26 / 0.62);
+    backdrop-filter: blur(12px) saturate(85%);
+    -webkit-backdrop-filter: blur(12px) saturate(85%);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .scrim-dialog {
+      background-color: rgb(24 23 26 / 0.78);
+    }
+  }
+
   /* ── the ink tile ──────────────────────────────────────────────────────────
      The owner's reference for the platform containers was a dark glass card with
      a WebGL shader painting a liquid gradient behind it, plus a rim that travels
@@ -934,17 +955,17 @@ html.rv-off [data-reveal] {
   }
   .tile-ink::before {
     background-image:
-      radial-gradient(42% 48% at 24% 26%, rgb(255 138 92 / 0.58), transparent 70%),
-      radial-gradient(34% 40% at 74% 74%, rgb(217 84 43 / 0.42), transparent 68%);
+      radial-gradient(42% 48% at 24% 26%, rgb(255 106 149 / 0.62), transparent 70%),
+      radial-gradient(34% 40% at 74% 74%, rgb(214 51 108 / 0.46), transparent 68%);
     filter: blur(26px);
-    animation: rf-tide-a 19s ease-in-out infinite alternate;
+    animation: rf-tide-a 22s linear infinite;
   }
   .tile-ink::after {
     background-image:
-      radial-gradient(38% 44% at 78% 22%, rgb(255 186 138 / 0.32), transparent 68%),
-      radial-gradient(30% 36% at 30% 84%, rgb(255 110 60 / 0.3), transparent 66%);
+      radial-gradient(38% 44% at 78% 22%, rgb(255 154 192 / 0.4), transparent 68%),
+      radial-gradient(30% 36% at 30% 84%, rgb(188 38 96 / 0.34), transparent 66%);
     filter: blur(32px);
-    animation: rf-tide-b 27s ease-in-out infinite alternate;
+    animation: rf-tide-b 31s linear infinite;
   }
 
   /* ── the veil ──
@@ -984,27 +1005,44 @@ html.rv-off [data-reveal] {
     background-size: 140px 140px;
   }
 
+  /* ⚠️ These numbers were TOO SMALL and the tide read as a still image.
+     A ±6% translate on a layer that is already 190% of the card and blurred 26px
+     moves the visible colour by almost nothing, and `ease-in-out ... alternate`
+     spends most of its cycle decelerating into a stop at each end — so the two
+     moments you are most likely to catch are the two where it is motionless.
+     Now: a full 360° rotation on a `linear` loop with translations three times
+     larger, which churns continuously and never rests. If this ever needs
+     tuning, change the AMPLITUDE before the duration. */
   @keyframes rf-tide-a {
     0% {
-      transform: translate3d(-6%, -4%, 0) scale(1.06) rotate(0deg);
+      transform: translate3d(-18%, -12%, 0) scale(1.16) rotate(0deg);
+    }
+    25% {
+      transform: translate3d(14%, -6%, 0) scale(1.34) rotate(90deg);
     }
     50% {
-      transform: translate3d(5%, 4%, 0) scale(1.2) rotate(10deg);
+      transform: translate3d(18%, 14%, 0) scale(1.12) rotate(180deg);
+    }
+    75% {
+      transform: translate3d(-10%, 12%, 0) scale(1.32) rotate(270deg);
     }
     100% {
-      transform: translate3d(-2%, 8%, 0) scale(1.1) rotate(-6deg);
+      transform: translate3d(-18%, -12%, 0) scale(1.16) rotate(360deg);
     }
   }
 
   @keyframes rf-tide-b {
     0% {
-      transform: translate3d(7%, 5%, 0) scale(1.12) rotate(4deg);
+      transform: translate3d(16%, 12%, 0) scale(1.26) rotate(360deg);
     }
-    50% {
-      transform: translate3d(-5%, -6%, 0) scale(1.24) rotate(-9deg);
+    33% {
+      transform: translate3d(-14%, 16%, 0) scale(1.1) rotate(240deg);
+    }
+    66% {
+      transform: translate3d(-16%, -12%, 0) scale(1.36) rotate(120deg);
     }
     100% {
-      transform: translate3d(4%, -3%, 0) scale(1.08) rotate(7deg);
+      transform: translate3d(16%, 12%, 0) scale(1.26) rotate(0deg);
     }
   }
 

@@ -1,4 +1,5 @@
 import { SECRET_KEYS, listSecretKeys, type SecretKey } from '@/lib/secrets'
+import { APP_KEYS, OAUTH_TOKEN_KEY } from './keys'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from './registry'
 import type { DisconnectReason, PlatformId, PlatformStatus } from './types'
 
@@ -20,23 +21,10 @@ const NOTE_IG_NO_BUSINESS_AR =
 /** Instagram has no sign-in of its own — it comes with Facebook. */
 const NOTE_IG_NEEDS_FACEBOOK_AR = 'إنستجرام يُفعَّل مع فيسبوك — اربط فيسبوك أولًا'
 
-/**
- * Access-token vault key per OAuth platform. Hardcoded (mirrors
- * OAUTH_PROVIDERS[id].tokenKey) so status.ts stays free of the providers module,
- * which pulls server-only network code. Typed against SecretKey so a typo can't
- * compile. Threads is intentionally absent — it uses the manual field logic.
- */
-const OAUTH_TOKEN_KEY: Partial<Record<PlatformId, SecretKey>> = {
-  tiktok: SECRET_KEYS.tiktokAccessToken,
-  youtube: SECRET_KEYS.youtubeOauthAccessToken,
-  facebook: SECRET_KEYS.facebookPageToken,
-  /* Instagram's credential IS the Facebook Page token (ADR-030 Path A) — see the
-     note on PLATFORM_TOKEN_KEY in `lib/n8n/n8n-pipeline.ts`. Reading the same key
-     is what makes "Instagram is connected" mean the same thing here, in the
-     publish path and on the overview. */
-  instagram: SECRET_KEYS.facebookPageToken,
-  snapchat: SECRET_KEYS.snapchatAccessToken,
-}
+/* `OAUTH_TOKEN_KEY` used to be declared here. It now lives in `./keys` beside
+   the two lists a disconnect needs, because "what makes this connected" and
+   "what a disconnect removes" being written in two files is exactly how they
+   came to disagree — see the header of that module. */
 
 /**
  * A platform whose connection is DERIVED from another one's.
@@ -160,16 +148,11 @@ function computeOAuthStatus(
       ? tokenMeta.pageName
       : null
   const connectedAt = typeof tokenMeta?.connectedAt === 'string' ? tokenMeta.connectedAt : null
-  // Surface the App creds too — they aren't platform "fields" but the owner sets
-  // them to enable sign-in, so listing them as set-keys keeps the drawer honest.
-  const appKeys =
-    id === 'facebook' || id === 'instagram'
-      ? [SECRET_KEYS.metaAppId, SECRET_KEYS.metaAppSecret]
-      : id === 'youtube'
-        ? [SECRET_KEYS.youtubeOauthClientId, SECRET_KEYS.youtubeOauthClientSecret]
-        : id === 'snapchat'
-          ? [SECRET_KEYS.snapchatClientId, SECRET_KEYS.snapchatClientSecret]
-          : [SECRET_KEYS.tiktokClientKey, SECRET_KEYS.tiktokClientSecret]
+  /* Surface the App creds too — they aren't platform "fields" but the owner sets
+     them to enable sign-in, so listing them as set-keys keeps the drawer honest.
+     The four-branch ternary that used to be here was a third copy of the same
+     table; `APP_KEYS` is the one. */
+  const appKeys = APP_KEYS[id] ?? []
   const allSet = Array.from(new Set([...setKeys, ...appKeys.filter((k) => present.has(k))]))
 
   return {

@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Settings2, Unplug, X } from 'lucide-react'
+import { CheckCircle2, Settings2, Unplug, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { PLATFORM_REGISTRY } from '@/lib/platforms/registry'
 import type { PlatformId, PlatformStatus } from '@/lib/platforms/types'
 import { PlatformIcon } from './platform-icons'
+import { ConnectFlow } from './connect-flow'
 import { InsightsPanel } from './insights-panel'
-import { ManualConnectForm } from './manual-connect-form'
-import { ConnectPanel, DisconnectForm, isOAuthPlatform } from './oauth-connect'
+import { DisconnectForm } from './oauth-connect'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -54,6 +54,30 @@ export function PlatformDrawer({
   const meta = platformId ? PLATFORM_REGISTRY[platformId] : null
   const connected = status?.state === 'connected'
 
+  /**
+   * Did the connection become true WHILE this dialog was open?
+   *
+   * The distinction matters: opening an already-connected platform should show
+   * its numbers, not congratulate you on something you did last week. Only the
+   * transition earns the banner, and it retires itself — the header's live dot
+   * carries the state from then on.
+   */
+  const wasConnected = useRef(connected)
+  const [celebrate, setCelebrate] = useState(false)
+  useEffect(() => {
+    const justConnected = connected && !wasConnected.current
+    wasConnected.current = connected
+    if (!justConnected) return
+    setCelebrate(true)
+    const timer = setTimeout(() => setCelebrate(false), 2600)
+    return () => clearTimeout(timer)
+  }, [connected])
+
+  // A fresh dialog starts with a clean slate, or the banner leaks between platforms.
+  useEffect(() => {
+    if (!open) setCelebrate(false)
+  }, [open])
+
   // ESC to close + body scroll lock while open.
   useEffect(() => {
     if (!open) return
@@ -73,8 +97,13 @@ export function PlatformDrawer({
     <AnimatePresence>
       {open && meta && platformId && status && (
         <div className="fixed inset-0 z-50">
+          {/* `.scrim-dialog`, not `.overlay-glass`. The "orange glow around the
+              dialog" the owner kept seeing was this layer being too thin: at 40%
+              ink over a 3px blur, six dark cards with a moving colour tide bleed
+              straight through and pool around the white sheet. No shadow was
+              ever involved — the scrim simply has to cover. */}
           <motion.div
-            className="overlay-glass absolute inset-0"
+            className="scrim-dialog absolute inset-0"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -115,8 +144,36 @@ export function PlatformDrawer({
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.32, ease: EASE }}
                   >
+                    {/* The moment the connection becomes true, said once and
+                        then retired. A permanent green banner over a working
+                        connection is noise; the header's live dot carries the
+                        state from here on. */}
+                    <AnimatePresence>
+                      {celebrate && (
+                        <motion.div
+                          key="just-connected"
+                          initial={{ opacity: 0, y: -8, height: 0 }}
+                          animate={{ opacity: 1, y: 0, height: 'auto' }}
+                          exit={{ opacity: 0, y: -8, height: 0 }}
+                          transition={{ duration: 0.34, ease: EASE }}
+                          className="overflow-hidden"
+                        >
+                          <p className="mb-5 flex items-center gap-2.5 rounded-card border border-success-line bg-success-wash px-4 py-3 text-sm font-medium text-success-ink">
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            تم الاتصال بنجاح — نجلب الأرقام الآن…
+                          </p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
                     {meta.hasInsights ? (
-                      <InsightsPanel platform={platformId} />
+                      <motion.div
+                        initial={celebrate ? { opacity: 0, y: 14 } : false}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.42, ease: EASE, delay: celebrate ? 0.18 : 0 }}
+                      >
+                        <InsightsPanel platform={platformId} />
+                      </motion.div>
                     ) : (
                       <p className="rounded-card border border-dashed border-ink-150 px-6 py-14 text-center text-sm text-muted">
                         هذه المنصة موصولة — ولا يوجد لها قياس بعد.
@@ -141,22 +198,7 @@ export function PlatformDrawer({
                       </p>
                     )}
 
-                    {isOAuthPlatform(platformId) ? (
-                      <ConnectPanel platformId={platformId} meta={meta} status={status} />
-                    ) : (
-                      <div className="space-y-4">
-                        <div>
-                          <h3 className="text-lead font-semibold text-fg">
-                            اربط حسابك على {meta.labelAr}
-                          </h3>
-                          <p className="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-muted">
-                            {meta.descriptionAr} كل المفاتيح تُخزَّن مشفّرة في الخزنة، ولا تعود
-                            إلى المتصفح مرة أخرى بعد الحفظ.
-                          </p>
-                        </div>
-                        <ManualConnectForm meta={meta} status={status} />
-                      </div>
-                    )}
+                    <ConnectFlow meta={meta} status={status} onChanged={onChanged} />
                   </motion.div>
                 )}
               </AnimatePresence>

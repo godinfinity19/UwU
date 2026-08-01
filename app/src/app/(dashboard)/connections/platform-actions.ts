@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { getOrgId } from '@/lib/data/org'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, type PlatformId } from '@/lib/platforms'
+import { APP_KEYS, CONNECTION_KEYS } from '@/lib/platforms/keys'
 import { SECRET_KEYS, deleteSecret, setSecret, type SecretKey } from '@/lib/secrets'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -78,7 +79,32 @@ export async function savePlatformKeys(
   return { ok: true, message: 'تم الحفظ في الخزنة المشفّرة ✅' }
 }
 
-/** Remove every stored credential of one platform from the vault. */
+/**
+ * End the link to an account: delete every key that IS the connection.
+ *
+ * ## 🔴 What this used to do, and why TikTok would not disconnect
+ *
+ * It iterated `PLATFORM_REGISTRY[platform].fields`, which for an OAuth platform
+ * is the **App credentials** — the developer's Client Key and Secret. It never
+ * touched `tiktok_access_token`, and that token is the one key
+ * `getPlatformStatuses` reads to decide "connected". So pressing «قطع الاتصال»
+ * on TikTok deleted the app registration, left the token untouched, and the card
+ * went on saying «متصل» — while sign-in became impossible, because sign-in needs
+ * the very credentials that had just been deleted. One wrong list produced all
+ * three symptoms the owner reported.
+ *
+ * Two corrections, both structural rather than a patch:
+ *
+ *  1. The list comes from `CONNECTION_KEYS`, which `status.ts` also reads
+ *     through `OAUTH_TOKEN_KEY` — so "what makes this connected" and "what a
+ *     disconnect removes" are now the same table and cannot drift apart again.
+ *  2. **App credentials survive.** Disconnecting an account is not "forget my
+ *     developer account", and reconnecting must not require pasting a Client
+ *     Secret out of a platform console again.
+ *
+ * Manual platforms lose their registry fields as before, because for them the
+ * fields ARE the connection — minus anything listed as an App key.
+ */
 export async function disconnectPlatform(
   _prev: ActionState,
   formData: FormData,
@@ -88,10 +114,17 @@ export async function disconnectPlatform(
 
   const platform = platformSchema.safeParse(formData.get('platform'))
   if (!platform.success) return { ok: false, message: 'منصة غير معروفة.' }
+  const id = platform.data
+
+  const appKeys = new Set<string>(APP_KEYS[id] ?? [])
+  const doomed = new Set<string>(CONNECTION_KEYS[id])
+  for (const field of PLATFORM_REGISTRY[id].fields) {
+    if (!appKeys.has(field.vaultKey)) doomed.add(field.vaultKey)
+  }
 
   try {
-    for (const field of PLATFORM_REGISTRY[platform.data].fields) {
-      await deleteSecret(orgId, asSecretKey(field.vaultKey))
+    for (const key of doomed) {
+      await deleteSecret(orgId, asSecretKey(key))
     }
   } catch (e) {
     console.error('[platform-actions] disconnect failed:', e instanceof Error ? e.message : e)
@@ -99,5 +132,8 @@ export async function disconnectPlatform(
   }
 
   revalidatePath(CONNECTIONS_PATH)
-  return { ok: true, message: 'تم فصل المنصة ومسح مفاتيحها' }
+  return {
+    ok: true,
+    message: 'تم فصل الحساب ومسح توكناته. بيانات التطبيق محفوظة — الربط من جديد ضغطة واحدة.',
+  }
 }

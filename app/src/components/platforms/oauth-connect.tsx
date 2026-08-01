@@ -96,6 +96,12 @@ export function oauthAppReady(platformId: OAuthPlatform, status: PlatformStatus)
   )
 }
 
+/** The two App-credential labels, for copy that has to name them. */
+export function appCredLabels(platformId: OAuthPlatform): [string, string] {
+  const config = OAUTH_UI[platformId]
+  return [config.clientId.labelAr, config.clientSecret.labelAr]
+}
+
 /** Type guard: is this platform one of the four dashboard-OAuth platforms? */
 export function isOAuthPlatform(id: string): id is OAuthPlatform {
   return (
@@ -121,7 +127,7 @@ export function isOAuthPlatform(id: string): id is OAuthPlatform {
  * `prefers-reduced-motion` — where the button keeps its colour change and loses
  * only the movement.
  */
-function SignInButton({ platform, label }: { platform: OAuthPlatform; label: string }) {
+export function SignInButton({ platform, label }: { platform: OAuthPlatform; label: string }) {
   /**
    * A child window, not a navigation.
    *
@@ -280,21 +286,41 @@ function CredField({ platformId, field, isSet }: { platformId: OAuthPlatform; fi
   )
 }
 
-/** Owner-only advanced disclosure: enter the App's Client ID + Secret once. */
-function DeveloperCreds({
+/**
+ * Enter the App's Client ID + Secret once.
+ *
+ * `defaultOpen` exists because this is no longer always an "advanced" aside. In
+ * the automatic door it is the FIRST STEP when the credentials are missing — the
+ * thing standing between you and a sign-in button — and a first step folded away
+ * behind a chevron is a first step nobody takes. It stays collapsed where it is
+ * genuinely optional.
+ *
+ * `onSaved` matters more than it looks: without it the form succeeds, the vault
+ * has the keys, and the surrounding UI still believes it does not — because the
+ * status it reads is client state fetched from `/api/connections/status`, not
+ * something a `revalidatePath` can reach.
+ */
+export function DeveloperCreds({
   platformId,
-  config,
   status,
   docsUrl,
+  defaultOpen = false,
+  onSaved,
 }: {
   platformId: OAuthPlatform
-  config: OAuthUiConfig
   status: PlatformStatus
   docsUrl: string
+  defaultOpen?: boolean
+  onSaved?: () => void
 }) {
-  const [open, setOpen] = useState(false)
+  const config = OAUTH_UI[platformId]
+  const [open, setOpen] = useState(defaultOpen)
   const [saveState, saveAction] = useFormState(saveOAuthAppCredentials, null)
   const redirectUri = REDIRECT_HINT.replace('{platform}', platformId)
+
+  useEffect(() => {
+    if (saveState?.ok) onSaved?.()
+  }, [saveState, onSaved])
 
   return (
     // Nested inside the drawer, so it takes the card material without a second
@@ -355,96 +381,12 @@ function DeveloperCreds({
   )
 }
 
-/**
- * The whole surface a NOT-connected platform gets.
- *
- * The connected case is not here any more — the drawer owns it, because once a
- * connection exists the subject of the screen is the account and its numbers,
- * not the act of connecting. Splitting them is what removed the tab that said
- * "sign in" over a live connection.
- *
- * Four states, and each one is a different thing to say:
- *
- *   · Instagram          → it is not a thing you connect. It arrives with
- *                          Facebook (Path A, ADR-030), so there is no button.
- *   · credentials absent → the button CANNOT succeed, so it is not drawn. What
- *                          replaces it names the two missing values. This cost a
- *                          real day: the Meta App Secret had never been saved,
- *                          so sign-in bounced silently while the card claimed a
- *                          connection from a hand-entered token.
- *   · token expired      → there WAS a connection. Saying "sign in" to somebody
- *                          whose link merely aged out throws away the one fact
- *                          that would reassure them.
- *   · ready              → one sentence, one button.
- */
-export function ConnectPanel({
-  platformId,
-  meta,
-  status,
-}: {
-  platformId: OAuthPlatform
-  meta: PlatformMeta
-  status: PlatformStatus
-}) {
-  const config = OAUTH_UI[platformId]
-
-  const appReady = oauthAppReady(platformId, status)
-
-  // Instagram is provisioned by the Facebook connection: no button, no form.
-  if (platformId === 'instagram') {
-    return (
-      <div className="space-y-3">
-        <h3 className="text-lead font-semibold text-fg">إنستجرام يأتي مع فيسبوك</h3>
-        <p className="max-w-[52ch] text-sm leading-relaxed text-muted">
-          {status.noteAr ??
-            'إنستجرام لا يُربط وحده — يُفعَّل تلقائيًا عند ربط فيسبوك، بشرط أن يكون حساب إنستجرام (أعمال أو Creator) مرتبطًا بصفحة الفيسبوك نفسها.'}
-        </p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <h3 className="text-lead font-semibold text-fg">اربط حسابك على {meta.labelAr}</h3>
-        <p className="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-muted">
-          {status.reason === 'expired'
-            ? `انتهت صلاحية الاتصال${status.accountName ? ` بـ«${status.accountName}»` : ''}. سجّل الدخول من جديد لاستعادته — لن تفقد أي إعداد أو محتوى.`
-            : `ستُنقل إلى ${meta.labelAr} للموافقة، ثم تعود إلى هنا. لا نرى كلمة مرورك، والتوكن يُخزَّن مشفّرًا في الخزنة.`}
-        </p>
-      </div>
-
-      {appReady ? (
-        <SignInButton
-          platform={platformId}
-          label={
-            status.reason === 'expired'
-              ? `إعادة الربط بـ${meta.labelAr}`
-              : `تسجيل الدخول بـ${meta.labelAr}`
-          }
-        />
-      ) : (
-        /* A button whose prerequisites are missing is not a button — it is a
-           control that looks live and bounces, which is indistinguishable from a
-           broken product. */
-        <div className="rounded-card border border-warning-line bg-warning-wash px-4 py-4">
-          <p className="text-sm font-medium text-warning-ink">
-            الربط غير متاح بعد — بيانات التطبيق ناقصة
-          </p>
-          <p className="mt-1 text-sm leading-relaxed text-warning-ink/80">
-            أدخل <span className="font-medium">{config.clientId.labelAr}</span> و
-            <span className="font-medium"> {config.clientSecret.labelAr}</span> في «إعدادات
-            المطوّر» أسفل هذه البطاقة. الاثنان معًا — أحدهما وحده لا يكفي.
-          </p>
-        </div>
-      )}
-
-      <DeveloperCreds
-        platformId={platformId}
-        config={config}
-        status={status}
-        docsUrl={meta.docsUrl}
-      />
-    </div>
-  )
-}
+/* `ConnectPanel` lived here and is deleted, not commented out.
+   `connect-flow.tsx` owns the not-connected surface now, and it says the same
+   things in a better order: the App credentials are a STEP on the automatic
+   path rather than a yellow warning box parked above a button that has been
+   withheld. The box was accurate and it was still the wrong shape — being told
+   what is missing is not the same as being handed the field to fill in, and a
+   warning that appears every single time you open an unconfigured platform is a
+   scold rather than a step. Instagram's "it comes with Facebook" sentence also
+   moved there, beside the platform it names. */

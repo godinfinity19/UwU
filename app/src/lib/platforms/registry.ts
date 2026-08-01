@@ -26,6 +26,13 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     docsUrl: 'https://developers.google.com/youtube/v3',
     descriptionAr: 'سجّل الدخول من الداشبورد لنشر الفيديوهات وقراءة إحصائيات القناة عبر YouTube Data API v3.',
     hasInsights: true,
+    manualStepsAr: [
+      'افتح console.cloud.google.com واختر مشروعًا أو أنشئ واحدًا جديدًا.',
+      'من «APIs & Services ← Library» ابحث عن YouTube Data API v3 واضغط Enable.',
+      'من «Credentials ← Create credentials ← API key» انسخ المفتاح (يبدأ بـ AIza).',
+      'لمعرّف القناة: YouTube Studio ← الإعدادات ← القناة ← إعدادات متقدّمة ← معرّف القناة (يبدأ بـ UC).',
+      'المفتاح اليدوي يقرأ الإحصائيات فقط. النشر يحتاج الربط التلقائي (OAuth) لأن رفع فيديو يتطلّب إذن صاحب القناة.',
+    ],
     fields: [
       {
         vaultKey: 'youtube_data_api_key',
@@ -52,6 +59,14 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     docsUrl: 'https://developers.facebook.com/docs/video-api/guides/reels-publishing',
     descriptionAr: 'سجّل الدخول من الداشبورد لنشر الـ Reels وقراءة تفاعل الصفحة عبر Graph API.',
     hasInsights: true,
+    manualStepsAr: [
+      'يجب أن تكون مشرفًا على صفحة فيسبوك (Page) — الحساب الشخصي لا ينشر عبر الـ API.',
+      'افتح developers.facebook.com/tools/explorer واختر تطبيقك من القائمة العلوية.',
+      'اختر «Get Page Access Token» ووافق على الصلاحيات: pages_show_list و pages_read_engagement و pages_manage_posts.',
+      'انسخ التوكن الظاهر — هذا هو «توكن الصفحة».',
+      'لمعرّف الصفحة: نفّذ ‎/me/accounts‎ في نفس الأداة، وانسخ الحقل id الخاص بصفحتك.',
+      '⚠️ توكن الأداة قصير العمر (ساعة تقريبًا). الربط التلقائي يبدّله بتوكن صفحة دائم — استخدم اليدوي للتجربة فقط.',
+    ],
     fields: [
       {
         vaultKey: 'facebook_page_id',
@@ -93,6 +108,12 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     descriptionAr:
       'يُفعَّل تلقائيًا مع فيسبوك — بمجرد ربط صفحة فيسبوك مرتبطة بحساب إنستجرام أعمال، يجلب الداشبورد الـ Business ID والتوكن وحده (نفس تطبيق Meta).',
     hasInsights: false,
+    manualStepsAr: [
+      'إنستجرام لا يُربط وحده في هذا المنتج — يأتي مع فيسبوك (نفس تطبيق Meta، نفس التوكن).',
+      'حوّل حساب إنستجرام إلى «احترافي» (Business أو Creator) من إعدادات التطبيق.',
+      'من إعدادات صفحة فيسبوك ← «الحسابات المرتبطة» اربط حساب إنستجرام بالصفحة.',
+      'ارجع واربط فيسبوك من هنا — يجلب الداشبورد معرّف حساب إنستجرام تلقائيًا.',
+    ],
     fields: [],
   },
   threads: {
@@ -102,6 +123,13 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     docsUrl: 'https://developers.facebook.com/docs/threads',
     descriptionAr: 'نشر المنشورات عبر Threads API الرسمي — بتوكن مستقل عن فيسبوك.',
     hasInsights: false,
+    manualStepsAr: [
+      'ثريدز له واجهة مستقلة تمامًا عن فيسبوك — توكن فيسبوك لا يعمل هنا.',
+      'من developers.facebook.com أنشئ تطبيقًا وأضِف منتج «Threads API».',
+      'اضبط Redirect URI ثم نفّذ تدفّق الإذن للحصول على توكن ثريدز (يبدأ بـ TH).',
+      'لمعرّف المستخدم: نفّذ ‎GET /me‎ على graph.threads.net بالتوكن، وانسخ الحقل id.',
+      'ثريدز ليس له ربط تلقائي في الداشبورد بعد — المفاتيح اليدوية هي الطريق الوحيد اليوم.',
+    ],
     fields: [
       {
         vaultKey: 'threads_user_id',
@@ -128,6 +156,14 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     descriptionAr:
       'سجّل الدخول من الداشبورد لنشر الفيديوهات عبر Content Posting API — نبدأ برفع كمسودة، ونترقّى لنشر عام تلقائي بعد اعتماد التطبيق (App Audit).',
     hasInsights: false,
+    manualStepsAr: [
+      'افتح developers.tiktok.com ← Manage apps واختر تطبيقك.',
+      'أضِف منتجَي «Login Kit» و«Content Posting API».',
+      'من Login Kit اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/tiktok/callback — حرفًا بحرف.',
+      'فعّل الصلاحيات: user.info.basic و video.upload و video.publish.',
+      'من صفحة التطبيق انسخ Client Key و Client Secret.',
+      '⚠️ تيك توك لا يقبل مفتاحًا يدويًا للنشر — هذه البيانات تُفعِّل زر الربط التلقائي فقط، والتوكن يأتي من تسجيل الدخول.',
+    ],
     fields: [
       {
         vaultKey: 'tiktok_client_key',
@@ -155,6 +191,14 @@ export const PLATFORM_REGISTRY: Record<PlatformId, PlatformMeta> = {
     descriptionAr:
       'سجّل الدخول من الداشبورد لنشر الفيديوهات كـ Spotlight/Story على الـ Public Profile عبر Public Profile API — الوصول للـ API مفتوح، والنشر متاح بمجرد وجود Public Profile.',
     hasInsights: false,
+    manualStepsAr: [
+      'يلزم Public Profile على سناب شات + حساب في Snapchat Business Manager.',
+      'من business.snapchat.com ← Business Details ← «إعداد تطبيق OAuth».',
+      'اضبط Redirect URI على: https://dashboard.uwumat9.com/auth/snapchat/callback.',
+      'فعّل الصلاحيتين: snapchat-profile-api و snapchat-marketing-api — اطلبهما معًا.',
+      'انسخ OAuth2 Client ID و Client Secret من نفس الصفحة.',
+      '⚠️ واجهة النشر عند سناب شات مقصورة على قائمة سماح — قد يُرفض الطلب حتى مع مفاتيح صحيحة.',
+    ],
     fields: [
       {
         vaultKey: 'snapchat_client_id',

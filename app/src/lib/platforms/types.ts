@@ -33,6 +33,19 @@ export type PlatformMeta = {
   fields: CredentialField[]
   /** Whether the insights adapter is implemented (UI shows تحليلات). */
   hasInsights: boolean
+  /**
+   * How to get the values above, from this platform's own console, in order.
+   *
+   * Written per platform rather than as one generic paragraph, because "open the
+   * developer console and copy the key" is exactly the sentence that helps
+   * nobody: every console is laid out differently and the thing you are looking
+   * for is called something different in each. A field `hintAr` says WHAT a
+   * value is; this says WHERE to walk to find it.
+   *
+   * Rendered inside a collapsed disclosure so it is available to whoever needs
+   * it and invisible to whoever does not.
+   */
+  manualStepsAr: string[]
 }
 
 /**
