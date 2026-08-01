@@ -157,14 +157,55 @@ const TILE_STATE: Record<ConnectionState, { label: string; color: string }> = {
 }
 
 /**
+ * The luminance below which a brand colour stops being a colour on ink.
+ *
+ * Real brand hues cluster around 0.19–0.21 relative luminance (YouTube red
+ * 0.213, Instagram 0.209, Facebook blue 0.198) while the black-branded ones sit
+ * at 0.000. Nothing lives in between, so the floor can be low enough that no
+ * genuine colour is ever overridden.
+ */
+const INK_LUMA_FLOOR = 0.08
+
+/** One sRGB channel, linearised (WCAG relative-luminance definition). */
+function linearize(channel: number): number {
+  const s = channel / 255
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+}
+
+/**
+ * A brand colour, made legible on ink.
+ *
+ * Threads ships `#000000` and TikTok `#010101`, so painting a mark in its own
+ * brand colour on a dark card produced an empty square — which is exactly what
+ * shipped, twice over. The alternative was a hand-written second colour per
+ * platform in the registry, a list that goes stale the moment a platform is
+ * added and nobody remembers the rule. So the tile MEASURES instead: anything
+ * that cannot carry itself against this ground is drawn in white.
+ */
+function onInk(hex: string): string {
+  const body = hex.replace('#', '')
+  if (body.length !== 6) return '#ffffff'
+  const value = Number.parseInt(body, 16)
+  if (Number.isNaN(value)) return '#ffffff'
+  const luma =
+    0.2126 * linearize((value >> 16) & 0xff) +
+    0.7152 * linearize((value >> 8) & 0xff) +
+    0.0722 * linearize(value & 0xff)
+  return luma < INK_LUMA_FLOOR ? '#ffffff' : hex
+}
+
+/**
  * The platform container, on ink.
  *
- * Built to the owner's reference — a dark card, a rim that breathes, a pulsing
- * status — with the WebGL shader replaced by a CSS gradient (see `.tile-ink` in
- * globals.css for why). It is the one deliberately dark surface in a light-only
- * system, because these six cards are the only place where the CONTENT is other
- * people's brands: on ink, Facebook blue and YouTube red and TikTok black sit
- * beside one another without the page taking a side.
+ * Built to the owner's reference — a dark card, a liquid gradient moving under
+ * the surface, a rim that breathes, a pulsing status. The WebGL shader is a pair
+ * of CSS pseudo-elements instead (see `.tile-ink` in globals.css for why); what
+ * the shader was for — colour that drifts rather than sits — is kept.
+ *
+ * It is the one deliberately dark surface in a light-only system, because these
+ * six cards are the only place where the CONTENT is other people's brands: on
+ * ink, Facebook blue and YouTube red and Threads black sit beside one another
+ * without the page taking a side.
  *
  * The connected state gets a real pulse — two stacked dots, one blurring outward
  * — because "is this live" is the single question the card is asked, and a
@@ -182,6 +223,7 @@ function PlatformTile({
   const meta = PLATFORM_REGISTRY[id]
   const state = TILE_STATE[status.state]
   const live = status.state === 'connected'
+  const mark = onInk(meta.brandColor)
 
   return (
     <button
@@ -189,61 +231,65 @@ function PlatformTile({
       onClick={onOpen}
       className="tile-ink group relative block w-full overflow-hidden rounded-card p-5 text-start"
     >
-      <div className="flex items-start gap-4">
-        {/* The mark on its own tile — the platform's colour at 12% with the glyph
-            carrying it fully, which on ink reads as the brand rather than as a
-            coloured chip. */}
-        <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-in ring-1 ring-inset ring-white/10"
-          style={{ backgroundColor: `${meta.brandColor}1f`, color: meta.brandColor }}
-        >
-          <PlatformIcon platform={id} className="h-[22px] w-[22px]" />
-        </span>
-
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-card font-semibold text-white">{meta.labelAr}</span>
-
-          {/* The account, when the exchange recorded one — the fact that turns
-              "connected" into something you can act on. */}
-          <span className="mt-1 block truncate text-xs leading-relaxed text-white/45">
-            {live && status.accountName ? status.accountName : meta.descriptionAr}
+      {/* Above the liquid and the veil, both of which paint at z-index 0. */}
+      <span className="relative z-10 block">
+        <span className="flex items-start gap-4">
+          {/* The mark on its own tile — the platform's colour at 12% with the
+              glyph carrying it fully, which on ink reads as the brand rather
+              than as a coloured chip. */}
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-in ring-1 ring-inset ring-white/10"
+            style={{ backgroundColor: `${mark}1f`, color: mark }}
+          >
+            <PlatformIcon platform={id} className="h-[22px] w-[22px]" />
           </span>
+
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-card font-semibold text-white">{meta.labelAr}</span>
+
+            {/* The account, when the exchange recorded a NAME for it — the fact
+                that turns "connected" into something you can act on. Opaque
+                handles deliberately do not reach here (see status.ts). */}
+            <span className="mt-1 block truncate text-xs leading-relaxed text-white/65">
+              {live && status.accountName ? status.accountName : meta.descriptionAr}
+            </span>
+          </span>
+
+          <ArrowUpLeft className="h-4 w-4 shrink-0 text-white/35 transition-colors group-hover:text-white/80" />
         </span>
 
-        <ArrowUpLeft className="h-4 w-4 shrink-0 text-white/25 transition-colors group-hover:text-white/70" />
-      </div>
-
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
-        <span
-          className="inline-flex items-center gap-2 text-xs font-medium"
-          style={{ color: state.color }}
-        >
-          <span aria-hidden className="relative flex h-2 w-2">
-            {live && (
+        <span className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.1] pt-4">
+          <span
+            className="inline-flex items-center gap-2 text-xs font-medium"
+            style={{ color: state.color }}
+          >
+            <span aria-hidden className="relative flex h-2 w-2">
+              {live && (
+                <span
+                  className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
+                  style={{ backgroundColor: state.color }}
+                />
+              )}
               <span
-                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
+                className="relative inline-flex h-2 w-2 rounded-full"
                 style={{ backgroundColor: state.color }}
               />
-            )}
-            <span
-              className="relative inline-flex h-2 w-2 rounded-full"
-              style={{ backgroundColor: state.color }}
-            />
+            </span>
+            {state.label}
           </span>
-          {state.label}
-        </span>
 
-        <span className="inline-flex items-center gap-1.5 text-xs text-white/40">
-          {meta.hasInsights ? (
-            <>
-              <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
-              تحليلات
-            </>
-          ) : (
-            'ربط بالمفاتيح'
-          )}
+          <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
+            {meta.hasInsights ? (
+              <>
+                <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
+                تحليلات
+              </>
+            ) : (
+              'ربط بالمفاتيح'
+            )}
+          </span>
         </span>
-      </div>
+      </span>
     </button>
   )
 }

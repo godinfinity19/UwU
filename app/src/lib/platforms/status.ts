@@ -137,15 +137,28 @@ function computeOAuthStatus(
   const connected = hasToken && !expiredBeyondRepair
   const reason: DisconnectReason = connected ? null : expiredBeyondRepair ? 'expired' : 'no-token'
 
-  /* Identity, when the exchange reported one. Meta names the Page, the others
-     return an opaque id — either is better than a card that says "connected" and
-     names nothing, and null is better than inventing a handle. */
+  /**
+   * The account NAME — and only a name.
+   *
+   * This used to fall through to `tokenMeta.identity`, which is the platform's
+   * opaque handle: TikTok's `open_id`, a Meta page id. So the TikTok card
+   * rendered a forty-character random string as its account label, in a place
+   * where every neighbouring card shows a page name. It is not a credential
+   * (open_id is an app-scoped identifier and cannot authenticate anything) but
+   * it is indistinguishable from one at a glance, and a UI that displays
+   * key-shaped strings unprompted teaches the reader that this product leaks
+   * keys. It also named nothing a human could recognise.
+   *
+   * A card that says «متصل» and stops is more honest than one that says a
+   * random string. Getting a real handle back means ASKING the platform for it
+   * at connect time — TikTok's /v2/user/info/ returns `display_name` and
+   * `avatar_url` under the `user.info.basic` scope we already hold. ISSUES.md
+   * carries that as the follow-up; it is a fetch, not a fallback.
+   */
   const accountName =
     typeof tokenMeta?.pageName === 'string' && tokenMeta.pageName.length > 0
       ? tokenMeta.pageName
-      : typeof tokenMeta?.identity === 'string' && tokenMeta.identity.length > 0
-        ? tokenMeta.identity
-        : null
+      : null
   const connectedAt = typeof tokenMeta?.connectedAt === 'string' ? tokenMeta.connectedAt : null
   // Surface the App creds too — they aren't platform "fields" but the owner sets
   // them to enable sign-in, so listing them as set-keys keeps the drawer honest.
