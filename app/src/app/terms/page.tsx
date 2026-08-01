@@ -74,7 +74,7 @@ const CONTENT = `<header>
     <p>These Terms are governed by the laws of the Arab Republic of Egypt, without regard to conflict-of-law rules. Disputes are subject to the exclusive jurisdiction of the competent courts of Egypt.</p>
 
     <h2>13. Contact</h2>
-    <p>Questions about these Terms: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a></p>
+    <p>Questions about these Terms: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>
 
@@ -107,7 +107,7 @@ const CONTENT = `<header>
     <p>تخضع هذه الشروط لقوانين جمهورية مصر العربية، وتختص محاكمها بأي نزاع.</p>
 
     <h2>٩. التواصل</h2>
-    <p>لأي سؤال: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a></p>
+    <p>لأي سؤال: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>`
 

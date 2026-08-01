@@ -46,7 +46,7 @@ import { PlanTable } from './plan-table';
  *     start a purchase.
  */
 
-const SUPPORT_EMAIL = 'godinfinity19@gmail.com';
+const SUPPORT_EMAIL = 'Support@UwUMat9.com';
 
 export function SubscriptionView({
   quota,

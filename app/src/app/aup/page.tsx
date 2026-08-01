@@ -96,7 +96,7 @@ const CONTENT = `<header>
   <h2>5. الإبلاغ والتواصل</h2>
   <p>
     إذا لاحظت أي استخدام مخالف لهذه السياسة، أو كان لديك سؤال حولها، فيسعدنا تواصلك معنا عبر البريد:
-    <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a>.
+    <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.
     <span>UwUMat9</span> شركة ناشئة في مراحلها المبكّرة، ونُطلق ميزاتنا تدريجيًّا مع الالتزام بأعلى معايير
     الاستخدام المسؤول للمبدعين العرب.
   </p>
@@ -118,7 +118,7 @@ const CONTENT = `<header>
     <span>OAuth</span>. We may suspend or terminate accounts that violate this policy, in proportion to the
     breach. This policy forms part of our <a href="/terms">Terms of Service</a> and should be read alongside our
     <a href="/privacy">Privacy Policy</a>. Questions:
-    <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a>.
+    <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.
   </p>
   </div>
 </section>

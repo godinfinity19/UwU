@@ -42,13 +42,13 @@ const CONTENT = `<header>
     <p>Posts already published on Facebook or Instagram remain on those platforms and are yours to delete there. We cannot remove them once our access ends.</p>
 
     <h2>4. Deleting everything, including your workspace</h2>
-    <p>To erase your account and all of its content, email <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a> from the address you signed up with, with the subject <strong>“Delete my account”</strong>. We complete the deletion within <span>30</span> days and confirm by email when it is done.</p>
+    <p>To erase your account and all of its content, email <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> from the address you signed up with, with the subject <strong>“Delete my account”</strong>. We complete the deletion within <span>30</span> days and confirm by email when it is done.</p>
 
     <h2>5. Confirming a deletion</h2>
     <p>When Meta sends us a deletion request we reply with a confirmation code. If you arrived here with a <span>?code=</span> in the address bar, that request was received and the credentials above were removed. Quote the code to us if you want us to confirm it in writing.</p>
 
     <h2>6. Contact</h2>
-    <p>Any question about your data: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a></p>
+    <p>Any question about your data: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>
 
@@ -73,13 +73,13 @@ const CONTENT = `<header>
     <p>أما المنشورات التي نُشرت فعلًا على فيسبوك أو إنستجرام فتبقى هناك وحذفها بيدك من المنصة نفسها؛ لا نستطيع إزالتها بعد انتهاء وصولنا.</p>
 
     <h2>٤. حذف كل شيء، بما فيه مساحة العمل</h2>
-    <p>لمحو حسابك وكل محتواه، أرسل بريدًا إلى <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«احذف حسابي»</strong>. ننفّذ الحذف خلال <span>٣٠</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>
+    <p>لمحو حسابك وكل محتواه، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«احذف حسابي»</strong>. ننفّذ الحذف خلال <span>٣٠</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>
 
     <h2>٥. تأكيد الحذف</h2>
     <p>حين يرسل لنا فيسبوك طلب حذف نردّ عليه برمز تأكيد. إن وصلت إلى هذه الصفحة ومعها <span>?code=</span> في شريط العنوان، فالطلب وصل والرموز أعلاه حُذفت. اذكر الرمز لنا إن أردت تأكيدًا كتابيًا.</p>
 
     <h2>٦. التواصل</h2>
-    <p>لأي سؤال عن بياناتك: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a></p>
+    <p>لأي سؤال عن بياناتك: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>`
 

@@ -17,7 +17,9 @@ import type { MessageKey } from '@/lib/messages';
 import { usePrefs, useLabels, useT } from '@/lib/prefs';
 import { platformBg } from '@/lib/series';
 import { useStudio } from '@/lib/studio/provider';
+import type { TikTokOptions } from '@/lib/publishing/tiktok-options';
 import { PLATFORMS, type Platform } from '@/lib/types';
+import { TikTokOptionsPanel } from '@/components/publish/TikTokOptions';
 import { GuardRefusal } from '@/components/ui/GuardRefusal';
 import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
 import { CapabilityNote } from '@/components/ui/Capability';
@@ -89,6 +91,13 @@ function PublishSheet() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<Record<Platform, PerPlatform>>(() => blank());
+
+  /* TikTok's per-post choices live beside the row state rather than inside it,
+     because no other platform has them and widening `PerPlatform` with four
+     TikTok-only fields would put them on YouTube and Facebook too. `null` until
+     the panel has read the creator's account. */
+  const [tiktok, setTiktok] = useState<TikTokOptions | null>(null);
+  const [tiktokReady, setTiktokReady] = useState(false);
 
   function blank(): Record<Platform, PerPlatform> {
     return Object.fromEntries(PLATFORMS.map((p) => [p, { on: false, title: '', hashtags: '' }])) as Record<
@@ -167,6 +176,14 @@ function PublishSheet() {
       return;
     }
     if (busy) return;
+
+    /* TikTok refuses a post whose required choices are incomplete, and it refuses
+       it AFTER the upload. Catching it here means the creator is told which rule
+       is unmet while they can still fix it, instead of watching a publish fail. */
+    if (chosen.includes('tiktok') && !tiktokReady) {
+      toast('bad', 'تيك توك ينتظر اختيارك — راجع خيارات النشر في صفّه.');
+      return;
+    }
 
     setBusy(true);
     const scheduledAt = when === 'later' && at ? new Date(at).toISOString() : null;
@@ -326,6 +343,21 @@ function PublishSheet() {
                             className={cn(areaClass, 'bidi-isolate min-h-[54px]')}
                           />
                         </FormRow>
+                        {/*
+                          TikTok's required publish controls, in the row that
+                          publishes to TikTok. They are not a separate step and
+                          not a settings page: the audience, the interaction
+                          switches and the commercial disclosure are decisions
+                          about THIS post, and TikTok requires them to be made
+                          per post — the audience is not even allowed a default.
+                        */}
+                        {platform === 'tiktok' ? (
+                          <TikTokOptionsPanel
+                            value={tiktok}
+                            onChange={setTiktok}
+                            onReadyChange={setTiktokReady}
+                          />
+                        ) : null}
                         {platform === 'youtube' ? (
                           <p className="flex items-start gap-2 text-xs text-ink-500">
                             <Icon name="lock" size={12} className="mt-[2px] shrink-0" />

@@ -72,7 +72,7 @@ const CONTENT = `<header>
     </ul>
     <p>أرسل سيرتك الذاتية ونبذة قصيرة عمّا تجيده وعمّا تودّ العمل عليه معنا. نقرأ كل رسالة، ونحتفظ بملفّك لحين توفّر الدور المناسب.</p>
     <div>
-      <a href="mailto:godinfinity19@gmail.com?subject=%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D9%84%D9%81%D8%B1%D9%8A%D9%82%20UwUMat9">أرسل سيرتك الذاتية</a>
+      <a href="mailto:Support@UwUMat9.com?subject=%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D9%84%D9%81%D8%B1%D9%8A%D9%82%20UwUMat9">أرسل سيرتك الذاتية</a>
     </div>
   </div>
 </section>
@@ -82,7 +82,7 @@ const CONTENT = `<header>
     <h2>هل تظنّ أنك مناسب لنا؟</h2>
     <p>لا تنتظر إعلان وظيفة. إن كان لديك شغف ببناء أدوات تصنع فرقًا لصنّاع المحتوى، تواصل معنا الآن وابدأ الحوار.</p>
     <div>
-      <a href="mailto:godinfinity19@gmail.com?subject=%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D9%84%D9%81%D8%B1%D9%8A%D9%82%20UwUMat9">راسلنا عبر البريد</a>
+      <a href="mailto:Support@UwUMat9.com?subject=%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D9%84%D9%81%D8%B1%D9%8A%D9%82%20UwUMat9">راسلنا عبر البريد</a>
       <a href="/about">تعرّف علينا أكثر</a>
     </div>
   </div>

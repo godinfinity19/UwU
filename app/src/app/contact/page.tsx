@@ -22,8 +22,8 @@ const CONTENT = `<header>
       <h2>البريد الإلكتروني</h2>
       <p>نرد عادةً خلال <strong>يوم إلى يومي عمل</strong>. اذكر في رسالتك بريدك المسجّل ووصفًا مختصرًا لطلبك حتى نساعدك بشكل أسرع.</p>
       <div>
-        <a href="mailto:godinfinity19@gmail.com?subject=استفسار%20عن%20UwUMat9">راسلنا عبر البريد</a>
-        <a href="mailto:godinfinity19@gmail.com"><span>godinfinity19@gmail.com</span></a>
+        <a href="mailto:Support@UwUMat9.com?subject=استفسار%20عن%20UwUMat9">راسلنا عبر البريد</a>
+        <a href="mailto:Support@UwUMat9.com"><span>Support@UwUMat9.com</span></a>
       </div>
     </div>
   </section>
@@ -37,7 +37,7 @@ const CONTENT = `<header>
         <div aria-hidden="true">◔</div>
         <h3>الدعم الفني</h3>
         <p>مشكلة في المعالجة, النشر, أو ربط حسابك عبر <span>OAuth</span>؟ راسلنا مع رقم المهمة إن وُجد وسنتابع معك خطوة بخطوة.</p>
-        <a href="mailto:godinfinity19@gmail.com?subject=دعم%20فني%20—%20UwUMat9">فتح تذكرة دعم</a>
+        <a href="mailto:Support@UwUMat9.com?subject=دعم%20فني%20—%20UwUMat9">فتح تذكرة دعم</a>
       </article>
       <article>
         <div aria-hidden="true">⇄</div>
@@ -66,7 +66,7 @@ const CONTENT = `<header>
       </form>
       <p><em>الحقول أعلاه معطّلة عمدًا. لإرسال رسالتك فعليًا استخدم زرّ البريد.</em></p>
       <div>
-        <a href="mailto:godinfinity19@gmail.com?subject=رسالة%20من%20موقع%20UwUMat9">أرسل عبر البريد بدلًا من ذلك</a>
+        <a href="mailto:Support@UwUMat9.com?subject=رسالة%20من%20موقع%20UwUMat9">أرسل عبر البريد بدلًا من ذلك</a>
       </div>
     </div>
   </section>
@@ -76,7 +76,7 @@ const CONTENT = `<header>
       <h2>نحن قريبون أكثر مما تظن</h2>
       <p>فريق <span>UwUMat9</span> صغير وفي مراحله الأولى, وهذا يعني أن رسالتك تصل إلى شخص حقيقي — لا نظام آلي. شكرًا لثقتك بنا, ونتطلّع لسماع صوتك.</p>
       <div>
-        <a href="mailto:godinfinity19@gmail.com?subject=استفسار%20عن%20UwUMat9">راسلنا الآن</a>
+        <a href="mailto:Support@UwUMat9.com?subject=استفسار%20عن%20UwUMat9">راسلنا الآن</a>
         <a href="/faq">تصفّح الأسئلة الشائعة</a>
       </div>
     </div>

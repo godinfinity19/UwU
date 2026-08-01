@@ -20,7 +20,7 @@ const CONTENT = `<header>
     <span>English</span>
 
     <h2>1. Who We Are</h2>
-    <p><strong>UwUMat9</strong> ("we", "us", "our") is a content automation platform that helps creators turn long-form videos into short-form vertical clips and publish them to their own connected social media accounts, including TikTok, YouTube and Instagram. For any privacy question, contact us at <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a>.</p>
+    <p><strong>UwUMat9</strong> ("we", "us", "our") is a content automation platform that helps creators turn long-form videos into short-form vertical clips and publish them to their own connected social media accounts, including TikTok, YouTube and Instagram. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
     <h2>2. Information We Collect</h2>
     <ul>
@@ -62,7 +62,7 @@ const CONTENT = `<header>
     <ul>
       <li>Platform tokens are deleted immediately when you disconnect the corresponding account.</li>
       <li>Your content (clips, captions, schedules) is retained while your account is active so the service can function.</li>
-      <li>You may request full deletion of your account and all associated data at any time by emailing <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a>. We complete deletion requests within 30 days.</li>
+      <li>You may request full deletion of your account and all associated data at any time by emailing <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We complete deletion requests within 30 days.</li>
     </ul>
 
     <h2>7. Third-Party Services</h2>
@@ -71,7 +71,7 @@ const CONTENT = `<header>
     <p><strong>International transfers:</strong> our infrastructure providers may process data on servers located outside your country. Where that happens, we rely on the providers' standard data-protection safeguards and contractual commitments.</p>
 
     <h2>8. Your Rights</h2>
-    <p>Depending on your jurisdiction, you may have the right to access, correct, export or delete your personal data, and to object to or restrict certain processing. To exercise any of these rights, contact <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a>. We respond to all legitimate requests within 30 days.</p>
+    <p>Depending on your jurisdiction, you may have the right to access, correct, export or delete your personal data, and to object to or restrict certain processing. To exercise any of these rights, contact <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We respond to all legitimate requests within 30 days.</p>
 
     <h2>9. Children's Privacy</h2>
     <p>UwUMat9 is not directed to children under 13 (or the minimum age required in your jurisdiction), and we do not knowingly collect data from them. If you believe a child has provided us data, contact us and we will delete it.</p>
@@ -80,7 +80,7 @@ const CONTENT = `<header>
     <p>We may update this policy from time to time. Material changes will be announced on this page with an updated "Last updated" date. Continued use of the service after changes means you accept the updated policy.</p>
 
     <h2>11. Contact</h2>
-    <p>Questions or requests: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a></p>
+    <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>
 
@@ -89,7 +89,7 @@ const CONTENT = `<header>
     <span>العربية — ترجمة استرشادية، والنسخة الإنجليزية هي المرجع</span>
 
     <h2>١. من نحن</h2>
-    <p><strong><span>UwUMat9</span></strong> منصّة أتمتة محتوى تساعد صنّاع المحتوى على تحويل الفيديوهات الطويلة إلى مقاطع قصيرة رأسية ونشرها على حساباتهم المتصلة (<span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>). للتواصل: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a>.</p>
+    <p><strong><span>UwUMat9</span></strong> منصّة أتمتة محتوى تساعد صنّاع المحتوى على تحويل الفيديوهات الطويلة إلى مقاطع قصيرة رأسية ونشرها على حساباتهم المتصلة (<span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>). للتواصل: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
     <h2>٢. البيانات التي نجمعها</h2>
     <ul>
@@ -110,13 +110,13 @@ const CONTENT = `<header>
     <p>كل الاتصالات مشفّرة أثناء النقل (<span>HTTPS/TLS</span>)، والرموز الحسّاسة مشفّرة أثناء التخزين، والوصول للأنظمة محكوم بمبدأ أقل صلاحية.</p>
 
     <h2>٦. الاحتفاظ والحذف</h2>
-    <p>تُحذف رموز المنصّات فور فصل الحساب. ويمكنك طلب حذف حسابك وكل بياناتك نهائيًا عبر البريد <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a> — ننفّذ الطلب خلال <span>30</span> يومًا.</p>
+    <p>تُحذف رموز المنصّات فور فصل الحساب. ويمكنك طلب حذف حسابك وكل بياناتك نهائيًا عبر البريد <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> — ننفّذ الطلب خلال <span>30</span> يومًا.</p>
 
     <h2>٧. حقوقك</h2>
     <p>لك حق الاطّلاع على بياناتك وتصحيحها وتصديرها وحذفها. تواصل معنا وسنستجيب خلال <span>30</span> يومًا.</p>
 
     <h2>٨. التواصل</h2>
-    <p>لأي سؤال: <a href="mailto:godinfinity19@gmail.com">godinfinity19@gmail.com</a></p>
+    <p>لأي سؤال: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>`
 
