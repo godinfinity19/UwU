@@ -196,7 +196,7 @@ export function LoginForm() {
       >
         <div className="mb-8 text-center">
           <motion.div
-            className="bg-gradient-info shadow-glow mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-xl text-white"
+            className="bg-gradient-info shadow-lift mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-xl text-white"
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.1 }}

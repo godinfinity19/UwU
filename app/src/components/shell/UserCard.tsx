@@ -67,6 +67,39 @@ const TIER_LABEL: Record<Tier, string> = {
 
 const TIER_MARK: Record<Tier, string> = { free: '◇', creator: '✦', business: '◆' };
 
+const MENU_WIDTH = 268;
+const MENU_GAP = 10;
+const VIEWPORT_MARGIN = 12;
+
+/**
+ * Where the account menu goes: BESIDE the rail, not under the plate.
+ *
+ * It used to take the trigger's own width and drop underneath it, which meant a
+ * 236px column grew a second 236px column below itself — a menu the width of a
+ * sidebar, running the height of one, reading as a page that had opened inside
+ * the navigation. (It also spilled past the rail's edge, because a portalled
+ * fixed element is not bound by the rail it visually belongs to.)
+ *
+ * A rail-anchored menu flies out sideways. Which side is decided by MEASUREMENT
+ * rather than by `dir`: in Arabic the rail sits at the right and the menu opens
+ * to its left, in English the mirror — and the same arithmetic answers both,
+ * because the question is only ever "which side has room". Top-aligned to the
+ * trigger and clamped so a short viewport cannot push it off-screen.
+ */
+function placeMenu(rect: DOMRect): React.CSSProperties {
+  const spaceStart = rect.left; // room to the LEFT of the trigger, in pixels
+  const openToLeft = spaceStart >= MENU_WIDTH + MENU_GAP + VIEWPORT_MARGIN;
+  const left = openToLeft ? rect.left - MENU_WIDTH - MENU_GAP : rect.right + MENU_GAP;
+
+  return {
+    position: 'fixed',
+    top: Math.max(VIEWPORT_MARGIN, Math.min(rect.top, window.innerHeight - 420)),
+    left: Math.max(VIEWPORT_MARGIN, Math.min(left, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN)),
+    width: MENU_WIDTH,
+    zIndex: 80,
+  };
+}
+
 /** low-alpha accents only — the plate stays black-dominant in all three states */
 const TIER_ACCENT: Record<Tier, string> = {
   free: '#918F98',
@@ -260,17 +293,14 @@ export function UserCard({
             <motion.div
               ref={menu}
               role="menu"
-              initial={{ opacity: 0, y: -6, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.98 }}
-              transition={{ duration: 0.17, ease: [0.2, 0.8, 0.25, 1] }}
-              style={{
-                position: 'fixed',
-                top: rect.bottom + 8,
-                left: rect.left,
-                width: rect.width,
-                zIndex: 80,
-              }}
+              /* It comes OUT of the rail, so it enters from the rail's side —
+                 the motion and the geometry have to agree or the menu reads as
+                 having appeared rather than as having opened. */
+              initial={{ opacity: 0, x: 10, scale: 0.98 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 8, scale: 0.98 }}
+              transition={{ duration: 0.19, ease: [0.2, 0.8, 0.25, 1] }}
+              style={placeMenu(rect)}
               className="rounded-card border border-ink-150 bg-white p-2 shadow-pop"
             >
               <div className="flex items-center gap-[10px] px-2 py-2">

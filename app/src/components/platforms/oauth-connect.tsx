@@ -151,7 +151,7 @@ export function SignInButton({ platform, label }: { platform: OAuthPlatform; lab
         'group relative flex min-h-[52px] w-full items-center justify-center gap-3 overflow-hidden',
         'rounded-card bg-ink-900 px-5 py-3.5 text-base font-semibold text-white',
         'shadow-card transition-[transform,box-shadow] duration-240 ease-brand',
-        'hover:shadow-glow motion-safe:hover:-translate-y-0.5 active:translate-y-0',
+        'hover:shadow-lift motion-safe:hover:-translate-y-0.5 active:translate-y-0',
       )}
     >
       {/* Sparkles that live IN the surface rather than beside the label, and

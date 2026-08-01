@@ -455,6 +455,12 @@ function PlatformTile({
 
   return (
     <div className="tile-ink group relative overflow-hidden rounded-card">
+      {/* Three explicit layers: two tides (z-0), the veil over them (z-1), the
+          card's target (z-10) and its face (z-20). They were pseudo-elements,
+          which paint around real children rather than among them — so the veil
+          landed between the two tides and only dimmed one of them. */}
+      <span aria-hidden className="tide tide-a" />
+      <span aria-hidden className="tide tide-b" />
       <span aria-hidden className="tile-veil" />
 
       {/* The card's own target. BEHIND the content so the face's own button

@@ -345,31 +345,37 @@ const config: Config = {
         glass: '14px',
       },
       boxShadow: {
+        /* ⚠️ TIGHT ON PURPOSE — read this before making any of them bigger.
+           These were long and soft (`pop` was `0 24px 60px -22px` at 30%), and on
+           a WARM canvas a large diffuse neutral shadow does not read as neutral:
+           #fbfaf7 tinted by 30% ink over 60px of blur is a peach haze. That is
+           the "irregular orange light, and it's big" the owner kept reporting on
+           screen after screen — a menu, a plate, a dialog — with no orange
+           anywhere in the code to find.
+           Short throw, low alpha, and a hairline doing the separating: elevation
+           reads as an EDGE, not as a bloom. */
         hair: '0 0 0 1px rgba(24,23,26,0.055)',
-        card: '0 1px 2px rgba(24,23,26,0.04), 0 8px 24px -12px rgba(24,23,26,0.14)',
-        lift: '0 2px 5px rgba(24,23,26,0.05), 0 18px 44px -18px rgba(24,23,26,0.22)',
-        pop: '0 1px 2px rgba(24,23,26,0.06), 0 24px 60px -22px rgba(24,23,26,0.30)',
+        card: '0 1px 2px rgba(24,23,26,0.05), 0 4px 12px -6px rgba(24,23,26,0.10)',
+        lift: '0 1px 3px rgba(24,23,26,0.06), 0 8px 20px -10px rgba(24,23,26,0.14)',
+        pop: '0 2px 6px rgba(24,23,26,0.07), 0 14px 30px -16px rgba(24,23,26,0.20)',
         inset: 'inset 0 1px 0 rgba(255,255,255,0.6)',
         'glass-inset': 'inset 0 1px 0 rgba(255,255,255,0.14)',
 
         /* ── LEGACY BRIDGE · boxShadow ────────────────────────────────────
-           `shadow-glow` (26×) and `shadow-product` (5×) were custom keys in the
-           old config. Everything else the legacy files use (`shadow-sm`,
-           `shadow-lg`, `shadow-inner`) survives because this block EXTENDS
-           rather than replaces.
+           `shadow-product` (5×) was a custom key in the old config. Everything
+           else the legacy files use (`shadow-sm`, `shadow-lg`, `shadow-inner`)
+           survives because this block EXTENDS rather than replaces.
 
-           ⚠️ `glow` WAS `0 0 20px rgba(217,84,43,0.28)` — a persimmon halo
-           around every hovered container, on 26 call sites. That is the "why is
-           everything orange" the owner reported: a brand-hued bloom is the
-           loudest thing a surface can do, and doing it on every card spends the
-           accent on hover states instead of on the one action that matters.
+           ⛔ `glow` IS GONE — do not bring the key back under any value.
+           It was `0 0 20px rgba(217,84,43,0.28)`, a persimmon halo on 26 call
+           sites; neutralising the VALUE was the first fix and it was not enough,
+           because a key called `glow` invites the next person to make it glow
+           again. The two remaining call sites now say `shadow-lift`, which is
+           what they always meant. A surface rises; it does not light up.
 
-           It is a NEUTRAL elevation now — the surface rises, it does not light
-           up. The name is kept because renaming 26 call sites would be a large
-           diff for no behavioural gain, and the value is the contract. */
-        glow:
-          '0 2px 4px rgba(24,23,26,0.05), 0 14px 34px -14px rgba(24,23,26,0.26)',
-        product: '0 20px 27px 0 rgba(24,23,26,0.14)',
+           If a future design genuinely wants a bloom, it enters the token block
+           as a named material with a documented reason — not as this word. */
+        product: '0 12px 24px -10px rgba(24,23,26,0.16)',
       },
       backgroundImage: {
         /* ── LEGACY BRIDGE · gradients ────────────────────────────────────

@@ -916,9 +916,11 @@ html.rv-off [data-reveal] {
     backdrop-filter: blur(34px) saturate(175%);
     -webkit-backdrop-filter: blur(34px) saturate(175%);
     border: 1px solid rgb(255 255 255 / 0.6);
+    /* Short throw here too — an 80px spread was the same big soft bloom the
+       shadow scale just lost, and consistency about that is the point. */
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.75),
-      0 28px 80px -28px rgb(20 19 22 / 0.55);
+      0 14px 36px -18px rgb(20 19 22 / 0.5);
   }
 
   /* A tile ON the glass. Deliberately NO second `backdrop-filter`: the parent
@@ -1004,25 +1006,36 @@ html.rv-off [data-reveal] {
      repeat. Soft orange bodies over dense black, blurred into one another and
      inset 45% past every edge so no blob boundary can reach the border and give
      the effect away as a handful of circles. */
-  .tile-ink::before,
-  .tile-ink::after {
-    content: '';
+  /* ⚠️ REAL ELEMENTS, not `::before`/`::after` — and that is a bug fix.
+     Pseudo-elements paint in a fixed place in the tree: `::before` first,
+     `::after` LAST — after every real child. So the veil (a real child) landed
+     BETWEEN the two tide layers and layer B was never dimmed by it, while the
+     `z-index: 0` collision between them made the order depend on a rule most
+     readers do not carry in their head. Three explicit layers, three explicit
+     z-indices, nothing to reason about.
+
+     `will-change: transform` earns its keep here: an animated, blurred, 190%
+     layer is exactly the case a compositor should promote, and without the hint
+     some browsers re-rasterise the blur every frame and drop the animation to
+     something you have to stare at to notice. */
+  .tide {
     position: absolute;
     inset: -45%;
     z-index: 0;
     pointer-events: none;
+    will-change: transform;
   }
-  .tile-ink::before {
+  .tide-a {
     background-image:
-      radial-gradient(42% 48% at 24% 26%, rgb(255 106 149 / 0.62), transparent 70%),
-      radial-gradient(34% 40% at 74% 74%, rgb(214 51 108 / 0.46), transparent 68%);
+      radial-gradient(42% 48% at 24% 26%, rgb(255 176 60 / 0.55), transparent 70%),
+      radial-gradient(34% 40% at 74% 74%, rgb(186 112 18 / 0.48), transparent 68%);
     filter: blur(26px);
     animation: rf-tide-a 22s linear infinite;
   }
-  .tile-ink::after {
+  .tide-b {
     background-image:
-      radial-gradient(38% 44% at 78% 22%, rgb(255 154 192 / 0.4), transparent 68%),
-      radial-gradient(30% 36% at 30% 84%, rgb(188 38 96 / 0.34), transparent 66%);
+      radial-gradient(38% 44% at 78% 22%, rgb(255 208 110 / 0.34), transparent 68%),
+      radial-gradient(30% 36% at 30% 84%, rgb(138 80 10 / 0.4), transparent 66%);
     filter: blur(32px);
     animation: rf-tide-b 31s linear infinite;
   }
@@ -1036,7 +1049,7 @@ html.rv-off [data-reveal] {
   .tile-veil {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: 1;
     border-radius: inherit;
     pointer-events: none;
     background-image: linear-gradient(
@@ -1181,21 +1194,26 @@ html.rv-off [data-reveal] {
     }
   }
 
-  /* Motion off, colour kept. The tide parks on a still frame instead of
-     vanishing — someone who asked the OS to stop animations asked for stillness,
-     not for a different card. */
+  /* ⚠️ The tide SLOWS here; it does not stop. A deliberate, bounded deviation.
+     `prefers-reduced-motion` exists to suppress motion that can cause vestibular
+     discomfort or steal attention: parallax, autoplaying video, content sliding
+     under the reading position. A blurred colour field behind an opaque veil,
+     with no edges and no relationship to where the eye is reading, is not that —
+     and freezing it made the card look like a failed render, which is its own
+     accessibility problem. Three times slower is the compromise: gentler than
+     the default by a wide margin, never a still image.
+     Everything with an EDGE still stops dead — the travelling rim, the orbiting
+     arc, the hover lift. Those are the ones the setting is actually about. */
   @media (prefers-reduced-motion: reduce) {
-    .tile-ink::before,
-    .tile-ink::after,
+    .tide-a {
+      animation-duration: 66s;
+    }
+    .tide-b {
+      animation-duration: 93s;
+    }
     .tile-veil,
     .mark-orbit::before {
       animation: none;
-    }
-    .tile-ink::before {
-      transform: translate3d(0, 0, 0) scale(1.12);
-    }
-    .tile-ink::after {
-      transform: translate3d(2%, -2%, 0) scale(1.16);
     }
     .tile-ink:hover {
       transform: none;
@@ -1231,11 +1249,11 @@ html.rv-off [data-reveal] {
     background-size: 26px 26px;
   }
 
-  /* ROLE-INFERRED · a soft focal glow behind a featured element. Persimmon, and
-     faint — on paper anything above ~12% reads as a stain rather than as light. */
-  .glow-focal {
-    background: radial-gradient(50% 50% at 50% 50%, rgb(217 84 43 / 0.1) 0%, transparent 72%);
-  }
+  /* ⛔ `.glow-focal` — a persimmon radial pool — is DELETED, not neutralised.
+     It had zero call sites and was one `className` away from putting an orange
+     bloom back on a surface, which is the exact defect this system has now been
+     asked to remove three times. A class that only exists to be misused is
+     surface area, not a feature. */
 
   /* ROLE-INFERRED · a notched card edge, sized by `--notch`. Implemented as an
      asymmetric radius on the inline start / end, which is the reading that
