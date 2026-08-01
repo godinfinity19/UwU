@@ -139,11 +139,36 @@ function useLiveStatuses(initial: PlatformStatus[]) {
 }
 
 /**
- * Platform tile: a gradient card whose whole surface opens the detail
- * slide-over. It lifts and picks up the blue glow on hover, like every other
- * interactive surface in this system. The logo sits in an info-gradient icon
- * well — the platform's own brand colour lives inside its glyph, never as the
- * fill behind it and never on the card's edge.
+ * State, as it reads on an ink ground.
+ *
+ * The colours are literal rather than Tailwind classes for two reasons. The
+ * config REPLACES the colour scale, so `text-emerald-300` emits nothing — the
+ * dead-class gate caught exactly that here. And the token palette's semantic
+ * tones (`--success` #0E7C5A and friends) are tuned for AA on warm paper, which
+ * makes them too dark to read on ink. These are the same hues lifted for a dark
+ * ground: the ONE place in the product allowed to hold its own values, because
+ * it is the one deliberately dark surface.
+ */
+const TILE_STATE: Record<ConnectionState, { label: string; color: string }> = {
+  connected: { label: 'متصل', color: '#4fbe95' },
+  partial: { label: 'ناقص', color: '#d4ad3c' },
+  disconnected: { label: 'غير موصول', color: 'rgba(255,255,255,0.42)' },
+  error: { label: 'خطأ', color: '#e87095' },
+}
+
+/**
+ * The platform container, on ink.
+ *
+ * Built to the owner's reference — a dark card, a rim that breathes, a pulsing
+ * status — with the WebGL shader replaced by a CSS gradient (see `.tile-ink` in
+ * globals.css for why). It is the one deliberately dark surface in a light-only
+ * system, because these six cards are the only place where the CONTENT is other
+ * people's brands: on ink, Facebook blue and YouTube red and TikTok black sit
+ * beside one another without the page taking a side.
+ *
+ * The connected state gets a real pulse — two stacked dots, one blurring outward
+ * — because "is this live" is the single question the card is asked, and a
+ * static dot answers it more quietly than it deserves.
  */
 function PlatformTile({
   id,
@@ -155,57 +180,69 @@ function PlatformTile({
   onOpen: () => void
 }) {
   const meta = PLATFORM_REGISTRY[id]
-  const state = STATE_META[status.state]
+  const state = TILE_STATE[status.state]
+  const live = status.state === 'connected'
+
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="card hover-lift group block w-full p-[22px] text-start hover:shadow-glow"
+      className="tile-ink group relative block w-full overflow-hidden rounded-card p-5 text-start"
     >
-      <div className="flex items-center gap-4">
-        {/* The well was `bg-gradient-info` — a blue→cyan gradient inherited from a
-            retired design language, which renders orange-ish under the current
-            tokens and fights every platform's own colour. The platform's brand
-            hue at 10% with the glyph carrying it fully: Facebook reads blue,
-            TikTok black, YouTube red, none of them shouting. */}
+      <div className="flex items-start gap-4">
+        {/* The mark on its own tile — the platform's colour at 12% with the glyph
+            carrying it fully, which on ink reads as the brand rather than as a
+            coloured chip. */}
         <span
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card"
-          style={{ backgroundColor: `${meta.brandColor}1a`, color: meta.brandColor }}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-in ring-1 ring-inset ring-white/10"
+          style={{ backgroundColor: `${meta.brandColor}1f`, color: meta.brandColor }}
         >
-          <PlatformIcon platform={id} className="h-6 w-6" />
+          <PlatformIcon platform={id} className="h-[22px] w-[22px]" />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-base font-medium text-fg">{meta.labelAr}</span>
-            <span className={cn('inline-flex items-center gap-2 text-xs', state.text)}>
-              <span
-                aria-hidden
-                className={cn(
-                  'h-2 w-2 shrink-0 rounded-full',
-                  state.dot,
-                  status.state === 'connected' && 'animate-pulse',
-                )}
-              />
-              {state.label}
-            </span>
-          </div>
-          <span className="mt-1 block truncate text-sm text-muted">{meta.descriptionAr}</span>
-        </div>
-        <ArrowUpLeft className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-brand-dark" />
+
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-card font-semibold text-white">{meta.labelAr}</span>
+
+          {/* The account, when the exchange recorded one — the fact that turns
+              "connected" into something you can act on. */}
+          <span className="mt-1 block truncate text-xs leading-relaxed text-white/45">
+            {live && status.accountName ? status.accountName : meta.descriptionAr}
+          </span>
+        </span>
+
+        <ArrowUpLeft className="h-4 w-4 shrink-0 text-white/25 transition-colors group-hover:text-white/70" />
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-divider/25 pt-4">
-        <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
+        <span
+          className="inline-flex items-center gap-2 text-xs font-medium"
+          style={{ color: state.color }}
+        >
+          <span aria-hidden className="relative flex h-2 w-2">
+            {live && (
+              <span
+                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-70"
+                style={{ backgroundColor: state.color }}
+              />
+            )}
+            <span
+              className="relative inline-flex h-2 w-2 rounded-full"
+              style={{ backgroundColor: state.color }}
+            />
+          </span>
+          {state.label}
+        </span>
+
+        <span className="inline-flex items-center gap-1.5 text-xs text-white/40">
           {meta.hasInsights ? (
             <>
-              <ChartNoAxesCombined className="h-4 w-4 shrink-0 text-brand-dark" />
-              تحليلات وأفضل أوقات النشر
+              <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
+              تحليلات
             </>
           ) : (
-            'ربط يدوي بالمفاتيح'
+            'ربط بالمفاتيح'
           )}
         </span>
-        <span className="shrink-0 text-sm font-medium text-brand-dark">فتح</span>
       </div>
     </button>
   )
