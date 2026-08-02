@@ -9,7 +9,7 @@ import { PLATFORM_ORDER, PLATFORM_REGISTRY } from '@/lib/platforms/registry'
 import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
 import { PlatformIcon } from './platform-icons'
 import { PlatformDrawer } from './platform-drawer'
-import { isOAuthPlatform, oauthAppReady } from './oauth-connect'
+import { isOAuthPlatform } from './oauth-connect'
 import { openOAuthPopup, useOAuthMessage, type OAuthResult } from './oauth-popup'
 
 const STATUS_POLL_MS = 15000
@@ -308,7 +308,11 @@ function actionFor(id: PlatformId, face: TileFace, status: PlatformStatus): Tile
     /* A button whose prerequisites are missing is not a button — it is a control
        that looks live and bounces (ADR-043). Send them to where the App
        credentials are entered instead, and say that is what it does. */
-    if (!oauthAppReady(id, status)) return { kind: 'drawer', label: 'أكمل بيانات التطبيق' }
+    /* `status.appReady` is the server's answer (deployment env OR an org's own
+       app registration). The client used to ask whether the CUSTOMER had saved a
+       Client Secret, which turned a sign-in button into «أكمل بيانات التطبيق»
+       for people who were never supposed to have one. */
+    if (!status.appReady) return { kind: 'drawer', label: 'الربط غير مُفعَّل — افتح التفاصيل' }
     const label = PLATFORM_REGISTRY[id].labelAr
     return { kind: 'oauth', label: face === 'renew' ? `إعادة الربط بـ${label}` : `تسجيل الدخول بـ${label}` }
   }
@@ -579,6 +583,7 @@ function unknownStatus(id: PlatformId): PlatformStatus {
     canPublish: false,
     canReadInsights: false,
     missingForInsights: [],
+    appReady: false,
   }
 }
 

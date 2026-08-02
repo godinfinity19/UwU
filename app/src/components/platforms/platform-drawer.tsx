@@ -58,20 +58,47 @@ const DIALOG_MAX_H = 820
  */
 function originTransform(origin: DOMRect | null | undefined) {
   if (typeof window === 'undefined' || !origin) {
-    return { opacity: 0, scale: 0.965, y: 16, x: 0, rotateX: 6 }
+    return { opacity: 0, scaleX: 0.965, scaleY: 0.965, y: 16, x: 0, rotateX: 6 }
   }
   const width = Math.min(window.innerWidth * 0.94, DIALOG_MAX_W)
   const height = Math.min(window.innerHeight * 0.88, DIALOG_MAX_H)
   return {
     opacity: 0,
-    /* Distance from the viewport centre — where the dialog will end up — to the
+    /* Distance from the viewport centre — where the dialog ends up — to the
        centre of the card that was pressed. */
     x: origin.left + origin.width / 2 - window.innerWidth / 2,
     y: origin.top + origin.height / 2 - window.innerHeight / 2,
-    /* One scale, from the card's larger dimension, so a wide card does not
-       stretch on the way in. */
-    scale: Math.max(origin.width / width, origin.height / height),
-    rotateX: 8,
+    /* TWO scales, matched to the card's actual proportions. One uniform scale
+       started the panel at the wrong shape and the first frames read as a
+       cross-fade; scaling each axis to the card means frame zero IS the card. */
+    scaleX: origin.width / width,
+    scaleY: origin.height / height,
+    rotateX: 10,
+  }
+}
+
+/**
+ * The genie: squash on the way out, stretch on the way in.
+ *
+ * A straight interpolation from the card's rect to the dialog's is a resize, and
+ * a resize is the one thing this gesture must not look like. What makes the
+ * macOS effect read as a physical object is that the shape LEADS the position —
+ * it stretches along the axis it is travelling before it arrives, then settles.
+ * So the middle keyframe deliberately overshoots on one axis and undershoots on
+ * the other, and the spring resolves the last few percent.
+ *
+ * `times` is explicit because the default even spacing puts the stretch at the
+ * halfway point, where it reads as a wobble. It belongs early — a third of the
+ * way in, while there is still distance left to cover.
+ */
+function genieIn(from: ReturnType<typeof originTransform>) {
+  return {
+    opacity: [0, 1, 1],
+    x: [from.x, from.x * 0.22, 0],
+    y: [from.y, from.y * 0.22, 0],
+    scaleX: [from.scaleX, from.scaleX + (1 - from.scaleX) * 0.82, 1],
+    scaleY: [from.scaleY, from.scaleY + (1 - from.scaleY) * 0.62, 1],
+    rotateX: [from.rotateX ?? 10, 3, 0],
   }
 }
 
@@ -179,18 +206,18 @@ export function PlatformDrawer({
             className="glass-panel absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,720px)] flex-col overflow-hidden rounded-card"
             style={{ transformOrigin: 'center center' }}
             initial={originTransform(origin)}
-            animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0 }}
+            animate={genieIn(originTransform(origin))}
+            /* Closing runs the same shape backwards, so the panel folds into the
+               card it came out of rather than fading where it stands. */
             exit={originTransform(origin)}
-            /* A spring, not a duration. The panel is standing UP off the card —
-               a little overshoot is what makes that read as a physical hinge
-               rather than as a resize. `opacity` is separated out and much
-               faster, or the panel spends its whole overshoot half-transparent. */
             transition={{
-              type: 'spring',
-              stiffness: 260,
-              damping: 30,
-              mass: 0.9,
-              opacity: { duration: 0.18, ease: EASE },
+              duration: 0.5,
+              ease: [0.16, 1, 0.3, 1],
+              times: [0, 0.34, 1],
+              /* Opacity is pulled out and made much faster, or the panel spends
+                 the whole stretch half-transparent and the gesture reads as a
+                 fade with a wobble in it. */
+              opacity: { duration: 0.16, ease: EASE, times: [0, 0.5, 1] },
             }}
           >
             <Header
@@ -268,16 +295,15 @@ export function PlatformDrawer({
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.28, ease: EASE }}
                   >
-                    {status.noteAr && (
-                      <p className="mb-5 flex items-start gap-2.5 rounded-xl border border-ink-150 bg-ink-50/60 px-4 py-3 text-sm leading-relaxed text-ink-600">
-                        <span
-                          aria-hidden
-                          className="mt-2 h-2 w-2 shrink-0 rounded-full bg-warning-fill ring-2 ring-warning-fill/25"
-                        />
-                        {status.noteAr}
-                      </p>
-                    )}
-
+                    {/* The «سجّل الدخول من الداشبورد ليكتمل الاتصال» strip is
+                        gone. It sat above a screen whose entire subject is how
+                        to sign in, restating the one thing already obvious from
+                        everything under it — and it wore a warning tone for a
+                        state that is not a warning: a platform you have not
+                        linked yet is the normal starting point, not a problem.
+                        `noteAr` still exists and is still used where it carries
+                        something the flow cannot say (Instagram's derivation,
+                        an expired token). */}
                     <ConnectFlow meta={meta} status={status} onChanged={onChanged} />
                   </motion.div>
                 )}

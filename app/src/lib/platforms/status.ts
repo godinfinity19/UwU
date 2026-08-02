@@ -1,4 +1,5 @@
 import { SECRET_KEYS, listSecretKeys, type SecretKey } from '@/lib/secrets'
+import { hasPlatformAppEnv } from '@/lib/oauth/store'
 import { APP_KEYS, CAPABILITY_KEYS, OAUTH_TOKEN_KEY } from './keys'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from './registry'
 import type { DisconnectReason, PlatformId, PlatformStatus } from './types'
@@ -68,6 +69,13 @@ function withCapabilities(base: PlatformStatus, present: Set<string>): PlatformS
   const needs = CAPABILITY_KEYS[base.id]
   const has = (keys: string[]) => keys.length > 0 && keys.every((key) => present.has(key))
 
+  /* Sign-in works if the ORG registered its own app, or — the normal case — if
+     this deployment carries ours. Answered here because the browser can see
+     neither the vault nor the server env. */
+  const appKeys = APP_KEYS[base.id] ?? []
+  const appReady =
+    (appKeys.length > 0 && appKeys.every((key) => present.has(key))) || hasPlatformAppEnv(base.id)
+
   const canPublish = has(needs.publish) && base.reason !== 'expired'
   const canReadInsights = has(needs.insights) && base.reason !== 'expired'
   const missingForInsights = needs.insights.filter((key) => !present.has(key))
@@ -78,7 +86,7 @@ function withCapabilities(base: PlatformStatus, present: Set<string>): PlatformS
   const hasInsightsAdapter = needs.insights.length > 0
   const halfConnected = base.state === 'connected' && hasInsightsAdapter && !canReadInsights
 
-  if (!halfConnected) return { ...base, canPublish, canReadInsights, missingForInsights }
+  if (!halfConnected) return { ...base, canPublish, canReadInsights, missingForInsights, appReady }
 
   return {
     ...base,
@@ -89,6 +97,7 @@ function withCapabilities(base: PlatformStatus, present: Set<string>): PlatformS
     canPublish,
     canReadInsights,
     missingForInsights,
+    appReady,
   }
 }
 
@@ -149,6 +158,7 @@ function computeStatus(
     canPublish: false,
     canReadInsights: false,
     missingForInsights: [],
+    appReady: false,
   }
 }
 
@@ -225,5 +235,6 @@ function computeOAuthStatus(
     canPublish: false,
     canReadInsights: false,
     missingForInsights: [],
+    appReady: false,
   }
 }

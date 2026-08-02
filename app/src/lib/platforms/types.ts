@@ -95,6 +95,17 @@ export type PlatformStatus = {
   canReadInsights: boolean
   /** Vault keys the insights adapter needs and does not have. */
   missingForInsights: string[]
+  /**
+   * Can «sign in with X» actually start?
+   *
+   * Computed on the SERVER, because the answer depends on the deployment's own
+   * environment as well as the org's vault, and the browser can see neither.
+   * The UI used to infer it from `setKeys` — i.e. "has this customer entered a
+   * Client Secret" — which is why the automatic path opened a developer form
+   * instead of a login screen. A customer does not have our App Secret and
+   * never should.
+   */
+  appReady: boolean
 }
 
 // ── Insights ────────────────────────────────────────────────────────────────

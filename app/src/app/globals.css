@@ -890,21 +890,22 @@ html.rv-off [data-reveal] {
      out. Draining the colour instead keeps the luminance shapes that make the
      glass read as glass, and leaves nothing chromatic to leak. What is behind
      becomes weather, not a light source. */
-  /* ⚠️ It FROSTS, it does not darken — and that inversion is what buys the
-     transparency. A dark scrim over six near-black cards leaves the panel
-     sitting on almost nothing, so the panel has to be opaque to stay readable;
-     asking for "more transparent" then trades legibility one-for-one. Frosting
-     to paper instead lifts the whole backdrop to ~#f7f6f3, and the panel can
-     drop to HALF opacity and still hold ink text at ~11:1. The `saturate(0.25)`
-     stays: it is what keeps the tide's colour from leaking out as a halo. */
+  /* Dark, by instruction. A frosted-to-PAPER scrim was tried and read as washed
+     out: the panel and the page ended up the same brightness, so nothing
+     separated them and the dialog stopped looking like it was floating. Ink at
+     58% puts real distance between the two.
+     `saturate(0.25)` is the part that must never leave — it is what stops the
+     tide's colour leaking out around the panel as a halo, which is the defect
+     this class was written for. The panel's own opacity carries the contrast
+     (see `.glass-panel`), so transparency is not what pays for it. */
   .scrim-dialog {
-    background-color: rgb(248 247 244 / 0.62);
-    backdrop-filter: blur(18px) saturate(0.25);
-    -webkit-backdrop-filter: blur(18px) saturate(0.25);
+    background-color: rgb(14 13 16 / 0.58);
+    backdrop-filter: blur(16px) saturate(0.25);
+    -webkit-backdrop-filter: blur(16px) saturate(0.25);
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .scrim-dialog {
-      background-color: rgb(248 247 244 / 0.94);
+      background-color: rgb(14 13 16 / 0.82);
     }
   }
 
@@ -924,7 +925,7 @@ html.rv-off [data-reveal] {
      well clear of AA. Below ~0.55 the shapes start competing with the text; that
      is the floor, and this is not it. */
   .glass-panel {
-    background-color: rgb(255 255 255 / 0.5);
+    background-color: rgb(255 255 255 / 0.58);
     backdrop-filter: blur(44px) saturate(150%);
     -webkit-backdrop-filter: blur(44px) saturate(150%);
     border: 1px solid rgb(255 255 255 / 0.6);

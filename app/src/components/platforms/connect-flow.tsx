@@ -214,7 +214,18 @@ function AutoDoor({
 }) {
   if (!isOAuthPlatform(meta.id)) return null
   const platformId = meta.id
-  const ready = oauthAppReady(platformId, status)
+  /**
+   * ⚠️ `status.appReady`, computed on the SERVER — not `oauthAppReady(status)`.
+   *
+   * The old check asked "has this CUSTOMER saved a Client Secret", so pressing
+   * «الربط التلقائي» opened a form demanding a Meta App Secret. A customer does
+   * not have our App Secret and never should: those two values identify THIS
+   * PRODUCT to the platform, they are configured once on the server, and the
+   * whole point of the automatic path is that there is nothing to fill in.
+   * `appReady` is true when the deployment carries them (the normal case) or
+   * when an agency has registered its own app as an override.
+   */
+  const ready = status.appReady
   const [idLabel, secretLabel] = appCredLabels(platformId)
   const expired = status.reason === 'expired'
 
@@ -253,23 +264,31 @@ function AutoDoor({
               transition={{ duration: 0.26, ease: EASE }}
               className="text-sm leading-relaxed text-ink-600"
             >
-              <span className="font-semibold text-ink-900">خطوة واحدة أولًا.</span> يحتاج
-              {' '}{meta.labelAr}{' '}
-              إلى <span className="font-medium">{idLabel}</span> و
-              <span className="font-medium"> {secretLabel}</span> من لوحة تطبيقك — تُدخَل مرة
-              واحدة لهذه المؤسسة، ويظهر زر تسجيل الدخول بمجرد حفظهما. الاثنان معًا؛ أحدهما وحده
-              لا يكفي.
+              <span className="font-semibold text-ink-900">
+                تسجيل الدخول بـ{meta.labelAr} غير مُفعَّل على هذا الخادم بعد.
+              </span>{' '}
+              هذه ليست خطوة عليك — <span className="font-medium">{idLabel}</span> و
+              <span className="font-medium"> {secretLabel}</span> هما تعريف هذا المنتج لدى
+              {' '}{meta.labelAr}، ويُضبطان مرة واحدة في إعدادات الخادم. إن كنت تدير المنصة
+              فأدخلهما أدناه، وإلا فأبلغ الدعم.
             </motion.p>
           )}
         </AnimatePresence>
 
-        <DeveloperCreds
-          platformId={platformId}
-          status={status}
-          docsUrl={meta.docsUrl}
-          defaultOpen={!ready}
-          onSaved={onChanged}
-        />
+        {/* ⚠️ Only when the server has NOTHING. This form is an owner/agency
+            override — a customer who sees it on the automatic path is looking at
+            a bug, which is exactly what shipped before `appReady` moved to the
+            server. When sign-in works it is not rendered at all: an "advanced"
+            disclosure under a working button is an invitation to break it. */}
+        {!ready && (
+          <DeveloperCreds
+            platformId={platformId}
+            status={status}
+            docsUrl={meta.docsUrl}
+            defaultOpen
+            onSaved={onChanged}
+          />
+        )}
       </div>
 
       <HowTo steps={meta.manualStepsAr} label={`من أين آتي ببيانات تطبيق ${meta.labelAr}؟`} />
