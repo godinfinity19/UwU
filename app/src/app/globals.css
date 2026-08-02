@@ -890,14 +890,21 @@ html.rv-off [data-reveal] {
      out. Draining the colour instead keeps the luminance shapes that make the
      glass read as glass, and leaves nothing chromatic to leak. What is behind
      becomes weather, not a light source. */
+  /* ⚠️ It FROSTS, it does not darken — and that inversion is what buys the
+     transparency. A dark scrim over six near-black cards leaves the panel
+     sitting on almost nothing, so the panel has to be opaque to stay readable;
+     asking for "more transparent" then trades legibility one-for-one. Frosting
+     to paper instead lifts the whole backdrop to ~#f7f6f3, and the panel can
+     drop to HALF opacity and still hold ink text at ~11:1. The `saturate(0.25)`
+     stays: it is what keeps the tide's colour from leaking out as a halo. */
   .scrim-dialog {
-    background-color: rgb(20 19 22 / 0.4);
-    backdrop-filter: blur(14px) saturate(0.2);
-    -webkit-backdrop-filter: blur(14px) saturate(0.2);
+    background-color: rgb(248 247 244 / 0.62);
+    backdrop-filter: blur(18px) saturate(0.25);
+    -webkit-backdrop-filter: blur(18px) saturate(0.25);
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .scrim-dialog {
-      background-color: rgb(20 19 22 / 0.78);
+      background-color: rgb(248 247 244 / 0.94);
     }
   }
 
@@ -917,9 +924,9 @@ html.rv-off [data-reveal] {
      well clear of AA. Below ~0.55 the shapes start competing with the text; that
      is the floor, and this is not it. */
   .glass-panel {
-    background-color: rgb(255 255 255 / 0.62);
-    backdrop-filter: blur(40px) saturate(150%);
-    -webkit-backdrop-filter: blur(40px) saturate(150%);
+    background-color: rgb(255 255 255 / 0.5);
+    backdrop-filter: blur(44px) saturate(150%);
+    -webkit-backdrop-filter: blur(44px) saturate(150%);
     border: 1px solid rgb(255 255 255 / 0.6);
     /* Short throw here too — an 80px spread was the same big soft bloom the
        shadow scale just lost, and consistency about that is the point. */
@@ -934,7 +941,7 @@ html.rv-off [data-reveal] {
      panel is the first. Depth here comes from a lighter fill and a brighter
      specular edge, which is how it works on real glass too. */
   .glass-tile {
-    background-color: rgb(255 255 255 / 0.44);
+    background-color: rgb(255 255 255 / 0.4);
     border: 1px solid rgb(255 255 255 / 0.55);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
     border-radius: theme(borderRadius.card);
@@ -1011,38 +1018,56 @@ html.rv-off [data-reveal] {
      repeat. Soft orange bodies over dense black, blurred into one another and
      inset 45% past every edge so no blob boundary can reach the border and give
      the effect away as a handful of circles. */
-  /* ⚠️ REAL ELEMENTS, not `::before`/`::after` — and that is a bug fix.
-     Pseudo-elements paint in a fixed place in the tree: `::before` first,
-     `::after` LAST — after every real child. So the veil (a real child) landed
-     BETWEEN the two tide layers and layer B was never dimmed by it, while the
-     `z-index: 0` collision between them made the order depend on a rule most
-     readers do not carry in their head. Three explicit layers, three explicit
-     z-indices, nothing to reason about.
+  /* ⚠️⚠️ NO `filter` AND NO `mix-blend-mode` ANYWHERE IN THIS CARD.
+     ───────────────────────────────────────────────────────────────────────────
+     THE SIXTH ATTEMPT, and the first one that addresses why it was standing
+     still. The CSS was correct every previous time — I checked the emitted
+     stylesheet and the keyframes, the durations and the transforms were all
+     there. It was not a declaration problem. It was a COMPOSITING problem.
 
-     `will-change: transform` earns its keep here: an animated, blurred, 190%
-     layer is exactly the case a compositor should promote, and without the hint
-     some browsers re-rasterise the blur every frame and drop the animation to
-     something you have to stare at to notice. */
+     Two things were making the browser animate on the CPU instead of the GPU:
+
+       · `filter: blur(26px)` on the moving layer. A transform on a filtered
+         element cannot be handed to the compositor as a matrix — the blur has
+         to be re-rendered for the new position, every frame, over an area 190%
+         the size of the card, six cards at once.
+       · `mix-blend-mode: overlay` on the grain. A blend mode forces its whole
+         stacking context to be composited together, which drags the two tide
+         layers back into the same software raster pass.
+
+     Combined, that is six large blurred surfaces re-rasterised per frame. It
+     does not fail — it just runs at a handful of frames per second, which to a
+     person looking at the page is indistinguishable from a still image. Faster
+     durations and bigger amplitudes could never fix it; they only made each of
+     the few frames further apart.
+
+     So the blur is gone and the softness comes from the gradients themselves —
+     a radial that fades to transparent over 70% of its box has no edge to blur
+     — and the grain is plain low-opacity noise. What is left is a `transform`
+     on an element with a background image, which is the single cheapest thing a
+     browser can animate and runs entirely on the compositor.
+
+     DO NOT reintroduce either property here to "soften" it. Widen the gradient
+     stops instead. */
   .tide {
     position: absolute;
     inset: -45%;
     z-index: 0;
     pointer-events: none;
     will-change: transform;
+    transform: translateZ(0);
   }
   .tide-a {
     background-image:
-      radial-gradient(42% 48% at 24% 26%, rgb(255 106 149 / 0.6), transparent 70%),
-      radial-gradient(34% 40% at 74% 74%, rgb(206 44 104 / 0.5), transparent 68%);
-    filter: blur(26px);
-    animation: rf-tide-a 18s linear infinite;
+      radial-gradient(46% 52% at 26% 28%, rgb(255 106 149 / 0.55) 0%, rgb(255 106 149 / 0.22) 42%, transparent 72%),
+      radial-gradient(40% 46% at 74% 72%, rgb(206 44 104 / 0.5) 0%, rgb(206 44 104 / 0.2) 44%, transparent 74%);
+    animation: rf-tide-a 16s linear infinite;
   }
   .tide-b {
     background-image:
-      radial-gradient(38% 44% at 78% 22%, rgb(255 158 196 / 0.38), transparent 68%),
-      radial-gradient(30% 36% at 30% 84%, rgb(168 32 92 / 0.42), transparent 66%);
-    filter: blur(32px);
-    animation: rf-tide-b 25s linear infinite;
+      radial-gradient(42% 48% at 78% 24%, rgb(255 158 196 / 0.4) 0%, rgb(255 158 196 / 0.16) 44%, transparent 74%),
+      radial-gradient(36% 42% at 28% 82%, rgb(168 32 92 / 0.46) 0%, rgb(168 32 92 / 0.18) 42%, transparent 72%);
+    animation: rf-tide-b 23s linear infinite;
   }
 
   /* ── the veil ──
@@ -1063,7 +1088,11 @@ html.rv-off [data-reveal] {
       rgb(8 8 10 / 0.58) 46%,
       rgb(8 8 10 / 0.86) 100%
     );
-    animation: rf-rim 7s ease-in-out infinite;
+    /* The travelling rim is GONE. It was a 1px inset ring pulsing between 4% and
+       14%, and on a rounded rectangle an inset ring shows up hardest at the
+       corners — so what it actually produced was a hairline flickering in the
+       four corners of every card. Depth on this surface comes from the tide and
+       the veil; it does not need a second thing breathing. */
   }
 
   /* The grain. It sits on its own pseudo-element rather than as another
@@ -1076,8 +1105,11 @@ html.rv-off [data-reveal] {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    opacity: 0.075;
-    mix-blend-mode: overlay;
+    /* Plain opacity, NOT `mix-blend-mode`. A blend mode here forces the card's
+       whole stacking context — including both moving tide layers — into one
+       software composite pass, which is half of why the tide read as a still
+       image. Noise at 6% over a dark ground looks the same either way. */
+    opacity: 0.06;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
     background-size: 140px 140px;
   }
@@ -1123,13 +1155,22 @@ html.rv-off [data-reveal] {
     }
   }
 
-  @keyframes rf-rim {
+  /* ── the mark's own glow ──
+     A connection that needs renewing: the glyph goes grey and pulses a halo in
+     its OWN brand colour, so red still means YouTube and blue still means
+     Facebook when the mark itself has lost its hue. `drop-shadow` follows the
+     glyph's alpha, which is the whole point — it traces the logo's actual
+     silhouette rather than putting a box around it. */
+  .mark-pulse {
+    animation: rf-mark-pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes rf-mark-pulse {
     0%,
     100% {
-      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+      filter: drop-shadow(0 0 2px var(--mark, #fff));
     }
     50% {
-      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+      filter: drop-shadow(0 0 9px var(--mark, #fff));
     }
   }
 
@@ -1216,9 +1257,9 @@ html.rv-off [data-reveal] {
     .tide-b {
       animation-duration: 93s;
     }
-    .tile-veil,
-    .mark-orbit::before {
+    .mark-pulse {
       animation: none;
+      filter: drop-shadow(0 0 5px var(--mark, #fff));
     }
     .tile-ink:hover {
       transform: none;

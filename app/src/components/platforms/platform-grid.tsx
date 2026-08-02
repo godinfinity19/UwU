@@ -227,11 +227,19 @@ function onInk(hex: string): string {
   return luma < INK_LUMA_FLOOR ? '#ffffff' : hex
 }
 
-/** Well size and glyph size per face — the mark grows as the state improves. */
-const MARK_SIZE: Record<TileFace, { well: number; glyph: string }> = {
-  invite: { well: 46, glyph: 'h-[22px] w-[22px]' },
-  live: { well: 68, glyph: 'h-[34px] w-[34px]' },
-  renew: { well: 58, glyph: 'h-[27px] w-[27px]' },
+/**
+ * Glyph size per face — the mark grows as the state improves.
+ *
+ * There is no "well" any more. The mark used to sit on a rounded square of its
+ * own brand colour at 12%, which put a coloured box around six logos that are
+ * already shapes — Facebook's mark IS a circle, YouTube's IS a rounded
+ * rectangle — so the box was a second container drawn around a container. The
+ * glyph stands on the card now, at the size the face calls for.
+ */
+const MARK_SIZE: Record<TileFace, string> = {
+  invite: 'h-[30px] w-[30px]',
+  live: 'h-[46px] w-[46px]',
+  renew: 'h-[38px] w-[38px]',
 }
 
 /**
@@ -249,18 +257,15 @@ const MARK_SIZE: Record<TileFace, { well: number; glyph: string }> = {
  */
 function MarkWell({ id, face, color }: { id: PlatformId; face: TileFace; color: string }) {
   const reduce = useReducedMotion()
-  const size = MARK_SIZE[face]
   const ailing = face === 'renew'
 
   return (
     <motion.span
-      className={cn('relative flex shrink-0 items-center justify-center rounded-in', ailing && 'mark-orbit')}
+      /* `.mark-pulse` glows via `drop-shadow`, which follows the glyph's own
+         alpha — so an ailing YouTube throbs red along the shape of the logo
+         rather than inside a box drawn around it. */
+      className={cn('relative flex shrink-0 items-center justify-center', ailing && 'mark-pulse')}
       style={{
-        width: size.well,
-        height: size.well,
-        /* The well must be OPAQUE on `renew`, or the orbiting arc behind it
-           shows through the middle instead of only at the rim. */
-        backgroundColor: ailing ? '#131215' : `${color}1f`,
         color: ailing ? 'rgb(255 255 255 / 0.55)' : color,
         ...({ '--mark': color } as React.CSSProperties),
       }}
@@ -268,11 +273,7 @@ function MarkWell({ id, face, color }: { id: PlatformId; face: TileFace; color: 
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 280, damping: 18, mass: 0.7 }}
     >
-      <PlatformIcon platform={id} className={cn('relative', size.glyph)} />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-in ring-1 ring-inset ring-white/10"
-      />
+      <PlatformIcon platform={id} className={cn('relative', MARK_SIZE[face])} />
     </motion.span>
   )
 }
@@ -332,7 +333,7 @@ function GlassAction({
   label: string
   color: string
   busy: boolean
-  onClick: () => void
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
 }) {
   return (
     <button
@@ -446,7 +447,8 @@ function PlatformTile({
 }: {
   id: PlatformId
   status: PlatformStatus
-  onOpen: () => void
+  /** Carries the card's own rect, so the dialog can grow out of THIS card. */
+  onOpen: (origin: DOMRect) => void
   onConnect: () => void
   busy: boolean
 }) {
@@ -468,11 +470,15 @@ function PlatformTile({
 
       {/* The card's own target. BEHIND the content so the face's own button
           wins, and labelled because it holds no text of its own. */}
+      {/* `outline-offset` is POSITIVE now. A negative offset draws the focus
+          ring inside the card's own radius, where a rounded rectangle shows it
+          hardest at the four corners — which read as a hairline flickering in
+          the corners rather than as a focus ring. */}
       <button
         type="button"
-        onClick={onOpen}
+        onClick={(event) => onOpen(event.currentTarget.getBoundingClientRect())}
         aria-label={`فتح ${meta.labelAr}`}
-        className="absolute inset-0 z-10 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white/70"
+        className="absolute inset-0 z-10 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
       />
 
       <ArrowUpLeft
@@ -532,7 +538,15 @@ function PlatformTile({
                     label={action.label}
                     color={mark}
                     busy={busy && action.kind === 'oauth'}
-                    onClick={action.kind === 'oauth' ? onConnect : onOpen}
+                    onClick={
+                      action.kind === 'oauth'
+                        ? onConnect
+                        : (event: React.MouseEvent<HTMLButtonElement>) =>
+                            onOpen(
+                              (event.currentTarget.closest('.tile-ink') as HTMLElement)
+                                .getBoundingClientRect(),
+                            )
+                    }
                   />
                 </div>
               )}
@@ -573,8 +587,17 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
   const { statuses, refresh } = useLiveStatuses(initialStatuses)
   const { toast, dismiss } = useOAuthOutcome(refresh)
   const [active, setActive] = useState<PlatformId | null>(null)
+  /* Where the dialog should come FROM. Captured at the click, because by the
+     time it animates the card may be under a scrim and re-measuring would give
+     the wrong answer. */
+  const [origin, setOrigin] = useState<DOMRect | null>(null)
   const [connecting, setConnecting] = useState<PlatformId | null>(null)
   const byId = new Map(statuses.map((s) => [s.id, s]))
+
+  const open = useCallback((id: PlatformId, rect: DOMRect) => {
+    setOrigin(rect)
+    setActive(id)
+  }, [])
 
   // The popup answered — either way it is no longer in flight, so the button
   // stops saying it is opening one.
@@ -617,7 +640,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
               id={id}
               status={status}
               busy={connecting === id}
-              onOpen={() => setActive(id)}
+              onOpen={(rect) => open(id, rect)}
               onConnect={() => connect(id)}
             />
           )
@@ -627,6 +650,7 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
       <PlatformDrawer
         platformId={active}
         status={activeStatus}
+        origin={origin}
         onClose={() => setActive(null)}
         onChanged={refresh}
       />

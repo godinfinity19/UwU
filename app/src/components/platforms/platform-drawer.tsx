@@ -39,14 +39,53 @@ const EASE = [0.22, 1, 0.36, 1] as const
  * so card-coloured text was being rendered on a dark ground. It is `.sheet` now,
  * a white card that floats.
  */
+const DIALOG_MAX_W = 720
+const DIALOG_MAX_H = 820
+
+/**
+ * The dialog's opening move: it grows OUT of the card that was pressed.
+ *
+ * A modal that fades in at the centre of the screen has no relationship to the
+ * thing you clicked — you press a card on the right and a panel appears in the
+ * middle, and the eye has to find it again. Measuring the card and starting the
+ * dialog there turns two objects into one: the card expands, and closing runs it
+ * backwards so it lands back where it belongs. This is the macOS window-open
+ * gesture and the reason it works is continuity, not decoration.
+ *
+ * `rotateX` is small on purpose. Enough that the panel reads as swinging toward
+ * you off a surface rather than merely scaling; more than about 10° and the type
+ * visibly skews during the first frames.
+ */
+function originTransform(origin: DOMRect | null | undefined) {
+  if (typeof window === 'undefined' || !origin) {
+    return { opacity: 0, scale: 0.965, y: 16, x: 0, rotateX: 6 }
+  }
+  const width = Math.min(window.innerWidth * 0.94, DIALOG_MAX_W)
+  const height = Math.min(window.innerHeight * 0.88, DIALOG_MAX_H)
+  return {
+    opacity: 0,
+    /* Distance from the viewport centre — where the dialog will end up — to the
+       centre of the card that was pressed. */
+    x: origin.left + origin.width / 2 - window.innerWidth / 2,
+    y: origin.top + origin.height / 2 - window.innerHeight / 2,
+    /* One scale, from the card's larger dimension, so a wide card does not
+       stretch on the way in. */
+    scale: Math.max(origin.width / width, origin.height / height),
+    rotateX: 8,
+  }
+}
+
 export function PlatformDrawer({
   platformId,
   status,
+  origin,
   onClose,
   onChanged,
 }: {
   platformId: PlatformId | null
   status: PlatformStatus | null
+  /** The rect of the card that opened this, so it can grow out of it. */
+  origin?: DOMRect | null
   onClose: () => void
   /** Something was connected or disconnected — re-read the vault, don't wait. */
   onChanged?: () => void
@@ -110,7 +149,10 @@ export function PlatformDrawer({
   return (
     <AnimatePresence>
       {open && meta && platformId && status && (
-        <div className="fixed inset-0 z-50">
+        /* `perspective` lives on the ANCESTOR, never on the animated element —
+           a 3D transform reads as depth only when the vanishing point belongs
+           to the scene rather than to the object moving in it. */
+        <div className="fixed inset-0 z-50" style={{ perspective: 1600 }}>
           {/* `.scrim-dialog`, not `.overlay-glass`. The "orange glow around the
               dialog" the owner kept seeing was this layer being too thin: at 40%
               ink over a 3px blur, six dark cards with a moving colour tide bleed
@@ -135,10 +177,21 @@ export function PlatformDrawer({
                made of. `.sheet` stays what it is for menus, where a popover
                that lets the page through is just harder to read. */
             className="glass-panel absolute inset-0 m-auto flex max-h-[min(88vh,820px)] w-[min(94vw,720px)] flex-col overflow-hidden rounded-card"
-            initial={{ opacity: 0, scale: 0.965, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.975, y: 10 }}
-            transition={{ duration: 0.3, ease: EASE }}
+            style={{ transformOrigin: 'center center' }}
+            initial={originTransform(origin)}
+            animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0 }}
+            exit={originTransform(origin)}
+            /* A spring, not a duration. The panel is standing UP off the card —
+               a little overshoot is what makes that read as a physical hinge
+               rather than as a resize. `opacity` is separated out and much
+               faster, or the panel spends its whole overshoot half-transparent. */
+            transition={{
+              type: 'spring',
+              stiffness: 260,
+              damping: 30,
+              mass: 0.9,
+              opacity: { duration: 0.18, ease: EASE },
+            }}
           >
             <Header
               platformId={platformId}
