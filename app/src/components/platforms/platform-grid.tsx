@@ -400,6 +400,9 @@ function FootRow({
         {state.label}
       </span>
 
+      {/* The chip says what this card can actually DO, not what an adapter
+          exists for. A "تحليلات" badge on a platform whose insight keys are
+          missing is the same lie the drawer used to tell one layer down. */}
       {hasInsights ? (
         <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
           <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
@@ -519,7 +522,7 @@ function PlatformTile({
                   face={face}
                   state={state}
                   live={face === 'live'}
-                  hasInsights={meta.hasInsights}
+                  hasInsights={status.canReadInsights}
                   note={status.noteAr}
                 />
               ) : (
@@ -559,6 +562,9 @@ function unknownStatus(id: PlatformId): PlatformStatus {
     connectedAt: null,
     expiresAt: null,
     accountName: null,
+    canPublish: false,
+    canReadInsights: false,
+    missingForInsights: [],
   }
 }
 
@@ -586,7 +592,12 @@ export function PlatformGrid({ initialStatuses }: { initialStatuses: PlatformSta
    */
   const connect = useCallback((id: PlatformId) => {
     setConnecting(id)
-    if (!openOAuthPopup(id)) {
+    /* The second argument is the fix for a button that could get stuck forever:
+       close the platform's window without finishing and nothing is ever posted
+       back, so "opening the sign-in window…" was permanent until a reload. Now
+       the window closing — for ANY reason — ends the pending state, and the
+       card is immediately ready for another attempt. */
+    if (!openOAuthPopup(id, () => setConnecting(null))) {
       window.location.href = `/api/connections/${id}/oauth/start`
     }
   }, [])

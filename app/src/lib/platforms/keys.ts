@@ -102,6 +102,53 @@ export const OAUTH_TOKEN_KEY: Partial<Record<PlatformId, SecretKey>> = {
 }
 
 /**
+ * What each platform needs, PER CAPABILITY — and why one boolean was a lie.
+ *
+ * ## The contradiction this removes
+ *
+ * YouTube's card said «متصل», the drawer opened with a green "connected
+ * successfully" banner, and directly underneath it a red one: «اربط يوتيوب
+ * أولًا — مفتاح API ومعرف القناة». Both were correct. They were answering
+ * different questions, and the product only had one word for both:
+ *
+ *   · The OAuth token was present → the PUBLISH path works.
+ *   · The Data API key and channel id were absent → the INSIGHTS adapter has
+ *     nothing to call with.
+ *
+ * "Connected" is not a property of a platform. It is a property of a platform
+ * AND a thing you want to do with it, and the two do not arrive together —
+ * YouTube's publishing comes from a sign-in and its reading comes from a
+ * hand-entered key, which is Google's design, not ours.
+ *
+ * So the vault is asked twice, and every surface says which one it means. A
+ * card that can publish but not measure now says exactly that instead of
+ * claiming a connection and then failing at the first request.
+ *
+ * Instagram's row is the clearest case for the shape: its publish credential is
+ * Facebook's Page token plus its own business id, and it has no insights
+ * adapter at all — a fact no single "connected" flag could ever have carried.
+ */
+export const CAPABILITY_KEYS: Record<
+  PlatformId,
+  { publish: SecretKey[]; insights: SecretKey[] }
+> = {
+  youtube: {
+    publish: ['youtube_oauth_access_token'],
+    insights: ['youtube_data_api_key', 'youtube_channel_id'],
+  },
+  facebook: {
+    publish: ['facebook_page_token', 'facebook_page_id'],
+    insights: ['facebook_page_token', 'facebook_page_id'],
+  },
+  /* Path A (ADR-030): publishes with Facebook's Page token against its own
+     business id. No insights adapter exists for it. */
+  instagram: { publish: ['facebook_page_token', 'instagram_business_id'], insights: [] },
+  threads: { publish: ['threads_user_id', 'threads_access_token'], insights: [] },
+  tiktok: { publish: ['tiktok_access_token'], insights: [] },
+  snapchat: { publish: ['snapchat_access_token'], insights: [] },
+}
+
+/**
  * The credential fields a MANUAL connect should show for a platform.
  *
  * The registry lists every field a platform owns, and for an OAuth platform that

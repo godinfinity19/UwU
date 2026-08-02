@@ -6,10 +6,11 @@ import { CheckCircle2, Settings2, Unplug, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { PLATFORM_REGISTRY } from '@/lib/platforms/registry'
-import type { PlatformId, PlatformStatus } from '@/lib/platforms/types'
+import type { PlatformId, PlatformMeta, PlatformStatus } from '@/lib/platforms/types'
 import { PlatformIcon } from './platform-icons'
 import { ConnectFlow } from './connect-flow'
 import { InsightsPanel } from './insights-panel'
+import { ManualConnectForm } from './manual-connect-form'
 import { DisconnectForm } from './oauth-connect'
 
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -62,21 +63,34 @@ export function PlatformDrawer({
    * transition earns the banner, and it retires itself — the header's live dot
    * carries the state from then on.
    */
-  const wasConnected = useRef(connected)
+  /* ⚠️ `null` means "no baseline yet", and that distinction is the whole fix.
+     Seeding the ref with `connected` looks equivalent and is not: the dialog is
+     always mounted, so `connected` is FALSE whenever it is shut. Opening an
+     already-connected platform therefore read as false→true and fired the
+     "connected successfully!" banner every single time — over a platform linked
+     last week, and (in the same frame) above the panel explaining that its
+     insights keys are missing. The first pass after opening only records where
+     things stood; only a change AFTER that is an event. */
+  const wasConnected = useRef<boolean | null>(null)
   const [celebrate, setCelebrate] = useState(false)
+
   useEffect(() => {
+    if (!open) {
+      wasConnected.current = null
+      setCelebrate(false)
+      return
+    }
+    if (wasConnected.current === null) {
+      wasConnected.current = connected // baseline for this visit, not an event
+      return
+    }
     const justConnected = connected && !wasConnected.current
     wasConnected.current = connected
     if (!justConnected) return
     setCelebrate(true)
     const timer = setTimeout(() => setCelebrate(false), 2600)
     return () => clearTimeout(timer)
-  }, [connected])
-
-  // A fresh dialog starts with a clean slate, or the banner leaks between platforms.
-  useEffect(() => {
-    if (!open) setCelebrate(false)
-  }, [open])
+  }, [open, connected])
 
   // ESC to close + body scroll lock while open.
   useEffect(() => {
@@ -171,7 +185,17 @@ export function PlatformDrawer({
                       )}
                     </AnimatePresence>
 
-                    {meta.hasInsights ? (
+                    {/* ⚠️ `canReadInsights`, NOT `hasInsights`.
+                        `hasInsights` says an adapter EXISTS for this platform;
+                        it says nothing about whether the credentials that
+                        adapter needs are in the vault. YouTube ships an adapter
+                        and needs a Data API key + channel id that a sign-in
+                        never provides — so mounting the panel on `hasInsights`
+                        alone rendered a red «اربط يوتيوب أولًا» underneath a
+                        green «تم الاتصال بنجاح» about the same platform, in the
+                        same frame. Both were true. Only one question was being
+                        asked. */}
+                    {status.canReadInsights ? (
                       <motion.div
                         initial={celebrate ? { opacity: 0, y: 14 } : false}
                         animate={{ opacity: 1, y: 0 }}
@@ -180,9 +204,7 @@ export function PlatformDrawer({
                         <InsightsPanel platform={platformId} />
                       </motion.div>
                     ) : (
-                      <p className="rounded-card border border-dashed border-ink-150 px-6 py-14 text-center text-sm text-muted">
-                        هذه المنصة موصولة — ولا يوجد لها قياس بعد.
-                      </p>
+                      <PublishOnly meta={meta} status={status} onChanged={onChanged} />
                     )}
                   </motion.div>
                 ) : (
@@ -212,6 +234,79 @@ export function PlatformDrawer({
         </div>
       )}
     </AnimatePresence>
+  )
+}
+
+/**
+ * Connected for publishing, not for measuring — said plainly, once.
+ *
+ * This is the state that used to render an insights panel and let it fail. Two
+ * different shapes, because they are two different facts:
+ *
+ *   · an adapter EXISTS and its keys are missing → name the keys, and open the
+ *     door that takes them. This is actionable, so it gets a form.
+ *   · no adapter exists at all → the platform is fully connected and there is
+ *     simply nothing to read. Nothing is missing; nothing is broken. Saying
+ *     "add your keys" here would be inventing a task.
+ */
+function PublishOnly({
+  meta,
+  status,
+  onChanged,
+}: {
+  meta: PlatformMeta
+  status: PlatformStatus
+  onChanged?: () => void
+}) {
+  const fixable = status.missingForInsights.length > 0
+  const fields = meta.fields.filter((f) => status.missingForInsights.includes(f.vaultKey))
+
+  if (!fixable) {
+    return (
+      <div className="glass-tile px-6 py-12 text-center">
+        <p className="text-card font-semibold text-ink-900">{meta.labelAr} موصول ويستقبل النشر</p>
+        <p className="mx-auto mt-2 max-w-[46ch] text-sm leading-relaxed text-ink-600">
+          هذه المنصة لا تعيد أرقامًا للوحة بعد — لا يوجد لها قياس مبنيّ، ولا ينقصك شيء لتشغيله.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="glass-tile flex items-start gap-3 px-4 py-3.5">
+        <span
+          aria-hidden
+          className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-success-fill ring-2 ring-success-fill/25"
+        />
+        <p className="text-sm leading-relaxed text-ink-700">
+          <span className="font-semibold text-ink-900">النشر يعمل.</span> التحليلات هي الناقصة —
+          {meta.labelAr} يمنح النشر بتسجيل الدخول ويمنح القراءة بمفتاح يُدخَل بالإيد، وهذا تصميم
+          المنصة نفسها لا اختيارنا.
+        </p>
+      </div>
+
+      <div>
+        <h3 className="text-lead font-semibold text-fg">شغّل التحليلات</h3>
+        <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
+          احفظ هاتين القيمتين وتبدأ الأرقام في الظهور هنا مباشرة. لا تؤثّران على النشر إطلاقًا.
+        </p>
+      </div>
+
+      <ManualConnectForm
+        meta={meta}
+        status={status}
+        onlyKeys={status.missingForInsights}
+        onSaved={onChanged}
+      />
+
+      {fields.length > 0 && (
+        <p className="text-xs leading-relaxed text-ink-500">
+          الحقول أعلاه هي بالضبط ما ينقص:{' '}
+          <span className="font-medium text-ink-700">{fields.map((f) => f.labelAr).join(' · ')}</span>
+        </p>
+      )}
+    </div>
   )
 }
 

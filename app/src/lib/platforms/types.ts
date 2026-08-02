@@ -79,6 +79,22 @@ export type PlatformStatus = {
   expiresAt: string | null
   /** the account the exchange reported, when it reported one */
   accountName: string | null
+  /**
+   * ── the two capabilities, asked separately ────────────────────────────────
+   *
+   * "Connected" is not a property of a platform. It is a property of a platform
+   * AND a thing you want to do with it, and for YouTube the two do not arrive
+   * together: publishing comes from a sign-in, reading comes from a hand-entered
+   * API key. Collapsing them into one flag is what produced a card that said
+   * «متصل» over a panel that said «اربط يوتيوب أولًا» — both true, one word.
+   *
+   * `state` still answers "is there a working link at all" (it is `partial` when
+   * one capability works and another does not). These two say WHICH.
+   */
+  canPublish: boolean
+  canReadInsights: boolean
+  /** Vault keys the insights adapter needs and does not have. */
+  missingForInsights: string[]
 }
 
 // ── Insights ────────────────────────────────────────────────────────────────

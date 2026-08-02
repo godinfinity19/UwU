@@ -1,5 +1,5 @@
 import { SECRET_KEYS, listSecretKeys, type SecretKey } from '@/lib/secrets'
-import { APP_KEYS, OAUTH_TOKEN_KEY } from './keys'
+import { APP_KEYS, CAPABILITY_KEYS, OAUTH_TOKEN_KEY } from './keys'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from './registry'
 import type { DisconnectReason, PlatformId, PlatformStatus } from './types'
 
@@ -20,6 +20,9 @@ const NOTE_IG_NO_BUSINESS_AR =
   'فيسبوك مربوط، لكن الصفحة ليس عليها حساب إنستجرام احترافي — اربط الحساب بالصفحة ثم سجّل الدخول بفيسبوك مرة أخرى'
 /** Instagram has no sign-in of its own — it comes with Facebook. */
 const NOTE_IG_NEEDS_FACEBOOK_AR = 'إنستجرام يُفعَّل مع فيسبوك — اربط فيسبوك أولًا'
+/** Publishing works; reading does not. Say which, not "not connected". */
+const NOTE_PUBLISH_ONLY_AR =
+  'النشر يعمل — والتحليلات تحتاج مفتاح API ومعرّف القناة من «الربط اليدوي»'
 
 /* `OAUTH_TOKEN_KEY` used to be declared here. It now lives in `./keys` beside
    the two lists a disconnect needs, because "what makes this connected" and
@@ -45,7 +48,48 @@ export async function getPlatformStatuses(orgId: string): Promise<PlatformStatus
   const rows = await listSecretKeys(orgId)
   const present = new Set(rows.map((row) => row.key))
   const metaByKey = new Map(rows.map((row) => [row.key, row.meta]))
-  return PLATFORM_ORDER.map((id) => computeStatus(id, present, metaByKey))
+  return PLATFORM_ORDER.map((id) => withCapabilities(computeStatus(id, present, metaByKey), present))
+}
+
+/**
+ * Ask the vault the two questions separately, and let the answers disagree.
+ *
+ * A platform that can publish but cannot be measured is a real, common and
+ * perfectly workable state — it is YouTube's default one, because Google issues
+ * publishing through a sign-in and reading through a hand-entered API key. The
+ * product used to call that "connected" and then render an insights panel that
+ * immediately said «اربط يوتيوب أولًا», so the same drawer carried a green
+ * banner and a red one about the same platform at the same moment.
+ *
+ * `state` is downgraded to `partial` when exactly one capability is available,
+ * and the note names the missing half instead of the whole connection.
+ */
+function withCapabilities(base: PlatformStatus, present: Set<string>): PlatformStatus {
+  const needs = CAPABILITY_KEYS[base.id]
+  const has = (keys: string[]) => keys.length > 0 && keys.every((key) => present.has(key))
+
+  const canPublish = has(needs.publish) && base.reason !== 'expired'
+  const canReadInsights = has(needs.insights) && base.reason !== 'expired'
+  const missingForInsights = needs.insights.filter((key) => !present.has(key))
+
+  /* A platform with no insights adapter is not "missing" anything — there is
+     nothing to ask it for. Only a platform that HAS one and lacks its keys is
+     half-connected. */
+  const hasInsightsAdapter = needs.insights.length > 0
+  const halfConnected = base.state === 'connected' && hasInsightsAdapter && !canReadInsights
+
+  if (!halfConnected) return { ...base, canPublish, canReadInsights, missingForInsights }
+
+  return {
+    ...base,
+    state: 'partial',
+    reason: 'incomplete-fields',
+    missingKeys: missingForInsights,
+    noteAr: NOTE_PUBLISH_ONLY_AR,
+    canPublish,
+    canReadInsights,
+    missingForInsights,
+  }
 }
 
 function computeStatus(
@@ -100,6 +144,11 @@ function computeStatus(
     connectedAt: null,
     expiresAt: null,
     accountName: null,
+    /* Filled by `withCapabilities` — the one place that asks the vault per
+       capability, so no branch here can answer it differently. */
+    canPublish: false,
+    canReadInsights: false,
+    missingForInsights: [],
   }
 }
 
@@ -173,5 +222,8 @@ function computeOAuthStatus(
     connectedAt,
     expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
     accountName,
+    canPublish: false,
+    canReadInsights: false,
+    missingForInsights: [],
   }
 }

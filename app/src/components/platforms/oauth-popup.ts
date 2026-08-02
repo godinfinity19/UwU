@@ -56,11 +56,41 @@ function isOAuthMessage(data: unknown): data is OAuthResult & { channel: string 
  *          message. `false` when the browser blocked it, and the caller must
  *          navigate the top window instead.
  */
-export function openOAuthPopup(platform: string): boolean {
+export function openOAuthPopup(platform: string, onAbandoned?: () => void): boolean {
   const url = `/api/connections/${platform}/oauth/start?popup=1`
   const win = window.open(url, `rf-oauth-${platform}`, POPUP_FEATURES)
   if (!win) return false
   win.focus()
+
+  /**
+   * Watch for the window closing WITHOUT an answer.
+   *
+   * Somebody opens the platform's consent screen, changes their mind, and hits
+   * the X. No message is ever posted, so the button that said "opening the
+   * sign-in window…" said it forever — and a control stuck in a loading state
+   * is worse than one that failed, because there is nothing to press and
+   * nothing to read. The page had to be reloaded to try again.
+   *
+   * `window.closed` is the only signal available: the popup is cross-origin for
+   * most of its life (it is on tiktok.com or facebook.com), so `unload` and
+   * every other event on it are unreachable. Polling that one boolean is not a
+   * workaround — it is the API.
+   *
+   * A success ALSO closes the window, which fires this too. That is harmless:
+   * both paths mean "no longer in flight", and the result arrives on its own
+   * channel.
+   */
+  if (onAbandoned) {
+    const poll = window.setInterval(() => {
+      if (!win.closed) return
+      window.clearInterval(poll)
+      onAbandoned()
+    }, 400)
+    /* Stop watching after the state cookie's own lifetime. A popup left open
+       for ten minutes cannot complete anyway — the CSRF state has expired — so
+       there is nothing left to wait for and no reason to keep a timer alive. */
+    window.setTimeout(() => window.clearInterval(poll), 10 * 60_000)
+  }
   return true
 }
 
