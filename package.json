@@ -10,6 +10,7 @@
   "scripts": {
     "setup": "npm --prefix app install && npm run hooks:install",
     "hooks:install": "node scripts/setup-hooks.mjs",
+    "hooks:verify": "node scripts/setup-hooks.mjs --verify",
     "scan:secrets": "gitleaks git . --redact --no-banner",
     "scan:secrets:staged": "gitleaks git --staged --redact --no-banner",
     "dev": "npm --prefix app run dev",

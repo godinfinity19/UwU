@@ -56,11 +56,36 @@ function main() {
     }
   })()
 
+  /* `--verify` reports without changing anything, and exits non-zero when the
+     gate is not live. Use it when you want to KNOW, not to fix. */
+  const verifyOnly = process.argv.includes('--verify')
+
   if (current === HOOKS_DIR) {
-    console.log(`✓ core.hooksPath already set to ${HOOKS_DIR}`)
+    console.log(`✓ core.hooksPath is ${HOOKS_DIR} — the pre-commit gate is live`)
+  } else if (verifyOnly) {
+    console.error(
+      `✖ core.hooksPath is ${current ? `"${current}"` : 'unset'}, not ${HOOKS_DIR}.\n` +
+        '  The pre-commit secret gate is NOT running. Fix: npm run hooks:install',
+    )
+    process.exitCode = 1
+    return
   } else {
     git('config', 'core.hooksPath', HOOKS_DIR)
     console.log(`✓ core.hooksPath set to ${HOOKS_DIR}${current ? ` (was: ${current})` : ''}`)
+  }
+
+  /* THIS HAS ALREADY HAPPENED ONCE. `core.hooksPath` is a single repository-wide
+     setting — it lives in `.git/config`, which every worktree of this repo
+     SHARES — so any tool, script or parallel session that writes it silently
+     disarms the gate everywhere, for everyone, with no error and no output. A
+     commit then succeeds looking exactly like a commit that was scanned.
+     That is precisely why the history scan in CI is not redundant with this
+     hook: the hook can be switched off by accident, and CI cannot. */
+  if (current && current !== HOOKS_DIR) {
+    console.warn(
+      `! it had been pointed at "${current}" — commits made in that window were NOT scanned.\n` +
+        '    Run `npm run scan:secrets` to check the history before trusting them.',
+    )
   }
 
   /* Report, do not enforce. The hook itself fails closed when gitleaks is
