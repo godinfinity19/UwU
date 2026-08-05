@@ -17,6 +17,17 @@ const unscoped = `${SUPABASE_URL}/rest/v1/clips?select=*&status=eq.draft`
 // unmarked: the same table, org scoped — must stay silent
 const scoped = `${SUPABASE_URL}/rest/v1/clips?org_id=eq.${orgId}&select=*`
 
+// THE REGRESSION CASE, and the reason this fixture exists at all. This is the
+// real shape of build-unified.mjs:539 — the exact line SEC-24 is about. There
+// is NO org filter; `org_id` appears only in the SELECT LIST, as a column being
+// read back. An exemption that looks for the bare word "org_id" scores this as
+// safe and the rule goes blind to the very defect it is named after.
+// SEMGREP-EXPECT: no-postgrest-tenant-query-without-org-filter
+const selectListOnly = `${SUPABASE_URL}/rest/v1/clips?id=eq.${orgId}&select=id,org_id,caption,title`
+
+// unmarked: an org predicate nested in `and=(…)` is still an org predicate
+const nested = `${SUPABASE_URL}/rest/v1/posts?and=(org_id.eq.${orgId},status.eq.draft)&select=*`
+
 // SEMGREP-EXPECT: no-hardcoded-uuid-in-pipeline
 const ORG = '7f3c1b90-2d44-4e18-9a05-6c8b21df4e77'
 

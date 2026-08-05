@@ -8,8 +8,13 @@ name: CI
 on:
   push:
     branches: [main, design-transplant, phase0-security]
+  # `design-transplant` is listed because it is the remote's ACTUAL default
+  # branch (`git ls-remote --symref origin HEAD`), not `main`. With `main`
+  # alone, a pull request opened with git's default base targets
+  # `design-transplant` and runs **zero** CI — every gate below silently
+  # skipped on the one path most likely to be used.
   pull_request:
-    branches: [main]
+    branches: [main, design-transplant]
 
 # A second push to the same branch cancels the first — a queue of runs against
 # superseded commits tells you nothing and costs minutes.
@@ -76,9 +81,13 @@ jobs:
       # absent entirely for pull_request events. In both cases there is no usable
       # range, so the step scans the single HEAD commit rather than silently
       # scanning nothing and reporting success.
+      # Pinned to the version the findings in ISSUES.md were actually produced
+      # with, for the same reason gitleaks is pinned above: a scanner that
+      # disagrees with the one a developer ran locally turns every CI failure
+      # into an argument about the tool instead of the finding.
       - name: Install TruffleHog
         env:
-          TRUFFLEHOG_VERSION: 3.90.10
+          TRUFFLEHOG_VERSION: 3.96.0
         run: |
           curl -sSfL \
             "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz" \
@@ -151,9 +160,11 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # Same pinning rule as gitleaks and TruffleHog: this is the version the
+      # 60 standing findings and the self-test expectations were measured with.
       - name: Install semgrep
         run: |
-          pipx install semgrep==1.145.0
+          pipx install semgrep==1.172.0
           semgrep --version
 
       # RUNS FIRST, AND IT IS A HARD GATE. A Semgrep rule can stop matching and

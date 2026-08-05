@@ -53,8 +53,21 @@ rules:
       - pattern-regex: >-
           /(clips|posts|source_videos|org_secrets|platform_accounts|published_posts|agent_actions)\?[^`'"]*
       # …with no org scoping anywhere in it.
+      #
+      # ⚠️ THE EXEMPTION MUST DEMAND A *PREDICATE*, NOT THE WORD.
+      # This originally read `…*org_id` — the bare string — and it therefore
+      # exempted the single line this entire rule was written for:
+      #     `${SUPA}/clips?id=eq.{{ $json.body.clipId }}&select=id,org_id,caption,…`
+      # (build-unified.mjs:539). That `org_id` is in the SELECT LIST — a column
+      # being read back — not a filter. Asking for a column by name is the
+      # opposite of restricting rows by it, and the rule scored it as safe. The
+      # scan stayed green, the rule's own message still said "SEC-24", and the
+      # deepest hole in the repo sat inside its blind spot.
+      # `org_id=` is a PostgREST filter (`org_id=eq.…`, `org_id=in.…`);
+      # `org_id.eq.` is the same predicate nested inside `and=(…)`. A select
+      # list can contain neither.
       - pattern-not-regex: >-
-          /(clips|posts|source_videos|org_secrets|platform_accounts|published_posts|agent_actions)\?[^`'"]*org_id
+          /(clips|posts|source_videos|org_secrets|platform_accounts|published_posts|agent_actions)\?[^`'"]*org_id(=|\.eq\.)
 
   # The dashboard half of the same defect: a real call chain on the admin
   # client, which DOES have an AST, so it gets a structural rule.

@@ -182,6 +182,75 @@ entries:
       have been probed first.
     evidence: models.list included gemini-2.5-flash; generateContent returned 404.
 
+  - kind: mistake
+    what: >-
+      The rule written for SEC-24, carrying SEC-24 in its own message, did not
+      catch SEC-24 — and I reported that it did.
+    why: >-
+      The exemption matched the bare word `org_id`, and build-unified.mjs:539
+      reads `clips?id=eq.{{...}}&select=id,org_id,caption,...` — the column in a
+      SELECT LIST, a value being read back, not a filter restricting rows.
+      Asking for a column by name is the opposite of scoping by it. The
+      self-test could not catch it either, because its positive fixture was a
+      tidy `clips?select=*&status=eq.draft` — a case shaped like my mental model
+      rather than like production code. This is ME-12 recurring forty-five
+      minutes after ME-12 was written, which means the lesson had been recorded
+      but not APPLIED to the rule I wrote next.
+    evidence: >-
+      Found by an adversarial critic pass, not by the scan. Exemption now
+      requires a predicate (`org_id=` or `org_id.eq.`); line 539's real shape is
+      a permanent fixture; findings 60 -> 65, this rule 8 -> 13. ISSUES.md ME-13.
+
+  - kind: decision
+    what: Fixtures must be lifted from real lines in this repository.
+    why: >-
+      A simplified fixture tests the author's idea of the defect, not the
+      defect. Both scanner holes this session came from that gap, and both were
+      invisible to a green scan.
+    evidence: .semgrep/selftest/n8n.fixture now carries the literal shape of build-unified.mjs:539.
+
+  - kind: measurement
+    what: A pull request into the remote's actual default branch ran zero CI.
+    why: >-
+      ci.yml declared `pull_request: branches: [main]`, but `git ls-remote
+      --symref origin HEAD` says the default branch is `design-transplant`. Every
+      gate built in this phase was skippable by the most ordinary possible
+      action — opening a PR with git's default base.
+    evidence: >-
+      Both branches now listed; scan:code:diff rebaselined from origin/main
+      (a 19-commit diff) to origin/design-transplant.
+
+  - kind: decision
+    what: Closed INF-6 rather than leaving a resolved item filed as open 🔴.
+    why: >-
+      It claimed there was no GitHub remote. There is, and all three branch heads
+      match it. A register carrying resolved high-severity rows stops being read
+      as the answer to "what is wrong today", which is the only job it has. Its
+      closure also unblocks owner task د-١-ب, which was premised on the absent remote.
+    evidence: git ls-remote origin; ISSUES.md §6.
+
+  - kind: deviation
+    what: >-
+      Did not copy STOP3-isolation.en.md into the worktree, though it is invisible
+      from here.
+    why: >-
+      It is the owner's brief, untracked, written minutes ago and possibly still
+      being edited. Committing someone's draft into a branch is not mine to do.
+      Named by absolute path in REMASTER-PLAN/HANDOFF.md instead, which solves
+      discoverability without taking ownership of the file.
+    evidence: E:\n8n ERP ZAC CODES\REMASTER-PLAN\STOP3-isolation.en.md, 202 lines, untracked.
+
+  - kind: decision
+    what: Corrected W-13 from "an open owner decision" to "pinning is forbidden".
+    why: >-
+      STOP3 §0 records that the Gemini call is scheduled for deletion from
+      build-unified.mjs. Pinning a call that is about to be removed is work
+      thrown away, and the register was about to send the next session to do it.
+      Note the root cause the brief itself states: fifteen AI-architecture
+      decisions lived only in a planning document and never reached
+      DECISIONS.md, which is why STOP2 §5 asked for a wrong thing at all.
+    evidence: STOP3-isolation.en.md §0; ISSUES.md W-13.
+
   - kind: decision
     what: Did not install Sentry.
     why: >-
@@ -190,4 +259,114 @@ entries:
       media-worker/server.mjs). Installing it now relocates the leak to a third
       party and widens it. It comes after SEC-13 closes.
     evidence: STOP2 §4; SEC-13 and SEC-25 in ISSUES.md.
+```
+
+---
+
+## 2026-08-05 · phase0-security · PHASE0-COMPLETION · STEP 1 — record the settled architecture
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Closing INF-6 by moving its row into the closed section did not close it —
+      memory-check still counted it open and the push gate failed.
+    why: >-
+      The register's counter keys on the id PREFIX, not the section: `CLOSED =
+      CL-`. A row keeps its meaning from its id, not from where it sits in the
+      file. I assumed the section was the state, and the machine that exists
+      precisely to catch that assumption caught it.
+    evidence: >-
+      scripts/memory-check.mjs:97-104 states the convention in a comment.
+      Fixed by recording it as CL-18 naming INF-6 in its text, which also keeps
+      ADR-047's rule that one defect never carries two live ids. 35 open / 18 closed, green.
+
+  - kind: decision
+    what: >-
+      Recorded four settled decisions as ADR-050..053 before touching any code,
+      as STEP 1 requires.
+    why: >-
+      Fifteen AI-architecture decisions were settled with the owner and reached
+      planning documents and an external journal but never DECISIONS.md. The
+      cost was concrete and already paid: STOP2 §5 ordered a model pin inside
+      build-unified.mjs while a settled decision said that call is leaving the
+      file. The instruction was architecturally wrong BEFORE it was technically
+      wrong, and nothing binding could have caught it. I refused it on a 404 —
+      the right outcome reached by luck, not by the register.
+    evidence: DECISIONS.md:463 (ADR-050), :480 (051), :490 (052), :497 (053).
+
+  - kind: decision
+    what: Rewrote ROADMAP.md "Current focus" from Phase 2 to the Phase 0 boundary.
+    why: >-
+      It still described the Phase 2 pipeline chain and was never updated when
+      Phase 0 took over the NOW block, so the two most-read orientation sections
+      disagreed about what is being worked on. The boundary's value is that the
+      exclusions (SEC-5/6/7/9, all W-*, all PRD-*) are a decision with a stated
+      test — "does it block a second paying customer" — rather than an oversight
+      discovered later.
+    evidence: ROADMAP.md "Current focus"; ADR-053.
+```
+
+---
+
+## 2026-08-05 · phase0-security · PHASE0-COMPLETION · STEP 2 — getn8n.mjs
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Extracted the envelope crypto into n8n/workflows/envelope.mjs instead of
+      leaving it inside getn8n.mjs.
+    why: >-
+      SEC-12 is a claim about behaviour, so it needed a test, and getn8n.mjs
+      cannot be imported by one — its first line is `import pg from 'pg'` and the
+      repository root installs no dependencies at all. Splitting the pure half
+      out is the same move ADR-048 already made for media-worker/yt-errors.mjs,
+      and it is the only reason SEC-12 is now proven rather than asserted.
+    evidence: 12 tests pass; `npm test` runs 23 across both suites.
+
+  - kind: decision
+    what: Reused deploy.sh's "NAME -> path (cat it when you need it)" shape verbatim.
+    why: >-
+      The brief asked for it and the reason is sound: two conventions for "here
+      is where the secret went" means one of them gets forgotten. Also called
+      chmod AFTER the write, not only via the `mode` option — `mode` applies at
+      creation, so a re-run over an existing file would silently keep whatever
+      permissions it already had.
+    evidence: media-worker/deploy.sh:12 (secret_or_new); getn8n.mjs writeFileSync + chmodSync.
+
+  - kind: mistake
+    what: I corrupted the encoding of the whole of ISSUES.md while removing two rows.
+    why: >-
+      Used PowerShell Get-Content | Set-Content -Encoding utf8. The WRITE was
+      correct; the READ was not. Windows PowerShell 5.1 reads with the system
+      ANSI codepage unless told otherwise, so every Arabic byte became a CP1252
+      character and the utf8 write then baked that misreading in — 31,656
+      characters became 48,665. The project's own guidance warns about
+      Set-Content's encoding and I applied exactly half of it.
+    evidence: >-
+      Recovered by reversing the CP1252 map in node; git diff --stat afterwards
+      showed 4 insertions / 5 deletions, proving no whole-file re-encode
+      survived. ISSUES.md ME-14. Note this was recoverable only because the
+      transform is lossless — `git checkout` would have destroyed every
+      uncommitted edit of this session.
+
+  - kind: deviation
+    what: Did not change SEC-29 (`ssl: { rejectUnauthorized: false }`) in the same file.
+    why: >-
+      It is a real defect in the file I was editing, and I could not test it.
+      Verifying the pooler's certificate needs production credentials I do not
+      have, and flipping TLS verification blind could break the operator's only
+      way to read these credentials at the exact moment they need it to confirm
+      a rotation. Left in place with a comment naming SEC-29 so it reads as
+      tracked rather than overlooked.
+    evidence: n8n/workflows/getn8n.mjs, pg.Client options.
+
+  - kind: measurement
+    what: The live database run required by STEP 2's VERIFY could not be performed.
+    why: >-
+      It needs PGHOST / PGUSER / PGPASSWORD and ENC_KEY for production. I do not
+      hold them and should not. Everything that does not need them is measured:
+      12 envelope tests, a syntax check, and the print path read by eye.
+    evidence: "`node --check` OK; pg not installed at repo root; 12/12 tests pass."
 ```

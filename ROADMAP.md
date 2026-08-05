@@ -26,7 +26,25 @@ behind an interface without touching the core.
   - _Acceptance:_ deployed environment, documented runbook, monitored, tests green.
 
 ## Current focus
-Phase 2: **full pipeline LIVE end-to-end, incl. auto-latest, on the owner's channel.** Resolver picks the newest landscape upload → authenticated pipeline → dedup + landscape guard → Gemini 3×95–120s → 9:16 clips → draft rows in Supabase. Secrets in the encrypted `org_secrets` vault (service-role only); webhooks require `x-rf-secret`. Next: cleanup workflow (manual) → **dashboard Pipeline UI** (list drafts + preview + "Start clip job"/"Process latest" buttons) → optional Schedule trigger for full automation → rotate the chat-exposed secrets → finish SSH hardening.
+
+**Phase 0 — security & tenant isolation (ADR-053).** This section previously described
+Phase 2 and was not rewritten when Phase 0 took over; corrected 2026-08-05.
+
+- **IN:** every tenant-isolation defect · every silent failure · every rotation blocker ·
+  observability · triage of the scanner backlog.
+- **OUT, deliberately:** `SEC-5` `SEC-6` `SEC-7` `SEC-9`, all `W-*`, all `PRD-*`. They are
+  real and stay registered. **None of them blocks a second paying customer** — that is the
+  only test being applied. Recorded as a decision so the exclusion is not mistaken for an
+  oversight.
+- **Done when:** two organisations run the full pipeline **concurrently, on the same public
+  video**, and neither can read, overwrite, or publish on behalf of the other — **proved by
+  a committed test, not by reading** — and every failure on that path is named and visible.
+  Anything less is not Phase 0 complete, however much was built.
+- **`phase0-security` does not merge until that proof exists.** `main` is 19 commits behind
+  and this branch already contains `design-transplant` in full; one reviewed merge at the
+  end brings everything. (Owner-delegated and settled — not to be re-opened.)
+
+**Phase 2 (resumes after Phase 0):** full pipeline LIVE end-to-end, incl. auto-latest, on the owner's channel. Resolver picks the newest landscape upload → authenticated pipeline → dedup + landscape guard → Gemini 3×95–120s → 9:16 clips → draft rows in Supabase. Secrets in the encrypted `org_secrets` vault (service-role only); webhooks require `x-rf-secret`. Next: cleanup workflow (manual) → **dashboard Pipeline UI** (list drafts + preview + "Start clip job"/"Process latest" buttons) → optional Schedule trigger for full automation → rotate the chat-exposed secrets → finish SSH hardening.
 
 **NOW (2026-08-05, LATEST):** **🔬 Phase 0 · STOP ② — two scanners that ask what gitleaks cannot, and the scanner that caught itself lying.** (ADR-049)
 - **🟢 TruffleHog over the full history: 0 verified findings across 142 commits** — and the number is only worth reading because the instrument was validated first. Six randomised credential shapes were planted and all six detected. The *first* control used AWS's documentation key pair, which every scanner deny-lists; trusting that zero would have been ME-6 for the second time.

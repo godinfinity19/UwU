@@ -438,6 +438,67 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Decision: **Three tools, three different questions, kept separate on purpose.** gitleaks = "does it look like a secret" (index + pushed history). TruffleHog `--only-verified` = "does it still authenticate", which is what separates a burned key from a live one and is the only reason its zero over 142 commits is worth reading. Semgrep = structure. None subsumes another, and collapsing them would repeat the mistake of trusting one alone.
 - Decision: **The n8n rules are `pattern-regex`, and that is not laziness.** `n8n/workflows/build-unified.mjs` is a *builder*: it emits a workflow as JSON, so every query it produces is a string literal with no `.from()` call and no member chain. A structural rule sees nothing there and would report a **clean pass over the single most dangerous file in the repo**. A false all-clear is worse than no rule. Structural rules cover the dashboard, where real call chains exist.
 - Decision: **The rules are tested, and the test runs before the rules are believed.** This is the load-bearing decision. While removing a false positive, an exclusion written as *"reject any argument whose text starts with a quote"* silently blinded `no-secret-in-console` to `console.log('N8N_API_KEY=' + decrypt(…))` in `getn8n.mjs` — a genuine credential print. The scan still exited 0, still printed `Rules run: 7`, still reported success. **A scanner's failure mode is a smaller number, and a smaller number is what everyone is hoping to see.** So `.semgrep/selftest/` marks lines that must fire and negative controls that must stay silent, `scripts/semgrep-selftest.mjs` fails in both directions, and CI runs it **first** with `SEMGREP_REQUIRED=1` so a missing binary fails instead of skipping quietly.
-- Decision: **CI gates what a change introduces, not the standing backlog.** 60 findings are open and registered. Failing on all of them would make CI permanently red, and a permanently red gate is one people learn to ignore — worse than no gate. A `--baseline-commit` step blocks anything new; a second, deliberately non-blocking step prints the full inventory on every run so the backlog cannot drift out of sight.
+- Decision: **A fixture must look like the code, not like the idea.** Added after the ruleset shipped and was immediately found to have a hole of exactly the kind it was built to close: `no-postgrest-tenant-query-without-org-filter` exempted `build-unified.mjs:539` — the literal definition of `SEC-24` — because its negative clause matched the bare word `org_id`, which appears there in the `select=` **column list**. A column requested by name is the opposite of a row restricted by it. The self-test could not catch it either: its positive fixture was a tidy `clips?select=*&status=eq.draft`, a case shaped like the author's mental model rather than like production. Exemptions must therefore demand a **predicate** (`org_id=`, `org_id.eq.`), and fixtures must be lifted from real lines in this repository. (ME-13.)
+- Decision: **CI gates what a change introduces, not the standing backlog.** 65 findings are open and registered. Failing on all of them would make CI permanently red, and a permanently red gate is one people learn to ignore — worse than no gate. A `--baseline-commit` step blocks anything new; a second, deliberately non-blocking step prints the full inventory on every run so the backlog cannot drift out of sight.
 - Alternatives considered: **Inline `// nosemgrep` on all 60 known findings**, as the brief specified (rejected for the n8n half and only there — those findings sit **inside template literals** that are the workflow JSON being emitted, so a comment inserted at that site is not a comment, it is string content, and it corrupts the workflow; the baseline achieves the same gate without touching one of those strings). **`metavariable-pattern` to exclude string literals** (rejected — measured against the fixtures it returned the one line it was added to suppress while dropping both real hits; a second `metavariable-regex` is the correct operator and is evaluated as an AND). **Installing Sentry now** (rejected per the brief and independently correct: it captures request bodies by default, and `SEC-13` means platform tokens are plaintext across six sites — it would relocate the leak to a third party and widen it. Sentry comes after `SEC-13` closes).
 - Consequences: `npm run scan:code` / `scan:code:diff` / `scan:code:selftest` / `scan:live`, a CI `code` job, and a TruffleHog `--since-commit` step on every push. Semgrep has **no native Windows build**, so local runs go through WSL — `SEMGREP_CMD` accepts a launcher prefix for exactly that. The full-history verified scan is deliberately *not* on the push path: it re-authenticates every candidate in the entire history, which is an occasional operation, not something to run on a typo fix. Two rules now carry a written warning about how they were wrong, because the next person to "simplify" them will otherwise make the same repair that broke them.
+
+---
+
+> **ADR-050 … ADR-053 are RECORDS, not proposals.** These four were settled with the
+> owner across several sessions and were written into planning documents and an external
+> journal — **and none of them reached this file.** A decision that lives only in a plan
+> is advisory: the executor has no reason to treat it as binding, and it dies the moment
+> the plan is superseded.
+>
+> That is not a hypothetical. STOP2 §5 instructed a session to pin `gemini-2.5-flash`
+> inside `build-unified.mjs` while a settled decision said **that call is leaving the
+> file entirely**. The instruction was *architecturally* wrong before it was
+> *technically* wrong, and nothing in the binding register could have caught it. The
+> session refused it on a 404 — the right outcome for the wrong reason, and pure luck.
+>
+> They are transcribed here without re-litigation. If one of them looks wrong, say so
+> and stop; do not quietly adjust it.
+
+## ADR-050: Two AI paths, both ours, separated at the seam
+- Date: 2026-08-05
+- Status: accepted (recorded; settled earlier with the owner)
+- Context: There is exactly one Gemini call today, in `build-unified.mjs`. It performs moment-selection **and** caption generation in a single request, running on the **customer's** n8n workflow, authenticated with **our** key. That single call conflates two different products with different inputs, different audiences and completely different call shapes.
+
+  | | **Clip writer** | **Dashboard assistant** |
+  |---|---|---|
+  | input | transcript text | a user sentence |
+  | runs on | **our platform** | our platform |
+  | reachable by | every customer | **subscribers only** |
+  | call shape | one call per video | many calls per conversation |
+
+- Decision: **The two paths separate, and both run on our platform.** The customer's server stops calling a model at all.
+- Decision: **The reason is commercial before it is technical.** It permanently ends the "whose API key is this" question, and it is the difference between selling a service and handing someone a workflow that runs perfectly well without us.
+- Consequence — **binding on all Phase 0 work**: the Gemini node in `build-unified.mjs` is **scheduled for deletion**. Do not harden it, do not refactor it, **do not pin its model**. Pinning a call that is about to be removed is work thrown away, and it is exactly what STOP2 §5 asked for.
+- Consequence: `W-13` stands recorded but **deferred, not open**. `gemini-flash-latest` currently resolves to `gemini-3.6-flash` (measured 2026-08-05: `gemini-2.5-flash` returns `404 "no longer available to new users"` for this project's key, so the STOP2 instruction was unexecutable as well as wrong). Pinning is revisited **after** the call moves, not before.
+
+## ADR-051: The assistant is a gated capability, not a chat window
+- Date: 2026-08-05
+- Status: accepted (recorded; settled earlier with the owner)
+- Context: The dashboard assistant holds **write tools** — it can act on the customer's data, not merely describe it.
+- Decision: **Model is `gemini-2.5-flash-lite`, paid tier.** At roughly 0.3 EGP per user per month against a 500 EGP subscription, price is not what selected the tier.
+- Decision: **Subscribers only — and the reason is security, not pricing.** An executing agent reachable from a free trial account is an open door for anyone with a throwaway email address. Gating it binds every write to somebody who paid, which means somebody identifiable.
+- Decision: **Three layers, because the cost driver was always call count and never model size.** Buttons first (no model call at all, and they cover most real intents) → a small model for routing → a large model only for genuinely open questions.
+- Decision: **Free users see "available with a subscription", never a dead control.** Follow the existing `<Capable>` / `NotBuilt` pattern already used on `/assistant`; do not invent a second idiom.
+- Decision: **Quota is counted in tokens, not messages**, and it exists for runaway loops and abuse rather than for cost. **Buttons keep working at 100%** when quota is exhausted, so the customer loses free-form chat, not function.
+
+## ADR-052: The clip writer takes a time budget, not a character budget
+- Date: 2026-08-05
+- Status: accepted (recorded; settled earlier with the owner). **Not implemented** — recorded so nothing is built assuming the character cap is permanent.
+- Context: `build-unified.mjs` truncates the transcript with `.slice(0, 12000)` while simultaneously telling the model the video's **full** duration and asking it to choose moments within `[0, dur]`. The model therefore sees roughly the first ~13 minutes of any video and is asked about all of it. It either picks only from the opening or invents a timestamp for text it never saw — and **the run reports success either way**. Registered as `BUG-2`.
+- Decision: **A one-hour ceiling, enforced at intake, rejecting loudly with a named error.** A silent truncation becomes an explicit refusal, and the cost per job becomes knowable in advance instead of being discovered.
+- Consequence: this is an **intake guard**, not a change to the Gemini node — ADR-050 still forbids touching that node.
+
+## ADR-053: The Phase 0 boundary, including what it deliberately excludes
+- Date: 2026-08-05
+- Status: accepted (recorded; settled earlier with the owner)
+- Context: Scope drift is the ordinary way a security phase becomes permanent. The boundary is written down so that what is *out* is a decision with a reason, rather than an oversight discovered later.
+- Decision: **IN** — every tenant-isolation defect · every silent failure · every rotation blocker · observability · triage of the scanner backlog.
+- Decision: **OUT, deliberately** — `SEC-5`, `SEC-6`, `SEC-7`, `SEC-9`, every `W-*`, every `PRD-*`. They are real and they stay registered. **None of them blocks a second paying customer**, which is the only test being applied here.
+- Decision: **Phase 0 is complete when two organisations can run the full pipeline concurrently and neither can read, overwrite, or publish on behalf of the other — proved by execution, not by reading — and every failure on that path is named and visible.** Anything less is not complete, however much was built.
+- Consequence: `phase0-security` does not merge until that proof exists as a **committed test**. A proof that ran once is a story, not a guarantee.
