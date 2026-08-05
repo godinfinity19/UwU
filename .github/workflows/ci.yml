@@ -60,6 +60,35 @@ jobs:
       - name: Scan history for secrets
         run: gitleaks git . --redact --no-banner
 
+  # The memory files are load-bearing in this repo (Constitution §0/§12), and a
+  # rule no machine enforces decays — this one already did, which is why ME-5
+  # exists. So it gets a gate like any other invariant.
+  #
+  # It runs in the `secrets` job's shape and not `verify`'s on purpose: it needs
+  # no npm install and no build, only node and the git history. It DOES need the
+  # full history — `checkSilence` counts the code commits since a memory file was
+  # last touched, and a shallow clone would find one commit and report "fresh",
+  # the same false all-clear `fetch-depth: 0` prevents for the secret scan.
+  #
+  # `--strict` turns FAILs into a non-zero exit. WARNs stay advisory: "the graph
+  # is stale" cannot be a hard failure here because `graphify-out/` is gitignored
+  # and never exists in CI (ISSUES.md → ME-3).
+  memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Memory freshness
+        run: npm run memory:strict
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

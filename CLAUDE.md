@@ -30,6 +30,20 @@ The project's long-term memory lives in five files. They are how this codebase
 4. Update `docs/MASTER_OVERVIEW.md` (and the "Harvested notes" section here) if behavior or structure changed.
 5. Commit with a Conventional Commit message. Then pause for review.
 
+**ONE WRITER PER MEMORY FILE (ADR-047).** Analysis from a parallel session arrives as a
+prompt; **you** — the session holding the branch — are the only one who writes
+`ISSUES.md`, `DECISIONS.md`, `CHANGELOG.md` and `ROADMAP.md`. Two authors on a file whose
+whole value is *being the single answer* is a contradiction, and it has already produced
+two id collisions in one day. Corollaries: **an id is never reused and never duplicated** —
+a finding that is already registered is merged into its existing row with its new evidence,
+never re-filed under a second number; and **a `file:line` in any plan is a claim, not a
+measurement** — re-check it against the tree before you write it down (ME-10).
+
+**THE LOOP HAS A MACHINE NOW.** `node scripts/memory-check.mjs` derives what the memory
+files claim and fails on a contradiction. It runs as `pre-push` and in CI, so a stale
+`ISSUES.md`/`CHANGELOG.md` blocks the push rather than being noticed three sessions later.
+`npm run memory` to read it, `npm run memory:strict` for the gate's own answer.
+
 If you are ever unsure whether a rule applies — **it applies.** When these files and
 your instinct disagree, the files win. When the files are silent, follow the
 philosophy in §1 and record the new decision.

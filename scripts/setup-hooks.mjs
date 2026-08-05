@@ -17,6 +17,11 @@ import process from 'node:process'
 
 const HOOKS_DIR = 'scripts/hooks'
 
+/* Every hook this repo ships. Listed rather than read from disk on purpose: a
+   hook that silently disappears from the directory would then silently stop
+   being verified, and "the gate is live" would go back to being a guess. */
+const HOOKS = ['pre-commit', 'pre-push']
+
 /** Run a git command, returning trimmed stdout. Throws with git's own message. */
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).trim()
@@ -32,9 +37,11 @@ function main() {
     return
   }
 
-  const hookFile = path.join(root, HOOKS_DIR, 'pre-commit')
-  if (!existsSync(hookFile)) {
-    console.error(`✖ Expected the hook at ${HOOKS_DIR}/pre-commit — it is missing.`)
+  const missing = HOOKS.filter((h) => !existsSync(path.join(root, HOOKS_DIR, h)))
+  if (missing.length) {
+    console.error(
+      `✖ Expected ${missing.map((h) => `${HOOKS_DIR}/${h}`).join(' and ')} — missing.`,
+    )
     process.exitCode = 1
     return
   }
@@ -42,10 +49,12 @@ function main() {
   /* On a fresh clone git restores the tracked mode bit, but a file created on
      Windows and committed without it would arrive non-executable. Setting it
      locally costs nothing and removes a confusing "hook silently ignored". */
-  try {
-    chmodSync(hookFile, 0o755)
-  } catch {
-    /* Windows filesystems reject the bit; git's own index mode is what counts. */
+  for (const hook of HOOKS) {
+    try {
+      chmodSync(path.join(root, HOOKS_DIR, hook), 0o755)
+    } catch {
+      /* Windows filesystems reject the bit; git's own index mode is what counts. */
+    }
   }
 
   const current = (() => {
@@ -61,11 +70,11 @@ function main() {
   const verifyOnly = process.argv.includes('--verify')
 
   if (current === HOOKS_DIR) {
-    console.log(`✓ core.hooksPath is ${HOOKS_DIR} — the pre-commit gate is live`)
+    console.log(`✓ core.hooksPath is ${HOOKS_DIR} — ${HOOKS.join(' + ')} are live`)
   } else if (verifyOnly) {
     console.error(
       `✖ core.hooksPath is ${current ? `"${current}"` : 'unset'}, not ${HOOKS_DIR}.\n` +
-        '  The pre-commit secret gate is NOT running. Fix: npm run hooks:install',
+        `  The ${HOOKS.join(' and ')} gates are NOT running. Fix: npm run hooks:install`,
     )
     process.exitCode = 1
     return

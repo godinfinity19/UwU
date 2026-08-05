@@ -1,0 +1,62 @@
+#!/bin/sh
+# Pre-push memory gate. Refuses to push code whose memory files no longer
+# describe it.
+#
+# WHY THIS IS A pre-PUSH AND NOT A pre-COMMIT: the constitution's loop is
+# "read the memory files first, update them last" — and "last" means at the end
+# of a task, not the end of every commit. A gate on `commit` would fire in the
+# middle of the work it is asking you to finish describing, so it would be
+# bypassed with `--no-verify` until the bypass became the habit. `push` is the
+# boundary where a task actually leaves this machine, which is exactly where
+# "is the memory true?" is a fair question to answer.
+#
+# It complements the pre-commit secret gate rather than repeating it: that one
+# asks "is this content safe to publish?", this one asks "is what we wrote about
+# it still true?". Neither can answer the other's question.
+#
+# Bypass is `git push --no-verify`, and nothing else — same rule as pre-commit:
+# no environment-variable escape hatch, because an escape hatch that is easy to
+# set is one that gets set in a script and then forgotten.
+set -eu
+
+NODE="${NODE_BIN:-node}"
+
+if ! command -v "$NODE" >/dev/null 2>&1; then
+  cat >&2 <<'MSG'
+
+  ✖ PUSH BLOCKED — node is not on PATH.
+
+    This hook fails closed on purpose (Constitution: a gate whose tool is
+    missing must fail the build, never "skip"). A staleness check that waves
+    the push through when it could not run reports freshness it never checked.
+
+    node مطلوب عشان الحاجز ده يشتغل — الحاجز بيقف مقصود لما أداته ناقصة.
+
+MSG
+  exit 1
+fi
+
+if ! "$NODE" scripts/memory-check.mjs --strict; then
+  cat >&2 <<'MSG'
+
+  ✖ PUSH BLOCKED — the memory files no longer describe the code.
+
+    The report above names each lie and the exact fix. The usual three:
+
+      1. A counter in ISSUES.md disagrees with its own rows.
+         → correct the header to the number the report prints.
+      2. ISSUES.md / CHANGELOG.md have not moved in several code commits.
+         → open a row for what you found, or close one with its commit hash.
+      3. The Graphify graph was built from an older commit.
+         → graphify update .   (incremental, no API cost)
+
+    Do NOT reach for --no-verify to "fix it after pushing". The whole reason
+    this gate exists is that "after" has never once arrived (ISSUES.md → ME-5).
+
+    الذاكرة مابقتش بتوصف الكود. صحّح اللي فوق قبل الدفع.
+
+MSG
+  exit 1
+fi
+
+exit 0
