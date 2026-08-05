@@ -1,0 +1,61 @@
+version: 2
+
+# Dependency updates, deliberately quiet.
+#
+# The failure mode of Dependabot is not "too few updates" — it is a wall of
+# thirty PRs that nobody reads, which trains everyone to ignore the one that
+# actually matters. So: security fixes arrive individually and immediately
+# (GitHub sends those regardless of the schedule below), everything else is
+# grouped into one weekly PR, and major bumps are excluded from the group so a
+# breaking change is never buried inside a routine batch.
+
+updates:
+  # The Next.js app. This is the only package.json with a lockfile — the root
+  # one is a script shim with no dependencies of its own.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Africa/Cairo
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # One PR for the safe bumps. Patch and minor only — a major version is a
+      # behaviour change wearing a version number, and it deserves its own PR
+      # and its own read of the changelog.
+      routine:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Next 14 is pinned deliberately: the App Router internals this app uses
+      # (Server Actions, the `@supabase/ssr` cookie bridge) shift between majors.
+      # Moving to 15 is a planned migration, not a dependency bump.
+      - dependency-name: next
+        update-types: [version-update:semver-major]
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+      # Tailwind 4 replaces the JS config this project's entire design contract
+      # is enforced in (ADR-036). That is a rewrite, not an update.
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
+
+  # The CI workflow's own actions. These are the most commonly forgotten
+  # dependency in any repository, and they run with a token.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencies, ci]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']

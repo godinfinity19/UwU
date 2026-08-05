@@ -1,0 +1,34 @@
+# Code owners — who is automatically requested for review.
+#
+# This file only has teeth if the branch is protected with "Require review from
+# Code Owners" enabled in Settings → Branches. Without that it is a courtesy
+# ping, not a gate. Enabling it is an owner task (see docs/OWNER_TASKS.md).
+#
+# Last match wins, so the specific paths below override the catch-all.
+
+# Everything, by default.
+*                               @godinfinity19
+
+# The security surface. A change here can expose a credential or disable the
+# thing that stops one, and none of it is caught by typecheck or build.
+/.github/                       @godinfinity19
+/.gitignore                     @godinfinity19
+/.gitleaksignore                @godinfinity19
+/scripts/hooks/                 @godinfinity19
+/app/src/lib/crypto/            @godinfinity19
+/app/src/lib/secrets/           @godinfinity19
+/app/src/lib/supabase/admin.ts  @godinfinity19
+/app/src/lib/guardrails/        @godinfinity19
+/supabase/migrations/           @godinfinity19
+
+# Deployment and the live server. Every file here changes production directly.
+/docker-compose.yml             @godinfinity19
+/docker-compose.dev.yml         @godinfinity19
+/scripts/deploy.ps1             @godinfinity19
+/media-worker/                  @godinfinity19
+
+# The constitution and the memory loop. These are the files that keep the next
+# session from re-deciding what this one already settled.
+/CLAUDE.md                      @godinfinity19
+/DECISIONS.md                   @godinfinity19
+/ISSUES.md                      @godinfinity19

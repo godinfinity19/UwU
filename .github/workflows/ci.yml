@@ -1,12 +1,13 @@
 name: CI
 
-# Every push and every pull request runs the same four gates that must pass
-# locally before a deploy. The point is not ceremony: three of these four have
-# each caught a real defect in this repo, and the fourth (dead classes) catches a
-# failure mode that `tsc`, `eslint` AND `next build` all report as success.
+# Every push and every pull request runs the same gates that must pass locally
+# before a deploy. The point is not ceremony: three of these have each caught a
+# real defect in this repo, one (dead classes) catches a failure mode that `tsc`,
+# `eslint` AND `next build` all report as success, and one (secrets) is the only
+# check here that guards something you cannot undo by pushing a fix.
 on:
   push:
-    branches: [main, design-transplant]
+    branches: [main, design-transplant, phase0-security]
   pull_request:
     branches: [main]
 
@@ -17,6 +18,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # THE ONLY GATE HERE THAT GUARDS AN IRREVERSIBLE MISTAKE. A type error ships a
+  # fix; a committed key is public the moment it is pushed and stays in the
+  # objects forever — the fix is rotation at the provider, not a revert.
+  #
+  # This is a SEPARATE job on purpose: it needs no npm install and no build, so
+  # it reports in seconds alongside `verify` instead of queueing behind it.
+  #
+  # It complements, and does not duplicate, the pre-commit hook. The hook scans
+  # the INDEX (`gitleaks git --staged`) and can be skipped with `--no-verify` or
+  # simply never installed on a given clone; this scans the pushed HISTORY, and
+  # nobody can opt out of it. Neither one alone is sufficient.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # `fetch-depth: 0` is load-bearing. The default shallow clone fetches one
+      # commit, so a history scan would scan one commit and report "clean" — the
+      # exact false all-clear this job exists to prevent.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The binary is installed directly rather than via gitleaks-action, which
+      # requires a licence key for organisation accounts and would make this gate
+      # fail for a reason that has nothing to do with secrets. Pinned to the same
+      # version developers install locally so CI and the hook agree on findings.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      # `--redact` so a real finding does not print the secret into a public
+      # build log, which would leak it a second time in the act of reporting it.
+      # `.gitleaksignore` is read automatically and holds fingerprints only.
+      - name: Scan history for secrets
+        run: gitleaks git . --redact --no-banner
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
