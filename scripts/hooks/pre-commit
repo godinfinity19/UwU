@@ -1,0 +1,73 @@
+#!/bin/sh
+# Pre-commit secret gate. Blocks a commit that STAGES a secret.
+#
+# WHY `git --staged` and not a history scan: a history scan reads objects that
+# are already committed, so as a pre-commit hook it can only ever report last
+# week's news — it physically cannot see the secret you are adding right now.
+# `--staged` reads the index, which is exactly the content about to become a
+# commit. The two are complementary, not interchangeable: CI runs the history
+# scan (see .github/workflows/ci.yml), this hook runs the staged scan.
+#
+# A useful side effect: because this reads the INDEX, files that are gitignored
+# are invisible to it. `R2-CREDENTIALS.txt` is a real credential file the owner
+# keeps on disk on purpose; it is never staged, so it is never scanned, and no
+# path-based suppression is needed to keep this hook quiet. (A path entry in
+# .gitleaksignore would have blinded the hook — a fingerprint entry does not.)
+#
+# Bypass is `git commit --no-verify`, and nothing else. There is deliberately no
+# environment-variable escape hatch: an escape hatch that is easy to set is an
+# escape hatch that gets set in a script and then forgotten.
+set -eu
+
+GITLEAKS="${GITLEAKS_BIN:-gitleaks}"
+
+if ! command -v "$GITLEAKS" >/dev/null 2>&1; then
+  cat >&2 <<'MSG'
+
+  ✖ COMMIT BLOCKED — gitleaks is not installed.
+
+    This hook fails closed on purpose. A secret gate that waves the commit
+    through when its scanner is missing is worse than no gate at all: it
+    reports safety it never checked.
+
+    Install it:
+      Windows   winget install --id Gitleaks.Gitleaks --exact
+      macOS     brew install gitleaks
+      Linux     https://github.com/gitleaks/gitleaks/releases
+
+    Already installed somewhere unusual?
+      GITLEAKS_BIN=/full/path/to/gitleaks git commit ...
+
+    تثبيت gitleaks مطلوب قبل أي commit — الحاجز ده بيقف مقصود.
+
+MSG
+  exit 1
+fi
+
+if ! "$GITLEAKS" git --staged --redact --no-banner; then
+  cat >&2 <<'MSG'
+
+  ✖ COMMIT BLOCKED — a secret was found in the STAGED changes.
+
+    The value above is redacted. Do not "fix" this by unstaging the file and
+    committing it later, and do not add a path to .gitleaksignore — a path
+    entry blinds this hook for every future commit too.
+
+    Do this instead:
+      1. Remove the value from the file. Put it in .env (already gitignored)
+         or in the encrypted org_secrets vault.
+      2. If the value is real and ever left this machine, ROTATE IT. A secret
+         that was pasted anywhere is burned, whether or not it was committed.
+      3. Re-stage and commit again.
+
+    If this is genuinely a false positive, suppress the exact FINGERPRINT
+    (commit:file:rule:line) in .gitleaksignore — never the bare path — and say
+    in a comment why it is safe.
+
+    في سر متسرّب في اللي اتعمله stage — شيله وبدّله، وامسح المفتاح لو خرج برّه الجهاز.
+
+MSG
+  exit 1
+fi
+
+exit 0

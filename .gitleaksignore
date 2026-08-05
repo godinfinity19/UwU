@@ -1,0 +1,28 @@
+# gitleaks — suppressed findings.
+#
+# ONE entry, and it is a fingerprint, not a path. A fingerprint is
+# `commit:file:rule:line`, so it can only ever silence that exact finding in
+# that exact historical blob. It cannot silence the same rule in a future
+# commit, and it cannot silence anything the pre-commit hook scans, because
+# staged content has a different fingerprint. Never replace one of these with a
+# bare path — a path entry WOULD blind the hook.
+#
+# ── The finding ──────────────────────────────────────────────────────────────
+# `docs/DEPLOY_DASHBOARD_STEPS.md` was an Arabic step-by-step deploy guide. The
+# file no longer exists (it was folded into CLAUDE.md's "Harvested notes" when
+# the docs were consolidated), but the blob survives in history, and line 111
+# sits inside a fenced block of .env PLACEHOLDERS:
+#
+#     R2_ACCESS_KEY_ID=<من R2-CREDENTIALS.txt>
+#     R2_SECRET_ACCESS_KEY=<من R2-CREDENTIALS.txt>
+#
+# "<من R2-CREDENTIALS.txt>" is Arabic for "from R2-CREDENTIALS.txt" — the guide
+# telling the owner which untracked file to copy the real value out of. Every
+# assignment in that block is a `<placeholder>`; not one is a value. gitleaks'
+# `generic-api-key` rule matched the 8-character tail of the placeholder.
+#
+# Verified false positive on 2026-08-03 by reading the blob at that commit.
+# The genuinely exposed credentials are NOT here — they leaked through
+# screenshots and chat, never through git, and they are tracked as owner
+# actions in docs/OWNER_TASKS.md.
+77189c98db709da4bd438251caf92382f23452c4:docs/DEPLOY_DASHBOARD_STEPS.md:generic-api-key:111
