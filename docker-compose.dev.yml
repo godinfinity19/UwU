@@ -1,12 +1,15 @@
 # Live-edit dashboard at dev.uwumat9.com — `next dev` with hot reload.
 #
 # Run on the VPS alongside the production stack:
-#   docker compose -f docker-compose.dev.yml up -d --build
+#   docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
+#
+# ⚠️ `--env-file .env.dev` IS REQUIRED and is not decoration. Compose resolves
+# `${...}` in this file from the project env file, which defaults to `.env` —
+# the PRODUCTION one. Without the flag the substitutions below would read
+# production values, which is exactly the coupling this file now exists to break.
 #
 # It is a SEPARATE compose project (`name:` below), so it can never recreate or
-# disturb the production `web` container. It shares the same .env — including the
-# same database — so treat what you do here as real: this is a live-edit surface,
-# not an isolated sandbox.
+# disturb the production `web` container.
 name: reels-factory-dev
 
 services:
@@ -15,7 +18,16 @@ services:
       context: ./app
       dockerfile: Dockerfile.dev
     restart: unless-stopped
-    env_file: .env
+    # Its OWN env file. This used to read the production `.env`, which meant a
+    # public, unauthenticated, hot-reloading `next dev` held the production
+    # service-role key and wrote to the production database. Every guardrail in
+    # the app assumes the code running against that data was reviewed; this one
+    # runs whatever was on someone's disk four seconds ago.
+    #
+    # Point `.env.dev` at a separate Supabase project if you have one. If you do
+    # not, and it must share the database, then say so in the file itself so the
+    # next person reads it before typing — see `.env.dev.example`.
+    env_file: .env.dev
     environment:
       NODE_ENV: development
       # OAuth redirect_uri must match the host the browser actually used, and
@@ -42,6 +54,21 @@ services:
       - 'traefik.http.routers.rf-dev.tls=true'
       - 'traefik.http.routers.rf-dev.tls.certresolver=mytlschallenge'
       - 'traefik.http.services.rf-dev.loadbalancer.server.port=3000'
+
+      # A second lock in front of the app's own login. The app's auth protects
+      # ROUTES; this protects the SURFACE — an unreleased page, a half-written
+      # Server Action, a stack trace that `next dev` renders in full — none of
+      # which the app's own guards were written to stand behind.
+      #
+      # `:?` makes compose REFUSE TO START when the hash is missing, instead of
+      # quietly attaching an empty middleware and publishing the whole thing.
+      # Fail closed: a lock that opens when its key is absent is not a lock.
+      #
+      # Generate the hash (note the DOUBLED `$` — compose eats single ones):
+      #   htpasswd -nbB dev 'your-password' | sed -e 's/\$/\$\$/g'
+      # then put the result in .env.dev as RF_DEV_BASICAUTH=...
+      - 'traefik.http.middlewares.rf-dev-auth.basicauth.users=${RF_DEV_BASICAUTH:?set RF_DEV_BASICAUTH in .env.dev — see the comment in docker-compose.dev.yml}'
+      - 'traefik.http.routers.rf-dev.middlewares=rf-dev-auth'
 
 networks:
   edge:

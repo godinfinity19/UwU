@@ -105,13 +105,46 @@ function ytBase() {
     args.push('--extractor-args', `youtubepot-bgutilhttp:base_url=${POT_BASE_URL}`)
   }
   // Prefer live cookies from the persistent browser; fall back to a cookies file.
-  if (BROWSER_PROFILE && existsSync(path.join(BROWSER_PROFILE, 'Default', 'Cookies'))) {
-    args.push('--cookies-from-browser', `chromium:${BROWSER_PROFILE}`)
-  } else if (existsSync(COOKIES)) {
-    args.push('--cookies', COOKIES)
+  //
+  // THE `else` IS THE POINT. This used to end after the fallback with no branch
+  // for "neither exists", so a logged-out browser produced an ANONYMOUS yt-dlp
+  // call — which YouTube answers from a datacenter IP with "Sign in to confirm
+  // you're not a bot". That surfaces as a generic download failure several
+  // layers away from its cause, and it cost real hours to trace once already.
+  // The condition that is actually wrong (nobody is logged in) is silent; the
+  // symptom (downloads fail) points nowhere near it. So: say it here, name both
+  // paths that were checked, and refuse rather than issue a request that is
+  // known in advance to fail. Fail loudly, never silently — Constitution §1.
+  const cookies = cookieArgs()
+  if (!cookies) {
+    throw new HttpError(
+      503,
+      'No YouTube cookies available, so this download would be rejected as a bot. ' +
+        `Checked the browser profile ${BROWSER_PROFILE || '(BROWSER_PROFILE unset)'}` +
+        ` and the cookies file ${COOKIES}. ` +
+        'Fix: open the persistent Chromium at BROWSER_URL and sign in to YouTube ' +
+        'once — the profile volume keeps the session and refreshes it thereafter.',
+    )
   }
+  args.push(...cookies)
   return args
 }
+
+/**
+ * The yt-dlp flags that authenticate as the logged-in YouTube session, or null
+ * when no session is available. Split out from `ytBase()` so `/health` can ask
+ * the same question without building a whole argument list or throwing.
+ */
+function cookieArgs() {
+  if (BROWSER_PROFILE && existsSync(path.join(BROWSER_PROFILE, 'Default', 'Cookies'))) {
+    return ['--cookies-from-browser', `chromium:${BROWSER_PROFILE}`]
+  }
+  if (existsSync(COOKIES)) return ['--cookies', COOKIES]
+  return null
+}
+
+/** True when yt-dlp can authenticate. Checked live: the browser can log out. */
+const hasYoutubeCookies = () => cookieArgs() !== null
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -884,7 +917,18 @@ const server = createServer(async (req, res) => {
   }
   try {
     const key = `${req.method} ${req.url.split('?')[0]}`
-    if (key === 'GET /health') return send(200, { status: 'ok', service: 'rf-media-worker' })
+    // `/health` is the only route reachable without the shared secret, so it
+    // reports a BOOLEAN and never the paths it checked — an unauthenticated
+    // caller does not get to learn this container's filesystem layout.
+    // `youtubeCookies: false` is the early warning that downloads are about to
+    // start failing, hours before a job actually does.
+    if (key === 'GET /health') {
+      return send(200, {
+        status: 'ok',
+        service: 'rf-media-worker',
+        youtubeCookies: hasYoutubeCookies(),
+      })
+    }
     if (!secretOk(req.headers['x-worker-secret'])) return send(401, { error: 'unauthorized' })
 
     const handler = ROUTES[key]
@@ -916,4 +960,14 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 40 * 60 * 1000
 server.headersTimeout = 0
 
-server.listen(PORT, () => console.warn(`media-worker listening on :${PORT}`))
+server.listen(PORT, () => {
+  console.warn(`media-worker listening on :${PORT}`)
+  /* Say it at boot, where a deploy log is actually read, instead of waiting for
+     the first download to fail with an error that points somewhere else. */
+  if (!hasYoutubeCookies()) {
+    console.warn(
+      '⚠ no YouTube cookies — every /download will be refused with 503 until ' +
+        'someone signs in to YouTube once in the persistent Chromium.',
+    )
+  }
+})

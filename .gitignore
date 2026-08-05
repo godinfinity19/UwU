@@ -27,6 +27,8 @@ out/
 .env*
 !.env.example
 !**/.env.example
+!.env.*.example
+!**/.env.*.example
 
 # Private keys, certificates and provider credentials — by extension, so a new
 # one is caught the day it appears rather than the day someone remembers.
