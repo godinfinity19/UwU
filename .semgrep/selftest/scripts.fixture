@@ -1,0 +1,45 @@
+// Fixture for scripts/semgrep-selftest.mjs — copied into scripts/ at test time.
+// See n8n.fixture for the marker contract.
+
+const token = 'the-live-platform-credential'
+const tokenRef = 'vault://tiktok/access'
+const apiSecret = 'shhh'
+const secretPath = '/etc/rf/worker.env'
+const apiKeyCiphertext = 'v1.aa.bb.cc'
+const decrypt = (v) => v
+
+// SEMGREP-EXPECT: no-token-in-outbound-body
+const badBody = JSON.stringify({ token: token, clipId: 'abc' })
+
+// unmarked: a reference is not the credential
+const goodBody = JSON.stringify({ tokenRef: tokenRef, clipId: 'abc' })
+
+// SEMGREP-EXPECT: no-secret-in-console
+console.log('publishing with', apiSecret)
+
+// SEMGREP-EXPECT: no-secret-in-console
+console.log(`using ${apiSecret} for upload`)
+
+// THE REGRESSION CASE. An exclusion written as "argument text starts with a
+// quote" silences this line — a concatenation whose text opens with a label but
+// whose value is a decrypted credential. It is the exact shape of the real
+// defect in n8n/workflows/getn8n.mjs, and it was briefly lost to a bad fix.
+// SEMGREP-EXPECT: no-secret-in-console
+console.log('N8N_API_KEY=' + decrypt(apiKeyCiphertext))
+
+// unmarked: the path is not the value
+console.log('reading credentials from', secretPath)
+
+// unmarked: a length is not the value
+console.log('token length', token.length)
+
+// unmarked: a label that merely says the word is not a credential
+console.log('token refreshed successfully')
+
+// unmarked: an INTERPOLATED label. Real shape, from lib/oauth/refresh.ts:70 —
+// the interpolated value is a platform name and the credential word lives in
+// the prose around it. Caught only if the whole template is treated as one
+// opaque string instead of being read through its interpolations.
+console.error(`[oauth] ${tokenRef} token refresh failed:`, 'detail')
+
+export { badBody, goodBody }

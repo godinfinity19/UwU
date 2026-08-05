@@ -60,6 +60,50 @@ jobs:
       - name: Scan history for secrets
         run: gitleaks git . --redact --no-banner
 
+      # TruffleHog answers a question gitleaks cannot: not "does this look like a
+      # credential" but "does this credential still WORK". `--only-verified` makes
+      # it authenticate each candidate against the real provider, so it reports
+      # live keys and stays quiet about the dead ones and the fixtures. That is a
+      # different failure mode from gitleaks' pattern match, which is why both run.
+      #
+      # ⚠️ `--since-commit` is what keeps this affordable. A full-history verified
+      # scan re-authenticates every candidate in 142 commits on every push; scoped
+      # to the range just pushed, it probes only what this push introduced. The
+      # full-history sweep is a deliberate, occasional operation (`npm run
+      # scan:live`), not something to run on a typo fix.
+      #
+      # `github.event.before` is all-zeros for a branch's first push, and is
+      # absent entirely for pull_request events. In both cases there is no usable
+      # range, so the step scans the single HEAD commit rather than silently
+      # scanning nothing and reporting success.
+      - name: Install TruffleHog
+        env:
+          TRUFFLEHOG_VERSION: 3.90.10
+        run: |
+          curl -sSfL \
+            "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin trufflehog
+          trufflehog --version
+
+      - name: Scan pushed range for LIVE credentials
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BEFORE:-}" ] && [ "${BEFORE}" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            RANGE="--since-commit ${BEFORE}"
+            echo "scanning range ${BEFORE}..HEAD"
+          else
+            RANGE="--max-depth 1"
+            echo "no usable base commit — scanning HEAD only"
+          fi
+          # `--fail` turns a verified finding into a non-zero exit. No `--json`:
+          # TruffleHog has no `--redact`, so JSON output would print the live
+          # secret into a build log and leak it a second time in the act of
+          # reporting it.
+          trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
+
   # The memory files are load-bearing in this repo (Constitution §0/§12), and a
   # rule no machine enforces decays — this one already did, which is why ME-5
   # exists. So it gets a gate like any other invariant.
@@ -88,6 +132,79 @@ jobs:
 
       - name: Memory freshness
         run: npm run memory:strict
+
+  # Structural analysis. gitleaks and TruffleHog both answer "is this string a
+  # credential"; every rule in `.semgrep/rules.yml` answers something neither can
+  # — SEC-24 is a MISSING `org_id` filter, and you cannot pattern-match the
+  # absence of a thing with a secret scanner.
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # Full history: the baseline step below needs the merge base to exist.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install semgrep
+        run: |
+          pipx install semgrep==1.145.0
+          semgrep --version
+
+      # RUNS FIRST, AND IT IS A HARD GATE. A Semgrep rule can stop matching and
+      # take nothing down with it: the scan still exits 0, still prints "Rules
+      # run: 7", still says "completed successfully". The only visible difference
+      # is a smaller number — which is what everyone is hoping to see. During the
+      # session that wrote these rules an exclusion silently blinded
+      # `no-secret-in-console` to a real `console.log('N8N_API_KEY=' + decrypt(…))`
+      # and the run reported success. So the rules are tested like any other
+      # logic, BEFORE their verdict is trusted. `SEMGREP_REQUIRED=1` means a
+      # missing binary fails here instead of skipping quietly.
+      - name: Semgrep self-test
+        env:
+          SEMGREP_REQUIRED: '1'
+        run: npm run scan:code:selftest
+
+      # THE BLOCKING GATE: anything this change introduces.
+      #
+      # ⚠️ WHY A BASELINE AND NOT 60 INLINE SUPPRESSIONS. The register's own
+      # rule is that a known-open finding carries `// nosemgrep: <rule> —
+      # <issue-id>` at its site. That is right for the dashboard hits and WRONG,
+      # unsafely so, for the n8n ones: the `no-postgrest-*` and
+      # `no-token-in-outbound-body` findings sit INSIDE template literals in
+      # build-unified.mjs, which are the workflow JSON being emitted. A comment
+      # inserted there is not a comment — it is string content, and it corrupts
+      # the workflow. A baseline gates new defects without editing a single one
+      # of those strings. The 60 standing findings stay visible in the inventory
+      # step below and are registered in ISSUES.md, not hidden.
+      - name: Semgrep — findings introduced by this change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE:-}" ] && [ "${BASE}" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "baseline: ${BASE}"
+            semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit "${BASE}"
+          else
+            echo "no usable baseline — this branch has no ancestor in this event."
+            echo "Falling back to the full scan, which is expected to fail while ISSUES.md still lists the standing findings."
+            semgrep scan --config .semgrep/rules.yml --error --metrics=off
+          fi
+
+      # NON-BLOCKING BY DESIGN, AND SAID OUT LOUD. These are the defects already
+      # registered in ISSUES.md. Failing on them would make CI permanently red,
+      # and a permanently red gate is one people learn to ignore — which is worse
+      # than no gate. Printing the count on every run is what stops it drifting
+      # out of sight. When a row in ISSUES.md closes, this number drops.
+      - name: Semgrep — standing inventory (informational)
+        continue-on-error: true
+        run: semgrep scan --config .semgrep/rules.yml --metrics=off
 
   verify:
     runs-on: ubuntu-latest

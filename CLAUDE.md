@@ -44,6 +44,28 @@ files claim and fails on a contradiction. It runs as `pre-push` and in CI, so a 
 `ISSUES.md`/`CHANGELOG.md` blocks the push rather than being noticed three sessions later.
 `npm run memory` to read it, `npm run memory:strict` for the gate's own answer.
 
+**CITE THE GRAPH, DO NOT CITE HAVING RUN IT.** `graphify update .` is necessary and not
+sufficient: from the outside, a session that consulted the graph and one that ignored it
+produce identical reports. So **every report carries a `Graph findings` section** stating
+(a) which hyperedge(s) you pulled for the area you touched, by id or label; (b) which files
+that hyperedge named **that a plain text search would not have found**; (c) whether the
+post-change graph shows **edges you did not intend** — an unintended edge is coupling that
+just leaked in, and it is fixed before the chapter closes; and (d) `EXTRACTED` vs
+`INFERRED` for anything you relied on — an `INFERRED` edge is the tool's guess and **may
+not be cited as fact without opening the file**. If the graph told you nothing useful,
+**say that explicitly**. "I ran it" is not a finding. (Remember `graphify-out/` is
+gitignored, so `.gitignore`-respecting search tools report it absent — ME-3.)
+
+**ONE APPEND-ONLY SESSION BLOCK.** At the end of every session, append one block to
+`REMASTER-PLAN/SESSION-LOG.md` (create it if absent) in the fixed YAML-in-Markdown shape
+that file's own header specifies. **Nothing there is ever edited or deleted — append only**,
+because it feeds a journal kept outside this repo and a rewritten history is not a journal.
+Every non-trivial judgement gets an entry *including the ones that went nowhere* — a
+rejected option with its reason is worth as much as an accepted one — `kind: mistake` is
+mandatory whenever you got something wrong (alongside its `ME-*` row: the journal keeps the
+story, `ISSUES.md` keeps the lesson), **`why` may never be empty**, and it is written in
+**English** because it is translated on the way out.
+
 If you are ever unsure whether a rule applies — **it applies.** When these files and
 your instinct disagree, the files win. When the files are silent, follow the
 philosophy in §1 and record the new decision.
@@ -108,6 +130,11 @@ philosophy in §1 and record the new decision.
 - **`ISSUES.md` is the living register** and the only one that answers "what is wrong *today*". `ROADMAP.md` holds direction and a done log; `DECISIONS.md` holds why a shape was chosen; `ISSUES.md` holds open defects, permanent traps, weak-but-working logic, and a log of mistakes actually made. They do not overlap: a trap belongs in ISSUES because it recurs, a decision belongs in DECISIONS because it was settled. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - Public functions/modules get a short doc comment (purpose, params, returns).
+- **`REMASTER-PLAN/SESSION-LOG.md` is not one of the nine and is not prose.** It is an
+  append-only feed for a journal kept outside this repo (§0). Do not tidy it, do not
+  deduplicate it, do not rewrite an old block when a decision is later reversed — append
+  the reversal as its own entry with its own `why`. A log you may edit is a log you cannot
+  trust as a record of what was believed at the time.
 
 ## 12) The learning & memory loop
 See §0. This is the most important rule. The memory files (`CLAUDE.md`,
