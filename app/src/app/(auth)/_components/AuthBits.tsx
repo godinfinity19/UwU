@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useFormStatus } from 'react-dom';
 
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/Button';
@@ -58,12 +59,27 @@ export function PasswordField({
 /**
  * The submit button, with a pending state that is honest.
  *
- * There is no endpoint behind this yet, so the click *demonstrates* the state
- * rather than navigating somewhere that would imply an account now exists. When a
- * real call is wired in, the only change is what resolves the promise.
+ * ## 🔴 What this used to be
+ *
+ * It was written while these screens were still a design with no plumbing, so it
+ * *demonstrated* the busy state: `onClick` called `e.preventDefault()`, flipped a
+ * local flag, and cleared it on a 1400ms timer. That was the right call for a
+ * button with nothing behind it.
+ *
+ * Then `/signup` grew a real Server Action — and kept this button. A click ran the
+ * fake spinner and **cancelled the submit**, so the form posted nothing, the action
+ * never ran, no account was ever created and no message could appear, because
+ * there was no result to render. The screen looked like it was working, which is
+ * the worst way for it to fail.
+ *
+ * `useFormStatus` is the honest source: it reports the pending state of the form
+ * this button actually belongs to, and it requires no `onClick` at all — so the
+ * browser's native submit is never intercepted. It only works from a component
+ * rendered INSIDE the `<form>`, which is why this stays its own component rather
+ * than folding into the page.
  */
 export function AuthSubmit({ label, pending }: { label: string; pending: string }) {
-  const [busy, setBusy] = useState(false);
+  const { pending: busy } = useFormStatus();
 
   return (
     <Button
@@ -73,11 +89,6 @@ export function AuthSubmit({ label, pending }: { label: string; pending: string 
       aria-busy={busy}
       disabled={busy}
       icon={busy ? 'spinner' : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        window.setTimeout(() => setBusy(false), 1400);
-      }}
     >
       {busy ? pending : label}
     </Button>
