@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 
 import { getSiteContent, type PlatformMark } from './content';
-import { PlatformTile } from './PlatformMarks';
+import { FloatingBrandIcon } from './PlatformMarks';
 import { cn } from '@/lib/cn';
 import { DUR, EASE } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
@@ -58,7 +58,7 @@ export function ClipStrip() {
 
   return (
     <div className="w-full">
-      <div className="relative h-[46px] w-full overflow-hidden rounded-in border border-white/15 bg-ink-850">
+      <div className="relative h-[44px] w-full overflow-hidden rounded-in border border-white/15 bg-ink-850">
         <span
           aria-hidden
           className="absolute inset-0"
@@ -88,13 +88,13 @@ export function ClipStrip() {
         ))}
       </div>
 
-      <p className="mt-2 flex items-center justify-between font-mono text-mono-lg text-white/70">
+      <p className="mt-2 flex items-center justify-between font-mono text-mono-xs text-white/75">
         <span className="tabular-nums">
           {isAr
             ? `مقطع ${siteNum.format(i + 1)} من ${siteNum.format(clips.length)}`
-            : `Clip ${siteNum.format(i + 1)} of ${siteNum.format(clips.length)}`}
+            : `Segment ${siteNum.format(i + 1)} of ${siteNum.format(clips.length)}`}
         </span>
-        <span className="flex items-center gap-[5px] tabular-nums">
+        <span className="flex items-center gap-1.5 tabular-nums text-brand-lift">
           <Icon name="clock" size={12} />
           {clip.len}
         </span>
@@ -132,9 +132,10 @@ export function CaptionSwap() {
 
   return (
     <div className="w-full">
-      <div className="flex items-center gap-2">
-        <PlatformTile mark={mark} size={20} />
-        <span className="text-xs font-medium text-ink-900">{mark.label}</span>
+      <div className="flex items-center gap-2.5">
+        {/* Flat containerless brand icon with live animated gradient */}
+        <FloatingBrandIcon mark={mark} size={22} />
+        <span className="text-xs font-bold tracking-tight text-ink-900">{mark.label}</span>
         <span aria-hidden className="ms-auto flex items-center gap-[4px]">
           {marks.map((m, n) => (
             <motion.span
@@ -142,7 +143,7 @@ export function CaptionSwap() {
               className="block h-[3px] rounded-full"
               initial={false}
               animate={{
-                width: n === i ? 13 : 4,
+                width: n === i ? 14 : 4,
                 backgroundColor: n === i ? '#18171A' : 'rgba(24,23,26,0.22)',
               }}
               transition={{ duration: reduce ? 0 : DUR.swap, ease: EASE }}
@@ -151,7 +152,7 @@ export function CaptionSwap() {
         </span>
       </div>
 
-      <div className="mt-2 min-h-[64px] rounded-in border border-ink-150 bg-white p-3">
+      <div className="mt-2 min-h-[60px] rounded-in border border-ink-150 bg-ink-50/70 p-3">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={mark.key}
@@ -160,21 +161,21 @@ export function CaptionSwap() {
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: -5 }}
             transition={{ duration: DUR.swap, ease: EASE }}
           >
-            <p className="text-body leading-relaxed text-ink-900">{cap.text}</p>
+            <p className="truncate text-xs font-semibold text-ink-900">{cap.text}</p>
             {cap.tags.length ? (
-              <p className="mt-2 flex flex-wrap gap-[5px]">
+              <p className="mt-1.5 flex flex-wrap gap-1.5">
                 {cap.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full bg-brand-50 px-2 py-[1px] font-mono text-mono text-brand-600"
+                    className="font-mono text-mono-xs font-semibold text-brand-600"
                   >
                     {tag}
                   </span>
                 ))}
               </p>
             ) : (
-              <p className="mt-2 font-mono text-mono text-ink-400">
-                {isAr ? 'لا وسوم — ليس موضعها' : 'No hashtags — cleaner shelf CTR'}
+              <p className="mt-1.5 font-mono text-mono-xs text-ink-400">
+                {isAr ? 'لا وسوم — نقاء أعلى للنقرات' : 'No hashtags — cleaner shelf CTR'}
               </p>
             )}
           </motion.div>
@@ -192,10 +193,10 @@ const CALLS_EN = [
 ] as const;
 
 const CALLS_AR = [
-  { lane: 'read', label: 'اقرا التحليلات', gated: false },
-  { lane: 'write', label: 'انشر على تيك توك', gated: true },
-  { lane: 'read', label: 'هات المقاطع', gated: false },
-  { lane: 'write', label: 'اجدول بوست', gated: true },
+  { lane: 'read', label: 'قراءة التحليلات', gated: false },
+  { lane: 'write', label: 'نشر على تيك توك', gated: true },
+  { lane: 'read', label: 'جلب المقاطع', gated: false },
+  { lane: 'write', label: 'جدولة المنشور', gated: true },
 ] as const;
 
 export function AssistantGate() {
@@ -232,22 +233,22 @@ export function AssistantGate() {
 
   return (
     <div className="w-full">
-      <div className="relative h-[68px] w-full overflow-hidden rounded-in border border-ink-150 bg-white">
-        <span aria-hidden className="pat-grid absolute inset-0 opacity-70" />
+      <div className="relative h-[56px] w-full overflow-hidden rounded-in border border-ink-150 bg-ink-50/70">
+        <span aria-hidden className="pat-grid absolute inset-0 opacity-60" />
 
         {(['read', 'write'] as const).map((lane, n) => (
           <span
             key={lane}
             aria-hidden
-            className="absolute inset-x-3 h-px bg-ink-150"
-            style={{ top: n === 0 ? 22 : 46 }}
+            className="absolute inset-x-3 h-px bg-ink-200"
+            style={{ top: n === 0 ? 18 : 38 }}
           />
         ))}
 
         <motion.span
           aria-hidden
           className="absolute w-[2px] rounded-full"
-          style={{ top: 34, height: 26, insetInlineEnd: '38%' }}
+          style={{ top: 26, height: 22, insetInlineEnd: '38%' }}
           initial={false}
           animate={{
             backgroundColor: held ? '#D9542B' : 'rgba(24,23,26,0.22)',
@@ -258,8 +259,8 @@ export function AssistantGate() {
 
         <motion.span
           aria-hidden
-          className="absolute block h-[9px] w-[9px] rounded-full"
-          style={{ top: call.gated ? 42 : 18 }}
+          className="absolute block h-[8px] w-[8px] rounded-full"
+          style={{ top: call.gated ? 34 : 14 }}
           initial={false}
           animate={{
             insetInlineEnd: through ? '84%' : call.gated && held ? '40%' : '4%',
@@ -268,36 +269,37 @@ export function AssistantGate() {
           transition={{ duration: reduce ? 0 : 0.58, ease: EASE }}
         />
 
-        <p className="absolute bottom-[5px] start-3 font-mono text-mono text-ink-400">
-          {isAr ? 'اقرا' : 'READ'}
+        <p className="absolute bottom-[4px] start-3 font-mono text-mono-xs text-ink-400">
+          {isAr ? 'قراءة' : 'READ'}
         </p>
-        <p className="absolute end-3 top-[5px] font-mono text-mono text-ink-400">
-          {isAr ? 'اكتب' : 'WRITE'}
+        <p className="absolute end-3 top-[4px] font-mono text-mono-xs text-ink-400">
+          {isAr ? 'كتابة' : 'WRITE'}
         </p>
       </div>
 
+      {/* Containerless Flat Icon Row */}
       <p className="mt-2 flex items-center gap-2 text-xs">
-        <span
+        <Icon
+          name={call.gated ? 'shield' : 'eye'}
+          size={15}
           className={cn(
-            'grid h-[16px] w-[16px] shrink-0 place-items-center rounded-full',
-            call.gated ? 'bg-brand-50 text-brand-600' : 'bg-info-wash text-info-ink',
+            'shrink-0',
+            call.gated ? 'text-brand-600' : 'text-info-ink',
           )}
-        >
-          <Icon name={call.gated ? 'shield' : 'eye'} size={10} />
-        </span>
-        <span className="min-w-0 truncate text-ink-900">{call.label}</span>
+        />
+        <span className="min-w-0 truncate font-semibold text-ink-900">{call.label}</span>
         <span
           className={cn(
-            'ms-auto shrink-0 font-mono text-mono',
+            'ms-auto shrink-0 font-mono text-mono-xs font-semibold',
             call.gated ? 'text-brand-600' : 'text-ink-400',
           )}
         >
           {call.gated
             ? isAr
-              ? 'عدّى الحارس'
+              ? 'موافقة الحارس'
               : 'Guard approved'
             : isAr
-              ? 'قراءة — مفتوح'
+              ? 'قراءة مفتوحة'
               : 'Read — open'}
         </span>
       </p>

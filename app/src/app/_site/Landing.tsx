@@ -184,7 +184,7 @@ function SectionHead({
   const words = title.split(' ');
 
   return (
-    <RevealGroup stagger={0.042} className={cn('max-w-[52ch]', center && 'mx-auto text-center')}>
+    <RevealGroup stagger={0.042} className={cn('max-w-[78ch]', center && 'mx-auto text-center')}>
       <RevealItem>
         <p className="eyebrow">{eyebrow}</p>
       </RevealItem>
@@ -204,7 +204,7 @@ function SectionHead({
 
       {lede ? (
         <RevealItem>
-          <p className="mt-2.5 text-sub leading-relaxed text-ink-500">{lede}</p>
+          <p className="mx-auto mt-2.5 max-w-[60ch] text-sub leading-relaxed text-ink-500">{lede}</p>
         </RevealItem>
       ) : null}
     </RevealGroup>
@@ -240,8 +240,8 @@ export function Landing() {
             eyebrow={isAr ? 'القدرات والمحاور' : 'Capabilities'}
             title={
               isAr
-                ? 'التعقيد يعمل ذاتيًا في الخلفية. والقيادة تبقى بين يديك.'
-                : 'Complex workflows run themselves. Strategic control stays yours.'
+                ? 'هندسة ذكية للقيادة الذاتية.'
+                : 'Engineered for Autonomous Command.'
             }
             lede={
               isAr
@@ -256,11 +256,11 @@ export function Landing() {
         {/* ── 4 · steps ────────────────────────────────────────────────── */}
         <Section tone="canvas">
           <SectionHead
-            eyebrow={isAr ? 'مسار التشغيل' : 'Workflow'}
+            eyebrow={isAr ? 'مسار التشغيل' : 'Execution Flow'}
             title={
               isAr
-                ? 'ثلاث خطوات، واحدة منها فقط تقع عليك'
-                : 'Three steps — only one of them requires you'
+                ? 'من الفكرة الخام إلى الإطلاق الحي.'
+                : 'From Raw Intent to Live Dispatch.'
             }
             center
           />
@@ -275,8 +275,8 @@ export function Landing() {
             eyebrow={isAr ? 'الباقات' : 'Plans & Pricing'}
             title={
               isAr
-                ? 'ابدأ مجانًا، وارتقِ حين يصير الإيقاع أسرع'
-                : 'Start free, and scale as your publishing velocity grows'
+                ? 'توسّع مرن بشفافية مطلقة.'
+                : 'Transparent Scale. Zero Friction.'
             }
             lede={
               isAr

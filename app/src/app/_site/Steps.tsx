@@ -5,6 +5,7 @@ import { usePrefs } from '@/lib/prefs';
 import { Icon } from '@/components/ui/Icon';
 
 const STEP_ICONS = ['sparkles', 'bolt', 'check'] as const;
+const STEP_COLORS = ['#E04F26', '#38BDF8', '#2DD4BF'] as const;
 
 export function Steps() {
   const { locale } = usePrefs();
@@ -12,57 +13,70 @@ export function Steps() {
   const isAr = locale === 'ar';
 
   return (
-    <div className="relative mt-6">
-      {/* Horizontal Connecting Line on Desktop */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-12 top-1/2 hidden h-px -translate-y-1/2 border-t border-dashed border-ink-300 lg:block"
-      />
+    <div className="mx-auto mt-6 w-full max-w-[1080px]">
+      <div className="overflow-hidden rounded-canvas border border-ink-200 bg-white shadow-card">
+        <div className="grid divide-y divide-ink-150 lg:grid-cols-3 lg:divide-x lg:divide-y-0 rtl:lg:divide-x-reverse">
+          {STEPS.map((step, i) => {
+            const iconName = STEP_ICONS[i] ?? 'sparkles';
+            const color = STEP_COLORS[i] ?? '#E04F26';
 
-      <div className="relative grid gap-4 lg:grid-cols-3">
-        {STEPS.map((step, i) => {
-          const iconName = STEP_ICONS[i] ?? 'sparkles';
-          return (
-            <article
-              key={step.title}
-              className="group relative flex flex-col justify-between rounded-card border border-ink-200 bg-white p-5 shadow-card transition-[transform,box-shadow,border-color] duration-240 ease-brand hover:-translate-y-0.5 hover:border-ink-300 hover:shadow-lift"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-in border border-brand-200 bg-brand-50 font-mono text-mono font-bold text-brand-600">
-                    0{i + 1}
-                  </span>
-                  <span className="eyebrow">
-                    {i === 0
-                      ? isAr
-                        ? 'الخطوة الأولى · الإشارة'
-                        : 'STEP 01 · TRIGGER'
-                      : i === 1
-                        ? isAr
-                          ? 'الخطوة الثانية · الأتمتة'
-                          : 'STEP 02 · BROKER DAG'
-                        : isAr
-                          ? 'الخطوة الثالثة · الاعتماد'
-                          : 'STEP 03 · SIGN-OFF'}
-                  </span>
+            return (
+              <article
+                key={step.title}
+                className="group relative flex flex-col justify-between p-6 transition-colors duration-200 hover:bg-ink-50/60"
+              >
+                {/* Top Laser Bar */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+                  style={{ backgroundColor: color }}
+                />
+
+                <div>
+                  {/* Header: Flat Containerless Icon + Eyebrow + Large Flat Number */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      {/* 100% Flat Containerless Icon */}
+                      <span
+                        className="inline-flex shrink-0 items-center justify-center transition-transform duration-200 group-hover:scale-110"
+                        style={{ color }}
+                      >
+                        <Icon name={iconName} size={20} strokeWidth={2} />
+                      </span>
+                      <span className="font-mono text-mono-xs font-semibold uppercase tracking-widest text-ink-500">
+                        {i === 0
+                          ? isAr
+                            ? 'المرحلة 01 · الإشارة'
+                            : 'PHASE 01 · TRIGGER'
+                          : i === 1
+                            ? isAr
+                              ? 'المرحلة 02 · الأتمتة'
+                              : 'PHASE 02 · BROKER DAG'
+                            : isAr
+                              ? 'المرحلة 03 · الاعتماد'
+                              : 'PHASE 03 · SIGN-OFF'}
+                      </span>
+                    </div>
+
+                    <span
+                      className="ltr-num font-mono text-sub font-bold leading-none opacity-35"
+                      style={{ color }}
+                    >
+                      0{i + 1}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-4 text-sub font-bold leading-snug tracking-tight text-ink-900">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-body leading-relaxed text-ink-600">
+                    {step.body}
+                  </p>
                 </div>
-
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-ink-150 bg-ink-50 text-ink-600 transition-colors group-hover:border-brand-200 group-hover:bg-brand-50 group-hover:text-brand-600">
-                  <Icon name={iconName} size={13} />
-                </span>
-              </div>
-
-              <div className="mt-4">
-                <h3 className="text-sub font-bold leading-snug tracking-tight text-ink-900">
-                  {step.title}
-                </h3>
-                <p className="mt-1.5 text-body leading-relaxed text-ink-600">
-                  {step.body}
-                </p>
-              </div>
-            </article>
-          );
-        })}
+              </article>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

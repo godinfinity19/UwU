@@ -11,7 +11,6 @@ import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Avatar } from '@/components/ui/Avatar';
 import { Spotlight } from '@/components/motion/Spotlight';
-import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
@@ -22,80 +21,116 @@ const DEMOS = {
   feed: TeamFeed,
 } as const;
 
+const CARD_ACCENTS = ['#E04F26', '#38BDF8', '#A855F7', '#2DD4BF'] as const;
+
 export function Features() {
   const { locale } = usePrefs();
   const { FEATURES } = getSiteContent(locale);
 
   return (
     <div className="mx-auto mt-6 w-full max-w-[1080px]">
-      <div className="grid gap-4 lg:grid-cols-12">
-        {FEATURES.map((f) => {
+      <div className="grid gap-4 md:grid-cols-2">
+        {FEATURES.map((f, idx) => {
           const Demo = f.demo ? DEMOS[f.demo] : null;
+          const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length] ?? '#E04F26';
+
           return (
-            <div key={f.title} className={f.span === 7 ? 'lg:col-span-7' : 'lg:col-span-5'}>
-              <Spotlight tone={f.ink ? 'ink' : 'paper'} className="h-full rounded-card">
-                <Card tone={f.ink ? 'ink' : 'paper'} className="relative min-h-[176px] overflow-hidden">
-                  {f.pattern ? (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        'pointer-events-none absolute inset-0',
-                        f.pattern === 'cut' ? 'pat-cut' : 'pat-grid',
-                      )}
-                    />
-                  ) : null}
+            <Spotlight
+              key={f.title}
+              tone={f.ink ? 'ink' : 'paper'}
+              className="h-full rounded-canvas"
+            >
+              <article
+                className={cn(
+                  'relative flex h-full flex-col justify-between overflow-hidden rounded-canvas border p-6 transition-[transform,box-shadow,border-color] duration-240 ease-brand hover:-translate-y-0.5',
+                  f.ink
+                    ? 'on-ink border-ink-900 bg-ink-900 text-white shadow-lift'
+                    : 'border-ink-200 bg-white text-ink-900 shadow-card hover:border-ink-300 hover:shadow-lift',
+                )}
+              >
+                {/* Top Specular Laser Accent */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+                  style={{
+                    background: `linear-gradient(90deg, transparent 0%, ${accent} 50%, transparent 100%)`,
+                  }}
+                />
 
-                  <div className="relative flex flex-1 gap-4">
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <div className="flex items-start gap-3">
-                        <span
-                          className={cn(
-                            'grid h-[36px] w-[36px] shrink-0 place-items-center rounded-in border',
-                            f.ink
-                              ? 'border-white/15 bg-ink-850 text-brand-lift'
-                              : 'border-ink-150 bg-brand-50 text-brand-600',
-                          )}
-                        >
-                          <Icon name={f.icon} size={17} />
-                        </span>
+                {f.pattern ? (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'pointer-events-none absolute inset-0 opacity-60',
+                      f.pattern === 'cut' ? 'pat-cut' : 'pat-grid',
+                    )}
+                  />
+                ) : null}
 
-                        <div className="min-w-0">
-                          <p className={cn('eyebrow', f.ink && 'text-white/55')}>{f.eyebrow}</p>
-                          <h3
-                            className={cn(
-                              'mt-1 text-sub font-bold leading-snug tracking-tight',
-                              f.ink && 'text-white',
-                            )}
-                          >
-                            {f.title}
-                          </h3>
-                        </div>
-                      </div>
-
+                {/* Top Header: Flat Containerless Icon + Eyebrow + Index */}
+                <div className="relative">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      {/* 100% Flat Containerless Icon — Zero Box / Zero Border */}
+                      <span
+                        className="inline-flex shrink-0 items-center justify-center"
+                        style={{ color: accent }}
+                      >
+                        <Icon name={f.icon} size={22} strokeWidth={2} />
+                      </span>
                       <p
                         className={cn(
-                          'mt-3 max-w-[48ch] text-body leading-relaxed',
-                          f.ink ? 'text-white/70' : 'text-ink-600',
+                          'font-mono text-mono-xs font-semibold uppercase tracking-widest',
+                          f.ink ? 'text-white/65' : 'text-ink-500',
                         )}
                       >
-                        {f.body}
+                        {f.eyebrow}
                       </p>
                     </div>
 
-                    {Demo ? (
-                      <div
-                        className={cn(
-                          'hidden shrink-0 flex-col justify-center sm:flex',
-                          f.span === 7 ? 'w-[248px]' : 'w-[168px]',
-                        )}
-                      >
-                        <Demo />
-                      </div>
-                    ) : null}
+                    <span
+                      className={cn(
+                        'font-mono text-mono-xs font-bold',
+                        f.ink ? 'text-white/40' : 'text-ink-400',
+                      )}
+                    >
+                      0{idx + 1}
+                    </span>
                   </div>
-                </Card>
-              </Spotlight>
-            </div>
+
+                  {/* Single-Line Impactful Title */}
+                  <h3
+                    className={cn(
+                      'mt-3 text-sub font-bold leading-snug tracking-tight',
+                      f.ink ? 'text-white' : 'text-ink-900',
+                    )}
+                  >
+                    {f.title}
+                  </h3>
+
+                  <p
+                    className={cn(
+                      'mt-2 text-body leading-relaxed',
+                      f.ink ? 'text-white/75' : 'text-ink-600',
+                    )}
+                  >
+                    {f.body}
+                  </p>
+                </div>
+
+                {/* Bottom Full-Width Interactive Demo Stage */}
+                {Demo ? (
+                  <div
+                    className={cn(
+                      'relative mt-5 border-t pt-4',
+                      f.ink ? 'border-white/10' : 'border-ink-150',
+                    )}
+                  >
+                    <Demo />
+                  </div>
+                ) : null}
+              </article>
+            </Spotlight>
           );
         })}
       </div>
@@ -118,55 +153,46 @@ function TeamFeed() {
   }, [TEAM_FEED.length]);
 
   return (
-    <ul className="flex w-full shrink-0 flex-col justify-center gap-2">
-      {TEAM_FEED.map((row, n) => {
-        const on = n === i;
-        return (
-          <motion.li
-            key={row.name}
-            initial={false}
-            animate={{ opacity: on ? 1 : 0.4 }}
-            transition={{ duration: reduce ? DUR.fast : DUR.swap, ease: EASE }}
-            className="flex items-center gap-2 rounded-in border border-ink-150 bg-white px-2 py-[6px]"
-          >
-            <Avatar name={row.name} size={20} />
-            <span className="min-w-0 flex-1 truncate text-xs text-ink-900">{row.name}</span>
-
-            <AnimatePresence mode="wait" initial={false}>
+    <div className="flex flex-col gap-2">
+      <ul className="grid grid-cols-3 gap-2">
+        {TEAM_FEED.map((row, n) => {
+          const on = n === i;
+          return (
+            <motion.li
+              key={row.name}
+              initial={false}
+              animate={{ opacity: on ? 1 : 0.45 }}
+              transition={{ duration: reduce ? DUR.fast : DUR.swap, ease: EASE }}
+              className={cn(
+                'flex items-center gap-2 rounded-in border px-2.5 py-1.5',
+                on ? 'border-ink-300 bg-ink-50' : 'border-ink-150 bg-white',
+              )}
+            >
+              <Avatar name={row.name} size={18} />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-900">
+                {row.name}
+              </span>
               {on ? (
-                <motion.span
-                  key={row.status}
-                  initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                  transition={{ duration: DUR.num, ease: EASE }}
-                  className="shrink-0"
-                >
-                  <span aria-hidden className="block h-[6px] w-[6px] rounded-full bg-info-lift" />
-                  <span className="sr-only">{row.status}</span>
-                </motion.span>
+                <span aria-hidden className="block h-1.5 w-1.5 shrink-0 rounded-full bg-info-lift" />
               ) : null}
-            </AnimatePresence>
-          </motion.li>
-        );
-      })}
+            </motion.li>
+          );
+        })}
+      </ul>
 
-      <li className="mt-1">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={TEAM_FEED[i % TEAM_FEED.length]?.status}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-            transition={{ duration: DUR.num, ease: EASE }}
-            className="block"
-          >
-            <StatusPill tone="info" icon="spinner">
-              {TEAM_FEED[i % TEAM_FEED.length]?.status}
-            </StatusPill>
-          </motion.span>
-        </AnimatePresence>
-      </li>
-    </ul>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={TEAM_FEED[i % TEAM_FEED.length]?.status}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+          transition={{ duration: DUR.num, ease: EASE }}
+        >
+          <StatusPill tone="info" icon="spinner">
+            {TEAM_FEED[i % TEAM_FEED.length]?.status}
+          </StatusPill>
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }

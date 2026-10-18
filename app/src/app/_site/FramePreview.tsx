@@ -451,36 +451,41 @@ function FrameRail() {
   const plan = NAV[1];
 
   return (
-    <div className="hidden w-[196px] shrink-0 flex-col gap-4 border-e border-ink-150 bg-white p-3 sm:flex">
+    <div className="hidden w-[202px] shrink-0 flex-col gap-3.5 border-e border-ink-150 bg-paper p-3 sm:flex">
       <span
         aria-hidden
-        className="flex h-[74px] shrink-0 flex-col justify-between rounded-lg bg-ink-900 p-[10px] text-white"
+        className="flex h-[68px] shrink-0 flex-col justify-between rounded-lg border border-ink-900 bg-ink-900 p-2.5 text-white"
         style={{
           backgroundColor: '#0E0D10',
-          backgroundImage: 'linear-gradient(152deg, #0B0A0C 0%, #121115 54%, #18171A 100%)',
+          backgroundImage: 'linear-gradient(152deg, #0B0A0C 0%, #141318 100%)',
         }}
       >
         <span className="flex items-center justify-between">
-          <span className="grid h-[26px] w-[26px] place-items-center rounded-full border border-white/15 bg-ink-850 text-mono-sm font-semibold">
-            <Logomark size={13} />
-          </span>
-          <Icon name="settings" size={12} className="text-white/40" />
+          {/* Flat Containerless Logomark */}
+          <Logomark size={18} />
+          <Icon name="settings" size={13} className="text-white/50" />
         </span>
-        <span className="flex items-center gap-[5px] rounded-full border border-white/10 bg-ink-850 px-[7px] py-[3px]">
-          <span className="text-mono-xs" style={{ color: '#FF8A5C' }}>
-            ✦
+        <span className="flex items-center justify-between gap-1.5 border-t border-white/10 pt-1.5">
+          <span className="truncate font-mono text-mono-xs font-semibold text-brand-lift">
+            {isAr ? 'باقة المبدع · سمسار' : 'CREATOR · SAMSAR'}
           </span>
-          <span className="truncate text-mono-xs text-white/85">
-            {isAr ? 'باقة المبدع' : 'Creator Plan'}
-          </span>
+          <span className="h-1.5 w-1.5 rounded-full bg-success-lift" />
         </span>
       </span>
 
       {[work, plan].map((group, gi) =>
         group ? (
           <div key={group.labelKey}>
-            <p className="eyebrow mb-1 px-2">{t(group.labelKey)}</p>
-            <div className="flex flex-col gap-px">
+            <div className="mb-1 flex items-center gap-1.5 px-1.5">
+              <span className="font-mono text-mono-xs font-bold text-brand-600">
+                0{gi + 1}
+              </span>
+              <p className="truncate font-mono text-mono-xs font-semibold uppercase tracking-widest text-ink-500">
+                {t(group.labelKey)}
+              </p>
+              <span aria-hidden className="h-px flex-1 bg-ink-150" />
+            </div>
+            <div className="ms-1.5 flex flex-col gap-0.5 border-s border-ink-200 ps-2">
               {group.items.slice(0, gi === 0 ? 5 : 3).map((item, i) => {
                 const on = gi === 0 && i === 0;
                 return (
@@ -488,14 +493,18 @@ function FrameRail() {
                     key={item.href}
                     className={
                       on
-                        ? 'relative flex items-center gap-2 rounded-in bg-ink-100 px-2 py-[6px] text-xs font-semibold text-ink-900'
-                        : 'flex items-center gap-2 rounded-in px-2 py-[6px] text-xs text-ink-500'
+                        ? 'relative flex items-center gap-2.5 rounded-in bg-white px-2 py-[5px] text-xs font-bold text-ink-900 shadow-hair'
+                        : 'flex items-center gap-2.5 rounded-in px-2 py-[5px] text-xs font-medium text-ink-500'
                     }
                   >
                     {on ? (
-                      <span aria-hidden className="absolute -start-3 bottom-1 top-1 w-rail rounded-full bg-brand-500" />
+                      <span aria-hidden className="absolute -start-[9px] bottom-1 top-1 w-[2px] rounded-full bg-brand-500" />
                     ) : null}
-                    <Icon name={item.icon} size={14} className="shrink-0" />
+                    <Icon
+                      name={item.icon}
+                      size={14}
+                      className={cn('shrink-0', on ? 'text-brand-600' : 'text-ink-400')}
+                    />
                     <span className="truncate">{t(item.labelKey)}</span>
                   </span>
                 );
@@ -511,16 +520,14 @@ function FrameRail() {
 function FrameTopbar() {
   const { locale, t } = usePrefs();
   return (
-    <div className="flex h-[52px] shrink-0 items-center gap-3 border-b border-ink-150 px-4">
-      <span className="flex h-[32px] w-[210px] items-center gap-2 rounded-in border border-ink-200 bg-white/70 px-3 lg:w-[300px]">
-        <Icon name="search" size={13} className="shrink-0 text-ink-500" />
+    <div className="flex h-[48px] shrink-0 items-center gap-3 border-b border-ink-150 bg-white px-4">
+      <span className="flex h-[30px] w-[210px] items-center gap-2 rounded-in border border-ink-200 bg-ink-50/70 px-3 lg:w-[280px]">
+        <Icon name="search" size={13} className="shrink-0 text-brand-600" />
         <span className="truncate text-xs text-ink-500">{t('action.search')}</span>
       </span>
       <span className="ms-auto" />
-      <span className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-in border border-ink-200 bg-white text-ink-500">
-        <Icon name="bell" size={14} />
-      </span>
-      <span className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-full bg-series-2 text-xs font-semibold text-white">
+      <Icon name="bell" size={15} className="shrink-0 text-ink-500" />
+      <span className="grid h-[28px] w-[28px] shrink-0 place-items-center rounded-full bg-ink-900 text-xs font-semibold text-white">
         {locale === 'ar' ? 'ه' : 'H'}
       </span>
     </div>

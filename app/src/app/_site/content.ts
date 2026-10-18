@@ -415,20 +415,20 @@ export const WORKFLOW_STAGES_AR: WorkflowStage[] = [
 
 export const MECHANICS = {
   eyebrow: 'Cognitive Workflow Engine',
-  title: 'One raw idea in, and the Broker engineers the entire autonomous workflow.',
-  lede: 'Start with any concept, trigger, or media source. UwUMat9 decomposes the intent, routes tasks across cognitive AI agents and global automation engines, and executes the entire pipeline autonomously.',
+  title: 'One Signal. Total Autonomous Execution.',
+  lede: 'Start with any concept, webhook trigger, or media source — the Broker decomposes intent, routes tasks across AI agents and automation engines, and executes autonomously.',
   cardKicker: 'AUTONOMOUS BROKER CORE',
   cardTitle: 'One Intent',
-  cardFoot: '1 idea in · 5 cognitive stages live',
+  cardFoot: '1 signal in · 5 cognitive stages live',
 } as const;
 
 export const MECHANICS_AR = {
   eyebrow: 'محرك التدفقات والذكاء الإدراكي',
-  title: 'فكرة واحدة تدخل، والسمسار يبني منظومة الأتمتة الكاملة.',
-  lede: 'ابدأ بأي فكرة أو حدث برمجي أو مصدر محتوى. يقوم UwUMat9 بتفكيك الهدف، وتوجيه المهام عبر وكلاء الذكاء الإدراكي ومحركات الأتمتة العالمية، وتشغيل المسار بالكامل ذاتيًا.',
+  title: 'إشارة واحدة.. وتنفيذ ذاتي متكامل.',
+  lede: 'ابدأ بأي فكرة أو حدث برمجي أو مصدر محتوى — يفكّك السمسار الهدف، ويوجه المهام عبر وكلاء الذكاء الاصطناعي ومحركات الأتمتة العالمية ذاتيًا.',
   cardKicker: 'نواة السمسار الذاتي',
   cardTitle: 'فكرة واحدة',
-  cardFoot: 'فكرة واحدة · ٥ مراحل هندسية متزامنة',
+  cardFoot: 'إشارة واحدة · ٥ مراحل هندسية متزامنة',
 } as const;
 
 export const SOURCE_COPY: Record<PlatformMark['key'], string> = {
@@ -452,11 +452,11 @@ export const ENVIRONMENTS: {
   state: 'live' | 'soon';
   lines: [string, string];
 }[] = [
-  { name: 'n8n', state: 'live', lines: ['Primary Workflow Engine', 'Self-hosted · AES-256 encrypted'] },
-  { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'Cloud storage & execution fabric'] },
-  { name: 'Zapier', state: 'live', lines: ['Unified Webhook Gateway', 'Instant bridge to 6,000+ apps'] },
-  { name: 'Albato', state: 'live', lines: ['Advanced Sync Broker', 'Event routing & smart alerts'] },
-  { name: 'Make', state: 'soon', lines: ['Multi-branch Scenarios', 'Direct broker-layer orchestration'] },
+  { name: 'n8n', state: 'live', lines: ['Primary DAG Workflow Engine', 'Self-hosted · AES-256 encrypted'] },
+  { name: 'Zapier', state: 'live', lines: ['6,000+ App Webhook Mesh', 'Instant multi-zap event bridge'] },
+  { name: 'Albato', state: 'live', lines: ['Bi-Directional API Broker', 'Real-time routing & smart alerts'] },
+  { name: 'Make', state: 'live', lines: ['Multi-Branch Scenario Router', 'Direct broker-layer orchestration'] },
+  { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'Zero-egress media & state fabric'] },
 ];
 
 export const ENVIRONMENTS_AR: {
@@ -464,23 +464,23 @@ export const ENVIRONMENTS_AR: {
   state: 'live' | 'soon';
   lines: [string, string];
 }[] = [
-  { name: 'n8n', state: 'live', lines: ['محرك التدفقات الأساسي', 'خادمك الخاص · تشفير AES-256'] },
+  { name: 'n8n', state: 'live', lines: ['محرك تدفقات DAG الأساسي', 'خادمك الخاص · تشفير AES-256'] },
+  { name: 'Zapier', state: 'live', lines: ['ربط فوري مع +6,000 تطبيق', 'بوابة Webhook متعددة المسارات'] },
+  { name: 'Albato', state: 'live', lines: ['وسيط المزامنة ثنائي الاتجاه', 'توجيه الأحداث والتنبيهات الذكية'] },
+  { name: 'Make', state: 'live', lines: ['توجيه السيناريوهات المتفرعة', 'تنسيق مباشر عبر طبقة السمسار'] },
   { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'النسيج السحابي والتخزين المؤتمت'] },
-  { name: 'Zapier', state: 'live', lines: ['بوابة Webhook الموحّدة', 'ربط فوري مع +6,000 تطبيق'] },
-  { name: 'Albato', state: 'live', lines: ['وسيط المزامنة المتقدم', 'توجيه الأحداث والتنبيهات'] },
-  { name: 'Make', state: 'soon', lines: ['سيناريوهات متعددة المسارات', 'ربط مباشر عبر طبقة السمسار'] },
 ];
 
 export const ENV_SECTION = {
-  eyebrow: 'Unified Broker Architecture',
-  title: 'An intelligent control plane above automation engines, AI agents & cloud storage',
-  lede: 'UwUMat9 operates as an engine-agnostic Automation Broker orchestrating n8n, Zapier, Albato, and Make on top of AWS, Google Cloud, and Azure — with strict multi-tenant isolation and AES-256-GCM credential encryption.',
+  eyebrow: '3D WORKFLOW & ENGINE INTEGRATIONS',
+  title: 'Every Automation Engine. One 3D Workflow Mesh.',
+  lede: 'Deep native integrations across n8n, Zapier, Albato, Make, custom Webhooks, and multi-cloud storage (AWS, GCP, Azure) — orchestrated inside one unified 3D workflow topology.',
 } as const;
 
 export const ENV_SECTION_AR = {
-  eyebrow: 'معمارية السمسار الموحّد · Broker Architecture',
-  title: 'طبقة قيادة ذكية فوق محركات الأتمتة والوكلاء والسحابة',
-  lede: 'يعمل UwUMat9 كسمسار أتمتة موحّد (Engine-Agnostic Automation Broker) يدير n8n وZapier وAlbato وMake فوق بنية AWS وGoogle Cloud وAzure، مع عزل كامل لبيانات كل عميل وتشفير المفاتيح.',
+  eyebrow: 'تكاملات الوورك فلو ثلاثية الأبعاد · 3D Workflow Mesh',
+  title: 'كل محركات الأتمتة في نسيج ثلاثي الأبعاد.',
+  lede: 'تكاملات عميقة ومباشرة مع n8n وZapier وAlbato وMake والـ Webhooks المخصّصة وبيئات AWS وGoogle Cloud وAzure ضمن معمارية وورك فلو ثلاثية الأبعاد.',
 } as const;
 
 export const FEATURES: {
@@ -496,8 +496,8 @@ export const FEATURES: {
   {
     icon: 'sparkles',
     eyebrow: 'AI Copilot & Broker Guard',
-    title: 'Cognitive AI agents that drive automation engines safely',
-    body: 'Turn natural-language ideas into live multi-engine workflows. Diagnostic tools run instantaneously, while every mutating workflow or external action passes through a unified permission gate.',
+    title: 'Cognitive Agents with Guarded Execution',
+    body: 'Turn natural-language ideas into live multi-engine workflows. Diagnostic tools run instantaneously, while every mutating action passes through a unified permission gate.',
     span: 7,
     ink: true,
     pattern: 'cut',
@@ -506,7 +506,7 @@ export const FEATURES: {
   {
     icon: 'captions',
     eyebrow: 'Context-Aware Synthesis',
-    title: 'Dynamic payloads & native copy tailored for every destination',
+    title: 'Native Payloads Tailored per Destination',
     body: 'Whether formatting structured API schemas or crafting platform-native hooks and tags, the broker adapts every output to its target system.',
     span: 5,
     demo: 'caption',
@@ -514,16 +514,16 @@ export const FEATURES: {
   {
     icon: 'scissors',
     eyebrow: 'Autonomous Media Pipeline',
-    title: 'Built-in AI studio for semantic clipping & multi-network dispatch',
-    body: 'Includes a complete media automation engine that ingests long-form recordings, isolates complete thoughts on sentence boundaries, and schedules across all 5 social networks.',
+    title: 'Semantic Clipping & 5-Network Dispatch',
+    body: 'Ingests long-form recordings, isolates complete thoughts on sentence boundaries, and schedules across all 5 social networks automatically.',
     span: 7,
     pattern: 'grid',
     demo: 'clip',
   },
   {
     icon: 'team',
-    eyebrow: 'Teams & Multi-Tenant Governance',
-    title: 'Isolated workspaces and clear approval queues',
+    eyebrow: 'Multi-Tenant Governance',
+    title: 'Isolated Workspaces & Role Approvals',
     body: 'Enterprise governance supporting multi-brand organizations with granular Owner, Editor, and Reviewer permissions across every workflow.',
     span: 5,
     demo: 'feed',
@@ -534,8 +534,8 @@ export const FEATURES_AR: typeof FEATURES = [
   {
     icon: 'sparkles',
     eyebrow: 'المساعد الذكي وحارس السمسار',
-    title: 'وكلاء ذكاء اصطناعي يقودون محركات الأتمتة بأمان',
-    body: 'حوّل أفكارك إلى مسارات أتمتة حية عبر المحركات المختلفة. أدوات القراءة والتشخيص فورية، وعمليات التنفيذ والتعديل تمرّ عبر بوابة صلاحيات موحّدة تحت إشرافك.',
+    title: 'وكلاء ذكاء اصطناعي بحوكمة فورية',
+    body: 'حوّل أفكارك إلى مسارات أتمتة حية عبر المحركات المختلفة. أدوات التشخيص فورية، وعمليات التنفيذ تمرّ عبر بوابة صلاحيات موحّدة.',
     span: 7,
     ink: true,
     pattern: 'cut',
@@ -543,17 +543,17 @@ export const FEATURES_AR: typeof FEATURES = [
   },
   {
     icon: 'captions',
-    eyebrow: 'توليد وتكييف المخرجات الذكي',
-    title: 'صياغة مخصّصة للبيانات والمحتوى حسب كل وجهة',
-    body: 'سواء كنت تمرّر بيانات مهيكلة بين الأنظمة أو تصيغ محتوى مخصّصًا لكل منصة، يكيّف السمسار المخرجات تلقائيًا لتلائم كل وجهة.',
+    eyebrow: 'توليد وتكييف المخرجات',
+    title: 'صياغة ذكية مخصّصة لكل وجهة',
+    body: 'سواء كنت تمرّر بيانات مهيكلة بين الأنظمة أو تصيغ محتوى مخصّصًا لكل منصة، يكيّف السمسار المخرجات تلقائيًا.',
     span: 5,
     demo: 'caption',
   },
   {
     icon: 'scissors',
     eyebrow: 'خط إنتاج الوسائط الذاتي',
-    title: 'استوديو ذكاء اصطناعي مدمج للقص والنشر المتزامن',
-    body: 'يضم النظام محرك وسائط متكاملًا يستخرج المقاطع المكتملة المعنى من الفيديوهات الطويلة ويجدول نشرها عبر المنصات الخمس تلقائيًا.',
+    title: 'قص دلالي ذكي ونشر عبر ٥ منصات',
+    body: 'يستخرج المقاطع المكتملة المعنى من الفيديوهات الطويلة ويجدول نشرها عبر المنصات الخمس تلقائيًا.',
     span: 7,
     pattern: 'grid',
     demo: 'clip',
@@ -561,7 +561,7 @@ export const FEATURES_AR: typeof FEATURES = [
   {
     icon: 'team',
     eyebrow: 'حوكمة الفرق والمؤسسات',
-    title: 'مساحات عمل معزولة وطوابير اعتماد واضحة',
+    title: 'مساحات عمل معزولة وصلاحيات دقيقة',
     body: 'حوكمة مؤسسية تدعم تعدد المساحات والوكالات مع صلاحيات دقيقة للمالك والمحرر والمراجع.',
     span: 5,
     demo: 'feed',
