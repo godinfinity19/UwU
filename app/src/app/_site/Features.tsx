@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Spotlight } from '@/components/motion/Spotlight';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
+import { emitMascotEvent } from '@/components/uwu/useMascot';
 
 const DEMOS = {
   clip: ClipStrip,
@@ -25,7 +26,9 @@ const CARD_ACCENTS = ['#E04F26', '#38BDF8', '#A855F7', '#2DD4BF'] as const;
 
 export function Features() {
   const { locale } = usePrefs();
+  const isAr = locale === 'ar';
   const { FEATURES } = getSiteContent(locale);
+  const [activeCard, setActiveCard] = useState<number>(0);
 
   return (
     <div className="mx-auto mt-6 w-full max-w-[1080px]">
@@ -33,6 +36,7 @@ export function Features() {
         {FEATURES.map((f, idx) => {
           const Demo = f.demo ? DEMOS[f.demo] : null;
           const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length] ?? '#E04F26';
+          const selected = activeCard === idx;
 
           return (
             <Spotlight
@@ -41,11 +45,14 @@ export function Features() {
               className="h-full rounded-canvas"
             >
               <article
+                onClick={() => setActiveCard(idx)}
                 className={cn(
                   'relative flex h-full flex-col justify-between overflow-hidden rounded-canvas border p-6 transition-[transform,box-shadow,border-color] duration-240 ease-brand hover:-translate-y-0.5',
                   f.ink
                     ? 'on-ink border-ink-900 bg-ink-900 text-white shadow-lift'
-                    : 'border-ink-200 bg-white text-ink-900 shadow-card hover:border-ink-300 hover:shadow-lift',
+                    : selected
+                      ? 'border-ink-900 bg-white text-ink-900 shadow-lift'
+                      : 'border-ink-200 bg-white text-ink-900 shadow-card hover:border-ink-300 hover:shadow-lift',
                 )}
               >
                 {/* Top Specular Laser Accent */}
@@ -67,7 +74,7 @@ export function Features() {
                   />
                 ) : null}
 
-                {/* Top Header: Flat Containerless Icon + Eyebrow + Index */}
+                {/* Top Header: Flat Containerless Icon + Eyebrow + Interactive Simulate Pill */}
                 <div className="relative">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -88,14 +95,28 @@ export function Features() {
                       </p>
                     </div>
 
-                    <span
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveCard(idx);
+                        emitMascotEvent({
+                          state: 'working',
+                          title: f.title,
+                          message: f.body,
+                          durationMs: 3400,
+                        });
+                      }}
                       className={cn(
-                        'font-mono text-mono-xs font-bold',
-                        f.ink ? 'text-white/40' : 'text-ink-400',
+                        'inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-mono-xs font-semibold transition-colors',
+                        f.ink
+                          ? 'border-white/15 bg-white/10 text-white/90 hover:border-brand-500 hover:bg-brand-500'
+                          : 'border-ink-200 bg-ink-50 text-ink-700 hover:border-ink-900 hover:bg-ink-900 hover:text-white',
                       )}
                     >
-                      0{idx + 1}
-                    </span>
+                      <Icon name="bolt" size={11} />
+                      <span>{isAr ? `معاينة 0${idx + 1}` : `Live 0${idx + 1}`}</span>
+                    </button>
                   </div>
 
                   {/* Single-Line Impactful Title */}
@@ -143,55 +164,66 @@ function TeamFeed() {
   const { locale } = usePrefs();
   const { TEAM_FEED } = getSiteContent(locale);
   const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    if (paused) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
       setI((n) => (n + 1) % TEAM_FEED.length);
-    }, 1900);
+    }, 2200);
     return () => window.clearInterval(id);
-  }, [TEAM_FEED.length]);
+  }, [TEAM_FEED.length, paused]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <ul className="grid grid-cols-3 gap-2">
+    <div
+      className="flex flex-col gap-2"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      <div className="grid grid-cols-3 gap-2">
         {TEAM_FEED.map((row, n) => {
           const on = n === i;
           return (
-            <motion.li
+            <motion.button
               key={row.name}
+              type="button"
+              onClick={() => setI(n)}
               initial={false}
-              animate={{ opacity: on ? 1 : 0.45 }}
+              animate={{ opacity: on ? 1 : 0.55 }}
               transition={{ duration: reduce ? DUR.fast : DUR.swap, ease: EASE }}
               className={cn(
-                'flex items-center gap-2 rounded-in border px-2.5 py-1.5',
-                on ? 'border-ink-300 bg-ink-50' : 'border-ink-150 bg-white',
+                'flex cursor-pointer items-center gap-2 rounded-in border px-2.5 py-1.5 text-start transition-colors',
+                on ? 'border-ink-900 bg-ink-50' : 'border-ink-150 bg-white hover:border-ink-300',
               )}
             >
               <Avatar name={row.name} size={18} />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-900">
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-900">
                 {row.name}
               </span>
               {on ? (
                 <span aria-hidden className="block h-1.5 w-1.5 shrink-0 rounded-full bg-info-lift" />
               ) : null}
-            </motion.li>
+            </motion.button>
           );
         })}
-      </ul>
+      </div>
 
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div
+        <motion.button
           key={TEAM_FEED[i % TEAM_FEED.length]?.status}
+          type="button"
+          onClick={() => setI((n) => (n + 1) % TEAM_FEED.length)}
           initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
           transition={{ duration: DUR.num, ease: EASE }}
+          className="w-fit cursor-pointer"
         >
           <StatusPill tone="info" icon="spinner">
             {TEAM_FEED[i % TEAM_FEED.length]?.status}
           </StatusPill>
-        </motion.div>
+        </motion.button>
       </AnimatePresence>
     </div>
   );

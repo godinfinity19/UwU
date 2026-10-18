@@ -13,8 +13,9 @@ import { DUR, EASE } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
+import { emitMascotEvent } from '@/components/uwu/useMascot';
 
-const CYCLE = 3800;
+const CYCLE = 4200;
 
 /**
  * Pure flat geometric & architectural SVG glyphs — zero container, zero background box.
@@ -164,7 +165,7 @@ function WorkflowFlatGlyph({
 
 const STAGE_SPEC_EN: Record<
   WorkflowStageKey,
-  { short: string; input: string; broker: string; output: string; latency: string }
+  { short: string; input: string; broker: string; output: string; latency: string; trace: string }
 > = {
   brainstorm: {
     short: 'Intent Parser',
@@ -172,6 +173,7 @@ const STAGE_SPEC_EN: Record<
     broker: 'Semantic AST Compiler',
     output: 'Executable Blueprint',
     latency: '14ms parse',
+    trace: '{ "intent": "multi_cut_9x16", "branches": 5, "guard": "strict" }',
   },
   workflow: {
     short: 'Workflow DAG',
@@ -179,6 +181,7 @@ const STAGE_SPEC_EN: Record<
     broker: 'Multi-Engine Router',
     output: 'n8n · Zapier · Albato',
     latency: '0-hop fanout',
+    trace: '{ "route": ["n8n.dag.main", "zapier.crm.hook", "albato.sync"] }',
   },
   cognition: {
     short: 'AI Cognition',
@@ -186,6 +189,7 @@ const STAGE_SPEC_EN: Record<
     broker: 'Multi-Agent Guardrail',
     output: 'Scored & Verified Payload',
     latency: '99.4% precision',
+    trace: '{ "agent": "uwu_cortex_v2", "virality_score": 94.8, "policy": "PASS" }',
   },
   mesh: {
     short: 'Cloud Mesh',
@@ -193,6 +197,7 @@ const STAGE_SPEC_EN: Record<
     broker: 'OAuth2 + R2/S3 Vault',
     output: 'Multi-Cloud Sync',
     latency: 'TLS 1.3 mTLS',
+    trace: '{ "vault": "AES-256-GCM", "storage": "r2://uwumat9-prod/cuts" }',
   },
   autonomous: {
     short: 'Self-Healing',
@@ -200,12 +205,13 @@ const STAGE_SPEC_EN: Record<
     broker: 'Auto-Retry & Circuit Guard',
     output: 'Guaranteed Delivery',
     latency: '99.98% SLA',
+    trace: '{ "status": "DISPATCHED", "retries": 0, "networks": 5 }',
   },
 };
 
 const STAGE_SPEC_AR: Record<
   WorkflowStageKey,
-  { short: string; input: string; broker: string; output: string; latency: string }
+  { short: string; input: string; broker: string; output: string; latency: string; trace: string }
 > = {
   brainstorm: {
     short: 'تحليل النية',
@@ -213,6 +219,7 @@ const STAGE_SPEC_AR: Record<
     broker: 'مُحلّل دلالي ذكي',
     output: 'مخطط تنفيذي مهيكل',
     latency: '14ms استجابة',
+    trace: '{ "intent": "multi_cut_9x16", "branches": 5, "guard": "strict" }',
   },
   workflow: {
     short: 'مسارات DAG',
@@ -220,6 +227,7 @@ const STAGE_SPEC_AR: Record<
     broker: 'موجّه المحركات المتعددة',
     output: 'n8n · Zapier · Albato',
     latency: 'توازي فوري',
+    trace: '{ "route": ["n8n.dag.main", "zapier.crm.hook", "albato.sync"] }',
   },
   cognition: {
     short: 'إدراك بشري',
@@ -227,6 +235,7 @@ const STAGE_SPEC_AR: Record<
     broker: 'حوكمة الوكلاء الأذكياء',
     output: 'مخرجات مُدقّقة ومُقيّمة',
     latency: '99.4% دقة',
+    trace: '{ "agent": "uwu_cortex_v2", "virality_score": 94.8, "policy": "PASS" }',
   },
   mesh: {
     short: 'شبكة السحابة',
@@ -234,6 +243,7 @@ const STAGE_SPEC_AR: Record<
     broker: 'خزنة OAuth2 و R2/S3',
     output: 'مزامنة سحابية شاملة',
     latency: 'TLS 1.3 مشفر',
+    trace: '{ "vault": "AES-256-GCM", "storage": "r2://uwumat9-prod/cuts" }',
   },
   autonomous: {
     short: 'تعافٍ ذاتي',
@@ -241,6 +251,7 @@ const STAGE_SPEC_AR: Record<
     broker: 'معالجة الأخطاء التلقائية',
     output: 'تسليم مضمون 100%',
     latency: '99.98% SLA',
+    trace: '{ "status": "DISPATCHED", "retries": 0, "networks": 5 }',
   },
 };
 
@@ -250,9 +261,12 @@ export function Mechanics() {
   const isAr = locale === 'ar';
   const { MECHANICS, WORKFLOW_STAGES: stages } = getSiteContent(locale);
   const [index, setIndex] = useState(0);
+  const [activeNodeInspect, setActiveNodeInspect] = useState<'input' | 'broker' | 'output'>('broker');
+  const [isSimulatingAll, setIsSimulatingAll] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (isSimulatingAll) return;
     const id = window.setInterval(() => {
       const el = root.current;
       if (!el) return;
@@ -262,7 +276,27 @@ export function Mechanics() {
       setIndex((prev) => (prev + 1) % stages.length);
     }, CYCLE);
     return () => window.clearInterval(id);
-  }, [stages.length]);
+  }, [stages.length, isSimulatingAll]);
+
+  const handleRunFullSimulation = () => {
+    setIsSimulatingAll(true);
+    setIndex(0);
+    stages.forEach((_, idx) => {
+      if (idx === 0) return;
+      window.setTimeout(() => setIndex(idx), idx * 520);
+    });
+    window.setTimeout(() => {
+      setIsSimulatingAll(false);
+      emitMascotEvent({
+        state: 'success',
+        title: isAr ? 'اكتملت محاكاة المراحل الخمس بنجاح' : '5-Stage DAG Simulation Complete',
+        message: isAr
+          ? 'تم التحقق من تحليل النية وتوجيه n8n وحوكمة الذكاء الاصطناعي والتشفير السحابي'
+          : 'Intent AST, multi-engine DAG, AI guardrails, and cloud vault verified end to end',
+        durationMs: 4000,
+      });
+    }, stages.length * 520);
+  };
 
   const active: WorkflowStage | undefined = stages[index] ?? stages[0];
   if (!active) return null;
@@ -289,7 +323,7 @@ export function Mechanics() {
               aria-selected={on}
               onClick={() => setIndex(i)}
               className={cn(
-                'group relative flex flex-col justify-between gap-3 overflow-hidden rounded-card border px-4 py-3.5 text-start transition-all duration-240 ease-brand',
+                'group relative flex cursor-pointer flex-col justify-between gap-3 overflow-hidden rounded-card border px-4 py-3.5 text-start transition-all duration-240 ease-brand',
                 on
                   ? 'border-ink-900 bg-ink-900 text-white shadow-lift'
                   : 'border-ink-200 bg-white text-ink-700 hover:border-ink-300 hover:bg-ink-50',
@@ -360,23 +394,42 @@ export function Mechanics() {
         >
           <span aria-hidden className="hatch-lt pointer-events-none absolute inset-0 opacity-[0.06]" />
 
-          <div className="relative flex items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
             <div className="flex items-center gap-2.5">
               <WorkflowFlatGlyph stageKey={active.key} size={20} color={active.color} />
               <span className="font-mono text-mono-xs font-semibold uppercase tracking-widest text-white/75">
                 {MECHANICS.cardKicker}
               </span>
             </div>
-            <span
-              className="rounded-full px-2.5 py-0.5 font-mono text-mono-xs font-semibold"
-              style={{
-                backgroundColor: `${active.color}22`,
-                color: active.color,
-                border: `1px solid ${active.color}55`,
-              }}
-            >
-              {active.tag}
-            </span>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRunFullSimulation}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-white transition-colors hover:border-brand-500 hover:bg-brand-500"
+              >
+                <Icon name="bolt" size={11} className="text-brand-lift" />
+                <span>
+                  {isSimulatingAll
+                    ? isAr
+                      ? 'جاري التنفيذ المتسلسل...'
+                      : 'Running 01→05...'
+                    : isAr
+                      ? 'محاكاة المراحل الـ 5'
+                      : 'Simulate All 5 Stages'}
+                </span>
+              </button>
+              <span
+                className="rounded-full px-2.5 py-0.5 font-mono text-mono-xs font-semibold"
+                style={{
+                  backgroundColor: `${active.color}22`,
+                  color: active.color,
+                  border: `1px solid ${active.color}55`,
+                }}
+              >
+                {active.tag}
+              </span>
+            </div>
           </div>
 
           <AnimatePresence mode="wait" initial={false}>
@@ -386,7 +439,7 @@ export function Mechanics() {
               animate={{ opacity: 1, y: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
               transition={{ duration: DUR.fast, ease: EASE }}
-              className="relative my-6"
+              className="relative my-5"
             >
               <div className="flex items-center gap-3.5">
                 {/* Large Flat Containerless Icon */}
@@ -400,35 +453,51 @@ export function Mechanics() {
                 {active.copy}
               </p>
 
-              {/* 3-Node Pipeline Strip */}
-              <div className="mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
-                <div>
-                  <p className="font-mono text-mono-xs uppercase text-white/45">
-                    {isAr ? 'المدخلات' : 'INPUT'}
-                  </p>
-                  <p className="mt-1 truncate text-xs font-semibold text-white/90">
-                    {activeSpec.input}
-                  </p>
-                </div>
-                <div className="border-s border-white/10 ps-2.5">
-                  <p className="font-mono text-mono-xs uppercase text-white/45">
-                    {isAr ? 'نواة سمسار' : 'BROKER CORE'}
-                  </p>
-                  <p
-                    className="mt-1 truncate text-xs font-semibold"
-                    style={{ color: active.color }}
-                  >
-                    {activeSpec.broker}
-                  </p>
-                </div>
-                <div className="border-s border-white/10 ps-2.5">
-                  <p className="font-mono text-mono-xs uppercase text-white/45">
-                    {isAr ? 'المخرجات' : 'OUTPUT'}
-                  </p>
-                  <p className="mt-1 truncate text-xs font-semibold text-white/90">
-                    {activeSpec.output}
-                  </p>
-                </div>
+              {/* Interactive 3-Node Pipeline Strip */}
+              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
+                {(
+                  [
+                    { id: 'input', labelEn: 'INPUT', labelAr: 'المدخلات', val: activeSpec.input },
+                    { id: 'broker', labelEn: 'BROKER CORE', labelAr: 'نواة سمسار', val: activeSpec.broker },
+                    { id: 'output', labelEn: 'OUTPUT', labelAr: 'المخرجات', val: activeSpec.output },
+                  ] as const
+                ).map((node) => {
+                  const selected = activeNodeInspect === node.id;
+                  return (
+                    <button
+                      key={node.id}
+                      type="button"
+                      onClick={() => setActiveNodeInspect(node.id)}
+                      className={cn(
+                        'cursor-pointer rounded-in border p-2 text-start transition-colors',
+                        selected
+                          ? 'border-white/25 bg-white/10'
+                          : 'border-white/10 bg-white/[0.03] hover:border-white/20',
+                      )}
+                    >
+                      <p className="font-mono text-mono-xs uppercase text-white/50">
+                        {isAr ? node.labelAr : node.labelEn}
+                      </p>
+                      <p
+                        className="mt-1 truncate text-xs font-semibold"
+                        style={{ color: selected ? active.color : '#FFFFFF' }}
+                      >
+                        {node.val}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Live JSON Trace Bar */}
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-in border border-white/10 bg-ink-900/80 px-3 py-2 font-mono text-mono-xs text-white/80">
+                <span className="truncate">{activeSpec.trace}</span>
+                <span
+                  className="shrink-0 font-semibold"
+                  style={{ color: active.color }}
+                >
+                  [{activeNodeInspect.toUpperCase()}]
+                </span>
               </div>
             </motion.div>
           </AnimatePresence>
@@ -448,7 +517,7 @@ export function Mechanics() {
 
           <div className="relative flex items-center justify-between gap-2">
             <span className="font-mono text-mono-xs font-semibold uppercase tracking-wider text-ink-500">
-              {isAr ? 'مخطط تدفق البيانات المعماري' : 'ARCHITECTURAL CIRCUIT TOPOLOGY'}
+              {isAr ? 'مخطط تدفق البيانات المعماري (تفاعلي)' : 'INTERACTIVE CIRCUIT TOPOLOGY · CLICK ANY NODE'}
             </span>
             <span className="inline-flex items-center gap-1.5 font-mono text-mono-xs font-semibold text-success-ink">
               <span className="h-1.5 w-1.5 rounded-full bg-success-lift" />
@@ -467,7 +536,7 @@ export function Mechanics() {
                   type="button"
                   onClick={() => setIndex(i)}
                   className={cn(
-                    'group relative flex items-center gap-3.5 rounded-in border px-3.5 py-2.5 text-start transition-all duration-200 ease-brand',
+                    'group relative flex cursor-pointer items-center gap-3.5 rounded-in border px-3.5 py-2.5 text-start transition-all duration-200 ease-brand',
                     on
                       ? 'border-ink-900 bg-ink-50/90 shadow-hair'
                       : 'border-ink-150 bg-white/85 hover:border-ink-300',
@@ -524,7 +593,9 @@ export function Mechanics() {
 
           <div className="relative flex items-center justify-between border-t border-ink-150 pt-3 font-mono text-mono-xs text-ink-500">
             <span>{isAr ? 'بروتوكول التوجيه: Samsar Mesh v2.4' : 'PROTOCOL: SAMSAR MESH v2.4'}</span>
-            <span className="ltr-num font-semibold text-ink-900">5 / 5 STAGES ACTIVE</span>
+            <span className="ltr-num font-semibold text-ink-900">
+              STAGE 0{index + 1} / 05 ACTIVE
+            </span>
           </div>
         </div>
       </div>

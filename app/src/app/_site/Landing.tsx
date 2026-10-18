@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { useState } from 'react';
 
 import { getSiteContent } from './content';
 import { Environments } from './Environments';
@@ -216,6 +217,10 @@ export function Landing() {
   const { CLOSING, ENV_SECTION, FAQ, MECHANICS, siteNum, TIERS } = getSiteContent(locale);
   const isAr = locale === 'ar';
 
+  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [selectedTier, setSelectedTier] = useState<number>(1);
+  const [activeClosingTile, setActiveClosingTile] = useState<number>(0);
+
   return (
     <>
       <SiteNav />
@@ -286,55 +291,135 @@ export function Landing() {
             center
           />
 
+          {/* Interactive Billing Cycle Switcher */}
+          <div className="mt-5 flex justify-center">
+            <div className="inline-flex items-center gap-1 rounded-full border border-ink-200 bg-white p-1 shadow-hair">
+              <button
+                type="button"
+                onClick={() => setBilling('monthly')}
+                className={cn(
+                  'cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors',
+                  billing === 'monthly'
+                    ? 'bg-ink-900 text-white'
+                    : 'text-ink-600 hover:text-ink-900',
+                )}
+              >
+                {isAr ? 'دفع شهري' : 'Monthly Billing'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBilling('annual');
+                  emitMascotEvent({
+                    state: 'subscription',
+                    title: isAr ? 'تم تفعيل خصم الاشتراك السنوي 20%' : 'Annual 20% Discount Applied',
+                    message: isAr
+                      ? 'تم تحديث أسعار جميع الباقات مع توفير 20% سنويًا'
+                      : 'All plan quotas updated with 20% annual billing savings',
+                    durationMs: 3400,
+                  });
+                }}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors',
+                  billing === 'annual'
+                    ? 'bg-ink-900 text-white'
+                    : 'text-ink-600 hover:text-ink-900',
+                )}
+              >
+                <span>{isAr ? 'سنوي' : 'Annual'}</span>
+                <span className="rounded-full bg-brand-500/20 px-2 py-0.5 font-mono text-mono-xs font-bold text-brand-600">
+                  -20%
+                </span>
+              </button>
+            </div>
+          </div>
+
           <RevealGroup className="mx-auto mt-6 grid max-w-[1080px] items-start gap-4 lg:grid-cols-3">
-            {TIERS.map((t) => (
-              <RevealItem key={t.name}>
-                <Spotlight className="h-full rounded-card">
-                  <Card className={t.featured ? 'border-brand-200 bg-brand-50' : undefined}>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sub font-semibold tracking-tight">{t.name}</h3>
-                      {t.featured ? <Tag>{isAr ? 'الأكثر مناسبة' : 'Most Popular'}</Tag> : null}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-500">{t.note}</p>
+            {TIERS.map((t, idx) => {
+              const isSelected = selectedTier === idx;
+              const displayAmount =
+                billing === 'annual' && t.amount > 0
+                  ? Math.round(t.amount * 0.8)
+                  : t.amount;
 
-                    <p className="mt-4 flex items-baseline gap-2">
-                      {t.amount > 0 ? (
-                        <>
-                          <CountUp
-                            value={t.amount}
-                            format={(n) => siteNum.format(Math.round(n))}
-                            className="text-tile font-bold tabular-nums"
-                          />
-                          <span className="text-xs text-ink-500">{t.per}</span>
-                        </>
-                      ) : (
-                        <span className="text-lead font-semibold tracking-tight">{t.per}</span>
-                      )}
-                    </p>
-
-                    <ButtonLink
-                      href={t.href}
-                      variant={t.featured ? 'solid' : 'outline'}
-                      className="mt-4 w-full"
+              return (
+                <RevealItem key={t.name}>
+                  <Spotlight className="h-full rounded-card">
+                    <div
+                      onClick={() => setSelectedTier(idx)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTier(idx);
+                        }
+                      }}
+                      className="h-full cursor-pointer text-start"
                     >
-                      {t.cta}
-                    </ButtonLink>
+                      <Card
+                        className={cn(
+                          'transition-all duration-200',
+                          t.featured
+                            ? 'border-brand-200 bg-brand-50'
+                            : isSelected
+                              ? 'border-ink-900 bg-white shadow-lift'
+                              : undefined,
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sub font-semibold tracking-tight">{t.name}</h3>
+                            {t.featured ? <Tag>{isAr ? 'الأكثر مناسبة' : 'Most Popular'}</Tag> : null}
+                          </div>
+                          {isSelected ? (
+                            <span className="font-mono text-mono-xs font-bold text-brand-600">
+                              {isAr ? '● مُحدد' : '● SELECTED'}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-ink-500">{t.note}</p>
 
-                    <ul className="mt-4 flex flex-col gap-2.5">
-                      {t.rows.map((row) => (
-                        <li
-                          key={row}
-                          className="flex items-start gap-2.5 text-body leading-relaxed text-ink-600"
+                        <p className="mt-4 flex items-baseline gap-2">
+                          {displayAmount > 0 ? (
+                            <>
+                              <CountUp
+                                value={displayAmount}
+                                format={(n) => siteNum.format(Math.round(n))}
+                                className="text-tile font-bold tabular-nums"
+                              />
+                              <span className="text-xs text-ink-500">{t.per}</span>
+                            </>
+                          ) : (
+                            <span className="text-lead font-semibold tracking-tight">{t.per}</span>
+                          )}
+                        </p>
+
+                        <ButtonLink
+                          href={t.href}
+                          variant={t.featured || isSelected ? 'solid' : 'outline'}
+                          className="mt-4 w-full"
                         >
-                          <Icon name="check" size={14} className="mt-[3px] shrink-0 text-brand-600" />
-                          {row}
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
-                </Spotlight>
-              </RevealItem>
-            ))}
+                          {t.cta}
+                        </ButtonLink>
+
+                        <ul className="mt-4 flex flex-col gap-2.5">
+                          {t.rows.map((row) => (
+                            <li
+                              key={row}
+                              className="flex items-start gap-2.5 text-body leading-relaxed text-ink-600"
+                            >
+                              <Icon name="check" size={15} className="mt-[3px] shrink-0 text-brand-600" />
+                              {row}
+                            </li>
+                          ))}
+                        </ul>
+                      </Card>
+                    </div>
+                  </Spotlight>
+                </RevealItem>
+              );
+            })}
           </RevealGroup>
         </Section>
 
@@ -342,7 +427,7 @@ export function Landing() {
         <Section id="faq">
           <SectionHead
             eyebrow={isAr ? 'أسئلة' : 'FAQ'}
-            title={isAr ? 'ما يُسأل قبل التجربة' : 'Frequently asked questions'}
+            title={isAr ? 'إجابات مباشرة قبل الانطلاق.' : 'Direct Answers Before You Deploy.'}
             center
           />
 
@@ -351,8 +436,9 @@ export function Landing() {
               <details key={item.q} className="group/qa">
                 <summary className="flex cursor-pointer list-none items-center gap-4 rounded-card border border-ink-200 bg-white px-4 py-3.5 text-card font-semibold transition-[border-color,box-shadow] duration-240 ease-brand hover:border-ink-300 group-open/qa:border-ink-900 [&::-webkit-details-marker]:hidden">
                   {item.q}
-                  <span className="ms-auto grid h-[24px] w-[24px] shrink-0 place-items-center rounded-full border border-ink-200 text-ink-500 transition-transform duration-240 ease-brand group-open/qa:rotate-180 group-open/qa:border-ink-900 group-open/qa:text-ink-900">
-                    <Icon name="chevron-down" size={12} strokeWidth={2} />
+                  {/* Flat Containerless Chevron Icon */}
+                  <span className="ms-auto inline-flex shrink-0 items-center justify-center text-ink-500 transition-transform duration-240 ease-brand group-open/qa:rotate-180 group-open/qa:text-brand-600">
+                    <Icon name="chevron-down" size={16} strokeWidth={2.2} />
                   </span>
                 </summary>
                 <div className="mt-1.5 rounded-card border border-ink-150 bg-canvas px-4 py-3.5">
@@ -416,51 +502,73 @@ export function Landing() {
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:col-span-5">
-                  {[
-                    {
-                      label: isAr ? 'محرك سمسار المستقل' : 'Samsar Broker Core',
-                      metric: '99.98% SLA',
-                      sub: isAr ? 'توجيه ذكي متعدد المسارات' : 'Multi-engine DAG routing',
-                      accent: '#FF8454',
-                    },
-                    {
-                      label: isAr ? 'التعافي الذاتي التلقائي' : 'Self-Healing Guard',
-                      metric: '0.18ms',
-                      sub: isAr ? 'مراقبة لحظية ومنع التوقف' : 'Zero-drop failover recovery',
-                      accent: '#3ECF8E',
-                    },
-                    {
-                      label: isAr ? 'الربط السحابي الشامل' : 'Cloud & OAuth Mesh',
-                      metric: 'AES-256',
-                      sub: isAr ? 'تشفير كامل للمفاتيح' : 'Zero-trust token vault',
-                      accent: '#38BDF8',
-                    },
-                    {
-                      label: isAr ? 'الإطلاق المتزامن' : 'Omni-Channel Dispatch',
-                      metric: '5 Networks',
-                      sub: isAr ? 'يوتيوب · تيك توك · ميتا · سناب' : 'YT · TikTok · Meta · Snap',
-                      accent: '#A855F7',
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className="flex flex-col justify-between rounded-card border border-white/10 bg-ink-850/90 p-3.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: item.accent, boxShadow: `0 0 8px ${item.accent}` }}
-                        />
-                        <span className="ltr-num font-mono text-mono-xs font-semibold text-white/90">
-                          {item.metric}
-                        </span>
-                      </div>
-                      <div className="mt-3">
-                        <p className="text-xs font-semibold text-white">{item.label}</p>
-                        <p className="mt-0.5 text-mono-xs text-white/60">{item.sub}</p>
-                      </div>
-                    </div>
-                  ))}
+                  {(
+                    [
+                      {
+                        label: isAr ? 'محرك سمسار المستقل' : 'Samsar Broker Core',
+                        metric: '99.98% SLA',
+                        sub: isAr ? 'توجيه ذكي متعدد المسارات' : 'Multi-engine DAG routing',
+                        accent: '#FF8454',
+                        mascot: 'working' as const,
+                      },
+                      {
+                        label: isAr ? 'التعافي الذاتي التلقائي' : 'Self-Healing Guard',
+                        metric: '0.18ms',
+                        sub: isAr ? 'مراقبة لحظية ومنع التوقف' : 'Zero-drop failover recovery',
+                        accent: '#3ECF8E',
+                        mascot: 'success' as const,
+                      },
+                      {
+                        label: isAr ? 'الربط السحابي الشامل' : 'Cloud & OAuth Mesh',
+                        metric: 'AES-256',
+                        sub: isAr ? 'تشفير كامل للمفاتيح' : 'Zero-trust token vault',
+                        accent: '#38BDF8',
+                        mascot: 'connect_accounts' as const,
+                      },
+                      {
+                        label: isAr ? 'الإطلاق المتزامن' : 'Omni-Channel Dispatch',
+                        metric: '5 Networks',
+                        sub: isAr ? 'يوتيوب · تيك توك · ميتا · سناب' : 'YT · TikTok · Meta · Snap',
+                        accent: '#A855F7',
+                        mascot: 'project_success' as const,
+                      },
+                    ]
+                  ).map((item, idx) => {
+                    const on = activeClosingTile === idx;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          setActiveClosingTile(idx);
+                          emitMascotEvent({
+                            state: item.mascot,
+                            title: `${item.label} · ${item.metric}`,
+                            message: item.sub,
+                            durationMs: 3400,
+                          });
+                        }}
+                        style={{
+                          borderColor: on ? item.accent : 'rgba(255,255,255,0.12)',
+                        }}
+                        className="flex cursor-pointer flex-col justify-between rounded-card border bg-ink-850/90 p-3.5 text-start transition-transform duration-150 hover:-translate-y-0.5"
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: item.accent, boxShadow: `0 0 8px ${item.accent}` }}
+                          />
+                          <span className="ltr-num font-mono text-mono-xs font-semibold text-white/90">
+                            {item.metric}
+                          </span>
+                        </div>
+                        <div className="mt-3">
+                          <p className="text-xs font-semibold text-white">{item.label}</p>
+                          <p className="mt-0.5 text-mono-xs text-white/60">{item.sub}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </Card>

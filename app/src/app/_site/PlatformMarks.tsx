@@ -567,9 +567,18 @@ const FLY = 0.85;
 const STAGGER = 0.11;
 const SETTLED = OPEN + (5 - 1) * STAGGER + FLY;
 
-export function HeroCluster({ children }: { children: ReactNode }) {
+export function HeroCluster({
+  children,
+  activeKey,
+  onSelectPlatform,
+}: {
+  children: ReactNode;
+  activeKey?: PlatformMark['key'] | null;
+  onSelectPlatform?: (mark: PlatformMark) => void;
+}) {
   const reduce = useReduce();
-  const { dir } = usePrefs();
+  const { dir, locale } = usePrefs();
+  const isAr = locale === 'ar';
   const box = useRef<HTMLDivElement>(null);
 
   const [floating, setFloating] = useState(false);
@@ -608,12 +617,20 @@ export function HeroCluster({ children }: { children: ReactNode }) {
 
         const dx = sign * (parseFloat(slot.start) / 100 - 0.5) * size.w;
         const dy = (0.5 - parseFloat(slot.top) / 100) * size.h;
+        const isSelected = activeKey === mark.key;
 
         return (
-          <motion.span
+          <motion.button
             key={mark.key}
-            aria-hidden
-            className="pointer-events-none absolute z-10 hidden sm:block"
+            type="button"
+            onClick={() => onSelectPlatform?.(mark)}
+            aria-label={
+              isAr
+                ? `معاينة سيناريو الأتمتة لمنصة ${mark.label}`
+                : `Simulate ${mark.label} automation pipeline`
+            }
+            aria-pressed={isSelected}
+            className="group/mark pointer-events-auto absolute z-20 hidden cursor-pointer rounded-full p-1.5 outline-offset-4 sm:block"
             style={{
               insetInlineStart: slot.start,
               top: slot.top,
@@ -621,23 +638,25 @@ export function HeroCluster({ children }: { children: ReactNode }) {
               marginTop: -slot.size / 2,
             }}
             data-reveal
+            whileHover={{ scale: 1.24, zIndex: 30 }}
+            whileTap={{ scale: 0.92 }}
             initial={{ opacity: 0, scale: 0.2, x: dx, y: dy, rotate: 0 }}
             animate={
               reduce
-                ? { x: 0, y: 0, scale: 1, rotate: 0, opacity: [0.85, 1, 0.85] }
+                ? { x: 0, y: 0, scale: isSelected ? 1.18 : 1, rotate: 0, opacity: 1 }
                 : floating
                   ? {
                       x: slot.driftX,
                       y: slot.driftY,
                       rotate: slot.driftRot,
-                      scale: [1, 1.08, 0.96, 1.05, 1],
+                      scale: isSelected ? 1.22 : [1, 1.08, 0.96, 1.05, 1],
                       opacity: 1,
                     }
                   : { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1 }
             }
             transition={
               reduce
-                ? { duration: 3.6, ease: EASE, repeat: Infinity, delay: slot.i * 0.4 }
+                ? { duration: 0.2 }
                 : floating
                   ? {
                       duration: slot.duration,
@@ -648,12 +667,22 @@ export function HeroCluster({ children }: { children: ReactNode }) {
                   : { duration: FLY, ease: EASE, delay: OPEN + slot.i * STAGGER }
             }
           >
+            {isSelected ? (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -inset-1.5 animate-ping rounded-full opacity-35"
+                style={{ backgroundColor: mark.color }}
+              />
+            ) : null}
             <FloatingBrandIcon mark={mark} size={slot.size} />
-          </motion.span>
+            <span className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-ink-200 bg-white/95 px-2 py-0.5 font-mono text-mono-xs font-semibold text-ink-900 opacity-0 shadow-hair transition-opacity duration-150 group-hover/mark:opacity-100">
+              {mark.label}
+            </span>
+          </motion.button>
         );
       })}
 
-      <div className="relative z-0">
+      <div className="relative z-10">
         <motion.span
           aria-hidden
           className="pointer-events-none absolute left-1/2 top-1/2 h-[300px] w-[400px] -translate-x-1/2 -translate-y-1/2 rounded-full"

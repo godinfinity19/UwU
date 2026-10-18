@@ -11,39 +11,18 @@ import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
-function useStep(length: number, ms: number, phase = 0) {
-  const [i, setI] = useState(0);
-
-  useEffect(() => {
-    let interval = 0;
-    const start = window.setTimeout(() => {
-      interval = window.setInterval(() => {
-        if (document.visibilityState === 'hidden') return;
-        setI((n) => (n + 1) % length);
-      }, ms);
-    }, phase);
-
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(interval);
-    };
-  }, [length, ms, phase]);
-
-  return i;
-}
-
 const CLIPS_EN = [
-  { at: 4, w: 17, len: '0:48' },
-  { at: 27, w: 24, len: '1:12' },
-  { at: 56, w: 13, len: '0:36' },
-  { at: 74, w: 21, len: '1:04' },
+  { at: 4, w: 17, len: '0:48', score: '96% Viral' },
+  { at: 27, w: 24, len: '1:12', score: '92% Viral' },
+  { at: 56, w: 13, len: '0:36', score: '98% Viral' },
+  { at: 74, w: 21, len: '1:04', score: '94% Viral' },
 ];
 
 const CLIPS_AR = [
-  { at: 4, w: 17, len: '0:48' },
-  { at: 27, w: 24, len: '1:12' },
-  { at: 56, w: 13, len: '0:36' },
-  { at: 74, w: 21, len: '1:04' },
+  { at: 4, w: 17, len: '0:48', score: '96% انتشار' },
+  { at: 27, w: 24, len: '1:12', score: '92% انتشار' },
+  { at: 56, w: 13, len: '0:36', score: '98% انتشار' },
+  { at: 74, w: 21, len: '1:04', score: '94% انتشار' },
 ];
 
 export function ClipStrip() {
@@ -52,13 +31,29 @@ export function ClipStrip() {
   const { siteNum } = getSiteContent(locale);
   const isAr = locale === 'ar';
   const clips = isAr ? CLIPS_AR : CLIPS_EN;
-  const i = useStep(clips.length, 2600, 0);
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      setI((n) => (n + 1) % clips.length);
+    }, 2800);
+    return () => window.clearInterval(interval);
+  }, [clips.length, paused]);
+
   const clip = clips[i] ?? clips[0];
   if (!clip) return null;
 
   return (
-    <div className="w-full">
-      <div className="relative h-[44px] w-full overflow-hidden rounded-in border border-white/15 bg-ink-850">
+    <div
+      className="w-full"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {/* Interactive Waveform Timeline — Clickable Segments */}
+      <div className="relative h-[46px] w-full overflow-hidden rounded-in border border-white/15 bg-ink-850">
         <span
           aria-hidden
           className="absolute inset-0"
@@ -68,37 +63,66 @@ export function ClipStrip() {
           }}
         />
 
+        {/* Clickable ghost zones for all 4 clips */}
+        {clips.map((c, idx) => (
+          <button
+            key={c.at}
+            type="button"
+            onClick={() => setI(idx)}
+            aria-label={`Select clip ${idx + 1}`}
+            style={{ left: `${c.at}%`, width: `${c.w}%` }}
+            className="absolute inset-y-1 z-10 cursor-pointer rounded-[6px] border border-white/10 bg-white/[0.04] transition-colors hover:border-brand-lift/60 hover:bg-brand-lift/10"
+          />
+        ))}
+
         <motion.span
           aria-hidden
-          className="absolute inset-y-0 rounded-[7px] border border-brand-lift bg-brand-lift/20"
+          className="pointer-events-none absolute inset-y-0 rounded-[7px] border border-brand-lift bg-brand-lift/25"
           initial={false}
           animate={{ left: `${clip.at}%`, width: `${clip.w}%` }}
-          transition={{ duration: reduce ? 0 : 0.62, ease: EASE }}
+          transition={{ duration: reduce ? 0 : 0.48, ease: EASE }}
         />
 
         {(['at', 'end'] as const).map((edge) => (
           <motion.span
             key={edge}
             aria-hidden
-            className="absolute inset-y-0 w-px bg-white"
+            className="pointer-events-none absolute inset-y-0 w-px bg-white"
             initial={false}
-            animate={{ left: `${edge === 'at' ? clip.at : clip.at + clip.w}%`, opacity: 0.85 }}
-            transition={{ duration: reduce ? 0 : 0.62, ease: EASE }}
+            animate={{ left: `${edge === 'at' ? clip.at : clip.at + clip.w}%`, opacity: 0.9 }}
+            transition={{ duration: reduce ? 0 : 0.48, ease: EASE }}
           />
         ))}
       </div>
 
-      <p className="mt-2 flex items-center justify-between font-mono text-mono-xs text-white/75">
-        <span className="tabular-nums">
-          {isAr
-            ? `مقطع ${siteNum.format(i + 1)} من ${siteNum.format(clips.length)}`
-            : `Segment ${siteNum.format(i + 1)} of ${siteNum.format(clips.length)}`}
+      {/* Interactive Segment Selector Pills */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-mono-xs text-white/75">
+        <div className="flex items-center gap-1">
+          {clips.map((c, idx) => {
+            const on = idx === i;
+            return (
+              <button
+                key={c.len}
+                type="button"
+                onClick={() => setI(idx)}
+                className={cn(
+                  'cursor-pointer rounded-full px-2 py-0.5 tabular-nums transition-colors',
+                  on
+                    ? 'bg-brand-500 font-semibold text-white'
+                    : 'bg-white/10 text-white/70 hover:bg-white/20',
+                )}
+              >
+                0{siteNum.format(idx + 1)} · {c.len}
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="flex items-center gap-1.5 font-semibold tabular-nums text-brand-lift">
+          <Icon name="sparkles" size={12} />
+          {clip.score}
         </span>
-        <span className="flex items-center gap-1.5 tabular-nums text-brand-lift">
-          <Icon name="clock" size={12} />
-          {clip.len}
-        </span>
-      </p>
+      </div>
     </div>
   );
 }
@@ -124,32 +148,53 @@ export function CaptionSwap() {
   const { PLATFORM_MARKS: marks } = getSiteContent(locale);
   const isAr = locale === 'ar';
   const captions = isAr ? CAPTIONS_AR : CAPTIONS_EN;
-  const i = useStep(marks.length, 2400, 800);
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const reduce = useReduce();
+
+  useEffect(() => {
+    if (paused) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      setI((n) => (n + 1) % marks.length);
+    }, 2600);
+    return () => window.clearInterval(interval);
+  }, [marks.length, paused]);
+
   const mark = marks[i % marks.length];
   const cap = mark ? captions[mark.key] : undefined;
-  const reduce = useReduce();
   if (!mark || !cap) return null;
 
   return (
-    <div className="w-full">
-      <div className="flex items-center gap-2.5">
-        {/* Flat containerless brand icon with live animated gradient */}
-        <FloatingBrandIcon mark={mark} size={22} />
-        <span className="text-xs font-bold tracking-tight text-ink-900">{mark.label}</span>
-        <span aria-hidden className="ms-auto flex items-center gap-[4px]">
-          {marks.map((m, n) => (
-            <motion.span
-              key={m.key}
-              className="block h-[3px] rounded-full"
-              initial={false}
-              animate={{
-                width: n === i ? 14 : 4,
-                backgroundColor: n === i ? '#18171A' : 'rgba(24,23,26,0.22)',
-              }}
-              transition={{ duration: reduce ? 0 : DUR.swap, ease: EASE }}
-            />
-          ))}
-        </span>
+    <div
+      className="w-full"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {/* Interactive Platform Icon Switcher — 100% Flat Containerless Icons */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {marks.map((m, idx) => {
+            const on = idx === i;
+            return (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setI(idx)}
+                aria-label={m.label}
+                aria-pressed={on}
+                className={cn(
+                  'cursor-pointer p-0.5 transition-transform duration-150',
+                  on ? 'scale-110 opacity-100' : 'opacity-45 hover:scale-110 hover:opacity-85',
+                )}
+              >
+                <FloatingBrandIcon mark={m} size={20} />
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="font-mono text-mono-xs font-bold text-ink-900">{mark.label}</span>
       </div>
 
       <div className="mt-2 min-h-[60px] rounded-in border border-ink-150 bg-ink-50/70 p-3">
@@ -204,9 +249,19 @@ export function AssistantGate() {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
   const calls = isAr ? CALLS_AR : CALLS_EN;
-  const i = useStep(calls.length, 2800, 1600);
+  const [i, setI] = useState(1);
+  const [paused, setPaused] = useState(false);
   const [phase, setPhase] = useState(0);
   const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (paused) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      setI((n) => (n + 1) % calls.length);
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [calls.length, paused]);
 
   useEffect(() => {
     timers.current.forEach(window.clearTimeout);
@@ -214,10 +269,10 @@ export function AssistantGate() {
     setPhase(0);
     const at = (ms: number, p: number) => timers.current.push(window.setTimeout(() => setPhase(p), ms));
     if (calls[i]?.gated) {
-      at(520, 1);
-      at(1340, 2);
+      at(420, 1);
+      at(1250, 2);
     } else {
-      at(560, 2);
+      at(460, 2);
     }
     return () => {
       timers.current.forEach(window.clearTimeout);
@@ -232,8 +287,34 @@ export function AssistantGate() {
   const through = phase === 2;
 
   return (
-    <div className="w-full">
-      <div className="relative h-[56px] w-full overflow-hidden rounded-in border border-ink-150 bg-ink-50/70">
+    <div
+      className="w-full"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {/* Interactive Action Call Selector */}
+      <div className="mb-2 flex flex-wrap items-center gap-1">
+        {calls.map((c, idx) => {
+          const on = idx === i;
+          return (
+            <button
+              key={c.label}
+              type="button"
+              onClick={() => setI(idx)}
+              className={cn(
+                'cursor-pointer rounded-full border px-2 py-0.5 font-mono text-mono-xs transition-colors',
+                on
+                  ? 'border-ink-900 bg-ink-900 font-semibold text-white'
+                  : 'border-ink-200 bg-white text-ink-600 hover:border-ink-300',
+              )}
+            >
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="relative h-[52px] w-full overflow-hidden rounded-in border border-ink-150 bg-ink-50/70">
         <span aria-hidden className="pat-grid absolute inset-0 opacity-60" />
 
         {(['read', 'write'] as const).map((lane, n) => (
@@ -241,14 +322,14 @@ export function AssistantGate() {
             key={lane}
             aria-hidden
             className="absolute inset-x-3 h-px bg-ink-200"
-            style={{ top: n === 0 ? 18 : 38 }}
+            style={{ top: n === 0 ? 17 : 36 }}
           />
         ))}
 
         <motion.span
           aria-hidden
           className="absolute w-[2px] rounded-full"
-          style={{ top: 26, height: 22, insetInlineEnd: '38%' }}
+          style={{ top: 24, height: 22, insetInlineEnd: '38%' }}
           initial={false}
           animate={{
             backgroundColor: held ? '#D9542B' : 'rgba(24,23,26,0.22)',
@@ -260,25 +341,25 @@ export function AssistantGate() {
         <motion.span
           aria-hidden
           className="absolute block h-[8px] w-[8px] rounded-full"
-          style={{ top: call.gated ? 34 : 14 }}
+          style={{ top: call.gated ? 32 : 13 }}
           initial={false}
           animate={{
             insetInlineEnd: through ? '84%' : call.gated && held ? '40%' : '4%',
             backgroundColor: call.gated ? '#D9542B' : '#1F5FA8',
           }}
-          transition={{ duration: reduce ? 0 : 0.58, ease: EASE }}
+          transition={{ duration: reduce ? 0 : 0.52, ease: EASE }}
         />
 
-        <p className="absolute bottom-[4px] start-3 font-mono text-mono-xs text-ink-400">
+        <p className="absolute bottom-[3px] start-3 font-mono text-mono-xs text-ink-400">
           {isAr ? 'قراءة' : 'READ'}
         </p>
-        <p className="absolute end-3 top-[4px] font-mono text-mono-xs text-ink-400">
+        <p className="absolute end-3 top-[3px] font-mono text-mono-xs text-ink-400">
           {isAr ? 'كتابة' : 'WRITE'}
         </p>
       </div>
 
-      {/* Containerless Flat Icon Row */}
-      <p className="mt-2 flex items-center gap-2 text-xs">
+      {/* Containerless Flat Icon Row + Interactive Gate Override */}
+      <div className="mt-2 flex items-center gap-2 text-xs">
         <Icon
           name={call.gated ? 'shield' : 'eye'}
           size={15}
@@ -288,21 +369,27 @@ export function AssistantGate() {
           )}
         />
         <span className="min-w-0 truncate font-semibold text-ink-900">{call.label}</span>
-        <span
+        <button
+          type="button"
+          onClick={() => setPhase((p) => (p === 2 ? 1 : 2))}
           className={cn(
-            'ms-auto shrink-0 font-mono text-mono-xs font-semibold',
-            call.gated ? 'text-brand-600' : 'text-ink-400',
+            'ms-auto shrink-0 cursor-pointer font-mono text-mono-xs font-semibold underline-offset-2 hover:underline',
+            call.gated ? 'text-brand-600' : 'text-ink-500',
           )}
         >
           {call.gated
-            ? isAr
-              ? 'موافقة الحارس'
-              : 'Guard approved'
+            ? held
+              ? isAr
+                ? 'اضغط للاعتماد ✓'
+                : 'Click to Approve ✓'
+              : isAr
+                ? 'موافقة الحارس ✓'
+                : 'Guard approved ✓'
             : isAr
               ? 'قراءة مفتوحة'
               : 'Read — open'}
-        </span>
-      </p>
+        </button>
+      </div>
     </div>
   );
 }

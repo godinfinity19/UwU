@@ -1,71 +1,60 @@
 'use client';
 
-import { animate } from 'framer-motion';
-import { useEffect, useId, useRef, useState, type HTMLAttributes } from 'react';
+import { animate, AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { NAV } from '@/lib/nav';
 import { cn } from '@/lib/cn';
 import { compact, signed } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { DUR, EASE } from '@/lib/motion';
-import { usePrefs, useT } from '@/lib/prefs';
+import { usePrefs } from '@/lib/prefs';
 import { StudioProvider, useView } from '@/lib/_demo/store';
 import { useReduce } from '@/components/motion/reduce';
 import { Card, CardHead, GoDot } from '@/components/ui/Card';
 import { Icon, Logomark } from '@/components/ui/Icon';
-import { Tag } from '@/components/ui/Pill';
 import { ProgressRing } from '@/components/ui/charts/ProgressRing';
+import { emitMascotEvent } from '@/components/uwu/useMascot';
 
-/**
- * The product, inside a browser frame, on the marketing hero.
- *
- * It is the **real dashboard**, not a picture of one: `TrendCard` and `GoalCard`
- * are imported from `components/overview/Cards`, wrapped in the same
- * `StudioProvider` the app uses, and they derive from the same seed. A screenshot
- * would have been lighter and would have started rotting the first time a card
- * changed — this cannot go out of date.
- *
- * Three things it does not reuse, and why:
- *
- *  · **`Sidebar`** is `sticky h-dvh`. Dropped in here it would be one viewport
- *    tall inside a 600px frame. So the rail is composed locally — but from `NAV`,
- *    the same array the real sidebar reads, so the item list cannot diverge.
- *  · **`Topbar`** owns a scroll listener, a ⌘K binding and a live account menu.
- *    A decorative copy of it would put a second global key handler on the page.
- *  · **`KpiRow`** because its numbers now have to move, and a card inside the
- *    store cannot be driven from outside it. `LiveKpiRow` below is its markup,
- *    line for line, with the values orbiting the derived ones — see its own note.
- *
- * The whole thing is `inert`: it is a picture, and every card in it is a real
- * `<a>`. Without this, tabbing through the landing page walks into the frame and
- * lands on eleven links to a dashboard the visitor has no account on.
- */
+const ENGINE_NODES = [
+  { id: 'n8n', label: 'n8n DAG', latency: '14ms', boost: 1.0 },
+  { id: 'zapier', label: 'Zapier', latency: '21ms', boost: 1.15 },
+  { id: 'albato', label: 'Albato', latency: '19ms', boost: 1.08 },
+  { id: 'guard', label: 'AI Guard', latency: '99.9%', boost: 1.24 },
+] as const;
 
-/**
- * `inert`, as an attribute in the server HTML.
- *
- * Deliberately *not* the `useEffect` + `setAttribute` route that `Capable` uses:
- * that only lands after mount, which leaves the server-rendered frame fully
- * tabbable for anyone whose bundle is slow or blocked.
- *
- * The value has to be the empty string and the cast is what allows it. React 18
- * refuses a bare `true` on any attribute it does not know — it warns and drops it
- * — while `@types/react` 18.3 already types `inert` as the boolean React 19 will
- * accept. So the types describe the next major and the runtime needs a string;
- * one cast, in one place, is the whole cost of that gap.
- */
-const INERT = { inert: '' } as unknown as HTMLAttributes<HTMLDivElement>;
+type EngineId = (typeof ENGINE_NODES)[number]['id'];
 
 export function FramePreview() {
   const { locale, t } = usePrefs();
   const isAr = locale === 'ar';
 
+  const [activeNav, setActiveNav] = useState<string>('/overview');
+  const [activeEngine, setActiveEngine] = useState<EngineId>('n8n');
+  const [selectedKpi, setSelectedKpi] = useState<number>(0);
+  const [batchCount, setBatchCount] = useState<number>(0);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const currentEngine =
+    ENGINE_NODES.find((e) => e.id === activeEngine) ?? ENGINE_NODES[0];
+
+  const handleTriggerBatch = () => {
+    setBatchCount((c) => c + 1);
+    emitMascotEvent({
+      state: 'project_success',
+      title: isAr ? 'تم إطلاق دفعة أتمتة جديدة' : 'Autonomous Batch Dispatched',
+      message: isAr
+        ? `تم توجيه 5 مقاطع عبر ${currentEngine.label} وتحديث المؤشرات الحية`
+        : `Routed 5 cuts via ${currentEngine.label} and updated live telemetry`,
+      durationMs: 3600,
+    });
+  };
+
   return (
     <div className="relative overflow-hidden rounded-canvas border border-ink-200 bg-white shadow-lift">
-      {/* Executive v2 Obsidian Command Bar */}
+      {/* Executive v2 Obsidian Command Bar — 100% Interactive */}
       <div
-        aria-hidden
-        className="on-ink flex h-[38px] items-center justify-between gap-3 border-b border-ink-900 px-4 text-white"
+        className="on-ink flex flex-wrap items-center justify-between gap-2 border-b border-ink-900 px-4 py-2 text-white"
         style={{
           backgroundColor: '#0E0D10',
           backgroundImage: 'linear-gradient(90deg, #0B0A0D 0%, #141318 50%, #0E0D10 100%)',
@@ -79,50 +68,115 @@ export function FramePreview() {
           </span>
           <span className="h-3 w-px bg-white/15" />
           <span className="font-mono text-mono-xs font-semibold tracking-wider text-white/85">
-            {isAr ? 'مركز قيادة سمسار · UwUMat9 v2.4' : 'UWUMAT9 · SAMSAR COMMAND CENTER v2.4'}
+            {isAr ? 'مركز قيادة سمسار التفاعلي · UwUMat9 v2.4' : 'UWUMAT9 · INTERACTIVE COMMAND SANDBOX v2.4'}
           </span>
         </div>
 
-        <div className="hidden items-center gap-2 sm:flex">
-          {['n8n DAG', 'Zapier', 'Albato', 'AI Guard'].map((node) => (
-            <span
-              key={node}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-mono-xs text-white/80"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-success-lift" />
-              {node}
-            </span>
-          ))}
-          <span className="ltr-num rounded-full border border-brand-500/40 bg-brand-500/15 px-2 py-0.5 font-mono text-mono-xs font-semibold text-brand-lift">
-            99.98% SLA
-          </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {ENGINE_NODES.map((node) => {
+            const on = activeEngine === node.id;
+            return (
+              <button
+                key={node.id}
+                type="button"
+                onClick={() => setActiveEngine(node.id)}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-mono-xs transition-all duration-150',
+                  on
+                    ? 'border-brand-500 bg-brand-500/20 font-semibold text-white'
+                    : 'border-white/10 bg-white/[0.05] text-white/75 hover:border-white/25 hover:text-white',
+                )}
+              >
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    on ? 'bg-brand-lift' : 'bg-success-lift',
+                  )}
+                />
+                <span>{node.label}</span>
+                {on ? <span className="text-brand-lift">· {node.latency}</span> : null}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={handleTriggerBatch}
+            className="ltr-num inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand-500/50 bg-brand-500 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-white transition-colors hover:bg-brand-600"
+          >
+            <Icon name="bolt" size={11} />
+            <span>{isAr ? 'تشغيل دفعة حية' : 'Run Live Batch'}</span>
+          </button>
         </div>
       </div>
 
-      <div className="relative aspect-[1.86/1] overflow-hidden">
-        <div aria-hidden {...INERT} className="pointer-events-none flex h-full select-none">
+      {/* Main Interactive Sandbox Area */}
+      <div className="relative min-h-[460px] overflow-hidden">
+        <div className="flex h-full">
           <StudioProvider>
-            <FrameRail />
+            <FrameRail activeNav={activeNav} onSelectNav={setActiveNav} />
 
-            <div className="flex min-w-0 flex-1 flex-col bg-paper">
-              <FrameTopbar />
+            <div className="flex min-w-0 flex-1 flex-col bg-paper pb-4">
+              <FrameTopbar
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                onTriggerBatch={handleTriggerBatch}
+              />
 
               <div className="flex flex-col gap-3 px-4 pt-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sub font-semibold tracking-tight">{t('ov.title')}</h3>
-                  <span className="rounded-full border border-ink-200 bg-white px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-ink-600">
-                    {isAr ? 'تزامن لحظي · 5 منصات' : 'LIVE TELEMETRY · 5 NETWORKS'}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="text-sub font-bold tracking-tight text-ink-900">
+                      {activeNav === '/overview'
+                        ? t('ov.title')
+                        : activeNav === '/studio'
+                          ? t('nav.studio')
+                          : activeNav === '/pipeline'
+                            ? t('nav.pipeline')
+                            : activeNav === '/content'
+                              ? t('nav.content')
+                              : activeNav === '/calendar'
+                                ? t('nav.calendar')
+                                : activeNav === '/analytics'
+                                  ? t('nav.analytics')
+                                  : activeNav === '/goals'
+                                    ? t('nav.goals')
+                                    : t('nav.opportunities')}
+                    </h3>
+                    <span className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-brand-600">
+                      {currentEngine.label} · {currentEngine.latency}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full border border-ink-200 bg-white px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-ink-600">
+                      {isAr
+                        ? 'اضغط على أي بطاقة أو مؤشر للتفاعل الحي'
+                        : 'INTERACTIVE PREVIEW · CLICK ANY METRIC OR TAB'}
+                    </span>
+                  </div>
                 </div>
 
-                {/* the real 4 · 8/4 rhythm */}
-                <LiveKpiRow />
+                {/* Interactive KPI Row — Clicking any card selects it and morphs the chart */}
+                <LiveKpiRow
+                  selectedKpi={selectedKpi}
+                  onSelectKpi={setSelectedKpi}
+                  batchCount={batchCount}
+                  engineBoost={currentEngine.boost}
+                />
+
+                {/* Bottom 8/4 Split: Interactive Trend Chart + Interactive Goal Ring */}
                 <div className="grid gap-3 lg:grid-cols-12">
                   <div className="lg:col-span-8">
-                    <LiveTrend />
+                    <LiveTrend
+                      selectedKpi={selectedKpi}
+                      batchCount={batchCount}
+                      activeEngine={currentEngine.label}
+                      onTriggerBatch={handleTriggerBatch}
+                    />
                   </div>
                   <div className="lg:col-span-4">
-                    <LiveGoal />
+                    <LiveGoal batchCount={batchCount} onBoost={handleTriggerBatch} />
                   </div>
                 </div>
               </div>
@@ -134,25 +188,17 @@ export function FramePreview() {
   );
 }
 
-/**
- * The KPI row, with numbers that move.
- *
- * `KpiRow`'s markup, line for line — `eyebrow` + `GoDot`, `text-kpi font-bold
- * tabular-nums`, the delta line in its semantic colour — because the point of the
- * frame is that it looks like the product, and a second visual language inside it
- * would defeat that. The one difference is `Card` instead of `LinkCard`: the frame
- * is inert, so a link that cannot be clicked is a link that should not exist.
- *
- * **The values orbit the derived ones, they are not invented.** Each cell reads
- * its base from `useView()` — the same `deriveStudio` output the dashboard renders
- * — and then walks ±14% around it. So the derivation stays the source of truth and
- * the motion is presentation, which is the only version of this that does not put
- * a made-up number on the marketing page.
- *
- * `tabular-nums` is doing real work here: without it every digit change would be a
- * different width and the number would jitter horizontally the whole way up.
- */
-function LiveKpiRow() {
+function LiveKpiRow({
+  selectedKpi,
+  onSelectKpi,
+  batchCount,
+  engineBoost,
+}: {
+  selectedKpi: number;
+  onSelectKpi: (idx: number) => void;
+  batchCount: number;
+  engineBoost: number;
+}) {
   const view = useView();
   const { locale, t } = usePrefs();
   const isAr = locale === 'ar';
@@ -160,43 +206,64 @@ function LiveKpiRow() {
   const cells = [
     {
       k: t('ov.kpi.publishedClips'),
-      base: view.publishing.publishedClips,
+      base: Math.round((view.publishing.publishedClips + batchCount * 5) * engineBoost),
       floor: 6,
-      note: isAr ? 'الشهر ده' : 'This month',
+      note: isAr ? 'هذا الشهر · اضغط لعرض المنحنى' : 'This month · Click to plot curve',
     },
     {
       k: isAr ? 'منشورات على المنصات' : 'Platform posts',
-      base: view.publishing.publishedPosts,
+      base: Math.round((view.publishing.publishedPosts + batchCount * 12) * engineBoost),
       floor: 12,
-      note: isAr ? '٥ من ٥ منصات' : '5 of 5 networks',
+      note: isAr ? '5 من 5 منصات متصلة' : '5 of 5 networks synced',
     },
     {
       k: t('ov.kpi.awaitingReview'),
-      base: Math.max(9, view.clips.counts.draft),
-      floor: 4,
-      note: isAr ? 'محتاج قرار منك' : 'Awaiting your sign-off',
+      base: Math.max(2, view.clips.counts.draft + (batchCount % 4)),
+      floor: 2,
+      note: isAr ? 'جاهز للاعتماد الفوري' : 'Ready for 1-click sign-off',
     },
     {
       k: isAr ? 'متوسط الانتشار' : 'Avg. virality score',
-      base: view.clips.averageVirality,
+      base: Math.min(99, Math.round(view.clips.averageVirality + batchCount * 2)),
       floor: 40,
-      note: isAr ? 'تقدير الذكاء الاصطناعي · من ١٠٠' : 'AI score · out of 100',
+      note: isAr ? 'تقدير الذكاء الاصطناعي · من 100' : 'AI score · out of 100',
       suffix: '%',
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {cells.map((c, i) => (
-        <Card key={c.k}>
-          <div className="flex items-start justify-between gap-2">
-            <p className="eyebrow">{c.k}</p>
-            <GoDot />
-          </div>
-          <LiveNumber base={c.base} floor={c.floor} suffix={c.suffix} phase={i * 520} />
-          <p className="mt-2 truncate text-xs text-ink-500">{c.note}</p>
-        </Card>
-      ))}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {cells.map((c, i) => {
+        const active = selectedKpi === i;
+        return (
+          <button
+            key={c.k}
+            type="button"
+            onClick={() => onSelectKpi(i)}
+            className={cn(
+              'group relative flex cursor-pointer flex-col justify-between rounded-card border p-4 text-start transition-all duration-150',
+              active
+                ? 'border-brand-500 bg-brand-50/35 shadow-card'
+                : 'border-ink-200 bg-white shadow-hair hover:border-ink-300',
+            )}
+          >
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-full transition-opacity"
+              style={{
+                backgroundColor: '#E04F26',
+                opacity: active ? 1 : 0,
+              }}
+            />
+            <div className="flex w-full items-start justify-between gap-2">
+              <p className={cn('eyebrow', active && 'text-brand-600')}>{c.k}</p>
+              <GoDot />
+            </div>
+            <LiveNumber base={c.base} floor={c.floor} suffix={c.suffix} phase={i * 520} />
+            <p className="mt-1.5 truncate text-xs text-ink-500">{c.note}</p>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -215,15 +282,31 @@ function LiveNumber({
   const { locale } = usePrefs();
   const reduce = useReduce();
   const [shown, setShown] = useState(base);
-  const [delta, setDelta] = useState(0);
+  const [delta, setDelta] = useState(8);
   const from = useRef(base);
   const running = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    const prev = from.current;
+    from.current = base;
+    if (reduce) {
+      setShown(base);
+      return;
+    }
+    running.current?.stop();
+    running.current = animate(prev, base, {
+      duration: 0.45,
+      ease: EASE,
+      onUpdate: (v) => setShown(Math.round(v)),
+      onComplete: () => setShown(base),
+    });
+  }, [base, reduce]);
 
   useEffect(() => {
     let every = 0;
 
     const tick = () => {
-      const drift = (Math.random() * 2 - 1) * 0.22;
+      const drift = (Math.random() * 2 - 1) * 0.14;
       const next = Math.max(floor, Math.round(base * (1 + drift)));
       const prev = from.current;
       setDelta(prev === 0 ? 0 : Math.round(((next - prev) / prev) * 100));
@@ -244,7 +327,7 @@ function LiveNumber({
 
     const first = window.setTimeout(() => {
       tick();
-      every = window.setInterval(tick, 2200);
+      every = window.setInterval(tick, 2600);
     }, phase);
 
     return () => {
@@ -255,8 +338,8 @@ function LiveNumber({
   }, [base, floor, phase, reduce]);
 
   return (
-    <p className="mt-3 flex items-baseline gap-2">
-      <span className="text-kpi font-bold tabular-nums">
+    <p className="mt-2.5 flex items-baseline gap-2">
+      <span className="text-kpi font-bold tabular-nums text-ink-900">
         {compact(shown, locale)}
         {suffix ?? ''}
       </span>
@@ -291,12 +374,23 @@ function pathsFor(values: number[]): { line: string; area: string } {
   return { line, area: `${line} L${SPARK_W},${SPARK_H} L0,${SPARK_H} Z` };
 }
 
-function LiveTrend() {
+function LiveTrend({
+  selectedKpi,
+  batchCount,
+  activeEngine,
+  onTriggerBatch,
+}: {
+  selectedKpi: number;
+  batchCount: number;
+  activeEngine: string;
+  onTriggerBatch: () => void;
+}) {
   const view = useView();
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
   const reduce = useReduce();
   const uid = useId().replace(/:/g, '');
+  const [range, setRange] = useState<'7D' | '14D' | '30D'>('14D');
 
   const line = useRef<SVGPathElement>(null);
   const area = useRef<SVGPathElement>(null);
@@ -311,9 +405,16 @@ function LiveTrend() {
 
   const first = pathsFor(seed);
 
+  // Morph chart immediately when selectedKpi, range, or batchCount changes
   useEffect(() => {
     if (seed.length === 0) return;
-    const mean = seed.reduce((a, b) => a + b, 0) / seed.length;
+    const mult = 1 + selectedKpi * 0.25 + batchCount * 0.18 + (range === '30D' ? 0.35 : range === '7D' ? -0.15 : 0);
+    const nextSeries = seed.map((v, idx) =>
+      Math.max(2, Math.round(v * mult + Math.sin(idx + selectedKpi + batchCount) * 4)),
+    );
+    from.current = to.current;
+    to.current = nextSeries;
+    setTotal(nextSeries.reduce((a, b) => a + b, 0));
 
     const draw = (progress: number) => {
       const blend = to.current.map((v, i) => {
@@ -333,46 +434,64 @@ function LiveTrend() {
       }
     };
 
-    const advance = () => {
-      const next = Math.max(0, Math.round(mean * (0.45 + Math.random() * 1.05)));
-      from.current = to.current;
-      to.current = [...to.current.slice(1), next];
-      setTotal(to.current.reduce((a, b) => a + b, 0));
+    if (reduce) {
+      draw(1);
+      return;
+    }
+    running.current?.stop();
+    running.current = animate(0, 1, { duration: 0.52, ease: EASE, onUpdate: draw });
+  }, [seed, selectedKpi, range, batchCount, reduce]);
 
-      if (reduce) {
-        draw(1);
-        return;
-      }
-      running.current?.stop();
-      running.current = animate(0, 1, { duration: DUR.ring, ease: EASE, onUpdate: draw });
-    };
-
-    const id = window.setInterval(advance, 2400);
-    return () => {
-      window.clearInterval(id);
-      running.current?.stop();
-    };
-  }, [seed, reduce]);
+  const kpiTitlesEn = ['Clip Production', 'Multi-Network Posts', 'Review Queue Velocity', 'Virality Curve'];
+  const kpiTitlesAr = ['إنتاج المقاطع', 'النشر عبر المنصات', 'سرعة طابور الاعتماد', 'منحنى الانتشار'];
 
   return (
     <Card>
       <CardHead
-        title={isAr ? 'الإنتاج — آخر ١٤ يوم' : 'Production — Last 14 Days'}
-        sub={isAr ? `${total} منشور` : `${total} published posts`}
+        title={`${isAr ? kpiTitlesAr[selectedKpi] : kpiTitlesEn[selectedKpi]} — ${range}`}
+        sub={
+          isAr
+            ? `${total} عملية عبر ${activeEngine}`
+            : `${total} events routed via ${activeEngine}`
+        }
       >
-        <Tag>{isAr ? 'يومي' : 'Daily'}</Tag>
+        <div className="flex items-center gap-1">
+          {(['7D', '14D', '30D'] as const).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRange(r)}
+              className={cn(
+                'cursor-pointer rounded-full px-2 py-0.5 font-mono text-mono-xs font-semibold transition-colors',
+                range === r
+                  ? 'bg-ink-900 text-white'
+                  : 'bg-ink-100 text-ink-600 hover:bg-ink-200',
+              )}
+            >
+              {r}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onTriggerBatch}
+            className="ms-1 cursor-pointer rounded-full bg-brand-50 px-2 py-0.5 font-mono text-mono-xs font-semibold text-brand-600 transition-colors hover:bg-brand-500 hover:text-white"
+          >
+            + Spike
+          </button>
+        </div>
       </CardHead>
-      <div className="relative w-full text-brand-500" style={{ height: 104 }}>
+
+      <div className="relative w-full text-brand-500" style={{ height: 108 }}>
         <svg
           viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
           preserveAspectRatio="none"
           className="block h-full w-full overflow-visible"
           role="img"
-          aria-label={isAr ? 'منشورات آخر ١٤ يوم' : 'Posts over the last 14 days'}
+          aria-label={isAr ? 'منشورات آخر 14 يوم' : 'Posts over the last 14 days'}
         >
           <defs>
             <linearGradient id={`lt-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity={0.2} />
+              <stop offset="0%" stopColor="currentColor" stopOpacity={0.22} />
               <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
             </linearGradient>
           </defs>
@@ -383,7 +502,7 @@ function LiveTrend() {
             d={first.line}
             fill="none"
             stroke="currentColor"
-            strokeWidth={2}
+            strokeWidth={2.2}
             strokeLinecap="round"
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -396,21 +515,23 @@ function LiveTrend() {
   );
 }
 
-function LiveGoal() {
+function LiveGoal({
+  batchCount,
+  onBoost,
+}: {
+  batchCount: number;
+  onBoost: () => void;
+}) {
   const view = useView();
   const { locale, t } = usePrefs();
   const isAr = locale === 'ar';
   const g = view.goals[0];
-  const seedPct = g?.pct ?? 0;
+  const seedPct = g?.pct ?? 68;
   const [pct, setPct] = useState(seedPct);
 
   useEffect(() => {
-    const id = window.setInterval(() => {
-      const drift = (Math.random() * 2 - 1) * 17;
-      setPct(Math.max(8, Math.min(99, Math.round(seedPct + drift))));
-    }, 3600);
-    return () => window.clearInterval(id);
-  }, [seedPct]);
+    setPct((prev) => Math.min(100, Math.max(seedPct, prev + batchCount * 6)));
+  }, [batchCount, seedPct]);
 
   if (!g) return null;
 
@@ -419,14 +540,25 @@ function LiveGoal() {
 
   return (
     <Card>
-      <CardHead title={isAr ? 'الهدف' : 'Goal'} sub={t(g.goal.labelKey as MessageKey)} />
-      <div className="flex flex-1 flex-col items-center justify-center gap-3">
+      <CardHead title={isAr ? 'الهدف' : 'Goal'} sub={t(g.goal.labelKey as MessageKey)}>
+        <button
+          type="button"
+          onClick={() => {
+            setPct((p) => (p >= 98 ? seedPct : Math.min(100, p + 8)));
+            onBoost();
+          }}
+          className="cursor-pointer rounded-full border border-ink-200 bg-ink-50 px-2 py-0.5 font-mono text-mono-xs font-semibold text-ink-800 transition-colors hover:border-brand-500 hover:bg-brand-500 hover:text-white"
+        >
+          {isAr ? '+ مقطع' : '+1 Clip'}
+        </button>
+      </CardHead>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2.5">
         <ProgressRing
           value={pct}
           paceMark={g.elapsedPct}
           seriesKey="frame-goal"
           tone={ahead ? 'ok' : 'warn'}
-          size={124}
+          size={116}
           stroke={10}
         >
           <span className="text-tile font-bold tabular-nums">{achieved}</span>
@@ -436,42 +568,52 @@ function LiveGoal() {
         </ProgressRing>
         <p className={cn('text-center text-xs leading-relaxed', ahead ? 'text-success-ink' : 'text-warning-ink')}>
           {isAr
-            ? `${ahead ? 'قدّام الوتيرة' : `متأخّر ${Math.max(1, g.goal.target - achieved)} مقطع`} — عدّى ${g.elapsedPct}% من المدة`
-            : `${ahead ? 'Ahead of pace' : `${Math.max(1, g.goal.target - achieved)} clips behind`} — ${g.elapsedPct}% of period elapsed`}
+            ? `${ahead ? 'متقدم عن الوتيرة' : `متأخر ${Math.max(1, g.goal.target - achieved)} مقطع`} — مرّ ${g.elapsedPct}% من المدة`
+            : `${ahead ? 'Ahead of pace' : `${Math.max(1, g.goal.target - achieved)} clips behind`} — ${g.elapsedPct}% elapsed`}
         </p>
       </div>
     </Card>
   );
 }
 
-function FrameRail() {
+function FrameRail({
+  activeNav,
+  onSelectNav,
+}: {
+  activeNav: string;
+  onSelectNav: (href: string) => void;
+}) {
   const { locale, t } = usePrefs();
   const isAr = locale === 'ar';
   const work = NAV[0];
   const plan = NAV[1];
+  const [planTier, setPlanTier] = useState<'CREATOR' | 'AGENCY' | 'STARTER'>('CREATOR');
 
   return (
     <div className="hidden w-[202px] shrink-0 flex-col gap-3.5 border-e border-ink-150 bg-paper p-3 sm:flex">
-      <span
-        aria-hidden
-        className="flex h-[68px] shrink-0 flex-col justify-between rounded-lg border border-ink-900 bg-ink-900 p-2.5 text-white"
+      <button
+        type="button"
+        onClick={() =>
+          setPlanTier((p) => (p === 'CREATOR' ? 'AGENCY' : p === 'AGENCY' ? 'STARTER' : 'CREATOR'))
+        }
+        className="flex h-[68px] shrink-0 cursor-pointer flex-col justify-between rounded-lg border border-ink-900 bg-ink-900 p-2.5 text-start text-white transition-transform hover:scale-[1.01]"
         style={{
           backgroundColor: '#0E0D10',
           backgroundImage: 'linear-gradient(152deg, #0B0A0C 0%, #141318 100%)',
         }}
       >
-        <span className="flex items-center justify-between">
+        <span className="flex w-full items-center justify-between">
           {/* Flat Containerless Logomark */}
           <Logomark size={18} />
           <Icon name="settings" size={13} className="text-white/50" />
         </span>
-        <span className="flex items-center justify-between gap-1.5 border-t border-white/10 pt-1.5">
+        <span className="flex w-full items-center justify-between gap-1.5 border-t border-white/10 pt-1.5">
           <span className="truncate font-mono text-mono-xs font-semibold text-brand-lift">
-            {isAr ? 'باقة المبدع · سمسار' : 'CREATOR · SAMSAR'}
+            {isAr ? `باقة ${planTier} · سمسار` : `${planTier} · SAMSAR`}
           </span>
           <span className="h-1.5 w-1.5 rounded-full bg-success-lift" />
         </span>
-      </span>
+      </button>
 
       {[work, plan].map((group, gi) =>
         group ? (
@@ -486,15 +628,17 @@ function FrameRail() {
               <span aria-hidden className="h-px flex-1 bg-ink-150" />
             </div>
             <div className="ms-1.5 flex flex-col gap-0.5 border-s border-ink-200 ps-2">
-              {group.items.slice(0, gi === 0 ? 5 : 3).map((item, i) => {
-                const on = gi === 0 && i === 0;
+              {group.items.slice(0, gi === 0 ? 5 : 3).map((item) => {
+                const on = activeNav === item.href;
                 return (
-                  <span
+                  <button
                     key={item.href}
+                    type="button"
+                    onClick={() => onSelectNav(item.href)}
                     className={
                       on
-                        ? 'relative flex items-center gap-2.5 rounded-in bg-white px-2 py-[5px] text-xs font-bold text-ink-900 shadow-hair'
-                        : 'flex items-center gap-2.5 rounded-in px-2 py-[5px] text-xs font-medium text-ink-500'
+                        ? 'relative flex w-full cursor-pointer items-center gap-2.5 rounded-in bg-white px-2 py-[5px] text-start text-xs font-bold text-ink-900 shadow-hair'
+                        : 'flex w-full cursor-pointer items-center gap-2.5 rounded-in px-2 py-[5px] text-start text-xs font-medium text-ink-500 transition-colors hover:bg-white/60 hover:text-ink-900'
                     }
                   >
                     {on ? (
@@ -506,7 +650,7 @@ function FrameRail() {
                       className={cn('shrink-0', on ? 'text-brand-600' : 'text-ink-400')}
                     />
                     <span className="truncate">{t(item.labelKey)}</span>
-                  </span>
+                  </button>
                 );
               })}
             </div>
@@ -517,16 +661,62 @@ function FrameRail() {
   );
 }
 
-function FrameTopbar() {
+function FrameTopbar({
+  searchQuery,
+  onSearchChange,
+  onTriggerBatch,
+}: {
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  onTriggerBatch: () => void;
+}) {
   const { locale, t } = usePrefs();
+  const isAr = locale === 'ar';
+  const [notifOpen, setNotifOpen] = useState(false);
+
   return (
-    <div className="flex h-[48px] shrink-0 items-center gap-3 border-b border-ink-150 bg-white px-4">
-      <span className="flex h-[30px] w-[210px] items-center gap-2 rounded-in border border-ink-200 bg-ink-50/70 px-3 lg:w-[280px]">
+    <div className="relative flex h-[48px] shrink-0 items-center gap-3 border-b border-ink-150 bg-white px-4">
+      <label className="flex h-[30px] w-[200px] items-center gap-2 rounded-in border border-ink-200 bg-ink-50/70 px-3 focus-within:border-brand-500 focus-within:bg-white lg:w-[280px]">
         <Icon name="search" size={13} className="shrink-0 text-brand-600" />
-        <span className="truncate text-xs text-ink-500">{t('action.search')}</span>
-      </span>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder={t('action.search')}
+          className="w-full border-0 bg-transparent text-xs text-ink-900 outline-none placeholder:text-ink-500"
+        />
+      </label>
+
       <span className="ms-auto" />
-      <Icon name="bell" size={15} className="shrink-0 text-ink-500" />
+
+      <button
+        type="button"
+        onClick={() => {
+          setNotifOpen((v) => !v);
+          onTriggerBatch();
+        }}
+        aria-label={isAr ? 'التنبيهات الحية' : 'Live notifications'}
+        className="relative cursor-pointer p-1 text-ink-500 transition-colors hover:text-brand-600"
+      >
+        <Icon name="bell" size={16} />
+        <span className="absolute end-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-brand-500" />
+      </button>
+
+      <AnimatePresence>
+        {notifOpen ? (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            className="on-ink absolute end-4 top-[46px] z-30 rounded-card border border-ink-900 bg-ink-900 px-3 py-2 font-mono text-mono-xs text-white shadow-lift"
+          >
+            {isAr
+              ? '✓ تم مزامنة 5 منصات وتحديث مسارات n8n'
+              : '✓ 5 networks synced · n8n DAG healthy'}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
       <span className="grid h-[28px] w-[28px] shrink-0 place-items-center rounded-full bg-ink-900 text-xs font-semibold text-white">
         {locale === 'ar' ? 'ه' : 'H'}
       </span>

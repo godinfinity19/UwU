@@ -8,7 +8,8 @@ import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
-import { Logomark } from '@/components/ui/Icon';
+import { Icon, Logomark } from '@/components/ui/Icon';
+import { emitMascotEvent } from '@/components/uwu/useMascot';
 
 type IntegrationKey = 'n8n' | 'zapier' | 'albato' | 'make' | 'cloud' | 'webhooks';
 
@@ -18,6 +19,8 @@ interface WorkflowIntegrationNode {
   roleEn: string;
   roleAr: string;
   protocol: string;
+  endpoint: string;
+  latency: string;
   color: string;
   state: 'live' | 'ready';
   specsEn: string[];
@@ -31,6 +34,8 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
     roleEn: 'Primary Node-Graph Execution Engine',
     roleAr: 'محرك تنفيذ مسارات DAG الأساسي',
     protocol: 'WEBHOOK · gRPC · JSON',
+    endpoint: 'POST /v2/broker/n8n/dag-execute → 200 OK',
+    latency: '14ms',
     color: '#FF6D5A',
     state: 'live',
     specsEn: ['Parallel sub-workflows', 'Custom JS/Python nodes', 'Self-hosted & Cloud'],
@@ -42,6 +47,8 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
     roleEn: '6,000+ SaaS App Trigger & Action Bridge',
     roleAr: 'جسر الربط مع +6,000 تطبيق ومنصة',
     protocol: 'REST HOOKS · OAUTH2',
+    endpoint: 'POST /v2/broker/zapier/catch-hook → 200 OK',
+    latency: '21ms',
     color: '#FF4F00',
     state: 'live',
     specsEn: ['Multi-step Zaps', 'Instant CRM & Slack triggers', 'Zero-code payload relay'],
@@ -53,6 +60,8 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
     roleEn: 'Enterprise API & Data Transformation Bus',
     roleAr: 'منصة تكامل وتحويل البيانات المؤسسية',
     protocol: 'GRAPHQL · REST · MAPPING',
+    endpoint: 'POST /v2/broker/albato/scenario-sync → 200 OK',
+    latency: '18ms',
     color: '#38BDF8',
     state: 'live',
     specsEn: ['Bi-directional schema sync', 'Custom webhook builders', 'Rate-limit queuing'],
@@ -64,6 +73,8 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
     roleEn: 'Visual Router, Iterator & Array Aggregator',
     roleAr: 'موجّه السيناريوهات المرئية وتجميع البيانات',
     protocol: 'HTTP STREAM · JSON',
+    endpoint: 'POST /v2/broker/make/router-fanout → 200 OK',
+    latency: '19ms',
     color: '#A855F7',
     state: 'live',
     specsEn: ['Conditional branching', 'Error handler routes', 'Real-time webhook response'],
@@ -75,6 +86,8 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
     roleEn: 'Zero-Egress Media & Artifact Object Vault',
     roleAr: 'خزنة الوسائط والملفات السحابية المشفرة',
     protocol: 'S3 API · SIGNED URLS',
+    endpoint: 'PUT s3://uwumat9-vault/renders/master.mp4 → 200 OK',
+    latency: '9ms',
     color: '#2DD4BF',
     state: 'live',
     specsEn: ['Presigned multipart streams', 'Edge CDN distribution', 'AES-256 encryption'],
@@ -86,6 +99,8 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
     roleEn: 'Direct Custom Backend & LLM Tool Calling',
     roleAr: 'ربط مباشر مع أي نظام خاص أو وكيل ذكي',
     protocol: 'HMAC-SHA256 · mTLS',
+    endpoint: 'POST /v2/broker/events/dispatch [HMAC-SHA256] → 200 OK',
+    latency: '11ms',
     color: '#F59E0B',
     state: 'live',
     specsEn: ['Signed event payloads', 'Idempotent retry keys', 'Sub-25ms dispatch'],
@@ -98,7 +113,6 @@ const INTEGRATIONS: WorkflowIntegrationNode[] = [
  * Zero wrapper box, zero background circle — floats directly in 3D space.
  */
 const ENGINE_FLAT_GLYPHS: Record<IntegrationKey, ReactNode> = {
-  // n8n: Interlocking workflow nodes
   n8n: (
     <>
       <circle cx="5" cy="12" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
@@ -108,7 +122,6 @@ const ENGINE_FLAT_GLYPHS: Record<IntegrationKey, ReactNode> = {
       <path d="M7.4 10.8L9.6 8.2M7.4 13.2L9.6 15.8M14.4 8.2L16.6 10.8M14.4 15.8L16.6 13.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
-  // Zapier: Precision 8-ray automation asterisk / spark
   zapier: (
     <>
       <line x1="12" y1="2.5" x2="12" y2="21.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -118,7 +131,6 @@ const ENGINE_FLAT_GLYPHS: Record<IntegrationKey, ReactNode> = {
       <circle cx="12" cy="12" r="2.8" fill="#0E0D10" stroke="currentColor" strokeWidth="1.8" />
     </>
   ),
-  // Albato: Isometric layered prism / data bridge
   albato: (
     <>
       <polygon points="12,2.5 21,7.5 12,12.5 3,7.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
@@ -126,7 +138,6 @@ const ENGINE_FLAT_GLYPHS: Record<IntegrationKey, ReactNode> = {
       <polyline points="3,16.5 12,21.5 21,16.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </>
   ),
-  // Make: Twin orbital scenario rings + domino routers
   make: (
     <>
       <rect x="3" y="6" width="5" height="12" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.75" />
@@ -134,7 +145,6 @@ const ENGINE_FLAT_GLYPHS: Record<IntegrationKey, ReactNode> = {
       <rect x="16" y="7.5" width="5" height="9" rx="1.5" fill="currentColor" />
     </>
   ),
-  // Cloud Vault: 3D Isometric Cube Shield
   cloud: (
     <>
       <polygon points="12,2.4 20.4,7.2 20.4,16.8 12,21.6 3.6,16.8 3.6,7.2" fill="none" stroke="currentColor" strokeWidth="1.75" />
@@ -143,7 +153,6 @@ const ENGINE_FLAT_GLYPHS: Record<IntegrationKey, ReactNode> = {
       <circle cx="12" cy="12" r="2.4" fill="currentColor" />
     </>
   ),
-  // Webhooks: Tri-pole radial webhook dish
   webhooks: (
     <>
       <circle cx="12" cy="6.5" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.75" />
@@ -187,8 +196,35 @@ export function Environments() {
   const isAr = locale === 'ar';
   const reduce = useReduce();
   const [hovered, setHovered] = useState<IntegrationKey>('n8n');
+  const [broadcastAll, setBroadcastAll] = useState(false);
+  const [pingedKey, setPingedKey] = useState<IntegrationKey | null>(null);
 
   const activeNode = INTEGRATIONS.find((n) => n.key === hovered) ?? INTEGRATIONS[0]!;
+
+  const handlePingNode = (node: WorkflowIntegrationNode) => {
+    setHovered(node.key);
+    setPingedKey(node.key);
+    window.setTimeout(() => setPingedKey(null), 1200);
+    emitMascotEvent({
+      state: 'connect_accounts',
+      title: isAr ? `تم التحقق من عقدة ${node.name}` : `${node.name} Node Verified`,
+      message: `${node.endpoint} (${node.latency})`,
+      durationMs: 3400,
+    });
+  };
+
+  const handleBroadcastAll = () => {
+    setBroadcastAll(true);
+    window.setTimeout(() => setBroadcastAll(false), 1800);
+    emitMascotEvent({
+      state: 'working',
+      title: isAr ? 'بث متزامن عبر المحركات الستة' : '6-Engine Mesh Broadcast Active',
+      message: isAr
+        ? 'تم إرسال نبضة الاختبار المتوازية إلى n8n و Zapier و Albato و Make و S3/R2'
+        : 'Simultaneous workflow fanout across n8n, Zapier, Albato, Make, R2 & Webhooks',
+      durationMs: 3800,
+    });
+  };
 
   return (
     <div className="mx-auto mt-6 w-full max-w-[1080px]">
@@ -229,29 +265,50 @@ export function Environments() {
             <EngineFlatGlyph engine={activeNode.key} size={22} color={activeNode.color} />
             <span className="font-mono text-mono-xs font-semibold uppercase tracking-widest text-white/80">
               {isAr
-                ? 'مصفوفة تكامل الورك فلو ثلاثية الأبعاد · 6 محركات نشطة'
-                : '3D WORKFLOW INTEGRATION MESH · 6 NATIVE AUTOMATION ENGINES'}
+                ? 'مصفوفة تكامل الورك فلو ثلاثية الأبعاد · اضغط على أي محرك للاختبار'
+                : '3D WORKFLOW INTEGRATION MESH · CLICK ANY ENGINE TO SIMULATE'}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleBroadcastAll}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-brand-500/50 bg-brand-500/20 px-3 py-1 font-mono text-mono-xs font-semibold text-white transition-colors hover:bg-brand-500"
+            >
+              <Icon name="bolt" size={11} className="text-brand-lift" />
+              <span>
+                {broadcastAll
+                  ? isAr
+                    ? 'جاري البث لـ 6 محركات...'
+                    : 'Broadcasting 6 Engines...'
+                  : isAr
+                    ? 'بث متزامن للمحركات الـ 6'
+                    : 'Broadcast All 6 Engines'}
+              </span>
+            </button>
+
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 font-mono text-mono-xs font-semibold text-white/90">
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: activeNode.color }}
               />
-              {activeNode.name} · {activeNode.protocol}
+              {activeNode.name} · {activeNode.latency}
             </span>
           </div>
         </div>
 
         {/* Central 3D Hub & Optical Conduit SVG Bridge */}
         <div className="relative z-10 my-6 flex flex-col items-center">
-          {/* Central 3D Floating Samsar Broker Core */}
-          <motion.div
+          {/* Central 3D Floating Samsar Broker Core — Clickable */}
+          <motion.button
+            type="button"
+            onClick={handleBroadcastAll}
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
             animate={reduce ? undefined : { y: [0, -5, 0] }}
             transition={{ duration: 4.6, ease: EASE, repeat: Infinity }}
-            className="relative z-20 flex items-center gap-3.5 rounded-2xl border border-white/20 px-5 py-3 shadow-lift"
+            className="relative z-20 flex cursor-pointer items-center gap-3.5 rounded-2xl border border-white/20 px-5 py-3 text-start shadow-lift"
             style={{
               background:
                 'linear-gradient(145deg, rgba(30,28,36,0.95) 0%, rgba(14,13,18,0.98) 100%)',
@@ -262,7 +319,7 @@ export function Environments() {
             <Logomark size={26} />
             <div>
               <p className="font-mono text-mono-xs font-semibold uppercase tracking-widest text-brand-lift">
-                {isAr ? 'نواة التوجيه المركزية' : 'SAMSAR 3D BROKER CORE'}
+                {isAr ? 'نواة التوجيه المركزية · اضغط للبث الشامل' : 'SAMSAR 3D BROKER CORE · CLICK TO FANOUT'}
               </p>
               <p className="text-sm font-bold tracking-tight text-white">
                 {isAr
@@ -270,7 +327,7 @@ export function Environments() {
                   : 'Universal Bi-Directional Workflow Orchestrator'}
               </p>
             </div>
-          </motion.div>
+          </motion.button>
 
           {/* 3D Laser Routing Conduits SVG */}
           <svg
@@ -286,7 +343,7 @@ export function Environments() {
               { key: 'cloud', x: 720, color: '#2DD4BF' },
               { key: 'webhooks', x: 880, color: '#F59E0B' },
             ].map((branch) => {
-              const on = hovered === branch.key;
+              const on = broadcastAll || hovered === branch.key;
               const d = `M480,0 C480,38 ${branch.x},32 ${branch.x},74`;
               return (
                 <g key={branch.key}>
@@ -294,13 +351,13 @@ export function Environments() {
                     d={d}
                     fill="none"
                     stroke={on ? branch.color : 'rgba(255,255,255,0.16)'}
-                    strokeWidth={on ? 2.6 : 1.2}
+                    strokeWidth={on ? 2.8 : 1.2}
                     strokeDasharray={on ? undefined : '4 4'}
                   />
                   <circle
                     cx={branch.x}
                     cy={74}
-                    r={on ? 4.5 : 2.8}
+                    r={on ? 4.8 : 2.8}
                     fill={on ? branch.color : 'rgba(255,255,255,0.35)'}
                   />
                 </g>
@@ -315,7 +372,8 @@ export function Environments() {
           style={{ perspective: '1200px' }}
         >
           {INTEGRATIONS.map((node, i) => {
-            const on = hovered === node.key;
+            const on = broadcastAll || hovered === node.key;
+            const isPinged = pingedKey === node.key;
             const specs = isAr ? node.specsAr : node.specsEn;
             const tiltY = i % 3 === 0 ? 4 : i % 3 === 2 ? -4 : 0;
 
@@ -323,7 +381,7 @@ export function Environments() {
               <motion.article
                 key={node.key}
                 onMouseEnter={() => setHovered(node.key)}
-                onClick={() => setHovered(node.key)}
+                onClick={() => handlePingNode(node)}
                 animate={
                   reduce
                     ? undefined
@@ -386,7 +444,7 @@ export function Environments() {
                         className="h-1.5 w-1.5 rounded-full"
                         style={{ backgroundColor: node.color }}
                       />
-                      {isAr ? 'مُفعّل' : '3D NODE'}
+                      {isPinged ? (isAr ? 'تم الإرسال ✓' : 'PING 200 OK') : node.latency}
                     </span>
                   </div>
 
@@ -417,15 +475,18 @@ export function Environments() {
           })}
         </div>
 
-        {/* Bottom Architectural Footer */}
-        <div className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 font-mono text-mono-xs text-white/65">
-          <span>
-            {isAr
-              ? 'تكامل ثنائي الاتجاه مع n8n و Zapier و Albato و Make وأي Webhook أو API خاص'
-              : 'BI-DIRECTIONAL ORCHESTRATION ACROSS N8N · ZAPIER · ALBATO · MAKE · CLOUD STORAGE · CUSTOM APIS'}
-          </span>
-          <span className="ltr-num font-semibold text-brand-lift">
-            ZERO VENDOR LOCK-IN · 100% EXTENSIBLE
+        {/* Bottom Interactive Live Endpoint Console */}
+        <div className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-in border border-white/15 bg-ink-900/90 px-4 py-3 font-mono text-mono-xs text-white/85">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: activeNode.color, boxShadow: `0 0 8px ${activeNode.color}` }}
+            />
+            <span className="font-semibold text-white">{activeNode.name}:</span>
+            <span className="text-white/75">{activeNode.endpoint}</span>
+          </div>
+          <span className="ltr-num font-semibold" style={{ color: activeNode.color }}>
+            LATENCY: {activeNode.latency} · ZERO VENDOR LOCK-IN
           </span>
         </div>
       </div>
