@@ -171,7 +171,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <div className="no-print fixed inset-0 z-[80] flex items-start justify-center p-4 pt-[12vh]">
           <motion.button
             type="button"
-            aria-label="إغلاق"
+            aria-label="Close"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -182,7 +182,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="لوحة الأوامر"
+            aria-label="Command palette"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
@@ -195,8 +195,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 ref={input}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="ابحث عن صفحة، مقطع، أداة، منصة…"
-                aria-label="بحث"
+                placeholder="Search pages, clips, tools, platforms…"
+                aria-label="Search"
                 className="h-[50px] w-full border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-400"
               />
               <kbd className="ltr-num shrink-0 rounded-sm border border-ink-200 bg-ink-50 px-[5px] py-px font-mono text-mono-xs text-ink-500">
@@ -206,7 +206,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
             <div ref={list} className="max-h-[46vh] overflow-y-auto p-2">
               {results.length === 0 ? (
-                <p className="px-3 py-8 text-center text-body text-ink-500">لا نتائج لـ «{query}»</p>
+                <p className="px-3 py-8 text-center text-body text-ink-500">No results for “{query}”</p>
               ) : null}
 
               {results.map((r, i) => {
@@ -243,9 +243,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
             <footer className="flex items-center gap-4 border-t border-ink-150 bg-white px-4 py-2">
               {[
-                ['↑↓', 'تنقّل'],
-                ['↵', 'افتح'],
-                ['esc', 'إغلاق'],
+                ['↑↓', 'Navigate'],
+                ['↵', 'Open'],
+                ['esc', 'Close'],
               ].map(([k, label]) => (
                 <span key={k} className="flex items-center gap-[6px]">
                   <kbd className="ltr-num rounded-sm border border-ink-200 bg-ink-50 px-[5px] py-px font-mono text-mono-xs text-ink-500">

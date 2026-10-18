@@ -31,7 +31,7 @@ export function ClipPreview({ media, caption }: { media: ClipMedia | undefined; 
     return (
       <p className="flex items-center gap-2 rounded-in border border-dashed border-ink-200 bg-ink-50/60 px-3 py-2 text-xs text-ink-500">
         <Icon name="film" size={13} className="shrink-0" />
-        المعاينة ما تزال تتجهّز على الخادم.
+        Preview is still being prepared on the server.
       </p>
     );
   }
@@ -55,17 +55,17 @@ export function ClipPreview({ media, caption }: { media: ClipMedia | undefined; 
             }
           />
         </span>
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-700">شاهد المقطع قبل أن تقرّر</span>
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-700">Watch clip before deciding</span>
         <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border border-ink-200 bg-white text-ink-700">
           <Icon name="play" size={12} />
         </span>
       </button>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="معاينة المقطع" sub={caption} width={420}>
+      <Modal open={open} onClose={() => setOpen(false)} title="Clip preview" sub={caption} width={420}>
         {gone ? (
           <p className="flex items-start gap-2 rounded-lg border border-warning-line bg-warning-wash/70 p-4 text-body leading-relaxed text-warning-ink">
             <Icon name="alert" size={15} className="mt-[3px] shrink-0" />
-            المعاينة غير متاحة — الملف المؤقت حُذف من التخزين بعد ١٠ أيام. أعد إنتاج الفيديو إن احتجت إليه.
+            Preview unavailable — temporary file was deleted from storage after 10 days. Re-process the source video if needed.
           </p>
         ) : (
           /* No <track>: Arabic captions are burnt into the encode itself, so there

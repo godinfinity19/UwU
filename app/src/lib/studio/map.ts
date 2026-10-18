@@ -166,7 +166,7 @@ export function mapSources(rows: SourceRow[]): Mapped<SourceVideo> {
     rows.map((r) => ({
       id: r.id,
       platformVideoId: str(r.platform_video_id),
-      title: str(r.title) || 'بدون عنوان',
+      title: str(r.title) || 'Untitled',
       url: str(r.url),
       durationSec: Math.max(1, Math.round(num(r.duration_s, 0))),
       // `deriveQuality` reads the true source frame and already treats null as
@@ -224,7 +224,7 @@ export function mapClips(rows: ClipRow[], signedThumbnails?: Map<string, string>
         thumbnailUrl: thumbKey ? (signedThumbnails?.get(thumbKey) ?? null) : null,
         id: r.id,
         sourceId: str(r.source_video_id),
-        title: str(r.title) || str(r.caption).slice(0, 80) || 'مقطع',
+        title: str(r.title) || str(r.caption).slice(0, 80) || 'Clip',
         caption: str(r.caption),
         hashtags: strArray(r.hashtags),
         startSec: Math.max(0, num(r.start_s, 0)),
@@ -544,12 +544,12 @@ export function mapTools(rows: ToolRow[]): Mapped<Tool> {
     rows.map((r) => ({
       id: r.id,
       name: str(r.name),
-      category: str(r.category) || 'غير مصنّف',
+      category: str(r.category) || 'Uncategorized',
       purpose: str(r.purpose),
       whenNeeded: str(r.when_needed),
       priceMinUsd: Math.max(0, num(r.price_low, 0)),
       priceMaxUsd: Math.max(0, num(r.price_high, 0)),
-      unit: str(r.unit) || 'شهري',
+      unit: str(r.unit) || 'monthly',
       note: r.note ?? null,
       url: r.url ?? null,
       alternatives: strArray(r.alts),
@@ -608,7 +608,7 @@ export type ProfileRow = {
   notes: string | null;
 };
 
-/** posting_frequency is free text ("٣ مرات في الأسبوع") — take the first integer */
+/** posting_frequency is free text ("3 times a week") — take the first integer */
 function cadenceFrom(text: string): number {
   const m = text.match(/\d+/);
   const n = m ? Number(m[0]) : NaN;
@@ -636,14 +636,14 @@ export function mapProfile(row: ProfileRow | null): ContentProfile {
     monthlyBudgetUsd: Math.max(0, num(row?.budget_monthly, 0)),
     device: str(row?.device),
     plan: str(row?.current_plan),
-    languages: languages.length > 0 ? languages : ['ar'],
+    languages: languages.length > 0 ? languages : ['en'],
     tone: str(row?.tone),
     cadencePerWeek: cadenceFrom(str(row?.posting_frequency)),
     notes: str(row?.notes),
   };
 
   const parsed = contentProfileSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : contentProfileSchema.parse({ ...candidate, languages: ['ar'], cadencePerWeek: 1 });
+  return parsed.success ? parsed.data : contentProfileSchema.parse({ ...candidate, languages: ['en'], cadencePerWeek: 1 });
 }
 
 export type SettingsRow = {
@@ -727,7 +727,7 @@ export function mapMembers(rows: MemberRow[]): Mapped<Member> {
   return collect(
     rows.map((r) => ({
       id: r.userId,
-      name: str(r.name) || str(r.email) || 'عضو',
+      name: str(r.name) || str(r.email) || 'Member',
       email: str(r.email),
       handle: r.handle,
       avatarUrl: r.avatarUrl,

@@ -13,7 +13,7 @@ export type SelectState = { ok: boolean; message: string } | null
 /* A Facebook page id is a numeric string. Bounded and typed at the boundary
    because it arrives from a form — `commitMetaPage` re-verifies it against a
    live `/me/accounts` anyway, so this is the cheap gate, not the real one. */
-const pageIdSchema = z.string().trim().regex(/^\d{5,32}$/, 'معرّف صفحة غير صالح.')
+const pageIdSchema = z.string().trim().regex(/^\d{5,32}$/, 'Invalid Facebook Page ID.')
 
 async function actor(): Promise<{ orgId: string } | { error: SelectState }> {
   const supabase = createSupabaseServerClient()
@@ -23,7 +23,7 @@ async function actor(): Promise<{ orgId: string } | { error: SelectState }> {
     if (denied) return { error: { ok: false, message: denied } }
     return { orgId }
   } catch {
-    return { error: { ok: false, message: 'سجّل الدخول من جديد.' } }
+    return { error: { ok: false, message: 'Please sign in again.' } }
   }
 }
 
@@ -37,7 +37,7 @@ async function actor(): Promise<{ orgId: string } | { error: SelectState }> {
  */
 export async function chooseMetaPage(_prev: SelectState, formData: FormData): Promise<SelectState> {
   const parsed = pageIdSchema.safeParse(String(formData.get('pageId') ?? ''))
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'اختيار غير صالح.' }
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Invalid selection.' }
 
   const who = await actor()
   if ('error' in who) return who.error

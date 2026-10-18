@@ -7,6 +7,7 @@ import { group } from '@/lib/format';
 import {
   ALL_CAPABILITIES,
   CAPABILITY_LABEL_AR,
+  CAPABILITY_LABEL_EN,
   PLAN_ORDER,
   hasCapability,
   monthlyReelAllowance,
@@ -17,35 +18,31 @@ import type { Tier } from '@/lib/types';
 import { Card, CardHead } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 
-/**
- * The comparison, built entirely from `lib/plans/catalog`.
- *
- * Nothing is typed twice: add a plan or a capability there and this table grows a
- * column or a row. That matters more than usual here, because the allowance in
- * the first row is the same literal the server admits jobs against — a table that
- * kept its own copy would eventually promise a number the gate does not honour.
- *
- * The six software capabilities are identical on every plan on purpose (see the
- * catalogue's header): the code gates none of them, so ticking one only for a
- * paid tier would be a lie with a checkmark next to it. Only the two lines that
- * a human fulfils off-platform actually vary.
- */
 export function PlanTable({ current }: { current: Tier }): ReactElement {
   const { locale } = usePrefs();
+  const isAr = locale === 'ar';
   const plans = PLAN_ORDER.map(planFor);
+  const capLabels = isAr ? CAPABILITY_LABEL_AR : CAPABILITY_LABEL_EN;
 
   return (
     <Card>
-      <CardHead title="مقارنة الباقات" sub={`${group(plans.length, locale)} باقات`} />
+      <CardHead
+        title={isAr ? 'مقارنة الباقات' : 'Plan Comparison'}
+        sub={isAr ? `${group(plans.length, locale)} باقات` : `${group(plans.length, locale)} tiers`}
+      />
 
       {/* the table scrolls inside its own box; the page never scrolls sideways */}
       <div className="-mx-1 overflow-x-auto px-1">
         <table className="w-full min-w-[520px] border-collapse text-start">
-          <caption className="sr-only">مقارنة حدود وإمكانات الباقات الثلاث</caption>
+          <caption className="sr-only">
+            {isAr
+              ? 'مقارنة حدود وإمكانات الباقات الثلاث'
+              : 'Comparison of limits and capabilities across all three plans'}
+          </caption>
           <thead>
             <tr>
               <th scope="col" className="w-[40%] p-2 text-start align-bottom">
-                <span className="eyebrow">البند</span>
+                <span className="eyebrow">{isAr ? 'البند' : 'Feature / Limit'}</span>
               </th>
               {plans.map((plan) => (
                 <th
@@ -62,12 +59,14 @@ export function PlanTable({ current }: { current: Tier }): ReactElement {
                       plan.id === current ? 'text-brand-600' : 'text-ink-900',
                     )}
                   >
-                    {plan.nameAr}
+                    {isAr ? plan.nameAr : plan.nameEn}
                   </span>
-                  <span className="mt-1 block text-xs text-ink-500">{plan.priceNoteAr}</span>
+                  <span className="mt-1 block text-xs text-ink-500">
+                    {isAr ? plan.priceNoteAr : plan.priceNoteEn}
+                  </span>
                   {plan.id === current ? (
                     <span className="mt-1 block font-mono text-mono-sm uppercase tracking-wide text-brand-600">
-                      باقتك الحالية
+                      {isAr ? 'باقتك الحالية' : 'Current Plan'}
                     </span>
                   ) : null}
                 </th>
@@ -76,34 +75,46 @@ export function PlanTable({ current }: { current: Tier }): ReactElement {
           </thead>
 
           <tbody>
-            <Row label="فيديوهات المصدر شهريًا" current={current} note="الحد المطبَّق">
+            <Row
+              label={isAr ? 'فيديوهات المصدر شهريًا' : 'Monthly Source Videos'}
+              current={current}
+              note={isAr ? 'الحد المطبَّق' : 'Machine-enforced quota'}
+            >
               {plans.map((plan) => (
                 <Figure key={plan.id}>{group(plan.monthlySourceVideos, locale)}</Figure>
               ))}
             </Row>
 
-            <Row label="مقاطع من كل فيديو" current={current} note="داخل مسار n8n">
+            <Row
+              label={isAr ? 'مقاطع من كل فيديو' : 'Reels per Source Video'}
+              current={current}
+              note={isAr ? 'داخل مسار n8n' : 'Inside n8n workflow'}
+            >
               {plans.map((plan) => (
                 <Figure key={plan.id}>{group(plan.reelsPerSourceVideo, locale)}</Figure>
               ))}
             </Row>
 
-            <Row label="إجمالي المقاطع شهريًا" current={current}>
+            <Row label={isAr ? 'إجمالي المقاطع شهريًا' : 'Total Monthly Reels'} current={current}>
               {plans.map((plan) => (
                 <Figure key={plan.id}>{group(monthlyReelAllowance(plan), locale)}</Figure>
               ))}
             </Row>
 
-            <Row label="المقاعد" current={current} note="الدعوات غير مبنية بعد">
+            <Row
+              label={isAr ? 'المقاعد' : 'Workspace Seats'}
+              current={current}
+              note={isAr ? 'الدعوات غير مبنية بعد' : 'Invitations planned'}
+            >
               {plans.map((plan) => (
                 <Figure key={plan.id}>{group(plan.seats, locale)}</Figure>
               ))}
             </Row>
 
             {ALL_CAPABILITIES.map((capability) => (
-              <Row key={capability} label={CAPABILITY_LABEL_AR[capability]} current={current}>
+              <Row key={capability} label={capLabels[capability]} current={current}>
                 {plans.map((plan) => (
-                  <Mark key={plan.id} on={hasCapability(plan, capability)} />
+                  <Mark key={plan.id} on={hasCapability(plan, capability)} isAr={isAr} />
                 ))}
               </Row>
             ))}
@@ -114,10 +125,6 @@ export function PlanTable({ current }: { current: Tier }): ReactElement {
   );
 }
 
-/**
- * A row, with the current plan's column tinted the whole way down — the tint is
- * what lets the reader follow one column through fourteen rows without a ruler.
- */
 function Row({
   label,
   note,
@@ -149,7 +156,7 @@ function Figure({ children }: { children: ReactNode }): ReactElement {
 }
 
 /** a tick or a dash — never colour alone, and never an empty cell */
-function Mark({ on }: { on: boolean }): ReactElement {
+function Mark({ on, isAr }: { on: boolean; isAr: boolean }): ReactElement {
   return (
     <span
       className={cn(
@@ -158,7 +165,8 @@ function Mark({ on }: { on: boolean }): ReactElement {
       )}
     >
       <Icon name={on ? 'check' : 'minus'} size={13} strokeWidth={2} />
-      {on ? 'متاح' : 'غير مشمول'}
+      {on ? (isAr ? 'متاح' : 'Included') : isAr ? 'غير مشمول' : 'Not included'}
     </span>
   );
 }
+

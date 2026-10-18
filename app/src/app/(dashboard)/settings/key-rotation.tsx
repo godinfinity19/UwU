@@ -21,36 +21,35 @@ export function KeyRotationCard(): JSX.Element {
 
   return (
     <section className="card mt-6 p-5">
-      <p className="eyebrow">أمان</p>
-      <h2 className="mt-2 text-lead font-semibold text-fg">تدوير مفتاح التشفير</h2>
+      <p className="eyebrow">Security</p>
+      <h2 className="mt-2 text-lead font-semibold text-fg">Rotate encryption key</h2>
 
       <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-muted">
-        كل الأسرار — توكنات المنصات، مفتاح n8n، مفاتيح الـAPI — مخزّنة مشفّرة بمفتاح رئيسي
-        واحد يعيش في إعدادات الخادم. لو تسرّب هذا المفتاح يومًا، هذه هي الطريقة التي
-        تُبطِله بها: تضع مفتاحًا جديدًا، ثم تعيد تشفير كل شيء به من هنا.
+        All secrets — platform tokens, the n8n API key, and provider keys — are stored encrypted under a single master
+        key in your server environment. If that key is ever exposed, rotate it here: set a new key, then re-encrypt
+        every stored secret under the new key.
       </p>
 
       <ol className="mt-4 space-y-2 text-sm leading-relaxed text-muted-strong">
         <li>
-          <span className="text-fg">١.</span> ولّد مفتاحًا جديدًا:{' '}
+          <span className="text-fg">1.</span> Generate a new key:{' '}
           <code className="ltr rounded bg-card2 px-1.5 py-0.5 text-mono-xs">
             node -e &quot;console.log(require(&apos;crypto&apos;).randomBytes(32).toString(&apos;base64&apos;))&quot;
           </code>
         </li>
         <li>
-          <span className="text-fg">٢.</span> في <code className="ltr text-mono-xs">.env</code> على
-          الخادم: انقل القيمة الحالية إلى{' '}
-          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY_PREVIOUS</code>، وضع الجديدة في{' '}
-          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY</code>، ثم أعِد النشر. لا شيء
-          يتعطّل — القديم ما زال يفتح ما ختمه.
+          <span className="text-fg">2.</span> In <code className="ltr text-mono-xs">.env</code> on the server: move the
+          current value to <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY_PREVIOUS</code>, set the new value in{' '}
+          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY</code>, and redeploy. Nothing breaks — the previous
+          key still decrypts what it sealed.
         </li>
         <li>
-          <span className="text-fg">٣.</span> اضغط الزر أدناه.
+          <span className="text-fg">3.</span> Click the button below.
         </li>
         <li>
-          <span className="text-fg">٤.</span> احذف{' '}
-          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY_PREVIOUS</code> وأعِد النشر —
-          وقبل هذه الخطوة يظل المفتاح القديم صالحًا.
+          <span className="text-fg">4.</span> Remove{' '}
+          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY_PREVIOUS</code> and redeploy — until this step, the
+          old key remains valid.
         </li>
       </ol>
 
@@ -78,7 +77,7 @@ function SubmitButton(): JSX.Element {
   const { pending } = useFormStatus()
   return (
     <Button type="submit" variant="outline" disabled={pending}>
-      {pending ? 'جارٍ إعادة التشفير…' : 'أعِد تشفير كل الأسرار بالمفتاح الحالي'}
+      {pending ? 'Re-encrypting…' : 'Re-encrypt all secrets with active key'}
     </Button>
   )
 }

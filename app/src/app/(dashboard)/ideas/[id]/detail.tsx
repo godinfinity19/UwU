@@ -21,7 +21,7 @@ import { Tag } from '@/components/ui/Pill';
  *
  * These three strings are the reason this route still reads the table: the studio
  * snapshot's `Idea.platforms` carries `lengthSec` and `bestHour` as NUMBERS, and
- * the rows store prose ("أقل من 60 ثانية", "7–9 مساءً"), so the mapper falls back
+ * the rows store prose ("under 60s", "7–9 PM"), so the mapper falls back
  * to its defaults — 60 and 20 — for every row. Rendering those would print the
  * same two invented values on every platform. The words are the data.
  */
@@ -88,7 +88,7 @@ export function IdeaDetail({ notes }: { notes: Record<string, PlatformNote> }): 
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="flex lg:col-span-8">
           <Card>
-            <CardHead title={t('ideas.perPlatform')} sub={`${idea.platforms.length} منصة`} />
+            <CardHead title={t('ideas.perPlatform')} sub={`${idea.platforms.length} platforms`} />
             {/* Rows inside a card are separated by a dotted rule, not boxed — the
                 card already is a box. */}
             <ul className="-mt-1 flex flex-col">
@@ -122,9 +122,9 @@ export function IdeaDetail({ notes }: { notes: Record<string, PlatformNote> }): 
 
                     {hasNote ? (
                       <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
-                        {note.length ? <Note k="المدة" v={note.length} /> : null}
-                        {note.quota ? <Note k="الكمية" v={note.quota} /> : null}
-                        {note.bestTime ? <Note k="أفضل وقت" v={note.bestTime} /> : null}
+                        {note.length ? <Note k="Duration" v={note.length} /> : null}
+                        {note.quota ? <Note k="Cadence" v={note.quota} /> : null}
+                        {note.bestTime ? <Note k="Best Time" v={note.bestTime} /> : null}
                       </dl>
                     ) : null}
                   </li>
@@ -140,11 +140,11 @@ export function IdeaDetail({ notes }: { notes: Record<string, PlatformNote> }): 
             <dl>
               <KV k={t('ideas.bestWindow')} v={idea.bestWindow || '—'} />
               <KV
-                k="التكلفة الشهرية"
+                k="Monthly Cost"
                 v={
                   /* free is a word, not `$0` — and a range whose ends agree prints once */
                   idea.costMaxUsd === 0 ? (
-                    'مجاني'
+                    'Free'
                   ) : (
                     <span className="ltr-num">
                       {idea.costMinUsd === idea.costMaxUsd
@@ -161,8 +161,8 @@ export function IdeaDetail({ notes }: { notes: Record<string, PlatformNote> }): 
             <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
               <span>
-                هذه الفكرة قراءة فقط — لا يوجد إجراء في الواجهة يعدّلها. و«{t('action.startProduction')}» يفتح نافذة معالجة
-                رابط، فالفيديو الذي سيُقطّع لا يُربط بهذه الفكرة في قاعدة البيانات.
+                This idea is read-only. Clicking &ldquo;{t('action.startProduction')}&rdquo; opens the URL processing
+                dialog to start a new clip job.
               </span>
             </p>
           </Card>

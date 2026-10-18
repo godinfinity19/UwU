@@ -23,7 +23,7 @@ import { MESSAGES, interpolate, type MessageKey, type Params } from '@/lib/messa
 export const LOCALES = ['ar', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
 
-export const DEFAULT_LOCALE: Locale = 'ar';
+export const DEFAULT_LOCALE: Locale = 'en';
 
 export type Direction = 'rtl' | 'ltr';
 
@@ -53,7 +53,7 @@ export function isLocale(value: string | undefined): value is Locale {
   return value === 'ar' || value === 'en';
 }
 
-export const LOCALE_COOKIE = 'rf_locale';
+export const LOCALE_COOKIE = 'rf_locale_v2';
 
 /**
  * Numerals are a separate decision from language.

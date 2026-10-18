@@ -1,24 +1,22 @@
 import type { Metadata } from 'next'
 
+import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
+
 /**
  * Ported from uwumat9-site/terms.html (install brief D4).
  *
- * The <main> region is reproduced verbatim apart from its class attributes, which
- * named the old static site's stylesheet. This URL is registered with
- * TikTok, Meta and Google as part of app review — the wording must not be
- * edited without re-submitting.
+ * This URL is registered with TikTok, Meta and Google as part of app review —
+ * the English wording is preserved intact.
  */
-export const metadata: Metadata = { title: "الشروط والأحكام" }
+export const metadata: Metadata = { title: 'Terms of Service — UwUMat9' }
 
-const CONTENT = `<header>
+const CONTENT_EN = `<header>
     <h1>Terms of Service</h1>
     <p>Last updated: July 14, 2026 · Effective date: July 14, 2026</p>
   </header>
 
   <section>
-    <div lang="en">
-    <span>English</span>
-
+    <div>
     <h2>1. Acceptance of These Terms</h2>
     <p>These Terms of Service ("Terms") govern your access to and use of <strong>UwUMat9</strong> ("the Service", "we", "us"). By creating an account or using the Service you agree to these Terms and to our <a href="/privacy">Privacy Policy</a>. If you do not agree, do not use the Service.</p>
 
@@ -76,45 +74,50 @@ const CONTENT = `<header>
     <h2>13. Contact</h2>
     <p>Questions about these Terms: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
-  </section>
+  </section>`
+
+const CONTENT_AR = `<header>
+    <h1>الشروط والأحكام</h1>
+    <p>آخر تحديث: 14 يوليو 2026 · تاريخ السريان: 14 يوليو 2026</p>
+  </header>
 
   <section>
-    <div lang="ar" dir="rtl">
+    <div>
     <span>العربية — ترجمة استرشادية، والنسخة الإنجليزية هي المرجع</span>
 
-    <h2>١. قبول الشروط</h2>
+    <h2>1. قبول الشروط</h2>
     <p>باستخدامك <span>UwUMat9</span> («الخدمة») فأنت توافق على هذه الشروط وعلى <a href="/privacy">سياسة الخصوصية</a>. إن لم توافق، لا تستخدم الخدمة.</p>
 
-    <h2>٢. وصف الخدمة</h2>
+    <h2>2. وصف الخدمة</h2>
     <p>منصّة أتمتة محتوى: تعالج فيديوهاتك الطويلة، تُنتج مقاطع قصيرة رأسية (قصّ وكابشن وتحسينات تلقائية)، وتنشرها — بأمرك — على حساباتك المتصلة مثل <span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>.</p>
 
-    <h2>٣. الأهلية والحساب</h2>
+    <h2>3. الأهلية والحساب</h2>
     <p>يجب ألا يقل عمرك عن <span>13</span> عامًا (أو السن القانونية في بلدك)، وأن تقدّم بيانات صحيحة وتحافظ على سرية بيانات دخولك؛ أنت مسؤول عن كل نشاط يتم عبر حسابك.</p>
 
-    <h2>٤. المحتوى الخاص بك</h2>
+    <h2>4. المحتوى الخاص بك</h2>
     <p>تحتفظ بكامل ملكية محتواك، وتمنحنا ترخيصًا محدودًا قابلًا للإلغاء لمعالجته ونقله للمنصّات التي تحدّدها — لتشغيل الخدمة نيابة عنك فقط. وتقرّ بأنك تملك حقوق كل ما تنشره (بما فيها الموسيقى ومواد الغير).</p>
 
-    <h2>٥. المنصّات المتصلة</h2>
+    <h2>5. المنصّات المتصلة</h2>
     <p>الربط يتم عبر تسجيل الدخول الرسمي لكل منصّة ويمكنك فصله في أي وقت. النشر يحدث <strong>بأمرك الصريح فقط</strong>، ويظل استخدامك لكل منصّة خاضعًا لشروطها وإرشادات مجتمعها (بما فيها شروط <span>TikTok</span>).</p>
 
-    <h2>٦. الاستخدام المقبول</h2>
+    <h2>6. الاستخدام المقبول</h2>
     <p>يُحظر نشر محتوى مخالف للقانون أو منتهك للحقوق أو مضلّل، أو السبام والتلاعب بالتفاعل، أو انتهاك سياسات المنصّات، أو محاولة تعطيل الخدمة أو عكس هندستها. المخالفة قد تؤدي لإيقاف الحساب.</p>
 
-    <h2>٧. إخلاء المسؤولية وحدودها</h2>
+    <h2>7. إخلاء المسؤولية وحدودها</h2>
     <p>تُقدَّم الخدمة «كما هي» دون ضمانات. وإلى الحد الذي يسمح به القانون، لا نتحمّل مسؤولية الأضرار غير المباشرة، وتنحصر مسؤوليتنا الإجمالية فيما دفعته لنا خلال الاثني عشر شهرًا السابقة للمطالبة.</p>
 
-    <h2>٨. القانون الواجب التطبيق</h2>
+    <h2>8. القانون الواجب التطبيق</h2>
     <p>تخضع هذه الشروط لقوانين جمهورية مصر العربية، وتختص محاكمها بأي نزاع.</p>
 
-    <h2>٩. التواصل</h2>
+    <h2>9. التواصل</h2>
     <p>لأي سؤال: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>`
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-prose px-5 py-16">
-      <div className="legal-prose" dangerouslySetInnerHTML={{ __html: CONTENT }} />
-    </main>
+    <SitePageShell>
+      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+    </SitePageShell>
   )
 }

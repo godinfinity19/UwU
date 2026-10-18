@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * `posting_frequency` (free text → the first integer it contains),
  * `languages` (a comma string → an array), and `device` (an enum → a plain
  * string). Seeding the form from the derived view and saving it back would
- * rewrite «٣ مقاطع يوميًا» as «3» the first time the owner touched any other
+ * rewrite "3 clips per day" as "3" the first time the owner touched any other
  * field. The form round-trips the columns themselves.
  */
 export default async function ProfilePage(): Promise<JSX.Element> {
@@ -22,8 +22,8 @@ export default async function ProfilePage(): Promise<JSX.Element> {
   return (
     <>
       <PageHeader
-        title="ملف المحتوى"
-        lede="السياق الذي يُفترض أن يقرأه الذكاء الاصطناعي قبل أي شيء. كلما كان أدق، كانت النتائج أفضل."
+        title="Content Profile"
+        lede="The context the AI is meant to read before anything else. The more specific it is, the sharper the output."
       />
       <ProfileForm profile={profile} />
     </>

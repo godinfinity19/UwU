@@ -2,13 +2,13 @@ import type { Metadata } from 'next'
 
 import { ContentSettingsForm } from './content-settings-form'
 
-export const metadata: Metadata = { title: 'إعداد المحتوى' }
+export const metadata: Metadata = { title: 'Content Settings' }
 
 // The layout's snapshot is read per request; never cache this route.
 export const dynamic = 'force-dynamic'
 
 /**
- * إعداد المحتوى — a sub-page of /content, where the review policy belongs.
+ * Content Settings — a sub-page of /content, where the review policy belongs.
  *
  * It is deliberately NOT on /settings. That page holds infrastructure choices (AI
  * providers, timezone, daily caps); this one holds a single editorial decision

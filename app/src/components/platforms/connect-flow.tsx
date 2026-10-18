@@ -30,9 +30,9 @@ const EASE = [0.22, 1, 0.36, 1] as const
  * which of them applied to them. But there are only ever two ways in, and which
  * one you want is something you know before you read anything:
  *
- *   · **تلقائي** — you own the account and you are willing to sign in. One
+ *   · **Automatic** — you own the account and you are willing to sign in. One
  *     click, the platform's own consent screen, done.
- *   · **يدوي** — you have keys already (an agency handed them over, or the
+ *   · **Manual** — you have keys already (an agency handed them over, or the
  *     platform's automatic path does not cover what you need).
  *
  * Asking that question first makes the next screen contain ONLY what that answer
@@ -96,12 +96,12 @@ export function ConnectFlow({
   if (meta.id === 'instagram') {
     return (
       <Stage keyName="derived">
-        <h3 className="text-lead font-semibold text-fg">إنستجرام يأتي مع فيسبوك</h3>
+        <h3 className="text-lead font-semibold text-fg">Instagram connects with Facebook</h3>
         <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
           {status.noteAr ??
-            'إنستجرام لا يُربط وحده — يُفعَّل تلقائيًا عند ربط فيسبوك، بشرط أن يكون حساب إنستجرام (أعمال أو Creator) مرتبطًا بصفحة الفيسبوك نفسها.'}
+            'Instagram is not connected separately — it is enabled automatically when you connect Facebook, as long as your Instagram Business or Creator account is linked to the same Facebook Page.'}
         </p>
-        <HowTo steps={meta.manualStepsAr} label="كيف أربط إنستجرام؟" defaultOpen />
+        <HowTo steps={meta.manualStepsAr} label="How do I connect Instagram?" defaultOpen />
       </Stage>
     )
   }
@@ -110,32 +110,32 @@ export function ConnectFlow({
     <AnimatePresence mode="wait" initial={false}>
       {door === 'choose' && (
         <Stage keyName="choose" from="end">
-          <h3 className="text-lead font-semibold text-fg">كيف تريد ربط {meta.labelAr}؟</h3>
+          <h3 className="text-lead font-semibold text-fg">How would you like to connect {meta.labelAr}?</h3>
           <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
-            الطريقتان تنتهيان بالمكان نفسه — القيم مشفّرة في الخزنة. الفرق هو من يجلبها.
+            Both methods end up in the same place — encrypted in the vault. The only difference is how the credentials arrive.
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             <DoorCard
-              title="الربط التلقائي"
+              title="Automatic connection"
               lede={
                 autoAvailable
-                  ? `سجّل الدخول على ${meta.labelAr} ووافق على الصلاحيات. نحن لا نرى كلمة مرورك.`
-                  : `${meta.labelAr} لا يوفّر تسجيل دخول من الداشبورد بعد — الربط عنده بالمفاتيح.`
+                  ? `Sign in to ${meta.labelAr} and approve permissions. We never see your password.`
+                  : `${meta.labelAr} does not offer dashboard sign-in yet — connect using API keys.`
               }
-              badge={autoAvailable ? 'الأسرع' : 'غير متاح بعد'}
+              badge={autoAvailable ? 'Fastest' : 'Not available yet'}
               tone={autoAvailable ? 'ready' : 'muted'}
               icon={<SparkleIcon className="h-11 w-11" />}
               onClick={() => setDoor('auto')}
             />
             <DoorCard
-              title="الربط اليدوي"
+              title="Manual connection"
               lede={
                 manualCompletes
-                  ? 'عندك المفاتيح بالفعل؟ الصقها هنا وتُحفظ مشفّرة فورًا.'
-                  : `مفاتيح تطبيقك على ${meta.labelAr} — تُدخَل مرة واحدة، وتُفعِّل الربط التلقائي.`
+                  ? 'Already have keys? Paste them here and they will be saved encrypted immediately.'
+                  : `Your ${meta.labelAr} app credentials — entered once to enable automatic sign-in.`
               }
-              badge={manualCompletes ? undefined : 'خطوة تمهيدية'}
+              badge={manualCompletes ? undefined : 'Prerequisite step'}
               tone={manualCompletes ? 'ready' : 'muted'}
               icon={<MechanicalKeyIcon className="h-11 w-11" />}
               onClick={() => setDoor('manual')}
@@ -144,8 +144,8 @@ export function ConnectFlow({
 
           <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
             <ShieldCheck className="mt-[2px] h-3.5 w-3.5 shrink-0" />
-            في الحالتين: القيم تُشفَّر بـ AES-256 قبل أن تلمس قاعدة البيانات، ولا تعود إلى المتصفح
-            بعد الحفظ — ولا حتى إليك.
+            In both cases, credentials are encrypted with AES-256 before touching the database and are never returned to the browser
+            after saving — not even to you.
           </p>
         </Stage>
       )}
@@ -158,11 +158,11 @@ export function ConnectFlow({
           ) : (
             <>
               <h3 className="text-lead font-semibold text-fg">
-                لا يوجد تسجيل دخول لـ{meta.labelAr} بعد
+                No dashboard sign-in for {meta.labelAr} yet
               </h3>
               <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
-                {meta.labelAr} لم يُبنَ له مسار OAuth في الداشبورد حتى الآن، فالطريق الوحيد اليوم هو
-                المفاتيح. هذا بند مفتوح عندنا، لا حدّ من المنصة.
+                {meta.labelAr} does not have a dashboard OAuth flow yet, so connecting via API keys is the only option today.
+                This is on our roadmap, not a platform limitation.
               </p>
               <button
                 type="button"
@@ -170,7 +170,7 @@ export function ConnectFlow({
                 className="btn-pop mt-5 inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-sm"
               >
                 <MechanicalKeyIcon className="h-4 w-4" />
-                افتح الربط اليدوي
+                Open manual connection
               </button>
             </>
           )}
@@ -180,16 +180,16 @@ export function ConnectFlow({
       {door === 'manual' && (
         <Stage keyName="manual" from="start">
           <BackLink onClick={() => setDoor('choose')} />
-          <h3 className="text-lead font-semibold text-fg">مفاتيح {meta.labelAr}</h3>
+          <h3 className="text-lead font-semibold text-fg">{meta.labelAr} credentials</h3>
           <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
             {manualCompletes
               ? meta.descriptionAr
-              : `هذه القيم تسجّل تطبيقنا لدى ${meta.labelAr} ولا تربط حسابًا بذاتها — ${meta.labelAr} لا يمنح توكن نشر إلا بتسجيل الدخول. احفظها هنا، ثم ارجع وافتح «الربط التلقائي».`}
+              : `These values register our app with ${meta.labelAr} and do not link an account on their own — ${meta.labelAr} only grants a publish token via sign-in. Save them here, then go back and open “Automatic connection”.`}
           </p>
           <div className="mt-5">
             <ManualConnectForm meta={meta} status={status} onSaved={onChanged} />
           </div>
-          <HowTo steps={meta.manualStepsAr} label={`كيف أحصل على مفاتيح ${meta.labelAr}؟`} />
+          <HowTo steps={meta.manualStepsAr} label={`How do I get ${meta.labelAr} credentials?`} />
         </Stage>
       )}
     </AnimatePresence>
@@ -218,7 +218,7 @@ function AutoDoor({
    * ⚠️ `status.appReady`, computed on the SERVER — not `oauthAppReady(status)`.
    *
    * The old check asked "has this CUSTOMER saved a Client Secret", so pressing
-   * «الربط التلقائي» opened a form demanding a Meta App Secret. A customer does
+   * "Automatic connection" opened a form demanding a Meta App Secret. A customer does
    * not have our App Secret and never should: those two values identify THIS
    * PRODUCT to the platform, they are configured once on the server, and the
    * whole point of the automatic path is that there is nothing to fill in.
@@ -232,12 +232,12 @@ function AutoDoor({
   return (
     <>
       <h3 className="text-lead font-semibold text-fg">
-        {expired ? `أعد ربط ${meta.labelAr}` : `اربط حسابك على ${meta.labelAr}`}
+        {expired ? `Reconnect ${meta.labelAr}` : `Connect your ${meta.labelAr} account`}
       </h3>
       <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
         {expired
-          ? `انتهت صلاحية الاتصال${status.accountName ? ` بـ«${status.accountName}»` : ''}. سجّل الدخول من جديد لاستعادته — لن تفقد أي إعداد أو محتوى.`
-          : `ستُفتح نافذة ${meta.labelAr} للموافقة، ثم تُغلق وحدها وتتحدّث الحالة هنا فورًا. لا نرى كلمة مرورك، والتوكن يُخزَّن مشفّرًا في الخزنة.`}
+          ? `Connection${status.accountName ? ` to “${status.accountName}”` : ''} has expired. Sign in again to restore it — you won't lose any settings or content.`
+          : `A ${meta.labelAr} window will open for approval, then close automatically and update the status here immediately. We never see your password, and the token is stored encrypted in the vault.`}
       </p>
 
       <div className="mt-6 space-y-5">
@@ -252,7 +252,7 @@ function AutoDoor({
             >
               <SignInButton
                 platform={platformId}
-                label={expired ? `إعادة الربط بـ${meta.labelAr}` : `تسجيل الدخول بـ${meta.labelAr}`}
+                label={expired ? `Reconnect ${meta.labelAr}` : `Sign in with ${meta.labelAr}`}
               />
             </motion.div>
           ) : (
@@ -265,12 +265,12 @@ function AutoDoor({
               className="text-sm leading-relaxed text-ink-600"
             >
               <span className="font-semibold text-ink-900">
-                تسجيل الدخول بـ{meta.labelAr} غير مُفعَّل على هذا الخادم بعد.
+                Sign in with {meta.labelAr} is not enabled on this server yet.
               </span>{' '}
-              هذه ليست خطوة عليك — <span className="font-medium">{idLabel}</span> و
-              <span className="font-medium"> {secretLabel}</span> هما تعريف هذا المنتج لدى
-              {' '}{meta.labelAr}، ويُضبطان مرة واحدة في إعدادات الخادم. إن كنت تدير المنصة
-              فأدخلهما أدناه، وإلا فأبلغ الدعم.
+              This is not a step for you — <span className="font-medium">{idLabel}</span> and
+              <span className="font-medium"> {secretLabel}</span> identify this product to
+              {' '}{meta.labelAr} and are configured once in the server settings. If you administer this instance,
+              enter them below; otherwise contact support.
             </motion.p>
           )}
         </AnimatePresence>
@@ -291,7 +291,7 @@ function AutoDoor({
         )}
       </div>
 
-      <HowTo steps={meta.manualStepsAr} label={`من أين آتي ببيانات تطبيق ${meta.labelAr}؟`} />
+      <HowTo steps={meta.manualStepsAr} label={`Where do I get ${meta.labelAr} app credentials?`} />
     </>
   )
 }
@@ -337,7 +337,7 @@ function BackLink({ onClick }: { onClick: () => void }) {
       className="-ms-2 mb-4 inline-flex min-h-11 items-center gap-1.5 rounded-in px-2 text-sm font-medium text-ink-500 transition-colors hover:text-ink-900"
     >
       <ArrowRight className="h-4 w-4 shrink-0" />
-      رجوع للاختيار
+      Back to options
     </button>
   )
 }

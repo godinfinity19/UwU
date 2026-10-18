@@ -37,12 +37,12 @@ export const TIKTOK_PRIVACY = [
 
 export type TikTokPrivacy = (typeof TIKTOK_PRIVACY)[number]
 
-/** Arabic labels. `SELF_ONLY` is "private" in TikTok's own UI wording. */
+/** Display labels. `SELF_ONLY` is "private" in TikTok's own UI wording. */
 export const PRIVACY_LABEL_AR: Record<TikTokPrivacy, string> = {
-  PUBLIC_TO_EVERYONE: 'الجميع',
-  MUTUAL_FOLLOW_FRIENDS: 'الأصدقاء (متابعة متبادلة)',
-  FOLLOWER_OF_CREATOR: 'المتابعون',
-  SELF_ONLY: 'أنا فقط (خاص)',
+  PUBLIC_TO_EVERYONE: 'Everyone',
+  MUTUAL_FOLLOW_FRIENDS: 'Friends (mutual followers)',
+  FOLLOWER_OF_CREATOR: 'Followers',
+  SELF_ONLY: 'Only me (Private)',
 }
 
 /** What `creator_info/query` tells us about the connected account, normalized. */
@@ -92,13 +92,13 @@ export function defaultTikTokOptions(info: TikTokCreatorInfo): TikTokOptions {
 export function complianceLabelAr(o: TikTokOptions): string | null {
   if (!o.disclose) return null
   // Branded content outranks: a paid partnership is the stronger claim.
-  if (o.brandedContent) return 'سيظهر على الفيديو: «شراكة مدفوعة»'
-  if (o.brandOrganic) return 'سيظهر على الفيديو: «محتوى ترويجي»'
+  if (o.brandedContent) return 'Your video will be labeled: "Paid partnership"'
+  if (o.brandOrganic) return 'Your video will be labeled: "Promotional content"'
   return null
 }
 
 export type Declaration = {
-  /** Arabic sentence shown above the publish button. */
+  /** Sentence shown above the publish button. */
   textAr: string
   /** Policies the creator is agreeing to, in the order TikTok lists them. */
   links: Array<{ labelAr: string; href: string }>
@@ -115,19 +115,19 @@ export function declaration(o: TikTokOptions): Declaration {
   const branded = o.disclose && o.brandedContent
   return {
     textAr: branded
-      ? 'بالنشر، أنت توافق على سياسة المحتوى المدعوم وتأكيد استخدام الموسيقى من تيك توك.'
-      : 'بالنشر، أنت توافق على تأكيد استخدام الموسيقى من تيك توك.',
+      ? 'By posting, you agree to TikTok’s Branded Content Policy and Music Usage Confirmation.'
+      : 'By posting, you agree to TikTok’s Music Usage Confirmation.',
     links: branded
       ? [
-          { labelAr: 'سياسة المحتوى المدعوم', href: BRANDED_URL },
-          { labelAr: 'تأكيد استخدام الموسيقى', href: MUSIC_URL },
+          { labelAr: 'Branded Content Policy', href: BRANDED_URL },
+          { labelAr: 'Music Usage Confirmation', href: MUSIC_URL },
         ]
-      : [{ labelAr: 'تأكيد استخدام الموسيقى', href: MUSIC_URL }],
+      : [{ labelAr: 'Music Usage Confirmation', href: MUSIC_URL }],
   }
 }
 
 /**
- * Why publishing is refused, in Arabic — empty means it may proceed.
+ * Why publishing is refused — empty means it may proceed.
  *
  * Returned as a LIST rather than a boolean so the screen can say which rule is
  * unmet instead of presenting a disabled button with no explanation. A disabled
@@ -137,23 +137,23 @@ export function blockers(o: TikTokOptions, info: TikTokCreatorInfo | null): stri
   const out: string[] = []
 
   if (!info) {
-    out.push('لم نتمكن من قراءة إعدادات حسابك على تيك توك بعد.')
+    out.push('Could not load your TikTok account settings yet.')
     return out
   }
 
   if (!o.privacy) {
-    out.push('اختر من يمكنه مشاهدة هذا الفيديو — لا يوجد اختيار افتراضي.')
+    out.push('Select who can watch this video — there is no default selection.')
   }
 
   if (o.disclose && !o.brandOrganic && !o.brandedContent) {
-    out.push('حدّدت أن المحتوى تجاري — اختر «علامتك التجارية» أو «محتوى مدعوم» أو كليهما.')
+    out.push('You enabled content disclosure — select "Your brand", "Branded content", or both.')
   }
 
   /* TikTok refuses this combination outright: a paid partnership cannot be
      posted where nobody can see it. Caught here so the creator is told, rather
      than discovering it as an API error after the upload. */
   if (o.disclose && o.brandedContent && o.privacy === 'SELF_ONLY') {
-    out.push('المحتوى المدعوم لا يمكن نشره بخصوصية «أنا فقط». اختر جمهورًا آخر.')
+    out.push('Branded content cannot be posted with "Only me" privacy. Choose another audience.')
   }
 
   return out

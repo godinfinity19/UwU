@@ -1,97 +1,208 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useFormState } from 'react-dom';
 
-import { AuthSubmit, PasswordField } from '../_components/AuthBits';
+import {
+  AuthDivider,
+  AuthField,
+  authInputClass,
+  AuthSubmit,
+  GoogleOAuthButton,
+  PasswordField,
+} from '../_components/AuthBits';
 import { loginAction, type LoginState } from './actions';
-import { Field, inputClass } from '@/components/ui/Modal';
+import { Icon } from '@/components/ui/Icon';
+import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
-
-/**
- * The sign-in form.
- *
- * ## Why this replaced `login-form.tsx`
- *
- * The old one was the last screen still written in «Vision UI» (ADR-035) — dark
- * navy cover, gradient card, violet accent — three design systems ago. It rendered
- * a full-screen `<main className="min-h-screen">` **inside** `(auth)/layout.tsx`,
- * which is itself a two-panel screen, so the product's own auth frame was being
- * covered by a page that predated it.
- *
- * It also could not be seen. `login/page.tsx` wrapped it in `<Suspense>` because it
- * called `useSearchParams()`; on the live server the boundary never resolved —
- * the served HTML carried the finished form parked in `<div hidden id="S:1">`, one
- * `<!--$?-->` pending marker, and **zero** `$RC(…)` swap calls, so nothing ever
- * moved it into the document. Visitors got the fallback: a blank paper gradient.
- * `/signup`, which renders straight through with no boundary at all, was fine —
- * that contrast is what identified the cause.
- *
- * So this uses the same parts as `/signup` (`Field`, `inputClass`,
- * `PasswordField`, `AuthSubmit`) and needs no Suspense, because it reads no search
- * params. The mode toggle is local state, which is what it always should have been.
- *
- * The auth itself is untouched: the same `loginAction`, the same rate limit, no
- * demo account, no prefilled credentials, no bypass.
- */
+import { usePrefs } from '@/lib/prefs';
 
 type Mode = 'password' | 'magic';
 
-export function LoginCard() {
+export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: boolean }) {
   const [mode, setMode] = useState<Mode>('password');
   const [state, formAction] = useFormState<LoginState, FormData>(loginAction, null);
+  const mascot = useMascot('welcome');
+  const { locale } = usePrefs();
+  const isAr = locale === 'ar';
   const magic = mode === 'magic';
 
+  useEffect(() => {
+    if (!state) return;
+    if (state.mascotState === 'email') {
+      mascot.setRestState('email');
+      mascot.flash('email', 12000);
+    } else if (state.ok) {
+      mascot.flash('login', 3000);
+    } else {
+      mascot.flash('problem', 5000);
+    }
+  }, [state, mascot]);
+
   return (
-    <>
-      <form action={formAction} className="mt-8 flex flex-col gap-5">
-        {/* The action reads this to choose password vs. one-time link. */}
-        <input type="hidden" name="mode" value={mode} />
+    <div>
+      <div className="text-center">
+        <p className="eyebrow">{isAr ? 'بوابة الدخول الموحّدة' : 'Unified Sign-In Portal'}</p>
+        <h1 className="mt-1 text-page font-bold tracking-tight text-ink-900">
+          {isAr ? 'سجّل دخولك إلى لوحة التحكم' : 'Sign in to your dashboard'}
+        </h1>
+        <p className="mx-auto mt-1 max-w-[38ch] text-body leading-relaxed text-ink-600">
+          {isAr
+            ? 'تحكّم في سمسار الأتمتة ووكلاء الذكاء الاصطناعي وأنظمتك المتصلة من مكان واحد.'
+            : 'Command your automation broker, AI workflows, and connected systems in one place.'}
+        </p>
+      </div>
 
-        <Field label="الإيميل">
-          <input
-            name="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@studio.com"
-            required
-            className={inputClass}
-          />
-        </Field>
+      {supabaseConfigured ? null : (
+        <p
+          role="note"
+          className="mt-4 rounded-in border border-warning-line bg-warning-wash p-3 text-xs leading-relaxed text-warning-ink"
+        >
+          {isAr ? (
+            <>
+              الاتصال بـ Supabase غير مضبوط على هذا الخادم، فلا يمكن تسجيل الدخول. تحتاج{' '}
+              <code className="ltr-num">NEXT_PUBLIC_SUPABASE_URL</code> و{' '}
+              <code className="ltr-num">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> وقت البناء.
+            </>
+          ) : (
+            <>
+              Supabase connection is not configured on this server. Build-time{' '}
+              <code className="ltr-num">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
+              <code className="ltr-num">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> are required.
+            </>
+          )}
+        </p>
+      )}
 
-        {/* Unmounted rather than hidden in magic mode: `PasswordField` renders a
-            `required` input, and a required field the person cannot see is a form
-            that refuses to submit without ever saying why. */}
-        {magic ? null : (
-          <PasswordField label="كلمة السر" name="password" autoComplete="current-password" />
-        )}
-
-        <AuthSubmit
-          label={magic ? 'أرسل رابط الدخول' : 'دخول'}
-          pending={magic ? 'جارٍ الإرسال…' : 'جارٍ الدخول…'}
+      <div className="mt-5">
+        {/* Primary OAuth — Google Sign-In */}
+        <GoogleOAuthButton
+          label="تسجيل الدخول باستخدام Google"
+          labelEn="Sign in with Google"
         />
 
-        {state ? (
-          <p
-            role="status"
-            aria-live="polite"
+        <AuthDivider text="أو باستخدام البريد الإلكتروني" textEn="or sign in with email" />
+
+        {/* Mode Switch Tabs (Password vs Magic Link) */}
+        <div
+          role="tablist"
+          aria-label={isAr ? 'طريقة تسجيل الدخول' : 'Sign-in method'}
+          className="mb-4 grid grid-cols-2 gap-1 rounded-in border border-ink-150 bg-paper p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!magic}
+            onClick={() => setMode('password')}
             className={cn(
-              'text-body leading-relaxed',
-              state.ok ? 'text-success-ink' : 'text-critical-ink',
+              'rounded-sm py-1.5 text-xs font-semibold transition-all duration-150',
+              !magic
+                ? 'bg-white text-ink-900 shadow-hair'
+                : 'text-ink-600 hover:text-ink-900',
             )}
           >
-            {state.message}
-          </p>
-        ) : null}
-      </form>
+            {isAr ? 'كلمة السر' : 'Password'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={magic}
+            onClick={() => setMode('magic')}
+            className={cn(
+              'rounded-sm py-1.5 text-xs font-semibold transition-all duration-150',
+              magic
+                ? 'bg-white text-ink-900 shadow-hair'
+                : 'text-ink-600 hover:text-ink-900',
+            )}
+          >
+            {isAr ? 'رابط فوري على البريد' : 'Instant Magic Link'}
+          </button>
+        </div>
 
-      <button
-        type="button"
-        onClick={() => setMode(magic ? 'password' : 'magic')}
-        className="mt-5 text-body font-medium text-brand-600 transition-colors duration-150 ease-brand hover:text-brand-700"
-      >
-        {magic ? 'الدخول بكلمة السر' : 'الدخول برابط على البريد بدلًا من كلمة السر'}
-      </button>
-    </>
+        <form action={formAction} className="flex flex-col gap-3.5">
+          <input type="hidden" name="mode" value={mode} />
+
+          <AuthField label={isAr ? 'البريد الإلكتروني' : 'Email Address'}>
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@company.com"
+              required
+              className={cn(authInputClass, 'ltr-num text-start')}
+            />
+          </AuthField>
+
+          {magic ? null : (
+            <PasswordField
+              label={isAr ? 'كلمة السر' : 'Password'}
+              name="password"
+              autoComplete="current-password"
+              labelEnd={
+                <Link
+                  href="/forgot"
+                  className="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
+                >
+                  {isAr ? 'نسيت كلمة السر؟' : 'Forgot password?'}
+                </Link>
+              }
+            />
+          )}
+
+          <div className="pt-0.5">
+            <AuthSubmit
+              label={
+                magic
+                  ? isAr
+                    ? 'أرسل رابط الدخول الفوري'
+                    : 'Send Instant Magic Link'
+                  : isAr
+                    ? 'تسجيل الدخول'
+                    : 'Sign In'
+              }
+              pending={
+                magic
+                  ? isAr
+                    ? 'جارٍ إرسال الرابط…'
+                    : 'Sending magic link…'
+                  : isAr
+                    ? 'جارٍ تسجيل الدخول…'
+                    : 'Signing in…'
+              }
+            />
+          </div>
+
+          {state ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className={cn(
+                'flex items-start gap-2.5 rounded-in border p-3 text-body leading-relaxed',
+                state.ok
+                  ? 'border-success-line bg-success-wash text-success-ink'
+                  : 'border-critical-line bg-critical-wash text-critical-ink',
+              )}
+            >
+              <Icon
+                name={state.ok ? 'check-circle' : 'alert'}
+                size={17}
+                className="mt-0.5 shrink-0"
+              />
+              <span>{state.message}</span>
+            </div>
+          ) : null}
+        </form>
+      </div>
+
+      <div className="mt-5 border-t border-ink-150 pt-4 text-center text-body text-ink-600">
+        {isAr ? 'ليس لديك حساب؟' : "Don't have an account?"}{' '}
+        <Link href="/signup" className="font-semibold text-brand-600 hover:text-brand-700">
+          {isAr ? 'أنشئ حسابًا جديدًا' : 'Create a new account'}
+        </Link>
+      </div>
+    </div>
   );
 }
+
+

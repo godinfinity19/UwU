@@ -82,14 +82,14 @@ class N8nPipelineTrigger implements PipelineTrigger {
       })
       if (res.ok) return { ok: true, message: successMessage }
       if (res.status === 403 || res.status === 401)
-        return { ok: false, message: 'رُفض الطلب (سر الـ webhook غير مطابق) — أعد الربط.' }
+        return { ok: false, message: 'Request rejected (webhook secret mismatch) — please reconnect.' }
       if (res.status === 404)
-        return { ok: false, message: 'الـ workflow غير موجود/غير مفعّل على n8n.' }
-      return { ok: false, message: `n8n ردّ بحالة ${res.status}.` }
+        return { ok: false, message: 'Workflow not found or inactive on n8n.' }
+      return { ok: false, message: `n8n responded with status ${res.status}.` }
     } catch (e) {
       // Friendly to the user, detailed in the logs (§6). Never log the secret.
       console.error(`[n8n] webhook '${path}' failed:`, e instanceof Error ? e.message : e)
-      return { ok: false, message: 'تعذّر الوصول لـ n8n — راجع الاتصال في صفحة الاتصال والحسابات.' }
+      return { ok: false, message: 'Could not reach n8n — check your connection in Connections & Accounts.' }
     }
   }
 
@@ -97,12 +97,12 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post(
       'clip-job',
       { url, force },
-      'بدأ التشغيل ✅ — يستغرق القص نحو ١٥ دقيقة، وتظهر المسودات في الاستوديو فور جهوزها.',
+      'Job started ✅ — clipping takes about 15 minutes, and drafts will appear in the Studio as soon as they are ready.',
     )
   }
 
   processLatest(): Promise<TriggerResult> {
-    return this.post('latest', {}, 'بدأ التشغيل ✅ — نجلب آخر فيديو ونقصّه، وتظهر المسودات قريبًا.')
+    return this.post('latest', {}, 'Job started ✅ — fetching and clipping the latest video; drafts will appear shortly.')
   }
 
   async publishClip({ clipId, platform, storageUrl, title, hashtags }: PublishRequest): Promise<TriggerResult> {
@@ -125,7 +125,7 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post(
       'publish',
       { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [], accountId },
-      `جارٍ الرفع على ${label} ✅ — ستظهر حالة «منشور» خلال لحظات.`,
+      `Uploading to ${label} ✅ — status will update to "Published" momentarily.`,
     )
   }
 }
@@ -137,11 +137,11 @@ class N8nPipelineTrigger implements PipelineTrigger {
 export async function createPipelineTrigger(orgId: string): Promise<PipelineTrigger> {
   const conn = await getN8nConnection(orgId)
   if (!conn?.base_url) {
-    throw new UserFacingError('اربط n8n أولًا من صفحة «الاتصال والحسابات».')
+    throw new UserFacingError('Connect n8n first from the "Connections & Accounts" page.')
   }
   const secret = await getSecret(orgId, SECRET_KEYS.pipelineWebhookSecret)
   if (!secret) {
-    throw new UserFacingError('سر تشغيل الـ pipeline غير موجود — أعد الربط أو تواصل مع الدعم.')
+    throw new UserFacingError('Pipeline webhook secret is missing — reconnect or contact support.')
   }
   // n8n can't decrypt the vault, so we resolve a platform's token here (lazily,
   // only for the platform being published to) and pass it in the webhook payload.

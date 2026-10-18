@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react'
 
+import { usePrefs } from '@/lib/prefs'
+
 /**
  * The popup's last frame.
  *
@@ -30,6 +32,9 @@ export const dynamic = 'force-static'
 const CHANNEL = 'rf-oauth'
 
 export default function OAuthDonePage() {
+  const { locale, dir } = usePrefs()
+  const isAr = locale === 'ar'
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const redirect = params.get('redirect')
@@ -64,16 +69,20 @@ export default function OAuthDonePage() {
      it says something true rather than nothing. */
   return (
     <main
-      dir="rtl"
+      dir={dir}
       className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas px-6 text-center"
     >
       <div
         aria-hidden
         className="h-8 w-8 animate-spin rounded-full border-2 border-ink-200 border-t-brand"
       />
-      <p className="text-body font-medium text-ink-900">تم — نعود بك الآن</p>
+      <p className="text-body font-medium text-ink-900">
+        {isAr ? 'تم — نعود بك الآن' : 'Connected — redirecting you now'}
+      </p>
       <p className="max-w-[36ch] text-xs leading-relaxed text-ink-500">
-        يمكنك إغلاق هذه النافذة إن بقيت مفتوحة. حالة الاتصال تحدّثت بالفعل في اللوحة.
+        {isAr
+          ? 'يمكنك إغلاق هذه النافذة إن بقيت مفتوحة. حالة الاتصال تحدّثت بالفعل في اللوحة.'
+          : 'You can safely close this window if it stays open. Your connection status has already been updated in the dashboard.'}
       </p>
     </main>
   )

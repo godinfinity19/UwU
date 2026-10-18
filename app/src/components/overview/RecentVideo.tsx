@@ -82,7 +82,7 @@ export function RecentVideo() {
   /* A clip whose source row was cleaned up is a real state — route to the
      library rather than to `/studio/undefined`. */
   const href = clip.sourceId ? `/studio/${clip.sourceId}` : '/content';
-  const label = clip.title || clip.caption || 'أحدث مقطع';
+  const label = clip.title || clip.caption || 'Latest clip';
 
   return (
     <motion.div
@@ -109,7 +109,7 @@ export function RecentVideo() {
       >
         <Link
           href={href}
-          aria-label={`افتح ${label}`}
+          aria-label={`Open ${label}`}
           /* The lift is withheld in code rather than cancelled by a
              `motion-reduce:` variant. Both rules would have the same specificity
              and Tailwind emits `motion-reduce` BEFORE `hover`, so the cancelling
@@ -166,7 +166,7 @@ export function RecentVideo() {
                   >
                     <Icon name="film" size={13} className="text-white/60" />
                     <span className="text-mono-xs leading-tight text-white/60">
-                      انتهت صلاحية المعاينة
+                      Preview expired
                     </span>
                   </span>
                 }
@@ -188,7 +188,7 @@ export function RecentVideo() {
 
             {/* ── the words ─────────────────────────────────────────────── */}
             <span className="flex min-w-0 flex-1 flex-col gap-1 pe-1">
-              <span className="eyebrow text-white/45">أحدث مقطع</span>
+              <span className="eyebrow text-white/45">Latest clip</span>
 
               {/* Two lines, then it stops. A caption is a paragraph in this
                   product; the card is a receipt, and the full text is one click

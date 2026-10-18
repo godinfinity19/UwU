@@ -185,9 +185,9 @@ export function until(iso: string, locale: Locale = DEFAULT_LOCALE): string {
 export function elapsedShort(hours: number): string {
   const abs = Math.abs(hours);
   if (abs < 1 / 60) return '—';
-  if (abs < 1) return `${Math.round(abs * 60)}د`;
-  if (abs < 48) return `${Math.round(abs)}س`;
-  return `${Math.round(abs / 24)}ي`;
+  if (abs < 1) return `${Math.round(abs * 60)}m`;
+  if (abs < 48) return `${Math.round(abs)}h`;
+  return `${Math.round(abs / 24)}d`;
 }
 
 /* ── dates ─────────────────────────────────────────────────────────────────── */

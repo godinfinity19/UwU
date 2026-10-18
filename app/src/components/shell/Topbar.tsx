@@ -258,7 +258,7 @@ function WorldClocks() {
    that contain no prices is furniture. */
 
 const CURRENCIES: Currency[] = ['USD', 'EGP'];
-const CURRENCY_LABEL: Record<Currency, string> = { USD: '$', EGP: 'ج.م' };
+const CURRENCY_LABEL: Record<Currency, string> = { USD: '$', EGP: 'EGP' };
 
 export function CurrencySwitch() {
   const { currency, setCurrency } = usePrefs();
@@ -286,7 +286,7 @@ export function CurrencySwitch() {
 function LocaleSwitch() {
   const { locale, setLocale } = usePrefs();
   return (
-    <div role="group" aria-label="اللغة" className="flex items-center rounded-full border border-ink-200 bg-white/70 p-[2px]">
+    <div role="group" aria-label="Language" className="flex items-center rounded-full border border-ink-200 bg-white/70 p-[2px]">
       {LOCALES.map((l) => (
         <button
           key={l}

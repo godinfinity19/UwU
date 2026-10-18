@@ -68,11 +68,11 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
             <span className="text-xs text-ink-600">{labels[hover.day]}</span>
             <span className="text-xs text-ink-400">·</span>
             <span className="text-xs text-ink-600">
-              {hovered === null ? 'لا منشورات في هذه الساعة' : `متوسط تفاعل ${Math.round(hovered)}`}
+              {hovered === null ? 'No posts at this hour' : `Avg. engagement ${Math.round(hovered)}`}
             </span>
           </>
         ) : (
-          <span className="text-xs text-ink-400">مرّر على الشبكة لقراءة أي خانة</span>
+          <span className="text-xs text-ink-400">Hover over the grid to inspect any slot</span>
         )}
       </div>
 
@@ -102,7 +102,7 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
                     onMouseLeave={() => setHover(null)}
                     onBlur={() => setHover(null)}
                     aria-label={`${labels[day]} ${String(hour).padStart(2, '0')}:00 — ${
-                      empty ? 'لا بيانات' : `متوسط ${Math.round(value)}`
+                      empty ? 'No data' : `Average ${Math.round(value)}`
                     }`}
                     className={cn(
                       'h-[18px] flex-1 rounded-[3px] transition-transform duration-150 ease-brand hover:scale-[1.35] focus-visible:scale-[1.35]',
@@ -120,20 +120,20 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
 
           {/* the legend carries the "no data" swatch, because absent ≠ low */}
           <div className="mt-3 flex flex-wrap items-center gap-3 ps-[38px]">
-            <span className="text-[10px] text-ink-500">أقل</span>
+            <span className="text-[10px] text-ink-500">Less</span>
             <div className="flex gap-[2px]">
               {STEPS.map((s) => (
                 <span key={s} className={cn('h-[10px] w-[16px] rounded-[2px]', s)} />
               ))}
             </div>
-            <span className="text-[10px] text-ink-500">أعلى</span>
+            <span className="text-[10px] text-ink-500">More</span>
             <span className="ms-2 flex items-center gap-[6px]">
               <span className="hatch h-[10px] w-[16px] rounded-[2px] bg-ink-50" />
-              <span className="text-[10px] text-ink-500">لا منشورات</span>
+              <span className="text-[10px] text-ink-500">No posts</span>
             </span>
             <span className="flex items-center gap-[6px]">
               <span className="h-[10px] w-[16px] rounded-[2px] bg-ink-400 ring-[1.5px] ring-brand-600" />
-              <span className="text-[10px] text-ink-500">ضمن أفضل ٥</span>
+              <span className="text-[10px] text-ink-500">Top 5</span>
             </span>
           </div>
         </div>
@@ -142,14 +142,14 @@ export function Heatmap({ data, className }: { data: BestTimeView; className?: s
       {/* the same numbers, reachable without colour and without a pointer */}
       <figcaption className="sr-only">
         <table>
-          <caption>متوسط التفاعل حسب اليوم والساعة</caption>
+          <caption>Average engagement by day and hour</caption>
           <tbody>
             {data.grid.map((row, day) => (
               <tr key={day}>
                 <th scope="row">{labels[day]}</th>
                 {row.map((v, h) => (
                   <td key={h}>
-                    {String(h).padStart(2, '0')}:00 — {v === null ? 'لا بيانات' : Math.round(v)}
+                    {String(h).padStart(2, '0')}:00 — {v === null ? 'No data' : Math.round(v)}
                   </td>
                 ))}
               </tr>

@@ -33,7 +33,7 @@ import { ErrorState, Loading, PartialNotice, SkelBlock } from '@/components/ui/S
  * yesterday died the moment the problem it named went away. A plan step is the
  * opposite kind of thing: it exists for every workspace at all times, done or
  * not, so the only way to reach `notFound` now is a URL that never named a step.
- * A finished step stays readable, marked «منجز» — which is what makes the page
+ * A finished step stays readable, marked "Completed" — which is what makes the page
  * shareable at all.
  */
 export default function PlanStepPage() {
@@ -49,7 +49,7 @@ export default function PlanStepPage() {
   if (state === 'loading') {
     return (
       <>
-        <PageHeader title={t('opps.title')} lede="جارٍ قراءة بيانات مساحة العمل لعرض حالة هذه الخطوة." />
+        <PageHeader title={t('opps.title')} lede="Reading workspace data to evaluate this step." />
         <Loading label={t('opps.title')}>
           <SkelBlock className="h-[76px] w-full" />
           <SkelBlock className="h-[160px] w-full" />
@@ -65,7 +65,7 @@ export default function PlanStepPage() {
         <PageHeader title={t('opps.title')} />
         <ErrorState
           headline={t('opps.title')}
-          cause="تعذّرت قراءة بيانات مساحة العمل، وحالة هذه الخطوة تُشتق منها — فلا يمكن عرض حالة لا نعرفها."
+          cause="Could not read workspace data, so this step’s current status cannot be determined."
           onRetry={retry}
         />
       </>
@@ -97,7 +97,7 @@ export default function PlanStepPage() {
               variant={step.state === 'ready' ? 'solid' : 'outline'}
               iconAfter="arrow-right"
             >
-              {step.state === 'ready' ? step.cta : 'افتح الشاشة'}
+              {step.state === 'ready' ? step.cta : 'Open Screen'}
             </ButtonLink>
           </>
         }
@@ -105,27 +105,27 @@ export default function PlanStepPage() {
 
       {degraded.length > 0 ? (
         <PartialNotice
-          what={`بعض الجداول لم تُقرأ (${degraded.join('، ')})، فقد تظهر حالة هذه الخطوة أقل من الحقيقة.`}
+          what={`Some tables could not be read (${degraded.join(', ')}), so this step’s status may appear incomplete.`}
           href="/help"
-          cta="تفاصيل"
+          cta="Details"
         />
       ) : null}
 
-      <Callout icon="info" tone="info" title="لماذا هذه الخطوة">
+      <Callout icon="info" tone="info" title="Why This Step Matters">
         {step.reason}
       </Callout>
 
       {step.blocker ? (
-        <Callout icon="lock" tone="warn" title="ما الذي يوقفها">
+        <Callout icon="lock" tone="warn" title="What Is Blocking This Step">
           {step.blocker}
         </Callout>
       ) : null}
 
       <Card>
-        <CardHead title="موقعها في الخطة" />
+        <CardHead title="Position in the Plan" />
         <dl>
           <Row
-            k="المرحلة"
+            k="Stage"
             v={
               <span className="inline-flex items-center gap-2">
                 <Tag>
@@ -137,7 +137,7 @@ export default function PlanStepPage() {
             }
           />
           <Row
-            k="الحالة"
+            k="Status"
             v={
               <StatusPill tone={STATE_TONE[step.state]} icon={STATE_ICON[step.state]}>
                 {STATE_LABEL[step.state]}
@@ -145,26 +145,26 @@ export default function PlanStepPage() {
             }
           />
           <Row
-            k="خطوات تنتظرها"
+            k="Downstream Steps"
             v={
               step.unblocks > 0 ? (
                 <span className="tabular-nums">{step.unblocks}</span>
               ) : (
-                'لا شيء — إنجازها لا يفتح خطوة أخرى'
+                'None — completing this step does not unblock another step'
               )
             }
           />
           {/* step ids are Latin identifiers, so the run is isolated */}
-          <Row k="المعرّف" v={<span className="ltr">{step.id}</span>} mono />
+          <Row k="Step ID" v={<span className="ltr">{step.id}</span>} mono />
         </dl>
         <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-500">
-          الحالة مشتقّة من بيانات مساحة عملك لحظة التحميل. لا يوجد هنا زر إنجاز أو شطب: الخطوة تنتقل إلى «منجز» من
-          تلقاء نفسها متى تحقّق شرطها.
+          Status is derived automatically from live workspace data. There is no manual &ldquo;Mark complete&rdquo; button:
+          this step transitions to Completed as soon as its condition is met.
         </p>
       </Card>
 
-      {dependsOn.length > 0 ? <StepList title="تُنجَز بعد" sub="متطلبات قبلها" steps={dependsOn} /> : null}
-      {unlocks.length > 0 ? <StepList title="تفتح الطريق أمام" sub="خطوات تنتظرها" steps={unlocks} /> : null}
+      {dependsOn.length > 0 ? <StepList title="Prerequisites" sub="Complete these first" steps={dependsOn} /> : null}
+      {unlocks.length > 0 ? <StepList title="Unlocks" sub="Steps waiting on this" steps={unlocks} /> : null}
     </>
   );
 }

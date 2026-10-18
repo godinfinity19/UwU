@@ -1,14 +1,113 @@
 import type { Metadata } from 'next'
 
-/**
- * Ported from uwumat9-site/aup.html (install brief D4).
- *
- * The <main> region is reproduced verbatim apart from its class attributes, which
- * named the old static site's stylesheet. Content is unchanged.
- */
-export const metadata: Metadata = { title: "سياسة الاستخدام المقبول" }
+import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-const CONTENT = `<header>
+export const metadata: Metadata = { title: 'Acceptable Use Policy — UwUMat9' }
+
+const CONTENT_EN = `<header>
+  <h1>Acceptable Use Policy</h1>
+  <p>The rules governing how you use the <span>UwUMat9</span> platform · Last updated: July 2026</p>
+</header>
+
+<section>
+  <div>
+  <p>
+    This Acceptable Use Policy defines what is permitted and what is prohibited when using <span>UwUMat9</span>.
+    Our goal is straightforward: keep the platform safe and reliable for creators and teams, and protect the standing
+    of your connected social accounts. By using the Service, you agree to this policy, which forms an integral part of our
+    <a href="/terms">Terms of Service</a> and should be read alongside our <a href="/privacy">Privacy Policy</a>.
+  </p>
+
+  <h2>1. Prohibited Uses</h2>
+  <p>
+    You agree not to use <span>UwUMat9</span> — directly or indirectly — for any of the following activities:
+  </p>
+
+  <h3>1.1 Unlawful or Harmful Content</h3>
+  <ul>
+    <li>Publishing or processing content that violates applicable laws or incites violence, terrorism, or criminal activity.</li>
+    <li>Content that promotes hatred or discrimination based on race, religion, gender, nationality, or any protected class.</li>
+    <li>Explicit, exploitative, or harmful content involving minors in any form.</li>
+    <li>Materially deceptive or fraudulent content designed to harm or mislead others.</li>
+  </ul>
+
+  <h3>1.2 Spam &amp; Engagement Manipulation</h3>
+  <ul>
+    <li>Excessive or repetitive automated posting intended to flood platforms or users (<span>spam</span>).</li>
+    <li>Manipulating engagement metrics through fake interactions, purchased followers, or artificially inflated views.</li>
+    <li>Creating fake or duplicate accounts to circumvent platform rate limits or policies.</li>
+  </ul>
+
+  <h3>1.3 Violating Third-Party Platform Policies</h3>
+  <ul>
+    <li>Breaching the terms or community guidelines of destination platforms including <span>TikTok</span>, <span>YouTube</span>, <span>Instagram</span>, <span>Facebook</span>, and <span>Snapchat</span>.</li>
+    <li>Using the Service to bypass restrictions or bans imposed on your account by those platforms.</li>
+  </ul>
+
+  <h3>1.4 Intellectual Property &amp; Privacy Infringement</h3>
+  <ul>
+    <li>Processing or republishing copyrighted material without holding the necessary rights or licenses.</li>
+    <li>Violating individual privacy or publishing personal data without consent.</li>
+    <li>Impersonating another person or organization, or falsely implying affiliation or sponsorship.</li>
+  </ul>
+
+  <h3>1.5 Service or API Abuse</h3>
+  <ul>
+    <li>Attempting to breach, probe, or gain unauthorized access to our systems or other users’ workspaces.</li>
+    <li>Abusing our <span>API</span>, exceeding allocated quotas, or attempting to bypass rate limits.</li>
+    <li>Injecting malware, disrupting the Service, or engaging in conduct aimed at harming our infrastructure or users.</li>
+    <li>Automated data extraction (<span>scraping</span>) or reselling the Service without prior written authorization.</li>
+  </ul>
+
+  <h2>2. User Responsibility</h2>
+  <p>
+    You are solely responsible for all content you process or publish through the platform and for all accounts you connect via
+    official <span>OAuth</span> flows. This includes ensuring you hold the necessary rights to the content and that everything you publish
+    complies with applicable laws and destination platform policies. While your connected account tokens are stored encrypted at rest,
+    you remain responsible for your use of the Service and its outcomes.
+  </p>
+
+  <h2>3. Suspension &amp; Termination</h2>
+  <p>
+    Where we have a reasonable basis to suspect a violation of this policy, we reserve the right to take proportionate action, which may include:
+  </p>
+  <ul>
+    <li>Notifying you and requesting remediation within a specified timeframe.</li>
+    <li>Temporarily suspending access to specific features or your entire workspace.</li>
+    <li>Permanently terminating accounts involved in severe or repeated violations.</li>
+    <li>Cooperating with competent authorities where required by law.</li>
+  </ul>
+  <p>
+    We always aim for proportionate and transparent enforcement, while keeping platform security and user protection our top priority.
+  </p>
+
+  <h2>4. Relationship to Other Documents</h2>
+  <p>
+    This policy supplements both our <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.
+    In the event of a conflict, the Terms of Service govern unless explicitly stated otherwise. We may update this policy from time to time
+    to reflect product evolution and legal requirements, and will post material changes on this page with an updated revision date.
+  </p>
+
+  <h2>5. Reporting &amp; Contact</h2>
+  <p>
+    If you notice any use that violates this policy, or if you have questions about permitted workflows, contact us at
+    <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.
+  </p>
+  </div>
+</section>
+
+<section>
+  <div>
+    <h2>Have a Question About Permitted Use?</h2>
+    <p>Review our Terms of Service and Privacy Policy, or reach out to our team directly for clarification.</p>
+    <div>
+      <a href="/terms">Terms of Service</a>
+      <a href="/contact">Contact Us</a>
+    </div>
+  </div>
+</section>`
+
+const CONTENT_AR = `<header>
   <h1>سياسة الاستخدام المقبول</h1>
   <p>القواعد التي تحكم كيفية استخدامك لمنصّة <span>UwUMat9</span> · آخر تحديث: يوليو 2026</p>
 </header>
@@ -97,28 +196,6 @@ const CONTENT = `<header>
   <p>
     إذا لاحظت أي استخدام مخالف لهذه السياسة، أو كان لديك سؤال حولها، فيسعدنا تواصلك معنا عبر البريد:
     <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.
-    <span>UwUMat9</span> شركة ناشئة في مراحلها المبكّرة، ونُطلق ميزاتنا تدريجيًّا مع الالتزام بأعلى معايير
-    الاستخدام المسؤول للمبدعين العرب.
-  </p>
-  </div>
-</section>
-
-<section>
-  <div lang="en" dir="ltr">
-  <h2>Acceptable Use Policy — Summary (English)</h2>
-  <p>
-    This Acceptable Use Policy governs how you may use <span>UwUMat9</span>. You agree not to use the
-    service for unlawful, infringing, hateful, or misleading content; for spam or engagement manipulation; to violate
-    the policies of destination platforms such as <span>TikTok</span>, <span>YouTube</span>,
-    and <span>Instagram</span>; to infringe intellectual-property or privacy rights; or to abuse our
-    <span>API</span> or attempt to compromise the service.
-  </p>
-  <p>
-    You are solely responsible for the content you process and for the accounts you connect via official
-    <span>OAuth</span>. We may suspend or terminate accounts that violate this policy, in proportion to the
-    breach. This policy forms part of our <a href="/terms">Terms of Service</a> and should be read alongside our
-    <a href="/privacy">Privacy Policy</a>. Questions:
-    <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.
   </p>
   </div>
 </section>
@@ -136,8 +213,8 @@ const CONTENT = `<header>
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-prose px-5 py-16">
-      <div className="legal-prose" dangerouslySetInnerHTML={{ __html: CONTENT }} />
-    </main>
+    <SitePageShell>
+      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+    </SitePageShell>
   )
 }

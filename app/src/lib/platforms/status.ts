@@ -13,17 +13,17 @@ import type { DisconnectReason, PlatformId, PlatformStatus } from './types'
  * there on callback. Non-OAuth platforms (threads) keep the field-based logic.
  */
 
-const NOTE_COMPLETE_FIELDS_AR = 'أكمل الحقول الناقصة'
-const NOTE_OAUTH_SIGN_IN_AR = 'سجّل الدخول من الداشبورد ليكتمل الاتصال'
-const NOTE_OAUTH_EXPIRED_AR = 'انتهت صلاحية الربط — سجّل الدخول من جديد'
+const NOTE_COMPLETE_FIELDS_AR = 'Complete the missing fields'
+const NOTE_OAUTH_SIGN_IN_AR = 'Sign in from the dashboard to complete the connection'
+const NOTE_OAUTH_EXPIRED_AR = 'Connection expired — please sign in again'
 /** Facebook is linked, but the Page has no professional Instagram account on it. */
 const NOTE_IG_NO_BUSINESS_AR =
-  'فيسبوك مربوط، لكن الصفحة ليس عليها حساب إنستجرام احترافي — اربط الحساب بالصفحة ثم سجّل الدخول بفيسبوك مرة أخرى'
+  'Facebook is connected, but the Page has no professional Instagram account — link the account to your Page, then sign in with Facebook again'
 /** Instagram has no sign-in of its own — it comes with Facebook. */
-const NOTE_IG_NEEDS_FACEBOOK_AR = 'إنستجرام يُفعَّل مع فيسبوك — اربط فيسبوك أولًا'
+const NOTE_IG_NEEDS_FACEBOOK_AR = 'Instagram is enabled via Facebook — connect Facebook first'
 /** Publishing works; reading does not. Say which, not "not connected". */
 const NOTE_PUBLISH_ONLY_AR =
-  'النشر يعمل — والتحليلات تحتاج مفتاح API ومعرّف القناة من «الربط اليدوي»'
+  'Publishing works — analytics require an API key and Channel ID under "Manual Setup"'
 
 /* `OAUTH_TOKEN_KEY` used to be declared here. It now lives in `./keys` beside
    the two lists a disconnect needs, because "what makes this connected" and

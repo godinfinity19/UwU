@@ -40,7 +40,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     .eq('user_id', user.id)
     .maybeSingle()
 
-  const displayName = profile?.full_name ?? profile?.display_name ?? user.email ?? 'المالك'
+  const displayName = profile?.full_name ?? profile?.display_name ?? user.email ?? 'Owner'
   const email = profile?.email ?? user.email ?? ''
 
   /*

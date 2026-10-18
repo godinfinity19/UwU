@@ -22,7 +22,7 @@ import { storeOAuthToken, getAppCredentials } from './store'
 const EXPIRY_MARGIN_MS = 10 * 60 * 1000
 
 const RECONNECT_AR = (label: string): string =>
-  `انتهت صلاحية ربط ${label} — سجّل الدخول من جديد من صفحة «الاتصال والحسابات».`
+  `${label} connection expired — please sign in again from the "Connections & Accounts" page.`
 
 /**
  * Returns a live access token for the platform, refreshing and re-persisting it

@@ -139,16 +139,16 @@ export default function ToolsPage(): ReactElement {
 
   const n8nTone = automation.online ? 'ok' : n8n.connected ? 'warn' : 'bad';
   const n8nLabel = automation.online
-    ? 'موصول ومسار العمل مثبَّت'
+    ? 'Connected & workflow installed'
     : n8n.connected
-      ? 'موصول دون مسار عمل'
-      : 'غير موصول';
+      ? 'Connected without workflow'
+      : 'Disconnected';
 
   return (
     <>
       <PageHeader
-        title="الأدوات والتكامل"
-        lede="ما الذي تفعله كل أداة، وما الذي يمكن بناؤه بها، وكيف تتصل بهذا النظام. الأسعار هنا رقم مرجعي للتخطيط فقط — لا شراء ولا تفعيل من هذه الصفحة."
+        title="Tools & Integrations"
+        lede="What each tool does, what you can build with it, and how it connects to this system. Prices here are reference figures for planning only — nothing is purchased or activated from this page."
         actions={
           <ButtonLink href="/connections" variant="outline" icon="link">
             {t('action.openConnections')}
@@ -158,13 +158,13 @@ export default function ToolsPage(): ReactElement {
 
       {costState === 'error' ? (
         <RevealBlock>
-          <ErrorState cause="تعذّرت قراءة صفوف الأدوات والتكاليف من قاعدة البيانات." onRetry={retry} />
+          <ErrorState cause="Could not load tools and cost rows from the database." onRetry={retry} />
         </RevealBlock>
       ) : null}
 
       {tools.length === 0 ? null : costState === 'loading' ? (
         <RevealBlock>
-          <Loading label="التكامل">
+          <Loading label="Integrations">
             <Card>
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => (
@@ -181,7 +181,7 @@ export default function ToolsPage(): ReactElement {
       ) : (
         <RevealBlock>
           <Card>
-            <CardHead title="التكامل" sub={`${group(tools.length, locale)} أداة`} />
+            <CardHead title="Integrations" sub={`${group(tools.length, locale)} tools`} />
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <Stat
                 k={KIND_LABEL.wired}
@@ -191,13 +191,13 @@ export default function ToolsPage(): ReactElement {
               />
               <Stat k={KIND_LABEL.connectable} v={group(kindCounts.connectable, locale)} d={KIND_SUB.connectable} />
               <Stat k={KIND_LABEL.reference} v={group(kindCounts.reference, locale)} d={KIND_SUB.reference} />
-              <Stat k="المجالات" v={group(categoryCount, locale)} d="مقسّمة في الأسفل" />
+              <Stat k="Categories" v={group(categoryCount, locale)} d="Grouped below" />
             </dl>
             <div className="mt-4">
               <Provenance>
-                تصنيف التكامل مكتوب في شفرة هذه الصفحة ومطابَق باسم الأداة، إذ لا يحمل جدول{' '}
-                <code className="ltr-num font-mono">tools</code> عمودًا يصف الوصل. ما لا يعرفه التصنيف يظهر تحت
-                «{KIND_LABEL.reference}» بدل أن يُدّعى عنه شيء.
+                Integration classifications are defined in code and matched by tool name, since the{' '}
+                <code className="ltr-num font-mono">tools</code> table has no column describing connection status. Unrecognized tools default to
+                &ldquo;{KIND_LABEL.reference}&rdquo; rather than making an unverified claim.
               </Provenance>
             </div>
           </Card>
@@ -208,29 +208,28 @@ export default function ToolsPage(): ReactElement {
           it, so its real state belongs on the page that offers the connections. */}
       <RevealBlock>
         <Card>
-          <CardHead title="n8n — باب الوصل">
+          <CardHead title="n8n — Integration Gateway">
             <StatusPill tone={n8nTone}>{n8nLabel}</StatusPill>
           </CardHead>
           <p className="max-w-prose text-body leading-relaxed text-ink-600">
-            أي أداة تتيح واجهة برمجية يمكن وصلها بخط الإنتاج من خلال n8n: عقدة HTTP داخل مسار العمل نفسه، لا وصل جاهز
-            داخل هذا التطبيق. المنصات التي ينشر إليها النظام تُدار من صفحة الاتصال.
+            Any tool with an HTTP API can be wired into the production pipeline through n8n: an HTTP Request node inside the workflow itself, rather than a hardcoded integration in this app. Publishing platforms are managed on the Connections page.
           </p>
 
           <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Stat
-              k="آخر نبضة"
+              k="Last heartbeat"
               v={n8n.lastPulse === null ? '—' : since(n8n.lastPulse, locale)}
-              d={n8n.lastPulse === null ? 'لم تصل أي نبضة بعد' : 'من خادم n8n'}
+              d={n8n.lastPulse === null ? 'No heartbeat received yet' : 'From n8n server'}
               tight
             />
             <Stat
-              k="تشغيلات فاشلة"
+              k="Failed runs"
               v={group(n8n.failedRuns, locale)}
-              d="في آخر سجل قُرئ"
+              d="In latest execution log"
               tone={n8n.failedRuns > 0 ? 'warn' : undefined}
               tight
             />
-            <Stat k="مسار العمل" v={n8n.workflowInstalled ? 'مثبَّت' : 'غير مثبَّت'} d="داخل خادم n8n" tight />
+            <Stat k="Workflow" v={n8n.workflowInstalled ? 'Installed' : 'Not installed'} d="Inside n8n server" tight />
           </dl>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -255,12 +254,12 @@ export default function ToolsPage(): ReactElement {
       {tools.length > 0 ? (
         <RevealBlock className="flex flex-wrap items-center gap-3">
           <Segmented<'all' | IntegrationKind>
-            label="تصفية حسب نوع الوصل"
+            label="Filter by integration type"
             grow={false}
             value={kind}
             onChange={setKind}
             items={[
-              { key: 'all', label: `الكل ${tools.length}` },
+              { key: 'all', label: `All ${tools.length}` },
               /* A tab that can only ever return nothing is a control that lies
                  about the data, so a kind with no rows gets no tab. */
               ...KINDS.filter((k) => kindCounts[k] > 0).map((k) => ({
@@ -271,7 +270,7 @@ export default function ToolsPage(): ReactElement {
           />
 
           <label className="relative ms-auto min-w-[220px] flex-1 sm:max-w-[300px]">
-            <span className="sr-only">بحث في الأدوات</span>
+            <span className="sr-only">Search tools</span>
             <Icon
               name="search"
               size={14}
@@ -280,7 +279,7 @@ export default function ToolsPage(): ReactElement {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث بالاسم أو الغرض أو البديل…"
+              placeholder="Search by name, purpose, or alternative…"
               className={cn(inputClass, 'ps-8')}
             />
           </label>
@@ -290,13 +289,13 @@ export default function ToolsPage(): ReactElement {
       {tools.length === 0 ? (
         <RevealBlock>
           <Card>
-            <CardHead title="الكتالوج" />
+            <CardHead title="Catalog" />
             {/* Not "no data yet": `tools` is a required read, so an empty list
                 means the catalogue was never seeded. The fix is in the database. */}
             <Empty
               icon="tool"
-              headline="لا توجد أدوات في الكتالوج"
-              body="جدول tools فارغ — طبّق ملف الـseed أو أضف الصفوف من قاعدة البيانات. لا توجد شاشة لإضافة أداة من الواجهة."
+              headline="No tools in catalog"
+              body="The tools table is empty — apply the seed file or insert rows in the database. There is no UI screen for adding tools."
             />
           </Card>
         </RevealBlock>
@@ -305,11 +304,11 @@ export default function ToolsPage(): ReactElement {
           <Card>
             <Empty
               icon="tool"
-              headline={query.trim() ? `لا توجد أداة تطابق «${query.trim()}»` : 'لا توجد أداة في هذا التصنيف'}
+              headline={query.trim() ? `No tools matching "${query.trim()}"` : 'No tools in this category'}
               body={
                 query.trim()
-                  ? 'البحث يشمل الاسم والمجال والغرض وموضع الحاجة والبدائل. جرّب كلمة أقصر.'
-                  : 'أزل التصفية لعرض الكتالوج كاملًا.'
+                  ? 'Search covers name, category, purpose, when needed, and alternatives. Try a shorter keyword.'
+                  : 'Clear the filter to view the full catalog.'
               }
             />
           </Card>
@@ -337,7 +336,7 @@ export default function ToolsPage(): ReactElement {
 
       {tools.length === 0 ? null : costState === 'loading' ? (
         <RevealBlock>
-          <Loading label="مرجع التكلفة">
+          <Loading label="Cost reference">
             <Card>
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => (
@@ -354,31 +353,30 @@ export default function ToolsPage(): ReactElement {
       ) : costState === 'empty' ? (
         <RevealBlock>
           <Card>
-            <CardHead title="مرجع التكلفة" sub="للتخطيط فقط" />
+            <CardHead title="Cost Reference" sub="For planning only" />
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <Stat k="إجمالي الأدوات" v={group(tools.length, locale)} d="كل الصفوف المسجّلة" />
+              <Stat k="Total tools" v={group(tools.length, locale)} d="All cataloged rows" />
               <Stat
-                k="أدوات مجانية"
+                k="Free tools"
                 v={group(freeCount, locale)}
-                d="سعرها صفر في الحدّين"
+                d="$0 min and max price"
                 tone={freeCount > 0 ? 'ok' : undefined}
               />
-              <Stat k="عدد المجالات" v={group(categoryCount, locale)} d="مقسّمة في الأعلى" />
+              <Stat k="Categories" v={group(categoryCount, locale)} d="Grouped above" />
               <Stat
-                k="نطاق الأسعار"
+                k="Price range"
                 v={`${money0(cheapestUsd)} – ${money0(dearestUsd)}`}
-                d="من أرخص حدّ أدنى إلى أعلى سقف"
+                d="From lowest floor to highest ceiling"
                 tight
               />
             </dl>
             <div className="mt-4">
-              <Callout icon="info" tone="info" title="لا توجد تكلفة فعلية محسوبة">
-                هذه أرقام كتالوج للتخطيط، وليست فاتورة: لا يشتري هذا النظام أداة ولا يفعّلها ولا يقيس استهلاكها. عمود{' '}
-                <code className="ltr-num font-mono">tools.in_use</code> وجدول{' '}
-                <code className="ltr-num font-mono">usage_lines</code> يصلان مع هجرة{' '}
+              <Callout icon="info" tone="info" title="No actual cost calculated">
+                These are catalog figures for planning, not an invoice: this system does not purchase, activate, or meter tools. The{' '}
+                <code className="ltr-num font-mono">tools.in_use</code> column and{' '}
+                <code className="ltr-num font-mono">usage_lines</code> table arrive with migration{' '}
                 <span className="ltr-num font-mono">0010</span>
-                {degraded.includes('usage_lines') ? ' — وهي غير مطبّقة على قاعدة البيانات هذه' : ''}، ولا تكتب أي شاشة
-                فيهما اليوم.
+                {degraded.includes('usage_lines') ? ' — which has not been applied to this database' : ''}, and no screen writes to them today.
               </Callout>
             </div>
           </Card>
@@ -386,32 +384,31 @@ export default function ToolsPage(): ReactElement {
       ) : (
         <RevealBlock>
           <Card>
-            <CardHead title="مرجع التكلفة" sub={`${group(cost.inUse.length, locale)} أداة معلَّمة في قاعدة البيانات`} />
+            <CardHead title="Cost Reference" sub={`${group(cost.inUse.length, locale)} tools flagged in database`} />
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <Stat
-                k="معلَّمة كمستخدمة"
+                k="Flagged as in-use"
                 v={group(cost.inUse.length, locale)}
-                d={`من ${group(tools.length, locale)} — من عمود in_use`}
+                d={`Of ${group(tools.length, locale)} — from in_use column`}
               />
-              <Stat k={t('tools.stat.floor')} v={money0(cost.floorUsd)} d="مجموع الحدود الدنيا" tight />
-              <Stat k={t('tools.stat.ceiling')} v={money0(cost.ceilingUsd)} d="مجموع السقوف" tight />
+              <Stat k={t('tools.stat.floor')} v={money0(cost.floorUsd)} d="Sum of minimum prices" tight />
+              <Stat k={t('tools.stat.ceiling')} v={money0(cost.ceilingUsd)} d="Sum of maximum prices" tight />
               {/* Green only when there is something to be green about — a bold
                   zero in the success colour teaches the reader to stop trusting
                   the colours. */}
               <Stat
-                k="الفعلي هذا الشهر"
+                k="Actual this month"
                 v={money0(cost.actualUsd)}
-                d="من الاستهلاك المقيس"
+                d="From metered usage"
                 tone={cost.actualUsd > 0 ? 'ok' : undefined}
                 tight
               />
             </dl>
             <div className="mt-4">
               <Provenance>
-                «معلَّمة كمستخدمة» تُقرأ من عمود <code className="ltr-num font-mono">tools.in_use</code>، ولا توجد شاشة
-                في هذا التطبيق تكتب فيه — فهو وصف لقاعدة البيانات، لا حالة تشغيل.
+                &ldquo;Flagged as in-use&rdquo; is read from the <code className="ltr-num font-mono">tools.in_use</code> column, which no screen in this app writes to — it reflects database state rather than live runtime status.
                 {view.data.usage.length === 0
-                  ? ' و«الفعلي» صفر لأنه لا يوجد استهلاك مقيس بعد.'
+                  ? ' "Actual this month" is zero because no metered usage has been recorded yet.'
                   : ''}
               </Provenance>
             </div>
@@ -421,12 +418,12 @@ export default function ToolsPage(): ReactElement {
 
       <RevealBlock>
         <Card>
-          <CardHead title={t('tools.scenarios')} sub={`${group(scenarios.length, locale)} سيناريو`} />
+          <CardHead title={t('tools.scenarios')} sub={`${group(scenarios.length, locale)} scenarios`} />
           {scenarios.length === 0 ? (
             <Empty
               icon="tool"
-              headline="لا توجد سيناريوهات ميزانية"
-              body="جدول cost_scenarios فارغ. تُضبط السيناريوهات من قاعدة البيانات — لا توجد شاشة لإضافتها من الواجهة."
+              headline="No budget scenarios"
+              body="The cost_scenarios table is empty. Scenarios are configured in the database — there is no UI screen to add them."
             />
           ) : (
             <div className="flex flex-col gap-4">
@@ -468,20 +465,19 @@ export default function ToolsPage(): ReactElement {
                          nothing to link. Saying so beats an empty row of chips. */
                       <div className="mt-3">
                         <Provenance>
-                          بنود هذا السيناريو محفوظة كأسطر بأسعارها في{' '}
-                          <code className="ltr-num font-mono">cost_scenarios.items</code> وغير مربوطة بصفوف الأدوات، فلا
-                          توجد روابط أدوات هنا.
+                          Items in this scenario are stored as priced line objects in{' '}
+                          <code className="ltr-num font-mono">cost_scenarios.items</code> rather than linked tool IDs, so no tool links are shown here.
                         </Provenance>
                       </div>
                     )}
                   </div>
 
                   <div className="shrink-0 text-start sm:text-end">
-                    <p className="eyebrow">سقف شهري</p>
+                    <p className="eyebrow">Monthly ceiling</p>
                     <p className="mt-1 text-kpi font-bold tabular-nums">{money0(active.monthlyUsd)}</p>
                     {activeIsDearest ? (
                       <p className="mt-2 max-w-[190px] text-xs leading-relaxed text-warning-ink">
-                        أغلى سيناريو معروض — يزيد {money0(active.monthlyUsd - scenarioFloorUsd)} عن أرخصها.
+                        Highest-cost scenario — {money0(active.monthlyUsd - scenarioFloorUsd)} above the lowest option.
                       </p>
                     ) : null}
                   </div>

@@ -73,13 +73,13 @@ export default function CalendarPage(): ReactElement {
     <>
       <PageHeader
         title={t('nav.calendar')}
-        lede="كل منشور مجدول، في موعده، بتوقيت القاهرة."
+        lede="Every scheduled post in its time slot, in Cairo Time."
         actions={
           /* The reference had a button here that toasted "suggesting times…" and
              suggested nothing. The best-hour ranking is real — it is computed in
              `deriveBestTime` — so this goes to where it is shown. */
           <ButtonLink href="/analytics" variant="outline" icon="gauge">
-            أفضل وقت للنشر
+            Best Time to Post
           </ButtonLink>
         }
       />
@@ -89,8 +89,8 @@ export default function CalendarPage(): ReactElement {
           <div className="flex flex-wrap items-center gap-3 rounded-card border border-critical-line bg-critical-wash/60 p-4">
             <Icon name="alert" size={16} className="shrink-0 text-critical-ink" />
             <p className="min-w-0 flex-1 text-body leading-relaxed text-ink-900">
-              <strong className="font-semibold">{overdue.length} منشور فات موعده.</strong> الطابور يتحرّك بنبضة جدولة
-              قادمة من n8n إلى لوحة التحكم؛ إذا لم تصل النبضة، تبقى الصفوف منتظرة كما هي.
+              <strong className="font-semibold">{overdue.length} overdue scheduled post(s).</strong> The queue advances
+              when an n8n schedule tick reaches the dashboard; if the tick has not arrived, rows remain queued.
             </p>
             <ButtonLink href="/connections" size="sm" variant="outline" icon="link" className="shrink-0">
               {t('action.fix')}
@@ -101,7 +101,7 @@ export default function CalendarPage(): ReactElement {
 
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<CalendarView>
-          label="نمط العرض"
+          label="View Mode"
           grow={false}
           value={mode}
           onChange={(m) => {
@@ -109,8 +109,8 @@ export default function CalendarPage(): ReactElement {
             setOffset(0);
           }}
           items={[
-            { key: 'month', label: 'شهري' },
-            { key: 'week', label: 'أسبوعي' },
+            { key: 'month', label: 'Monthly' },
+            { key: 'week', label: 'Weekly' },
           ]}
         />
 
@@ -120,7 +120,7 @@ export default function CalendarPage(): ReactElement {
               than swapped for a different icon. */}
           <IconButton
             name="chevron-right"
-            label="السابق"
+            label="Previous"
             size={30}
             className="ltr:rotate-180"
             onClick={() => setOffset((m) => m - 1)}
@@ -128,19 +128,19 @@ export default function CalendarPage(): ReactElement {
           <span className="min-w-[130px] text-center text-body font-medium">{monthTitle(anchor, locale)}</span>
           <IconButton
             name="chevron-left"
-            label="التالي"
+            label="Next"
             size={30}
             className="ltr:rotate-180"
             onClick={() => setOffset((m) => m + 1)}
           />
           {offset !== 0 ? (
             <Button size="sm" variant="ghost" onClick={() => setOffset(0)}>
-              اليوم
+              Today
             </Button>
           ) : null}
         </div>
 
-        <div role="group" aria-label="فلترة بالمنصة" className="ms-auto flex flex-wrap items-center gap-1">
+        <div role="group" aria-label="Filter by platform" className="ms-auto flex flex-wrap items-center gap-1">
           {PLATFORMS.map((p) => {
             const on = filter.length === 0 || filter.includes(p);
             return (
@@ -168,15 +168,15 @@ export default function CalendarPage(): ReactElement {
       {state === 'loading' ? (
         <SkelBlock className="h-[560px] w-full rounded-card" />
       ) : state === 'error' ? (
-        <ErrorState cause="تعذّر قراءة صفوف الجدولة." onRetry={retry} />
+        <ErrorState cause="Could not load scheduled post rows." onRetry={retry} />
       ) : state === 'empty' ? (
         <Card>
           <CardHead title={t('nav.calendar')} />
           <Empty
             icon="calendar"
-            headline="لا يوجد شيء مجدول"
-            body="من خط الإنتاج، افتح نافذة النشر لأي مقطع واختر «جدولة» — سيظهر الصف هنا في موعده."
-            action={{ label: 'افتح خط الإنتاج', href: '/pipeline' }}
+            headline="Nothing scheduled yet"
+            body="From the Pipeline, open the publish sheet for any clip and choose Schedule — the entry will appear here in its slot."
+            action={{ label: 'Open Pipeline', href: '/pipeline' }}
           />
         </Card>
       ) : (
@@ -190,7 +190,7 @@ export default function CalendarPage(): ReactElement {
               /**
                * Honest, not silent, and not a fake success.
                *
-               * The reference toasted `اتنقل لـ <day>` and moved nothing. There is
+               * The reference toasted `Moved to <day>` and moved nothing. There is
                * no server action that rewrites `posts.scheduled_at` yet, so a drop
                * reports exactly that instead of leaving the reader believing the
                * queue changed. The chips stay draggable because the affordance
@@ -198,7 +198,7 @@ export default function CalendarPage(): ReactElement {
                * here — see `needsSharedChange`.
                */
               onReschedule={() =>
-                toast('info', 'نقل الموعد غير منفّذ بعد — لم يتغيّر شيء. نفّذ الجدولة من نافذة النشر.')
+                toast('info', 'Drag-to-reschedule is not implemented yet — nothing changed. Schedule from the publish modal.')
               }
               onOpen={setOpen}
             />
@@ -207,11 +207,11 @@ export default function CalendarPage(): ReactElement {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-500">
             <span className="flex items-center gap-2">
               <Icon name="info" size={13} className="shrink-0" />
-              {scheduled.length} مجدول · {view.publishing.publishedPosts} منشور بالفعل
+              {scheduled.length} scheduled · {view.publishing.publishedPosts} already published
             </span>
             <span className="flex items-center gap-2">
               <Icon name="lock" size={13} className="shrink-0" />
-              السحب لتغيير الموعد غير منفّذ بعد — الجدولة تتم من نافذة النشر في خط الإنتاج.
+              Drag-to-reschedule is not implemented yet — schedule posts from the publish modal in the Pipeline.
             </span>
           </div>
         </>
@@ -221,16 +221,16 @@ export default function CalendarPage(): ReactElement {
       <Drawer
         open={open !== null}
         onClose={() => setOpen(null)}
-        title={open?.clip?.caption ?? open?.clip?.title ?? 'منشور'}
+        title={open?.clip?.caption ?? open?.clip?.title ?? 'Post'}
         sub={open ? L.platform(open.post.platform) : undefined}
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(null)}>
-              إغلاق
+              Close
             </Button>
             {/* the only real destination for this entry: the clip's own controls */}
             <ButtonLink href="/pipeline" variant="solid" icon="scissors">
-              افتح خط الإنتاج
+              Open Pipeline
             </ButtonLink>
           </>
         }
@@ -240,11 +240,11 @@ export default function CalendarPage(): ReactElement {
             {open.overdue ? (
               <div className="mb-4 flex items-start gap-2 rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-xs leading-relaxed text-critical-ink">
                 <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
-                هذا الموعد قد مضى والمنشور ما يزال في الطابور.
+                This scheduled slot has passed and the post is still waiting in the queue.
               </div>
             ) : null}
 
-            <DrawerSection title="الموعد" hint="بتوقيت القاهرة.">
+            <DrawerSection title="Scheduled Time" hint="In Cairo Time.">
               <p className="ltr-num rounded-in border border-ink-150 bg-ink-50 px-3 py-2 font-mono text-mono-lg text-ink-900 tabular-nums">
                 {open.post.scheduledAt ?? open.post.publishedAt
                   ? `${open.dayKey} · ${clock((open.post.scheduledAt ?? open.post.publishedAt) as string, locale)}`
@@ -254,15 +254,15 @@ export default function CalendarPage(): ReactElement {
                   type, which is worse than not offering it. */}
               <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
                 <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-                تعديل موعد صف مجدول غير منفّذ بعد. الطريقة المتاحة: ألغِ من المنصة إن لزم، ثم جدوِل من جديد من نافذة النشر.
+                Editing a scheduled slot in place is not implemented yet. Cancel on the platform if needed, then reschedule from the publish modal.
               </p>
             </DrawerSection>
 
-            <DrawerSection title="التفاصيل">
+            <DrawerSection title="Details">
               <dl>
-                <KV k="المنصة" v={L.platform(open.post.platform)} />
+                <KV k="Platform" v={L.platform(open.post.platform)} />
                 <KV
-                  k="الحالة"
+                  k="Status"
                   v={
                     <StatusPill
                       tone={open.post.status === 'published' ? 'ok' : open.overdue ? 'bad' : 'warn'}
@@ -280,11 +280,11 @@ export default function CalendarPage(): ReactElement {
                   report the previous day for any viewer west of UTC.
                 */}
                 <KV
-                  k="اليوم"
+                  k="Day"
                   v={`${labels[(new Date(open.dayKey).getUTCDay() + 1) % 7]} · ${fullDate(`${open.dayKey}T12:00:00.000Z`, locale)}`}
                 />
-                <KV k="المقطع" v={open.clip?.title ?? '—'} />
-                {open.post.error ? <KV k="الخطأ" v={open.post.error} /> : null}
+                <KV k="Clip" v={open.clip?.title ?? '—'} />
+                {open.post.error ? <KV k="Error" v={open.post.error} /> : null}
               </dl>
             </DrawerSection>
           </>

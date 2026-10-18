@@ -97,7 +97,7 @@ export async function loadRoster(orgId: string): Promise<{
          profile without deleting the auth user. Rather than drop the person —
          which would silently shrink a team roster, the one list where a missing
          name is itself the news — they are shown with the gap stated. */
-      name: p?.full_name?.trim() || p?.display_name?.trim() || 'عضو بلا ملف تعريف',
+      name: p?.full_name?.trim() || p?.display_name?.trim() || 'Member without profile',
       email: p?.email ?? '',
       handle: p?.handle ?? null,
       avatarUrl: p?.avatar_url ?? null,

@@ -32,23 +32,21 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn('flex flex-wrap items-start gap-4', className)}>
+    <header className={cn('flex flex-wrap items-center gap-3', className)}>
       <div className="min-w-0 flex-1">
         {back ? (
           <Link
             href={back.href}
-            className="mb-2 inline-flex items-center gap-[6px] font-mono text-mono-sm tracking-caps text-ink-500 transition-colors duration-150 ease-brand hover:text-ink-900"
+            className="mb-1 inline-flex items-center gap-[6px] font-mono text-mono-sm tracking-caps text-ink-500 transition-colors duration-150 ease-brand hover:text-ink-900"
           >
-            {/* a chevron is a physical glyph, so it is rotated for RTL rather
-                than swapped for a different icon */}
             <Icon name="chevron-left" size={12} strokeWidth={2} className="rtl:rotate-180" />
             {back.label}
           </Link>
         ) : eyebrow ? (
-          <p className="eyebrow mb-2">{eyebrow}</p>
+          <p className="eyebrow mb-1">{eyebrow}</p>
         ) : null}
-        <h1 className="text-page font-semibold">{title}</h1>
-        {lede ? <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-500">{lede}</p> : null}
+        <h1 className="text-page font-semibold tracking-tight">{title}</h1>
+        {lede ? <p className="mt-1 max-w-prose text-body leading-relaxed text-ink-500">{lede}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
@@ -64,7 +62,7 @@ export function PageHeader({
  * same pixel doing a useful job.
  *
  * ⚠️ The design source shipped this MISLABELLED: the primary button read
- * "عالِج آخر فيديو" (process the latest video) and called `openOverlay({ kind:
+ * "Process latest video" and called `openOverlay({ kind:
  * 'manualUrl' })` — exactly what its own secondary button does. So the two
  * buttons were the same action under different names, and `processLatest`, the
  * one that asks the resolver for the channel's newest landscape upload, was
@@ -84,7 +82,7 @@ export function ProductionActions() {
     setBusy(false);
     // The action's own message: it distinguishes "started" from "the newest video
     // is vertical" from "already cut". A fixed success string would erase that.
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء التشغيل.');
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not start run.');
     if (res?.ok) router.refresh();
   };
 

@@ -87,7 +87,7 @@ export function AssistantButton() {
   return (
     <Link
       href="/assistant"
-      aria-label="افتح المساعد الذكي"
+      aria-label="Open AI assistant"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       /* `rounded-card` (16px), not `rounded-full`. A pill in a header's action
@@ -189,8 +189,8 @@ export function AssistantButton() {
       </motion.span>
 
       <span className="relative flex min-w-0 flex-col leading-none">
-        <span className="font-mono text-mono-xs uppercase tracking-caps text-white/45">المساعد</span>
-        <span className="mt-[3px] truncate text-body font-semibold">اسأل عن مساحتك</span>
+        <span className="font-mono text-mono-xs uppercase tracking-caps text-white/45">Assistant</span>
+        <span className="mt-[3px] truncate text-body font-semibold">Ask about your workspace</span>
       </span>
 
       <Icon

@@ -14,18 +14,18 @@ import { openOAuthPopup, useOAuthMessage, type OAuthResult } from './oauth-popup
 
 const STATUS_POLL_MS = 15000
 
-/** Friendly Arabic message per OAuth-callback failure reason. */
+/** Friendly message per OAuth-callback failure reason. */
 const OAUTH_ERROR_AR: Record<string, string> = {
   app_credentials_missing:
-    'لم يبدأ تسجيل الدخول أصلًا — أدخل المعرّف والسرّ معًا من «إعدادات المطوّر»؛ أحدهما وحده لا يكفي.',
-  denied: 'أُلغي الإذن من شاشة المنصة. لم يتغيّر شيء.',
-  state_mismatch: 'انتهت مهلة التحقق (١٠ دقائق) أو اكتملت في نافذة أخرى. ابدأ من نفس التبويب.',
-  pkce_missing: 'فُقد مفتاح التحقق أثناء التنقّل. ابدأ من جديد.',
+    'Sign-in could not start — enter both the Client ID and Secret in “Developer settings”; one alone is not enough.',
+  denied: 'Permission was cancelled on the platform screen. Nothing changed.',
+  state_mismatch: 'Verification timed out (10 minutes) or completed in another window. Start again from the same tab.',
+  pkce_missing: 'Verification key was lost during redirect. Please start again.',
   /* The single most useful sentence on this page: this failure is almost always
      a redirect URI that is not registered character-for-character. */
-  exchange_failed: 'المنصة رفضت التبادل — الغالب أن رابط العودة غير مسجّل حرفيًا في لوحة التطبيق.',
-  unknown_platform: 'منصة غير معروفة — الرابط غير صحيح.',
-  session_expired: 'انتهت جلستك أثناء الربط. سجّل الدخول إلى اللوحة ثم أعد المحاولة.',
+  exchange_failed: 'The platform rejected the token exchange — the redirect URI is likely not registered character-for-character in the app console.',
+  unknown_platform: 'Unknown platform — invalid link.',
+  session_expired: 'Your session expired while connecting. Sign in to the dashboard and try again.',
 }
 
 function platformLabel(platform: string): string {
@@ -35,9 +35,9 @@ function platformLabel(platform: string): string {
 type Toast = { ok: boolean; text: string }
 
 function toastFor(result: OAuthResult): Toast | null {
-  if (result.ok) return { ok: true, text: `تم ربط ${platformLabel(result.ok)} ✅` }
+  if (result.ok) return { ok: true, text: `Connected ${platformLabel(result.ok)} ✅` }
   if (result.error) {
-    const text = (result.reason && OAUTH_ERROR_AR[result.reason]) || 'فشل الربط — أعد المحاولة.'
+    const text = (result.reason && OAUTH_ERROR_AR[result.reason]) || 'Connection failed — please try again.'
     return { ok: false, text: `${platformLabel(result.error)}: ${text}` }
   }
   return null
@@ -109,7 +109,7 @@ function OAuthToast({ toast, onDismiss }: { toast: Toast; onDismiss: () => void 
       <button
         type="button"
         onClick={onDismiss}
-        aria-label="إغلاق"
+        aria-label="Close"
         className="-me-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-card2 hover:text-fg"
       >
         <X className="h-4 w-4" />
@@ -290,10 +290,10 @@ function MarkWell({ id, face, color }: { id: PlatformId; face: TileFace; color: 
  * it is the one deliberately dark surface.
  */
 const TILE_STATE: Record<ConnectionState, { label: string; color: string }> = {
-  connected: { label: 'متصل', color: '#4fbe95' },
-  partial: { label: 'ناقص', color: '#d4ad3c' },
-  disconnected: { label: 'غير موصول', color: 'rgba(255,255,255,0.42)' },
-  error: { label: 'خطأ', color: '#e87095' },
+  connected: { label: 'Connected', color: '#4fbe95' },
+  partial: { label: 'Incomplete', color: '#d4ad3c' },
+  disconnected: { label: 'Disconnected', color: 'rgba(255,255,255,0.42)' },
+  error: { label: 'Error', color: '#e87095' },
 }
 
 /** What the one button on a tile does, and what it says. */
@@ -310,13 +310,13 @@ function actionFor(id: PlatformId, face: TileFace, status: PlatformStatus): Tile
        credentials are entered instead, and say that is what it does. */
     /* `status.appReady` is the server's answer (deployment env OR an org's own
        app registration). The client used to ask whether the CUSTOMER had saved a
-       Client Secret, which turned a sign-in button into «أكمل بيانات التطبيق»
+       Client Secret, which turned a sign-in button into "complete app details"
        for people who were never supposed to have one. */
-    if (!status.appReady) return { kind: 'drawer', label: 'الربط غير مُفعَّل — افتح التفاصيل' }
+    if (!status.appReady) return { kind: 'drawer', label: 'Connection not configured — view details' }
     const label = PLATFORM_REGISTRY[id].labelAr
-    return { kind: 'oauth', label: face === 'renew' ? `إعادة الربط بـ${label}` : `تسجيل الدخول بـ${label}` }
+    return { kind: 'oauth', label: face === 'renew' ? `Reconnect ${label}` : `Sign in with ${label}` }
   }
-  return { kind: 'drawer', label: 'ربط بالمفاتيح' }
+  return { kind: 'drawer', label: 'Connect with API keys' }
 }
 
 /**
@@ -356,7 +356,7 @@ function GlassAction({
           <PlatformIcon platform={id} className="h-3.5 w-3.5" />
         )}
       </span>
-      <span className="truncate">{busy ? 'جارٍ فتح نافذة التسجيل…' : label}</span>
+      <span className="truncate">{busy ? 'Opening sign-in window…' : label}</span>
     </button>
   )
 }
@@ -376,7 +376,7 @@ function FootRow({
   note: string | null
 }) {
   /* A platform with no button and no connection has one thing worth saying, and
-     it is not «غير موصول» — it is WHY. Instagram's note is the whole point of
+     it is not "Disconnected" — it is WHY. Instagram's note is the whole point of
      its card. */
   if (!live && note) {
     return <p className="line-clamp-3 text-xs leading-relaxed text-white/60">{note}</p>
@@ -406,18 +406,18 @@ function FootRow({
       </span>
 
       {/* The chip says what this card can actually DO, not what an adapter
-          exists for. A "تحليلات" badge on a platform whose insight keys are
+          exists for. An "Analytics" badge on a platform whose insight keys are
           missing is the same lie the drawer used to tell one layer down. */}
       {hasInsights ? (
         <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
           <ChartNoAxesCombined className="h-3.5 w-3.5 shrink-0" />
-          تحليلات
+          Analytics
         </span>
       ) : (
         face === 'invite' && (
           <span className="inline-flex items-center gap-1.5 text-xs text-white/55">
             <KeyRound className="h-3.5 w-3.5 shrink-0" />
-            مفاتيح
+            API keys
           </span>
         )
       )}
@@ -481,7 +481,7 @@ function PlatformTile({
       <button
         type="button"
         onClick={(event) => onOpen(event.currentTarget.getBoundingClientRect())}
-        aria-label={`فتح ${meta.labelAr}`}
+        aria-label={`Open ${meta.labelAr}`}
         className="absolute inset-0 z-10 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
       />
 
@@ -520,9 +520,9 @@ function PlatformTile({
               )}
             >
               {face === 'live'
-                ? (status.accountName ?? 'الحساب موصول ويستقبل النشر')
+                ? (status.accountName ?? 'Account connected and ready to publish')
                 : face === 'renew'
-                  ? 'انقطع الاتصال — سجّل الدخول مرة أخرى لاستعادته'
+                  ? 'Connection lost — sign in again to restore it'
                   : meta.descriptionAr}
             </p>
 

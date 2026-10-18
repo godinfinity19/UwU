@@ -48,7 +48,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            إلغاء
+            Cancel
           </Button>
           <Button
             variant={tone === 'danger' ? 'danger' : 'solid'}
@@ -65,7 +65,7 @@ export function ConfirmDialog({
     >
       <p className="text-body leading-relaxed text-ink-700">{body}</p>
       {note ? (
-        <Callout icon="info" tone="warn" title="ما سيحدث فعليًا">
+        <Callout icon="info" tone="warn" title="What will actually happen">
           {note}
         </Callout>
       ) : null}

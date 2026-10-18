@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "uwumat9-app",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-03-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "APP_URL": "https://uwumat9.com",
+    "APP_DOMAIN": "uwumat9.com",
+    "DASHBOARD_URL": "https://dashboard.uwumat9.com",
+    "COOKIE_DOMAIN": ".uwumat9.com"
+  },
+  "routes": [
+    { "pattern": "uwumat9.com/*", "zone_name": "uwumat9.com" },
+    { "pattern": "www.uwumat9.com/*", "zone_name": "uwumat9.com" },
+    { "pattern": "dashboard.uwumat9.com/*", "zone_name": "uwumat9.com" }
+  ]
+}

@@ -46,10 +46,10 @@ export async function savePlatformKeys(
   formData: FormData,
 ): Promise<ActionState> {
   const orgId = await resolveOrgId()
-  if (!orgId) return { ok: false, message: 'سجّل الدخول من جديد.' }
+  if (!orgId) return { ok: false, message: 'Please sign in again.' }
 
   const platform = platformSchema.safeParse(formData.get('platform'))
-  if (!platform.success) return { ok: false, message: 'منصة غير معروفة.' }
+  if (!platform.success) return { ok: false, message: 'Unknown platform.' }
 
   const fields = PLATFORM_REGISTRY[platform.data].fields
   let savedCount = 0
@@ -60,7 +60,7 @@ export async function savePlatformKeys(
       if (value === '') continue // blank = keep whatever is already stored
       const parsed = secretValueSchema.safeParse(value)
       if (!parsed.success) {
-        return { ok: false, message: `قيمة «${field.labelAr}» أطول من المسموح (${SECRET_MAX_CHARS} حرف).` }
+        return { ok: false, message: `Value for "${field.labelAr}" exceeds the maximum length (${SECRET_MAX_CHARS} characters).` }
       }
       await setSecret(orgId, asSecretKey(field.vaultKey), parsed.data)
       savedCount += 1
@@ -68,15 +68,15 @@ export async function savePlatformKeys(
   } catch (e) {
     // Vault errors carry key names only (no values) — safe to log, not to show.
     console.error('[platform-actions] save failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'حدث خطأ أثناء الحفظ — حاول مرة أخرى.' }
+    return { ok: false, message: 'An error occurred while saving — please try again.' }
   }
 
   if (savedCount === 0) {
-    return { ok: false, message: 'اكتب قيمة واحدة على الأقل — الحقول الفارغة تحتفظ بالمحفوظ.' }
+    return { ok: false, message: 'Enter at least one value — blank fields keep existing saved credentials.' }
   }
 
   revalidatePath(CONNECTIONS_PATH)
-  return { ok: true, message: 'تم الحفظ في الخزنة المشفّرة ✅' }
+  return { ok: true, message: 'Saved to encrypted vault ✅' }
 }
 
 /**
@@ -87,9 +87,9 @@ export async function savePlatformKeys(
  * It iterated `PLATFORM_REGISTRY[platform].fields`, which for an OAuth platform
  * is the **App credentials** — the developer's Client Key and Secret. It never
  * touched `tiktok_access_token`, and that token is the one key
- * `getPlatformStatuses` reads to decide "connected". So pressing «قطع الاتصال»
+ * `getPlatformStatuses` reads to decide "connected". So pressing "Disconnect"
  * on TikTok deleted the app registration, left the token untouched, and the card
- * went on saying «متصل» — while sign-in became impossible, because sign-in needs
+ * went on saying "Connected" — while sign-in became impossible, because sign-in needs
  * the very credentials that had just been deleted. One wrong list produced all
  * three symptoms the owner reported.
  *
@@ -110,10 +110,10 @@ export async function disconnectPlatform(
   formData: FormData,
 ): Promise<ActionState> {
   const orgId = await resolveOrgId()
-  if (!orgId) return { ok: false, message: 'سجّل الدخول من جديد.' }
+  if (!orgId) return { ok: false, message: 'Please sign in again.' }
 
   const platform = platformSchema.safeParse(formData.get('platform'))
-  if (!platform.success) return { ok: false, message: 'منصة غير معروفة.' }
+  if (!platform.success) return { ok: false, message: 'Unknown platform.' }
   const id = platform.data
 
   const appKeys = new Set<string>(APP_KEYS[id] ?? [])
@@ -128,12 +128,12 @@ export async function disconnectPlatform(
     }
   } catch (e) {
     console.error('[platform-actions] disconnect failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'حدث خطأ أثناء الفصل — حاول مرة أخرى.' }
+    return { ok: false, message: 'An error occurred while disconnecting — please try again.' }
   }
 
   revalidatePath(CONNECTIONS_PATH)
   return {
     ok: true,
-    message: 'تم فصل الحساب ومسح توكناته. بيانات التطبيق محفوظة — الربط من جديد ضغطة واحدة.',
+    message: 'Account disconnected and tokens purged. App credentials are preserved — reconnecting takes one click.',
   }
 }

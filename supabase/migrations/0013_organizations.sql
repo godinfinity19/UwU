@@ -168,7 +168,7 @@ begin
   insert into public.organizations (id, name, slug, created_by)
   select
     d.id,
-    'مصنع الريلز',
+    'UwUMat9',
     case
       when d.id = '00000000-0000-0000-0000-000000000001'::uuid then 'reels-factory'
       else 'org-' || left(replace(d.id::text, '-', ''), 10)

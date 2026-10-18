@@ -57,12 +57,12 @@ export const CLIP_STATUS_COLOR: Record<string, string> = {
   failed: CHART.danger, // red
 }
 
-/** Arabic labels for clip statuses (chart legends, badges). */
+/** Labels for clip statuses (chart legends, badges). */
 export const CLIP_STATUS_LABEL: Record<string, string> = {
-  published: 'منشور',
-  approved: 'معتمد',
-  scheduled: 'مجدول',
-  draft: 'مسودة',
-  rejected: 'مرفوض',
-  failed: 'فشل',
+  published: 'Published',
+  approved: 'Approved',
+  scheduled: 'Scheduled',
+  draft: 'Draft',
+  rejected: 'Rejected',
+  failed: 'Failed',
 }

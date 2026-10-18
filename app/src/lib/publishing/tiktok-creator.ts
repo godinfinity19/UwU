@@ -51,7 +51,7 @@ function isPrivacy(value: string): value is TikTokPrivacy {
 export async function getTikTokCreatorInfo(orgId: string): Promise<TikTokCreatorInfo> {
   const token = await getSecret(orgId, SECRET_KEYS.tiktokAccessToken)
   if (!token) {
-    throw new UserFacingError('تيك توك غير مربوط. سجّل الدخول من صفحة الاتصال أولًا.')
+    throw new UserFacingError('TikTok is not connected. Sign in from the Connections page first.')
   }
 
   const res = await resilientFetch(ENDPOINT, {
@@ -71,13 +71,13 @@ export async function getTikTokCreatorInfo(orgId: string): Promise<TikTokCreator
     /* An expired or revoked token is the common case and the creator can fix it,
        so it is said plainly rather than logged as a server fault. */
     if (res.status === 401 || code === 'access_token_invalid') {
-      throw new UserFacingError('انتهت صلاحية اتصال تيك توك. أعد تسجيل الدخول من صفحة الاتصال.')
+      throw new UserFacingError('TikTok connection expired. Sign in again from the Connections page.')
     }
     if (code === 'spam_risk_too_many_posts') {
-      throw new UserFacingError('تيك توك يمنع النشر مؤقتًا — تجاوزت حدّ المنشورات اليومي.')
+      throw new UserFacingError('TikTok is temporarily blocking posts — daily posting limit reached.')
     }
     console.error('[tiktok/creator-info]', res.status, JSON.stringify(json)?.slice(0, 300))
-    throw new UserFacingError('تعذّر قراءة إعدادات حسابك على تيك توك. حاول بعد قليل.')
+    throw new UserFacingError('Could not read your TikTok account settings. Please try again shortly.')
   }
 
   const d = parsed.data.data
@@ -88,7 +88,7 @@ export async function getTikTokCreatorInfo(orgId: string): Promise<TikTokCreator
   const privacyOptions = (d.privacy_level_options ?? []).filter(isPrivacy)
 
   return {
-    nickname: d.creator_nickname?.trim() || d.creator_username?.trim() || 'حسابك',
+    nickname: d.creator_nickname?.trim() || d.creator_username?.trim() || 'Your account',
     username: d.creator_username?.trim() || '',
     avatarUrl: d.creator_avatar_url ?? null,
     privacyOptions,

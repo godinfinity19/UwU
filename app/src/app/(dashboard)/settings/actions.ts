@@ -26,13 +26,13 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   try {
     ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
-    return { ok: false, message: 'تعذّر تحديد حسابك، سجّل الدخول من جديد.' }
+    return { ok: false, message: 'Could not verify your account. Please sign in again.' }
   }
 
   /* `daily_post_limit` and `require_publish_confirmation` are the two values the
      publish guard reads, so this form edits safety policy, not preferences. RLS
-     covers the write; this covers the decision, and says so in Arabic instead of
-     surfacing a Postgres refusal. */
+     covers the write; this covers the decision instead of surfacing a raw
+     Postgres refusal. */
   const denied = denyReason(role, 'settings.write')
   if (denied) return { ok: false, message: denied }
 
@@ -48,7 +48,7 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   })
 
   if (!parsed.success) {
-    return { ok: false, message: 'توجد إعدادات غير صحيحة، راجع الحقول.' }
+    return { ok: false, message: 'Invalid settings. Please check the fields.' }
   }
 
   const { error } = await supabase
@@ -56,11 +56,11 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
     .upsert({ org_id: orgId, ...parsed.data }, { onConflict: 'org_id' })
 
   if (error) {
-    return { ok: false, message: `فشل الحفظ: ${error.message}` }
+    return { ok: false, message: `Save failed: ${error.message}` }
   }
 
   revalidatePath('/settings')
-  return { ok: true, message: 'تم حفظ الإعدادات ✅' }
+  return { ok: true, message: 'Settings saved ✅' }
 }
 
 /**
@@ -90,10 +90,10 @@ export async function rotateEncryptionKeyAction(
   try {
     ;({ role } = await getActiveOrg(supabase))
   } catch {
-    return { ok: false, message: 'تعذّر تحديد حسابك، سجّل الدخول من جديد.' }
+    return { ok: false, message: 'Could not verify your account. Please sign in again.' }
   }
   if (role !== 'owner') {
-    return { ok: false, message: 'تدوير مفتاح التشفير متاح للمالك وحده.' }
+    return { ok: false, message: 'Encryption key rotation is restricted to the organization owner.' }
   }
 
   try {
@@ -104,9 +104,9 @@ export async function rotateEncryptionKeyAction(
       return {
         ok: false,
         message:
-          `أُعيد تشفير ${report.rewritten} قيمة، لكن ${report.failures.length} فشلت — ` +
-          'لم يُكتب أي صف فاشل، وبياناته كما هي. الغالب أن المفتاح السابق غير مضبوط: ' +
-          'ضع المفتاح القديم في TOKEN_ENCRYPTION_KEY_PREVIOUS ثم أعِد المحاولة.',
+          `Re-encrypted ${report.rewritten} values, but ${report.failures.length} failed — ` +
+          'no failed row was overwritten, and its data remains intact. Most likely the previous key is not configured: ' +
+          'set the old key in TOKEN_ENCRYPTION_KEY_PREVIOUS and try again.',
       }
     }
 
@@ -114,8 +114,8 @@ export async function rotateEncryptionKeyAction(
       return {
         ok: true,
         message:
-          `لا شيء ليُدوَّر — كل الأسرار (${report.alreadyCurrent}) مشفّرة بالمفتاح الحالي ` +
-          `«${report.activeKeyId}» بالفعل.`,
+          `Nothing to rotate — all secrets (${report.alreadyCurrent}) are already encrypted with the active key ` +
+          `"${report.activeKeyId}".`,
       }
     }
 
@@ -123,19 +123,19 @@ export async function rotateEncryptionKeyAction(
        TOKEN_ENCRYPTION_KEY_PREVIOUS is still set, the retired key can still open
        everything, which is the state rotation exists to leave. */
     const tail = report.previousKeyConfigured
-      ? ' لم يبقَ إلا حذف TOKEN_ENCRYPTION_KEY_PREVIOUS من إعدادات الخادم وإعادة النشر — قبلها يظل المفتاح القديم صالحًا.'
+      ? ' Now remove TOKEN_ENCRYPTION_KEY_PREVIOUS from your server environment and redeploy — until then, the old key remains accepted.'
       : ''
 
     return {
       ok: true,
       message:
-        `أُعيد تشفير ${report.rewritten} قيمة بالمفتاح «${report.activeKeyId}»` +
-        (report.alreadyCurrent ? ` (و${report.alreadyCurrent} كانت محدَّثة)` : '') +
+        `Re-encrypted ${report.rewritten} values with key "${report.activeKeyId}"` +
+        (report.alreadyCurrent ? ` (${report.alreadyCurrent} were already current)` : '') +
         '.' +
         tail,
     }
   } catch (e) {
     console.error('[rotate] failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'تعذّر تنفيذ التدوير — راجع سجل الخادم.' }
+    return { ok: false, message: 'Could not complete key rotation — check the server logs.' }
   }
 }

@@ -1,11 +1,12 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   DEFAULT_LOCALE,
   LOCALE_COOKIE,
   dirOf,
+  isLocale,
   translatorFor,
   type Direction,
   type Locale,
@@ -39,6 +40,13 @@ type Prefs = {
 
 const Ctx = createContext<Prefs | null>(null);
 
+function readCookieLocale(): Locale | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`));
+  const raw = match?.[1]?.trim();
+  return isLocale(raw) ? raw : undefined;
+}
+
 export function PrefsProvider({
   initialLocale = DEFAULT_LOCALE,
   children,
@@ -48,6 +56,19 @@ export function PrefsProvider({
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const [currency, setCurrency] = useState<Currency>('USD');
+
+  useEffect(() => {
+    const saved = readCookieLocale();
+    const active = saved ?? initialLocale;
+    if (saved && saved !== locale) {
+      setLocaleState(saved);
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = active;
+      document.documentElement.dir = dirOf(active);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * Direction is stamped on `<html>` by the server, so switching it in the

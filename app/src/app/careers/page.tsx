@@ -1,14 +1,56 @@
 import type { Metadata } from 'next'
 
-/**
- * Ported from uwumat9-site/careers.html (install brief D4).
- *
- * The <main> region is reproduced verbatim apart from its class attributes, which
- * named the old static site's stylesheet. Content is unchanged.
- */
-export const metadata: Metadata = { title: "الوظائف" }
+import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-const CONTENT = `<header>
+export const metadata: Metadata = { title: 'Careers — UwUMat9' }
+
+const CONTENT_EN = `<header>
+  <h1>Careers at UwUMat9</h1>
+  <p>We are building a focused, high-ownership engineering and product team crafting the Unified Automation Broker and AI Reels Studio.</p>
+</header>
+
+<section>
+  <h2>How We Work</h2>
+  <p>We are a remote-first company with fast decision cycles and zero bureaucracy. Every team member shapes core product architecture directly.</p>
+  <div>
+    <article>
+      <div aria-hidden="true">◔</div>
+      <h3>Small Team, High Impact</h3>
+      <p>Every engineer and designer owns meaningful systems end-to-end. Your work ships to production in days, not quarters.</p>
+    </article>
+    <article>
+      <div aria-hidden="true">⇄</div>
+      <h3>100% Remote &amp; Async</h3>
+      <p>Work from anywhere with flexible hours. We measure outcomes, clarity of thought, and craft — not hours spent in meetings.</p>
+    </article>
+    <article>
+      <div aria-hidden="true">✦</div>
+      <h3>Real Production Systems</h3>
+      <p><span>UwUMat9</span> orchestrates live <span>n8n</span>, <span>Zapier</span>, and <span>Albato</span> pipelines alongside AI video clipping and multi-platform OAuth publishing.</p>
+    </article>
+  </div>
+</section>
+
+<section>
+  <h2>Open Roles</h2>
+  <p>We grow deliberately as product demand expands.</p>
+  <div>
+    <h2>General Applications Always Open</h2>
+    <p>While we do not list fixed requisitions right now, we are always excited to meet exceptional builders in:</p>
+    <ul>
+      <li>Full-Stack &amp; Distributed Systems Engineering — <span>Next.js</span>, <span>TypeScript</span>, <span>Cloudflare Workers</span>, and <span>n8n</span> workflow orchestration.</li>
+      <li>AI &amp; Media Pipelines — semantic video segmentation, vertical reframing, and audio/caption synthesis.</li>
+      <li>Product Design — high-craft bilingual (LTR/RTL) interfaces and motion systems.</li>
+    </ul>
+    <p>Send your portfolio or GitHub along with a short note on what you would love to build at UwUMat9.</p>
+    <div>
+      <a href="mailto:Support@UwUMat9.com?subject=Joining%20UwUMat9">Send Your Portfolio</a>
+      <a href="/about">Learn About Us</a>
+    </div>
+  </div>
+</section>`
+
+const CONTENT_AR = `<header>
   <h1>الوظائف</h1>
   <p>نبني فريقًا صغيرًا يهتم بالتفاصيل، ويشتغل على منتج حقيقي يستخدمه صنّاع المحتوى العرب كل يوم.</p>
 </header>
@@ -36,53 +78,18 @@ const CONTENT = `<header>
 </section>
 
 <section>
-  <h2>لماذا العمل معنا</h2>
-  <p>ما نقدّمه ليس شعارات، بل طريقة عمل نلتزم بها فعلًا.</p>
-  <div>
-    <article>
-      <div aria-hidden="true">◷</div>
-      <h3>مرونة حقيقية</h3>
-      <p>ننظّم وقتنا حول العمل العميق لا حول الاجتماعات. أنت تختار متى وأين تعطي أفضل ما لديك.</p>
-    </article>
-    <article>
-      <div aria-hidden="true">▤</div>
-      <h3>ملكية ووضوح</h3>
-      <p>كل شخص يملك جزءًا من المنتج بوضوح. لا بيروقراطية ولا طبقات إدارية تبطئ القرار.</p>
-    </article>
-    <article>
-      <div aria-hidden="true">★</div>
-      <h3>نموّ مع المرحلة</h3>
-      <p>ننطلق تدريجيًا. من ينضم مبكرًا ينمو مع الشركة، ويتحمّل مسؤوليات أوسع كلما كبرنا.</p>
-    </article>
-  </div>
-</section>
-
-<section>
   <h2>الفرص المتاحة</h2>
   <p>نبني الفريق تدريجيًا وبعناية.</p>
   <div>
     <h2>لا توجد وظائف مفتوحة حاليًا</h2>
-    <p>نحن في مرحلة مبكرة، ونضيف أعضاء الفريق واحدًا تلو الآخر عندما نكون واثقين من الحاجة والملاءمة. لهذا لا نعرض حاليًا قائمة وظائف شاغرة محدّدة — ونفضّل الصدق على وعودٍ لا نستطيع الوفاء بها الآن.</p>
-    <p>لكن الموهبة الحقيقية دائمًا موضع ترحيب. إن كنت ترى أنك تستطيع إضافة قيمة إلى <span>UwUMat9</span>، فنحن نحب أن نتعرّف عليك حتى قبل أن نفتح دورًا رسميًا. المجالات التي نهتم بها عادةً:</p>
+    <p>نحن في مرحلة مبكرة، ونضيف أعضاء الفريق واحدًا تلو الآخر عندما نكون واثقين من الحاجة والملاءمة. لكن الموهبة الحقيقية دائمًا موضع ترحيب في المجالات التالية:</p>
     <ul>
       <li>الهندسة البرمجية — <span>Next.js</span> و<span>TypeScript</span> وأتمتة سير العمل عبر <span>n8n</span>.</li>
       <li>الذكاء الاصطناعي ومعالجة الفيديو — اختيار أفضل اللحظات، القص الرأسي، وتحسين الصوت والصورة.</li>
-      <li>التصميم والمنتج — تجربة استخدام واضحة بروح <span>Apple</span> النظيفة.</li>
-      <li>المحتوى والنمو — الوصول إلى صنّاع المحتوى العرب وبناء مجتمع حولهم.</li>
+      <li>التصميم والمنتج — تجربة استخدام واضحة ونظيفة.</li>
     </ul>
-    <p>أرسل سيرتك الذاتية ونبذة قصيرة عمّا تجيده وعمّا تودّ العمل عليه معنا. نقرأ كل رسالة، ونحتفظ بملفّك لحين توفّر الدور المناسب.</p>
     <div>
       <a href="mailto:Support@UwUMat9.com?subject=%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D9%84%D9%81%D8%B1%D9%8A%D9%82%20UwUMat9">أرسل سيرتك الذاتية</a>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div>
-    <h2>هل تظنّ أنك مناسب لنا؟</h2>
-    <p>لا تنتظر إعلان وظيفة. إن كان لديك شغف ببناء أدوات تصنع فرقًا لصنّاع المحتوى، تواصل معنا الآن وابدأ الحوار.</p>
-    <div>
-      <a href="mailto:Support@UwUMat9.com?subject=%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D9%84%D9%81%D8%B1%D9%8A%D9%82%20UwUMat9">راسلنا عبر البريد</a>
       <a href="/about">تعرّف علينا أكثر</a>
     </div>
   </div>
@@ -90,8 +97,8 @@ const CONTENT = `<header>
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-prose px-5 py-16">
-      <div className="legal-prose" dangerouslySetInnerHTML={{ __html: CONTENT }} />
-    </main>
+    <SitePageShell>
+      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+    </SitePageShell>
   )
 }

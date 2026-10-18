@@ -68,7 +68,7 @@ export function PipelineBoard({ media }: { media: Record<string, ClipMedia> }) {
     setStarting(true);
     const res = await processLatest(null, new FormData());
     setStarting(false);
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء التشغيل — راجع اتصال n8n.');
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not start run — check your n8n connection.');
     if (res?.ok) router.refresh();
   };
 
@@ -94,7 +94,7 @@ export function PipelineBoard({ media }: { media: Record<string, ClipMedia> }) {
               </ButtonLink>
             ) : (
               <Button variant="solid" icon="wand" disabled={starting} onClick={() => void runLatest()}>
-                {starting ? 'جارٍ الإرسال…' : t('action.processLatest')}
+                {starting ? 'Starting…' : t('action.processLatest')}
               </Button>
             )}
             <Button variant="outline" icon="link" onClick={() => openOverlay({ kind: 'manualUrl' })}>
@@ -169,7 +169,7 @@ export function PipelineBoard({ media }: { media: Record<string, ClipMedia> }) {
       {/* the archive is one navigation away, and says how much is in it */}
       {archived > 0 ? (
         <ButtonLink href="/content" variant="outline" icon="library" className="self-start">
-          {t('unit.clips', { n: archived })} انتهت — اطّلع عليها في المحتوى
+          {t('unit.clips', { n: archived })} finished — view in Content
         </ButtonLink>
       ) : null}
     </>
@@ -190,9 +190,9 @@ function LaneEmpty({ lane, archived }: { lane: Lane; archived: number }) {
   return archived > 0 ? (
     <Empty
       icon="check-circle"
-      headline="كل العمل هنا انتهى"
-      body="كل المقاطع نُشرت أو حُسمت — تجدها في صفحة «المحتوى». ابدأ فيديو جديدًا متى كنت جاهزًا."
-      action={{ label: 'افتح المحتوى', href: '/content' }}
+      headline="All work here is finished"
+      body="Every clip has been published or resolved — find them on the Content page. Start a new source video whenever you are ready."
+      action={{ label: 'Open Content', href: '/content' }}
     />
   ) : (
     <Empty
@@ -222,11 +222,11 @@ function StuckNotice({ stuck }: { stuck: StuckPublish[] }) {
     <Callout
       tone="warn"
       icon="history"
-      title={`${stuck.length} ${stuck.length === 1 ? 'مقطع متوقف' : 'مقاطع متوقفة'} في «جاري النشر»`}
+      title={`${stuck.length} ${stuck.length === 1 ? 'clip stuck' : 'clips stuck'} in "Publishing"`}
     >
       <p className="text-xs leading-relaxed">
-        n8n استلم الطلب وأعاد 200، ثم ماتت التشغيلة دون إعلان. المصحّح يعيدها إلى «معتمد» في أول استطلاع —{' '}
-        <strong className="font-semibold">يرجع إلى الخلف فقط</strong>، ولا يقدّم شيئًا إلى «منشور» أبدًا.
+        n8n accepted the request with 200, then the workflow run died silently. The reconciler rolls it back to &ldquo;Approved&rdquo; on the next poll —{' '}
+        <strong className="font-semibold">it only ever steps backwards</strong>, and never advances anything to &ldquo;Published&rdquo;.
       </p>
       <ul className="mt-2 flex flex-col gap-1">
         {stuck.map((s) => (
@@ -240,7 +240,7 @@ function StuckNotice({ stuck }: { stuck: StuckPublish[] }) {
             </span>
             <span className="flex items-center gap-[5px] font-mono text-mono-sm text-ink-500">
               <Icon name="arrow-left" size={11} className="rtl:rotate-180" />
-              معتمد
+              Approved
             </span>
           </li>
         ))}

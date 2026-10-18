@@ -30,15 +30,15 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 export type ActionResult = { ok: boolean; message: string }
 
 /** zod guarantees at least one issue on failure; the index does not. */
-const issue = (e: z.ZodError): string => e.issues[0]?.message ?? 'قيمة غير صالحة.'
+const issue = (e: z.ZodError): string => e.issues[0]?.message ?? 'Invalid value.'
 
 const slugSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, 'المعرّف يقبل الحروف اللاتينية الصغيرة والأرقام والشرطة فقط، من ٣ إلى ٤٠ خانة.')
+  .regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, 'Slug accepts lowercase Latin letters, numbers, and hyphens only (3 to 40 characters).')
 
-const nameSchema = z.string().trim().min(2, 'الاسم قصير جدًا.').max(80, 'الاسم طويل جدًا.')
+const nameSchema = z.string().trim().min(2, 'Name is too short.').max(80, 'Name is too long.')
 
 const roleSchema = z.enum(['owner', 'admin', 'member', 'viewer'])
 
@@ -69,16 +69,16 @@ export async function switchOrg(orgId: string): Promise<ActionResult> {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!user) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   const orgs = await listMemberships(user.id)
   if (!orgs.some((o) => o.id === orgId)) {
-    return { ok: false, message: 'لست عضوًا في هذه المؤسسة.' }
+    return { ok: false, message: 'You are not a member of this organization.' }
   }
 
   cookies().set(ORG_COOKIE, orgId, cookieOptions)
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'تم التبديل.' }
+  return { ok: true, message: 'Switched organization.' }
 }
 
 /* ── creating ────────────────────────────────────────────────────────────── */
@@ -98,7 +98,7 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!user) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   const name = nameSchema.safeParse(formData.get('name'))
   if (!name.success) return { ok: false, message: issue(name.error) }
@@ -114,7 +114,7 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
     .select('id')
     .eq('slug', slug.data)
     .maybeSingle()
-  if (taken) return { ok: false, message: 'هذا المعرّف مستخدم بالفعل. اختر معرّفًا آخر.' }
+  if (taken) return { ok: false, message: 'This slug is already taken. Choose another one.' }
 
   const { data, error } = await db.rpc('provision_org', {
     p_name: name.data,
@@ -122,13 +122,13 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
     p_owner: user.id,
   })
 
-  if (error) return { ok: false, message: `تعذّر إنشاء المؤسسة: ${error.message}` }
+  if (error) return { ok: false, message: `Could not create organization: ${error.message}` }
 
   const newId = typeof data === 'string' ? data : null
   if (newId) cookies().set(ORG_COOKIE, newId, cookieOptions)
 
   revalidatePath('/', 'layout')
-  return { ok: true, message: `تم إنشاء «${name.data}» والانتقال إليها.` }
+  return { ok: true, message: `Created "${name.data}" and switched to it.` }
 }
 
 /** Latin-ish slug from an Arabic name falls back to a random handle, not to junk. */
@@ -145,7 +145,7 @@ function slugify(name: string): string {
 export async function updateOrg(formData: FormData): Promise<ActionResult> {
   const supabase = createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
-  if (!active) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   try {
     require_(active.role, 'org.rename')
@@ -170,12 +170,12 @@ export async function updateOrg(formData: FormData): Promise<ActionResult> {
   if (error) {
     return {
       ok: false,
-      message: error.code === '23505' ? 'هذا المعرّف مستخدم بالفعل.' : `تعذّر الحفظ: ${error.message}`,
+      message: error.code === '23505' ? 'This slug is already taken.' : `Could not save: ${error.message}`,
     }
   }
 
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'تم حفظ بيانات المؤسسة.' }
+  return { ok: true, message: 'Organization details saved.' }
 }
 
 /* ── invitations ─────────────────────────────────────────────────────────── */
@@ -192,7 +192,7 @@ export async function updateOrg(formData: FormData): Promise<ActionResult> {
 export async function inviteMember(formData: FormData): Promise<ActionResult> {
   const supabase = createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
-  if (!active) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   try {
     require_(active.role, 'org.invite')
@@ -200,13 +200,13 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
     return { ok: false, message: (e as Error).message }
   }
 
-  const email = z.string().email('بريد إلكتروني غير صالح.').safeParse(String(formData.get('email') ?? '').trim())
+  const email = z.string().email('Invalid email address.').safeParse(String(formData.get('email') ?? '').trim())
   if (!email.success) return { ok: false, message: issue(email.error) }
 
   const role = roleSchema.safeParse(formData.get('role') ?? 'member')
-  if (!role.success) return { ok: false, message: 'دور غير معروف.' }
+  if (!role.success) return { ok: false, message: 'Unknown role.' }
   if (role.data === 'owner' && active.role !== 'owner') {
-    return { ok: false, message: 'المالك وحده يستطيع دعوة مالك آخر.' }
+    return { ok: false, message: 'Only the owner can invite another owner.' }
   }
 
   const db = createSupabaseAdminClient()
@@ -225,7 +225,7 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
       .eq('org_id', active.orgId)
       .eq('user_id', existingProfile.user_id)
       .maybeSingle()
-    if (already) return { ok: false, message: 'هذا الشخص عضو في المؤسسة بالفعل.' }
+    if (already) return { ok: false, message: 'This person is already a member of the organization.' }
   }
 
   const token = randomBytes(24).toString('base64url')
@@ -243,8 +243,8 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
       ok: false,
       message:
         error.code === '23505'
-          ? 'توجد دعوة معلّقة لهذا البريد بالفعل.'
-          : `تعذّر إنشاء الدعوة: ${error.message}`,
+          ? 'A pending invitation already exists for this email.'
+          : `Could not create invitation: ${error.message}`,
     }
   }
 
@@ -252,14 +252,14 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
   return {
     ok: true,
     // the token is the deliverable, because nothing will mail it
-    message: `أُنشئت الدعوة. أرسل هذا الرابط بنفسك: /invite/${token}`,
+    message: `Invitation created. Share this link directly: /invite/${token}`,
   }
 }
 
 export async function revokeInvite(id: string): Promise<ActionResult> {
   const supabase = createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
-  if (!active) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   try {
     require_(active.role, 'org.invite')
@@ -274,9 +274,9 @@ export async function revokeInvite(id: string): Promise<ActionResult> {
     .eq('id', id)
     .eq('org_id', active.orgId) // scoped: an id alone must not reach another org's row
 
-  if (error) return { ok: false, message: `تعذّر الإلغاء: ${error.message}` }
+  if (error) return { ok: false, message: `Could not revoke invitation: ${error.message}` }
   revalidatePath('/team')
-  return { ok: true, message: 'أُلغيت الدعوة.' }
+  return { ok: true, message: 'Invitation revoked.' }
 }
 
 /**
@@ -293,7 +293,7 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { ok: false, message: 'سجّل الدخول أولًا لقبول الدعوة.' }
+  if (!user) return { ok: false, message: 'Sign in first to accept the invitation.' }
 
   const db = createSupabaseAdminClient()
 
@@ -303,11 +303,11 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
     .eq('token', token)
     .maybeSingle()
 
-  if (!invite) return { ok: false, message: 'رابط الدعوة غير صالح.' }
-  if (invite.revoked_at) return { ok: false, message: 'أُلغيت هذه الدعوة.' }
-  if (invite.accepted_at) return { ok: false, message: 'استُخدمت هذه الدعوة من قبل.' }
+  if (!invite) return { ok: false, message: 'Invalid invitation link.' }
+  if (invite.revoked_at) return { ok: false, message: 'This invitation has been revoked.' }
+  if (invite.accepted_at) return { ok: false, message: 'This invitation has already been used.' }
   if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
-    return { ok: false, message: 'انتهت صلاحية الدعوة. اطلب دعوة جديدة.' }
+    return { ok: false, message: 'This invitation has expired. Request a new one.' }
   }
 
   const { error: joinError } = await db
@@ -317,7 +317,7 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
       { onConflict: 'org_id,user_id', ignoreDuplicates: true },
     )
 
-  if (joinError) return { ok: false, message: `تعذّر الانضمام: ${joinError.message}` }
+  if (joinError) return { ok: false, message: `Could not join organization: ${joinError.message}` }
 
   await db
     .from('invitations')
@@ -326,7 +326,7 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
 
   cookies().set(ORG_COOKIE, invite.org_id, cookieOptions)
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'انضممت إلى المؤسسة.' }
+  return { ok: true, message: 'Joined the organization.' }
 }
 
 /* ── membership changes ──────────────────────────────────────────────────── */
@@ -334,7 +334,7 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
 export async function removeMember(userId: string): Promise<ActionResult> {
   const supabase = createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
-  if (!active) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   try {
     require_(active.role, 'org.removeMember')
@@ -354,13 +354,13 @@ export async function removeMember(userId: string): Promise<ActionResult> {
   if (error) return { ok: false, message: error.message }
 
   revalidatePath('/team')
-  return { ok: true, message: 'أُزيل العضو من المؤسسة.' }
+  return { ok: true, message: 'Member removed from the organization.' }
 }
 
 export async function changeRole(userId: string, role: MemberRole): Promise<ActionResult> {
   const supabase = createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
-  if (!active) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   try {
     require_(active.role, 'org.changeRole')
@@ -369,7 +369,7 @@ export async function changeRole(userId: string, role: MemberRole): Promise<Acti
   }
 
   const parsed = roleSchema.safeParse(role)
-  if (!parsed.success) return { ok: false, message: 'دور غير معروف.' }
+  if (!parsed.success) return { ok: false, message: 'Unknown role.' }
 
   const db = createSupabaseAdminClient()
   const { error } = await db
@@ -380,5 +380,5 @@ export async function changeRole(userId: string, role: MemberRole): Promise<Acti
 
   if (error) return { ok: false, message: error.message }
   revalidatePath('/team')
-  return { ok: true, message: 'تم تحديث الدور.' }
+  return { ok: true, message: 'Role updated.' }
 }

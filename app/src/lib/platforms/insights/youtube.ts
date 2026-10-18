@@ -94,7 +94,7 @@ async function fetchYoutubeJson<T>(
     // 400/403 = bad key / API not enabled / quota — the user can fix those.
     if (res.status === 400 || res.status === 403) {
       throw new UserFacingError(
-        'يوتيوب رفض الطلب — راجع مفتاح API وتأكّد من أن YouTube Data API v3 مفعّل.',
+        'YouTube rejected the request — check your API key and make sure YouTube Data API v3 is enabled.',
       )
     }
     throw new Error(`youtube ${path} responded ${res.status}`)
@@ -124,7 +124,7 @@ export const fetchYoutubeInsights: InsightsAdapter = async (
     getSecret(orgId, SECRET_KEYS.youtubeChannelId),
   ])
   if (!apiKey || !channelId) {
-    throw new UserFacingError('اربط يوتيوب أولًا — مفتاح API ومعرف القناة')
+    throw new UserFacingError('Connect YouTube first — API key and channel ID required')
   }
 
   const channels = await fetchYoutubeJson(
@@ -133,7 +133,7 @@ export const fetchYoutubeInsights: InsightsAdapter = async (
     channelsSchema,
   )
   const channel = channels.items?.[0]
-  if (!channel) throw new UserFacingError('لا توجد قناة بهذا المعرف — راجع معرف القناة.')
+  if (!channel) throw new UserFacingError('No channel found with this ID — check the channel ID.')
 
   const totals = {
     followers: toCount(channel.statistics?.subscriberCount),

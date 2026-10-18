@@ -1,13 +1,31 @@
 'use server'
 
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { appUrl } from '@/lib/urls'
 
-/** Sign the user out and return to the login page. */
+/** Sign the user out and return to the login page on the dashboard host. */
 export async function signOut(): Promise<void> {
-  const supabase = createSupabaseServerClient()
-  await supabase.auth.signOut()
-  // Absolute: sign-out happens on the dashboard host, /login lives on the apex.
-  redirect(`${appUrl()}/login`)
+  try {
+    const supabase = createSupabaseServerClient()
+    await supabase.auth.signOut()
+  } catch {
+    // Continue to explicit cookie wipe
+  }
+  try {
+    const cookieStore = cookies()
+    const domain = process.env.COOKIE_DOMAIN?.trim() || undefined
+    const secure = process.env.NODE_ENV === 'production'
+    for (const c of cookieStore.getAll()) {
+      if (c.name.startsWith('sb-') || c.name === 'uwu_active_org') {
+        cookieStore.set(c.name, '', { path: '/', maxAge: 0, expires: new Date(0), sameSite: 'lax', secure })
+        if (domain) {
+          cookieStore.set(c.name, '', { path: '/', domain, maxAge: 0, expires: new Date(0), sameSite: 'lax', secure })
+        }
+      }
+    }
+  } catch {
+    // Ignore if cookie store is read-only
+  }
+  redirect('/login')
 }

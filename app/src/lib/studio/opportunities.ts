@@ -79,15 +79,15 @@ export type CustomerPlan = {
 };
 
 export const STAGE_TITLE: Record<PlanStage, string> = {
-  setup: 'التأسيس',
-  production: 'الإنتاج',
-  growth: 'التوسّع',
+  setup: 'Setup',
+  production: 'Production',
+  growth: 'Growth',
 };
 
 export const STAGE_LEDE: Record<PlanStage, string> = {
-  setup: 'ما يجعل الآلة قادرة على العمل أصلًا.',
-  production: 'ما يحوّل الآلة إلى مقاطع منشورة.',
-  growth: 'ما يقرّب الوتيرة والتكلفة من الأرقام التي كتبتها بنفسك.',
+  setup: 'What gets the machine ready to run.',
+  production: 'What turns the machine into published clips.',
+  growth: 'What brings your pace and cost in line with the targets you set.',
 };
 
 export const STAGE_ICON: Record<PlanStage, IconName> = {
@@ -103,9 +103,9 @@ export const STATE_TONE: Record<PlanState, Tone> = {
 };
 
 export const STATE_LABEL: Record<PlanState, string> = {
-  done: 'منجز',
-  ready: 'ابدأ الآن',
-  blocked: 'موقوف',
+  done: 'Done',
+  ready: 'Start now',
+  blocked: 'Blocked',
 };
 
 export const STATE_ICON: Record<PlanState, IconName> = {
@@ -193,9 +193,9 @@ function factsFrom(view: StudioView): Facts {
     processedSources: view.sources.done.length,
     goalCount: view.goals.length,
     goalLine: behind
-      ? `أنت متأخّر عن الوتيرة: ${behind.achieved} من ${behind.expected} متوقّعة، ومتبقٍ ${behind.daysLeft} يوم.`
+      ? `Behind pace: ${behind.achieved} of ${behind.expected} expected, ${behind.daysLeft}d left.`
       : lead
-        ? `الهدف القائم: ${lead.achieved} من ${lead.goal.target}، ومتبقٍ ${lead.daysLeft} يوم.`
+        ? `Active goal: ${lead.achieved} of ${lead.goal.target}, ${lead.daysLeft}d left.`
         : '',
     budgetUsd: profile.monthlyBudgetUsd,
     ceilingUsd: Math.round(view.costs.ceilingUsd),
@@ -240,12 +240,12 @@ const SPECS: StepSpec[] = [
     stage: 'setup',
     needs: [],
     href: '/profile',
-    cta: 'افتح ملف المحتوى',
+    cta: 'Open Content Profile',
     build: (f) => ({
-      title: 'عرّف مشروعك في ملف المحتوى',
+      title: 'Define your project in the Content Profile',
       reason: f.described
-        ? `مجالك «${f.profile.domain}» وهدفك «${f.profile.mainGoal}»، وكل خطوة تحتها تُقاس على هذين السطرين.`
-        : 'الخطة كلها تُبنى على مجالك وهدفك وجمهورك، ولا يوجد أي منها مكتوبًا حتى الآن — فتبقى النصائح عامة لا تخصّك.',
+        ? `Your niche is "${f.profile.domain}" and your goal is "${f.profile.mainGoal}" — every step below is measured against these two lines.`
+        : 'The entire plan is built around your niche, goal, and audience, none of which are filled in yet — so recommendations remain generic.',
       done: f.described,
     }),
   },
@@ -254,12 +254,12 @@ const SPECS: StepSpec[] = [
     stage: 'setup',
     needs: [],
     href: '/connections',
-    cta: 'افتح صفحة الاتصال',
+    cta: 'Open Connections',
     build: (f) => ({
-      title: 'اربط n8n بلوحة التحكم',
+      title: 'Connect n8n to the dashboard',
       reason: f.n8nConnected
-        ? 'محرّك الأتمتة متصل، وهو الذي ينفّذ كل تشغيل.'
-        : 'لا يوجد محرّك أتمتة متصل، فلا سبيل لتحويل أي فيديو إلى مقاطع.',
+        ? 'The automation engine is connected and executes every workflow run.'
+        : 'No automation engine is connected, so videos cannot be turned into clips.',
       done: f.n8nConnected,
     }),
   },
@@ -268,12 +268,12 @@ const SPECS: StepSpec[] = [
     stage: 'setup',
     needs: ['plan-n8n'],
     href: '/connections',
-    cta: 'ثبّت المسار',
+    cta: 'Install workflow',
     build: (f) => ({
-      title: 'ثبّت مسار الإنتاج داخل n8n',
+      title: 'Install the production workflow in n8n',
       reason: f.workflowInstalled
-        ? 'مسار الإنتاج مثبّت: تنزيل، اختيار اللحظات، قصّ رأسي، ثم كتابة المقاطع كمسوّدات.'
-        : 'الاتصال وحده لا يكفي؛ المسار هو ما يقصّ الفيديو الطويل إلى مقاطع رأسية.',
+        ? 'Production workflow installed: download, moment selection, vertical crop, and draft creation.'
+        : 'Connecting n8n alone is not enough; the workflow is what cuts long videos into vertical clips.',
       done: f.workflowInstalled,
     }),
   },
@@ -282,13 +282,13 @@ const SPECS: StepSpec[] = [
     stage: 'setup',
     needs: [],
     href: '/connections',
-    cta: 'اربط منصة',
+    cta: 'Connect platform',
     build: (f) => ({
-      title: 'اربط منصة نشر واحدة على الأقل',
+      title: 'Connect at least one publishing platform',
       reason:
         f.connected > 0
-          ? `عدد المنصات المتصلة: ${f.connected}، وهي وحدها ما يمكن النشر عليه.`
-          : 'لا توجد منصة متصلة، فالمقاطع سوف تُنتَج ولا تجد مكانًا تُنشر فيه.',
+          ? `${f.connected} connected platform(s) ready for publishing.`
+          : 'No platform is connected, so produced clips have nowhere to be published.',
       done: f.connected > 0,
     }),
   },
@@ -297,13 +297,13 @@ const SPECS: StepSpec[] = [
     stage: 'production',
     needs: ['plan-workflow'],
     href: '/studio',
-    cta: 'افتح الاستديو',
+    cta: 'Open Studio',
     build: (f) => ({
-      title: 'أضف أول فيديو مصدر',
+      title: 'Add your first source video',
       reason:
         f.sources > 0
-          ? `عدد الفيديوهات المضافة: ${f.sources}، والمعالَج منها: ${f.processedSources}.`
-          : 'لا يوجد فيديو طويل واحد في الاستديو، والإنتاج كله يبدأ من هنا.',
+          ? `Added videos: ${f.sources}, processed: ${f.processedSources}.`
+          : 'There are no long-form videos in the Studio yet, and all production starts here.',
       done: f.sources > 0,
     }),
   },
@@ -312,14 +312,14 @@ const SPECS: StepSpec[] = [
     stage: 'production',
     needs: ['plan-source'],
     href: '/pipeline',
-    cta: 'افتح خط الإنتاج',
+    cta: 'Open Pipeline',
     build: (f) => ({
-      title: 'راجع المقاطع واعتمد ما يصلح للنشر',
+      title: 'Review clips and approve what is ready to publish',
       reason: f.reviewed
-        ? `عدد المسوّدات المنتظرة قرارك الآن: ${f.drafts}.`
-        : `عدد المسوّدات المنتظرة قرارك: ${f.drafts}. المراجعة البشرية هي القاعدة الأولى في هذا النظام: لا يُنشر شيء قبل موافقتك.`,
+        ? `Drafts currently awaiting your decision: ${f.drafts}.`
+        : `Drafts awaiting your decision: ${f.drafts}. Human review is the first rule of this system: nothing publishes without your approval.`,
       done: f.reviewed,
-      blocker: f.totalClips === 0 ? 'لم يُنتج المسار أي مقطع بعد؛ انتظر انتهاء التشغيل الأول.' : undefined,
+      blocker: f.totalClips === 0 ? 'The pipeline has not produced any clips yet; wait for the first run to finish.' : undefined,
     }),
   },
   {
@@ -327,13 +327,13 @@ const SPECS: StepSpec[] = [
     stage: 'production',
     needs: ['plan-platform', 'plan-review'],
     href: '/pipeline',
-    cta: 'انشر مقطعًا',
+    cta: 'Publish a clip',
     build: (f) => ({
-      title: 'انشر أول مقطع',
+      title: 'Publish your first clip',
       reason:
         f.publishedClips > 0
-          ? `عدد المقاطع المنشورة حتى الآن: ${f.publishedClips}.`
-          : `عدد المقاطع المعتمدة الجاهزة للنشر الآن: ${f.approved}. لا قيمة لمقطع يبقى داخل اللوحة.`,
+          ? `Clips published so far: ${f.publishedClips}.`
+          : `Approved clips ready to publish now: ${f.approved}. A clip sitting in the dashboard delivers no value until published.`,
       done: f.publishedClips > 0,
     }),
   },
@@ -342,15 +342,15 @@ const SPECS: StepSpec[] = [
     stage: 'growth',
     needs: [],
     href: '/goals',
-    cta: 'حدّد هدفًا',
+    cta: 'Set a goal',
     build: (f) => ({
-      title: 'حوّل هدفك إلى رقم يُقاس',
+      title: 'Turn your goal into a measurable target',
       reason:
         f.goalCount > 0
           ? f.goalLine
           : filled(f.profile.mainGoal)
-            ? `هدفك المكتوب «${f.profile.mainGoal}» بلا رقم تحته، فلا سبيل لمعرفة هل أنت متقدّم أم متأخّر.`
-            : 'لا يوجد هدف رقمي لهذه الفترة، فلا سبيل لقياس التقدّم من الثبات.',
+            ? `Your stated goal "${f.profile.mainGoal}" has no numeric target underneath it, so there is no way to tell if you are ahead or behind.`
+            : 'No numeric goal is set for this period, so progress cannot be measured.',
       done: f.goalCount > 0,
     }),
   },
@@ -359,15 +359,15 @@ const SPECS: StepSpec[] = [
     stage: 'growth',
     needs: ['plan-workflow'],
     href: '/studio',
-    cta: 'عالج فيديو جديدًا',
+    cta: 'Process new video',
     build: (f) => {
       const need = Math.max(0, f.statedPerWeek * COVER_WEEKS - f.stock);
       return {
-        title: 'وفّر مخزونًا يكفي وتيرتك',
+        title: 'Build enough clip inventory to cover your cadence',
         reason:
           need === 0
-            ? `المخزون الجاهز ${f.stock} مقطع، ويغطي ${f.weeksOfCover} أسبوع من وتيرتك المكتوبة (${f.statedPerWeek} أسبوعيًا).`
-            : `وتيرتك المكتوبة ${f.statedPerWeek} أسبوعيًا تستهلك المخزون الحالي (${f.stock} مقطع) قبل أسبوعين. عالج ${Math.ceil(need / CLIPS_PER_SOURCE)} فيديو مصدر إضافيًا.`,
+            ? `Ready inventory is ${f.stock} clip(s), covering ${f.weeksOfCover} week(s) at your target cadence (${f.statedPerWeek}/week).`
+            : `Your target cadence of ${f.statedPerWeek}/week will exhaust current inventory (${f.stock} clip(s)) in under two weeks. Process ${Math.ceil(need / CLIPS_PER_SOURCE)} more source video(s).`,
         done: need === 0,
       };
     },
@@ -377,13 +377,13 @@ const SPECS: StepSpec[] = [
     stage: 'growth',
     needs: ['plan-publish'],
     href: '/calendar',
-    cta: 'افتح التقويم',
+    cta: 'Open Calendar',
     build: (f) => ({
-      title: `ارفع وتيرة النشر إلى ${f.statedPerWeek} أسبوعيًا`,
+      title: `Raise publishing cadence to ${f.statedPerWeek}/week`,
       reason:
         f.cadenceGap === 0
-          ? `الوتيرة الفعلية ${f.actualPerWeek} أسبوعيًا، عند مستوى ما كتبته (${f.statedPerWeek}) أو فوقه.`
-          : `كتبت في ملفك وتيرة ${f.statedPerWeek} أسبوعيًا، والفعلي خلال آخر أسبوعين ${f.actualPerWeek}. الفارق ${f.cadenceGap} مقطع كل أسبوع.`,
+          ? `Actual cadence is ${f.actualPerWeek}/week, meeting or exceeding your target (${f.statedPerWeek}).`
+          : `You set a target of ${f.statedPerWeek}/week in your profile, while actual output over the last two weeks is ${f.actualPerWeek}. Gap: ${f.cadenceGap} clip(s)/week.`,
       done: f.cadenceGap === 0,
     }),
   },
@@ -392,15 +392,15 @@ const SPECS: StepSpec[] = [
     stage: 'growth',
     needs: ['plan-publish'],
     href: '/connections',
-    cta: 'اربط منصة ثانية',
+    cta: 'Connect second platform',
     build: (f) => ({
-      title: 'وسّع النشر إلى منصة ثانية',
+      title: 'Expand publishing to a second platform',
       reason:
         f.connected > 1
-          ? `تنشر على ${f.connected} منصات، والمقطع الواحد يُقاس على كل واحدة منها على حدة.`
+          ? `Publishing across ${f.connected} platforms, with each clip measured per platform.`
           : filled(f.profile.audience)
-            ? `تنشر على منصة واحدة، وجمهورك «${f.profile.audience}» لا يجتمع كله في مكان واحد.`
-            : 'تنشر على منصة واحدة، وهذا سقف واحد للوصول مهما زاد الإنتاج.',
+            ? `You publish on one platform, and your audience ("${f.profile.audience}") is not all in one place.`
+            : 'You publish on a single platform, capping your reach regardless of production volume.',
       done: f.connected > 1,
     }),
   },
@@ -409,21 +409,21 @@ const SPECS: StepSpec[] = [
     stage: 'growth',
     needs: [],
     href: '/tools',
-    cta: 'راجع الأدوات',
+    cta: 'Review tools',
     build: (f) => {
       if (f.budgetUsd === 0) {
         return {
-          title: 'اكتب ميزانيتك الشهرية',
-          reason: 'لا توجد ميزانية مكتوبة في ملفك، فلا يمكن الحكم على أي أداة بأنها فوق طاقتك أو تحتها.',
+          title: 'Set your monthly budget',
+          reason: 'No monthly budget is set in your profile, so tool costs cannot be evaluated against a target.',
           done: false,
         };
       }
       const over = f.ceilingUsd > f.budgetUsd;
       return {
-        title: 'اضبط تكلفة أدواتك على ميزانيتك',
+        title: 'Align your tool stack cost with your budget',
         reason: over
-          ? `سقف أدواتك الحالية ${f.ceilingUsd} دولار شهريًا، وميزانيتك المكتوبة ${f.budgetUsd} دولار. المصروف الفعلي حتى الآن ${f.spentUsd} دولار.`
-          : `المصروف الفعلي ${f.spentUsd} دولار، والسقف ${f.ceilingUsd} دولار، وكلاهما داخل ميزانيتك المكتوبة (${f.budgetUsd} دولار).`,
+          ? `Your active tool ceiling is $${f.ceilingUsd}/mo against a stated budget of $${f.budgetUsd}/mo. Actual spend so far: $${f.spentUsd}.`
+          : `Actual spend is $${f.spentUsd} and ceiling is $${f.ceilingUsd}, both within your stated budget ($${f.budgetUsd}/mo).`,
         done: !over,
       };
     },
@@ -433,12 +433,12 @@ const SPECS: StepSpec[] = [
     stage: 'growth',
     needs: ['plan-platform'],
     href: '/connections',
-    cta: 'جدّد الصلاحية',
+    cta: 'Renew access',
     build: (f) => ({
-      title: 'جدّد الحسابات التي لا تتجدّد صلاحيتها تلقائيًا',
+      title: 'Renew accounts that do not auto-refresh',
       reason: f.expiring
-        ? `صلاحية ${f.expiring.count} حساب تنتهي ${f.expiring.days === 0 ? 'خلال أقل من يوم' : `خلال ${f.expiring.days} يوم`} ولا تتجدّد تلقائيًا، وانتهاؤها يوقف النشر بلا إنذار.`
-        : 'لا يوجد حساب على وشك انتهاء الصلاحية.',
+        ? `${f.expiring.count} account(s) expire ${f.expiring.days === 0 ? 'in under a day' : `in ${f.expiring.days} day(s)`} without auto-renewal — expiration stops publishing without warning.`
+        : 'No connected accounts are close to expiring.',
       /* «no account is expiring» is only true once an account exists — otherwise
          this would read as done on a workspace that has connected nothing. */
       done: f.connected > 0 && f.expiring === null,
@@ -448,7 +448,7 @@ const SPECS: StepSpec[] = [
 
 /* ── derivation ──────────────────────────────────────────────────────────── */
 
-const DEPENDS_ON = 'يعتمد على';
+const DEPENDS_ON = 'Depends on';
 
 /**
  * Every unfinished step that sits behind this one, directly or through another
@@ -525,25 +525,25 @@ export function derivePlan(view: StudioView): CustomerPlan {
 
 function headlineFor(f: Facts, doneCount: number, total: number): string {
   if (!f.described) {
-    return 'هذه خطة عامة حتى الآن: اكتب مجالك وهدفك وجمهورك في ملف المحتوى، وسوف تُعاد صياغة كل خطوة على وضعك أنت.';
+    return 'This is a starter plan for now: fill in your niche, goal, and audience in the Content Profile to tailor every step to your workspace.';
   }
   if (doneCount === total) {
-    return `كل خطوات الخطة منجزة: وتيرتك الفعلية ${f.actualPerWeek} أسبوعيًا مقابل ${f.statedPerWeek} مكتوبة، والمخزون يغطي ${f.weeksOfCover} أسبوع.`;
+    return `All plan steps complete: actual cadence is ${f.actualPerWeek}/week vs. ${f.statedPerWeek} target, with inventory covering ${f.weeksOfCover} week(s).`;
   }
-  return `خطة مبنية على هدفك المكتوب «${f.profile.mainGoal}» ووتيرة ${f.statedPerWeek} أسبوعيًا. المنجز ${doneCount} من ${total}.`;
+  return `Plan tailored to your goal "${f.profile.mainGoal}" at ${f.statedPerWeek}/week. Completed ${doneCount} of ${total}.`;
 }
 
-const NOT_WRITTEN = 'غير مكتوب';
+const NOT_WRITTEN = 'Not set';
 
 /** the four profile answers the steps above actually read — nothing else is claimed */
 function basisOf(f: Facts): PlanFact[] {
   return [
-    { label: 'الهدف الرئيسي', value: f.profile.mainGoal || NOT_WRITTEN, filled: filled(f.profile.mainGoal) },
-    { label: 'الجمهور', value: f.profile.audience || NOT_WRITTEN, filled: filled(f.profile.audience) },
-    { label: 'الوتيرة المطلوبة', value: `${f.statedPerWeek} أسبوعيًا`, filled: true },
+    { label: 'Main goal', value: f.profile.mainGoal || NOT_WRITTEN, filled: filled(f.profile.mainGoal) },
+    { label: 'Audience', value: f.profile.audience || NOT_WRITTEN, filled: filled(f.profile.audience) },
+    { label: 'Target cadence', value: `${f.statedPerWeek}/week`, filled: true },
     {
-      label: 'الميزانية الشهرية',
-      value: f.budgetUsd > 0 ? `${f.budgetUsd} دولار` : NOT_WRITTEN,
+      label: 'Monthly budget',
+      value: f.budgetUsd > 0 ? `$${f.budgetUsd}` : NOT_WRITTEN,
       filled: f.budgetUsd > 0,
     },
   ];

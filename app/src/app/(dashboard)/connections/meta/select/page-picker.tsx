@@ -23,14 +23,14 @@ export function MetaPagePicker({ pages }: { pages: MetaPageChoice[] }): JSX.Elem
   if (pages.length === 0) {
     return (
       <section className="card p-6">
-        <h2 className="text-lead font-semibold text-fg">لا توجد صفحات يمكن النشر عليها</h2>
+        <h2 className="text-lead font-semibold text-fg">No publishable Facebook Pages found</h2>
         <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-muted">
-          حسابك على فيسبوك لا يدير أي صفحة — والنشر يتم من صفحة، لا من حساب شخصي. أنشئ
-          صفحة أو اطلب دور «محرّر» عليها، ثم أعد تسجيل الدخول.
+          Your Facebook account does not manage any Pages — and publishing requires a Facebook Page, not a personal
+          profile. Create a Page or request Editor access on an existing Page, then sign in again.
         </p>
         <form action={cancelMetaSelection} className="mt-5">
           <Button type="submit" variant="outline">
-            رجوع إلى الاتصالات
+            Back to Connections
           </Button>
         </form>
       </section>
@@ -57,24 +57,24 @@ export function MetaPagePicker({ pages }: { pages: MetaPageChoice[] }): JSX.Elem
           <div className="min-w-0 flex-1">
             <p className="truncate text-card font-semibold text-fg">{page.name}</p>
             <p className="mt-0.5 truncate text-xs text-muted">
-              {page.category ?? 'صفحة'} · <span className="ltr font-mono">{page.id}</span>
+              {page.category ?? 'Page'} · <span className="ltr font-mono">{page.id}</span>
             </p>
 
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
               {page.instagram ? (
                 <span className="inline-flex items-center gap-1.5 text-success">
                   <Avatar src={page.instagram.avatarUrl} alt="" size={16} fallback="ig" />
-                  إنستجرام:{' '}
+                  Instagram:{' '}
                   <span className="ltr font-medium">
                     {page.instagram.username ? `@${page.instagram.username}` : page.instagram.id}
                   </span>
                 </span>
               ) : (
-                <span className="text-muted">لا يوجد إنستجرام احترافي مرتبط بهذه الصفحة</span>
+                <span className="text-muted">No professional Instagram account linked to this Page</span>
               )}
 
               {!page.canPublish && (
-                <span className="text-warning">ليس لديك صلاحية النشر على هذه الصفحة</span>
+                <span className="text-warning">You do not have publishing permissions for this Page</span>
               )}
             </div>
           </div>
@@ -85,7 +85,7 @@ export function MetaPagePicker({ pages }: { pages: MetaPageChoice[] }): JSX.Elem
 
       <form action={cancelMetaSelection} className="pt-2">
         <Button type="submit" variant="ghost" size="sm">
-          إلغاء — لا تربط أي صفحة
+          Cancel — do not connect a Page
         </Button>
       </form>
     </div>
@@ -96,7 +96,7 @@ function ChooseButton({ disabled }: { disabled: boolean }): JSX.Element {
   const { pending } = useFormStatus()
   return (
     <Button type="submit" variant="solid" size="sm" disabled={disabled || pending}>
-      {pending ? 'جارٍ الربط…' : 'اختر هذه'}
+      {pending ? 'Connecting…' : 'Select Page'}
     </Button>
   )
 }

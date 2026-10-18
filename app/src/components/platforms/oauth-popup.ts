@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
  * Connecting a platform, without a refresh — and without a realtime service.
  *
  * The owner's complaint was exact: you sign in on Facebook, you come back, and
- * the card still says «مفصول» until you reload. The reflex answer to that is a
+ * the card still says "Disconnected" until you reload. The reflex answer to that is a
  * realtime database. It is the wrong answer, because it misreads whose event
  * this is: a realtime channel exists so that a browser can learn about something
  * that happened SOMEWHERE ELSE — another user, a worker, a webhook. This event

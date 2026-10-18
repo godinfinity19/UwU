@@ -136,7 +136,7 @@ export async function getOrgTier(orgId: string): Promise<Tier> {
   const { data, error } = await admin.from('settings').select('*').eq('org_id', orgId).maybeSingle();
   if (error) {
     console.error('[quota] settings read failed:', error.message);
-    throw new UserFacingError('تعذّر قراءة باقة المؤسسة — أعد المحاولة بعد قليل.');
+    throw new UserFacingError('Could not read organization plan — please try again shortly.');
   }
   return mapSettings(data as SettingsRow | null).tier;
 }
@@ -145,14 +145,14 @@ export async function getOrgTier(orgId: string): Promise<Tier> {
 
 function verdictMessage(plan: Plan, used: number, remaining: number, periodEnd: Date): string {
   if (remaining > 0) {
-    return `تبقّى ${remaining} من ${plan.monthlySourceVideos} فيديو مصدر في ${plan.nameAr} خلال هذا الشهر.`;
+    return `${remaining} of ${plan.monthlySourceVideos} source videos remaining on ${plan.nameAr} this month.`;
   }
-  const renewal = `تتجدّد الحصة في ${fullDate(periodEnd.toISOString())}`;
+  const renewal = `Quota renews on ${fullDate(periodEnd.toISOString())}`;
   const next = nextPlanAfter(plan.id);
   const route = next
-    ? `للحصول على حدّ أعلى انتقل إلى ${next.nameAr} من صفحة الاشتراك والاستهلاك.`
-    : 'للحصول على حدّ أعلى تواصل معنا من صفحة الاشتراك والاستهلاك.';
-  return `استُهلك حدّ ${plan.nameAr} بالكامل: ${used} من ${plan.monthlySourceVideos} فيديو مصدر هذا الشهر. ${renewal}. ${route}`;
+    ? `Upgrade to ${next.nameAr} from the Subscription & Usage page for a higher limit.`
+    : 'Contact us from the Subscription & Usage page for a higher limit.';
+  return `${plan.nameAr} limit reached: ${used} of ${plan.monthlySourceVideos} source videos used this month. ${renewal}. ${route}`;
 }
 
 /**
@@ -183,7 +183,7 @@ export async function checkMonthlyQuota(orgId: string, tier: Tier): Promise<Quot
 
   if (error) {
     console.error('[quota] source_videos count failed:', error.message);
-    throw new UserFacingError('تعذّر التحقّق من حصة الباقة الشهرية — أعد المحاولة بعد قليل.');
+    throw new UserFacingError('Could not verify monthly plan quota — please try again shortly.');
   }
 
   const used = count ?? 0;

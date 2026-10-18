@@ -30,7 +30,7 @@ const tiktokTokenSchema = z.object({
 
 const tiktok: OAuthProvider = {
   id: 'tiktok',
-  labelAr: 'تسجيل الدخول بتيك توك',
+  labelAr: 'Sign in with TikTok',
   appKeys: { clientId: SECRET_KEYS.tiktokClientKey, clientSecret: SECRET_KEYS.tiktokClientSecret },
   tokenKey: SECRET_KEYS.tiktokAccessToken,
   usesPkce: true,
@@ -113,7 +113,7 @@ const googleTokenSchema = z.object({
 
 const youtube: OAuthProvider = {
   id: 'youtube',
-  labelAr: 'تسجيل الدخول بيوتيوب',
+  labelAr: 'Sign in with YouTube',
   appKeys: { clientId: SECRET_KEYS.youtubeOauthClientId, clientSecret: SECRET_KEYS.youtubeOauthClientSecret },
   tokenKey: SECRET_KEYS.youtubeOauthAccessToken,
   usesPkce: false,
@@ -337,7 +337,7 @@ function metaAuthorizeUrl(clientId: string, redirectUri: string, state: string, 
 
 const facebook: OAuthProvider = {
   id: 'facebook',
-  labelAr: 'تسجيل الدخول بفيسبوك',
+  labelAr: 'Sign in with Facebook',
   appKeys: { clientId: SECRET_KEYS.metaAppId, clientSecret: SECRET_KEYS.metaAppSecret },
   tokenKey: SECRET_KEYS.facebookPageToken,
   usesPkce: false,
@@ -348,7 +348,7 @@ const facebook: OAuthProvider = {
 
 const instagram: OAuthProvider = {
   id: 'instagram',
-  labelAr: 'تسجيل الدخول بإنستجرام',
+  labelAr: 'Sign in with Instagram',
   // Instagram (Path A) authenticates through the same Meta App as Facebook.
   appKeys: { clientId: SECRET_KEYS.metaAppId, clientSecret: SECRET_KEYS.metaAppSecret },
   tokenKey: SECRET_KEYS.instagramAccessToken,
@@ -381,7 +381,7 @@ const snapchatTokenSchema = z.object({
 
 const snapchat: OAuthProvider = {
   id: 'snapchat',
-  labelAr: 'تسجيل الدخول بسناب شات',
+  labelAr: 'Sign in with Snapchat',
   appKeys: { clientId: SECRET_KEYS.snapchatClientId, clientSecret: SECRET_KEYS.snapchatClientSecret },
   tokenKey: SECRET_KEYS.snapchatAccessToken,
   usesPkce: false,

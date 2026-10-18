@@ -37,7 +37,7 @@ export async function saveContentProfile(
   try {
     ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
-    return { ok: false, message: 'تعذّر تحديد حسابك، سجّل الدخول من جديد.' }
+    return { ok: false, message: 'Could not verify your account. Please sign in again.' }
   }
 
   /* The content profile steers what the AI writes for the whole org, so it is
@@ -64,7 +64,7 @@ export async function saveContentProfile(
   })
 
   if (!parsed.success) {
-    return { ok: false, message: 'في بيانات غير صحيحة، راجع الحقول.' }
+    return { ok: false, message: 'Invalid data. Please check the fields.' }
   }
 
   const { error } = await supabase
@@ -72,10 +72,10 @@ export async function saveContentProfile(
     .upsert({ org_id: orgId, ...parsed.data }, { onConflict: 'org_id' })
 
   if (error) {
-    return { ok: false, message: `فشل الحفظ: ${error.message}` }
+    return { ok: false, message: `Save failed: ${error.message}` }
   }
 
   revalidatePath('/profile')
   revalidatePath('/overview')
-  return { ok: true, message: 'تم حفظ ملف المحتوى ✅' }
+  return { ok: true, message: 'Content profile saved ✅' }
 }

@@ -44,7 +44,7 @@ import { saveSettings, type FormState } from './actions'
  *
  * `lib/constants.PLATFORMS` lists five, but the zod enum behind this form only
  * admits these three, so offering Snapchat or Instagram here would produce a
- * chip that fails the whole save with "توجد إعدادات غير صحيحة" and no clue which
+ * chip that fails the whole save with "Invalid settings" and no clue which
  * field did it. Narrow the offer instead of shipping a trap.
  */
 const WRITABLE_PLATFORMS = ['youtube', 'tiktok', 'facebook'] as const
@@ -54,9 +54,9 @@ const isWritablePlatform = (p: string): p is WritablePlatform =>
   (WRITABLE_PLATFORMS as readonly string[]).includes(p)
 
 const AUTOMATION_ITEMS: { key: AutomationLevel; label: string }[] = [
-  { key: 'manual', label: 'يدوي' },
-  { key: 'review', label: 'مراجعة' },
-  { key: 'auto', label: 'تلقائي' },
+  { key: 'manual', label: 'Manual' },
+  { key: 'review', label: 'Review' },
+  { key: 'auto', label: 'Auto' },
 ]
 
 const PROVIDER_ITEMS: { key: AiProvider; label: string }[] = [
@@ -108,10 +108,10 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
   return (
     <form ref={formRef} action={formAction}>
       <FormPage>
-        <FormSection title="الأتمتة" hint="مستوى التدخّل البشري في كل نشرة.">
-          <FormRow label="مستوى الأتمتة">
+        <FormSection title="Automation" hint="The level of human involvement required for each run.">
+          <FormRow label="Automation level">
             <Segmented<AutomationLevel>
-              label="مستوى الأتمتة"
+              label="Automation level"
               grow={false}
               value={draft.automationLevel}
               onChange={(v) => set('automationLevel', v)}
@@ -122,15 +122,15 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <CapabilityNote id="settings.automationAuto" />
           <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-500">
             <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-            حتى على «تلقائي»، يمر النشر على حاجز الخادم — لا يوجد مسار في الكود ينشر دون أن يسأل الحاجز أولًا.
+            Even on &ldquo;Auto&rdquo;, publishing passes through the server guard — no code path publishes without consulting the guard first.
           </p>
         </FormSection>
 
-        <FormSection title="حدود النشر" hint="الحاجزين الوحيدين المفروضين فعلًا على السيرفر.">
+        <FormSection title="Publishing Limits" hint="The two guardrails actively enforced on the server.">
           <FormRow
-            label="الحد اليومي للمنشورات"
+            label="Daily post limit"
             htmlFor="daily_post_limit"
-            hint={`نُشر اليوم ${view.todayCount}. صفر يعني بلا حد.`}
+            hint={`Published today: ${view.todayCount}. 0 means unlimited.`}
           >
             <input
               id="daily_post_limit"
@@ -145,17 +145,17 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           </FormRow>
 
           <FormRow
-            label="تأكيد قبل النشر"
+            label="Confirm before publishing"
             aside={
               <Toggle
                 checked={draft.requirePublishConfirmation}
-                label="تأكيد قبل النشر"
+                label="Confirm before publishing"
                 onChange={(v) => set('requirePublishConfirmation', v)}
               />
             }
           >
             <p className="text-xs leading-relaxed text-ink-500">
-              خطوة تأكيد إضافية قبل أي نشر — والحاجز نفسه يرفض الطلب على الخادم إذا غاب التأكيد.
+              Requires an explicit human confirmation step before any publish — the server guard rejects unconfirmed requests.
             </p>
             {/* An unchecked checkbox is absent from FormData, and the action reads
                 `=== 'on'` — so the off state is a missing input, not a `false`. */}
@@ -167,15 +167,14 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <p className="flex items-start gap-2 rounded-in border border-success-line bg-success-wash/60 px-3 py-2 text-xs leading-relaxed text-success-ink">
             <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
             <span>
-              هذان الإعدادان مفروضان على الخادم في{' '}
-              <code className="ltr font-mono">evaluatePublishGuard()</code> — أي طلب نشر يمر عليهما، حتى لو استُدعي
-              من خارج الواجهة.
+              Both settings are enforced server-side in{' '}
+              <code className="ltr font-mono">evaluatePublishGuard()</code> — every publish request passes through them, even if called outside the UI.
             </span>
           </p>
 
-          <FormRow label="المنصات الافتراضية" hint="يُفترض أنها المفاتيح التي تُفعَّل تلقائيًا في نافذة النشر.">
+          <FormRow label="Default platforms" hint="Intended to pre-select these platforms when opening the publish modal.">
             <ChipGroup<WritablePlatform>
-              label="المنصات الافتراضية"
+              label="Default platforms"
               value={draft.defaultPlatforms}
               onChange={(v) => set('defaultPlatforms', v)}
               options={WRITABLE_PLATFORMS.map((p) => ({ key: p, label: L.platform(p) }))}
@@ -186,12 +185,12 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           </FormRow>
           <CapabilityNote id="settings.defaultPlatforms" />
           <p className="text-xs leading-relaxed text-ink-500">
-            سناب شات وإنستجرام غير معروضين هنا لأن الحفظ نفسه لا يقبلهما في هذا العمود.
+            Snapchat and Instagram are omitted here because the database column schema only accepts these three platforms.
           </p>
         </FormSection>
 
-        <FormSection title="التوقيت" hint="يحدّد بداية اليوم الذي يُحسب عليه الحد اليومي.">
-          <FormRow label="المنطقة الزمنية" htmlFor="timezone">
+        <FormSection title="Timezone" hint="Determines the start of the day when counting against the daily post limit.">
+          <FormRow label="Timezone" htmlFor="timezone">
             <select
               id="timezone"
               name="timezone"
@@ -209,10 +208,10 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
           <CapabilityNote id="settings.timezone" />
         </FormSection>
 
-        <FormSection title="مزوّد الذكاء الاصطناعي" hint="المزوّد الأساسي والاحتياطي، وكلاهما يُحفظ في الصف نفسه.">
-          <FormRow label="الأساسي">
+        <FormSection title="AI Provider" hint="Primary and fallback providers, both stored in the same settings row.">
+          <FormRow label="Primary">
             <Segmented<AiProvider>
-              label="المزوّد الأساسي"
+              label="Primary provider"
               grow={false}
               value={draft.aiPrimary}
               onChange={(v) => set('aiPrimary', v)}
@@ -220,9 +219,9 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
             />
             <input type="hidden" name="ai_primary_provider" value={draft.aiPrimary} />
           </FormRow>
-          <FormRow label="الاحتياطي">
+          <FormRow label="Fallback">
             <Segmented<AiProvider>
-              label="المزوّد الاحتياطي"
+              label="Fallback provider"
               grow={false}
               value={draft.aiFallback}
               onChange={(v) => set('aiFallback', v)}
@@ -238,9 +237,9 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
         <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-500">
           <Icon name="info" size={13} className="mt-[2px] shrink-0" />
           <span>
-            قائمة الفجوات المعلنة كلها — لا بنود هذه الصفحة فقط — موجودة في{' '}
+            The complete list of documented capability gaps across the product is available in the{' '}
             <Link href="/help" className="font-medium text-ink-900 underline underline-offset-2">
-              الدليل
+              Guide
             </Link>
             .
           </span>
@@ -258,7 +257,7 @@ export function SettingsForm({ settings }: { settings: Settings | null }): JSX.E
  *
  * Without it the save bar could survive its own success: the action normalises
  * what it writes (a cleared number box submits as `0`, the DB returns `0`), and a
- * bar reading "1 حقل اتغيّر ولسه مش متحفوظين" beside a green "saved" line is a
+ * bar reading "1 unsaved change" beside a green "saved" line is a
  * contradiction. Comparing serialised VALUES rather than object identity is the
  * whole trick — the row object is new on every request under `force-dynamic`, so
  * keying on identity would wipe in-progress edits on any unrelated refresh.
@@ -276,7 +275,7 @@ function useStoredValues<T extends Record<string, unknown>>(stored: T, setDraft:
  * The action's own message, never a pre-written one.
  *
  * A save that failed zod, or hit an RLS error, or lost the session, all come back
- * here with the reason the server gave. Inventing "تم الحفظ" on the client is how
+ * here with the reason the server gave. Inventing "Saved" on the client is how
  * a form ends up reporting success for a row that was never written.
  */
 function ActionResult({ state }: { state: FormState }): JSX.Element | null {

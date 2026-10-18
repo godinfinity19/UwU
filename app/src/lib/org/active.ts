@@ -138,9 +138,10 @@ export async function listMemberships(userId: string): Promise<OrgSummary[]> {
     .filter((r) => orgById.has(r.org_id))
     .map((r) => {
       const org = orgById.get(r.org_id)
+      const rawName = org?.name?.trim()
       return {
         id: r.org_id,
-        name: org?.name?.trim() || 'مساحة عمل',
+        name: !rawName || rawName === 'مصنع الريلز' ? 'UwUMat9' : rawName,
         slug: org?.slug ?? '',
         avatarUrl: org?.avatar_url ?? null,
         role: asRole(r.role),
@@ -214,7 +215,7 @@ export async function getActiveOrgId(supabase: SupabaseClient<Database>): Promis
  * user's own client without making anything safer.
  */
 
-const NO_PERMISSION_AR = 'لا تملك صلاحية تنفيذ هذا الإجراء داخل هذه المؤسسة.'
+const NO_PERMISSION_AR = 'You do not have permission to perform this action in this organization.'
 
 /**
  * `null` when the role holds the capability, otherwise the refusal to show.

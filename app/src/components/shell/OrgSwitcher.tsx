@@ -38,10 +38,10 @@ import { Icon } from '@/components/ui/Icon';
  */
 
 const ROLE_LABEL: Record<MemberRole, string> = {
-  owner: 'مالك',
-  admin: 'مسؤول',
-  member: 'عضو',
-  viewer: 'مطّلع',
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
+  viewer: 'Viewer',
 };
 
 export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSummary[] }) {
@@ -93,7 +93,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`المؤسسة الحالية: ${active.name}`}
+        aria-label={`Current organization: ${active.name}`}
         className="flex items-center gap-2 rounded-in border border-ink-200 bg-white/70 py-[3px] pe-2 ps-[3px] transition-colors duration-150 ease-brand hover:border-ink-300"
       >
         <OrgMark org={active} size={26} />
@@ -113,7 +113,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
             transition={{ duration: 0.16, ease: [0.2, 0.8, 0.25, 1] }}
             className="absolute end-0 top-full z-50 mt-1 w-[286px] rounded-card border border-ink-150 bg-white p-2 shadow-pop"
           >
-            <p className="eyebrow px-2 pb-1 pt-1">المؤسسات</p>
+            <p className="eyebrow px-2 pb-1 pt-1">Organizations</p>
 
             <div className="flex max-h-[240px] flex-col gap-px overflow-y-auto">
               {orgs.map((o) => (
@@ -133,7 +133,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-medium text-ink-900">{o.name}</span>
                     <span className="ltr-num block truncate font-mono text-mono-sm text-ink-500">
-                      @{o.slug} · {o.memberCount} عضو
+                      @{o.slug} · {o.memberCount} {o.memberCount === 1 ? 'member' : 'members'}
                     </span>
                   </span>
                   <span className="shrink-0 rounded-full bg-ink-100 px-[7px] py-[1px] font-mono text-mono-xs text-ink-600">
@@ -173,7 +173,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   onClick={() => setCreating(true)}
                   className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
                 >
-                  <Icon name="plus" size={14} /> إنشاء مؤسسة جديدة
+                  <Icon name="plus" size={14} /> Create new organization
                 </button>
                 <Link
                   href="/team"
@@ -181,7 +181,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   onClick={() => setOpen(false)}
                   className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
                 >
-                  <Icon name="team" size={14} /> الأعضاء والدعوات
+                  <Icon name="team" size={14} /> Members & invitations
                 </Link>
               </>
             )}
@@ -212,23 +212,23 @@ function CreateForm({
       }
     >
       <label className="flex flex-col gap-1">
-        <span className="eyebrow">اسم المؤسسة</span>
+        <span className="eyebrow">Organization name</span>
         <input
           name="name"
           required
           minLength={2}
           maxLength={80}
-          placeholder="وكالة النور"
+          placeholder="Acme Studio"
           className="h-[34px] rounded-in border border-ink-200 bg-white px-2 text-body outline-none focus:border-brand-500"
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="eyebrow">المعرّف (اختياري)</span>
+        <span className="eyebrow">Slug (optional)</span>
         <input
           name="slug"
           dir="ltr"
           pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]"
-          placeholder="al-noor"
+          placeholder="acme-studio"
           className="ltr-num h-[34px] rounded-in border border-ink-200 bg-white px-2 font-mono text-mono-lg outline-none focus:border-brand-500"
         />
       </label>
@@ -238,14 +238,14 @@ function CreateForm({
           disabled={pending}
           className="h-[32px] flex-1 rounded-in bg-ink-900 text-xs font-medium text-white transition-opacity duration-150 disabled:opacity-60"
         >
-          {pending ? 'جارٍ الإنشاء…' : 'إنشاء'}
+          {pending ? 'Creating…' : 'Create'}
         </button>
         <button
           type="button"
           onClick={onCancel}
           className="h-[32px] rounded-in border border-ink-200 px-3 text-xs text-ink-600 transition-colors duration-150 hover:bg-ink-50"
         >
-          إلغاء
+          Cancel
         </button>
       </div>
     </form>
@@ -290,7 +290,7 @@ export function OrgMark({ org, size = 28 }: { org: OrgSummary; size?: number }) 
         backgroundColor: `hsl(${h} 42% 34%)`,
       }}
     >
-      {(org.name.trim()[0] ?? '؟').toUpperCase()}
+      {(org.name.trim()[0] ?? '?').toUpperCase()}
     </span>
   );
 }

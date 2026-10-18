@@ -63,7 +63,7 @@ export function StudioSources({ covers }: { covers: Record<string, string> }): R
     setBusy(true);
     const res = await processLatest(null, new FormData());
     setBusy(false);
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء المعالجة.');
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not start processing.');
     if (res?.ok) router.refresh();
   };
 

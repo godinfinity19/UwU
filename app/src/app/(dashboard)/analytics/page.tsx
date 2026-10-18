@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
 import { ANALYTICS_CAPABILITY, capability } from '@/lib/capability';
 import { cn } from '@/lib/cn';
@@ -17,30 +17,11 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
 import { Empty, ErrorState, SkelBlock } from '@/components/ui/States';
+import { Uwu, type UwuState } from '@/components/uwu/Uwu';
 import { Heatmap } from '@/components/ui/charts/Heatmap';
 import { Sparkline } from '@/components/ui/charts/Sparkline';
 import { useSeriesHover } from '@/components/ui/charts/useSeriesHover';
 
-/**
- * Analytics — including the parts that do not exist.
- *
- * Three of five platforms report nothing at all, and Facebook reports engagement
- * without reach. The temptation is to render those as zeroes and move on. A zero
- * is a measurement; **absent is not a measurement**, and conflating them produces
- * a dashboard that quietly claims Instagram got no views when the truth is nobody
- * ever asked Instagram.
- *
- * So every unmeasured cell says so, every dark platform carries its reason from
- * the capability registry, and the "best hour" refuses to sound confident until it
- * has eight measured posts behind it (`bestTime.isDefault`).
- *
- * Every number on this page comes from the ONE request snapshot in
- * `(dashboard)/layout.tsx` — `view.data.posts` (posts joined with their newest
- * metrics row) and `view.clips`. There is no second fetch: a page that re-reads
- * what the layout already read is how two panels start disagreeing.
- */
-
-/** virality bands for the distribution bars (upper bound exclusive, last inclusive) */
 const VIRALITY_BANDS = [
   { label: '0–20', min: 0, max: 20 },
   { label: '20–40', min: 20, max: 40 },
@@ -50,20 +31,6 @@ const VIRALITY_BANDS = [
 ] as const;
 
 const TOP_LIMIT = 5;
-
-/**
- * This page's accent is NOT the brand.
- *
- * Persimmon means "press this" everywhere else in the product, and analytics is
- * the one screen with nothing to press — it is a page of readings. Painted in
- * the action colour it did two bad things at once: it shouted (a 168-cell heat
- * grid, five bars and a trend line, all in the loudest hue the system owns) and
- * it devalued the accent, because a colour that appears on everything stops
- * marking anything.
- *
- * Slot 2 of the categorical palette (`SERIES_HEX[2]`) is the replacement: cool,
- * already in the token block, 5.9:1 on paper. Nothing new entered the palette.
- */
 const MEASURE_HEX = SERIES_HEX[2];
 
 export default function AnalyticsPage(): ReactElement {
@@ -72,9 +39,18 @@ export default function AnalyticsPage(): ReactElement {
   const t = useT();
   const { locale } = usePrefs();
   const [scope, setScope] = useState<'all' | Platform>('all');
+  const [mascotState, setMascotState] = useState<UwuState>('results');
 
   const state = stateOf('analytics');
   const loading = state === 'loading';
+
+  useEffect(() => {
+    setMascotState('results');
+    const timer = window.setTimeout(() => {
+      setMascotState('welcome');
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [scope]);
 
   const published = useMemo(() => view.data.posts.filter((p) => p.status === 'published'), [view.data.posts]);
   const posts = useMemo(
@@ -85,15 +61,12 @@ export default function AnalyticsPage(): ReactElement {
   const views = posts.reduce((a, p) => a + (p.views ?? 0), 0);
   const likes = posts.reduce((a, p) => a + (p.likes ?? 0), 0);
   const comments = posts.reduce((a, p) => a + (p.comments ?? 0), 0);
-  /* "measured" is posts the platform answered about — never the same as "posts" */
   const measured = posts.filter((p) => p.views !== null).length;
 
   const { ref, index, onPointerMove, onPointerLeave } = useSeriesHover(view.publishing.trend.length);
   const labels = weekdayLabels(locale);
-  /* the trend's buckets are days; the chart has to be told which ones */
   const dayLabels = view.publishing.trendLabels.map((k) => shortDate(k, locale));
 
-  /** engagement = likes + comments×3, the same weighting `deriveBestTime` ranks by */
   const top = useMemo(
     () =>
       [...posts]
@@ -108,18 +81,12 @@ export default function AnalyticsPage(): ReactElement {
     [view.clips.all],
   );
 
-  /* Kept from the page this replaces: the cut length is the one production number
-     that is not visible anywhere else, and it is what the 95–120s rule is judged
-     against. `endSec − startSec` is the clip's own span, so no extra column. */
   const avgCutSec = useMemo(() => {
     if (view.clips.total === 0) return 0;
     const total = view.clips.all.reduce((a, c) => a + (c.endSec - c.startSec), 0);
     return Math.round(total / view.clips.total);
   }, [view.clips.all, view.clips.total]);
 
-  /* Nothing has been published, so there is nothing for a platform to measure.
-     The production half of the page is still real, so only the measurement half
-     collapses — a page of zeroes would read as a broken product. */
   const measurable = published.length > 0;
   const scopeCap = scope === 'all' ? null : capability(ANALYTICS_CAPABILITY[scope]);
 
@@ -127,25 +94,48 @@ export default function AnalyticsPage(): ReactElement {
     return (
       <>
         <PageHeader title={t('nav.analytics')} />
-        <ErrorState cause="تعذّر قراءة صفوف المنشورات والقياسات." onRetry={retry} escalated />
+        <ErrorState cause="Could not load published post rows and analytics metrics." onRetry={retry} escalated />
       </>
     );
   }
 
   return (
     <>
-      <PageHeader title={t('nav.analytics')} lede="المقاس الحقيقي — وما ليس مقاسًا، مكتوب أنه غير مقاس." />
+      <PageHeader title={t('nav.analytics')} lede="Verified platform metrics — and anything unmeasured is explicitly marked as unmeasured." />
 
-      <Segmented<'all' | Platform>
-        label="نطاق التحليلات"
-        grow={false}
-        value={scope}
-        onChange={setScope}
-        items={[
-          { key: 'all' as const, label: 'كل المنصات' },
-          ...PLATFORMS.map((p) => ({ key: p, label: L.platform(p) })),
-        ]}
-      />
+      <RevealBlock>
+        <div className="flex flex-col items-center justify-between gap-4 rounded-card border border-ink-150 bg-white p-4 shadow-card sm:flex-row">
+          <div className="flex items-center gap-4">
+            <div className="shrink-0 rounded-card bg-paper p-2">
+              <Uwu
+                state={loading ? 'working' : mascotState}
+                size={112}
+                label="Analytics report ready"
+              />
+            </div>
+            <div>
+              <StatusPill tone="ok">Live Performance Report</StatusPill>
+              <p className="mt-1.5 text-sub font-bold text-ink-900">
+                Unified performance view across published posts and clips
+              </p>
+              <p className="mt-0.5 text-xs text-ink-600">
+                Displays verified metrics returned by connected platforms and highlights measurement coverage per channel.
+              </p>
+            </div>
+          </div>
+
+          <Segmented<'all' | Platform>
+            label="Analytics Scope"
+            grow={false}
+            value={scope}
+            onChange={setScope}
+            items={[
+              { key: 'all' as const, label: 'All Platforms' },
+              ...PLATFORMS.map((p) => ({ key: p, label: L.platform(p) })),
+            ]}
+          />
+        </div>
+      </RevealBlock>
 
       {/* a platform whose analytics were never wired says so before its zeroes do */}
       {scope !== 'all' && scopeCap?.state === 'planned' ? (
@@ -154,12 +144,12 @@ export default function AnalyticsPage(): ReactElement {
             <span className="grid h-[36px] w-[36px] place-items-center rounded-in border border-ink-200 bg-white text-ink-500">
               <Icon name="gauge" size={17} />
             </span>
-            <p className="text-sub font-semibold">تحليلات {L.platform(scope)} غير موصولة</p>
+            <p className="text-sub font-semibold">{L.platform(scope)} analytics are not connected</p>
             <p className="max-w-prose text-body leading-relaxed text-ink-600">
-              {scopeCap.note} النشر عليها يعمل — لكن لا يعود منها أي رقم.
+              {scopeCap.note} Publishing works — but no engagement metrics are returned from this platform yet.
             </p>
             <p className="text-xs text-ink-500">
-              المنشورات على هذه المنصة: <strong className="font-semibold text-ink-900">{posts.length}</strong>
+              Published posts on this platform: <strong className="font-semibold text-ink-900">{posts.length}</strong>
             </p>
           </div>
         </RevealBlock>
@@ -170,24 +160,24 @@ export default function AnalyticsPage(): ReactElement {
           <Card>
             <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <Stat
-                k="مشاهدات"
+                k="Views"
                 v={measured === 0 ? <NoData /> : compact(views, locale)}
-                d={measured === 0 ? 'المنصة لا تعيد هذا الرقم' : `من ${measured} منشور مقاس`}
+                d={measured === 0 ? 'Platform does not report views' : `From ${measured} measured posts`}
               />
               <Stat
-                k="لايكات"
+                k="Likes"
                 v={likes === 0 && posts.length > 0 ? <NoData /> : compact(likes, locale)}
-                d={`${posts.length} منشور`}
+                d={`${posts.length} posts`}
               />
               <Stat
-                k="تعليقات"
+                k="Comments"
                 v={comments === 0 && posts.length > 0 ? <NoData /> : compact(comments, locale)}
-                d="تُحتسب ×٣ في الترتيب"
+                d="Weighted ×3 in ranking"
               />
               <Stat
-                k="تغطية القياس"
+                k="Measurement Coverage"
                 v={<span className="ltr">{posts.length === 0 ? 0 : Math.round((measured / posts.length) * 100)}%</span>}
-                d={`${posts.length - measured} منشور بدون أرقام`}
+                d={`${posts.length - measured} posts without view metrics`}
                 tone={measured < posts.length / 2 ? 'warn' : undefined}
               />
             </dl>
@@ -196,12 +186,12 @@ export default function AnalyticsPage(): ReactElement {
       ) : (
         <RevealBlock>
           <Card>
-            <CardHead title="القياس" />
+            <CardHead title="Metrics" />
             <Empty
               icon="gauge"
-              headline="لا توجد منشورات على المنصات بعد"
-              body="فور نشر أي مقطع، تُسجَّل أرقام المنصة هنا — المشاهدات والتفاعل وأفضل وقت للنشر."
-              action={{ label: 'افتح خط الإنتاج', href: '/pipeline' }}
+              headline="No published posts on platforms yet"
+              body="As soon as a clip is published, platform metrics appear here — views, engagement, and best posting times."
+              action={{ label: 'Open Pipeline', href: '/pipeline' }}
             />
           </Card>
         </RevealBlock>
@@ -211,8 +201,8 @@ export default function AnalyticsPage(): ReactElement {
         <RevealGroup className="grid gap-4 lg:grid-cols-12">
           <RevealItem className="lg:col-span-8">
             <Panel
-              title="أفضل وقت للنشر"
-              sub={view.bestTime.isDefault ? 'إعداد افتراضي' : `${view.bestTime.samples} منشور`}
+              title="Best Time to Post"
+              sub={view.bestTime.isDefault ? 'Default baseline' : `${view.bestTime.samples} posts`}
             >
               {loading ? (
                 <SkelBlock className="h-[220px] w-full" />
@@ -223,8 +213,8 @@ export default function AnalyticsPage(): ReactElement {
                     <div className="mb-4 flex items-start gap-2 rounded-in border border-warning-line bg-warning-wash/70 px-3 py-2 text-xs leading-relaxed text-warning-ink">
                       <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
                       <span>
-                        <strong className="font-semibold">هذه مواعيد مصرية افتراضية، غير محسوبة من بياناتك.</strong> يلزم
-                        ٨ منشورات على الأقل بأرقام تفاعل حتى يصبح للحساب معنى — ولديك الآن{' '}
+                        <strong className="font-semibold">These are default Cairo baseline slots, not computed from your data yet.</strong>{' '}
+                        At least 8 published posts with engagement metrics are required for statistical significance — you currently have{' '}
                         {view.bestTime.samples}.
                       </span>
                     </div>
@@ -236,7 +226,7 @@ export default function AnalyticsPage(): ReactElement {
           </RevealItem>
 
           <RevealItem className="lg:col-span-4">
-            <Panel title="أفضل ٥ مواعيد" sub={view.bestTime.isDefault ? 'افتراضي' : 'محسوبة'}>
+            <Panel title="Top 5 Posting Windows" sub={view.bestTime.isDefault ? 'Default' : 'Computed'}>
               <ol className="flex flex-col gap-2">
                 {view.bestTime.top.map((s, i) => (
                   <li
@@ -252,15 +242,15 @@ export default function AnalyticsPage(): ReactElement {
                     </span>
                     {s.samples > 0 ? (
                       <span className="shrink-0 font-mono text-mono-sm text-ink-500 tabular-nums">
-                        {s.samples} عيّنة
+                        {s.samples} {s.samples === 1 ? 'sample' : 'samples'}
                       </span>
                     ) : null}
                   </li>
                 ))}
               </ol>
               <p className="mt-3 text-xs leading-relaxed text-ink-500">
-                الترتيب بمتوسط التفاعل مع <strong className="font-medium text-ink-700">تنعيم لابلاس</strong> — من دونه،
-                يتفوّق منشور واحد محظوظ في ساعة خالية على ساعة فيها عشرون منشورًا جيدًا.
+                Ranked by mean engagement with <strong className="font-medium text-ink-700">Laplace smoothing</strong> — without it,
+                a single lucky post in an empty hour would outrank an hour with twenty solid posts.
               </p>
             </Panel>
           </RevealItem>
@@ -269,7 +259,7 @@ export default function AnalyticsPage(): ReactElement {
 
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="lg:col-span-7">
-          <Panel title="الإنتاج — ١٤ يوم" sub={`${view.publishing.trend.reduce((a, b) => a + b, 0)} منشور`}>
+          <Panel title="Output — 14 Days" sub={`${view.publishing.trend.reduce((a, b) => a + b, 0)} posts`}>
             {loading ? (
               <SkelBlock className="h-[120px] w-full" />
             ) : (
@@ -278,7 +268,7 @@ export default function AnalyticsPage(): ReactElement {
                   values={view.publishing.trend}
                   hoverIndex={index}
                   height={120}
-                  label="منشورات آخر ١٤ يوم"
+                  label="Posts over the last 14 days"
                   pointLabels={dayLabels}
                   accent={MEASURE_HEX}
                 />
@@ -288,7 +278,7 @@ export default function AnalyticsPage(): ReactElement {
         </RevealItem>
 
         <RevealItem className="lg:col-span-5">
-          <Panel title="حالة القياس لكل منصة">
+          <Panel title="Measurement Status by Platform">
             <ul className="flex flex-col gap-2">
               {PLATFORMS.map((p) => {
                 const count = published.filter((x) => x.platform === p).length;
@@ -312,12 +302,12 @@ export default function AnalyticsPage(): ReactElement {
 
       {measurable ? (
         <RevealBlock>
-          <Panel title="أعلى ٥ منشورات" sub="بالتفاعل">
+          <Panel title="Top 5 Posts" sub="By engagement">
             {top.length === 0 ? (
               <Empty
                 icon="gauge"
-                headline="لا توجد منشورات بأرقام"
-                body="المنصات المتصلة حاليًا لا تعيد أي تفاعل."
+                headline="No posts with engagement numbers"
+                body="Currently connected platforms have not returned engagement metrics yet."
               />
             ) : (
               <ul className="flex flex-col gap-2">
@@ -329,7 +319,7 @@ export default function AnalyticsPage(): ReactElement {
                       className="flex flex-wrap items-center gap-3 rounded-in border border-ink-150 bg-white px-3 py-[10px]"
                     >
                       <span aria-hidden className={cn('h-[8px] w-[8px] shrink-0 rounded-full', platformBg(p.platform))} />
-                      <span className="min-w-0 flex-1 truncate text-body">{clip?.caption ?? clip?.title ?? 'مقطع'}</span>
+                      <span className="min-w-0 flex-1 truncate text-body">{clip?.caption ?? clip?.title ?? 'Clip'}</span>
                       <span className="shrink-0 font-mono text-mono-lg text-ink-700 tabular-nums">
                         {p.views === null ? <NoData label="—" /> : group(p.views, locale)}
                       </span>
@@ -349,31 +339,31 @@ export default function AnalyticsPage(): ReactElement {
       <RevealBlock>
         <Card>
           <CardHead
-            title="الإنتاج والانتشار"
+            title="Production & Virality"
             sub={
               view.clips.total === 0 ? undefined : (
                 <>
-                  {view.clips.total} مقطع · متوسط القصّة <span className="ltr-num">{duration(avgCutSec)}</span>
+                  {view.clips.total} clips · avg duration <span className="ltr-num">{duration(avgCutSec)}</span>
                 </>
               )
             }
           />
           <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Stat k="مقاطع مولّدة" v={view.clips.total} d="من كل الفيديوهات المعالَجة" />
+            <Stat k="Generated Clips" v={view.clips.total} d="Across all processed videos" />
             <Stat
-              k="متوسط الانتشار"
+              k="Avg Virality Score"
               v={<span className="ltr">{view.clips.averageVirality}%</span>}
-              d="تقدير الذكاء الاصطناعي"
+              d="AI model estimate"
             />
             <Stat
-              k="مقاطع منشورة"
+              k="Published Clips"
               v={view.publishing.publishedClips}
-              d={`${view.publishing.publishedPosts} منشور على المنصات`}
+              d={`${view.publishing.publishedPosts} platform posts`}
             />
             <Stat
-              k="بدرجة ٨٥+"
+              k="Score 85+"
               v={view.clips.readyHighScore.length}
-              d="جاهزة وبانتظار قرار"
+              d="Ready and awaiting review"
               tone={view.clips.readyHighScore.length > 0 ? 'ok' : undefined}
             />
           </dl>
@@ -382,13 +372,13 @@ export default function AnalyticsPage(): ReactElement {
 
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="lg:col-span-7">
-          <Panel title="توزيع الانتشار حسب النطاق">
+          <Panel title="Virality Score Distribution">
             {view.clips.total === 0 ? (
               <Empty
                 icon="scissors"
-                headline="لا توجد مقاطع بعد"
-                body="شغّل خط الإنتاج على فيديو، وكل مقطع يتولّد بدرجة انتشار."
-                action={{ label: 'افتح الاستديو', href: '/studio' }}
+                headline="No clips generated yet"
+                body="Run the pipeline on a source video and each generated clip will receive a virality score."
+                action={{ label: 'Open Studio', href: '/studio' }}
               />
             ) : (
               <ul className="flex flex-col gap-[7px]">
@@ -421,9 +411,9 @@ export default function AnalyticsPage(): ReactElement {
         </RevealItem>
 
         <RevealItem className="lg:col-span-5">
-          <Panel title="أعلى المقاطع بالانتشار" sub="تقدير، لا قياس">
+          <Panel title="Highest Virality Clips" sub="Predicted, not measured">
             {topClips.length === 0 ? (
-              <Empty icon="scissors" headline="لا توجد مقاطع مقيّمة" />
+              <Empty icon="scissors" headline="No scored clips yet" />
             ) : (
               <ul className="-mt-1 flex flex-col">
                 {topClips.map((c) => (
@@ -447,26 +437,26 @@ export default function AnalyticsPage(): ReactElement {
             {/* the honest ceiling on this list: a score is a prediction, and the
                 platforms that would settle it mostly report nothing */}
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              الدرجة تقدير من النموذج وقت القص — وليست أداءً حقيقيًا. المقارنة بينها وبين الأرقام الفعلية تتطلب منصات
-              تعيد القياس.
+              Scores are AI predictions generated at cut time — not post-publish measurements. Comparing predicted
+              scores against actual reach requires platforms with live analytics reporting.
             </p>
           </Panel>
         </RevealItem>
       </RevealGroup>
 
       <RevealBlock>
-        <Panel title="ملاحظة على الطريقة">
+        <Panel title="Methodology Note">
           <dl>
-            <KV k="التفاعل" v="لايك + (تعليق × ٣)" />
-            <KV k="التنعيم" v="لابلاس، α = ٣ عند المتوسط العام" />
-            <KV k="أقل عيّنة" v="٨ منشورات، وإلا الافتراضي" />
-            <KV k="المنطقة الزمنية" v={<span className="ltr">Africa/Cairo</span>} />
-            <KV k="بداية الأسبوع" v="السبت" />
+            <KV k="Engagement Formula" v="Likes + (Comments × 3)" />
+            <KV k="Smoothing" v="Laplace, α = 3 toward global mean" />
+            <KV k="Minimum Sample" v="8 posts, otherwise baseline default" />
+            <KV k="Timezone" v={<span className="ltr">Africa/Cairo</span>} />
+            <KV k="Week Starts On" v="Saturday" />
           </dl>
           <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            فيسبوك يعيد التفاعل دون المشاهدات، فأي «معدل تفاعل» له سيكون قسمة على مجهول. لذلك لا يُعرض أصلًا بدل
-            أن يُعرض خطأً.
+            Facebook returns reactions and comments without view counts, so any &ldquo;engagement rate&rdquo; would divide by
+            an unknown denominator. We omit that ratio rather than display a misleading figure.
           </p>
         </Panel>
       </RevealBlock>
@@ -546,10 +536,10 @@ function KV({ k, v }: { k: string; v: ReactNode }): ReactElement {
  * A dash in a dotted box is not a styling choice: rendering an unmeasured cell as
  * `0` is the one thing this page exists to refuse.
  */
-function NoData({ label = 'غير مقاس' }: { label?: string }): ReactElement {
+function NoData({ label = 'Unmeasured' }: { label?: string }): ReactElement {
   return (
     <span
-      title="المنصة لا تعيد هذا الرقم"
+      title="Platform does not return this metric"
       className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[2px] font-mono text-mono-sm font-normal text-ink-500"
     >
       <Icon name="minus" size={11} strokeWidth={2} />

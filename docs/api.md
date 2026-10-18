@@ -1,12 +1,35 @@
 # API Documentation
 
-> Stub. Filled as endpoints are built (Phase 1+). Every endpoint documents its
-> method, path, zod-validated input, output, errors, and auth requirement.
+> The HTTP surface of `app/`. Written from the code (2026-08-26) — every route
+> below exists under `app/src/app/api/`. The main write surface of the product is
+> **Server Actions** (`app/src/app/(dashboard)/**/actions.ts`), which are public
+> HTTP endpoints too and follow the same rules; they are documented in
+> `docs/PRD.md` per page, not here.
 
 ## Conventions
+
 - All inputs validated with `zod` at the boundary (Constitution §5).
-- Errors are typed and return friendly messages; details are logged server-side (§6).
-- Privileged operations are server-only (§8).
+- Errors are typed and return friendly Arabic messages; details log server-side (§6).
+- Privileged operations are server-only (§8); the browser never calls Supabase directly.
+- Every dashboard route requires a Supabase session cookie; unauthenticated → `401 {"error": "سجّل الدخول من جديد."}`.
+- All routes are `dynamic = 'force-dynamic'`, `runtime = 'nodejs'`, `cache-control: no-store` on success.
+- Org identity always resolves from the **session**, never from a client-supplied id.
 
 ## Endpoints
-_None yet._
+
+| Method | Path | Auth | What it does |
+|---|---|---|---|
+| GET | `/api/health` | none | Liveness probe. Returns `{ status, service, supabaseConfigured }` — used by the Docker healthcheck and the deploy smoke test |
+| GET | `/api/connections/status` | session | Connected-platform statuses derived from the encrypted vault (`getPlatformStatuses`) — the one source the connections UI polls |
+| GET | `/api/connections/[platform]/oauth/start` | session | Starts the OAuth flow for `platform`; sets the CSRF `state` (+ PKCE verifier for TikTok) cookie and redirects. `?popup=1` flags the popup handshake. On a missing app config it redirects back with `?oauth_error=<platform>&reason=…`, which `oauth-outcome.tsx` renders verbatim |
+| GET | `/api/connections/[platform]/insights` | session | Platform analytics (followers, engagement, best times) behind the stale-while-revalidate cache — fresh < 5 min, served-instantly < 6 h. Facebook builds on engagement metrics because Meta removed impressions on v25 (ISSUES §3) |
+| GET | `/api/connections/tiktok/creator-info` | session | TikTok creator info required by TikTok's publish controls in the publish sheet |
+| POST | `/api/cron/publish-due` | `x-rf-secret` header | Called by the unified workflow's Schedule trigger (every 5 min). Publishes due `scheduled` posts with the org's decrypted token. Returns `{ published, failed }`. ⚠️ Known defect SEC-4 open: validates the secret after querying with the admin client, so a wrong secret currently gets `200` (PHASE0-COMPLETION STEP 7b) |
+| POST | `/api/data-deletion/meta` | Meta `signed_request` (HMAC) | Facebook data-deletion callback: verifies the signature, deletes the org's Meta tokens immediately. Own content is deliberately not deleted — stated on the page. Audit-trail gap registered as PRD-7 |
+| GET | `/api/data-deletion/meta` | none | Renders the deletion-info response Meta's review expects |
+| GET | `/api/pipeline/status` | session | Live n8n pipeline run snapshot for dashboard polling (execution state per stage). ⚠️ SEC-25 open: caches execution detail containing the plaintext token in-process until STEP 7d lands |
+
+OAuth callbacks are **page routes**, not API routes: they land on
+`/auth/<platform>/callback` (server components under `app/src/app/auth/`),
+exchange the code server-side, and store tokens in the vault. The popup flow
+adds `/auth/done`, which posts one same-origin message to the opener and closes.

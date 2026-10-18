@@ -28,11 +28,11 @@ async function pingN8n(baseUrl: string, apiKey: string): Promise<{ ok: boolean; 
       headers: { 'X-N8N-API-KEY': apiKey, accept: 'application/json' },
       signal: AbortSignal.timeout(8000),
     })
-    if (res.ok) return { ok: true, message: 'n8n متصل والمفتاح صحيح ✅' }
-    if (res.status === 401) return { ok: false, message: 'مفتاح API غير صحيح — راجعه من إعدادات n8n.' }
-    return { ok: false, message: `n8n ردّ بحالة ${res.status}.` }
+    if (res.ok) return { ok: true, message: 'n8n is connected and the API key is valid ✅' }
+    if (res.status === 401) return { ok: false, message: 'Invalid API key — check your n8n settings.' }
+    return { ok: false, message: `n8n responded with status ${res.status}.` }
   } catch {
-    return { ok: false, message: 'تعذّر الوصول لـ n8n — راجع الرابط وتأكّد من أن الخادم يعمل.' }
+    return { ok: false, message: 'Could not reach n8n — verify the URL and make sure your instance is running.' }
   }
 }
 
@@ -44,7 +44,7 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
   try {
     ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
-    return { ok: false, message: 'سجّل الدخول من جديد.' }
+    return { ok: false, message: 'Please sign in again.' }
   }
 
   /* This writes a credential and points the server at a host of the caller's
@@ -84,11 +84,11 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
   if (typedKey === '' && destinationMoved) {
     return {
       ok: false,
-      message: 'غيّرت رابط n8n — أعد كتابة مفتاح API. المفتاح المحفوظ لا يُرسل إلى عنوان جديد.',
+      message: 'You changed the n8n URL — please re-enter your API key. Stored keys are never sent to a new host.',
     }
   }
 
-  // Blank field + unchanged destination → keep the saved key (masked "•••• محفوظ").
+  // Blank field + unchanged destination → keep the saved key (masked "•••• saved").
   const apiKey =
     typedKey !== ''
       ? typedKey
@@ -98,7 +98,7 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
 
   const parsed = schema.safeParse({ base_url, api_key: apiKey })
   if (!parsed.success) {
-    return { ok: false, message: 'يلزم رابط n8n صحيح (https://) + مفتاح API.' }
+    return { ok: false, message: 'A valid n8n URL (https://) and API key are required.' }
   }
 
   // Defence in depth: even a legitimately-typed key must not be fetched toward
@@ -121,7 +121,7 @@ export async function saveAndTestN8n(_prev: ConnState, formData: FormData): Prom
   }
 
   const { error } = await supabase.from('n8n_connections').upsert(row, { onConflict: 'org_id' })
-  if (error) return { ok: false, message: `فشل الحفظ: ${error.message}` }
+  if (error) return { ok: false, message: `Save failed: ${error.message}` }
 
   revalidatePath('/connections')
   return result
@@ -135,7 +135,7 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
   try {
     ;({ orgId, role } = await getActiveOrg(supabase))
   } catch {
-    return { ok: false, message: 'سجّل الدخول من جديد.' }
+    return { ok: false, message: 'Please sign in again.' }
   }
 
   // Testing sends the decrypted key over the wire and rewrites connection state.
@@ -149,14 +149,14 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
     .eq('org_id', orgId)
     .maybeSingle()
   if (!conn?.base_url || !conn.api_key_ciphertext) {
-    return { ok: false, message: 'احفظ الرابط والمفتاح أولًا.' }
+    return { ok: false, message: 'Save your URL and API key first.' }
   }
 
   /* Re-vetted rather than trusted: this row may predate the destination check,
      so a URL that could never be saved today can still be sitting in the table. */
   const target = await assertPublicHttpUrl(conn.base_url)
   if (!target.ok) {
-    return { ok: false, message: `الرابط المحفوظ لم يعد مقبولًا: ${target.reason}` }
+    return { ok: false, message: `Stored URL is no longer accepted: ${target.reason}` }
   }
 
   const result = await pingN8n(conn.base_url, decryptSecret(conn.api_key_ciphertext))
@@ -177,6 +177,6 @@ export async function testN8n(_prev: ConnState, _formData: FormData): Promise<Co
 export async function installN8nWorkflows(_prev: ConnState, _formData: FormData): Promise<ConnState> {
   return {
     ok: false,
-    message: 'التركيب التلقائي لمسارات العمل يُفعَّل في المرحلة القادمة (media-worker) — قريبًا.',
+    message: 'Automatic workflow installation will be enabled in the upcoming media-worker release.',
   }
 }

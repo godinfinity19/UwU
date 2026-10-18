@@ -59,7 +59,7 @@ export function Drawer({
           <div className="fixed inset-0 z-[70] flex no-print">
           <motion.button
             type="button"
-            aria-label="إغلاق"
+            aria-label="Close"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -86,7 +86,7 @@ export function Drawer({
                 </h2>
                 {sub ? <div className="mt-1 text-body text-ink-500">{sub}</div> : null}
               </div>
-              <IconButton name="close" label="إغلاق" size={30} onClick={onClose} />
+              <IconButton name="close" label="Close" size={30} onClick={onClose} />
             </header>
 
             <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>

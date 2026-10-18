@@ -5,7 +5,9 @@ FROM node:20-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates curl unzip \
   && pip3 install --break-system-packages --no-cache-dir -U yt-dlp bgutil-ytdlp-pot-provider pycryptodomex \
-  && curl -fsSL https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip -o /tmp/deno.zip \
+  && ARCH="$(uname -m)" \
+  && if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then DENO_ARCH="aarch64"; else DENO_ARCH="x86_64"; fi \
+  && curl -fsSL "https://github.com/denoland/deno/releases/latest/download/deno-${DENO_ARCH}-unknown-linux-gnu.zip" -o /tmp/deno.zip \
   && unzip -o /tmp/deno.zip -d /usr/local/bin \
   && chmod +x /usr/local/bin/deno \
   && rm /tmp/deno.zip \

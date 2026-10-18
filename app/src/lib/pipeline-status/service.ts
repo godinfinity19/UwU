@@ -226,7 +226,7 @@ function buildActivePipeline(
     platform: exec.platform,
     clipId: exec.clipId,
     currentStepIndex: current,
-    currentStepLabel: current < 0 ? 'جارٍ المعالجة' : stepLabel(kind, current),
+    currentStepLabel: current < 0 ? 'Processing' : stepLabel(kind, current),
     totalSteps: total,
     steps:
       current < 0
@@ -418,20 +418,20 @@ function summarize(
 ): string {
   switch (state) {
     case 'running': {
-      if (runningCount === 0) return `${queuedCount} في الطابور — يبدأ قريبًا…`
-      const step = active[0]?.currentStepLabel ?? 'المعالجة'
+      if (runningCount === 0) return `${queuedCount} queued — starting soon…`
+      const step = active[0]?.currentStepLabel ?? 'Processing'
       return runningCount > 1
-        ? `${runningCount} عمليات قيد التنفيذ — ${step}…`
-        : `قيد التنفيذ الآن: ${step}…`
+        ? `${runningCount} jobs running — ${step}…`
+        : `Running now: ${step}…`
     }
     case 'stuck':
-      return 'العملية تستغرق وقتًا أطول من المعتاد — قد تكون معلّقة.'
+      return 'Job is taking longer than usual — it may be stuck.'
     case 'error':
-      return 'آخر عملية فشلت — راجع السجل بالأسفل.'
+      return 'Last job failed — check the log below.'
     case 'idle':
-      return 'لا توجد عمليات قيد التنفيذ الآن.'
+      return 'No jobs running right now.'
     default:
-      return 'غير متصل بـ n8n.'
+      return 'Disconnected from n8n.'
   }
 }
 
@@ -458,7 +458,7 @@ async function buildSnapshot(orgId: string): Promise<PipelineSnapshot> {
 
   const creds = await getN8nCredentials(orgId)
   if (!creds) {
-    return disconnectedSnapshot(counts, 'اربط n8n من صفحة «الاتصال والحسابات» لمتابعة الحالة.')
+    return disconnectedSnapshot(counts, 'Connect n8n from the "Connections & Accounts" page to monitor status.')
   }
 
   let executions: N8nExecution[]
@@ -469,7 +469,7 @@ async function buildSnapshot(orgId: string): Promise<PipelineSnapshot> {
     workflows = await loadWorkflowMap(orgId, creds, executions)
   } catch (e) {
     console.error('[pipeline/status] n8n unreachable:', e instanceof Error ? e.message : e)
-    return disconnectedSnapshot(counts, 'تعذّر الوصول لـ n8n الآن — تتحدّث الحالة تلقائيًا عند عودته.')
+    return disconnectedSnapshot(counts, 'Could not reach n8n right now — status will update automatically once it reconnects.')
   }
 
   const now = Date.now()

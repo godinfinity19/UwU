@@ -9,7 +9,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const GENERIC_ERROR_AR = 'تعذّر جلب التحليلات.'
+const GENERIC_ERROR = 'Failed to fetch platform insights.'
 
 // The route param is untrusted input — validate against the registry order (§5).
 const paramsSchema = z.object({
@@ -22,7 +22,7 @@ type RouteContext = { params: { platform: string } }
 export async function GET(_request: Request, context: RouteContext): Promise<NextResponse> {
   const parsedParams = paramsSchema.safeParse(context.params)
   if (!parsedParams.success) {
-    return NextResponse.json({ error: 'منصة غير معروفة.' }, { status: 400 })
+    return NextResponse.json({ error: 'Unknown platform.' }, { status: 400 })
   }
 
   const supabase = createSupabaseServerClient()
@@ -31,10 +31,10 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
     orgId = await getOrgId(supabase)
   } catch (e) {
     if (e instanceof Error && e.message === 'unauthenticated') {
-      return NextResponse.json({ error: 'سجّل الدخول من جديد.' }, { status: 401 })
+      return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
     }
     console.error('[connections/insights] org resolve failed:', e instanceof Error ? e.message : e)
-    return NextResponse.json({ error: GENERIC_ERROR_AR }, { status: 500 })
+    return NextResponse.json({ error: GENERIC_ERROR }, { status: 500 })
   }
 
   try {
@@ -49,6 +49,6 @@ export async function GET(_request: Request, context: RouteContext): Promise<Nex
       `[connections/insights] ${parsedParams.data.platform}:`,
       e instanceof Error ? e.message : e,
     )
-    return NextResponse.json({ error: GENERIC_ERROR_AR }, { status: 500 })
+    return NextResponse.json({ error: GENERIC_ERROR }, { status: 500 })
   }
 }

@@ -20,9 +20,9 @@ import { Icon } from '@/components/ui/Icon';
  */
 
 const STATE_LABEL: Record<CapabilityState, string> = {
-  live: 'يعمل',
-  partial: 'جزئي',
-  planned: 'غير مُنفَّذ',
+  live: 'Live',
+  partial: 'Partial',
+  planned: 'Planned',
 };
 
 const STATE_CLASS: Record<CapabilityState, string> = {

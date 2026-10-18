@@ -15,7 +15,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { saveContentSettings, type ContentSettingsState } from './actions';
 
 /**
- * إعداد المحتوى — the review policy, on its own page beside the clips it governs.
+ * Content Settings — the review policy, on its own page beside the clips it governs.
  *
  * There is exactly one switch here on purpose. It answers a question that used to
  * be answered twice and differently: the UI guard refused every draft while the
@@ -23,8 +23,8 @@ import { saveContentSettings, type ContentSettingsState } from './actions';
  * depended on which door you came in by. Now both read this row.
  *
  * The consequence of each position is written out rather than implied, because the
- * permissive one removes the product's declared first rule ("لا نشر بدون موافقة
- * إنسان") and the reader deserves to see that before they flip it, not after.
+ * permissive one removes the product's declared first rule ("no publishing without
+ * human approval") and the reader deserves to see that before they flip it, not after.
  */
 export function ContentSettingsForm() {
   const [state, formAction] = useFormState<ContentSettingsState, FormData>(saveContentSettings, null);
@@ -43,20 +43,20 @@ export function ContentSettingsForm() {
   return (
     <>
       <PageHeader
-        title="إعداد المحتوى"
-        lede="من الذي يقرّر نشر المقطع — أنت أم الأتمتة."
-        back={{ href: '/content', label: 'المحتوى' }}
+        title="Content Settings"
+        lede="Who decides when a clip is ready to publish — you or automation."
+        back={{ href: '/content', label: 'Content Library' }}
       />
 
       <RevealBlock>
         <form action={formAction}>
           <Card>
             <CardHead
-              title="مراجعة قبل النشر"
-              sub={on ? 'معطّلة — النشر يمر مباشرة' : 'مفعّلة — يجب أن تعتمد بنفسك'}
+              title="Pre-publish Review"
+              sub={on ? 'Disabled — clips can publish directly' : 'Enabled — manual approval required'}
             >
               <StatusPill tone={on ? 'warn' : 'ok'} icon={on ? 'alert' : 'shield'}>
-                {on ? 'بدون مراجعة' : 'محمي'}
+                {on ? 'Unreviewed' : 'Protected'}
               </StatusPill>
             </CardHead>
 
@@ -71,13 +71,12 @@ export function ContentSettingsForm() {
             />
 
             <div className="flex items-start gap-4">
-              <Toggle checked={on} onChange={setOn} label="اسمح بالنشر دون مراجعة" />
+              <Toggle checked={on} onChange={setOn} label="Allow publishing without review" />
               <div className="min-w-0 flex-1">
-                <p className="text-body font-medium text-ink-900">اسمح بالنشر دون مراجعة</p>
+                <p className="text-body font-medium text-ink-900">Allow publishing without review</p>
                 <p className="mt-1 text-xs leading-relaxed text-ink-500">
-                  عند تفعيله، يمكن نشر أي مقطع جديد من حالة «مسوّدة» مباشرة دون أن يطّلع عليه
-                  أحد. وعند تعطيله، يجب أن تفتح صفحة المحتوى وتراجع المقطع وتضغط «اعتماد»
-                  أولًا.
+                  When enabled, any new clip in &ldquo;Draft&rdquo; status can be published directly without human inspection.
+                  When disabled, you must open the Content Library, review the clip, and click &ldquo;Approve&rdquo; first.
                 </p>
               </div>
             </div>
@@ -89,24 +88,24 @@ export function ContentSettingsForm() {
                 on={!on}
                 icon="shield"
                 tone="ok"
-                title="المراجعة مفعّلة (الوضع الافتراضي)"
-                body="لا يصل أي مقطع إلى منصة قبل أن تراه وتوافق. المقاطع الجديدة تنتظر في صفحة المحتوى بعلامة «يحتاج مراجعة»."
+                title="Review Enabled (Default)"
+                body="No clip reaches any platform before you inspect and approve it. New clips wait in the Content Library marked as needing review."
               />
               <Consequence
                 on={on}
                 icon="alert"
                 tone="warn"
-                title="المراجعة معطّلة"
-                body="يمكن أن تُنشر المقاطع دون أن تراها. الكابشن والهاشتاجات يتولّدان بالذكاء الاصطناعي، فأي خطأ فيهما سيصل إلى الجمهور دون أن يوقفه أحد."
+                title="Review Disabled"
+                body="Clips can be published without manual inspection. Captions and hashtags are AI-generated, so any errors will reach your audience directly."
               />
             </ul>
 
             {waiting > 0 ? (
               <p className="mt-4 flex items-center gap-2 rounded-in border border-ink-150 bg-ink-50 px-3 py-2 text-xs text-ink-600">
                 <Icon name="layers" size={13} className="shrink-0" />
-                يوجد {waiting} مقطع ينتظر المراجعة حاليًا.
+                {waiting} {waiting === 1 ? 'clip is' : 'clips are'} currently waiting for review.
                 <ButtonLink href="/content" variant="ghost" size="sm" className="ms-auto shrink-0">
-                  راجعها
+                  Review Clips
                 </ButtonLink>
               </p>
             ) : null}
@@ -133,7 +132,7 @@ function SaveButton() {
   const { pending } = useFormStatus();
   return (
     <Button type="submit" variant="solid" icon="save" disabled={pending}>
-      {pending ? 'جارٍ الحفظ…' : 'احفظ'}
+      {pending ? 'Saving…' : 'Save'}
     </Button>
   );
 }
@@ -164,7 +163,7 @@ function Consequence({
       </div>
       {on ? (
         <StatusPill tone={tone} className="ms-auto shrink-0">
-          الحالي
+          Active
         </StatusPill>
       ) : null}
     </li>

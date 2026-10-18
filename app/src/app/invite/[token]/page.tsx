@@ -47,19 +47,19 @@ export default async function InvitePage({ params }: { params: { token: string }
     : { data: null }
 
   const problem = !invite
-    ? 'رابط الدعوة غير صالح.'
+    ? 'This invitation link is invalid.'
     : invite.revoked_at
-      ? 'أُلغيت هذه الدعوة.'
+      ? 'This invitation has been revoked.'
       : invite.accepted_at
-        ? 'استُخدمت هذه الدعوة من قبل.'
+        ? 'This invitation has already been used.'
         : invite.expires_at && new Date(invite.expires_at) < new Date()
-          ? 'انتهت صلاحية الدعوة. اطلب من صاحب المؤسسة دعوة جديدة.'
+          ? 'This invitation has expired. Please ask the workspace owner for a new invite.'
           : null
 
   return (
     <main className="ocean-bg grid min-h-dvh place-items-center px-4">
       <div className="w-full max-w-[420px] rounded-card border border-ink-150 bg-white p-6 shadow-card">
-        <h1 className="text-page font-semibold">دعوة للانضمام</h1>
+        <h1 className="text-page font-semibold">Workspace Invitation</h1>
 
         {problem ? (
           <>
@@ -70,14 +70,14 @@ export default async function InvitePage({ params }: { params: { token: string }
               href="/overview"
               className="mt-4 inline-block text-body font-medium text-brand-600 underline decoration-brand-600/30 underline-offset-[3px]"
             >
-              العودة إلى لوحة التحكم
+              Back to Dashboard
             </Link>
           </>
         ) : (
           <>
             <p className="mt-2 text-body leading-relaxed text-ink-600">
-              دُعيت للانضمام إلى{' '}
-              <span className="font-semibold text-ink-900">{org?.name ?? 'مؤسسة'}</span>
+              You have been invited to join{' '}
+              <span className="font-semibold text-ink-900">{org?.name ?? 'Workspace'}</span>
               {org?.slug ? <span className="ltr-num font-mono text-mono-lg text-ink-500"> @{org.slug}</span> : null}.
             </p>
 
@@ -90,12 +90,12 @@ export default async function InvitePage({ params }: { params: { token: string }
               capability.
             */}
             <p className="mt-3 rounded-in bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
-              ستنضم بحسابك الحالي:{' '}
+              You will join with your current account:{' '}
               <span className="ltr-num font-mono text-mono-lg text-ink-900">{user.email}</span>
               {invite && invite.email.toLowerCase() !== (user.email ?? '').toLowerCase() ? (
                 <>
-                  {' '}— وقد أُرسلت الدعوة إلى{' '}
-                  <span className="ltr-num font-mono text-mono-lg">{invite.email}</span>، وهذا مقبول.
+                  {' '}— the invitation was originally sent to{' '}
+                  <span className="ltr-num font-mono text-mono-lg">{invite.email}</span>, which is fine.
                 </>
               ) : null}
             </p>
@@ -113,7 +113,7 @@ export default async function InvitePage({ params }: { params: { token: string }
                 type="submit"
                 className="h-[40px] w-full rounded-in bg-ink-900 text-body font-medium text-white"
               >
-                قبول الدعوة والانضمام
+                Accept Invitation &amp; Join
               </button>
             </form>
           </>

@@ -136,7 +136,7 @@ export async function listPendingMetaPages(orgId: string): Promise<PendingSelect
     console.error('[meta-pages] list failed:', e instanceof Error ? e.message : e)
     return {
       state: 'error',
-      reason: 'تعذّر جلب صفحاتك من فيسبوك. سجّل الدخول من جديد وحاول مرة أخرى.',
+      reason: 'Could not fetch your Facebook Pages. Sign in again and retry.',
     }
   }
 }
@@ -154,7 +154,7 @@ export type CommitResult = { ok: boolean; message: string }
 export async function commitMetaPage(orgId: string, pageId: string): Promise<CommitResult> {
   const pending = await getSecretWithMeta(orgId, SECRET_KEYS.metaPendingUserToken)
   if (!pending) {
-    return { ok: false, message: 'انتهت جلسة الاختيار. اضغط «تسجيل الدخول بفيسبوك» من جديد.' }
+    return { ok: false, message: 'Selection session expired. Click "Sign in with Facebook" again.' }
   }
   const userToken = pending.value
   /* Carried forward from the pending row: Meta's data-deletion callback names the
@@ -167,12 +167,12 @@ export async function commitMetaPage(orgId: string, pageId: string): Promise<Com
     pages = await fetchPages(userToken)
   } catch (e) {
     console.error('[meta-pages] commit fetch failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'تعذّر التأكد من صفحاتك لدى فيسبوك. حاول مرة أخرى.' }
+    return { ok: false, message: 'Could not verify your Facebook Pages. Please try again.' }
   }
 
   const page = pages.find((p) => p.id === pageId)
   if (!page) {
-    return { ok: false, message: 'هذه الصفحة لم تعد ضمن الصفحات التي تديرها.' }
+    return { ok: false, message: 'This Page is no longer among the Pages you administer.' }
   }
 
   const connectedAt = new Date().toISOString()
@@ -208,8 +208,8 @@ export async function commitMetaPage(orgId: string, pageId: string): Promise<Com
   return {
     ok: true,
     message: igId
-      ? `تم الربط بصفحة «${page.name ?? page.id}» ومعها حساب إنستجرام المرتبط بها ✅`
-      : `تم الربط بصفحة «${page.name ?? page.id}» ✅ — لا يوجد حساب إنستجرام احترافي مرتبط بها بعد.`,
+      ? `Connected Page "${page.name ?? page.id}" and its linked Instagram account ✅`
+      : `Connected Page "${page.name ?? page.id}" ✅ — no professional Instagram account is linked to it yet.`,
   }
 }
 

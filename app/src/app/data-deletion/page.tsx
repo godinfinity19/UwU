@@ -1,30 +1,27 @@
 import type { Metadata } from 'next'
 
+import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
+
 /**
  * The Data Deletion Instructions URL required by Meta for advanced permissions,
  * and the page the callback's `url` points a person at afterwards.
- *
- * Bilingual and in the same `.legal-prose` shape as /privacy and /terms, because
- * a reviewer opening it should recognise it as part of the same document set.
  *
  * ⚠️ This URL gets registered in the Meta app console. Editing the WORDING is
  * fine; changing the PATH means re-submitting.
  */
 export const metadata: Metadata = {
-  title: 'حذف البيانات — Data Deletion',
+  title: 'Data Deletion — UwUMat9',
   description:
-    'كيف تطلب حذف بياناتك من UwUMat9، وما الذي يُحذف بالضبط عند إزالة التطبيق من حسابك.',
+    'How to request data deletion from UwUMat9, and what is removed automatically when you disconnect your account.',
 }
 
-const CONTENT = `<header>
+const CONTENT_EN = `<header>
     <h1>Data Deletion</h1>
     <p>Last updated: August 1, 2026</p>
   </header>
 
   <section>
-    <div lang="en">
-    <span>English</span>
-
+    <div>
     <h2>1. Removing the app from Facebook or Instagram</h2>
     <p>Open <em>Facebook → Settings &amp; privacy → Settings → Apps and websites</em>, find <strong>UwUMat9</strong> and choose <strong>Remove</strong>. Facebook notifies us automatically and we delete the credentials your authorization created — no email, no waiting.</p>
     <p>You can do the same from inside UwUMat9 at any time: <em>Connections → the platform card → Disconnect</em>. Both routes delete the same things.</p>
@@ -50,17 +47,20 @@ const CONTENT = `<header>
     <h2>6. Contact</h2>
     <p>Any question about your data: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
-  </section>
+  </section>`
+
+const CONTENT_AR = `<header>
+    <h1>حذف البيانات</h1>
+    <p>آخر تحديث: 1 أغسطس 2026</p>
+  </header>
 
   <section>
-    <div lang="ar" dir="rtl">
-    <span>العربية</span>
-
-    <h2>١. إزالة التطبيق من فيسبوك أو إنستجرام</h2>
+    <div>
+    <h2>1. إزالة التطبيق من فيسبوك أو إنستجرام</h2>
     <p>من <em>فيسبوك ← الإعدادات والخصوصية ← الإعدادات ← التطبيقات والمواقع</em>، اختر <strong>UwUMat9</strong> ثم <strong>إزالة</strong>. يُبلغنا فيسبوك تلقائيًا فنحذف ما أنشأه إذنك — بلا بريد وبلا انتظار.</p>
     <p>ويمكنك فعل الشيء نفسه من داخل UwUMat9 في أي وقت: <em>الاتصال والحسابات ← بطاقة المنصة ← قطع الاتصال</em>. الطريقان يحذفان الشيء نفسه.</p>
 
-    <h2>٢. ما الذي يُحذف تلقائيًا</h2>
+    <h2>2. ما الذي يُحذف تلقائيًا</h2>
     <ul>
       <li><strong>رمز صفحة فيسبوك</strong> ومعرّف الصفحة.</li>
       <li><strong>معرّف حساب إنستجرام للأعمال</strong> المرتبط، والرمز المستخدم للنشر عليه.</li>
@@ -68,25 +68,25 @@ const CONTENT = `<header>
     </ul>
     <p>نحن لا نخزّن كلمة مرورك ولا ملفك الشخصي ولا أصدقاءك ولا رسائلك ولا بريدك على فيسبوك أو إنستجرام. تسجيل الدخول يتم على صفحة ميتا نفسها، وكل ما لدينا هو الرمز الذي وافقت عليه.</p>
 
-    <h2>٣. ما الذي لا يُحذف، ولماذا</h2>
+    <h2>3. ما الذي لا يُحذف، ولماذا</h2>
     <p><strong>محتواك أنت</strong> — الفيديوهات التي رفعتها، والمقاطع التي أنتجها الاستديو، والنصوص والجدولة والإعدادات — يبقى في مساحة عملك. إزالة إذن التطبيق طلبٌ بإنهاء وصولنا إلى حسابك على ميتا، لا طلبٌ بإتلاف عمل صنعته أنت. ولن يُنشر شيء بعد زوال الرموز — النشر يتوقف ببساطة.</p>
     <p>أما المنشورات التي نُشرت فعلًا على فيسبوك أو إنستجرام فتبقى هناك وحذفها بيدك من المنصة نفسها؛ لا نستطيع إزالتها بعد انتهاء وصولنا.</p>
 
-    <h2>٤. حذف كل شيء، بما فيه مساحة العمل</h2>
-    <p>لمحو حسابك وكل محتواه، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«احذف حسابي»</strong>. ننفّذ الحذف خلال <span>٣٠</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>
+    <h2>4. حذف كل شيء، بما فيه مساحة العمل</h2>
+    <p>لمحو حسابك وكل محتواه، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«Delete my account»</strong>. ننفّذ الحذف خلال <span>30</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>
 
-    <h2>٥. تأكيد الحذف</h2>
+    <h2>5. تأكيد الحذف</h2>
     <p>حين يرسل لنا فيسبوك طلب حذف نردّ عليه برمز تأكيد. إن وصلت إلى هذه الصفحة ومعها <span>?code=</span> في شريط العنوان، فالطلب وصل والرموز أعلاه حُذفت. اذكر الرمز لنا إن أردت تأكيدًا كتابيًا.</p>
 
-    <h2>٦. التواصل</h2>
+    <h2>6. التواصل</h2>
     <p>لأي سؤال عن بياناتك: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>`
 
 export default function Page(): JSX.Element {
   return (
-    <main className="mx-auto w-full max-w-prose px-5 py-16">
-      <div className="legal-prose" dangerouslySetInnerHTML={{ __html: CONTENT }} />
-    </main>
+    <SitePageShell>
+      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+    </SitePageShell>
   )
 }

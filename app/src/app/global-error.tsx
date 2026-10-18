@@ -34,7 +34,7 @@ export default function GlobalError({
   reset: () => void
 }): JSX.Element {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="en" dir="ltr">
       <body
         style={{
           margin: 0,
@@ -44,7 +44,7 @@ export default function GlobalError({
           background: '#fbfaf7',
           color: '#18171a',
           fontFamily:
-            '"IBM Plex Sans Arabic", "Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif',
+            '"Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif',
           padding: '24px',
         }}
       >
@@ -58,11 +58,11 @@ export default function GlobalError({
               color: '#918f98',
             }}
           >
-            نسخة جديدة
+            NEW VERSION AVAILABLE
           </p>
 
           <h1 style={{ margin: '10px 0 0', fontSize: '26px', fontWeight: 600, lineHeight: 1.4 }}>
-            هذه الصفحة من إصدار سابق
+            This page is from an earlier build
           </h1>
 
           <p
@@ -73,10 +73,10 @@ export default function GlobalError({
               color: '#4c4a52',
             }}
           >
-            نُشر تحديث بينما كانت الصفحة مفتوحة، فصارت تطلب ملفات لم تعد موجودة.
+            An update was deployed while this tab was open, so the browser requested assets from a previous release.
             <br />
-            <strong style={{ color: '#18171a' }}>لم يُفقد شيء</strong> — لا بياناتك ولا اتصالاتك.
-            كل ما يلزم هو إعادة تحميل الصفحة.
+            <strong style={{ color: '#18171a' }}>Nothing was lost</strong> — your workspace data and connections are safe.
+            Simply reload the page to continue.
           </p>
 
           <button
@@ -96,11 +96,11 @@ export default function GlobalError({
               cursor: 'pointer',
             }}
           >
-            أعد تحميل الصفحة
+            Reload Page
           </button>
 
           <p style={{ margin: '18px 0 0', fontSize: '12.5px', lineHeight: 1.8, color: '#716f78' }}>
-            إن تكرر هذا بعد إعادة التحميل، اضغط{' '}
+            If this persists after reloading, press{' '}
             <kbd
               style={{
                 fontFamily: 'ui-monospace, Consolas, monospace',
@@ -114,7 +114,7 @@ export default function GlobalError({
             >
               Ctrl + Shift + R
             </kbd>{' '}
-            لتجاهل الذاكرة المؤقتة.
+            to bypass the browser cache.
           </p>
 
           {/* The digest is the only handle on the server-side log for this error,

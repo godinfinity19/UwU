@@ -2,85 +2,105 @@
 
 import { motion } from 'framer-motion';
 
-import { ENVIRONMENTS } from './content';
+import { getSiteContent } from './content';
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
+import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
-/**
- * Where the automation runs — five floating windows.
- *
- * Geometry off the sketch:
- *
- *  · each window is **33% of the shell and ≈2.8 : 1** — wide and short, which is
- *    what makes it read as a window rather than a card;
- *  · they sit in **two columns inset two grid columns from each edge** (3–6 and
- *    7–10 of 12), so the middle of the section stays open;
- *  · the end column is **pushed down half a card**, which is what produces the
- *    cascade in the drawing. Five equal boxes on a grid read as a comparison
- *    table — the opposite of "these are windows in your own environment".
- *  · inside: the state chip in the **top start corner**, the big name **under it
- *    on the start side**, and the two mono lines on the **end side**.
- *
- * **Only n8n says "connected", and that is deliberate.** The sketch put a green
- * tick on all five; four of them are not wired, and the capability registry is the
- * product's own answer to exactly this temptation. A green tick on an integration
- * that does not exist is not optimism — it is the reader finding out after they
- * pay. Flip `state` in `content.ts` the day one of them ships.
- */
+const ENGINE_ACCENTS = ['#E04F26', '#2DD4BF', '#F59E0B', '#A855F7'] as const;
+
 export function Environments() {
-  const start = ENVIRONMENTS.filter((_, i) => i % 2 === 0);
-  const end = ENVIRONMENTS.filter((_, i) => i % 2 === 1);
+  const { locale } = usePrefs();
+  const { ENVIRONMENTS } = getSiteContent(locale);
+  const isAr = locale === 'ar';
 
   return (
-    <div className="mt-10 grid gap-6 lg:grid-cols-12">
-      <div className="flex flex-col gap-6 lg:col-span-4 lg:col-start-3">
-        {start.map((env, i) => (
-          <Window key={env.name} env={env} phase={i * 2} />
-        ))}
-      </div>
-
-      {/* half a card down — the cascade */}
-      <div className="flex flex-col gap-6 lg:col-span-4 lg:col-start-7 lg:mt-[82px]">
-        {end.map((env, i) => (
-          <Window key={env.name} env={env} phase={i * 2 + 1} />
-        ))}
-      </div>
+    <div className="mx-auto mt-6 grid max-w-[1080px] gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {ENVIRONMENTS.map((env, i) => (
+        <Window
+          key={env.name}
+          env={env}
+          index={i}
+          accent={ENGINE_ACCENTS[i % ENGINE_ACCENTS.length] ?? '#E04F26'}
+          isAr={isAr}
+        />
+      ))}
     </div>
   );
 }
 
-function Window({ env, phase }: { env: (typeof ENVIRONMENTS)[number]; phase: number }) {
+function Window({
+  env,
+  index,
+  accent,
+  isAr,
+}: {
+  env: ReturnType<typeof getSiteContent>['ENVIRONMENTS'][number];
+  index: number;
+  accent: string;
+  isAr: boolean;
+}) {
   const reduce = useReduce();
   const live = env.state === 'live';
 
   return (
     <motion.article
-      className="glass-lite flex h-[164px] flex-col justify-between rounded-canvas p-5"
-      animate={reduce ? undefined : { y: [0, -7, 0] }}
-      transition={{ duration: 6 + phase * 0.55, ease: EASE, repeat: Infinity }}
-    >
-      {live ? (
-        <span className="inline-flex w-fit items-center gap-[5px] rounded-sm border border-success-line bg-success-wash px-2 py-[3px] font-mono text-mono-sm uppercase tracking-wide text-success-ink">
-          <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-success-lift" />
-          متصل
-        </span>
-      ) : (
-        <span className="inline-flex w-fit items-center gap-[5px] rounded-sm border border-dashed border-ink-300 px-2 py-[3px] font-mono text-mono-sm uppercase tracking-wide text-ink-500">
-          <Icon name="clock" size={10} strokeWidth={2} />
-          قريبًا
-        </span>
+      className={cn(
+        'relative flex h-[156px] flex-col justify-between overflow-hidden rounded-card border p-4 transition-[transform,box-shadow,border-color] duration-240 ease-brand hover:-translate-y-1 hover:shadow-lift',
+        live
+          ? 'border-ink-200 bg-white shadow-card'
+          : 'border-ink-200/80 bg-white/75 shadow-hair backdrop-blur-md',
       )}
+      animate={reduce ? undefined : { y: [0, -4, 0] }}
+      transition={{ duration: 5.5 + index * 0.6, ease: EASE, repeat: Infinity }}
+    >
+      {/* Top Specular Accent Line */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+        style={{
+          background: live
+            ? `linear-gradient(90deg, transparent 0%, ${accent} 50%, transparent 100%)`
+            : 'linear-gradient(90deg, transparent 0%, rgba(141,139,149,0.35) 50%, transparent 100%)',
+        }}
+      />
 
-      <div className="flex items-end justify-between gap-4">
-        <p className={cn('ltr-num text-tile font-bold tracking-tight', live ? 'text-ink-900' : 'text-ink-500')}>
+      <div className="flex items-center justify-between gap-2">
+        {live ? (
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-success-line bg-success-wash px-2.5 py-0.5 font-mono text-mono-xs font-semibold uppercase tracking-wide text-success-ink">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-success-lift" />
+            {isAr ? 'متصل' : 'Active Node'}
+          </span>
+        ) : (
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-dashed border-ink-300 bg-ink-50 px-2.5 py-0.5 font-mono text-mono-xs uppercase tracking-wide text-ink-500">
+            <Icon name="clock" size={10} strokeWidth={2} />
+            {isAr ? 'قريبًا' : 'Standby'}
+          </span>
+        )}
+
+        <span className="font-mono text-mono-xs font-semibold text-ink-400">
+          0{index + 1}
+        </span>
+      </div>
+
+      <div>
+        <p
+          className={cn(
+            'ltr-num text-stat font-bold tracking-tight',
+            live ? 'text-ink-900' : 'text-ink-600',
+          )}
+        >
           {env.name}
         </p>
 
-        <div className="flex min-w-0 flex-col items-end gap-[3px] text-end">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {env.lines.map((line) => (
-            <span key={line} className="truncate font-mono text-mono-lg text-ink-500">
+            <span
+              key={line}
+              className="truncate rounded-sm border border-ink-150 bg-ink-50 px-1.5 py-0.5 font-mono text-mono-xs text-ink-600"
+            >
               {line}
             </span>
           ))}

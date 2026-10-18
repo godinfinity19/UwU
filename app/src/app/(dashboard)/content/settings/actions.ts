@@ -45,14 +45,14 @@ export async function saveContentSettings(
   const parsed = schema.safeParse({
     allowPublishWithoutReview: formData.get('allowPublishWithoutReview') === 'on',
   })
-  if (!parsed.success) return { ok: false, message: 'قيمة غير صالحة.' }
+  if (!parsed.success) return { ok: false, message: 'Invalid value.' }
 
   let orgId: string
   let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {
     ;({ orgId, role } = await getActiveOrg(createSupabaseServerClient()))
   } catch {
-    return { ok: false, message: 'سجّل الدخول من جديد.' }
+    return { ok: false, message: 'Please sign in again.' }
   }
 
   const denied = denyReason(role, 'settings.write')
@@ -74,8 +74,8 @@ export async function saveContentSettings(
     return {
       ok: false,
       message: missingColumn
-        ? 'هذا الإعداد يحتاج تطبيق ميجريشن 0011 على قاعدة البيانات أولًا.'
-        : 'تعذّر الحفظ — حاول مرة أخرى.',
+        ? 'This setting requires database migration 0011 to be applied first.'
+        : 'Could not save settings — please try again.',
     }
   }
 
@@ -86,7 +86,7 @@ export async function saveContentSettings(
   return {
     ok: true,
     message: parsed.data.allowPublishWithoutReview
-      ? 'تم الحفظ. أصبح النشر متاحًا من المسوّدة مباشرة — دون مراجعة.'
-      : 'تم الحفظ. لا نشر إلا بعد أن تراجع وتعتمد بنفسك.',
+      ? 'Saved. Direct publishing from drafts is now enabled — without manual review.'
+      : 'Saved. Clips now require manual review and approval before publishing.',
   }
 }

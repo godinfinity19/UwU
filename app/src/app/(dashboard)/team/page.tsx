@@ -43,8 +43,8 @@ export default async function TeamPage() {
   return (
     <>
       <PageHeader
-        title="الأعضاء"
-        lede={`من يستطيع العمل داخل «${active.org.name}»، وبأي دور.`}
+        title="Team"
+        lede={`Who can work inside "${active.org.name}", and with what role.`}
       />
 
       <TeamClient

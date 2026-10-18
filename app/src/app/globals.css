@@ -16,49 +16,30 @@
   --dur-enter: 420ms;
   --dur-ring: 620ms;
 
-  --paper: #fbfaf7;
-  --canvas: #f4f2ed;
-  --ink-900: #18171a;
-  --ink-850: #201f24;
-  --ink-700: #4c4a52;
-  --ink-500: #716f78;
-  --ink-400: #918f98;
-  --ink-300: #b8b6be;
-  --ink-200: #dcdad5;
-  --ink-150: #e7e5e0;
-  --ink-100: #f0eee9;
+  --paper: #f8f7f4;
+  --canvas: #efece6;
+  --ink-900: #121115;
+  --ink-850: #19181d;
+  --ink-700: #424049;
+  --ink-500: #6b6972;
+  --ink-400: #8d8b95;
+  --ink-300: #b5b3bc;
+  --ink-200: #d8d5cf;
+  --ink-150: #e4e1db;
+  --ink-100: #eceae4;
 
-  --brand-500: #d9542b;
-  --brand-600: #b8421f;
-  --brand-lift: #ff8a5c;
+  --brand-500: #e04f26;
+  --brand-600: #be3d18;
+  --brand-lift: #ff8454;
 
-  /**
-   * THE HERO AURORA — one dial, two looks.
-   *
-   *   1     همسة   · you feel a temperature, you cannot name a colour
-   *   1.4   متوسط  · ← chosen. The pools are visible without the page being tinted
-   *   1.7   واضح   · the same composition, read as a deliberate decision
-   *
-   * At 1.7 the `ink-500` micro line under the field computes to 3.68 : 1 and has to
-   * be raised. At 1.4 it is 3.90 : 1 — still under the 4.5 floor, which is why that
-   * line already sits on `ink-600`. Anything new placed over the pools gets the same
-   * arithmetic before it ships, not after.
-   *
-   * Change this one number and nothing else. Or flip it live in DevTools
-   * (Elements → `:root` → `--aurora`) and compare the two without a rebuild —
-   * every stop below is `calc()`ed off it, so both looks are already built.
-   *
-   * It scales alpha only. It cannot introduce a hue, shift a stop, or move a
-   * pool, which is what makes it safe to hand over.
-   */
-  --aurora: 1.4;
+  --aurora: 1.55;
 
   /* surfaces */
-  --card-bg: rgba(255, 255, 255, 0.86);
+  --card-bg: rgba(255, 255, 255, 0.9);
   --card-bg-solid: #ffffff;
-  --glass-bg: rgba(255, 255, 255, 0.09);
-  --glass-line: rgba(255, 255, 255, 0.16);
-  --glass-bg-hi: rgba(255, 255, 255, 0.16);
+  --glass-bg: rgba(255, 255, 255, 0.1);
+  --glass-line: rgba(255, 255, 255, 0.18);
+  --glass-bg-hi: rgba(255, 255, 255, 0.18);
 
   /* the wireframe's hatch → "content placeholder" texture, kept for
      empty media slots so a missing thumbnail never reads as a broken image */
@@ -434,8 +415,8 @@
      with the sentence in front of it is not a watermark. */
   .pat-cut {
     background-image:
-      repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.09) 0 1.5px, transparent 1.5px 15px),
-      repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.055) 0 1.5px, transparent 1.5px 15px);
+      repeating-linear-gradient(45deg, rgba(217, 84, 43, 0.04) 0 1.5px, transparent 1.5px 15px),
+      repeating-linear-gradient(-45deg, rgba(217, 84, 43, 0.025) 0 1.5px, transparent 1.5px 15px);
   }
   .pat-grid {
     background-image:
@@ -529,13 +510,12 @@
       transparent 68%
     );
   }
-  /* on ink the same light has to be white — brand orange over ink-900 at 9% is
-     invisible, and raising it far enough to show would tint the card */
+  /* on ink use warm brand accent only — never white fading */
   .spotlight-ink::after {
     background: radial-gradient(
       210px circle at var(--sx, 50%) var(--sy, 50%),
-      rgba(255, 255, 255, 0.1) 0%,
-      rgba(255, 255, 255, 0.045) 38%,
+      rgba(217, 84, 43, 0.12) 0%,
+      rgba(217, 84, 43, 0.05) 38%,
       transparent 68%
     );
   }
@@ -1624,3 +1604,16 @@ html.rv-off [data-reveal] {
     }
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UwU Mascot Web Component (<uwu-status>) — Zero-CLS reservation before upgrade
+   ═══════════════════════════════════════════════════════════════════════════ */
+uwu-status {
+  display: inline-block;
+  width: var(--uwu-size, 160px);
+  height: var(--uwu-size, 160px);
+  aspect-ratio: 1 / 1;
+  vertical-align: middle;
+  contain: layout style paint;
+}
+

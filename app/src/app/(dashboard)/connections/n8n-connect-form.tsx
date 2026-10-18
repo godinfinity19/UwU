@@ -24,9 +24,9 @@ import { installN8nWorkflows, saveAndTestN8n, testN8n, type ConnState } from './
  */
 
 const STATUS: Record<N8nStatus, { label: string; tone: Tone }> = {
-  disconnected: { label: 'غير متصل', tone: 'muted' },
-  connected: { label: 'تم الاتصال', tone: 'ok' },
-  error: { label: 'مشكلة في الاتصال', tone: 'bad' },
+  disconnected: { label: 'Disconnected', tone: 'muted' },
+  connected: { label: 'Connected', tone: 'ok' },
+  error: { label: 'Connection Error', tone: 'bad' },
 }
 
 export function N8nConnectForm({ connection }: { connection: N8nConnection | null }) {
@@ -49,7 +49,8 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body leading-relaxed text-ink-500">
-          اربط خادم n8n بأمرين فقط: الرابط + مفتاح API. السِر المشترك يتولّد ويُخزَّن مشفّرًا تلقائيًا.
+          Connect your n8n server with just two fields: the instance URL and API key. The shared webhook secret is
+          generated and stored encrypted automatically.
         </p>
         <StatusPill tone={s.tone}>{s.label}</StatusPill>
       </div>
@@ -58,7 +59,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
         <Field
           id="base_url"
           name="base_url"
-          label="رابط n8n"
+          label="n8n Instance URL"
           type="url"
           required
           defaultValue={connection?.base_url ?? ''}
@@ -66,20 +67,19 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
           help={
             <ul className="flex list-disc flex-col gap-1 ps-5">
               <li>
-                <b className="font-semibold text-ink-700">Hostinger:</b> من لوحة الـ VPS، أو الدومين الذي
-                يشبه <Code>https://n8n.srvXXXX.hstgr.cloud</Code>
+                <b className="font-semibold text-ink-700">Hostinger:</b> From your VPS panel, or the hostname matching{' '}
+                <Code>https://n8n.srvXXXX.hstgr.cloud</Code>
               </li>
               <li>
-                <b className="font-semibold text-ink-700">n8n Cloud:</b> رابط الـ workspace الخاص بك{' '}
-                <Code>https://اسمك.app.n8n.cloud</Code>
+                <b className="font-semibold text-ink-700">n8n Cloud:</b> Your workspace URL{' '}
+                <Code>https://your-name.app.n8n.cloud</Code>
               </li>
               <li>
-                <b className="font-semibold text-ink-700">Contabo / استضافة ذاتية:</b> الدومين الذي ثبّتّ
-                عليه n8n
+                <b className="font-semibold text-ink-700">Contabo / Self-hosted:</b> The custom domain where you
+                deployed n8n
               </li>
               <li>
-                <b className="font-semibold text-ink-700">Railway / Render:</b> الرابط العام الذي يمنحك
-                إياه المزوّد بعد الـ deploy.
+                <b className="font-semibold text-ink-700">Railway / Render:</b> The public URL assigned after deployment.
               </li>
             </ul>
           }
@@ -88,27 +88,27 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
         <Field
           id="api_key"
           name="api_key"
-          label="مفتاح n8n API"
+          label="n8n API Key"
           type="password"
           required={!hasKey}
-          placeholder={hasKey ? '•••••••• (محفوظ — اكتب مفتاح جديد للتغيير)' : 'n8n_api_...'}
+          placeholder={hasKey ? '•••••••• (Saved — enter a new key to replace)' : 'n8n_api_...'}
           help={
             <ol className="flex list-decimal flex-col gap-1 ps-5">
-              <li>افتح n8n الخاص بك.</li>
+              <li>Open your n8n instance.</li>
               <li>
-                في أسفل اليسار: <b className="font-semibold text-ink-700">Settings</b>.
+                In the bottom-left menu, open <b className="font-semibold text-ink-700">Settings</b>.
               </li>
               <li>
-                اختر <b className="font-semibold text-ink-700">n8n API</b> →{' '}
+                Select <b className="font-semibold text-ink-700">n8n API</b> →{' '}
                 <b className="font-semibold text-ink-700">Create an API key</b>.
               </li>
-              <li>انسخ المفتاح والصقه هنا (يظهر مرة واحدة فقط).</li>
+              <li>Copy the key and paste it here (it is shown only once).</li>
             </ol>
           }
         />
 
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton variant="solid" icon="save" idle="حفظ واختبار" busy="جارٍ الحفظ والاختبار…" />
+          <SubmitButton variant="solid" icon="save" idle="Save & Test" busy="Saving & testing…" />
           <AnimatePresence mode="wait">
             {feedback ? (
               <motion.span
@@ -133,10 +133,10 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
 
       <div className="flex flex-wrap items-center gap-3 border-t border-ink-150 pt-5">
         <form action={testAction}>
-          <SubmitButton variant="outline" icon="refresh" idle="اختبار الاتصال" busy="جارٍ الاختبار…" />
+          <SubmitButton variant="outline" icon="refresh" idle="Test Connection" busy="Testing…" />
         </form>
         <form action={installAction}>
-          <SubmitButton variant="outline" icon="upload" idle="تركيب الـ workflows" busy="جارٍ التركيب…" />
+          <SubmitButton variant="outline" icon="upload" idle="Install Workflows" busy="Installing…" />
         </form>
         {installState ? (
           <p
@@ -156,7 +156,7 @@ export function N8nConnectForm({ connection }: { connection: N8nConnection | nul
              the note in the handover. */
           <p className="flex basis-full items-start gap-2 rounded-in border border-ink-200 bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            التركيب التلقائي لمسارات العمل غير منفَّذ بعد؛ يجري تركيبها حاليًا من داخل n8n مباشرة.
+            Automatic workflow installation is not yet enabled; import workflows directly inside your n8n instance.
           </p>
         )}
       </div>
@@ -184,7 +184,7 @@ function SubmitButton({
   )
 }
 
-/** an inline Latin run inside Arabic prose — isolated, never on a block */
+/** an inline Latin run inside prose — isolated, never on a block */
 function Code({ children }: { children: ReactNode }) {
   return (
     <code className="ltr rounded-xs border border-ink-150 bg-ink-50 px-[5px] py-px font-mono text-mono-lg text-ink-700">
@@ -233,7 +233,7 @@ function Field({
       <details className="group mt-2">
         <summary className="flex min-h-[30px] cursor-pointer list-none items-center gap-[6px] text-xs text-brand-600">
           <Icon name="chevron-down" size={12} className="shrink-0 transition-transform group-open:rotate-180" />
-          كيف أحصل عليه؟
+          How do I get this?
         </summary>
         <div className="mt-2 rounded-in border border-ink-150 bg-ink-50 p-3 text-xs leading-relaxed text-ink-600">
           {help}

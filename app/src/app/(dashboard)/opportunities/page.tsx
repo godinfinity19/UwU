@@ -57,7 +57,7 @@ export default function OpportunitiesPage() {
   if (state === 'loading') {
     return (
       <>
-        <PageHeader title={t('opps.title')} lede="جارٍ قراءة بيانات مساحة العمل لبناء الخطة." />
+        <PageHeader title={t('opps.title')} lede="Reading workspace data to build your action plan." />
         <Loading label={t('opps.title')}>
           <SkelBlock className="h-[92px] w-full" />
           <SkelBlock className="h-[76px] w-full" />
@@ -74,7 +74,7 @@ export default function OpportunitiesPage() {
         <PageHeader title={t('opps.title')} />
         <ErrorState
           headline={t('opps.title')}
-          cause="تعذّرت قراءة بيانات مساحة العمل، والخطة تُشتق منها بالكامل — فلا يمكن عرض خطوات لا نعرف حالتها."
+          cause="Could not read workspace data. Your growth plan derives directly from live workspace state."
           onRetry={retry}
         />
       </>
@@ -91,22 +91,22 @@ export default function OpportunitiesPage() {
             <span className="font-mono text-mono-lg tabular-nums text-ink-700">
               {plan.doneCount}/{plan.total}
             </span>
-            <span className="eyebrow">منجز</span>
+            <span className="eyebrow">Completed</span>
           </span>
         }
       />
 
       {degraded.length > 0 ? (
         <PartialNotice
-          what={`بعض الجداول لم تُقرأ (${degraded.join('، ')})، فالخطوات المعتمدة عليها قد تظهر بحالة أقل من الحقيقة.`}
+          what={`Some tables could not be read (${degraded.join(', ')}), so steps depending on them may appear incomplete.`}
           href="/help"
-          cta="تفاصيل"
+          cta="Details"
         />
       ) : null}
 
       {plan.next ? (
         <Card tone="ink">
-          <CardHead title="الخطوة التالية" sub={STAGE_TITLE[plan.next.stage]} />
+          <CardHead title="Next Step" sub={STAGE_TITLE[plan.next.stage]} />
           <p className="text-lead font-semibold">{plan.next.title}</p>
           <p className="mt-2 max-w-prose text-body leading-relaxed text-white/75">{plan.next.reason}</p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -114,15 +114,16 @@ export default function OpportunitiesPage() {
               {plan.next.cta}
             </ButtonLink>
             <ButtonLink href={`/opportunities/${plan.next.id}`} variant="onInk">
-              لماذا هذه الخطوة
+              Why this step
             </ButtonLink>
           </div>
         </Card>
       ) : (
         <Card>
-          <CardHead title="لا توجد خطوة مفتوحة الآن" />
+          <CardHead title="No actionable step open right now" />
           <p className="max-w-prose text-body leading-relaxed text-ink-600">
-            كل خطوة قابلة للتنفيذ منجزة. ما تبقّى موقوف على شرط خارج يدك في هذه اللحظة، والسبب مكتوب تحت كل خطوة.
+            Every immediately actionable step is complete. Remaining steps are waiting on upstream conditions explained
+            below each item.
           </p>
         </Card>
       )}
@@ -136,12 +137,12 @@ export default function OpportunitiesPage() {
       </RevealGroup>
 
       <Card>
-        <CardHead title="مبنية على ملفك" sub="أربع إجابات">
+        <CardHead title="Tailored to Your Content Profile" sub="4 inputs">
           <Link
             href="/profile"
             className="eyebrow underline-offset-2 hover:text-ink-900 hover:underline"
           >
-            تعديل
+            Edit
           </Link>
         </CardHead>
         <dl>
@@ -161,17 +162,19 @@ export default function OpportunitiesPage() {
         {plan.personalised ? null : (
           <p className="mt-3 flex max-w-prose items-start gap-2 text-xs leading-relaxed text-ink-500">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            الخطوات أدناه عامة إلى أن تُكتب هذه الإجابات؛ عندها تُعاد صياغتها على وضعك.
+            The steps above use default baselines until your Content Profile is completed; once filled, recommendations
+            adapt to your cadence and audience.
           </p>
         )}
       </Card>
 
       <Card>
-        <CardHead title="كيف تُبنى هذه الخطة" />
+        <CardHead title="How This Plan Works" />
         <p className="max-w-prose text-body leading-relaxed text-ink-600">
-          الخطوات ثابتة، وحالتها وحدها مشتقّة من بياناتك: منجزة، أو جاهزة للتنفيذ الآن، أو موقوفة على خطوة قبلها. الترتيب
-          ليس ترتيب كتابة، بل حسب عدد الخطوات التي يفتحها كل بند — فالخطوة التي تعطّل أربع خطوات تسبق التي لا تعطّل شيئًا.
-          ولأن الحالة مشتقّة، فإن الخطوة تنتقل إلى «منجز» من تلقاء نفسها عند تحقّق شرطها، ولا أحد يحتاج إلى تذكّر شطبها.
+          The ladder is fixed while each step’s status derives live from your workspace data: completed, ready to
+          execute now, or blocked by an upstream prerequisite. Steps are prioritized by how many downstream actions they
+          unlock — and because status is derived automatically, completed steps check themselves off as soon as their
+          condition is met.
         </p>
       </Card>
     </>
@@ -225,7 +228,7 @@ function StepRow({ step, index }: { step: PlanStep; index: number }) {
           </span>
         ) : (
           <span className="font-mono text-mono-sm tabular-nums text-ink-500">
-            {step.unblocks > 0 ? `يفتح ${step.unblocks}` : '—'}
+            {step.unblocks > 0 ? `Unlocks ${step.unblocks}` : '—'}
           </span>
         )}
       </span>

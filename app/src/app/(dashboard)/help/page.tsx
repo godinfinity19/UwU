@@ -30,12 +30,12 @@ import { StateMachine } from './state-machine';
 /* R1–R6, and the function that makes each one true. The mapping is asserted in
    the header comment of `lib/studio/derive.ts` — same six lines, same order. */
 const RULES: readonly (readonly [string, string, string])[] = [
-  ['R1', 'كل عطل يظهر في «نظرة عامة» ومعه طريق لإصلاحه', 'deriveAlerts'],
-  ['R2', 'الاتصالات هي المرجع الوحيد لإمكانية النشر', 'deriveConnections · canPublishTo'],
-  ['R3', 'نشرة واحدة تحرّك المؤشر وجدول المنصات والهدف معًا', 'derivePublishing · deriveGoals'],
-  ['R4', 'حالة n8n تحدّد هل الزر الأساسي يشغّل أم يصلّح', 'deriveAutomation'],
-  ['R5', 'الخطة سُلَّم ثابت تُشتق حالة كل خطوة فيه من بيانات المؤسسة', 'derivePlan'],
-  ['R6', 'الحساب الجديد يُوجَّه، ولا تُعرض له أصفار', 'heroStateFor'],
+  ['R1', 'Every system issue surfaces in Overview with a direct path to fix it', 'deriveAlerts'],
+  ['R2', 'Connections are the single source of truth for publishing eligibility', 'deriveConnections · canPublishTo'],
+  ['R3', 'A single publish event updates KPIs, platform tables, and goals together', 'derivePublishing · deriveGoals'],
+  ['R4', 'n8n engine health determines whether the primary action runs or repairs', 'deriveAutomation'],
+  ['R5', 'The workspace plan is a fixed ladder whose step states derive from live org data', 'derivePlan'],
+  ['R6', 'New workspaces receive guided onboarding instead of a wall of zeroes', 'heroStateFor'],
 ];
 
 /**
@@ -51,59 +51,59 @@ type RuleState = 'enforced' | 'partial' | 'external';
 
 const FROZEN: readonly { rule: string; state: RuleState; evidence: string }[] = [
   {
-    rule: 'لا نشر تلقائي — كل نشرة يبدأها إنسان',
+    rule: 'No autonomous publishing — every publish is initiated by a human',
     state: 'enforced',
-    evidence: 'لا يوجد مسار ينشر من تلقاء نفسه، ومستوى «تلقائي بالكامل» غير منفّذ',
+    evidence: 'No background path publishes on its own, and "full auto" mode is unimplemented',
   },
   {
-    rule: 'الانتقال بين حالات المقطع ذرّي',
+    rule: 'Clip status transitions are atomic',
     state: 'enforced',
-    evidence: 'التحديث يشترط الحالة الحالية في العملية نفسها',
+    evidence: 'Updates require the expected current status in the same database query',
   },
   {
-    rule: '«منشور» تُكتب من n8n فقط',
+    rule: '"Published" status is written exclusively by n8n',
     state: 'enforced',
-    evidence: 'لا يوجد سطر في لوحة التحكم يكتب هذه الحالة',
+    evidence: 'No dashboard code path writes the published state directly',
   },
   {
-    rule: 'المصحّح يرجع إلى الخلف فقط',
+    rule: 'The reconciler only moves clips backward',
     state: 'enforced',
-    evidence: 'مجدول ← معتمد فقط، ولا يقدّم إلى «منشور» أبدًا',
+    evidence: 'Scheduled → Approved only; it never advances a clip to Published',
   },
   {
-    rule: 'كل الميديا خاصة — روابط موقّعة ساعة واحدة',
+    rule: 'All media is private — signed URLs expire after 1 hour',
     state: 'enforced',
-    evidence: 'مدة التوقيع ٦٠ × ٦٠ ثانية، وبعدها يموت الرابط',
+    evidence: 'Signed URL TTL is 60 × 60 seconds, after which the link expires',
   },
   {
-    rule: 'كل سرّ مشفّر قبل أن يلمس Postgres',
+    rule: 'Every secret is encrypted before touching Postgres',
     state: 'enforced',
-    evidence: 'AES-256-GCM على أسرار المؤسسة وتوكنات المنصات',
+    evidence: 'AES-256-GCM encryption on organization secrets and platform OAuth tokens',
   },
   {
-    rule: 'لا نشر مزدوج للثنائية نفسها (مقطع، منصة)',
+    rule: 'No duplicate publish for the same (clip, platform) pair',
     state: 'partial',
-    evidence: 'الفحص يسبق الكتابة، ولا يوجد قيد فريد في القاعدة يمنع التسابق',
+    evidence: 'Application check precedes write; unique DB constraint pending',
   },
   {
-    rule: 'النشر يجب أن يمر على «معتمد»',
+    rule: 'Publishing must pass through "Approved"',
     state: 'partial',
-    evidence: 'نافذة النشر تسمح بالنشر من «مسوّدة» كذلك',
+    evidence: 'Publish modal also allows publishing from Draft when configured',
   },
   {
-    rule: 'مدة المقطع ٩٥–١٢٠ ثانية',
+    rule: 'Clip duration between 95–120 seconds',
     state: 'partial',
-    evidence: 'مطلوبة في البرومبت، غير مفروضة بعد رد النموذج',
+    evidence: 'Requested in the LLM prompt, not post-validated after model response',
   },
   {
-    rule: 'اللحظات غير متداخلة',
+    rule: 'Non-overlapping clip timestamps',
     state: 'partial',
-    evidence: 'لا يوجد فحص تقاطع بعد أن يعيد النموذج اللحظات',
+    evidence: 'No overlap check after the model returns candidate segments',
   },
   {
-    rule: '٣ مقاطع لكل فيديو مصدر',
+    rule: '3 clips per source video',
     state: 'external',
-    evidence: 'رقم مثبّت في workflow الـn8n، لا في لوحة التحكم',
+    evidence: 'Configured inside the n8n workflow rather than enforced by the dashboard',
   },
 ];
 
@@ -127,13 +127,13 @@ const DURATIONS = `${Object.values(DUR)
   .join(' / ')}ms`;
 const STAGGER_MS = `${Math.round(STAGGER * 1000)}ms`;
 
-/** below a minute the answer is seconds — «٠ دقيقة» is not an answer */
+/** below a minute the answer is seconds — "0 min" is not an answer */
 function expectedLabel(seconds: number): ReactNode {
   const short = seconds < 60;
   return (
     <>
       <span className="ltr-num">{short ? seconds : Math.round(seconds / 60)}</span>
-      {short ? ' ثانية' : ' دقيقة'}
+      {short ? ' sec' : ' min'}
     </>
   );
 }
@@ -156,13 +156,13 @@ export default function HelpPage(): JSX.Element {
   return (
     <>
       <PageHeader
-        title="الدليل"
-        lede="القواعد التي يسير عليها المنتج، وصلاحيات كل دور، وما الذي لم يوصَل بعد."
+        title="System Guide"
+        lede="The architectural rules governing the platform, role permissions, and capability status."
       />
 
       <RevealBlock>
         <Card>
-          <CardHead title="آلة حالة المقطع" sub="ست حالات · ثمانية انتقالات" />
+          <CardHead title="Clip State Machine" sub="6 states · 8 transitions" />
           <StateMachine />
         </Card>
       </RevealBlock>
@@ -172,7 +172,7 @@ export default function HelpPage(): JSX.Element {
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="lg:col-span-7">
           <Card>
-            <CardHead title="قواعد الترابط" sub="R1–R6" />
+            <CardHead title="Coherence Rules" sub="R1–R6" />
             <ul className="-mt-1 flex flex-col">
               {RULES.map(([id, text, where]) => (
                 <li key={id} className="rule-dotted flex flex-col gap-1 py-[10px] sm:flex-row sm:items-start sm:gap-3">
@@ -187,9 +187,9 @@ export default function HelpPage(): JSX.Element {
             <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
               <span>
-                الصفحة كلها تقرأ لقطة واحدة تُحمَّل مرة لكل طلب، وكل رقم عابر للحاويات يُحسب في{' '}
-                <code className="ltr-num font-mono">derive.ts</code>. لا يوجد مكوّن يعدّ شيئًا بنفسه — وهذا هو السبب
-                الوحيد في أن الأرقام يستحيل أن تختلف.
+                The entire dashboard reads a single snapshot loaded once per request, and every cross-card metric is
+                derived in <code className="ltr-num font-mono">derive.ts</code>. No component counts rows on its own —
+                which is why numbers across views never drift apart.
               </span>
             </p>
           </Card>
@@ -197,7 +197,7 @@ export default function HelpPage(): JSX.Element {
 
         <RevealItem className="lg:col-span-5">
           <Card>
-            <CardHead title="القواعد المجمّدة" sub={`${FROZEN.length} قاعدة`} />
+            <CardHead title="Frozen Invariants" sub={`${FROZEN.length} rules`} />
             <ul className="-mt-1 flex flex-col">
               {FROZEN.map(({ rule, state, evidence }) => (
                 <li key={rule} className="rule-dotted flex items-start gap-2 py-[9px]">
@@ -212,8 +212,7 @@ export default function HelpPage(): JSX.Element {
             <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
               <Icon name="lock" size={13} className="mt-[2px] shrink-0 text-success-ink" />
               <span>
-                القفل = الكود يرفض الخرق. التنبيه = النية موجودة والفرض ناقص. المعلومة = القاعدة مطبّقة في الـworkflow،
-                لا هنا.
+                Lock = enforced in code. Alert = partial enforcement. Info = enforced in the external n8n workflow.
               </span>
             </p>
           </Card>
@@ -223,12 +222,12 @@ export default function HelpPage(): JSX.Element {
       <RevealBlock>
         <Card>
           <CardHead
-            title="سجل القدرات"
-            sub={`${counts.live} يعمل · ${counts.partial} جزئي · ${counts.planned} غير منفّذ`}
+            title="Capability Registry"
+            sub={`${counts.live} live · ${counts.partial} partial · ${counts.planned} planned`}
           />
           <p className="mb-4 max-w-prose text-body leading-relaxed text-ink-600">
-            ملف واحد يعلن، لكل ميزة، ما إذا كانت موصولة فعلًا. الواجهة تقرأ منه بدل أن تفترض — فأي عنصر تحكم مربوط ببند
-            «غير منفّذ» يظهر معطّلًا ومعه السبب. أصبح النسيان هو المستحيل، لا الشرح.
+            A single registry declares whether each feature is live, partial, or planned. The UI reads from this
+            registry directly — so any control tied to a planned capability renders disabled with its reason explained.
           </p>
           <ul className="flex flex-col gap-2">
             {openGaps.map(({ key, cap }) => (
@@ -249,34 +248,34 @@ export default function HelpPage(): JSX.Element {
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="lg:col-span-5">
           <Card>
-            <CardHead title="المدد المتوقّعة" sub="ما يقيس عليه شريط التقدّم" />
+            <CardHead title="Expected Durations" sub="Baseline for progress bars" />
             <dl className="-mt-1">
               {(Object.keys(EXPECTED_SEC) as RunKind[]).map((kind) => (
                 <Row key={kind} k={t(RUN_KEY[kind])} v={expectedLabel(EXPECTED_SEC[kind])} mono />
               ))}
             </dl>
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              التقدّم زمني مقابل المتوقّع، مسقوف عند ٩٨٪ — حتى لا يصل إلى ١٠٠٪ وهو ما يزال يعمل. وبعد تجاوز المتوقّع،
-              يتغيّر النص إلى «يستغرق وقتًا أطول من المعتاد»؛ والشريط لا يتجمّد أبدًا.
+              Progress is time-based against expected duration and capped at 98% while running — so a job never shows
+              100% before completion. If a run exceeds its expected window, the label switches to &ldquo;Taking longer than
+              usual&rdquo;.
             </p>
           </Card>
         </RevealItem>
 
         <RevealItem className="lg:col-span-7">
           <Card>
-            <CardHead title="الحركة" sub="قيمة واحدة لكل قرار" />
+            <CardHead title="Motion System" sub="Single token per decision" />
             <dl className="-mt-1">
-              <Row k="المنحنى" v={<span className="ltr-num">{CURVE}</span>} mono />
-              <Row k="المدد" v={<span className="ltr-num">{DURATIONS}</span>} mono />
-              <Row k="التتابع بين العناصر" v={<span className="ltr-num">{STAGGER_MS}</span>} mono />
-              <Row k="دخول الأقسام" v="مرة واحدة — لا إعادة عند العودة إلى الأعلى" />
-              <Row k="إذا لم يعمل الدخول" v="مؤقّت يكشف ما على الشاشة، وكلاس CSS يفك الإخفاء إذا لم تصل الجافاسكريبت" />
+              <Row k="Easing Curve" v={<span className="ltr-num">{CURVE}</span>} mono />
+              <Row k="Durations" v={<span className="ltr-num">{DURATIONS}</span>} mono />
+              <Row k="Item Stagger" v={<span className="ltr-num">{STAGGER_MS}</span>} mono />
+              <Row k="Section Reveal" v="Once per view — no re-trigger on scroll up" />
+              <Row k="Fallback Safety" v="Timer reveals content if IntersectionObserver or JS is delayed" />
               <Row k="prefers-reduced-motion" v={<span className="ltr-num">0.001ms</span>} mono />
             </dl>
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              التمرير هو الذي يحرّك الصفحة. الدخول مبني على مراقب تقاطع، ومعه شبكتا أمان — لأن أي محتوى يبدأ مخفيًا
-              قد يبقى مخفيًا إذا لم يبلّغ المراقب، وهذا الفشل صامت. مع تفضيل تقليل الحركة، يتحوّل كل انتقال CSS إلى
-              0.001ms ويبقى الدخول ظهورًا دون إزاحة.
+              Scroll drives page reveals via IntersectionObserver with two safety nets so content never stays hidden.
+              When reduced motion is enabled, all CSS transitions collapse to 0.001ms without spatial translation.
             </p>
           </Card>
         </RevealItem>

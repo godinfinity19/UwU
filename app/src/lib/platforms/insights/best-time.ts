@@ -24,7 +24,7 @@ const DEFAULT_EVENING_SLOTS: BestTimeSlot[] = [
 ]
 
 const DEFAULT_BASIS_AR =
-  'إعداد افتراضي — لا توجد بيانات كافية بعد؛ يتحسّن تلقائيًا مع كل منشور'
+  'Default schedule — not enough data yet; improves automatically with every post'
 
 const WEEKDAY_INDEX: Record<string, number> = {
   Sun: 0,
@@ -94,14 +94,14 @@ export function computeBestTimes(
    * likes, comments and shares.
    */
   const TIERS: Array<{ metric: (p: PostInsight) => number | null; basis: string }> = [
-    { metric: (p) => p.engagementRate, basis: 'تفاعل لكل ألف مشاهدة' },
-    { metric: (p) => p.views, basis: 'عدد المشاهدات' },
+    { metric: (p) => p.engagementRate, basis: 'engagement per 1,000 views' },
+    { metric: (p) => p.views, basis: 'view count' },
     {
       metric: (p) =>
         p.likes === null && p.comments === null && p.shares === null
           ? null
           : (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0),
-      basis: 'مجموع التفاعل (إعجاب + تعليق + مشاركة)',
+      basis: 'total engagement (likes + comments + shares)',
     },
   ]
 
@@ -144,7 +144,7 @@ export function computeBestTimes(
 
   return {
     slots,
-    basisAr: `محسوب من آخر ${points.length} منشورًا — ${basisMetric}`,
+    basisAr: `Calculated from last ${points.length} posts — ${basisMetric}`,
   }
 }
 

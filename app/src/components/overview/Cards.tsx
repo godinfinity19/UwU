@@ -61,7 +61,7 @@ function Container({
   if (state === 'loading') return <Loading label={section}>{skeleton}</Loading>;
   if (state === 'empty') return <>{empty}</>;
   if (state === 'error')
-    return <ErrorState cause={`فشل تحميل «${section}» — عاد الطلب بالرمز 502 من البوابة.`} onRetry={retry} escalated />;
+    return <ErrorState cause={`Failed to load “${section}” — gateway returned status 502.`} onRetry={retry} escalated />;
   return <>{children}</>;
 }
 
@@ -155,33 +155,33 @@ export function KpiRow() {
 
   const items = [
     {
-      k: 'مقاطع منشورة',
+      k: 'Published clips',
       series: s.publishedClips,
       v: view.publishing.publishedClips,
-      d: `${signed(view.publishing.monthDelta)} عن نفس الوقت من الشهر الماضي`,
+      d: `${signed(view.publishing.monthDelta)} vs. same time last month`,
       tone: view.publishing.monthDelta >= 0 ? ('ok' as const) : ('bad' as const),
       href: '/content',
     },
     {
-      k: 'منشورات على المنصات',
+      k: 'Platform posts',
       series: s.publishedPosts,
       v: view.publishing.publishedPosts,
-      d: `${view.publishing.perPlatform.filter((p) => p.posts > 0).length} من ٥ منصات`,
+      d: `${view.publishing.perPlatform.filter((p) => p.posts > 0).length} of 5 platforms`,
       href: '/analytics',
     },
     {
-      k: 'بانتظار المراجعة',
+      k: 'Awaiting review',
       series: s.awaitingReview,
       v: view.clips.counts.draft,
-      d: view.clips.readyHighScore.length > 0 ? `${view.clips.readyHighScore.length} منها بدرجة ٨٥+` : 'لا شيء عاجل',
+      d: view.clips.readyHighScore.length > 0 ? `${view.clips.readyHighScore.length} scored 85+` : 'Nothing urgent',
       tone: view.clips.counts.draft > 6 ? ('warn' as const) : undefined,
       href: '/pipeline',
     },
     {
-      k: 'متوسط الانتشار',
+      k: 'Avg. virality',
       series: s.virality,
       v: view.clips.averageVirality,
-      d: 'تقدير الذكاء الاصطناعي · من ١٠٠',
+      d: 'AI estimate · out of 100',
       suffix: '%',
       href: '/analytics',
     },
@@ -266,8 +266,8 @@ export function TrendCard() {
 
   return (
     <Card>
-      <CardHead title="الإنتاج — آخر ١٤ يومًا" sub={`${total} منشور · أعلى يوم ${peak}`}>
-        <Tag>يومي</Tag>
+      <CardHead title="Output — last 14 days" sub={`${total} posts · peak day ${peak}`}>
+        <Tag>Daily</Tag>
       </CardHead>
       <Container
         section="trend"
@@ -275,9 +275,9 @@ export function TrendCard() {
         empty={
           <Empty
             icon="film"
-            headline="لا نشر في آخر أسبوعين"
-            body="ابدأ بمعالجة فيديو وسوف يظهر هنا."
-            action={{ label: 'افتح الاستديو', href: '/studio' }}
+            headline="No posts in the last two weeks"
+            body="Process a video and your publishing activity will show up here."
+            action={{ label: 'Open Studio', href: '/studio' }}
           />
         }
       >
@@ -292,7 +292,7 @@ export function TrendCard() {
             hoverIndex={index}
             height={152}
             baseline
-            label="منشورات آخر ١٤ يومًا"
+            label="Posts over the last 14 days"
             pointLabels={dayLabels}
           />
           {/* The window's own edges, so the axis exists without a gridline.
@@ -311,12 +311,12 @@ export function TrendCard() {
 /* ── clip status distribution ────────────────────────────────────────────── */
 
 const STATUS_LABEL: Record<ClipStatus, string> = {
-  draft: 'مسوّدة',
-  approved: 'معتمد',
-  scheduled: 'مجدول',
-  published: 'منشور',
-  failed: 'فشل',
-  rejected: 'مرفوض',
+  draft: 'Draft',
+  approved: 'Approved',
+  scheduled: 'Scheduled',
+  published: 'Published',
+  failed: 'Failed',
+  rejected: 'Rejected',
 };
 
 export function StatusCard() {
@@ -325,11 +325,11 @@ export function StatusCard() {
 
   return (
     <Card>
-      <CardHead title="توزيع المقاطع" sub={`${total} مقطع`} />
+      <CardHead title="Clip distribution" sub={`${total} clips`} />
       <Container
         section="pipeline"
         skeleton={<SkelBlock className="h-[132px] w-full" />}
-        empty={<Empty icon="scissors" headline="لا توجد مقاطع بعد" action={{ label: 'ابدأ الإنتاج', href: '/studio' }} />}
+        empty={<Empty icon="scissors" headline="No clips yet" action={{ label: 'Start producing', href: '/studio' }} />}
       >
         <ul className="flex flex-col gap-[7px]">
           {CLIP_STATUSES.map((s) => {
@@ -366,15 +366,15 @@ export function PlatformsCard() {
 
   return (
     <Card>
-      <CardHead title="المنصات" sub={`${view.connections.connected.length} من ٥ متصلة`}>
+      <CardHead title="Platforms" sub={`${view.connections.connected.length} of 5 connected`}>
         <Link href="/connections" className="eyebrow underline-offset-2 hover:text-ink-900 hover:underline">
-          إدارة
+          Manage
         </Link>
       </CardHead>
       <Container
         section="platforms"
         skeleton={<SkelBlock className="h-[150px] w-full" />}
-        empty={<Empty icon="link" headline="لا توجد منصة مربوطة" body="اربط منصة واحدة على الأقل لتتمكن من النشر." action={{ label: 'اربط منصة', href: '/connections' }} />}
+        empty={<Empty icon="link" headline="No platforms connected" body="Connect at least one platform to start publishing." action={{ label: 'Connect platform', href: '/connections' }} />}
       >
         <ul className="flex flex-col gap-[9px]">
           {view.publishing.perPlatform.map((p) => {
@@ -394,7 +394,7 @@ export function PlatformsCard() {
                 </span>
                 {blocked ? (
                   <StatusPill tone="warn" className="shrink-0">
-                    موقوف
+                    Paused
                   </StatusPill>
                 ) : (
                   <span className="w-[30px] shrink-0 text-end font-mono text-mono-lg text-ink-700 tabular-nums">{p.posts}</span>
@@ -404,7 +404,7 @@ export function PlatformsCard() {
           })}
         </ul>
         {view.connections.blocked.length > 0 ? (
-          <PartialNotice what={`${view.connections.blocked.length} منصة موقوفة — النشر يتخطّاها.`} href="/connections" cta="أصلح" />
+          <PartialNotice what={`${view.connections.blocked.length} platform(s) paused — publishing skips them.`} href="/connections" cta="Fix" />
         ) : null}
       </Container>
     </Card>
@@ -434,16 +434,16 @@ export function GoalCard() {
 
   return (
     <Card>
-      <CardHead title="الهدف" sub={g ? t(g.goal.labelKey as MessageKey) : 'لم يُحدَّد بعد'} />
+      <CardHead title="Goal" sub={g ? t(g.goal.labelKey as MessageKey) : 'Not set yet'} />
       <Container
         section="goals"
         skeleton={<SkelBlock className="mx-auto h-[156px] w-[156px] rounded-full" />}
         empty={
           <Empty
             icon="goals"
-            headline="لا توجد أهداف"
-            body="حدِّد عدد المقاطع التي تريد نشرها في الشهر، وسيقيس هذا الكارت وتيرتك عليه."
-            action={{ label: 'حدّد هدفًا', href: '/goals' }}
+            headline="No goals set"
+            body="Set how many clips you want to publish per month, and this card will track your pace."
+            action={{ label: 'Set a goal', href: '/goals' }}
           />
         }
       >
@@ -462,11 +462,11 @@ export function GoalCard() {
             stroke={11}
           >
             <span className="text-tile font-bold tabular-nums">{g.achieved}</span>
-            <span className="eyebrow mt-[2px]">من {g.goal.target}</span>
+            <span className="eyebrow mt-[2px]">of {g.goal.target}</span>
           </ProgressRing>
 
           <p className={cn('text-center text-xs leading-relaxed', g.ahead ? 'text-success-ink' : 'text-warning-ink')}>
-            {g.ahead ? 'متقدّم على الوتيرة' : `متأخّر ${g.expected - g.achieved} مقطع`} — مضى {g.elapsedPct}% من المدة
+            {g.ahead ? 'Ahead of pace' : `${g.expected - g.achieved} clips behind`} — {g.elapsedPct}% of period elapsed
           </p>
 
           <div className="flex w-full gap-1">
@@ -481,7 +481,7 @@ export function GoalCard() {
                   i === period ? 'border-ink-900 bg-ink-900 text-white' : 'border-ink-150 text-ink-500 hover:border-ink-300',
                 )}
               >
-                {x.goal.period === 'month' ? 'شهر' : x.goal.period === 'quarter' ? 'ربع' : x.goal.period === 'half' ? 'نصف' : 'سنة'}
+                {x.goal.period === 'month' ? 'Month' : x.goal.period === 'quarter' ? 'Quarter' : x.goal.period === 'half' ? 'Half' : 'Year'}
               </button>
             ))}
           </div>
@@ -512,9 +512,9 @@ export function OpportunitiesCard() {
 
   return (
     <Card>
-      <CardHead title="الخطة" sub={`${plan.doneCount} من ${plan.total} خطوة مكتملة`}>
+      <CardHead title="Roadmap" sub={`${plan.doneCount} of ${plan.total} steps completed`}>
         <Link href="/opportunities" className="eyebrow underline-offset-2 hover:text-ink-900 hover:underline">
-          الكل
+          All
         </Link>
       </CardHead>
       <Container
@@ -528,7 +528,7 @@ export function OpportunitiesCard() {
       >
         {open.length === 0 ? (
           <p className="py-2 text-sm text-ink-500">
-            كل خطوات الخطة منجزة. لا يوجد ما ينتظر إعدادًا الآن.
+            All roadmap steps are complete. Nothing is waiting on setup right now.
           </p>
         ) : (
           /* Rows inside a card are separated by a dotted rule, not boxed. A card
@@ -583,28 +583,28 @@ export function CostCard() {
   if (stateOf('costs') === 'empty') {
     return (
       <Card>
-        <CardHead title="الأدوات والتكاليف" />
+        <CardHead title="Tools & costs" />
         <Empty
           icon="tool"
-          headline="لا توجد تكلفة مسجّلة بعد"
-          body="علّم الأدوات التي تستخدمها فعلًا، وسجّل الاستهلاك، وسوف نحسب تكلفة الشهر الحقيقية هنا."
-          action={{ label: 'افتح الأدوات', href: '/tools' }}
+          headline="No costs recorded yet"
+          body="Mark the tools you actively use and log consumption to calculate your real monthly cost here."
+          action={{ label: 'Open Tools', href: '/tools' }}
         />
       </Card>
     );
   }
 
   return (
-    <LinkCard href="/tools" label="الأدوات والتكاليف">
+    <LinkCard href="/tools" label="Tools & costs">
       <div className="flex items-start justify-between gap-2">
-        <p className="eyebrow">تكلفة الشهر الفعلية</p>
+        <p className="eyebrow">Actual monthly cost</p>
         <GoDot />
       </div>
       <p className="mt-3 text-kpi font-bold tabular-nums">
         <CountUp value={fx(cost.actualUsd)} format={(n) => money(n, currency, locale)} />
       </p>
       <p className="mt-2 text-xs text-ink-500">
-        السقف لو كانت كل الأدوات مدفوعة: {money(fx(cost.ceilingUsd), currency, locale)}
+        Ceiling if all tools were paid: {money(fx(cost.ceilingUsd), currency, locale)}
       </p>
       <dl className="mt-4 flex flex-col gap-[6px]">
         {view.data.usage.slice(0, 3).map((u) => {
@@ -639,19 +639,19 @@ export function WeekCard() {
 
   return (
     <Card>
-      <CardHead title="آخر ٧ أيام" sub={`${last7.reduce((a, b) => a + b, 0)} منشور`} />
+      <CardHead title="Last 7 days" sub={`${last7.reduce((a, b) => a + b, 0)} posts`} />
       <Container
         section="trend"
         skeleton={<SkelBlock className="h-[132px] w-full" />}
-        empty={<Empty icon="calendar" headline="أسبوع فارغ" action={{ label: 'جدوِل نشرًا', href: '/calendar' }} />}
+        empty={<Empty icon="calendar" headline="Quiet week" action={{ label: 'Schedule a post', href: '/calendar' }} />}
       >
         <DayBars
           values={last7}
           labels={short}
           longLabels={long}
-          caption="منشورات لكل يوم، آخر ٧ أيام"
+          caption="Posts per day, last 7 days"
           seriesKey="week"
-          emptyHint="لا نشر"
+          emptyHint="No posts"
         />
       </Container>
     </Card>
@@ -886,6 +886,13 @@ const ROLE_ICON: Record<MemberRole, IconName> = {
   viewer: 'eye',
 };
 
+const ROLE_LABEL: Record<MemberRole, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
+  viewer: 'Viewer',
+};
+
 export function TeamCard() {
   const { view } = useStudio();
   const { locale } = usePrefs();
@@ -923,7 +930,7 @@ export function TeamCard() {
                   </span>
                 </span>
                 <StatusPill tone={ROLE_TONE[m.role]} icon={ROLE_ICON[m.role]}>
-                  {ROLE_LABEL_AR[m.role]}
+                  {locale === 'ar' ? ROLE_LABEL_AR[m.role] : ROLE_LABEL[m.role]}
                 </StatusPill>
               </Link>
             </li>
@@ -953,7 +960,7 @@ export function InsightsCard() {
   if (behind) {
     lines.push(
       t('ov.insight.behind', {
-        label: behind.goal.labelKey,
+        label: t(behind.goal.labelKey as MessageKey),
         gap: behind.expected - behind.achieved,
         days: behind.daysLeft,
         perWeek: Math.ceil(behind.remaining / Math.max(1, behind.daysLeft / 7)),

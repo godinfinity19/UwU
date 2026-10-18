@@ -46,118 +46,118 @@ const INTEGRATIONS: Record<string, Integration> = {
   /* ── already part of this system ──────────────────────────────────────── */
   n8n: {
     kind: 'wired',
-    role: 'محرّك الأتمتة الذي يشغّل خط الإنتاج: جلب الفيديو، ثم القص، ثم كتابة الوصف، ثم النشر. وأي وصل جديد بأداة خارجية يمر من هنا.',
+    role: 'The automation engine driving the pipeline: fetching video, clipping, captioning, and publishing. Any new external tool integration runs through here.',
     href: '/connections',
-    hrefLabel: 'إدارة وصل n8n',
+    hrefLabel: 'Manage n8n connection',
   },
   Supabase: {
     kind: 'wired',
-    role: 'قاعدة البيانات والمصادقة والتخزين التي يقوم عليها التطبيق. كل صف في هذه اللوحة يأتي منها.',
+    role: 'The database, authentication, and storage layer backing the application. Every row in this dashboard comes from it.',
   },
   'Cloudflare R2': {
     kind: 'wired',
-    role: 'مخزن المقاطع والصور المصغّرة. الروابط تُوقَّع من الخادم لمدة قصيرة قبل أن يفتحها المتصفح.',
+    role: 'Object storage for video clips and thumbnails. Presigned URLs are minted server-side for short-lived browser access.',
   },
   'yt-dlp': {
     kind: 'wired',
-    role: 'ينزّل الفيديو الأصلي ونص الترجمة داخل خادم الوسائط قبل أن تبدأ خطوة القص.',
+    role: 'Downloads the source video and subtitle tracks inside the media worker before clipping begins.',
   },
   FFmpeg: {
     kind: 'wired',
-    role: 'يقص اللحظات ويحوّلها إلى إطار رأسي ١٠٨٠×١٩٢٠ داخل خادم الوسائط.',
+    role: 'Cuts moments and reframes them into 1080×1920 vertical video inside the media worker.',
   },
-  'Google Gemini (مجاني)': {
+  'Google Gemini': {
     kind: 'wired',
-    role: 'المزوّد الذي يختار اللحظات ويكتب الوصف فعليًا في كل تشغيلة.',
+    role: 'The AI provider that selects moments and writes captions during every pipeline run.',
     href: '/settings',
-    hrefLabel: 'إعدادات الذكاء الاصطناعي',
+    hrefLabel: 'AI settings',
     capabilityId: 'provider.gemini',
   },
   Docker: {
     kind: 'wired',
-    role: 'يشغّل خدمات النظام — التطبيق و n8n وخادم الوسائط — في حاويات معزولة على الخادم نفسه.',
+    role: 'Runs system services — the web app, n8n, and media worker — in isolated containers on the host server.',
   },
   'Cloudflare (DNS/CDN)': {
     kind: 'wired',
-    role: 'يدير دومين لوحة التحكم وطبقة الحماية أمامها.',
+    role: 'Manages the dashboard domain and edge protection layer.',
   },
 
   /* ── reachable from n8n, but nothing is pre-built ─────────────────────── */
   'NVIDIA NIM': {
     kind: 'connectable',
-    role: 'واجهة متوافقة مع OpenAI، فيمكن استدعاؤها من عقدة HTTP كمزوّد بديل لاختيار اللحظات.',
+    role: 'OpenAI-compatible API that can be called from an n8n HTTP node as an alternative provider for moment selection.',
     href: '/settings',
-    hrefLabel: 'إعدادات الذكاء الاصطناعي',
+    hrefLabel: 'AI settings',
     capabilityId: 'provider.nim',
   },
   Ollama: {
     kind: 'connectable',
-    role: 'خادم محلي بواجهة HTTP، يصلح للمهام الخفيفة مثل الوسوم دون تكلفة استدعاء خارجية.',
+    role: 'Local HTTP model server suitable for lightweight tasks like hashtag generation without external API costs.',
     href: '/settings',
-    hrefLabel: 'إعدادات الذكاء الاصطناعي',
+    hrefLabel: 'AI settings',
     capabilityId: 'provider.ollama',
   },
-  'Whisper (محلي)': {
+  Whisper: {
     kind: 'connectable',
-    role: 'يمكن تشغيله داخل خادم الوسائط لتفريغ الصوت حين لا توفّر المنصة ترجمة جاهزة.',
+    role: 'Can be run inside the media worker for speech-to-text transcription when the source platform provides no captions.',
   },
   'OpenAI GPT-4o': {
     kind: 'connectable',
-    role: 'واجهة برمجية عامة — تُستدعى من عقدة HTTP في n8n لكتابة وصف أدق أو لتلخيص المصدر.',
+    role: 'General-purpose LLM API — callable via an n8n HTTP node for sharper captions or source summarization.',
   },
   'Anthropic Claude': {
     kind: 'connectable',
-    role: 'واجهة برمجية عامة — تصلح لمهام الكتابة والتحليل الطويل عبر عقدة HTTP.',
+    role: 'General-purpose LLM API — well suited for long-form writing and transcript analysis via an n8n HTTP node.',
   },
   ElevenLabs: {
     kind: 'connectable',
-    role: 'واجهة برمجية لتوليد تعليق صوتي، يمكن إدراجها كخطوة بعد القص.',
+    role: 'Voiceover generation API that can be inserted as a post-clipping workflow step.',
   },
   PlayHT: {
     kind: 'connectable',
-    role: 'واجهة برمجية لتحويل النص إلى كلام، بديل لخطوة التعليق الصوتي.',
+    role: 'Text-to-speech API serving as an alternative for voiceover generation.',
   },
   'Opus Clip': {
     kind: 'connectable',
-    role: 'يوفّر واجهة برمجية لاختيار المقاطع، فيمكن أن تحل محل خطوة الاختيار المحلية.',
+    role: 'Provides a clipping API that can replace the local moment-selection step.',
   },
   'Vizard.ai': {
     kind: 'connectable',
-    role: 'واجهة برمجية تحوّل الفيديو الطويل إلى مقاطع، تصلح كبديل لخطوة القص كلها.',
+    role: 'API that turns long-form video into short clips, usable as a full replacement for the local clipping step.',
   },
   Klap: {
     kind: 'connectable',
-    role: 'واجهة برمجية تنتج مقاطع قصيرة من رابط يوتيوب مباشرة.',
+    role: 'API that generates short clips directly from a YouTube URL.',
   },
   Descript: {
     kind: 'connectable',
-    role: 'واجهة برمجية للتحرير عبر النص، تصلح لإزالة الحشو قبل القص.',
+    role: 'Text-based video editing API useful for removing filler words before clipping.',
   },
   Kapwing: {
     kind: 'connectable',
-    role: 'واجهة برمجية للتحرير والكابشن من السحابة دون تشغيل معالجة محلية.',
+    role: 'Cloud editing and subtitling API without running local media processing.',
   },
   Canva: {
     kind: 'connectable',
-    role: 'واجهة Connect لإنتاج الأغلفة من قالب واحد بدل تصميم كل غلاف يدويًا.',
+    role: 'Connect API for generating thumbnails from a single template instead of manual design.',
   },
   Buffer: {
     kind: 'connectable',
-    role: 'واجهة برمجية للجدولة — بديل خارجي لجدول النشر الداخلي.',
+    role: 'Scheduling API — an external alternative to the built-in publishing schedule.',
   },
   Publer: {
     kind: 'connectable',
-    role: 'واجهة برمجية للجدولة والنشر عبر عدة منصات من طلب واحد.',
+    role: 'Multi-platform scheduling and publishing API driven from a single request.',
   },
   Metricool: {
     kind: 'connectable',
-    role: 'واجهة برمجية للجدولة والتحليلات، تصلح لتجميع أرقام المنصات في مكان واحد.',
+    role: 'Scheduling and analytics API useful for aggregating cross-platform metrics in one place.',
   },
 };
 
 const REFERENCE: Integration = {
   kind: 'reference',
-  role: 'مذكورة للمقارنة عند قرار «نبني أم نشتري». لا يعرف هذا النظام لها وصلًا جاهزًا.',
+  role: 'Listed for build-vs-buy comparison. No pre-built integration is wired in this system.',
 };
 
 export function integrationOf(tool: Pick<Tool, 'name'>): Integration {
@@ -167,16 +167,16 @@ export function integrationOf(tool: Pick<Tool, 'name'>): Integration {
 export const KINDS: IntegrationKind[] = ['wired', 'connectable', 'reference'];
 
 export const KIND_LABEL: Record<IntegrationKind, string> = {
-  wired: 'داخل النظام',
-  connectable: 'قابلة للوصل',
-  reference: 'مرجع',
+  wired: 'Built-in',
+  connectable: 'Connectable',
+  reference: 'Reference',
 };
 
 /** the one-line justification the strip and the filter both need */
 export const KIND_SUB: Record<IntegrationKind, string> = {
-  wired: 'تعمل فعليًا في خط الإنتاج',
-  connectable: 'واجهة برمجية تُستدعى من n8n',
-  reference: 'للمقارنة، دون وصل معروف',
+  wired: 'Actively running in the pipeline',
+  connectable: 'Callable via HTTP from n8n',
+  reference: 'For comparison, no active link',
 };
 
 const KIND_TONE: Record<IntegrationKind, Tone> = {
@@ -206,18 +206,18 @@ export function IntegrationBadge({ kind }: { kind: IntegrationKind }): ReactElem
  * never had fall to the end in arrival order.
  */
 const CATEGORY_ORDER = [
-  'تنزيل ومعالجة',
-  'ذكاء اصطناعي',
-  'اختيار المقاطع',
-  'كابشن',
-  'تحرير فيديو',
-  'صوت',
-  'تصميم',
-  'أتمتة',
-  'جدولة وتحليلات',
-  'تحليلات',
-  'بنية تحتية',
-  'أمان',
+  'Download & Processing',
+  'Artificial Intelligence',
+  'Clip Selection',
+  'Captions',
+  'Video Editing',
+  'Audio',
+  'Design',
+  'Automation',
+  'Scheduling & Analytics',
+  'Analytics',
+  'Infrastructure',
+  'Security',
 ];
 
 export function categoryRank(category: string): number {
@@ -262,9 +262,11 @@ export function ToolTile({ tool, price }: { tool: Tool; price: string }): ReactE
       {build ? <span className="line-clamp-2 text-xs leading-relaxed text-ink-500">{build}</span> : null}
 
       <span className="mt-auto flex items-baseline justify-between gap-2 pt-2">
-        <span className="font-mono text-mono-sm text-ink-500 tabular-nums">سعر مرجعي · {price}</span>
+        <span className="font-mono text-mono-sm text-ink-500 tabular-nums">Ref. price · {price}</span>
         {tool.alternatives.length > 0 ? (
-          <span className="shrink-0 font-mono text-mono-sm text-ink-500">{tool.alternatives.length} بديل</span>
+          <span className="shrink-0 font-mono text-mono-sm text-ink-500">
+            {tool.alternatives.length} {tool.alternatives.length === 1 ? 'alternative' : 'alternatives'}
+          </span>
         ) : null}
       </span>
     </LinkCard>

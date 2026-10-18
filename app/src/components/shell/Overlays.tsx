@@ -21,7 +21,7 @@ import type { TikTokOptions } from '@/lib/publishing/tiktok-options';
 import { PLATFORMS, type Platform } from '@/lib/types';
 import { TikTokOptionsPanel } from '@/components/publish/TikTokOptions';
 import { GuardRefusal } from '@/components/ui/GuardRefusal';
-import { Button, ButtonLink, IconButton } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { CapabilityNote } from '@/components/ui/Capability';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { Drawer, DrawerSection } from '@/components/ui/Drawer';
@@ -31,6 +31,7 @@ import { Modal, Field, inputClass } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
 import { VerticalPreview } from '@/components/ui/VerticalPreview';
+import { useMascot } from '@/components/uwu/useMascot';
 
 /** every overlay in the product, mounted once beside the shell */
 export function Overlays() {
@@ -53,7 +54,6 @@ export function Overlays() {
           tone={overlay.tone}
         />
       ) : null}
-      <ToastHost />
     </>
   );
 }
@@ -86,6 +86,7 @@ function PublishSheet() {
   const clip = open ? overlay.clip : null;
 
   const router = useRouter();
+  const mascot = useMascot();
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [at, setAt] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -181,17 +182,19 @@ function PublishSheet() {
        it AFTER the upload. Catching it here means the creator is told which rule
        is unmet while they can still fix it, instead of watching a publish fail. */
     if (chosen.includes('tiktok') && !tiktokReady) {
-      toast('bad', 'تيك توك ينتظر اختيارك — راجع خيارات النشر في صفّه.');
+      mascot.flash('problem', 4000);
+      toast('bad', 'TikTok is waiting for your selection — review the publish options in its row.');
       return;
     }
 
     setBusy(true);
+    mascot.startWorking();
     const scheduledAt = when === 'later' && at ? new Date(at).toISOString() : null;
     const targets = chosen.map((platform) => ({
       platform,
       title: state[platform].title.trim() || null,
       hashtags: state[platform].hashtags
-        .split(/[\s,،]+/)
+        .split(/[\s,]+/)
         .map((h) => h.replace(/^#/, '').trim())
         .filter(Boolean)
         .slice(0, 30),
@@ -201,8 +204,10 @@ function PublishSheet() {
     // `true`: the owner saw every platform, its title and the schedule in this
     // sheet and asked for it. See the param's doc in the action.
     const res = await publishClipToTargets(clip.id, targets, true);
+    mascot.stopWorking();
     setBusy(false);
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر النشر — أعد المحاولة.');
+    mascot.flash(res?.ok ? 'project_success' : 'problem', res?.ok ? 5000 : 4000);
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not publish — please try again.');
     if (!res?.ok) return;
 
     setConfirming(false);
@@ -218,20 +223,20 @@ function PublishSheet() {
         setConfirming(false);
         closeOverlay();
       }}
-      title="نشر المقطع"
-      sub={`${chosen.length} من ${PLATFORMS.length} منصات مختارة`}
+      title="Publish clip"
+      sub={`${chosen.length} of ${PLATFORMS.length} platforms selected`}
       width={640}
       footer={
         <>
           <Button variant="ghost" onClick={closeOverlay}>
-            إلغاء
+            Cancel
           </Button>
           <Button variant="solid" icon={when === 'now' ? 'upload' : 'calendar'} disabled={chosen.length === 0} onClick={submit}>
             {confirming
-              ? 'أكّد النشر'
+              ? 'Confirm publish'
               : when === 'now'
-                ? `انشر على ${chosen.length}`
-                : `جدوِل على ${chosen.length}`}
+                ? `Publish to ${chosen.length}`
+                : `Schedule to ${chosen.length}`}
           </Button>
         </>
       }
@@ -259,10 +264,10 @@ function PublishSheet() {
           <div className="flex items-start gap-3 rounded-lg border border-warning-line bg-warning-wash/70 p-4">
             <Icon name="alert" size={16} className="mt-[2px] shrink-0 text-warning-ink" />
             <div>
-              <p className="text-body font-semibold text-ink-900">تأكيد قبل النشر</p>
+              <p className="text-body font-semibold text-ink-900">Confirm before publishing</p>
               <p className="mt-1 text-xs leading-relaxed text-warning-ink">
-                سوف يُنشر على {chosen.map((p) => L.platform(p)).join(' · ')}
-                {when === 'later' && at ? ` في ${at}` : ' حالًا'}. لا يمكن التراجع عن النشر.
+                Will publish to {chosen.map((p) => L.platform(p)).join(' · ')}
+                {when === 'later' && at ? ` at ${at}` : ' immediately'}. Publishing cannot be undone.
               </p>
               <CapabilityNote id="settings.publishConfirmation" className="mt-2" />
             </div>
@@ -271,7 +276,7 @@ function PublishSheet() {
 
         {/* the platforms */}
         <div className="flex flex-col gap-2">
-          <p className="eyebrow">المنصات</p>
+          <p className="eyebrow">Platforms</p>
           {PLATFORMS.map((platform) => {
             const verdict = verdicts[platform];
             const row = state[platform];
@@ -291,21 +296,21 @@ function PublishSheet() {
 
                   {capability(ANALYTICS_CAPABILITY[platform]).state === 'planned' && allowed ? (
                     <span
-                      title="سوف يُنشر عليها دون أي قياس"
+                      title="Will publish without analytics tracking"
                       className="shrink-0 rounded-sm border border-dashed border-ink-300 px-[6px] py-px font-mono text-mono-sm text-ink-500"
                     >
-                      بدون قياس
+                      No analytics
                     </span>
                   ) : null}
 
                   {allowed ? (
                     <Toggle
                       checked={row.on}
-                      label={`نشر على ${L.platform(platform)}`}
+                      label={`Publish to ${L.platform(platform)}`}
                       onChange={(next) => setState((s) => ({ ...s, [platform]: { ...s[platform], on: next } }))}
                     />
                   ) : (
-                    <StatusPill tone="muted">موقوف</StatusPill>
+                    <StatusPill tone="muted">Blocked</StatusPill>
                   )}
                 </div>
 
@@ -326,14 +331,14 @@ function PublishSheet() {
                       className="overflow-hidden"
                     >
                       <div className="flex flex-col gap-3 border-t border-ink-150 p-3">
-                        <FormRow label="العنوان على هذه المنصة" hint="تركه فارغًا يعني استخدام تعليق المقطع كما هو.">
+                        <FormRow label="Title on this platform" hint="Leave empty to use the clip's caption as-is.">
                           <input
                             value={row.title}
                             onChange={(e) => setState((s) => ({ ...s, [platform]: { ...s[platform], title: e.target.value } }))}
                             className={fieldClass}
                           />
                         </FormRow>
-                        <FormRow label="الهاشتاجات">
+                        <FormRow label="Hashtags">
                           <textarea
                             rows={2}
                             value={row.hashtags}
@@ -361,13 +366,13 @@ function PublishSheet() {
                         {platform === 'youtube' ? (
                           <p className="flex items-start gap-2 text-xs text-ink-500">
                             <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-                            يوتيوب ينشر المقطع <strong className="font-semibold">خاصًا</strong> دائمًا — اجعله عامًا من يوتيوب نفسه.
+                            YouTube always publishes the clip as <strong className="font-semibold">private</strong> — make it public on YouTube directly.
                           </p>
                         ) : null}
                         {platform === 'tiktok' ? (
                           <p className="flex items-start gap-2 text-xs text-ink-500">
                             <Icon name="info" size={12} className="mt-[2px] shrink-0" />
-                            تيك توك يستقبل <strong className="font-semibold">مسوّدة في الـinbox</strong> فقط — لا يوجد رابط عام.
+                            TikTok receives an <strong className="font-semibold">inbox draft</strong> only — there is no public link yet.
                           </p>
                         ) : null}
                       </div>
@@ -382,25 +387,25 @@ function PublishSheet() {
         {blocked.length > 0 ? (
           <p className="flex items-center gap-2 text-xs text-ink-500">
             <Icon name="info" size={13} className="shrink-0" />
-            {blocked.length} من {PLATFORMS.length} موقوفة — السبب مكتوب بجانب كلٍّ منها.
+            {blocked.length} of {PLATFORMS.length} blocked — the reason is shown next to each.
           </p>
         ) : null}
 
         {/* timing */}
         <div className="flex flex-col gap-3">
-          <p className="eyebrow">التوقيت</p>
+          <p className="eyebrow">Timing</p>
           <Segmented
-            label="وقت النشر"
+            label="Publish time"
             grow={false}
             value={when}
             onChange={setWhen}
             items={[
-              { key: 'now', label: 'انشر الآن' },
-              { key: 'later', label: 'جدولة' },
+              { key: 'now', label: 'Publish now' },
+              { key: 'later', label: 'Schedule' },
             ]}
           />
           {when === 'later' ? (
-            <Field label="الموعد" hint={`بتوقيت القاهرة — الآن ${clock(nowInstant().toISOString(), locale)}`}>
+            <Field label="Scheduled time" hint={`Cairo time — currently ${clock(nowInstant().toISOString(), locale)}`}>
               <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={cn(inputClass, 'ltr-num')} />
             </Field>
           ) : null}
@@ -434,7 +439,7 @@ function PlatformDrawer() {
       open={open}
       onClose={closeOverlay}
       title={L.platform(platform)}
-      sub={conn.accountName ?? 'غير مربوط'}
+      sub={conn.accountName ?? 'Not connected'}
       footer={
         conn.status === 'connected' ? (
           <Button
@@ -443,9 +448,9 @@ function PlatformDrawer() {
             onClick={() =>
               openOverlay({
                 kind: 'confirm',
-                title: `فصل ${L.platform(platform)}`,
-                body: 'سوف يُحذف التوكن المشفّر ويتوقف النشر على هذه المنصة.',
-                confirmLabel: 'افصل',
+                title: `Disconnect ${L.platform(platform)}`,
+                body: 'This will delete the encrypted token and stop publishing to this platform.',
+                confirmLabel: 'Disconnect',
                 tone: 'danger',
                 // Real: deletes every vault key the platform registry lists for
                 // this platform. The design source only toasted "disconnected".
@@ -453,7 +458,7 @@ function PlatformDrawer() {
                   const form = new FormData();
                   form.set('platform', platform);
                   const res = await disconnectPlatform(null, form);
-                  toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر الفصل.');
+                  toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not disconnect.');
                   if (res?.ok) {
                     closeOverlay();
                     router.refresh();
@@ -462,7 +467,7 @@ function PlatformDrawer() {
               })
             }
           >
-            افصل الحساب
+            Disconnect account
           </Button>
         ) : (
           /* A plain link, not a click handler: the start route 302-redirects to
@@ -470,19 +475,19 @@ function PlatformDrawer() {
              the CSRF `state` cookie it sets is committed before we leave. The
              design source toasted "opening sign-in…" and stayed put. */
           <ButtonLink href={`/api/connections/${platform}/oauth/start`} variant="solid" icon="link">
-            سجّل الدخول بـ{L.platform(platform)}
+            Sign in with {L.platform(platform)}
           </ButtonLink>
         )
       }
     >
-      <DrawerSection title="الحالة">
+      <DrawerSection title="Status">
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill tone={conn.status === 'connected' ? 'ok' : conn.status === 'expired' ? 'bad' : 'muted'}>
-            {conn.status === 'connected' ? 'متصل' : conn.status === 'expired' ? 'انتهت الصلاحية' : 'غير متصل'}
+            {conn.status === 'connected' ? 'Connected' : conn.status === 'expired' ? 'Expired' : 'Disconnected'}
           </StatusPill>
           {health ? (
             <StatusPill tone={health.willAutoRenew ? 'info' : 'warn'} icon={health.willAutoRenew ? 'refresh' : 'lock'}>
-              {health.willAutoRenew ? 'تجديد تلقائي' : 'بدون تجديد'}
+              {health.willAutoRenew ? 'Auto-renew' : 'No auto-renew'}
             </StatusPill>
           ) : null}
         </div>
@@ -493,33 +498,33 @@ function PlatformDrawer() {
         ) : null}
       </DrawerSection>
 
-      <DrawerSection title="القياس" hint="ما تعيده هذه المنصة فعلًا من أرقام.">
+      <DrawerSection title="Analytics" hint="What this platform actually returns in numbers.">
         {capability(analyticsKey).state === 'live' ? (
           <dl className="grid grid-cols-3 gap-3">
-            <Metric k="منشورات" v={posts.length} />
-            <Metric k="مشاهدات" v={posts.reduce((a, p) => a + (p.views ?? 0), 0)} />
-            <Metric k="تفاعل" v={posts.reduce((a, p) => a + (p.likes ?? 0) + (p.comments ?? 0), 0)} />
+            <Metric k="Posts" v={posts.length} />
+            <Metric k="Views" v={posts.reduce((a, p) => a + (p.views ?? 0), 0)} />
+            <Metric k="Engagement" v={posts.reduce((a, p) => a + (p.likes ?? 0) + (p.comments ?? 0), 0)} />
           </dl>
         ) : (
           <>
             <dl className="grid grid-cols-3 gap-3">
-              <Metric k="منشورات" v={posts.length} />
+              <Metric k="Posts" v={posts.length} />
             </dl>
             <CapabilityNote id={analyticsKey} className="mt-3" />
           </>
         )}
       </DrawerSection>
 
-      <DrawerSection title="بيانات التطبيق" hint="تُدخل مرة واحدة. تُخزَّن مشفّرة ولا تعود إلى المتصفح مرة أخرى.">
+      <DrawerSection title="App credentials" hint="Entered once. Stored encrypted and never returned to the browser.">
         <div className="flex items-center justify-between gap-3 rounded-in border border-ink-150 bg-ink-50 px-3 py-2">
-          <span className="text-xs text-ink-600">{conn.appConfigured ? 'مُدخلة' : 'ناقصة'}</span>
+          <span className="text-xs text-ink-600">{conn.appConfigured ? 'Configured' : 'Missing'}</span>
           <Button size="sm" variant="outline" icon="sliders" onClick={() => openOverlay({ kind: 'appConfig', platform })}>
-            {conn.appConfigured ? 'تعديل' : 'إدخال'}
+            {conn.appConfigured ? 'Edit' : 'Configure'}
           </Button>
         </div>
       </DrawerSection>
 
-      <DrawerSection title="الفصل">
+      <DrawerSection title="Disconnect">
         <CapabilityNote id="connections.disconnect" />
       </DrawerSection>
     </Drawer>
@@ -561,13 +566,13 @@ function AppConfigDrawer() {
     <Drawer
       open={open}
       onClose={closeOverlay}
-      title={`بيانات تطبيق ${L.platform(platform)}`}
-      sub="مرة واحدة — بعدها الربط بضغطة"
+      title={`${L.platform(platform)} app credentials`}
+      sub="Configure once — connect with one click afterward"
       footer={
         // No onClick: ButtonLink is a navigation, and the drawer unmounts with
         // the route change.
         <ButtonLink href="/connections" variant="solid" icon="link">
-          افتح صفحة الاتصالات
+          Open Connections page
         </ButtonLink>
       }
     >
@@ -575,19 +580,19 @@ function AppConfigDrawer() {
         {/* Deliberately NOT inputs. The values are written on /connections,
             where the server resolves which vault key each one lands under. */}
         <div className="flex flex-col gap-2 rounded-in border border-ink-150 bg-ink-50 px-3 py-3">
-          <p className="eyebrow">ما يلزم إدخاله مرة واحدة</p>
+          <p className="eyebrow">Required one-time setup</p>
           <p className="text-body leading-relaxed text-ink-700">
-            Client ID و Client Secret الخاصان بتطبيق {L.platform(platform)} — يُشفَّران بـAES-256-GCM قبل
-            أن يصلا إلى قاعدة البيانات، ولا يعودان إلى المتصفح مرة أخرى أبدًا.
+            The Client ID and Client Secret for your {L.platform(platform)} app — encrypted with AES-256-GCM before
+            reaching the database, and never sent back to the browser.
           </p>
         </div>
-        <Field label="Redirect URI" hint="مسار واحد لكل المنصات — إضافة منصة تسجيل، لا تعديل.">
+        <Field label="Redirect URI" hint="One callback URL for all platforms — register it as-is.">
           <input readOnly value="https://dashboard.uwumat9.com/auth/callback" className={cn(inputClass, 'ltr-num bg-ink-50')} />
         </Field>
         <p className="flex items-start gap-2 rounded-in border border-info-line bg-info-wash/60 px-3 py-2 text-xs leading-relaxed text-info-ink">
           <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
-          الأسرار كلها في خزنة مشفّرة، والـservice-role هو الوحيد الذي يقرأها. حتى لو تسرّب التوكن من المتصفح لا يظهر
-          أي صف.
+          All secrets live in an encrypted vault, readable only by the service role. Even if a browser token leaks, no
+          rows are exposed.
         </p>
       </div>
     </Drawer>
@@ -601,6 +606,7 @@ function AppConfigDrawer() {
 function ManualUrlDialog() {
   const { overlay, closeOverlay, toast } = useStudio();
   const router = useRouter();
+  const mascot = useMascot();
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const open = overlay.kind === 'manualUrl';
@@ -621,11 +627,14 @@ function ManualUrlDialog() {
   const submit = async () => {
     if (busy || !valid) return;
     setBusy(true);
+    mascot.startWorking();
     const form = new FormData();
     form.set('url', url.trim());
     const res = await startClipJob(null, form);
+    mascot.stopWorking();
     setBusy(false);
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء المعالجة.');
+    mascot.flash(res?.ok ? 'project_success' : 'factory_problem', res?.ok ? 5000 : 4000);
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not start processing.');
     if (!res?.ok) return;
     setUrl('');
     closeOverlay();
@@ -636,23 +645,23 @@ function ManualUrlDialog() {
     <Modal
       open={open}
       onClose={closeOverlay}
-      title="معالجة رابط"
-      sub="الصق رابط فيديو يوتيوب طويل"
+      title="Process a link"
+      sub="Paste a long-form YouTube video URL"
       width={520}
       footer={
         <>
           <Button variant="ghost" onClick={closeOverlay}>
-            إلغاء
+            Cancel
           </Button>
           <Button variant="solid" icon="wand" disabled={!valid || busy} onClick={submit}>
-            {busy ? 'جارٍ الإرسال…' : 'ابدأ المعالجة'}
+            {busy ? 'Submitting…' : 'Start processing'}
           </Button>
         </>
       }
     >
       <Field
-        label="رابط الفيديو"
-        hint="يجب أن يكون ٥ دقائق على الأقل، وأفقيًا. الشرط الثاني لا يُتحقَّق منه إلا بعد التنزيل."
+        label="Video URL"
+        hint="Must be at least 5 minutes long and landscape. Aspect ratio is verified after download."
       >
         <input
           value={url}
@@ -663,7 +672,7 @@ function ManualUrlDialog() {
       </Field>
       {touched && !valid ? (
         <p role="alert" className="mt-2 flex items-center gap-[6px] text-xs text-critical-ink">
-          <Icon name="alert" size={12} /> هذا ليس رابط يوتيوب صالحًا.
+          <Icon name="alert" size={12} /> This is not a valid YouTube link.
         </p>
       ) : null}
       <div className="mt-4">
@@ -673,42 +682,5 @@ function ManualUrlDialog() {
   );
 }
 
-/* ═════════════════════════════════════════════════════════════════════════════
-   TOASTS
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-function ToastHost() {
-  const { toasts, dismissToast } = useStudio();
-
-  return (
-    <div className="no-print pointer-events-none fixed bottom-[68px] end-4 z-[90] flex w-[320px] flex-col gap-2">
-      <AnimatePresence initial={false}>
-        {toasts.map((t) => (
-          <motion.div
-            key={t.id}
-            layout
-            initial={{ opacity: 0, y: 12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 16 }}
-            transition={T.swap}
-            role={t.tone === 'bad' ? 'alert' : 'status'}
-            className={cn(
-              'pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-[10px] shadow-card',
-              t.tone === 'ok'
-                ? 'border-success-line bg-success-wash text-success-ink'
-                : t.tone === 'bad'
-                  ? 'border-critical-line bg-critical-wash text-critical-ink'
-                  : 'border-ink-200 bg-white text-ink-700',
-            )}
-          >
-            <Icon name={t.tone === 'ok' ? 'check-circle' : t.tone === 'bad' ? 'alert' : 'info'} size={14} className="mt-[2px] shrink-0" />
-            <p className="min-w-0 flex-1 text-xs leading-relaxed">{t.text}</p>
-            <IconButton name="close" label="إخفاء" size={22} onClick={() => dismissToast(t.id)} />
-          </motion.div>
-        ))}
-      </AnimatePresence>
-    </div>
-  );
-}
-
 export { ButtonLink };
+

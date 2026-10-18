@@ -39,50 +39,50 @@ const REGISTRY = {
   // ── analytics ──────────────────────────────────────────────────────────────
   'analytics.facebook': {
     state: 'partial',
-    note: 'فيسبوك يعيد التفاعل والتعليقات فقط — المشاهدات ومعدل التفاعل غير متاحة من الـAPI.',
+    note: 'Facebook returns engagement and comments only — views and engagement rate are unavailable from the API.',
     seam: 'Meta Graph v25 — views is null on Reels insights for this permission set',
   },
   'analytics.instagram': {
     state: 'planned',
-    note: 'تحليلات إنستجرام غير موصولة بعد.',
+    note: 'Instagram analytics are not connected yet.',
   },
   'analytics.snapchat': {
     state: 'planned',
-    note: 'تحليلات سناب شات غير موصولة بعد.',
+    note: 'Snapchat analytics are not connected yet.',
   },
   'analytics.tiktok': {
     state: 'planned',
-    note: 'تحليلات تيك توك غير موصولة بعد.',
+    note: 'TikTok analytics are not connected yet.',
   },
   'analytics.youtube': { state: 'live', note: '' },
 
   // ── the assistant ──────────────────────────────────────────────────────────
   'assistant.chat': {
     state: 'planned',
-    note: 'الواجهة جاهزة والأدوات محدّدة، غير أنه لا يوجد نموذج موصول بعد.',
+    note: 'The interface is ready and tools are defined, but no model runtime is connected yet.',
     seam: 'agent_chats / agent_actions exist; no runtime',
   },
 
   // ── clip production ────────────────────────────────────────────────────────
   'clip.overlap.check': {
     state: 'planned',
-    note: 'لا يوجد فحص تلقائي لتداخل اللحظات — يُرسَل الطلب إلى النموذج ولا يُتحقق من النتيجة.',
+    note: 'No automatic moment-overlap check — the request is sent to the model without validating the returned intervals.',
     seam: 'no interval-intersection assertion after Gemini returns',
   },
   'clip.status.failed': {
     state: 'planned',
-    note: 'حالة «فشل» موجودة في السكيما لكن لا يوجد كود يكتبها — يعود المقطع إلى مسوّدة بدلًا منها.',
+    note: 'The "failed" status exists in the schema, but no code writes it — clips fall back to draft instead.',
   },
   'clip.window.enforced': {
     state: 'partial',
-    note: 'مدة ٩٥–١٢٠ ثانية مطلوبة في البرومبت فقط، وغير مفروضة بعد الرد.',
+    note: 'The 95–120s duration window is requested in the prompt only and not enforced after the response.',
     seam: 'prompt-level only — add a zod refine on the parsed moment list',
   },
 
   // ── connections ────────────────────────────────────────────────────────────
   'connections.disconnect': {
     state: 'partial',
-    note: 'الفصل يمسح بيانات التطبيق فقط ويترك التوكن — تظل المنصة موصولة فعليًا.',
+    note: 'Disconnecting clears app metadata only and leaves the token — the platform remains connected.',
     seam: 'only facebook clears the encrypted token row',
   },
   'connections.oauth': { state: 'live', note: '' },
@@ -95,76 +95,76 @@ const REGISTRY = {
   'provider.gemini': { state: 'live', note: '' },
   'provider.nim': {
     state: 'planned',
-    note: 'nim مذكور في الإعدادات دون تنفيذ — Gemini هو المزوّد الفعلي دائمًا.',
+    note: 'NIM is listed in settings without an implementation — Gemini is always the active provider.',
   },
   'provider.ollama': {
     state: 'planned',
-    note: 'ollama مذكور في الإعدادات دون تنفيذ — Gemini هو المزوّد الفعلي دائمًا.',
+    note: 'Ollama is listed in settings without an implementation — Gemini is always the active provider.',
   },
 
   // ── publishing ─────────────────────────────────────────────────────────────
   'publish.deleteOnPlatform.facebook': { state: 'live', note: '' },
   'publish.deleteOnPlatform.instagram': {
     state: 'planned',
-    note: 'الحذف من إنستجرام غير منفّذ — يظل المنشور موجودًا على المنصة.',
+    note: 'Deleting from Instagram is not implemented — the post remains on the platform.',
   },
   'publish.deleteOnPlatform.snapchat': {
     state: 'planned',
-    note: 'الحذف من سناب شات غير منفّذ — يظل المنشور موجودًا على المنصة.',
+    note: 'Deleting from Snapchat is not implemented — the post remains on the platform.',
   },
   'publish.deleteOnPlatform.tiktok': {
     state: 'planned',
-    note: 'الحذف من تيك توك غير منفّذ — تظل المسوّدة في الـinbox.',
+    note: 'Deleting from TikTok is not implemented — the draft remains in the inbox.',
   },
   'publish.deleteOnPlatform.youtube': {
     state: 'planned',
-    note: 'الحذف من يوتيوب غير منفّذ — يظل الفيديو موجودًا (خاصًا) على القناة.',
+    note: 'Deleting from YouTube is not implemented — the video remains (private) on the channel.',
   },
   'publish.schedule': { state: 'live', note: '' },
 
   // ── settings ───────────────────────────────────────────────────────────────
   'settings.aiProvider': {
     state: 'planned',
-    note: 'يُحفظ الاختيار لكنه لا يغيّر المزوّد — Gemini مثبّت.',
+    note: 'The selection is saved but does not change the provider — Gemini is pinned.',
     seam: 'settings.ai_primary_provider is written, never read',
   },
   'settings.automationAuto': {
     state: 'planned',
-    note: 'مستوى «تلقائي بالكامل» غير منفّذ — كل نشر يمر على مراجعة بشرية.',
+    note: 'The "Fully automatic" level is not implemented — every publish goes through human review.',
     seam: 'automation_level is written, never read',
   },
   'settings.dailyLimit': {
     state: 'live',
-    note: 'مفروض على الخادم — يُرفض النشر بعد بلوغ الحد. القيمة ٠ تعني «بلا حد».',
+    note: 'Enforced on the server — publishing is rejected once the limit is reached. A value of 0 means "no limit".',
   },
   'settings.defaultPlatforms': {
     state: 'planned',
-    note: 'يُحفظ الاختيار لكن نافذة النشر لا تفتح عليه.',
+    note: 'The selection is saved, but the publish sheet does not preselect it on open.',
   },
   'settings.publishConfirmation': {
     state: 'partial',
-    note: 'مفروض على الخادم: أي نداء غير بشري يُرفض وهو مفعّل. لا تظهر نافذة تأكيد إضافية للبشر — نافذة النشر نفسها هي الموافقة.',
+    note: 'Enforced on the server: any non-human call is rejected when enabled. No extra confirmation modal is shown to humans — the publish sheet itself is the confirmation.',
   },
   'settings.timezone': {
     state: 'partial',
-    note: 'المنطقة الزمنية تتحكم في العرض فقط، لا في لحظة الإطلاق.',
+    note: 'Timezone controls display only, not the scheduled execution time.',
   },
 
   // ── source intake ──────────────────────────────────────────────────────────
   'source.dedupeBeforeDownload': {
     state: 'partial',
-    note: 'فحص التكرار يجري بعد التنزيل — قد يُنزّل زر «آخر فيديو» الملف نفسه مرة أخرى.',
+    note: 'Deduplication runs after download — the "Latest video" button may download the same file again.',
     seam: 'unique index catches it post-download, not pre',
   },
   'source.verticalGuard': {
     state: 'partial',
-    note: 'يُمنع المصدر الرأسي، لكن إذا كانت المقاسات ناقصة أو الفيديو مربّعًا فإنه يمر.',
+    note: 'Vertical sources are blocked, but if dimensions are missing or the video is square, it passes through.',
   },
 
   // ── the team ───────────────────────────────────────────────────────────────
   'team.invite': {
     state: 'planned',
-    note: 'الدعوات غير موصولة بعد — تُضبط الأدوار من قاعدة البيانات.',
+    note: 'Email delivery for invitations is not connected yet — roles are managed via the database or manual invite links.',
   },
   'team.roles': { state: 'live', note: '' },
 } as const satisfies Record<string, Capability>;

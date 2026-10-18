@@ -11,36 +11,36 @@ import type {
 export const PLATFORMS: Platform[] = ['youtube', 'tiktok', 'facebook', 'snapchat', 'instagram']
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
-  youtube: 'يوتيوب شورتس',
-  tiktok: 'تيك توك',
-  facebook: 'فيسبوك ريلز',
-  snapchat: 'سناب شات سبوت لايت',
-  instagram: 'إنستجرام ريلز',
+  youtube: 'YouTube Shorts',
+  tiktok: 'TikTok',
+  facebook: 'Facebook Reels',
+  snapchat: 'Snapchat Spotlight',
+  instagram: 'Instagram Reels',
 }
 
 export const AUTOMATION_LEVEL_LABELS: Record<AutomationLevel, string> = {
-  manual: 'يدوي — أنا أنفّذ كل خطوة',
-  review: 'مراجعة — النظام يقترح وأنا أوافق',
-  auto: 'آلي — النظام ينفّذ تلقائيًا (مع الحواجز)',
+  manual: 'Manual — I run every step',
+  review: 'Review — System suggests and I approve',
+  auto: 'Autonomous — System executes automatically (with guardrails)',
 }
 
 export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   nim: 'NVIDIA NIM',
-  ollama: 'Ollama (محلي)',
-  gemini: 'Gemini (احتياطي)',
+  ollama: 'Ollama (Local)',
+  gemini: 'Gemini (Fallback)',
 }
 
 export const DEVICE_LABELS: Record<Device, string> = {
-  phone: 'هاتف',
-  computer: 'حاسوب',
-  both: 'كلاهما',
+  phone: 'Phone',
+  computer: 'Computer',
+  both: 'Both',
 }
 
 export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
-  new: 'جديدة',
-  active: 'نشطة',
-  paused: 'متوقفة',
-  archived: 'مؤرشفة',
+  new: 'New',
+  active: 'Active',
+  paused: 'Paused',
+  archived: 'Archived',
 }
 
 export const IDEA_STATUS_TONE: Record<IdeaStatus, 'brand' | 'success' | 'warning' | 'muted'> = {

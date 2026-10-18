@@ -73,14 +73,14 @@ export function CostBarChart({ data }: { data: Point[] }) {
           <Legend wrapperStyle={{ fontSize: 12, color: CHART.axis }} iconType="circle" iconSize={9} />
           <Bar
             dataKey="low"
-            name="الأدنى"
+            name="Low"
             fill={`url(#${FILL_LOW})`}
             radius={[8, 8, 8, 8]}
             maxBarSize={20}
           />
           <Bar
             dataKey="high"
-            name="الأعلى"
+            name="High"
             fill={`url(#${FILL_HIGH})`}
             radius={[8, 8, 8, 8]}
             maxBarSize={20}

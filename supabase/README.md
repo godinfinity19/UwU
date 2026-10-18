@@ -1,15 +1,16 @@
 # Supabase — schema, RLS & seed
 
-Apply order: `migrations/0001_schema.sql` → `migrations/0002_rls.sql` →
-`migrations/0003_n8n_connections.sql` → `seed.sql`.
-(0003 adds the per-org `n8n_connections` table for connecting each client's n8n.)
+Apply order: **every file in `migrations/` in numeric order** (`0001_schema.sql`
+→ … → `0014_roles_enforced.sql`), then `seed.sql`. Do not hand-pick a subset —
+later migrations amend earlier ones (e.g. 0003 adds `n8n_connections`, 0005 the
+`org_secrets` vault, 0013 organizations, 0014 row-level role enforcement).
+⚠️ The owner applies migrations by pasting them into Supabase SQL Editor —
+no automation runs DDL.
 
 ## Option A — Supabase Cloud (default, easiest)
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** → paste and run each file **in order**:
-   - `migrations/0001_schema.sql`
-   - `migrations/0002_rls.sql`
-   - `seed.sql`
+2. Open **SQL Editor** → paste and run every `migrations/*.sql` in numeric
+   order, then `seed.sql`
 3. In **Project Settings → API**, copy:
    - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`

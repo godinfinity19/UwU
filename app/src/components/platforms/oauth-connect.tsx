@@ -44,12 +44,12 @@ const REDIRECT_HINT = 'https://dashboard.uwumat9.com/auth/{platform}/callback'
 
 const OAUTH_UI: Record<OAuthPlatform, OAuthUiConfig> = {
   tiktok: {
-    labelAr: 'تسجيل الدخول بتيك توك',
+    labelAr: 'Sign in with TikTok',
     clientId: { vaultKey: 'tiktok_client_key', labelAr: 'Client Key', placeholder: 'aw…' },
     clientSecret: { vaultKey: 'tiktok_client_secret', labelAr: 'Client Secret', placeholder: '••••' },
   },
   youtube: {
-    labelAr: 'تسجيل الدخول بيوتيوب',
+    labelAr: 'Sign in with YouTube',
     clientId: {
       vaultKey: 'youtube_oauth_client_id',
       labelAr: 'OAuth Client ID',
@@ -58,18 +58,18 @@ const OAUTH_UI: Record<OAuthPlatform, OAuthUiConfig> = {
     clientSecret: { vaultKey: 'youtube_oauth_client_secret', labelAr: 'OAuth Client Secret', placeholder: 'GOCSPX-…' },
   },
   facebook: {
-    labelAr: 'تسجيل الدخول بفيسبوك',
+    labelAr: 'Sign in with Facebook',
     clientId: { vaultKey: 'meta_app_id', labelAr: 'Meta App ID', placeholder: '1234567890' },
     clientSecret: { vaultKey: 'meta_app_secret', labelAr: 'Meta App Secret', placeholder: '••••' },
   },
   instagram: {
-    labelAr: 'تسجيل الدخول بإنستجرام',
+    labelAr: 'Sign in with Instagram',
     // Instagram authenticates through the SAME Meta App as Facebook — same keys.
     clientId: { vaultKey: 'meta_app_id', labelAr: 'Meta App ID', placeholder: '1234567890' },
     clientSecret: { vaultKey: 'meta_app_secret', labelAr: 'Meta App Secret', placeholder: '••••' },
   },
   snapchat: {
-    labelAr: 'تسجيل الدخول بسناب شات',
+    labelAr: 'Sign in with Snapchat',
     clientId: { vaultKey: 'snapchat_client_id', labelAr: 'OAuth2 Client ID', placeholder: '……' },
     clientSecret: { vaultKey: 'snapchat_client_secret', labelAr: 'OAuth2 Client Secret', placeholder: '••••' },
   },
@@ -133,7 +133,7 @@ export function SignInButton({ platform, label }: { platform: OAuthPlatform; lab
    *
    * The drawer is the one place where the connection you are making is also the
    * thing you are looking at — leaving the page to make it and coming back to a
-   * re-mounted drawer is the "why is it still saying مفصول" the owner hit. The
+   * re-mounted drawer is the "why is it still saying disconnected" the owner hit. The
    * popup keeps this window alive, and `/auth/done` posts the result into it
    * (the grid listens). Blocked popup ⇒ fall back to the navigation this used to
    * be, which still works end to end.
@@ -236,7 +236,7 @@ export function DisconnectForm({
       <button
         type="submit"
         onClick={(e) => {
-          if (!confirm('قطع الاتصال ومسح توكن المنصة من الخزنة؟')) e.preventDefault()
+          if (!confirm('Disconnect and remove the platform token from the vault?')) e.preventDefault()
         }}
         className="w-full text-start"
       >
@@ -260,7 +260,7 @@ function CredsSubmitButton() {
       className="btn-pop inline-flex min-h-11 items-center gap-1.5 px-5 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-      حفظ في الخزنة
+      Save to vault
     </button>
   )
 }
@@ -272,13 +272,13 @@ function CredField({ platformId, field, isSet }: { platformId: OAuthPlatform; fi
         <label htmlFor={`${platformId}-${field.vaultKey}`} className="text-sm font-medium text-fg">
           {field.labelAr}
         </label>
-        {isSet && <span className="shrink-0 text-xs text-success">محفوظ ✓</span>}
+        {isSet && <span className="shrink-0 text-xs text-success">Saved ✓</span>}
       </div>
       <input
         id={`${platformId}-${field.vaultKey}`}
         name={field.vaultKey}
         type={field.vaultKey.includes('secret') ? 'password' : 'text'}
-        placeholder={isSet ? '•••• اتركه فارغًا للإبقاء على المحفوظ' : field.placeholder}
+        placeholder={isSet ? '•••• Leave blank to keep saved value' : field.placeholder}
         autoComplete="off"
         className="input-base ltr w-full text-sm"
       />
@@ -333,7 +333,7 @@ export function DeveloperCreds({
         className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-start text-sm font-medium text-muted transition-colors hover:bg-white/40 hover:text-fg"
       >
         <span className="inline-flex items-center gap-2">
-          <KeyRound className="h-4 w-4 shrink-0" /> إعدادات المطوّر (مرة واحدة)
+          <KeyRound className="h-4 w-4 shrink-0" /> Developer settings (one-time)
         </span>
         <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
@@ -341,12 +341,12 @@ export function DeveloperCreds({
       {open && (
         <div className="border-t border-white/55 p-4">
           <p className="mb-4 text-xs leading-relaxed text-muted">
-            من كونسول التطبيق، اضبط الـ Redirect URI على:
+            In the app console, set the Redirect URI to:
             <code className="ltr mx-1 rounded-md border border-border/60 bg-card2/80 px-1.5 py-0.5 text-xs text-brand-dark">
               {redirectUri}
             </code>
-            (وللتجربة محليًا: <span className="ltr">http://localhost:3000/auth/{platformId}/callback</span>) ثم الصق
-            الـ Client ID و Secret هنا مرة واحدة.
+            (and for local testing: <span className="ltr">http://localhost:3000/auth/{platformId}/callback</span>), then paste
+            your Client ID and Secret here once.
           </p>
           <form action={saveAction} className="space-y-4">
             <input type="hidden" name="platform" value={platformId} />
@@ -368,7 +368,7 @@ export function DeveloperCreds({
                 rel="noreferrer"
                 className="text-xs text-brand-dark underline-offset-2 hover:underline"
               >
-                وثائق المنصة ↗
+                Platform docs ↗
               </a>
             </div>
             {saveState && (

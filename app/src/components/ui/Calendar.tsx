@@ -154,7 +154,7 @@ export function Calendar({
               ))}
 
               {list.length > cap ? (
-                <span className="ps-1 text-mono-sm font-mono text-ink-500">+{list.length - cap} أخرى</span>
+                <span className="ps-1 text-mono-sm font-mono text-ink-500">+{list.length - cap} more</span>
               ) : null}
             </div>
           );
@@ -211,7 +211,7 @@ function Chip({
         <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-500 tabular-nums">{clock(at, locale)}</span>
       ) : null}
       <span className="min-w-0 flex-1 truncate text-[10.5px] leading-tight text-ink-700">
-        {clip?.caption ?? 'مقطع'}
+        {clip?.caption ?? 'Clip'}
       </span>
       {overdue ? <Icon name="alert" size={11} className="shrink-0 text-critical-ink" /> : null}
       {done ? <Icon name="check" size={11} strokeWidth={2} className="shrink-0 text-ink-400" /> : null}

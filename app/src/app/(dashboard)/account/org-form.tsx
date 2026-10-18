@@ -3,9 +3,16 @@
 import { useState, useTransition } from 'react';
 
 import { updateOrg } from '@/lib/org/actions';
-import { can, ROLE_LABEL_AR, type MemberRole, type OrgSummary } from '@/lib/org/types';
+import { can, type MemberRole, type OrgSummary } from '@/lib/org/types';
 import { OrgMark } from '@/components/shell/OrgSwitcher';
 import { Card } from '@/components/ui/Card';
+
+const ROLE_LABEL_EN: Record<MemberRole, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
+  viewer: 'Viewer',
+};
 
 /**
  * The organization — the tenant, not the person.
@@ -43,17 +50,17 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
           <div className="min-w-0 flex-1">
             <h2 className="text-sub font-semibold">{org.name}</h2>
             <p className="ltr-num truncate font-mono text-mono-lg text-ink-500">
-              @{org.slug} · {org.memberCount} عضو
+              @{org.slug} · {org.memberCount} {org.memberCount === 1 ? 'member' : 'members'}
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-ink-100 px-[9px] py-[3px] font-mono text-mono-lg text-ink-600">
-            دورك: {ROLE_LABEL_AR[role]}
+            Your role: {ROLE_LABEL_EN[role]}
           </span>
         </header>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            <span className="eyebrow">اسم المؤسسة</span>
+            <span className="eyebrow">Organization Name</span>
             <input
               name="name"
               required
@@ -66,7 +73,7 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="eyebrow">معرّف المؤسسة</span>
+            <span className="eyebrow">Organization Slug</span>
             <input
               name="slug"
               dir="ltr"
@@ -85,7 +92,7 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
               disabled={pending}
               className="h-[38px] rounded-in bg-ink-900 px-5 text-body font-medium text-white transition-opacity duration-150 disabled:opacity-60"
             >
-              {pending ? 'جارٍ الحفظ…' : 'حفظ بيانات المؤسسة'}
+              {pending ? 'Saving…' : 'Save Organization'}
             </button>
             {result ? (
               <p className={result.ok ? 'text-body text-success-ink' : 'text-body text-critical-ink'}>
@@ -95,7 +102,7 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
           </div>
         ) : (
           <p className="rounded-in bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
-            تعديل بيانات المؤسسة متاح لمالكها فقط. دورك الحالي هو «{ROLE_LABEL_AR[role]}».
+            Only the organization owner can edit organization details. Your current role is &ldquo;{ROLE_LABEL_EN[role]}&rdquo;.
           </p>
         )}
 
@@ -103,8 +110,8 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
             than deleted, because "who can change this, and where is that
             decided" is worth answering on a form that changes a whole agency. */}
         <p className="rounded-in border border-info-line bg-info-wash px-3 py-2 text-xs leading-relaxed text-info-ink">
-          هذه الصلاحية مفروضة في قاعدة البيانات نفسها، لا في الواجهة وحدها: سياسة التعديل على جدول
-          المؤسسات ترفض أي طلب لا يملك صاحبه دور مالك أو مسؤول.
+          This permission is enforced directly in the database, not just in the UI: the RLS update policy on the
+          organizations table rejects any request unless the caller holds the Owner or Admin role.
         </p>
       </form>
     </Card>

@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic'
  *
  * The same person can be an owner in one and a viewer in the next, so the role
  * is a property of the *pair*, never of the person alone. That is why the org
- * block below is titled with the org's own name rather than with «مؤسستي».
+ * block below is titled with the org's own name rather than with "My Organization".
  *
  * `/profile` is a different thing entirely and keeps its name: it is the AI
  * CONTENT profile (tone, audience, cadence) that the generator reads.
@@ -46,8 +46,8 @@ export default async function AccountPage() {
   return (
     <>
       <PageHeader
-        title="حسابي"
-        lede="بياناتك الشخصية، وبيانات المؤسسة التي تعمل بداخلها الآن."
+        title="My Account"
+        lede="Your personal identity and the organization workspace you are currently acting within."
       />
 
       <AccountForm

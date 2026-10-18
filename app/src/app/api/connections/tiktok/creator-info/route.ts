@@ -27,10 +27,10 @@ export async function GET(): Promise<NextResponse> {
     orgId = await getOrgId(supabase)
   } catch (e) {
     if (e instanceof Error && e.message === 'unauthenticated') {
-      return NextResponse.json({ error: 'سجّل الدخول من جديد.' }, { status: 401 })
+      return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
     }
     console.error('[tiktok/creator-info] org resolve failed:', e instanceof Error ? e.message : e)
-    return NextResponse.json({ error: 'تعذّر تحديد حسابك.' }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to resolve your workspace account.' }, { status: 500 })
   }
 
   try {
@@ -42,6 +42,6 @@ export async function GET(): Promise<NextResponse> {
       return NextResponse.json({ error: e.message }, { status: 400 })
     }
     console.error('[tiktok/creator-info]', e instanceof Error ? e.message : e)
-    return NextResponse.json({ error: 'تعذّر قراءة إعدادات تيك توك.' }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to load TikTok creator settings.' }, { status: 500 })
   }
 }

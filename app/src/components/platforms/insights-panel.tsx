@@ -7,11 +7,11 @@ import type { BestTimeSlot, PlatformId, PlatformInsights, PostInsight } from '@/
 import { AreaTrend, DonutChart, type DonutSlice, type TrendPoint } from '@/components/charts/lazy'
 import { CHART } from '@/components/charts/theme'
 
-const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
+const WEEKDAYS_AR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 const fmt = (n: number | null): string =>
   n == null ? '—' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
-const hourAr = (h: number): string => `${((h + 11) % 12) + 1} ${h < 12 ? 'ص' : 'م'}`
+const hourAr = (h: number): string => `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`
 
 const CAIRO_MMDD = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', month: '2-digit', day: '2-digit' })
 
@@ -38,8 +38,8 @@ function buildTrend(posts: PostInsight[]): Trend {
         .slice()
         .reverse()
         .map((p, i) => ({ label: stamp(p, i), value: p.views ?? 0 })),
-      unitAr: ' مشاهدة',
-      titleAr: 'مشاهدات',
+      unitAr: ' views',
+      titleAr: 'Views',
     }
   }
 
@@ -54,8 +54,8 @@ function buildTrend(posts: PostInsight[]): Trend {
         label: stamp(p, i),
         value: (p.likes ?? 0) + (p.comments ?? 0) + (p.shares ?? 0),
       })),
-    unitAr: ' تفاعل',
-    titleAr: 'تفاعل',
+    unitAr: ' engagements',
+    titleAr: 'Engagement',
   }
 }
 
@@ -82,8 +82,8 @@ function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: 
       <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-button', STAT_TONE[tone])}>
         {icon}
       </span>
-      {/* The `.ltr` run stays on an inline span so the tile keeps the Arabic
-          label's alignment. */}
+      {/* The `.ltr` run stays on an inline span so the tile keeps the label's
+          alignment. */}
       <p className="tnum mt-3 min-w-0 truncate text-base font-medium leading-tight text-fg sm:text-lg">
         <span className="ltr">{value}</span>
       </p>
@@ -129,10 +129,9 @@ function PostRow({ post, badge }: { post: PostInsight; badge?: string }) {
               {badge}
             </span>
           )}
-          <p className="truncate text-sm text-fg">{post.title ?? 'بدون عنوان'}</p>
+          <p className="truncate text-sm text-fg">{post.title ?? 'Untitled'}</p>
         </div>
-        {/* The row itself stays in the RTL flow so it lines up with the Arabic
-            title above it; only each numeric run is isolated LTR. */}
+        {/* Each numeric run is isolated LTR. */}
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
           <span className="inline-flex min-w-0 items-center gap-1"><Eye className="h-3.5 w-3.5 shrink-0" /> <span className="ltr tnum">{fmt(post.views)}</span></span>
           <span className="inline-flex min-w-0 items-center gap-1"><Heart className="h-3.5 w-3.5 shrink-0" /> <span className="ltr tnum">{fmt(post.likes)}</span></span>
@@ -156,7 +155,7 @@ function BestTimes({ slots, basis }: { slots: BestTimeSlot[]; basis: string }) {
   return (
     <div>
       <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
-        <Clock3 className="h-4 w-4 shrink-0 text-brand-dark" /> أفضل أوقات النشر (توقيت القاهرة)
+        <Clock3 className="h-4 w-4 shrink-0 text-brand-dark" /> Best times to post (Cairo time)
       </p>
       <div className="flex flex-wrap gap-2">
         {slots.map((s, i) => (
@@ -180,13 +179,13 @@ const insightsCache = new Map<PlatformId, PlatformInsights>()
 /** De-dupes concurrent fetches for the same platform (e.g. rapid reopen). */
 const inflight = new Map<PlatformId, Promise<PlatformInsights>>()
 
-/** Fetch fresh insights, throwing a user-facing Arabic message on failure. */
+/** Fetch fresh insights, throwing a user-facing message on failure. */
 async function fetchInsights(platform: PlatformId): Promise<PlatformInsights> {
   const res = await fetch(`/api/connections/${platform}/insights`, { cache: 'no-store' })
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok || body == null) {
     const msg = (body as { error?: string } | null)?.error
-    throw new Error(msg ?? 'تعذّر جلب التحليلات.')
+    throw new Error(msg ?? 'Could not fetch analytics.')
   }
   return body as PlatformInsights
 }
@@ -228,7 +227,7 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
         if (!alive) return
         // Keep any cached data visible; only surface an error when there's nothing to show.
         if (!insightsCache.has(platform)) {
-          setError(e instanceof Error ? e.message : 'تعذّر الاتصال بالخادم.')
+          setError(e instanceof Error ? e.message : 'Could not connect to server.')
         }
       })
     return () => {
@@ -247,7 +246,7 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-muted">
         <Loader2 className="h-4 w-4 animate-spin" />
-        <span className="text-sm">جارٍ جمع التحليلات من المنصة…</span>
+        <span className="text-sm">Fetching analytics from platform…</span>
       </div>
     )
   }
@@ -261,15 +260,15 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
   /* Shares only become a slice when the platform reports them — a permanent
      zero-width wedge in the legend is a metric the reader keeps re-reading. */
   const engagementSlices: DonutSlice[] = [
-    { label: 'إعجابات', value: totalLikes, color: CHART.brand },
-    { label: 'تعليقات', value: totalComments, color: CHART.sky },
-    ...(totalShares > 0 ? [{ label: 'مشاركات', value: totalShares, color: CHART.violet }] : []),
+    { label: 'Likes', value: totalLikes, color: CHART.brand },
+    { label: 'Comments', value: totalComments, color: CHART.sky },
+    ...(totalShares > 0 ? [{ label: 'Shares', value: totalShares, color: CHART.violet }] : []),
   ]
 
   return (
     <div className="space-y-6">
       <div className="flex gap-3">
-        <StatTile icon={<TrendingUp className="h-4 w-4" />} label="متابعون" value={fmt(data.totals.followers)} tone="brand" />
+        <StatTile icon={<TrendingUp className="h-4 w-4" />} label="Followers" value={fmt(data.totals.followers)} tone="brand" />
         {/* The middle tile reports the platform's own currency. Facebook has no
             impressions metric to give, so it showed a permanent «—» beside two
             real numbers, which reads as a broken tile rather than as an absent
@@ -277,31 +276,31 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
             the LABEL changes with the value — never a number under the wrong
             word. */}
         {data.totals.views !== null ? (
-          <StatTile icon={<Eye className="h-4 w-4" />} label="مشاهدات" value={fmt(data.totals.views)} tone="neutral" />
+          <StatTile icon={<Eye className="h-4 w-4" />} label="Views" value={fmt(data.totals.views)} tone="neutral" />
         ) : (
           <StatTile
             icon={<Heart className="h-4 w-4" />}
-            label={`تفاعل آخر ${data.recentPosts.length} منشورًا`}
+            label={`Engagement (last ${data.recentPosts.length} posts)`}
             value={fmt(totalEngagement)}
             tone="neutral"
           />
         )}
-        <StatTile icon={<BarChart3 className="h-4 w-4" />} label="منشورات" value={fmt(data.totals.posts)} tone="success" />
+        <StatTile icon={<BarChart3 className="h-4 w-4" />} label="Posts" value={fmt(data.totals.posts)} tone="success" />
       </div>
 
       {(trend.points.length >= 2 || totalEngagement > 0) && (
         <div className="grid gap-4 lg:grid-cols-2">
           {trend.points.length >= 2 && (
             <ChartTile
-              title={`${trend.titleAr} آخر ${trend.points.length} منشورًا`}
+              title={`${trend.titleAr} (last ${trend.points.length} posts)`}
               icon={<LineChart className="h-4 w-4 shrink-0 text-brand-dark" />}
             >
               <AreaTrend data={trend.points} color={CHART.brandLight} height={120} showAxis={false} valueSuffix={trend.unitAr} />
             </ChartTile>
           )}
           {totalEngagement > 0 && (
-            <ChartTile title="تكوين التفاعل" icon={<PieChart className="h-4 w-4 shrink-0 text-brand-dark" />}>
-              <DonutChart data={engagementSlices} centerValue={fmt(totalEngagement)} centerLabel="تفاعل" />
+            <ChartTile title="Engagement breakdown" icon={<PieChart className="h-4 w-4 shrink-0 text-brand-dark" />}>
+              <DonutChart data={engagementSlices} centerValue={fmt(totalEngagement)} centerLabel="Engagement" />
             </ChartTile>
           )}
         </div>
@@ -310,12 +309,12 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
       {(data.bestOfWeek || data.bestOfMonth) && (
         <div>
           <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-fg">
-            <Award className="h-4 w-4 shrink-0 text-warning" /> الأفضل أداءً
+            <Award className="h-4 w-4 shrink-0 text-warning" /> Top performing
           </p>
           <div className="glass-tile divide-y divide-divider/20 overflow-hidden">
-            {data.bestOfWeek && <PostRow post={data.bestOfWeek} badge="الأسبوع" />}
+            {data.bestOfWeek && <PostRow post={data.bestOfWeek} badge="This week" />}
             {data.bestOfMonth && data.bestOfMonth.id !== data.bestOfWeek?.id && (
-              <PostRow post={data.bestOfMonth} badge="الشهر" />
+              <PostRow post={data.bestOfMonth} badge="This month" />
             )}
           </div>
         </div>
@@ -325,7 +324,7 @@ export function InsightsPanel({ platform }: { platform: PlatformId }) {
 
       {data.recentPosts.length > 0 && (
         <div>
-          <p className="mb-3 text-sm font-medium text-fg">آخر المنشورات</p>
+          <p className="mb-3 text-sm font-medium text-fg">Recent posts</p>
           <div className="glass-tile max-h-64 divide-y divide-divider/20 overflow-y-auto">
             {data.recentPosts.slice(0, 10).map((p) => (
               <PostRow key={p.id} post={p} />

@@ -28,8 +28,8 @@ export default async function SettingsPage(): Promise<JSX.Element> {
   return (
     <>
       <PageHeader
-        title="الإعدادات"
-        lede="ما يعمل، وما يُحفظ ولا يقرؤه أحد بعد — كلاهما مكتوب هنا."
+        title="Settings"
+        lede="What is enforced today, and what is saved for future wiring — both documented clearly here."
       />
       <SettingsForm settings={settings} />
       {role === 'owner' && <KeyRotationCard />}

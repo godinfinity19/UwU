@@ -76,7 +76,7 @@ export function SourceDetail({
     return (
       <ErrorState
         headline={t('studio.details')}
-        cause="المصدر موجود في قاعدة البيانات لكنه خارج آخر لقطة بيانات — حدّث الصفحة."
+        cause="The source exists in the database but is outside the latest data snapshot — refresh the page."
         onRetry={retry}
       />
     );
@@ -96,7 +96,7 @@ export function SourceDetail({
     form.set('url', source.url);
     const res = await startClipJob(null, form);
     setBusy(false);
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر بدء المعالجة.');
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not start processing.');
     if (res?.ok) router.refresh();
   };
 
@@ -250,12 +250,12 @@ export function SourceDetail({
                       className="inline-flex items-center gap-[5px] text-xs text-ink-500 underline-offset-2 transition-colors duration-150 ease-brand hover:text-ink-900 hover:underline"
                     >
                       <Icon name="play" size={12} />
-                      افتح ملف المقطع
+                      Open clip file
                     </a>
                   ) : (
                     <span className="inline-flex items-center gap-[5px] text-xs text-ink-400">
                       <Icon name="minus" size={12} />
-                      المعاينة ما تزال تتجهّز على الخادم
+                      Preview is still being prepared on the server
                     </span>
                   )}
 

@@ -10,26 +10,26 @@ export function SetupNotice() {
             ⚙️
           </span>
           <div>
-            <h1 className="font-display text-xl font-medium text-fg">يلزم ضبط Supabase أولًا</h1>
-            <p className="text-sm text-muted">التطبيق يعمل، لكنه غير متصل بقاعدة البيانات بعد.</p>
+            <h1 className="font-display text-xl font-medium text-fg">Supabase setup required</h1>
+            <p className="text-sm text-muted">The app is running, but it is not connected to the database yet.</p>
           </div>
         </div>
 
         <ol className="mb-6 list-decimal space-y-2 ps-6 text-base text-fg">
           <li>
-            أنشئ مشروعًا مجانيًا على <span className="font-semibold">Supabase</span> وخُذ الـ URL والمفاتيح.
+            Create a free project on <span className="font-semibold">Supabase</span> and copy your URL and keys.
           </li>
           <li>
-            انسخ <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">app/.env.example</code>{' '}
-            إلى <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">app/.env.local</code>{' '}
-            واملأ القيم.
+            Copy <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">app/.env.example</code>{' '}
+            to <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">app/.env.local</code>{' '}
+            and fill in the values.
           </li>
           <li>
-            طبّق ملفات الـ migrations والـ seed من مجلد{' '}
-            <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">supabase/</code>.
+            Apply the migration and seed files from the{' '}
+            <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">supabase/</code> folder.
           </li>
           <li>
-            أعد تشغيل الخادم:{' '}
+            Restart the server:{' '}
             <code className="ltr rounded-md bg-card2 px-1.5 text-brand-dark">npm run dev</code>.
           </li>
         </ol>
@@ -47,7 +47,7 @@ SUPABASE_SERVICE_ROLE_KEY=...`}
         </pre>
 
         <p className="mt-6 text-sm text-muted">
-          التفاصيل الكاملة في <code className="ltr">README.md</code> و{' '}
+          Full details in <code className="ltr">README.md</code> and{' '}
           <code className="ltr">supabase/README.md</code>.
         </p>
       </div>

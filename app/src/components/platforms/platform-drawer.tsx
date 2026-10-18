@@ -20,8 +20,8 @@ const EASE = [0.22, 1, 0.36, 1] as const
  *
  * ## What this replaces, and why the old shape was the bug
  *
- * It had TABS: «التحليلات» and a second one whose label changed with the state —
- * «تسجيل الدخول» when nothing was connected. A tab that says "sign in" is
+ * It had TABS: "Analytics" and a second one whose label changed with the state —
+ * "Sign in" when nothing was connected. A tab that says "sign in" is
  * indistinguishable from a button that signs you in, so the owner pressed it,
  * the tab merely switched, and the product read as broken. He reported it three
  * times. It was never the button; it was a tab wearing a button's words.
@@ -259,7 +259,7 @@ export function PlatformDrawer({
                         >
                           <p className="mb-5 flex items-center gap-2.5 rounded-card border border-success-line bg-success-wash px-4 py-3 text-sm font-medium text-success-ink">
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            تم الاتصال بنجاح — نجلب الأرقام الآن…
+                            Connected successfully — fetching metrics now…
                           </p>
                         </motion.div>
                       )}
@@ -271,8 +271,8 @@ export function PlatformDrawer({
                         adapter needs are in the vault. YouTube ships an adapter
                         and needs a Data API key + channel id that a sign-in
                         never provides — so mounting the panel on `hasInsights`
-                        alone rendered a red «اربط يوتيوب أولًا» underneath a
-                        green «تم الاتصال بنجاح» about the same platform, in the
+                        alone rendered a red "Connect YouTube first" underneath a
+                        green "Connected successfully" about the same platform, in the
                         same frame. Both were true. Only one question was being
                         asked. */}
                     {status.canReadInsights ? (
@@ -295,7 +295,7 @@ export function PlatformDrawer({
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.28, ease: EASE }}
                   >
-                    {/* The «سجّل الدخول من الداشبورد ليكتمل الاتصال» strip is
+                    {/* The "sign in from the dashboard to complete connection" strip is
                         gone. It sat above a screen whose entire subject is how
                         to sign in, restating the one thing already obvious from
                         everything under it — and it wore a warning tone for a
@@ -343,9 +343,9 @@ function PublishOnly({
   if (!fixable) {
     return (
       <div className="glass-tile px-6 py-12 text-center">
-        <p className="text-card font-semibold text-ink-900">{meta.labelAr} موصول ويستقبل النشر</p>
+        <p className="text-card font-semibold text-ink-900">{meta.labelAr} is connected and ready to publish</p>
         <p className="mx-auto mt-2 max-w-[46ch] text-sm leading-relaxed text-ink-600">
-          هذه المنصة لا تعيد أرقامًا للوحة بعد — لا يوجد لها قياس مبنيّ، ولا ينقصك شيء لتشغيله.
+          This platform does not return analytics to the dashboard yet — no metrics adapter is built for it, and nothing is missing on your end.
         </p>
       </div>
     )
@@ -359,16 +359,15 @@ function PublishOnly({
           className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-success-fill ring-2 ring-success-fill/25"
         />
         <p className="text-sm leading-relaxed text-ink-700">
-          <span className="font-semibold text-ink-900">النشر يعمل.</span> التحليلات هي الناقصة —
-          {meta.labelAr} يمنح النشر بتسجيل الدخول ويمنح القراءة بمفتاح يُدخَل بالإيد، وهذا تصميم
-          المنصة نفسها لا اختيارنا.
+          <span className="font-semibold text-ink-900">Publishing works.</span> Analytics are what is missing —{' '}
+          {meta.labelAr} grants publishing via sign-in and analytics via a manually entered API key, by platform design.
         </p>
       </div>
 
       <div>
-        <h3 className="text-lead font-semibold text-fg">شغّل التحليلات</h3>
+        <h3 className="text-lead font-semibold text-fg">Enable analytics</h3>
         <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-muted">
-          احفظ هاتين القيمتين وتبدأ الأرقام في الظهور هنا مباشرة. لا تؤثّران على النشر إطلاقًا.
+          Save these values and metrics will appear here right away. They do not affect publishing at all.
         </p>
       </div>
 
@@ -381,7 +380,7 @@ function PublishOnly({
 
       {fields.length > 0 && (
         <p className="text-xs leading-relaxed text-ink-500">
-          الحقول أعلاه هي بالضبط ما ينقص:{' '}
+          The fields above are what is missing:{' '}
           <span className="font-medium text-ink-700">{fields.map((f) => f.labelAr).join(' · ')}</span>
         </p>
       )}
@@ -445,7 +444,7 @@ function Header({
                 aria-hidden
                 className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-success-fill ring-2 ring-success-fill/25"
               />
-              <span className="truncate">{accountName ? accountName : 'متصل'}</span>
+              <span className="truncate">{accountName ? accountName : 'Connected'}</span>
             </motion.span>
           ) : (
             <motion.span
@@ -457,7 +456,7 @@ function Header({
               className="mt-1 flex items-center gap-2 text-xs text-muted"
             >
               <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-ink-300" />
-              غير موصول
+              Disconnected
             </motion.span>
           )}
         </AnimatePresence>
@@ -471,7 +470,7 @@ function Header({
           <button
             type="button"
             onClick={() => setMenu((v) => !v)}
-            aria-label="إعدادات الاتصال"
+            aria-label="Connection settings"
             aria-expanded={menu}
             className="flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink-50 hover:text-fg"
           >
@@ -507,7 +506,7 @@ function Header({
                   >
                     <span className="flex min-h-11 w-full items-center gap-2.5 rounded-in px-3 text-sm font-medium text-danger transition-colors hover:bg-danger-fill/10">
                       <Unplug className="h-4 w-4 shrink-0" />
-                      قطع الاتصال
+                      Disconnect
                     </span>
                   </DisconnectForm>
                 </motion.div>
@@ -520,7 +519,7 @@ function Header({
       <button
         type="button"
         onClick={onClose}
-        aria-label="إغلاق"
+        aria-label="Close"
         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink-50 hover:text-fg"
       >
         <X className="h-4 w-4" />

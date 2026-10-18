@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 
 import { fullDate } from '@/lib/format';
 import { changeRole, inviteMember, removeMember, revokeInvite } from '@/lib/org/actions';
-import { can, MEMBER_ROLES, ROLE_LABEL_AR, type MemberRole, type OrgSummary } from '@/lib/org/types';
+import { can, MEMBER_ROLES, type MemberRole, type OrgSummary } from '@/lib/org/types';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { usePrefs } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';
@@ -23,11 +23,18 @@ import { StatusPill } from '@/components/ui/Pill';
  * folklore — so there is exactly one list and both sides read it.
  */
 
+const ROLE_LABEL_EN: Record<MemberRole, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
+  viewer: 'Viewer',
+};
+
 const ROLE_MEANS: Record<MemberRole, string> = {
-  owner: 'كل شيء: تعديل بيانات المؤسسة، الدعوات، الأدوار، الاشتراك، النشر.',
-  admin: 'الدعوات وإزالة الأعضاء، النشر، وتعديل الإعدادات. لا يملك الاشتراك ولا بيانات المؤسسة.',
-  member: 'إنشاء المحتوى وتعديله. لا يدعو أحدًا ولا يغيّر الإعدادات.',
-  viewer: 'الاطّلاع فقط. لا يكتب شيئًا.',
+  owner: 'Full access: edit organization details, manage invitations, roles, billing, and publishing.',
+  admin: 'Invite and remove members, publish content, and edit settings. Cannot manage billing or organization details.',
+  member: 'Create and edit content. Cannot invite members or change settings.',
+  viewer: 'Read-only access. Cannot make changes.',
 };
 
 export function TeamClient({
@@ -60,17 +67,17 @@ export function TeamClient({
       <RevealBlock>
         <Card>
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Stat k="الأعضاء" v={members.length} d={`داخل «${org.name}»`} />
-            <Stat k="المُلّاك" v={owners.length} d="من يملك الاشتراك والبيانات" />
-            <Stat k="دعوات معلّقة" v={invites.length} d="لم تُقبل بعد" />
-            <Stat k="دورك" v={ROLE_LABEL_AR[myRole]} d="داخل هذه المؤسسة فقط" />
+            <Stat k="Members" v={members.length} d={`In "${org.name}"`} />
+            <Stat k="Owners" v={owners.length} d="Control billing and organization data" />
+            <Stat k="Pending invites" v={invites.length} d="Not yet accepted" />
+            <Stat k="Your role" v={ROLE_LABEL_EN[myRole]} d="Within this organization" />
           </dl>
         </Card>
       </RevealBlock>
 
       {msg ? (
         <RevealBlock>
-          <Callout tone={msg.ok ? 'ok' : 'bad'} icon={msg.ok ? 'check' : 'alert'} title={msg.ok ? 'تم' : 'تعذّر التنفيذ'}>
+          <Callout tone={msg.ok ? 'ok' : 'bad'} icon={msg.ok ? 'check' : 'alert'} title={msg.ok ? 'Done' : 'Action failed'}>
             <span className="break-all">{msg.message}</span>
           </Callout>
         </RevealBlock>
@@ -79,7 +86,7 @@ export function TeamClient({
       {/* ── the roster ──────────────────────────────────────────────────── */}
       <RevealBlock>
         <Card>
-          <CardHead title="الأعضاء" sub={`${members.length}`} />
+          <CardHead title="Members" sub={`${members.length}`} />
 
           <ul className="flex flex-col">
             {members.map((m) => (
@@ -89,7 +96,7 @@ export function TeamClient({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-card font-semibold text-ink-900">
                     {m.name}
-                    {m.userId === myUserId ? <span className="text-ink-500"> — أنت</span> : null}
+                    {m.userId === myUserId ? <span className="text-ink-500"> — you</span> : null}
                   </p>
                   <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">
                     {m.handle ? `@${m.handle} · ` : ''}
@@ -99,7 +106,7 @@ export function TeamClient({
 
                 {m.joinedAt ? (
                   <span className="shrink-0 text-xs text-ink-500">
-                    انضم {fullDate(m.joinedAt, locale)}
+                    Joined {fullDate(m.joinedAt, locale)}
                   </span>
                 ) : null}
 
@@ -107,7 +114,7 @@ export function TeamClient({
                     value with four possibilities, and a select says that. */}
                 {mayChangeRole && m.userId !== myUserId ? (
                   <select
-                    aria-label={`دور ${m.name}`}
+                    aria-label={`Role for ${m.name}`}
                     defaultValue={m.role}
                     disabled={pending}
                     onChange={(e) => run(() => changeRole(m.userId, e.target.value as MemberRole))}
@@ -115,7 +122,7 @@ export function TeamClient({
                   >
                     {MEMBER_ROLES.map((r) => (
                       <option key={r} value={r}>
-                        {ROLE_LABEL_AR[r]}
+                        {ROLE_LABEL_EN[r]}
                       </option>
                     ))}
                   </select>
@@ -124,7 +131,7 @@ export function TeamClient({
                     tone={m.role === 'owner' ? 'info' : 'neutral'}
                     icon={m.role === 'owner' ? 'shield' : m.role === 'viewer' ? 'eye' : 'user'}
                   >
-                    {ROLE_LABEL_AR[m.role]}
+                    {ROLE_LABEL_EN[m.role]}
                   </StatusPill>
                 )}
 
@@ -138,7 +145,7 @@ export function TeamClient({
                     onClick={() => run(() => removeMember(m.userId))}
                     className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
                   >
-                    إزالة
+                    Remove
                   </button>
                 ) : null}
               </li>
@@ -151,19 +158,19 @@ export function TeamClient({
       {mayInvite ? (
         <RevealBlock>
           <Card>
-            <CardHead title="دعوة عضو" sub="برابط" />
+            <CardHead title="Invite member" sub="Via link" />
 
             {/*
               THE HONEST PART. There is no mail transport in this product — no
               provider, no template, no queue. So this does not claim to send
               anything: it creates a real single-use invitation and hands you the
-              link to pass on yourself. "تم إرسال الدعوة" over an invitation
+              link to pass on yourself. "Invitation sent" over an invitation
               nobody will receive is the same lie as a success toast over a write
               that did not happen.
             */}
             <p className="mb-3 flex items-start gap-2 rounded-in bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
               <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-              لا تُرسل المنصّة بريدًا بعد. يُنشأ رابط دعوة صالح لمرة واحدة ولمدة ١٤ يومًا، وترسله بنفسك.
+              This platform does not send emails yet. A single-use invitation link valid for 14 days will be generated for you to share directly.
             </p>
 
             <form
@@ -171,7 +178,7 @@ export function TeamClient({
               action={(fd) => run(() => inviteMember(fd))}
             >
               <label className="flex min-w-[200px] flex-1 flex-col gap-1">
-                <span className="eyebrow">البريد الإلكتروني</span>
+                <span className="eyebrow">Email address</span>
                 <input
                   name="email"
                   type="email"
@@ -183,7 +190,7 @@ export function TeamClient({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="eyebrow">الدور</span>
+                <span className="eyebrow">Role</span>
                 <select
                   name="role"
                   defaultValue="member"
@@ -191,7 +198,7 @@ export function TeamClient({
                 >
                   {MEMBER_ROLES.filter((r) => r !== 'owner' || myRole === 'owner').map((r) => (
                     <option key={r} value={r}>
-                      {ROLE_LABEL_AR[r]}
+                      {ROLE_LABEL_EN[r]}
                     </option>
                   ))}
                 </select>
@@ -202,7 +209,7 @@ export function TeamClient({
                 disabled={pending}
                 className="h-[38px] rounded-in bg-ink-900 px-4 text-body font-medium text-white transition-opacity duration-150 disabled:opacity-60"
               >
-                {pending ? 'جارٍ الإنشاء…' : 'إنشاء رابط دعوة'}
+                {pending ? 'Creating…' : 'Create invite link'}
               </button>
             </form>
 
@@ -214,9 +221,9 @@ export function TeamClient({
                     <span className="ltr-num min-w-0 flex-1 truncate font-mono text-mono-lg text-ink-900">
                       {i.email}
                     </span>
-                    <StatusPill tone="neutral">{ROLE_LABEL_AR[i.role]}</StatusPill>
+                    <StatusPill tone="neutral">{ROLE_LABEL_EN[i.role]}</StatusPill>
                     <span className="shrink-0 text-xs text-ink-500">
-                      تنتهي {fullDate(i.expiresAt, locale)}
+                      Expires {fullDate(i.expiresAt, locale)}
                     </span>
                     <code className="ltr-num max-w-[220px] shrink-0 truncate rounded-sm bg-ink-50 px-[6px] py-[2px] font-mono text-mono-sm text-ink-600">
                       /invite/{i.token}
@@ -227,7 +234,7 @@ export function TeamClient({
                       onClick={() => run(() => revokeInvite(i.id))}
                       className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
                     >
-                      إلغاء
+                      Revoke
                     </button>
                   </li>
                 ))}
@@ -240,11 +247,11 @@ export function TeamClient({
       {/* ── what a role means ───────────────────────────────────────────── */}
       <RevealBlock>
         <Card>
-          <CardHead title="ما الذي يعنيه كل دور" />
+          <CardHead title="What each role means" />
           <dl>
             {MEMBER_ROLES.map((r) => (
               <div key={r} className="rule-dotted flex items-baseline justify-between gap-4 py-[7px]">
-                <dt className="shrink-0 text-xs font-medium text-ink-900">{ROLE_LABEL_AR[r]}</dt>
+                <dt className="shrink-0 text-xs font-medium text-ink-900">{ROLE_LABEL_EN[r]}</dt>
                 <dd className="min-w-0 text-end text-xs leading-relaxed text-ink-600">{ROLE_MEANS[r]}</dd>
               </div>
             ))}
@@ -270,11 +277,10 @@ export function TeamClient({
           <p className="mt-3 flex items-start gap-2 rounded-in border border-info-line bg-info-wash px-3 py-2 text-xs leading-relaxed text-info-ink">
             <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
             <span>
-              فصل المؤسسات والأدوار كلاهما مفروض في قاعدة البيانات نفسها بعد التهجير{' '}
-              <code className="ltr-num font-mono">0014</code>: لا تمرّ كتابةٌ أو حذفٌ إلا إذا سمح دورك
-              بذلك، ويُرفض ما عداه على مستوى الصف لا على مستوى الواجهة. وتبقى ملاحظة واحدة قائمة — جدول
-              الصلاحيات في الواجهة صورةٌ ثانية للقاعدة نفسها، فأي تغيير في الأدوار يلزم أن يقع في
-              الموضعين معًا.
+              Organization isolation and role permissions are both enforced in Postgres after migration{' '}
+              <code className="ltr-num font-mono">0014</code>: writes and deletes only succeed when your role permits
+              them, enforced via row-level security rather than UI hiding. Note that the UI capability table mirrors the
+              database rules, so any role change must be updated in both places.
             </span>
           </p>
         </Card>

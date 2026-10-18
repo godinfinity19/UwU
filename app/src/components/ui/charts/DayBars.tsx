@@ -22,7 +22,7 @@ export function DayBars({
   values,
   labels,
   longLabels,
-  caption = 'منشورات لكل يوم',
+  caption = 'Posts per day',
   seriesColor = '#D9542B',
   seriesKey,
   height = 132,

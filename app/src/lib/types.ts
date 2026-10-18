@@ -65,31 +65,31 @@ export type Transition = {
 };
 
 export const TRANSITIONS: readonly Transition[] = [
-  { from: 'none', to: 'draft', by: 'n8n', rule: 'كل مقطع يُولَّد كمسوّدة — لا يوجد مسار آخر لدخول المقاطع.' },
-  { from: 'draft', to: 'approved', by: 'owner', rule: 'مراجعة بشرية. القاعدة الأولى: لا نشر بدون موافقة إنسان.' },
-  { from: 'draft', to: 'rejected', by: 'owner', rule: 'مراجعة بشرية.' },
-  { from: 'rejected', to: 'draft', by: 'owner', rule: 'إعادة تعيين — يعود المرفوض إلى الطابور.' },
+  { from: 'none', to: 'draft', by: 'n8n', rule: 'Every clip is generated as a draft — there is no other entry path for clips.' },
+  { from: 'draft', to: 'approved', by: 'owner', rule: 'Human review. First rule: nothing publishes without human approval.' },
+  { from: 'draft', to: 'rejected', by: 'owner', rule: 'Human review.' },
+  { from: 'rejected', to: 'draft', by: 'owner', rule: 'Reset — returns a rejected clip to the queue.' },
   {
     from: 'approved',
     to: 'scheduled',
     by: 'dashboard',
     guarded: true,
-    rule: 'بوابة محروسة: التحديث يشترط الحالة الحالية. الضغطة الثانية تجدها قد تغيّرت فترفض.',
+    rule: 'Guarded gate: update asserts current status. A second click sees the status changed and is rejected.',
   },
   {
     from: 'scheduled',
     to: 'published',
     by: 'n8n',
     guarded: true,
-    rule: 'n8n وحده يكتب «منشور» — لا يملك أي كود آخر هذه الصلاحية.',
+    rule: 'Only n8n writes "published" — no other code holds this permission.',
   },
   {
     from: 'scheduled',
     to: 'approved',
     by: 'reconciler',
-    rule: 'المصحّح يُرجِع إلى الخلف فقط. لا يتقدّم أبدًا إلى «منشور» — أسوأ خطأ ممكن هو نشر مزدوج.',
+    rule: 'Reconciler only rolls backward. It never advances to "published" — the worst possible failure is a double post.',
   },
-  { from: 'published', to: 'draft', by: 'owner', rule: 'إعادة تعيين يدوية.' },
+  { from: 'published', to: 'draft', by: 'owner', rule: 'Manual reset.' },
 ] as const;
 
 /* ── source videos ───────────────────────────────────────────────────────── */

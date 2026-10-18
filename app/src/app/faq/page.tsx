@@ -1,14 +1,74 @@
 import type { Metadata } from 'next'
 
-/**
- * Ported from uwumat9-site/faq.html (install brief D4).
- *
- * The <main> region is reproduced verbatim apart from its class attributes, which
- * named the old static site's stylesheet. Content is unchanged.
- */
-export const metadata: Metadata = { title: "الأسئلة الشائعة" }
+import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-const CONTENT = `<header>
+export const metadata: Metadata = { title: 'FAQ — UwUMat9' }
+
+const CONTENT_EN = `<header>
+  <h1>Frequently Asked Questions</h1>
+  <p>Everything creators and teams ask before getting started — security, OAuth connections, autonomous publishing, and pricing. Can’t find your answer? Email us directly.</p>
+</header>
+
+<section>
+  <h2>Privacy &amp; Security</h2>
+  <p>Your data and credentials belong to you. Here is how we protect them.</p>
+
+  <section>
+    <h2>Is my data secure?</h2>
+    <p>Yes. All account access <span>tokens</span> and webhook secrets are encrypted with AES-256-GCM at rest, and sensitive operations execute strictly on the server — never exposed to the browser. We follow least-privilege access and only request the scopes required to process and publish clips at your command.</p>
+  </section>
+
+  <section>
+    <h2>Do you ever ask for my social account passwords?</h2>
+    <p>Never. Account linking uses official platform <span>OAuth</span> flows — <span>TikTok</span>, <span>YouTube</span>, <span>Instagram</span>, <span>Facebook</span>, and <span>Snapchat</span> — so you authenticate directly on the platform’s own website and grant a revocable token.</p>
+  </section>
+
+  <section>
+    <h2>What happens to my data if I delete my account?</h2>
+    <p>Upon a deletion request, we immediately revoke stored access tokens and purge your workspace records in accordance with our Privacy Policy. You can request full account or data deletion at any time by emailing <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
+  </section>
+</section>
+
+<section>
+  <h2>Publishing &amp; Editorial Control</h2>
+  <p>You decide what goes live and when. Zero surprise posts.</p>
+
+  <section>
+    <h2>Will UwUMat9 publish automatically without my permission?</h2>
+    <p>No. By default, every generated clip lands in your review queue for approval. No clip is dispatched to <span>TikTok</span>, <span>YouTube Shorts</span>, or <span>Instagram</span> until you approve it or explicitly enable autonomous publishing in Settings.</p>
+  </section>
+
+  <section>
+    <h2>Can I disconnect a social account at any time?</h2>
+    <p>Yes. You can disconnect any platform with one click from the Connections tab inside the dashboard, which immediately invalidates the stored token and halts any scheduled jobs for that channel.</p>
+  </section>
+</section>
+
+<section>
+  <h2>Integrations &amp; Languages</h2>
+  <p>Fast onboarding across social networks and automation engines.</p>
+
+  <section>
+    <h2>How do I connect <span>TikTok</span>, <span>YouTube</span>, or <span>n8n</span>?</h2>
+    <p>Open the Connections page in your dashboard, select the platform, and click Connect to authorize via official <span>OAuth</span>, or paste your <span>n8n</span> / <span>Zapier</span> / <span>Albato</span> webhook endpoint in Settings. Setup takes less than two minutes.</p>
+  </section>
+
+  <section>
+    <h2>Does UwUMat9 support both English and Arabic?</h2>
+    <p>Yes! Both the web interface and the AI captioning studio natively support English (LTR) and Arabic (RTL) with one-click switching in the navigation bar.</p>
+  </section>
+</section>
+
+<section>
+  <h2>Still Have Questions?</h2>
+  <p>Reach out to our engineering and support team anytime.</p>
+  <div>
+    <a href="/contact">Contact Us</a>
+    <a href="mailto:Support@UwUMat9.com">Email Support Directly</a>
+  </div>
+</section>`
+
+const CONTENT_AR = `<header>
   <h1>الأسئلة الشائعة</h1>
   <p>جمعنا هنا أكثر ما يسألنا عنه المبدعون قبل البدء — الخصوصية, والربط, والنشر, والأسعار. إن لم تجد إجابتك, راسِلنا مباشرة.</p>
 </header>
@@ -89,8 +149,8 @@ const CONTENT = `<header>
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-prose px-5 py-16">
-      <div className="legal-prose" dangerouslySetInnerHTML={{ __html: CONTENT }} />
-    </main>
+    <SitePageShell>
+      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+    </SitePageShell>
   )
 }

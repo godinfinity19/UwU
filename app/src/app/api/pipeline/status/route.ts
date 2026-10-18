@@ -17,7 +17,7 @@ export const runtime = 'nodejs'
  *
  * WHY a read endpoint performs a write: n8n cannot call us back when a publish
  * fails, so a clip left on 'scheduled' by a dead run would sit there forever (the
- * "جارٍ الرفع" bug). Something must settle those clips, and this endpoint is
+ * stuck "Uploading..." bug). Something must settle those clips, and this endpoint is
  * already polled by every open dashboard — the cheapest, most reliable heartbeat
  * we have. The reconcile is throttled, idempotent and only moves clips BACKWARD.
  */
@@ -31,10 +31,10 @@ export async function GET(): Promise<NextResponse> {
     // Only a genuinely unauthenticated caller is a 401 — a transient DB/profile
     // read failure must not masquerade as "sign in again" (§6).
     if (e instanceof Error && e.message === 'unauthenticated') {
-      return NextResponse.json({ error: 'سجّل الدخول من جديد.' }, { status: 401 })
+      return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
     }
     console.error('[pipeline/status] org resolve failed:', e instanceof Error ? e.message : e)
-    return NextResponse.json({ error: 'تعذّر جلب حالة الإنتاج.' }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to fetch pipeline status.' }, { status: 500 })
   }
 
   try {
@@ -49,7 +49,7 @@ export async function GET(): Promise<NextResponse> {
     return NextResponse.json(snapshot, { headers: { 'cache-control': 'no-store' } })
   } catch (e) {
     console.error('[pipeline/status]', e instanceof Error ? e.message : e)
-    const message = e instanceof UserFacingError ? e.message : 'تعذّر جلب حالة الإنتاج.'
+    const message = e instanceof UserFacingError ? e.message : 'Failed to fetch pipeline status.'
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

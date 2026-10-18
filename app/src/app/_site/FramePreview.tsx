@@ -57,48 +57,78 @@ import { ProgressRing } from '@/components/ui/charts/ProgressRing';
 const INERT = { inert: '' } as unknown as HTMLAttributes<HTMLDivElement>;
 
 export function FramePreview() {
-  const t = useT();
+  const { locale, t } = usePrefs();
+  const isAr = locale === 'ar';
 
   return (
-    /**
-     * The sketch draws one clean rounded rectangle, all four corners closed,
-     * labelled "Minimal Dashboard". So:
-     *
-     *  · **no browser chrome.** No traffic lights, no tab strip, no address bar.
-     *    Every one of those was borrowed from a different reference, and on a white
-     *    frame each one is another hairline competing with the thing it frames.
-     *  · **not cut off.** The bleed-into-the-fold was the other reference's trick.
-     *    A complete frame is a screenshot; a cropped one is a promise, and this
-     *    section is not the one making promises.
-     *  · **1.62 : 1**, measured — 518 × 320 in the drawing — and not the 16 : 9 it
-     *    was. A screen ratio was my assumption; the drawing is squarer than that,
-     *    and at 1100px wide the difference is 60px of extra height, which is the
-     *    difference between the cards inside having room and being crushed.
-     */
-    <div className="relative aspect-[1.62/1] overflow-hidden rounded-canvas border border-ink-200 bg-white shadow-lift">
-      <div aria-hidden {...INERT} className="pointer-events-none flex h-full select-none">
-        <StudioProvider>
-          <FrameRail />
+    <div className="relative overflow-hidden rounded-canvas border border-ink-200 bg-white shadow-lift">
+      {/* Executive v2 Obsidian Command Bar */}
+      <div
+        aria-hidden
+        className="on-ink flex h-[38px] items-center justify-between gap-3 border-b border-ink-900 px-4 text-white"
+        style={{
+          backgroundColor: '#0E0D10',
+          backgroundImage: 'linear-gradient(90deg, #0B0A0D 0%, #141318 50%, #0E0D10 100%)',
+        }}
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-brand-500" />
+            <span className="h-2 w-2 rounded-full bg-white/20" />
+            <span className="h-2 w-2 rounded-full bg-white/20" />
+          </span>
+          <span className="h-3 w-px bg-white/15" />
+          <span className="font-mono text-mono-xs font-semibold tracking-wider text-white/85">
+            {isAr ? 'مركز قيادة سمسار · UwUMat9 v2.4' : 'UWUMAT9 · SAMSAR COMMAND CENTER v2.4'}
+          </span>
+        </div>
 
-          <div className="flex min-w-0 flex-1 flex-col bg-paper">
-            <FrameTopbar />
+        <div className="hidden items-center gap-2 sm:flex">
+          {['n8n DAG', 'Zapier', 'Albato', 'AI Guard'].map((node) => (
+            <span
+              key={node}
+              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-mono-xs text-white/80"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-success-lift" />
+              {node}
+            </span>
+          ))}
+          <span className="ltr-num rounded-full border border-brand-500/40 bg-brand-500/15 px-2 py-0.5 font-mono text-mono-xs font-semibold text-brand-lift">
+            99.98% SLA
+          </span>
+        </div>
+      </div>
 
-            <div className="flex flex-col gap-4 px-4 pt-4">
-              <h3 className="text-sub font-semibold tracking-tight">{t('ov.title')}</h3>
+      <div className="relative aspect-[1.86/1] overflow-hidden">
+        <div aria-hidden {...INERT} className="pointer-events-none flex h-full select-none">
+          <StudioProvider>
+            <FrameRail />
 
-              {/* the real 4 · 8/4 rhythm */}
-              <LiveKpiRow />
-              <div className="grid gap-4 lg:grid-cols-12">
-                <div className="lg:col-span-8">
-                  <LiveTrend />
+            <div className="flex min-w-0 flex-1 flex-col bg-paper">
+              <FrameTopbar />
+
+              <div className="flex flex-col gap-3 px-4 pt-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sub font-semibold tracking-tight">{t('ov.title')}</h3>
+                  <span className="rounded-full border border-ink-200 bg-white px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-ink-600">
+                    {isAr ? 'تزامن لحظي · 5 منصات' : 'LIVE TELEMETRY · 5 NETWORKS'}
+                  </span>
                 </div>
-                <div className="lg:col-span-4">
-                  <LiveGoal />
+
+                {/* the real 4 · 8/4 rhythm */}
+                <LiveKpiRow />
+                <div className="grid gap-3 lg:grid-cols-12">
+                  <div className="lg:col-span-8">
+                    <LiveTrend />
+                  </div>
+                  <div className="lg:col-span-4">
+                    <LiveGoal />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </StudioProvider>
+          </StudioProvider>
+        </div>
       </div>
     </div>
   );
@@ -124,20 +154,33 @@ export function FramePreview() {
  */
 function LiveKpiRow() {
   const view = useView();
-  const t = useT();
+  const { locale, t } = usePrefs();
+  const isAr = locale === 'ar';
 
-  /* `floor` is the smallest figure this cell may show. Without it the walk is
-     invisible on the small bases: ±14% of 2 rounds to 2 every single time, which is
-     why one of these four never moved no matter how long you watched it. */
   const cells = [
-    { k: t('ov.kpi.publishedClips'), base: view.publishing.publishedClips, floor: 6, note: 'الشهر ده' },
-    { k: 'منشورات على المنصات', base: view.publishing.publishedPosts, floor: 12, note: '٥ من ٥ منصات' },
-    { k: t('ov.kpi.awaitingReview'), base: Math.max(9, view.clips.counts.draft), floor: 4, note: 'محتاج قرار منك' },
     {
-      k: 'متوسط الانتشار',
+      k: t('ov.kpi.publishedClips'),
+      base: view.publishing.publishedClips,
+      floor: 6,
+      note: isAr ? 'الشهر ده' : 'This month',
+    },
+    {
+      k: isAr ? 'منشورات على المنصات' : 'Platform posts',
+      base: view.publishing.publishedPosts,
+      floor: 12,
+      note: isAr ? '٥ من ٥ منصات' : '5 of 5 networks',
+    },
+    {
+      k: t('ov.kpi.awaitingReview'),
+      base: Math.max(9, view.clips.counts.draft),
+      floor: 4,
+      note: isAr ? 'محتاج قرار منك' : 'Awaiting your sign-off',
+    },
+    {
+      k: isAr ? 'متوسط الانتشار' : 'Avg. virality score',
       base: view.clips.averageVirality,
       floor: 40,
-      note: 'تقدير الذكاء الاصطناعي · من ١٠٠',
+      note: isAr ? 'تقدير الذكاء الاصطناعي · من ١٠٠' : 'AI score · out of 100',
       suffix: '%',
     },
   ];
@@ -150,8 +193,6 @@ function LiveKpiRow() {
             <p className="eyebrow">{c.k}</p>
             <GoDot />
           </div>
-          {/* The four cells are offset by 520ms each, so the row reads as four
-              independent meters rather than as one thing that ticks. */}
           <LiveNumber base={c.base} floor={c.floor} suffix={c.suffix} phase={i * 520} />
           <p className="mt-2 truncate text-xs text-ink-500">{c.note}</p>
         </Card>
@@ -160,20 +201,6 @@ function LiveKpiRow() {
   );
 }
 
-/**
- * One number, tweening to a fresh target every 2.8s.
- *
- * The walk is bounded to ±14% of the base and never below 1, so the figure stays
- * in the range the seed put it in — it reads as a live counter rather than as a
- * slot machine. Each tween runs on the product's `ring` duration and its single
- * curve; there is no timing invented here either.
- *
- * `Math.random()` lives inside the effect, never in render: called during render
- * it would produce different markup on the server and the client, and React would
- * either warn and discard the server HTML or — in production — silently keep the
- * server's number and drop the client's, which is the class of bug that emptied
- * `/overview` once already.
- */
 function LiveNumber({
   base,
   floor,
@@ -202,10 +229,6 @@ function LiveNumber({
       setDelta(prev === 0 ? 0 : Math.round(((next - prev) / prev) * 100));
       from.current = next;
 
-      /* Under reduced motion the figure still *changes* — it just stops travelling
-         to get there. A number replacing another number in place is not motion, and
-         freezing the whole readout would have meant the one reader who most needs a
-         static page also gets a dashboard that looks switched off. */
       if (reduce) {
         setShown(next);
         return;
@@ -237,8 +260,6 @@ function LiveNumber({
         {compact(shown, locale)}
         {suffix ?? ''}
       </span>
-      {/* The change is real — it is the step this cell just took, not a second
-          invented figure sitting next to the first one. */}
       <span
         className={cn(
           'shrink-0 font-mono text-mono-lg tabular-nums transition-colors duration-240 ease-brand',
@@ -251,29 +272,10 @@ function LiveNumber({
   );
 }
 
-/* ── the two big cards, alive ─────────────────────────────────────────────────
-   `TrendCard` and `GoalCard` are the real overview components and neither is used
-   here — for one reason each, and neither reason is a preference.
-
-   `TrendCard`'s `Sparkline` takes its path as a plain `d` prop, so handing it a new
-   series every couple of seconds *snaps* the line. A chart that jumps is worse than
-   a chart that sits still, so the geometry below is written straight to two `<path>`
-   elements instead: no React render per frame, one `setAttribute` each, and the
-   easing comes from `animate(0, 1, …)` on the product's own curve rather than from a
-   second hand-rolled one.
-
-   `GoalCard` owns a period switcher, and a control that cannot be pressed — the
-   frame is `inert` — is a control that should not be drawn. Its ring is the real
-   `ProgressRing`, untouched: it is a `motion.circle` with `animate`, so a new
-   `value` eases there over 620ms on its own. `seriesKey` is deliberately held
-   **constant** — changing it remounts the circle and replays the sweep from zero,
-   which is an entrance, not an update. */
-
 const SPARK_W = 240;
 const SPARK_H = 64;
 const SPARK_PAD = 8;
 
-/** the same projection `Sparkline` uses, so the two charts are the same chart */
 function pathsFor(values: number[]): { line: string; area: string } {
   const max = Math.max(...values, 1);
   const min = Math.min(...values, 0);
@@ -289,24 +291,10 @@ function pathsFor(values: number[]): { line: string; area: string } {
   return { line, area: `${line} L${SPARK_W},${SPARK_H} L0,${SPARK_H} Z` };
 }
 
-/**
- * The production line, moving.
- *
- * The series is a 14-bucket window that advances one bucket at a time: the oldest
- * value leaves, a fresh one arrives at the leading edge, and the whole line eases
- * from the old shape to the new one. That is how a real fourteen-day window moves —
- * every point twitching at once is how a random-number generator moves.
- *
- * Bounds are the seed's own. Each new bucket is drawn from 45–150% of the derived
- * series' mean, so the shape stays inside the range `deriveStudio` actually produced
- * instead of wandering off into numbers this product has never seen.
- *
- * Every colour is `currentColor` off one Tailwind class. `Sparkline` has `#D9542B`
- * and `rgba(217,84,43,0.20)` written into it by hand; this is the same ink, reached
- * through the token, so a palette change moves it.
- */
 function LiveTrend() {
   const view = useView();
+  const { locale } = usePrefs();
+  const isAr = locale === 'ar';
   const reduce = useReduce();
   const uid = useId().replace(/:/g, '');
 
@@ -336,9 +324,6 @@ function LiveTrend() {
       line.current?.setAttribute('d', p.line);
       area.current?.setAttribute('d', p.area);
 
-      /* the tip rides the last point, and its `y` has to come from the *same*
-         min/max as the path or the dot drifts off the line the moment the series'
-         range changes — which it does on every advance */
       const last = blend[blend.length - 1];
       if (last !== undefined) {
         const min = Math.min(...blend, 0);
@@ -371,8 +356,11 @@ function LiveTrend() {
 
   return (
     <Card>
-      <CardHead title="الإنتاج — آخر ١٤ يوم" sub={`${total} منشور`}>
-        <Tag>يومي</Tag>
+      <CardHead
+        title={isAr ? 'الإنتاج — آخر ١٤ يوم' : 'Production — Last 14 Days'}
+        sub={isAr ? `${total} منشور` : `${total} published posts`}
+      >
+        <Tag>{isAr ? 'يومي' : 'Daily'}</Tag>
       </CardHead>
       <div className="relative w-full text-brand-500" style={{ height: 104 }}>
         <svg
@@ -380,7 +368,7 @@ function LiveTrend() {
           preserveAspectRatio="none"
           className="block h-full w-full overflow-visible"
           role="img"
-          aria-label="منشورات آخر ١٤ يوم"
+          aria-label={isAr ? 'منشورات آخر ١٤ يوم' : 'Posts over the last 14 days'}
         >
           <defs>
             <linearGradient id={`lt-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -400,7 +388,6 @@ function LiveTrend() {
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
           />
-          {/* the leading edge, so the eye has somewhere to sit while the shape moves */}
           <circle ref={tipHalo} cx={SPARK_W} cy={SPARK_H / 2} r={4.5} fill="#FFFFFF" />
           <circle ref={tipCore} cx={SPARK_W} cy={SPARK_H / 2} r={2.75} fill="currentColor" />
         </svg>
@@ -409,10 +396,10 @@ function LiveTrend() {
   );
 }
 
-/** the real `ProgressRing`, given a target that moves */
 function LiveGoal() {
   const view = useView();
-  const t = useT();
+  const { locale, t } = usePrefs();
+  const isAr = locale === 'ar';
   const g = view.goals[0];
   const seedPct = g?.pct ?? 0;
   const [pct, setPct] = useState(seedPct);
@@ -432,7 +419,7 @@ function LiveGoal() {
 
   return (
     <Card>
-      <CardHead title="الهدف" sub={t(g.goal.labelKey as MessageKey)} />
+      <CardHead title={isAr ? 'الهدف' : 'Goal'} sub={t(g.goal.labelKey as MessageKey)} />
       <div className="flex flex-1 flex-col items-center justify-center gap-3">
         <ProgressRing
           value={pct}
@@ -443,50 +430,49 @@ function LiveGoal() {
           stroke={10}
         >
           <span className="text-tile font-bold tabular-nums">{achieved}</span>
-          <span className="eyebrow mt-[2px]">من {g.goal.target}</span>
+          <span className="eyebrow mt-[2px]">
+            {isAr ? `من ${g.goal.target}` : `of ${g.goal.target}`}
+          </span>
         </ProgressRing>
         <p className={cn('text-center text-xs leading-relaxed', ahead ? 'text-success-ink' : 'text-warning-ink')}>
-          {ahead ? 'قدّام الوتيرة' : `متأخّر ${Math.max(1, g.goal.target - achieved)} مقطع`} — عدّى {g.elapsedPct}% من
-          المدة
+          {isAr
+            ? `${ahead ? 'قدّام الوتيرة' : `متأخّر ${Math.max(1, g.goal.target - achieved)} مقطع`} — عدّى ${g.elapsedPct}% من المدة`
+            : `${ahead ? 'Ahead of pace' : `${Math.max(1, g.goal.target - achieved)} clips behind`} — ${g.elapsedPct}% of period elapsed`}
         </p>
       </div>
     </Card>
   );
 }
 
-/** the rail — laid out for a 600px frame, but the items come from `NAV` */
 function FrameRail() {
-  const t = useT();
+  const { locale, t } = usePrefs();
+  const isAr = locale === 'ar';
   const work = NAV[0];
   const plan = NAV[1];
 
   return (
     <div className="hidden w-[196px] shrink-0 flex-col gap-4 border-e border-ink-150 bg-white p-3 sm:flex">
-      {/* The real rail replaced its logomark with the account plate — a signed-in
-          reader does not need to be told which product they are in on every page.
-          The frame follows, because a shop window that shows a layout the product
-          abandoned is advertising the wrong thing. Static and unnamed on purpose:
-          this is a picture, and inventing a customer's name to put in it would be
-          the fabricated-testimonial mistake in miniature. */}
       <span
         aria-hidden
-        className="flex h-[74px] shrink-0 flex-col justify-between rounded-lg p-[10px] text-white"
+        className="flex h-[74px] shrink-0 flex-col justify-between rounded-lg bg-ink-900 p-[10px] text-white"
         style={{
-          backgroundImage:
-            'linear-gradient(152deg, #0B0A0C 0%, #18171A 38%, #201F24 68%, #FF8A5C24 100%)',
+          backgroundColor: '#0E0D10',
+          backgroundImage: 'linear-gradient(152deg, #0B0A0C 0%, #121115 54%, #18171A 100%)',
         }}
       >
         <span className="flex items-center justify-between">
-          <span className="grid h-[26px] w-[26px] place-items-center rounded-full border border-white/15 bg-white/10 text-mono-sm font-semibold">
+          <span className="grid h-[26px] w-[26px] place-items-center rounded-full border border-white/15 bg-ink-850 text-mono-sm font-semibold">
             <Logomark size={13} />
           </span>
           <Icon name="settings" size={12} className="text-white/40" />
         </span>
-        <span className="flex items-center gap-[5px] rounded-full bg-white/[0.07] px-[7px] py-[3px]">
+        <span className="flex items-center gap-[5px] rounded-full border border-white/10 bg-ink-850 px-[7px] py-[3px]">
           <span className="text-mono-xs" style={{ color: '#FF8A5C' }}>
             ✦
           </span>
-          <span className="truncate text-mono-xs text-white/85">باقة المبدع</span>
+          <span className="truncate text-mono-xs text-white/85">
+            {isAr ? 'باقة المبدع' : 'Creator Plan'}
+          </span>
         </span>
       </span>
 
@@ -522,26 +508,8 @@ function FrameRail() {
   );
 }
 
-/**
- * The chrome strip — the shape of the real topbar, without its behaviour.
- *
- * It was 44px tall with three 28px controls at `gap-2`, all hugging each other, and
- * the search was sized by its own label — which made the product's widest control
- * into its narrowest. So the strip is **52px** and the controls are **32** at
- * `gap-3`.
- *
- * ⚠️ **This is a picture of the product, so it has to keep matching it.** The real
- * `Topbar` moved its search to the START of the row, gave it a declared 240/320px,
- * made it a soft-cornered rectangle instead of a pill, and dropped the `⌘K` badge.
- * All four are mirrored here. A shop window showing a control the product no longer
- * has is the same defect as a stale screenshot in a README, except it is served to
- * every visitor.
- *
- * `lg:` is the *page's* breakpoint, not the frame's — but the frame is only 1100px
- * wide on the same screens where `lg` is true, so the two agree.
- */
 function FrameTopbar() {
-  const t = useT();
+  const { locale, t } = usePrefs();
   return (
     <div className="flex h-[52px] shrink-0 items-center gap-3 border-b border-ink-150 px-4">
       <span className="flex h-[32px] w-[210px] items-center gap-2 rounded-in border border-ink-200 bg-white/70 px-3 lg:w-[300px]">
@@ -553,7 +521,7 @@ function FrameTopbar() {
         <Icon name="bell" size={14} />
       </span>
       <span className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-full bg-series-2 text-xs font-semibold text-white">
-        ه
+        {locale === 'ar' ? 'ه' : 'H'}
       </span>
     </div>
   );

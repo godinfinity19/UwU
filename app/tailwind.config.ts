@@ -91,40 +91,33 @@ const config: Config = {
       sm: ['11.5px', { lineHeight: '1.45' }],
       body: ['12.5px', { lineHeight: '1.55' }],
       card: ['13.5px', { lineHeight: '1.35', letterSpacing: '-0.01em' }],
-      sub: ['15px', { lineHeight: '1.3', letterSpacing: '-0.01em' }],
-      lead: ['17px', { lineHeight: '1.5', letterSpacing: '-0.01em' }],
-      stat: ['19px', { lineHeight: '1.15', letterSpacing: '-0.02em' }],
-      tile: ['22px', { lineHeight: '1.1', letterSpacing: '-0.025em' }],
-      page: ['24px', { lineHeight: '1.2', letterSpacing: '-0.022em' }],
-      hero: ['26px', { lineHeight: '1.25', letterSpacing: '-0.024em' }],
-      kpi: ['36px', { lineHeight: '1', letterSpacing: '-0.035em' }],
-      display: ['44px', { lineHeight: '1', letterSpacing: '-0.04em' }],
+      sub: ['14px', { lineHeight: '1.35', letterSpacing: '-0.01em' }],
+      lead: ['15px', { lineHeight: '1.5', letterSpacing: '-0.01em' }],
+      stat: ['16.5px', { lineHeight: '1.18', letterSpacing: '-0.02em' }],
+      tile: ['18px', { lineHeight: '1.15', letterSpacing: '-0.022em' }],
+      page: ['20px', { lineHeight: '1.2', letterSpacing: '-0.022em' }],
+      hero: ['21px', { lineHeight: '1.22', letterSpacing: '-0.024em' }],
+      kpi: ['28px', { lineHeight: '1.05', letterSpacing: '-0.032em' }],
+      display: ['32px', { lineHeight: '1.06', letterSpacing: '-0.035em' }],
 
       /* the public site only — two fluid steps plus the hero headline */
-      'site-lede': ['clamp(15px, 1.55vw, 20px)', { lineHeight: '1.55', letterSpacing: '-0.01em' }],
-      'site-title': ['clamp(23px, 3.1vw, 42px)', { lineHeight: '1.16', letterSpacing: '-0.03em' }],
-      'site-hero': ['clamp(32px, 5.4vw, 78px)', { lineHeight: '1.04', letterSpacing: '-0.035em' }],
+      'site-lede': ['clamp(14px, 1.25vw, 17px)', { lineHeight: '1.55', letterSpacing: '-0.01em' }],
+      'site-title': ['clamp(20px, 2.4vw, 32px)', { lineHeight: '1.14', letterSpacing: '-0.03em' }],
+      'site-hero': ['clamp(28px, 3.9vw, 52px)', { lineHeight: '1.05', letterSpacing: '-0.035em' }],
 
       /* ── LEGACY BRIDGE · fontSize ─────────────────────────────────────────
          Kills all 11 Group C casualties (125 occurrences). Mapped to the nearest
          canonical step, so each one lands on a real value in the new ladder
-         rather than keeping an old one alive.
-
-         ⚠️ `xs` and `sm` exist in BOTH scales and the canonical values win:
-         12→11px and 14→11.5px. Nothing breaks, but `text-sm` is widely used and
-         this is the largest purely *visual* shift in the migration. Judge it on
-         screen. If it reads too tight, sweep the legacy files
-         `text-sm → text-card` and `text-xs → text-sm` — do not change these
-         two keys, or new code inherits the old ladder. */
+         rather than keeping an old one alive. */
       '2xs': ['10px', { lineHeight: '1.3' }],                                  // was 10px — exact
-      base: ['15px', { lineHeight: '1.5', letterSpacing: '-0.01em' }],         // was 16px → `sub`
-      lg: ['19px', { lineHeight: '1.15', letterSpacing: '-0.02em' }],          // was 20px → `stat`
-      xl: ['24px', { lineHeight: '1.2', letterSpacing: '-0.022em' }],          // was 24px — exact
-      '2xl': ['26px', { lineHeight: '1.25', letterSpacing: '-0.024em' }],      // was 30px → `hero`
-      '3xl': ['36px', { lineHeight: '1', letterSpacing: '-0.035em' }],         // was 36px — exact
-      '4xl': ['44px', { lineHeight: '1', letterSpacing: '-0.04em' }],          // was 48px → `display`
-      '5xl': ['44px', { lineHeight: '1', letterSpacing: '-0.04em' }],          // was 56px → `display`
-      '6xl': ['44px', { lineHeight: '1', letterSpacing: '-0.04em' }],          // was 64px → `display`
+      base: ['14px', { lineHeight: '1.5', letterSpacing: '-0.01em' }],         // was 16px → `sub`
+      lg: ['16.5px', { lineHeight: '1.18', letterSpacing: '-0.02em' }],        // was 20px → `stat`
+      xl: ['20px', { lineHeight: '1.2', letterSpacing: '-0.022em' }],          // was 24px — exact
+      '2xl': ['22px', { lineHeight: '1.22', letterSpacing: '-0.024em' }],      // was 30px → `hero`
+      '3xl': ['28px', { lineHeight: '1.05', letterSpacing: '-0.032em' }],       // was 36px — exact
+      '4xl': ['32px', { lineHeight: '1.06', letterSpacing: '-0.035em' }],      // was 48px → `display`
+      '5xl': ['34px', { lineHeight: '1.06', letterSpacing: '-0.035em' }],      // was 56px → `display`
+      '6xl': ['36px', { lineHeight: '1.06', letterSpacing: '-0.035em' }],      // was 64px → `display`
     },
 
     letterSpacing: {
@@ -146,24 +139,18 @@ const config: Config = {
       in: '10px',
       lg: '12px',
       xl: '14px',
-      card: '16px',
-      shell: '18px',
-      canvas: '22px',
+      card: '14px',
+      shell: '16px',
+      canvas: '20px',
       full: '999px',
 
-      /* ── LEGACY BRIDGE · borderRadius ─────────────────────────────────────
-         `pill` (37×) and `button` (17×) were this project's own custom keys —
-         they die not against a Tailwind default but because the canonical scale
-         names them `full` and `lg`. `DEFAULT` is needed for bare `rounded`.
-
-         Note `card` is in BOTH scales: the canonical 16px wins over the old
-         20px, and that is intended — it is the new card radius. */
-      DEFAULT: '12px',   // was 12px — exact
+      /* ── LEGACY BRIDGE · borderRadius ───────────────────────────────────── */
+      DEFAULT: '10px',   // was 12px
       pill: '999px',     // → `full`
-      button: '12px',    // → `lg`
-      form: '22px',      // was 24px → `canvas`
-      '2xl': '22px',     // was 24px → `canvas`
-      '3xl': '22px',     // was 24px → `canvas`
+      button: '10px',    // → `in`
+      form: '20px',      // → `canvas`
+      '2xl': '20px',     // → `canvas`
+      '3xl': '20px',     // → `canvas`
     },
 
     // ── COLOUR ─────────────────────────────────────────────────────────────
@@ -173,53 +160,43 @@ const config: Config = {
       white: '#FFFFFF',
       black: '#000000',
 
-      paper: '#FBFAF7',
-      canvas: '#F4F2ED',
+      paper: '#F8F7F4',
+      canvas: '#EFECE6',
 
       ink: {
-        DEFAULT: '#18171A',
-        900: '#18171A',
-        850: '#201F24',
-        800: '#2A282F',
-        700: '#4C4A52',
-        600: '#5E5C65',
-        500: '#716F78',
-        400: '#918F98',
-        300: '#B8B6BE',
-        200: '#DCDAD5',
-        150: '#E7E5E0',
-        100: '#F0EEE9',
-        50: '#F7F6F2',
+        DEFAULT: '#121115',
+        900: '#121115',
+        850: '#19181D',
+        800: '#232128',
+        700: '#424049',
+        600: '#55535C',
+        500: '#6B6972',
+        400: '#8D8B95',
+        300: '#B5B3BC',
+        200: '#D8D5CF',
+        150: '#E4E1DB',
+        100: '#ECEAE4',
+        50: '#F5F3EE',
       },
 
       brand: {
-        50: '#FEF4EF',
-        100: '#FBE3D8',
-        200: '#F6C4AF',
-        300: '#EFA184',
-        400: '#E67E56',
-        500: '#D9542B', // marks + fills (3.83:1 on paper — not text)
-        600: '#B8421F', // text + links (5.25:1)
-        700: '#93331A',
-        800: '#6F2714',
-        lift: '#FF8A5C', // on ink surfaces (7.64:1)
+        50: '#FFF3ED',
+        100: '#FDE2D5',
+        200: '#F9C1A8',
+        300: '#F39B76',
+        400: '#EC7446',
+        500: '#E04F26', // marks + fills
+        600: '#BE3D18', // text + links
+        700: '#982E11',
+        800: '#72220D',
+        lift: '#FF8454', // on ink surfaces
 
-        /* ── LEGACY BRIDGE · brand ─────────────────────────────────────────
-           The old system ran an accent PAIR — info blue #0075ff and primary
-           violet #4318ff. The new system has ONE hue. So every old accent
-           collapses onto persimmon, and `violet`/`sky` land on the categorical
-           series rather than reintroducing a second brand colour.
-
-           `DEFAULT` is load-bearing: without it, bare `bg-brand` / `text-brand`
-           / `border-brand` stay dead even though the *name* looks present. It
-           points at `600`, not `500`, because bare `text-brand` is used for text
-           and `500` is 3.83:1 on paper. */
-        DEFAULT: '#B8421F', // was #0075ff → brand-600, text-safe at 5.25:1
-        soft: '#FEF4EF',    // was #0a1e48 → brand-50
-        focus: '#D9542B',   // was #3993fe → brand-500
-        dark: '#B8421F',    // was #21d4fd cyan → brand-600
-        violet: '#7A4B8F',  // was #4318ff → series-5
-        sky: '#2C6EA8',     // was #9f7aea → series-2
+        DEFAULT: '#BE3D18',
+        soft: '#FFF3ED',
+        focus: '#E04F26',
+        dark: '#BE3D18',
+        violet: '#7A4B8F',
+        sky: '#2C6EA8',
       },
 
       success: {
@@ -383,42 +360,21 @@ const config: Config = {
            anywhere in the code to find.
            Short throw, low alpha, and a hairline doing the separating: elevation
            reads as an EDGE, not as a bloom. */
-        hair: '0 0 0 1px rgba(24,23,26,0.055)',
-        card: '0 1px 2px rgba(24,23,26,0.05), 0 4px 12px -6px rgba(24,23,26,0.10)',
-        lift: '0 1px 3px rgba(24,23,26,0.06), 0 8px 20px -10px rgba(24,23,26,0.14)',
-        pop: '0 2px 6px rgba(24,23,26,0.07), 0 14px 30px -16px rgba(24,23,26,0.20)',
-        inset: 'inset 0 1px 0 rgba(255,255,255,0.6)',
-        'glass-inset': 'inset 0 1px 0 rgba(255,255,255,0.14)',
+        hair: '0 0 0 1px rgba(18,17,21,0.065)',
+        card: '0 1px 2px rgba(18,17,21,0.045), 0 6px 16px -6px rgba(18,17,21,0.085), inset 0 1px 0 rgba(255,255,255,0.75)',
+        lift: '0 2px 4px rgba(18,17,21,0.06), 0 12px 26px -10px rgba(18,17,21,0.14), inset 0 1px 0 rgba(255,255,255,0.85)',
+        pop: '0 4px 10px rgba(18,17,21,0.08), 0 18px 38px -14px rgba(18,17,21,0.22)',
+        inset: 'inset 0 1px 0 rgba(255,255,255,0.7)',
+        'glass-inset': 'inset 0 1px 0 rgba(255,255,255,0.16)',
 
-        /* ── LEGACY BRIDGE · boxShadow ────────────────────────────────────
-           `shadow-product` (5×) was a custom key in the old config. Everything
-           else the legacy files use (`shadow-sm`, `shadow-lg`, `shadow-inner`)
-           survives because this block EXTENDS rather than replaces.
-
-           ⛔ `glow` IS GONE — do not bring the key back under any value.
-           It was `0 0 20px rgba(217,84,43,0.28)`, a persimmon halo on 26 call
-           sites; neutralising the VALUE was the first fix and it was not enough,
-           because a key called `glow` invites the next person to make it glow
-           again. The two remaining call sites now say `shadow-lift`, which is
-           what they always meant. A surface rises; it does not light up.
-
-           If a future design genuinely wants a bloom, it enters the token block
-           as a named material with a documented reason — not as this word. */
-        product: '0 12px 24px -10px rgba(24,23,26,0.16)',
+        product: '0 14px 28px -10px rgba(18,17,21,0.18)',
       },
       backgroundImage: {
-        /* ── LEGACY BRIDGE · gradients ────────────────────────────────────
-           The KEYS are kept because `bg-gradient-info` alone is 45 occurrences.
-           The VALUES are new. `brand` and `info` both resolve to persimmon —
-           they are near-identical on purpose, because the old blue+violet pair
-           does not exist in a one-hue system. If two adjacent elements now read
-           the same, that is the system telling you they were only ever
-           distinguished by a colour it no longer has. */
-        'gradient-brand': 'linear-gradient(97.89deg, #D9542B 0%, #FF8A5C 100%)',
-        'gradient-info': 'linear-gradient(97.89deg, #B8421F 0%, #D9542B 100%)',
-        'gradient-card': 'linear-gradient(126.97deg, #FFFFFF 28.26%, #FBFAF7 91.2%)',
-        'gradient-menu': 'linear-gradient(126.97deg, #FFFFFF 28.26%, #F7F6F2 91.2%)',
-        'gradient-cover': 'linear-gradient(159.02deg, #FBFAF7 14.25%, #F7F6F2 56.45%, #F0EEE9 86.14%)',
+        'gradient-brand': 'linear-gradient(104deg, #E04F26 0%, #FF8454 100%)',
+        'gradient-info': 'linear-gradient(104deg, #BE3D18 0%, #E04F26 100%)',
+        'gradient-card': 'linear-gradient(145deg, #FFFFFF 0%, #F9F8F5 100%)',
+        'gradient-menu': 'linear-gradient(145deg, #FFFFFF 0%, #F5F3EE 100%)',
+        'gradient-cover': 'linear-gradient(159deg, #F8F7F4 14%, #F5F3EE 56%, #ECEAE4 88%)',
       },
       transitionTimingFunction: {
         brand: 'cubic-bezier(.2,.8,.25,1)',

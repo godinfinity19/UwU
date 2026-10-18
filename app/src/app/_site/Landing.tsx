@@ -1,10 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import Image from 'next/image';
-import Link from 'next/link';
 
-import { CLOSING, ENV_SECTION, FAQ, MECHANICS, siteNum, TIERS } from './content';
+import { getSiteContent } from './content';
 import { Environments } from './Environments';
 import { Features } from './Features';
 import { Mechanics } from './Mechanics';
@@ -14,6 +12,7 @@ import { SiteNav } from './SiteNav';
 import { Steps } from './Steps';
 import { cn } from '@/lib/cn';
 import { EASE, revealWord, revealWordFlat } from '@/lib/motion';
+import { usePrefs } from '@/lib/prefs';
 import { CountUp } from '@/components/motion/CountUp';
 import { useReduce } from '@/components/motion/reduce';
 import { RevealBlock, RevealGroup, RevealItem, useReveal } from '@/components/motion/Reveal';
@@ -22,6 +21,7 @@ import { ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Tag } from '@/components/ui/Pill';
+import { emitMascotEvent } from '@/components/uwu/useMascot';
 
 /**
  * The public site, built out of the product's own components.
@@ -151,16 +151,12 @@ function Section({
           race.
         */
         tight
-          ? 'pb-[clamp(56px,7vw,104px)] pt-[clamp(24px,3vw,44px)]'
-          : 'py-[clamp(56px,7vw,104px)]',
+          ? 'pb-[clamp(32px,4.2vw,56px)] pt-[clamp(16px,2vw,28px)]'
+          : 'py-[clamp(32px,4.2vw,56px)]',
         tone === 'canvas' && 'bg-canvas',
         className,
       )}
     >
-      {/* the grain, on canvas only. `overflow-hidden` is not needed — the span is
-          inset to the section — but `-z-0` is: without a stacking position the
-          content's own backgrounds would still paint over it, which is fine, while
-          the section's `bg-canvas` would paint *after* it, which is not. */}
       {tone === 'canvas' ? (
         <span aria-hidden className="sec-grain pointer-events-none absolute inset-0" />
       ) : null}
@@ -173,28 +169,6 @@ function Section({
   );
 }
 
-/**
- * Every section's head, and it now arrives rather than appearing.
- *
- * `RevealBlock` moved the whole block as one 12px rectangle — correct, cheap, and it
- * reads as a page loading rather than as a page introducing itself. So the three parts
- * are staggered instead: the eyebrow first, then the **title one word at a time** at
- * 45ms apart, then the lede. Six sections share this, so the rhythm is one decision.
- *
- * Words, not characters, and no `overflow-hidden` mask: Arabic descenders (ي ج ع) sit
- * well below the baseline and a per-word clip crops them. Opacity plus 14px of travel
- * gets the same effect with nothing to lose.
- *
- * Under `prefers-reduced-motion` the words still arrive, one at a time, on the same
- * stagger — they just do not travel. That is the fix for the entrance being reported
- * as missing: `RevealGroup` and `RevealItem` used to return a plain `<div>` on the
- * reduced branch, which meant the head simply appeared, fully formed, with no
- * animation of any kind for anyone with the OS toggle on. A fade is the accepted
- * substitute for a movement; nothing at all is not.
- *
- * And the entrance still fires on the scroll observer plus two fallbacks, so it can
- * never be the reason a section is invisible.
- */
 function SectionHead({
   eyebrow,
   title,
@@ -210,88 +184,52 @@ function SectionHead({
   const words = title.split(' ');
 
   return (
-    /* 42ms rather than the 50ms default. A title is one sentence assembling, not three
-       separate arrivals, and at the default step a long head keeps the lede waiting
-       almost half a second past the last word. */
-    <RevealGroup stagger={0.042} className={cn('max-w-[46ch]', center && 'mx-auto text-center')}>
+    <RevealGroup stagger={0.042} className={cn('max-w-[52ch]', center && 'mx-auto text-center')}>
       <RevealItem>
         <p className="eyebrow">{eyebrow}</p>
       </RevealItem>
 
-      <h2 className="mt-3 text-display font-bold leading-[1.08] tracking-tight">
+      <h2 className="mt-2 text-site-title font-bold leading-[1.12] tracking-tight">
         {words.map((word, n) => (
-          /* `inline-block` on the mover and a real space between words, so the line
-             still wraps and still reads as a sentence to a screen reader. */
           <motion.span
             key={word + n}
             data-reveal
             variants={reduce ? revealWordFlat : revealWord}
-            className="inline-block"
+            className="me-[0.25em] inline-block last:me-0"
           >
             {word}
-            {n < words.length - 1 ? ' ' : ''}
           </motion.span>
         ))}
       </h2>
 
       {lede ? (
         <RevealItem>
-          <p className="mt-4 text-lead leading-relaxed text-ink-500">{lede}</p>
+          <p className="mt-2.5 text-sub leading-relaxed text-ink-500">{lede}</p>
         </RevealItem>
       ) : null}
     </RevealGroup>
   );
 }
 
-/** the mascot, only ever on ink — see the file header */
-function Mascot({
-  src,
-  alt,
-  className,
-  sizes,
-  priority = false,
-}: {
-  src: string;
-  alt: string;
-  className?: string;
-  sizes: string;
-  priority?: boolean;
-}) {
-  return (
-    <div className={cn('pointer-events-none relative select-none', className)} aria-hidden>
-      <Image src={src} alt={alt} width={1536} height={1024} sizes={sizes} priority={priority} draggable={false} />
-    </div>
-  );
-}
-
 export function Landing() {
+  const { locale } = usePrefs();
+  const { CLOSING, ENV_SECTION, FAQ, MECHANICS, siteNum, TIERS } = getSiteContent(locale);
+  const isAr = locale === 'ar';
+
   return (
     <>
       <SiteNav />
 
       <main id="main">
-        {/* ── hero ──────────────────────────────────────────────────────
-            The ring of five around the mark, the field, the slider row, the frame
-            — the section drawing's five boxes and nothing else. `SiteHero` owns its
-            background layers, so nothing here has to know about them. */}
         <SiteHero />
 
-        {/* ── 1 · mechanics ──────────────────────────────────────────────
-            `tight`: the hero already ends in up to 72px of its own padding, and a
-            full 104 on top of that put ~180px of nothing between the product frame
-            and this section's title. The bottom padding is untouched — the gap to §2
-            was never the problem. */}
-        {/* `live` lights this section's node on the thread. Two sections carry a
-            running demonstration rather than a description — §1's provider and §3's
-            feature cards — and the lit node is how the thread says which. Five
-            identical nodes would be a decoration; two of five is information. */}
         <Section id="how" tight live>
           <SectionHead eyebrow={MECHANICS.eyebrow} title={MECHANICS.title} lede={MECHANICS.lede} center />
           <Mechanics />
         </Section>
 
-        {/* ── 2 · environment ──────────────────────────────────────────── */}
-        <Section tone="canvas">
+        {/* ── 2 · broker & cloud environment ───────────────────────────── */}
+        <Section id="broker" tone="canvas">
           <SectionHead eyebrow={ENV_SECTION.eyebrow} title={ENV_SECTION.title} lede={ENV_SECTION.lede} center />
           <Environments />
         </Section>
@@ -299,68 +237,67 @@ export function Landing() {
         {/* ── 3 · features ─────────────────────────────────────────────── */}
         <Section id="what" live>
           <SectionHead
-            eyebrow="المميزات"
-            title="العمل الرتيب يجري وحده. والقرار يبقى عندك."
-            lede="أربعة أمور فحسب، يحلّ كلٌّ منها مشكلة كانت تستهلك وقتك فعلًا."
+            eyebrow={isAr ? 'القدرات والمحاور' : 'Capabilities'}
+            title={
+              isAr
+                ? 'التعقيد يعمل ذاتيًا في الخلفية. والقيادة تبقى بين يديك.'
+                : 'Complex workflows run themselves. Strategic control stays yours.'
+            }
+            lede={
+              isAr
+                ? 'أربعة محاور هندسية توحّد وكلاء الذكاء الاصطناعي ومحركات الأتمتة وخطوط الإنتاج الرقمي في نظام واحد.'
+                : 'Four architectural pillars uniting autonomous AI agents, workflow engines, and media pipelines into one operating system.'
+            }
             center
           />
           <Features />
         </Section>
 
-        {/* The «الأرقام» strip that used to sit here is gone. The sketch has six
-            sections and this was not one of them — it was a seventh I had added,
-            and a page that says more than its own outline is a page nobody
-            approved. `FACTS` is still in `content.ts` if you want it back. */}
-
         {/* ── 4 · steps ────────────────────────────────────────────────── */}
         <Section tone="canvas">
-          <SectionHead eyebrow="بالترتيب" title="ثلاث خطوات، واحدة منها فقط تقع عليك" center />
-          {/* `RevealBlock`, not `RevealGroup`: the steps are grid cells placed by
-              explicit column, and a per-item wrapper would become the grid item */}
+          <SectionHead
+            eyebrow={isAr ? 'مسار التشغيل' : 'Workflow'}
+            title={
+              isAr
+                ? 'ثلاث خطوات، واحدة منها فقط تقع عليك'
+                : 'Three steps — only one of them requires you'
+            }
+            center
+          />
           <RevealBlock className="mx-auto w-full max-w-[1080px]">
             <Steps />
           </RevealBlock>
         </Section>
 
         {/* ── 5 · pricing ──────────────────────────────────────────────── */}
-        <Section id="price" tone="canvas">
+        <Section id="price" tone="canvas" tight>
           <SectionHead
-            eyebrow="الباقات"
-            title="ابدأ مجانًا، وارتقِ حين يصير الإيقاع أسرع"
-            lede="الحدّ المعروض هنا هو الحدّ نفسه الذي يطبّقه الخادم — لا أكثر ولا أقل."
+            eyebrow={isAr ? 'الباقات' : 'Plans & Pricing'}
+            title={
+              isAr
+                ? 'ابدأ مجانًا، وارتقِ حين يصير الإيقاع أسرع'
+                : 'Start free, and scale as your publishing velocity grows'
+            }
+            lede={
+              isAr
+                ? 'الحدّ المعروض هنا هو الحدّ نفسه الذي يطبّقه الخادم — لا أكثر ولا أقل.'
+                : 'Every quota shown here is the exact quota enforced by the broker — transparent and predictable.'
+            }
             center
           />
 
-          {/* 85% of the shell, three equal cards at ~28% each — the sketch's own
-              proportions, and the featured tier is filled, never scaled */}
-          <RevealGroup className="mx-auto mt-10 grid max-w-[1180px] items-start gap-4 lg:grid-cols-3">
+          <RevealGroup className="mx-auto mt-6 grid max-w-[1080px] items-start gap-4 lg:grid-cols-3">
             {TIERS.map((t) => (
               <RevealItem key={t.name}>
-                {/* on canvas the neighbours are white and the featured tier is
-                    cream — filled, not scaled. A card 6% bigger than the two beside
-                    it breaks the grid's baseline and reads as a bug. */}
                 <Spotlight className="h-full rounded-card">
                   <Card className={t.featured ? 'border-brand-200 bg-brand-50' : undefined}>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sub font-semibold tracking-tight">{t.name}</h3>
-                      {t.featured ? <Tag>الأكتر مناسبة</Tag> : null}
+                      {t.featured ? <Tag>{isAr ? 'الأكثر مناسبة' : 'Most Popular'}</Tag> : null}
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-ink-500">{t.note}</p>
 
-                    <p className="mt-5 flex items-baseline gap-2">
-                      {/*
-                        A figure only when there IS one. `amount` is 0 on every tier
-                        today because this codebase has no payment provider, and
-                        counting up to ٠ beside «يُحدَّد عند التواصل» would be a price
-                        tag on a product with no till — theatre where the reader is
-                        looking for the single hardest fact on the page.
-
-                        The branch, not the deletion, because the shape has to survive
-                        a provider arriving: put the figure in `catalog.ts` and this
-                        renders it. `CountUp` is the dashboard's own component and
-                        `siteNum` is the page's numeral system — see the note on
-                        `siteNum` in `content.ts` for why it is not `group()`.
-                      */}
+                    <p className="mt-4 flex items-baseline gap-2">
                       {t.amount > 0 ? (
                         <>
                           <CountUp
@@ -378,16 +315,16 @@ export function Landing() {
                     <ButtonLink
                       href={t.href}
                       variant={t.featured ? 'solid' : 'outline'}
-                      className="mt-5 w-full"
+                      className="mt-4 w-full"
                     >
                       {t.cta}
                     </ButtonLink>
 
-                    <ul className="mt-5 flex flex-col gap-3">
+                    <ul className="mt-4 flex flex-col gap-2.5">
                       {t.rows.map((row) => (
                         <li
                           key={row}
-                          className="flex items-start gap-3 text-body leading-relaxed text-ink-600"
+                          className="flex items-start gap-2.5 text-body leading-relaxed text-ink-600"
                         >
                           <Icon name="check" size={14} className="mt-[3px] shrink-0 text-brand-600" />
                           {row}
@@ -401,30 +338,24 @@ export function Landing() {
           </RevealGroup>
         </Section>
 
-        {/* ── 6 · objections ──────────────────────────────────────────────
-            Each question is its own bordered box and the answer opens as a second
-            box underneath it, which is what the wireframe drew — and it is also the
-            better mechanic: a row separated only by a hairline gives the reader no
-            edge to aim at, and on a long list the open state stops being obvious.
-
-            Still native `<details>`: keyboard-operable for free, and it opens with
-            the bundle blocked. `group-open` does the chevron; no state, no script. */}
+        {/* ── 6 · objections ────────────────────────────────────────────── */}
         <Section id="faq">
-          <SectionHead eyebrow="أسئلة" title="ما يُسأل قبل التجربة" center />
+          <SectionHead
+            eyebrow={isAr ? 'أسئلة' : 'FAQ'}
+            title={isAr ? 'ما يُسأل قبل التجربة' : 'Frequently asked questions'}
+            center
+          />
 
-          {/* 49% of the shell — the sketch's question column is markedly narrower
-              than every other band on the page, and that is what keeps a long
-              answer to a readable measure without a `max-w` on the paragraph */}
-          <RevealBlock className="mx-auto mt-8 flex max-w-[680px] flex-col gap-3">
+          <RevealBlock className="mx-auto mt-6 flex max-w-[680px] flex-col gap-2.5">
             {FAQ.map((item) => (
               <details key={item.q} className="group/qa">
-                <summary className="flex cursor-pointer list-none items-center gap-4 rounded-canvas border border-ink-200 bg-white px-5 py-4 text-card font-semibold transition-[border-color,box-shadow] duration-240 ease-brand hover:border-ink-300 group-open/qa:border-ink-900 [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center gap-4 rounded-card border border-ink-200 bg-white px-4 py-3.5 text-card font-semibold transition-[border-color,box-shadow] duration-240 ease-brand hover:border-ink-300 group-open/qa:border-ink-900 [&::-webkit-details-marker]:hidden">
                   {item.q}
-                  <span className="ms-auto grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border border-ink-200 text-ink-500 transition-transform duration-240 ease-brand group-open/qa:rotate-180 group-open/qa:border-ink-900 group-open/qa:text-ink-900">
-                    <Icon name="chevron-down" size={13} strokeWidth={2} />
+                  <span className="ms-auto grid h-[24px] w-[24px] shrink-0 place-items-center rounded-full border border-ink-200 text-ink-500 transition-transform duration-240 ease-brand group-open/qa:rotate-180 group-open/qa:border-ink-900 group-open/qa:text-ink-900">
+                    <Icon name="chevron-down" size={12} strokeWidth={2} />
                   </span>
                 </summary>
-                <div className="mt-2 rounded-canvas border border-ink-150 bg-canvas px-5 py-4">
+                <div className="mt-1.5 rounded-card border border-ink-150 bg-canvas px-4 py-3.5">
                   <p className="max-w-[62ch] text-body leading-relaxed text-ink-600">{item.a}</p>
                 </div>
               </details>
@@ -432,61 +363,105 @@ export function Landing() {
           </RevealBlock>
         </Section>
 
-        {/* ── the ask · ink ─────────────────────────────────────────────
-            The wireframe's last panel, and the mascot on it is the one asking the
-            question: `empty.png` is the pose with the question marks. She is on ink,
-            which is the only surface she is allowed on. */}
-        {/* `id="contact"` because the two paid pricing cards link to it. There is
-            no checkout in this product, so "buy" genuinely means "talk to us" —
-            and a CTA whose anchor does not exist is a dead button that merely
-            fails quietly instead of visibly. */}
-        <div id="contact" className="mx-auto max-w-shell px-4 pb-16 lg:px-6 lg:pb-20 scroll-mt-24">
+        {/* ── the ask · ink ───────────────────────────────────────────── */}
+        <div id="contact" className="mx-auto max-w-shell scroll-mt-24 px-4 pb-12 lg:px-6 lg:pb-16">
           <RevealBlock>
-            {/* 3.8 : 1 in the sketch — wide and short, with the copy in a compact
-                column at the start, the buttons under it, and the mascot small at
-                the far end. She is 16% of the panel there, not the 42% the previous
-                pass gave her: at that size she stops being a character in the corner
-                and starts being the section. */}
-            {/*
-              3.8 : 1 in the sketch, which at 95% of the shell is ~348px — so the
-              height is **declared**, not left to whatever the tallest child came
-              to. Content-driven, this panel rendered at 5.2 : 1: markedly flatter
-              than the drawing, and the reason the copy and the buttons had no gap
-              between them.
-
-              `items-stretch` + `justify-between` on the copy column is what puts
-              the heading at the top and the buttons at the bottom, which is where
-              the sketch has them — with the empty middle that makes the panel read
-              as wide rather than as full.
-            */}
             <Card tone="ink" flush className="overflow-hidden">
-              <div className="grid items-stretch gap-6 p-6 lg:min-h-[348px] lg:grid-cols-12 lg:p-10">
-                <div className="flex flex-col justify-between gap-6 lg:col-span-6">
+              <div className="grid items-center gap-6 p-6 lg:grid-cols-12 lg:p-8">
+                <div className="flex flex-col justify-between gap-5 lg:col-span-7">
                   <div>
-                    <h2 className="text-hero font-bold leading-tight tracking-tight text-white">{CLOSING.title}</h2>
-                    <p className="mt-3 max-w-[38ch] text-body leading-relaxed text-white/70">{CLOSING.lede}</p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        emitMascotEvent({
+                          state: 'offers',
+                          title: isAr
+                            ? 'باقة البداية المجانية جاهزة للتفعيل'
+                            : 'Instant Free Starter Tier Unlocked',
+                          message: isAr
+                            ? 'أطلق أول مسار أتمتة مستقل عبر سمسار خلال ثوانٍ'
+                            : 'Deploy your first autonomous Samsar pipeline in seconds',
+                          durationMs: 4500,
+                        })
+                      }
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-pill border border-white/15 bg-ink-850 px-3 py-1 text-xs font-medium text-brand-lift transition-colors hover:border-brand-500/50 hover:bg-ink-800"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-brand-lift animate-pulse" />
+                      <span>
+                        {isAr
+                          ? 'باقة مجانية فورية · اضغط لمعاينة العرض'
+                          : 'Instant Free Starter Tier · Click to preview offer'}
+                      </span>
+                    </button>
+                    <h2 className="mt-3 text-hero font-bold leading-tight tracking-tight text-white">
+                      {CLOSING.title}
+                    </h2>
+                    <p className="mt-2.5 max-w-[44ch] text-body leading-relaxed text-white/75">
+                      {CLOSING.lede}
+                    </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ButtonLink href="/signup" variant="onInkSolid" icon="spark">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ButtonLink
+                      href="https://dashboard.uwumat9.com/signup"
+                      variant="onInkSolid"
+                      icon="spark"
+                    >
                       {CLOSING.primary}
                     </ButtonLink>
-                    <ButtonLink href="/help" variant="onInk" icon="chat">
+                    <ButtonLink href="/contact" variant="onInk" icon="chat">
                       {CLOSING.secondary}
                     </ButtonLink>
                   </div>
                 </div>
 
-                {/* ~16% of the panel. `lg:max-w-none` was throwing the 240px cap
-                    away and letting her fill a 310px grid column — 22%, half again
-                    the sketch, at which size she stops being a character in the
-                    corner and becomes the section. */}
-                <Mascot
-                  src="/brand/empty.png"
-                  alt=""
-                  sizes="(max-width: 1024px) 44vw, 224px"
-                  className="mx-auto w-[46%] max-w-[224px] self-end lg:col-span-3 lg:col-start-10 lg:mb-[-6%] lg:w-full"
-                />
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:col-span-5">
+                  {[
+                    {
+                      label: isAr ? 'محرك سمسار المستقل' : 'Samsar Broker Core',
+                      metric: '99.98% SLA',
+                      sub: isAr ? 'توجيه ذكي متعدد المسارات' : 'Multi-engine DAG routing',
+                      accent: '#FF8454',
+                    },
+                    {
+                      label: isAr ? 'التعافي الذاتي التلقائي' : 'Self-Healing Guard',
+                      metric: '0.18ms',
+                      sub: isAr ? 'مراقبة لحظية ومنع التوقف' : 'Zero-drop failover recovery',
+                      accent: '#3ECF8E',
+                    },
+                    {
+                      label: isAr ? 'الربط السحابي الشامل' : 'Cloud & OAuth Mesh',
+                      metric: 'AES-256',
+                      sub: isAr ? 'تشفير كامل للمفاتيح' : 'Zero-trust token vault',
+                      accent: '#38BDF8',
+                    },
+                    {
+                      label: isAr ? 'الإطلاق المتزامن' : 'Omni-Channel Dispatch',
+                      metric: '5 Networks',
+                      sub: isAr ? 'يوتيوب · تيك توك · ميتا · سناب' : 'YT · TikTok · Meta · Snap',
+                      accent: '#A855F7',
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex flex-col justify-between rounded-card border border-white/10 bg-ink-850/90 p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: item.accent, boxShadow: `0 0 8px ${item.accent}` }}
+                        />
+                        <span className="ltr-num font-mono text-mono-xs font-semibold text-white/90">
+                          {item.metric}
+                        </span>
+                      </div>
+                      <div className="mt-3">
+                        <p className="text-xs font-semibold text-white">{item.label}</p>
+                        <p className="mt-0.5 text-mono-xs text-white/60">{item.sub}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </Card>
           </RevealBlock>

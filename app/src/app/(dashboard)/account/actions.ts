@@ -8,7 +8,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 export type ActionResult = { ok: boolean; message: string }
 
-const issue = (e: z.ZodError): string => e.issues[0]?.message ?? 'قيمة غير صالحة.'
+const issue = (e: z.ZodError): string => e.issues[0]?.message ?? 'Invalid value.'
 
 const handleSchema = z
   .string()
@@ -16,7 +16,7 @@ const handleSchema = z
   .toLowerCase()
   .regex(
     /^[a-z0-9][a-z0-9_]{1,28}[a-z0-9]$/,
-    'المعرّف يقبل الحروف اللاتينية الصغيرة والأرقام والشرطة السفلية فقط، من ٣ إلى ٣٠ خانة.',
+    'Handle may only contain lowercase letters, numbers, and underscores (3 to 30 characters).',
   )
 
 /**
@@ -36,13 +36,13 @@ export async function saveAccount(formData: FormData): Promise<ActionResult> {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { ok: false, message: 'انتهت الجلسة. سجّل الدخول من جديد.' }
+  if (!user) return { ok: false, message: 'Session expired. Please sign in again.' }
 
   const fullName = z
     .string()
     .trim()
-    .min(2, 'الاسم قصير جدًا.')
-    .max(80, 'الاسم طويل جدًا.')
+    .min(2, 'Name is too short.')
+    .max(80, 'Name is too long.')
     .safeParse(formData.get('fullName'))
   if (!fullName.success) return { ok: false, message: issue(fullName.error) }
 
@@ -63,7 +63,7 @@ export async function saveAccount(formData: FormData): Promise<ActionResult> {
 
   const rawAvatar = String(formData.get('avatarUrl') ?? '').trim()
   if (rawAvatar) {
-    const url = z.string().url('رابط الصورة غير صالح.').safeParse(rawAvatar)
+    const url = z.string().url('Invalid avatar URL.').safeParse(rawAvatar)
     if (!url.success) return { ok: false, message: issue(url.error) }
     patch.avatar_url = url.data
   } else {
@@ -78,11 +78,11 @@ export async function saveAccount(formData: FormData): Promise<ActionResult> {
       ok: false,
       message:
         error.code === '23505'
-          ? 'هذا المعرّف مستخدم بالفعل. اختر معرّفًا آخر.'
-          : `تعذّر الحفظ: ${error.message}`,
+          ? 'This handle is already taken. Please choose another.'
+          : `Could not save profile: ${error.message}`,
     }
   }
 
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'تم حفظ بياناتك.' }
+  return { ok: true, message: 'Profile saved.' }
 }

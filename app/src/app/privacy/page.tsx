@@ -1,24 +1,22 @@
 import type { Metadata } from 'next'
 
+import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
+
 /**
  * Ported from uwumat9-site/privacy.html (install brief D4).
  *
- * The <main> region is reproduced verbatim apart from its class attributes, which
- * named the old static site's stylesheet. This URL is registered with
- * TikTok, Meta and Google as part of app review — the wording must not be
- * edited without re-submitting.
+ * This URL is registered with TikTok, Meta and Google as part of app review —
+ * the English wording is preserved intact.
  */
-export const metadata: Metadata = { title: "سياسة الخصوصية" }
+export const metadata: Metadata = { title: 'Privacy Policy — UwUMat9' }
 
-const CONTENT = `<header>
+const CONTENT_EN = `<header>
     <h1>Privacy Policy</h1>
     <p>Last updated: July 14, 2026 · Effective date: July 14, 2026</p>
   </header>
 
   <section>
-    <div lang="en">
-    <span>English</span>
-
+    <div>
     <h2>1. Who We Are</h2>
     <p><strong>UwUMat9</strong> ("we", "us", "our") is a content automation platform that helps creators turn long-form videos into short-form vertical clips and publish them to their own connected social media accounts, including TikTok, YouTube and Instagram. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
@@ -82,16 +80,21 @@ const CONTENT = `<header>
     <h2>11. Contact</h2>
     <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
-  </section>
+  </section>`
+
+const CONTENT_AR = `<header>
+    <h1>سياسة الخصوصية</h1>
+    <p>آخر تحديث: 14 يوليو 2026 · تاريخ السريان: 14 يوليو 2026</p>
+  </header>
 
   <section>
-    <div lang="ar" dir="rtl">
+    <div>
     <span>العربية — ترجمة استرشادية، والنسخة الإنجليزية هي المرجع</span>
 
-    <h2>١. من نحن</h2>
+    <h2>1. من نحن</h2>
     <p><strong><span>UwUMat9</span></strong> منصّة أتمتة محتوى تساعد صنّاع المحتوى على تحويل الفيديوهات الطويلة إلى مقاطع قصيرة رأسية ونشرها على حساباتهم المتصلة (<span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>). للتواصل: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
-    <h2>٢. البيانات التي نجمعها</h2>
+    <h2>2. البيانات التي نجمعها</h2>
     <ul>
       <li><strong>بيانات الحساب:</strong> بريدك الإلكتروني وبيانات ملفك الأساسية.</li>
       <li><strong>بيانات المنصّات المتصلة:</strong> عند ربط حساب (مثل <span>TikTok</span>) نستلم رمز وصول <span>OAuth</span> ومعرّفك وبياناتك العامة الأساسية — ضمن الصلاحيات التي توافق عليها صراحة فقط.</li>
@@ -100,30 +103,30 @@ const CONTENT = `<header>
     </ul>
     <p>لا نجمع كلمات مرور حساباتك إطلاقًا — تسجيل الدخول يتم دائمًا على صفحة المنصّة نفسها. ونستخدم ملفات تعريف ارتباط ضرورية فقط (تسجيل الدخول والجلسات) — لا كوكيز إعلانية أو تتبّع.</p>
 
-    <h2>٣. كيف نستخدم بياناتك</h2>
+    <h2>3. كيف نستخدم بياناتك</h2>
     <p>نستخدم البيانات لتشغيل الخدمة فقط: معالجة فيديوهاتك ونشر المقاطع على حساباتك <strong>بأمر صريح منك</strong>، والحفاظ على اتصال حساباتك، وعرض أداء المحتوى، وتأمين الخدمة وتحسينها. <strong>لا نبيع بياناتك</strong> ولا نستخدمها لإعلانات طرف ثالث.</p>
 
-    <h2>٤. بيانات منصّة <span>TikTok</span></h2>
+    <h2>4. بيانات منصّة <span>TikTok</span></h2>
     <p>عند ربط حسابك نستخدم واجهات <span>TikTok</span> الرسمية بالصلاحيات التي توافق عليها. ننشر على حسابك <strong>بأمرك الصريح فقط</strong>، ورموز الوصول مخزّنة <strong>مشفّرة</strong> ولا تُشارك مع أي طرف ثالث. يمكنك فصل الحساب في أي وقت من داخل التطبيق أو من إعدادات <span>TikTok</span>، وعندها تُحذف الرموز المرتبطة فورًا.</p>
 
-    <h2>٥. التخزين والأمان</h2>
+    <h2>5. التخزين والأمان</h2>
     <p>كل الاتصالات مشفّرة أثناء النقل (<span>HTTPS/TLS</span>)، والرموز الحسّاسة مشفّرة أثناء التخزين، والوصول للأنظمة محكوم بمبدأ أقل صلاحية.</p>
 
-    <h2>٦. الاحتفاظ والحذف</h2>
+    <h2>6. الاحتفاظ والحذف</h2>
     <p>تُحذف رموز المنصّات فور فصل الحساب. ويمكنك طلب حذف حسابك وكل بياناتك نهائيًا عبر البريد <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> — ننفّذ الطلب خلال <span>30</span> يومًا.</p>
 
-    <h2>٧. حقوقك</h2>
+    <h2>7. حقوقك</h2>
     <p>لك حق الاطّلاع على بياناتك وتصحيحها وتصديرها وحذفها. تواصل معنا وسنستجيب خلال <span>30</span> يومًا.</p>
 
-    <h2>٨. التواصل</h2>
+    <h2>8. التواصل</h2>
     <p>لأي سؤال: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
     </div>
   </section>`
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-prose px-5 py-16">
-      <div className="legal-prose" dangerouslySetInnerHTML={{ __html: CONTENT }} />
-    </main>
+    <SitePageShell>
+      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+    </SitePageShell>
   )
 }

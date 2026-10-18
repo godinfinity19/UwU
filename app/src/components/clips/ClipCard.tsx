@@ -37,12 +37,12 @@ import { VerticalPreview } from '@/components/ui/VerticalPreview';
  */
 
 const STATUS: Record<ClipStatus, { label: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' | 'info' | 'muted' }> = {
-  draft: { label: 'مسوّدة', tone: 'neutral' },
-  approved: { label: 'معتمد', tone: 'info' },
-  scheduled: { label: 'مجدول', tone: 'warn' },
-  published: { label: 'منشور', tone: 'ok' },
-  failed: { label: 'فشل', tone: 'bad' },
-  rejected: { label: 'مرفوض', tone: 'muted' },
+  draft: { label: 'Draft', tone: 'neutral' },
+  approved: { label: 'Approved', tone: 'info' },
+  scheduled: { label: 'Scheduled', tone: 'warn' },
+  published: { label: 'Published', tone: 'ok' },
+  failed: { label: 'Failed', tone: 'bad' },
+  rejected: { label: 'Rejected', tone: 'muted' },
 };
 
 /** the three review transitions the dashboard is allowed to perform */
@@ -138,14 +138,14 @@ export function ClipCard({
             {needsReview ? (
               <Link href="/content/settings" className="outline-offset-2">
                 <StatusPill tone="warn" icon="eye">
-                  يحتاج مراجعة
+                  Needs review
                 </StatusPill>
               </Link>
             ) : null}
 
             {held ? (
               <StatusPill tone="warn" icon="spinner">
-                محجوز للنشر
+                Publishing…
               </StatusPill>
             ) : null}
             <span className="ms-auto flex items-center gap-[5px] font-mono text-mono-lg text-ink-700 tabular-nums">
@@ -172,8 +172,8 @@ export function ClipCard({
           ) : null}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            {!clip.hasCaptions ? <Tag className="border-warning-line text-warning-ink">بدون ترجمة</Tag> : null}
-            {!clip.hasThumbnail ? <Tag>بدون صورة</Tag> : null}
+            {!clip.hasCaptions ? <Tag className="border-warning-line text-warning-ink">No captions</Tag> : null}
+            {!clip.hasThumbnail ? <Tag>No thumbnail</Tag> : null}
             <span className="ms-auto text-xs text-ink-500">{since(clip.createdAt, locale)}</span>
           </div>
         </div>
@@ -182,7 +182,7 @@ export function ClipCard({
       {/* where it landed — a platform icon only ever means a real published row */}
       {publishedOn.length > 0 || failedOn.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-ink-150 bg-ink-50/60 px-3 py-2">
-          <span className="eyebrow">نُشر على</span>
+          <span className="eyebrow">Published on</span>
           {publishedOn.map((p) => (
             <span
               key={p.id}
@@ -203,7 +203,7 @@ export function ClipCard({
               className="flex items-center gap-[5px] rounded-sm border border-critical-line bg-critical-wash px-[6px] py-[2px] text-xs text-critical-ink"
             >
               <Icon name="alert" size={10} />
-              {L.platform(p.platform)} فشل
+              {L.platform(p.platform)} failed
             </span>
           ))}
         </div>
@@ -219,10 +219,10 @@ export function ClipCard({
         <p className="flex items-start gap-2 border-t border-ink-150 bg-ink-50/60 px-3 py-2 text-xs leading-relaxed text-ink-600">
           <Icon name="info" size={13} className="mt-[2px] shrink-0 text-success-ink" />
           <span>
-            وصل تيك توك — ولن تجده في <strong className="font-semibold">Drafts</strong>. افتح تطبيق الهاتف ←{' '}
-            <strong className="font-semibold ltr">Inbox</strong> ←{' '}
-            <strong className="font-semibold ltr">System notifications</strong> ← رسالة «TikTok Platform» وأكمل النشر
-            من هناك.
+            Delivered to TikTok — it will not appear in <strong className="font-semibold">Drafts</strong>. Open the mobile app →{' '}
+            <strong className="font-semibold ltr">Inbox</strong> →{' '}
+            <strong className="font-semibold ltr">System notifications</strong> → “TikTok Platform” and finish publishing
+            from there.
           </span>
         </p>
       ) : null}
@@ -237,7 +237,7 @@ export function ClipCard({
                 button, which is the rule this whole footer is built on. */}
             {!needsReview ? (
               <Button size="sm" variant="solid" icon="upload" onClick={() => openOverlay({ kind: 'publish', clip })}>
-                نشر
+                Publish
               </Button>
             ) : null}
             <Button
@@ -247,13 +247,13 @@ export function ClipCard({
               disabled={moving}
               onClick={() => void move('approve')}
             >
-              اعتماد
+              Approve
             </Button>
             <Button size="sm" variant="outline" icon="x-circle" disabled={moving} onClick={() => void move('reject')}>
-              رفض
+              Reject
             </Button>
             <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(true)}>
-              تعديل
+              Edit
             </Button>
           </>
         ) : null}
@@ -261,10 +261,10 @@ export function ClipCard({
         {clip.status === 'approved' ? (
           <>
             <Button size="sm" variant="solid" icon="upload" onClick={() => openOverlay({ kind: 'publish', clip })}>
-              نشر
+              Publish
             </Button>
             <Button size="sm" variant="ghost" icon="history" disabled={moving} onClick={() => void move('reset')}>
-              إرجاع إلى مسوّدة
+              Return to draft
             </Button>
           </>
         ) : null}
@@ -274,18 +274,18 @@ export function ClipCard({
             approved to claim. */}
         {clip.status === 'scheduled' ? (
           <Button size="sm" variant="outline" icon="close" disabled={moving} onClick={() => void move('reset')}>
-            إلغاء الجدولة
+            Unschedule
           </Button>
         ) : null}
 
         {clip.status === 'rejected' || clip.status === 'failed' ? (
           <Button size="sm" variant="ghost" icon="history" disabled={moving} onClick={() => void move('reset')}>
-            إرجاع إلى مسوّدة
+            Return to draft
           </Button>
         ) : null}
 
         <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-ink-500" onClick={confirmDelete}>
-          حذف
+          Delete
         </Button>
       </footer>
 
@@ -326,7 +326,7 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
     /* The server's own words, success or failure — a fixed string here would be a
        claim, and the validation refusals it hides are exactly what the owner
        needs to read. */
-    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'تعذّر حفظ التعديلات.');
+    toast(res?.ok ? 'ok' : 'bad', res?.message ?? 'Could not save changes.');
     if (!res?.ok) return;
     onClose();
     router.refresh();
@@ -336,22 +336,22 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
     <Modal
       open
       onClose={onClose}
-      title="تعديل المقطع"
-      sub="هذه القيم هي التي تبدأ منها نافذة النشر على كل منصة"
+      title="Edit clip"
+      sub="These default values prefill the publish sheet across every platform"
       width={520}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            إلغاء
+            Cancel
           </Button>
           <Button variant="solid" icon="check" disabled={busy} onClick={() => void submit()}>
-            {busy ? 'جارٍ الحفظ…' : 'احفظ'}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        <FormRow label="العنوان" htmlFor={`clip-title-${clip.id}`}>
+        <FormRow label="Title" htmlFor={`clip-title-${clip.id}`}>
           <input
             id={`clip-title-${clip.id}`}
             value={title}
@@ -360,7 +360,7 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
           />
         </FormRow>
 
-        <FormRow label="التعليق" htmlFor={`clip-caption-${clip.id}`}>
+        <FormRow label="Caption" htmlFor={`clip-caption-${clip.id}`}>
           <textarea
             id={`clip-caption-${clip.id}`}
             rows={4}
@@ -371,8 +371,8 @@ function EditDialog({ clip, onClose }: { clip: Clip; onClose: () => void }): Rea
         </FormRow>
 
         <FormRow
-          label="الهاشتاجات"
-          hint="افصل بينها بمسافة أو فاصلة — علامة # اختيارية."
+          label="Hashtags"
+          hint="Separate with spaces or commas — # is optional."
           htmlFor={`clip-tags-${clip.id}`}
         >
           <input

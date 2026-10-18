@@ -517,20 +517,22 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...rest }: IconProps)
  * never the accessible name of anything.
  */
 export function Logomark({ size = 30 }: { size?: number }) {
+  const innerSize = Math.max(18, Math.round(size * 0.78));
   return (
-    <Image
-      src="/brand/logo.png"
-      alt=""
-      width={size}
-      height={size}
-      draggable={false}
+    <span
       aria-hidden
-      /* `object-contain` is insurance with a specific failure in mind: every caller's
-         slot is square, and if `logo.png` is ever replaced with artwork that is not,
-         this letterboxes the mark instead of stretching the brand across five
-         screens. The hero's wide wordmark is a separate file — `brand/wordmark.png`
-         — precisely so that neither has to compromise for the other. */
-      className="shrink-0 select-none object-contain"
-    />
+      style={{ width: size, height: size }}
+      className="inline-flex shrink-0 select-none items-center justify-center rounded-in bg-ink-900 shadow-hair ring-1 ring-white/15"
+    >
+      <Image
+        src="/brand/logo.png"
+        alt=""
+        width={innerSize}
+        height={innerSize}
+        draggable={false}
+        aria-hidden
+        className="shrink-0 select-none object-contain"
+      />
+    </span>
   );
 }

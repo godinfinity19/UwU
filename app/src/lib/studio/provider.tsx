@@ -30,6 +30,7 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { emitMascotEvent } from '@/components/uwu/useMascot';
 import { setNow } from '@/lib/now';
 import { deriveStudio, type StudioView } from '@/lib/studio/derive';
 import type { Clip, Platform, StudioData } from '@/lib/types';
@@ -219,6 +220,32 @@ export function StudioProvider({
   const toast = useCallback((tone: Toast['tone'], text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((list) => [...list, { id, tone, text }]);
+    const lower = text.toLowerCase();
+    const state =
+      tone === 'bad'
+        ? lower.includes('n8n')
+          ? 'n8n_problem'
+          : lower.includes('zapier')
+            ? 'zapier_problem'
+            : lower.includes('albato')
+              ? 'albato_problem'
+              : lower.includes('pipeline') || lower.includes('process') || lower.includes('clip')
+                ? 'factory_problem'
+                : 'problem'
+        : tone === 'info'
+          ? 'results'
+          : lower.includes('pay') || lower.includes('upgrade') || lower.includes('plan')
+            ? 'payment_done'
+            : lower.includes('connect') || lower.includes('oauth')
+              ? 'connect_accounts'
+              : lower.includes('publish') || lower.includes('schedule')
+                ? 'project_success'
+                : 'success';
+    emitMascotEvent({
+      state,
+      durationMs: tone === 'bad' ? 5000 : 4200,
+      message: text,
+    });
     // Success withdraws itself; failure stays until it is acknowledged.
     if (tone !== 'bad') {
       window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), TOAST_DISMISS_MS);

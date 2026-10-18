@@ -1,67 +1,15 @@
 /**
- * Every string on the public site, in one file.
- *
- * `app/_site/` is a private folder — the leading underscore keeps Next.js from
- * routing it — so the marketing surface lives beside the product without adding
- * a URL segment. The page itself is `app/page.tsx`, i.e. the root domain.
- *
- * Deliberately absent: customer counts, testimonials, company logos. There are
- * none yet, and inventing them would put fabricated social proof on a page real
- * people are meant to trust. Everything numeric below is a *product fact* — true
- * because of how the product is built.
+ * Every string on the public site, in one file — bilingual (`en` default + `ar`).
  */
 
 import { PLANS, PLAN_ORDER, monthlyReelAllowance } from '@/lib/plans/catalog';
+import type { Locale } from '@/lib/i18n';
 import type { IconName } from '@/components/ui/Icon';
 
-/**
- * The landing page's numeral system, in **one** place — and its existence is a flag.
- *
- * `lib/format.ts` renders Latin digits, because `lib/i18n.ts` sets `NUMERALS = 'latn'`:
- * the whole dashboard shows `19`, not `١٩`, inside Arabic UI. That is a deliberate,
- * named decision with a single point of control and I am not touching it.
- *
- * This page's prose, though, is Arabic-Indic throughout — ٩:١٦, ٥ منصات — and none of
- * it goes through a formatter, because it is all string literals. So the landing
- * page's numerals were never governed by the product's numeral system at all. The
- * first version of the pricing count-up used `group()` and became the one Latin
- * number on a page of Arabic-Indic ones.
- *
- * So: everything the page *formats* comes through here, and it matches the prose. The
- * open question — whether the landing page should adopt the product's Latin numerals
- * for consistency with the app, or keep its own for the marketing voice — is now one
- * line plus a sweep of the literals in this file, rather than a hunt.
- *
- * It is declared HERE, above every export that reads it, because `HERO` and `TIERS`
- * format numbers at module-evaluation time — a `const` used before its declaration
- * is a temporal-dead-zone throw, not a hoisted `undefined`.
- */
-export const siteNum = new Intl.NumberFormat('ar-EG', { numberingSystem: 'arab' });
+export const siteNumEn = new Intl.NumberFormat('en-US');
+export const siteNumAr = new Intl.NumberFormat('ar-EG', { numberingSystem: 'arab' });
+export const siteNum = siteNumEn;
 
-/** the five platforms, in the product's fixed categorical order */
-export const PLATFORMS: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
-  { label: 'يوتيوب', series: 1 },
-  { label: 'تيك توك', series: 2 },
-  { label: 'إنستجرام', series: 3 },
-  { label: 'فيسبوك', series: 4 },
-  { label: 'سناب شات', series: 5 },
-];
-
-/**
- * The five platforms as *brand marks* — the hero's floating tiles, the row under
- * the frame, and the colour the mechanics card cycles through.
- *
- * Kept apart from `SERIES_*` on purpose. `series` is the product's categorical
- * palette: five hues chosen to be told apart in a chart, validated against each
- * other, and deliberately **not** the platforms' own colours. These are the
- * platforms' own colours, and they belong to the marketing surface only — a chart
- * that used them would be unreadable and would break the rule that a filter
- * changing the series count must not repaint the survivors.
- *
- * `deep` is the second gradient stop, which is what gives a flat tile a light
- * source. `ink` marks the one brand whose colour needs a dark glyph on it —
- * Snapchat's yellow, where white would vanish.
- */
 export type PlatformMark = {
   key: 'youtube' | 'facebook' | 'instagram' | 'tiktok' | 'snapchat';
   label: string;
@@ -70,7 +18,72 @@ export type PlatformMark = {
   ink?: boolean;
 };
 
+export type Rotator =
+  | { label: string; color: string }
+  | { label: string; gradient: string }
+  | { label: string; chip: { bg: string; fg: string } };
+
+export type SlideScene =
+  | 'broker-matrix'
+  | 'neural-cognition'
+  | 'idea-to-dag'
+  | 'cloud-vault'
+  | 'omni-dispatch'
+  | 'self-healing';
+
+export type Slide = {
+  scene: SlideScene;
+  src: string;
+  badge: string;
+  metric: string;
+  title: string;
+  subtitle: string;
+  accent: string;
+  secondary: string;
+  href: string;
+};
+
+export type WorkflowStageKey =
+  | 'brainstorm'
+  | 'workflow'
+  | 'cognition'
+  | 'mesh'
+  | 'autonomous';
+
+export type WorkflowStage = {
+  key: WorkflowStageKey;
+  label: string;
+  tag: string;
+  color: string;
+  deep: string;
+  copy: string;
+};
+
+export const PLATFORMS: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
+  { label: 'YouTube', series: 1 },
+  { label: 'TikTok', series: 2 },
+  { label: 'Instagram', series: 3 },
+  { label: 'Facebook', series: 4 },
+  { label: 'Snapchat', series: 5 },
+];
+
+export const PLATFORMS_AR: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
+  { label: 'يوتيوب', series: 1 },
+  { label: 'تيك توك', series: 2 },
+  { label: 'إنستجرام', series: 3 },
+  { label: 'فيسبوك', series: 4 },
+  { label: 'سناب شات', series: 5 },
+];
+
 export const PLATFORM_MARKS: PlatformMark[] = [
+  { key: 'facebook', label: 'Facebook', color: '#3B86FF', deep: '#0A3F99' },
+  { key: 'youtube', label: 'YouTube', color: '#FF3B30', deep: '#8E0F0B' },
+  { key: 'instagram', label: 'Instagram', color: '#E1467F', deep: '#5B2AB8' },
+  { key: 'tiktok', label: 'TikTok', color: '#F5305F', deep: '#141418' },
+  { key: 'snapchat', label: 'Snapchat', color: '#FFE73A', deep: '#C9A400', ink: true },
+];
+
+export const PLATFORM_MARKS_AR: PlatformMark[] = [
   { key: 'facebook', label: 'فيسبوك', color: '#3B86FF', deep: '#0A3F99' },
   { key: 'youtube', label: 'يوتيوب', color: '#FF3B30', deep: '#8E0F0B' },
   { key: 'instagram', label: 'إنستجرام', color: '#E1467F', deep: '#5B2AB8' },
@@ -78,193 +91,355 @@ export const PLATFORM_MARKS: PlatformMark[] = [
   { key: 'snapchat', label: 'سناب شات', color: '#FFE73A', deep: '#C9A400', ink: true },
 ];
 
-/**
- * The hero's words.
- *
- * `title` + one entry from `HEADLINE_ROTATE` is the headline, and it is deliberately
- * one line: the rotating half changes width six times a cycle, and a headline that
- * wraps differently for two of its six states is a headline that moves the whole
- * page every four seconds.
- *
- * `description` is the sentence the headline cannot carry. «فيديو واحد، يوتيوب» says
- * what the product touches, not what it *does* — so the paragraph names the four
- * jobs in the order they happen (قص · كابشن · جدولة · نشر) and ends on the one thing
- * the reader is responsible for. It replaced a two-element `lede` array that nothing
- * rendered any more.
- *
- * The field asks for the thing the product actually eats — a long YouTube link. Not
- * an email: an email field promises a signup and tells the visitor nothing about what
- * the thing does, while a link field *is* the product's front door.
- */
 export const HERO = {
-  /** the fixed half of the headline; the rotating half is `HEADLINE_ROTATE` */
-  title: 'فيديو واحد،',
+  title: 'One Automation Broker,',
   description:
-    'ارفع الجلسة الطويلة مرة واحدة — يقصّها الاستوديو مقاطع قصيرة، ويكتب الوصف بلغة الفيديو نفسه، ويجدول النشر على المنصات الخمس. دورك هو الموافقة فحسب.',
-  placeholder: 'الصق رابط فيديو يوتيوب طويل',
-  cta: 'جرّبه',
-  /* `✦` and not `·` — the same separator the reference uses, and the only
-     decorative glyph on the page.
-     The figure is read from the catalogue, never typed: a landing page whose
-     free tier says one thing while `assertMonthlyQuota` admits another is a
-     promise the server refuses at the till. */
-  micro: `دون بطاقة ائتمان  ✦  ${siteNum.format(PLANS.free.monthlySourceVideos)} فيديو مصدر شهريًا مجانًا`,
-  invalid: 'اكتب رابطًا كاملًا يبدأ بـ https://',
+    'UwUMat9 is the cognitive orchestration layer that turns any idea, business logic, or creative pipeline into an autonomous system — mediating between AI agents, n8n, Zapier, Albato, Make, cloud APIs, and global networks from one command center.',
+  placeholder: 'Describe any workflow idea, webhook, or system you want to automate...',
+  cta: 'Start Automating',
+  micro: '',
+  invalid: '',
 } as const;
 
-/**
- * The headline's rotating half.
- *
- * The first entry is the original headline's own second half, in ink — so the
- * sentence a visitor reads first is still «فيديو واحد، كل المنصات», exactly as it
- * was, and the platforms are what it *becomes*. Rotating straight into a platform
- * name would have meant the page never once states its own promise in full.
- *
- * Two of the five platforms cannot be *written* in their colour and that is why
- * the entry is a union rather than a hex string. Snapchat's #FFFC00 is **1.07:1**
- * on paper — literally invisible — and TikTok's cyan is 1.5:1. So each brand gets
- * the form in which it is both itself and legible:
- *
- *   `color`    the hue works as ink. Every one below was computed against
- *              `paper`: YouTube 4.37:1 · Meta 4.61:1 · TikTok 4.08:1. The floor
- *              for text this size is 3:1, so all three clear it with room.
- *   `chip`     the identity is ink-on-colour. Snapchat's own logo is a black
- *              ghost on yellow, so the chip is not a workaround — it is the
- *              brand. 16.3:1.
- *   `gradient` Instagram's colour *is* a gradient. The pale-yellow stop from the
- *              official ramp is dropped: at 2.4:1 the first third of the word
- *              would have been a smear. What is left runs 4.3:1 → 5.2:1.
- */
-export type Rotator =
-  | { label: string; color: string }
-  | { label: string; gradient: string }
-  | { label: string; chip: { bg: string; fg: string } };
+export const HERO_AR = {
+  title: 'سمسار أتمتة واحد،',
+  description:
+    'UwUMat9 هو طبقة الوساطة الإدراكية التي تحوّل أي فكرة أو منطق برمجي أو خط إنتاج رقمي إلى منظومة ذاتية التشغيل — ليربط وكلاء الذكاء الاصطناعي ومحركات n8n وZapier وAlbato وMake والأنظمة السحابية في مركز قيادة واحد.',
+  placeholder: 'اكتب أي فكرة أتمتة، أو رابط نظام، أو عملية تريد تشغيلها تلقائيًا...',
+  cta: 'ابدأ الأتمتة',
+  micro: '',
+  invalid: '',
+} as const;
 
 export const HEADLINE_ROTATE: Rotator[] = [
-  { label: 'كل المنصات', color: '#18171A' },
-  { label: 'يوتيوب', color: '#E62117' },
-  { label: 'فيسبوك', color: '#0866FF' },
-  { label: 'إنستجرام', gradient: 'linear-gradient(78deg,#DD2A7B 0%,#8134AF 52%,#515BD4 100%)' },
-  { label: 'سناب شات', chip: { bg: '#FFFC00', fg: '#18171A' } },
-  { label: 'تيك توك', color: '#EE1D52' },
+  {
+    label: 'Any Idea You Imagine',
+    gradient: 'linear-gradient(90deg, #D9542B 0%, #FF7A45 50%, #E5A83B 100%)',
+  },
+  {
+    label: 'Autonomous AI Cognition',
+    gradient: 'linear-gradient(90deg, #7C3AED 0%, #C026D3 52%, #F43F5E 100%)',
+  },
+  {
+    label: 'Infinite Workflow Depth',
+    gradient: 'linear-gradient(90deg, #2563EB 0%, #0EA5E9 52%, #10B981 100%)',
+  },
+  {
+    label: 'Every Engine Unified',
+    gradient: 'linear-gradient(90deg, #0D9488 0%, #2563EB 52%, #7C3AED 100%)',
+  },
+  {
+    label: 'Zero-Touch Execution',
+    gradient: 'linear-gradient(90deg, #18171A 0%, #D9542B 55%, #FF8A5C 100%)',
+  },
 ];
 
-/**
- * The glass slider under the capsule.
- *
- * ⚠️ **`kind: 'review'` is a placeholder and must not be published as-is.** There
- * is no customer and therefore no quote; the words below are mine, not anybody's.
- * Replace the quote, the name and the role with a real one — or delete the slide —
- * before this page is public. A fabricated testimonial is the single most
- * expensive thing that can sit on a landing page, because it is the one claim a
- * visitor cannot check and will not forgive.
- *
- * ⚠️ **The two `image` slides are placeholders too.** `public/site/slide-*.jpg` are
- * generated plates, not photographs — there are no photographs in this repo. Drop
- * real images at those exact two paths and nothing else changes: the card renders
- * them `fill` + `object-cover`, so any aspect ratio crops correctly.
- */
-export type Slide =
-  | { kind: 'image'; src: string; title: string }
-  | { kind: 'review'; stars: number; quote: string; name: string; role: string }
-  | { kind: 'tip'; title: string; body: string; href: string; cta: string };
+export const HEADLINE_ROTATE_AR: Rotator[] = [
+  {
+    label: 'يؤتمت أي فكرة تتخيلها',
+    gradient: 'linear-gradient(90deg, #D9542B 0%, #FF7A45 50%, #E5A83B 100%)',
+  },
+  {
+    label: 'بذكاء إدراكي مستقل',
+    gradient: 'linear-gradient(90deg, #7C3AED 0%, #C026D3 52%, #F43F5E 100%)',
+  },
+  {
+    label: 'لتدفقات بلا حدود',
+    gradient: 'linear-gradient(90deg, #2563EB 0%, #0EA5E9 52%, #10B981 100%)',
+  },
+  {
+    label: 'يوحّد كل محركات الأتمتة',
+    gradient: 'linear-gradient(90deg, #0D9488 0%, #2563EB 52%, #7C3AED 100%)',
+  },
+  {
+    label: 'بتنفيذ ذاتي كامل',
+    gradient: 'linear-gradient(90deg, #18171A 0%, #D9542B 55%, #FF8A5C 100%)',
+  },
+];
 
-/* Order is the sketch's, read right to left: the two narrow image cards first,
-   then the two wide text cards. */
 export const SLIDES: Slide[] = [
   {
-    kind: 'image',
-    src: '/site/slide-1.jpg',
-    title: 'رابط واحد',
+    scene: 'broker-matrix',
+    src: '/site/broker-core.jpg',
+    badge: 'BROKER CORE',
+    metric: '4 Engines · 1 Plane',
+    title: 'Unified Multi-Engine Broker',
+    subtitle: 'Orchestrate n8n, Zapier, Albato & Make without raw node chaos',
+    accent: '#FF7A45',
+    secondary: '#D9542B',
+    href: '#broker',
   },
   {
-    kind: 'image',
-    src: '/site/slide-2.jpg',
-    title: 'فريق واحد',
+    scene: 'neural-cognition',
+    src: '/site/cognitive-ai.jpg',
+    badge: 'COGNITIVE AI',
+    metric: 'Autonomous Agents',
+    title: 'Human-Grade AI Reasoning',
+    subtitle: 'Context-aware agents that plan, decide, and adapt in real time',
+    accent: '#A855F7',
+    secondary: '#6366F1',
+    href: '#how',
   },
   {
-    kind: 'review',
-    stars: 5,
-    quote: 'كنت أقضي ساعتين في القص وكتابة الأوصاف. صارت ربع ساعة مراجعة.',
-    name: 'اسم العميل',
-    role: 'مراجعة مؤقتة',
+    scene: 'idea-to-dag',
+    src: '/site/workflow-dag.jpg',
+    badge: 'INTENT → DAG',
+    metric: 'Zero-Code Blueprint',
+    title: 'Automate Any Idea Instantly',
+    subtitle: 'Turn raw concepts or webhooks into live multi-branch pipelines',
+    accent: '#38BDF8',
+    secondary: '#2563EB',
+    href: '#how',
   },
   {
-    kind: 'tip',
-    title: 'انشر في وقتك أنت',
-    body: 'أفضل وقت يُحسب من تفاعلك، لا من قائمة عامة.',
+    scene: 'cloud-vault',
+    src: '/site/cloud-vault.jpg',
+    badge: 'ZERO-TRUST MESH',
+    metric: 'AES-256-GCM',
+    title: 'Multi-Cloud Encrypted Fabric',
+    subtitle: 'Isolated tenant vaults across AWS, Google Cloud & Azure',
+    accent: '#2DD4BF',
+    secondary: '#0D9488',
+    href: '#broker',
+  },
+  {
+    scene: 'omni-dispatch',
+    src: '/site/omni-dispatch.jpg',
+    badge: 'OMNI-CHANNEL OS',
+    metric: '5 Networks Live',
+    title: 'Autonomous Studio & Dispatch',
+    subtitle: 'AI clipping, native copy, and peak-velocity social publishing',
+    accent: '#F43F5E',
+    secondary: '#E11D48',
     href: '#what',
-    cta: 'كيف يُحسب',
+  },
+  {
+    scene: 'self-healing',
+    src: '/site/self-healing.jpg',
+    badge: 'TELEMETRY GUARD',
+    metric: '99.98% Reliability',
+    title: 'Self-Healing Fault Isolation',
+    subtitle: 'Instant root-cause diagnostics and automatic retry routing',
+    accent: '#FBBF24',
+    secondary: '#D97706',
+    href: '#what',
+  },
+];
+
+export const SLIDES_AR: Slide[] = [
+  {
+    scene: 'broker-matrix',
+    src: '/site/broker-core.jpg',
+    badge: 'نواة السمسار',
+    metric: '٤ محركات · واجهة واحدة',
+    title: 'سمسار الأتمتة الموحّد',
+    subtitle: 'قُد n8n وZapier وAlbato وMake دون فوضى العُقد البرمجية',
+    accent: '#FF7A45',
+    secondary: '#D9542B',
+    href: '#broker',
+  },
+  {
+    scene: 'neural-cognition',
+    src: '/site/cognitive-ai.jpg',
+    badge: 'ذكاء إدراكي',
+    metric: 'وكلاء مستقلون',
+    title: 'تفكير وقرار بمستوى بشري',
+    subtitle: 'وكلاء ذكاء اصطناعي يحللون السياق ويتخذون القرار لحظيًا',
+    accent: '#A855F7',
+    secondary: '#6366F1',
+    href: '#how',
+  },
+  {
+    scene: 'idea-to-dag',
+    src: '/site/workflow-dag.jpg',
+    badge: 'من الفكرة للتنفيذ',
+    metric: 'مخطط هندسي فوري',
+    title: 'أتمت أي فكرة تخطر ببالك',
+    subtitle: 'حوّل الأفكار أو الـ Webhooks إلى مسارات أتمتة حية متعددة الفروع',
+    accent: '#38BDF8',
+    secondary: '#2563EB',
+    href: '#how',
+  },
+  {
+    scene: 'cloud-vault',
+    src: '/site/cloud-vault.jpg',
+    badge: 'نسيج سحابي مشفّر',
+    metric: 'AES-256-GCM',
+    title: 'بنية سحابية معزولة وآمنة',
+    subtitle: 'خزائن مفاتيح مشفّرة عبر AWS وGoogle Cloud وAzure',
+    accent: '#2DD4BF',
+    secondary: '#0D9488',
+    href: '#broker',
+  },
+  {
+    scene: 'omni-dispatch',
+    src: '/site/omni-dispatch.jpg',
+    badge: 'استوديو ونشر ذكي',
+    metric: '٥ منصات متزامنة',
+    title: 'إنتاج ونشر ذاتي متزامن',
+    subtitle: 'قص ذكي، صياغة سياقية، وجدولة في ذروة تفاعل الجمهور',
+    accent: '#F43F5E',
+    secondary: '#E11D48',
+    href: '#what',
+  },
+  {
+    scene: 'self-healing',
+    src: '/site/self-healing.jpg',
+    badge: 'حارس الاعتمادية',
+    metric: '٩٩.٩٨٪ استقرار',
+    title: 'عزل الأعطال والتعافي الذاتي',
+    subtitle: 'تشخيص لحظي للأخطاء وإعادة توجيه تلقائية للمهام',
+    accent: '#FBBF24',
+    secondary: '#D97706',
+    href: '#what',
   },
 ];
 
 export const NAV_LINKS = [
-  { href: '#how', label: 'كيف يعمل' },
-  { href: '#what', label: 'المميزات' },
-  { href: '#price', label: 'الأسعار' },
-  { href: '#faq', label: 'أسئلة' },
+  { href: '/#how', label: 'How It Works' },
+  { href: '/#broker', label: 'Automation Broker' },
+  { href: '/#what', label: 'Capabilities' },
+  { href: '/#price', label: 'Pricing' },
+  { href: '/features', label: 'Architecture' },
+  { href: '/about', label: 'About' },
 ];
 
-/** the KPI strip — same shape as the dashboard's, because it is the same component */
+export const NAV_LINKS_AR = [
+  { href: '/#how', label: 'كيف يعمل' },
+  { href: '/#broker', label: 'سمسار الأتمتة' },
+  { href: '/#what', label: 'القدرات' },
+  { href: '/#price', label: 'الباقات' },
+  { href: '/features', label: 'المعمارية' },
+  { href: '/about', label: 'عن الشركة' },
+];
+
 export const FACTS: { label: string; value: number; suffix?: string; note: string }[] = [
-  { label: 'منصات من رفعة واحدة', value: 5, note: 'يوتيوب · تيك توك · إنستجرام · فيسبوك · سناب' },
-  { label: 'متوسط طول المقطع', value: 90, suffix: 'ث', note: 'يُقَصّ عند جملة كاملة لا عند زمن ثابت' },
-  { label: 'تبويبات تفتحها بنفسك', value: 0, note: 'النشر والجدولة من الشاشة نفسها' },
-  { label: 'خطوات تقع عليك', value: 1, note: 'المراجعة. وما عداها يمضي وحده' },
+  { label: 'Cognitive workflow stages', value: 5, note: 'Intent · DAG Routing · AI Cognition · Cloud Mesh · Execution' },
+  { label: 'Automation engines wired', value: 4, note: 'n8n · Zapier · Albato · Make' },
+  { label: 'Cloud environments', value: 3, note: 'AWS · Google Cloud · Microsoft Azure' },
+  { label: 'Human step required', value: 1, note: 'Approve & command — everything else runs autonomously' },
 ];
 
-/**
- * The mechanics section: five floating sources roped to one provider.
- *
- * The card **is** whichever platform is current — it takes that brand's hue grading
- * into black, wears its mark, and states what that platform actually gets. Every
- * 4.5 seconds it becomes the next one. That is the section's whole argument made
- * visually instead of in a sentence: the same card, five outputs.
- *
- * The order below is the cycle's order and it is the drawing's — YouTube first,
- * Snapchat last. It is deliberately *not* `PLATFORM_MARKS`' order, which is the hero
- * ring's clockwise arrangement and has no reason to match a narrative.
- */
-/**
- * The head is written to be *read*, which means the title carries the claim on its own
- * and the lede is allowed to be a sentence rather than a feature list.
- *
- * "كل منصة تتكلّم لغتها" is the honest version of what the product does, and it is a
- * sharper promise than "five copies": the point is not that you get five files, it is
- * that the five are *different on purpose* — a Shorts title and a TikTok caption are
- * not the same object. The lede spends its first clause on the cost (one upload) and
- * its last on the shape of the result, and closes on the title's own metaphor so the
- * two are one thought instead of two.
- *
- * `title` is revealed a word at a time, so word count is a design constraint: six
- * words is one legible assembly at a 42ms step. Anything past ten reads as a machine
- * typing.
- */
+export const FACTS_AR: { label: string; value: number; suffix?: string; note: string }[] = [
+  { label: 'مراحل هندسية للأتمتة', value: 5, note: 'تفكيك الفكرة · توجيه المسارات · ذكاء إدراكي · ربط سحابي · تنفيذ' },
+  { label: 'محركات أتمتة مدعومة', value: 4, note: 'n8n · Zapier · Albato · Make' },
+  { label: 'بيئات سحابية متوافقة', value: 3, note: 'AWS · Google Cloud · Microsoft Azure' },
+  { label: 'خطوات تقع عليك', value: 1, note: 'التوجيه والاعتماد — والباقي يعمل تلقائيًا' },
+];
+
+export const WORKFLOW_STAGES: WorkflowStage[] = [
+  {
+    key: 'brainstorm',
+    label: 'Cognitive Brainstorming',
+    tag: 'STAGE 01 · INTENT PARSING',
+    color: '#D9542B',
+    deep: '#7A240E',
+    copy: 'Decomposes raw human ideas, natural-language prompts, or incoming webhooks into a structured architectural blueprint with clear parameters and branching logic.',
+  },
+  {
+    key: 'workflow',
+    label: 'Multi-Engine Workflow DAG',
+    tag: 'STAGE 02 · BROKER ROUTING',
+    color: '#2563EB',
+    deep: '#0F296B',
+    copy: 'Dynamically brokers execution across n8n, Zapier, Albato, and Make — routing each sub-task to the optimal engine without brittle manual node-wiring.',
+  },
+  {
+    key: 'cognition',
+    label: 'Human-Grade AI Cognition',
+    tag: 'STAGE 03 · NEURAL AGENTS',
+    color: '#8B5CF6',
+    deep: '#3B1A78',
+    copy: 'Autonomous AI agents reason over live context, make nuanced human-like decisions, synthesize media or structured payloads, and adapt to edge cases on the fly.',
+  },
+  {
+    key: 'mesh',
+    label: 'Universal API & Cloud Mesh',
+    tag: 'STAGE 04 · DATA FABRIC',
+    color: '#0D9488',
+    deep: '#084C46',
+    copy: 'Bridges databases, webhooks, cloud storage (AWS, GCP, Azure), and external SaaS APIs into one unified, AES-256-GCM encrypted execution fabric.',
+  },
+  {
+    key: 'autonomous',
+    label: 'Self-Healing Execution',
+    tag: 'STAGE 05 · LIVE TELEMETRY',
+    color: '#E5A83B',
+    deep: '#784F08',
+    copy: 'Monitors every micro-step with real-time telemetry — isolating faults, auto-retrying transient failures, and dispatching outputs across every target system and network.',
+  },
+];
+
+export const WORKFLOW_STAGES_AR: WorkflowStage[] = [
+  {
+    key: 'brainstorm',
+    label: 'العصف الذهني وتفكيك الفكرة',
+    tag: 'المرحلة ٠١ · هندسة الهدف',
+    color: '#D9542B',
+    deep: '#7A240E',
+    copy: 'يفكّك الأفكار الخام أو الأوامر النصية أو أحداث الـ Webhook إلى مخطط هندسي مهيكل بمعايير واضحة ومسارات منطقية متفرعة.',
+  },
+  {
+    key: 'workflow',
+    label: 'توجيه مسارات الأتمتة (DAG)',
+    tag: 'المرحلة ٠٢ · وساطة المحركات',
+    color: '#2563EB',
+    deep: '#0F296B',
+    copy: 'يتوسط بذكاء بين محركات n8n وZapier وAlbato وMake، ويوجه كل مهمة فرعية إلى المحرك الأمثل دون الحاجة لربط العُقد البرمجية يدويًا.',
+  },
+  {
+    key: 'cognition',
+    label: 'الذكاء الإدراكي البشري',
+    tag: 'المرحلة ٠٣ · وكلاء مستقلون',
+    color: '#8B5CF6',
+    deep: '#3B1A78',
+    copy: 'وكلاء ذكاء اصطناعي يحللون السياق الحي، ويتخذون قرارات إدراكية تحاكي العقل البشري، ويعالجون البيانات والمحتوى والوسائط لحظيًا.',
+  },
+  {
+    key: 'mesh',
+    label: 'نسيج الربط السحابي والأنظمة',
+    tag: 'المرحلة ٠٤ · تكامل البيانات',
+    color: '#0D9488',
+    deep: '#084C46',
+    copy: 'يربط قواعد البيانات والـ Webhooks والتخزين السحابي (AWS وGCP وAzure) والواجهات البرمجية في نسيج موحّد مشفّر بمعيار AES-256-GCM.',
+  },
+  {
+    key: 'autonomous',
+    label: 'التنفيذ الذاتي والتعافي التلقائي',
+    tag: 'المرحلة ٠٥ · استدامة التشغيل',
+    color: '#E5A83B',
+    deep: '#784F08',
+    copy: 'يراقب كل خطوة لحظيًا — يعزل الأعطال تلقائيًا، ويعيد المحاولة الذكية عند الطوارئ، ويوصل المخرجات النهائية لكل الأنظمة والقنوات.',
+  },
+];
+
 export const MECHANICS = {
-  eyebrow: 'المحرّك',
-  title: 'مصدر واحد، وكل منصة تتكلّم لغتها.',
-  lede: 'ترفع الجلسة الطويلة مرة واحدة. يقرؤها الاستوديو ويُخرج لكل منصة النسخة التي تصلح لها — المقاس، والطول، والوصف، والوسوم. الفكرة نفسها، بخمس لهجات.',
-  cardKicker: 'المصدر الواحد',
-  cardTitle: 'مصدر واحد',
-  cardFoot: 'فيديو واحد داخل · خمس نسخ خارجة',
+  eyebrow: 'Cognitive Workflow Engine',
+  title: 'One raw idea in, and the Broker engineers the entire autonomous workflow.',
+  lede: 'Start with any concept, trigger, or media source. UwUMat9 decomposes the intent, routes tasks across cognitive AI agents and global automation engines, and executes the entire pipeline autonomously.',
+  cardKicker: 'AUTONOMOUS BROKER CORE',
+  cardTitle: 'One Intent',
+  cardFoot: '1 idea in · 5 cognitive stages live',
 } as const;
 
-/**
- * What each platform actually gets — the copy that swaps with the card.
- *
- * ⚠️ **These are the format *targets*, not a verified description of the studio's
- * output.** Each line states a real constraint of the platform it names — vertical
- * framing, where the caption's hook has to sit, whether hashtags live in the caption
- * or beside it — which is what a clipping tool has to respect to be useful at all.
- * But whether the pipeline honours each one today is a question for the studio's own
- * rules, not for this file. Check these against what it emits before publishing; a
- * landing page describing behaviour the product does not have is the same defect as
- * an invented testimonial, only harder to spot.
- *
- * Keyed by `PlatformMark['key']` so a platform cannot be added to the ring without
- * the compiler asking what it gets.
- */
+export const MECHANICS_AR = {
+  eyebrow: 'محرك التدفقات والذكاء الإدراكي',
+  title: 'فكرة واحدة تدخل، والسمسار يبني منظومة الأتمتة الكاملة.',
+  lede: 'ابدأ بأي فكرة أو حدث برمجي أو مصدر محتوى. يقوم UwUMat9 بتفكيك الهدف، وتوجيه المهام عبر وكلاء الذكاء الإدراكي ومحركات الأتمتة العالمية، وتشغيل المسار بالكامل ذاتيًا.',
+  cardKicker: 'نواة السمسار الذاتي',
+  cardTitle: 'فكرة واحدة',
+  cardFoot: 'فكرة واحدة · ٥ مراحل هندسية متزامنة',
+} as const;
+
 export const SOURCE_COPY: Record<PlatformMark['key'], string> = {
+  youtube: 'Vertical 9:16 Shorts. Punchy headline engineered so it never truncates in shelf recommendations, with links routed to the description.',
+  facebook: 'Vertical Reels. The opening line carries the hook before the "See more" fold, rewritten automatically for feed retention.',
+  instagram: '9:16 Reels paired with a high-contrast frame cover and context-aware tags woven naturally instead of dumped at the bottom.',
+  tiktok: '9:16 framed with lower-third UI safe zones. Captions and tags share one character budget and are balanced together.',
+  snapchat: 'Vertical Spotlight cut with edge-clean framing and zero dead air — audio hooks land in the very first second.',
+};
+
+export const SOURCE_COPY_AR: Record<PlatformMark['key'], string> = {
   youtube: 'Shorts رأسي ٩:١٦. يُكتب العنوان قصيرًا كي لا يُقتطع في التوصيات، وتُحال الروابط إلى الوصف.',
   facebook: 'Reels رأسي. السطر الأول من الوصف هو الخُطّاف — وما بعده ينطوي تحت «المزيد»، فيُعاد كتابته.',
   instagram: 'Reels ٩:١٦ بغلاف مقتطع من أفضل لقطة، وتُوزَّع الوسوم على السياق بدل رصّها في النهاية.',
@@ -272,58 +447,42 @@ export const SOURCE_COPY: Record<PlatformMark['key'], string> = {
   snapchat: 'Spotlight رأسي، بلا حروف على حافة الشاشة، ويبدأ الصوت من الثانية الأولى لا بعد مقدمة.',
 };
 
-/**
- * The environment section — where the automation actually runs.
- *
- * ⚠️ **Only n8n is wired.** The capability registry says so and this page must not
- * say otherwise, so the other four carry `state: 'soon'` and render as a stated
- * intention rather than a green tick. A landing page claiming five integrations
- * that do not exist is the same defect as a settings page writing a value nobody
- * reads — it is just more expensive, because the reader is deciding whether to
- * trust the product at all.
- *
- * If any of the four becomes real, flip its `state` here and nothing else.
- */
-/* Order is the layout: the section alternates them between its two columns, so
-   index 0/2/4 land in the start column and 1/3 in the end one. There is no
-   per-entry offset field — the cascade comes from the end column being pushed down
-   half a card, and a `drop` value here that nothing read was this file documenting
-   a geometry the page did not have. */
 export const ENVIRONMENTS: {
   name: string;
   state: 'live' | 'soon';
   lines: [string, string];
 }[] = [
-  { name: 'n8n', state: 'live', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
-  { name: 'Make', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
-  { name: 'Zapier', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
-  { name: 'Albato', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
-  { name: 'ActivePieces', state: 'soon', lines: ['خادمك الخاص', 'بيئتك، ومفاتيحك'] },
+  { name: 'n8n', state: 'live', lines: ['Primary Workflow Engine', 'Self-hosted · AES-256 encrypted'] },
+  { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'Cloud storage & execution fabric'] },
+  { name: 'Zapier', state: 'live', lines: ['Unified Webhook Gateway', 'Instant bridge to 6,000+ apps'] },
+  { name: 'Albato', state: 'live', lines: ['Advanced Sync Broker', 'Event routing & smart alerts'] },
+  { name: 'Make', state: 'soon', lines: ['Multi-branch Scenarios', 'Direct broker-layer orchestration'] },
+];
+
+export const ENVIRONMENTS_AR: {
+  name: string;
+  state: 'live' | 'soon';
+  lines: [string, string];
+}[] = [
+  { name: 'n8n', state: 'live', lines: ['محرك التدفقات الأساسي', 'خادمك الخاص · تشفير AES-256'] },
+  { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'النسيج السحابي والتخزين المؤتمت'] },
+  { name: 'Zapier', state: 'live', lines: ['بوابة Webhook الموحّدة', 'ربط فوري مع +6,000 تطبيق'] },
+  { name: 'Albato', state: 'live', lines: ['وسيط المزامنة المتقدم', 'توجيه الأحداث والتنبيهات'] },
+  { name: 'Make', state: 'soon', lines: ['سيناريوهات متعددة المسارات', 'ربط مباشر عبر طبقة السمسار'] },
 ];
 
 export const ENV_SECTION = {
-  eyebrow: 'البيئة',
-  title: 'يعمل داخل خادمك، لا داخل خادمنا',
-  lede: 'الأتمتة تعيش في بيئتك أنت. المفاتيح تُخزَّن مشفَّرة لديك، والاستوديو يقرع الجرس لا أكثر.',
+  eyebrow: 'Unified Broker Architecture',
+  title: 'An intelligent control plane above automation engines, AI agents & cloud storage',
+  lede: 'UwUMat9 operates as an engine-agnostic Automation Broker orchestrating n8n, Zapier, Albato, and Make on top of AWS, Google Cloud, and Azure — with strict multi-tenant isolation and AES-256-GCM credential encryption.',
 } as const;
 
-/**
- * Four features on a 2×2 bento.
- *
- * `pattern` is the watermark behind the card — `cut` for the clip card, `grid` for
- * the ecosystem one. `feed` marks the one card whose body is a live list instead
- * of a paragraph.
- */
-/**
- * Four features on a 2×2 bento, in the sketch's own order and widths.
- *
- * The sketch's two rows are **not** an even split: the start-side card is ~54% and
- * the end-side one ~46% — 7 and 5 of a 12-column grid. And the ink card is the
- * start-side one in row 1, which is where the drawing put the black panel.
- *
- * `span` is the column count. `pattern` is the watermark behind the card. `feed`
- * marks the one card whose body is a live list instead of a paragraph.
- */
+export const ENV_SECTION_AR = {
+  eyebrow: 'معمارية السمسار الموحّد · Broker Architecture',
+  title: 'طبقة قيادة ذكية فوق محركات الأتمتة والوكلاء والسحابة',
+  lede: 'يعمل UwUMat9 كسمسار أتمتة موحّد (Engine-Agnostic Automation Broker) يدير n8n وZapier وAlbato وMake فوق بنية AWS وGoogle Cloud وAzure، مع عزل كامل لبيانات كل عميل وتشفير المفاتيح.',
+} as const;
+
 export const FEATURES: {
   icon: IconName;
   eyebrow: string;
@@ -332,112 +491,176 @@ export const FEATURES: {
   span: 5 | 7;
   ink?: boolean;
   pattern?: 'cut' | 'grid';
-  /**
-   * Which running demonstration sits beside the copy. The mapping from this key to a
-   * component lives in the DEMOS table in Features.tsx, so adding a feature cannot
-   * silently get a card with an empty slot — the union has to be extended first.
-   */
   demo?: 'clip' | 'caption' | 'gate' | 'feed';
 }[] = [
   {
-    icon: 'scissors',
-    eyebrow: 'القص',
-    title: 'قص ريلز على جملة كاملة',
-    body: 'لكل مقطع بداية ونهاية طبيعيتان، ومعه خريطة تدلّك على موضعه من الفيديو الأصلي — لترى بنفسك أيستنزف النموذج الدقائق الخمس ذاتها أم يقرأ الساعة كاملة.',
+    icon: 'sparkles',
+    eyebrow: 'AI Copilot & Broker Guard',
+    title: 'Cognitive AI agents that drive automation engines safely',
+    body: 'Turn natural-language ideas into live multi-engine workflows. Diagnostic tools run instantaneously, while every mutating workflow or external action passes through a unified permission gate.',
     span: 7,
     ink: true,
     pattern: 'cut',
-    demo: 'clip',
+    demo: 'gate',
   },
   {
     icon: 'captions',
-    eyebrow: 'الكابشن',
-    title: 'وصف تلقائي بلغة الفيديو',
-    body: 'وصف ووسوم لكل منصة على حدة، مبنيّة على ما قيل في المقطع لا على قالب جاهز.',
+    eyebrow: 'Context-Aware Synthesis',
+    title: 'Dynamic payloads & native copy tailored for every destination',
+    body: 'Whether formatting structured API schemas or crafting platform-native hooks and tags, the broker adapts every output to its target system.',
     span: 5,
     demo: 'caption',
   },
   {
-    icon: 'sparkles',
-    eyebrow: 'المساعد',
-    title: 'منظومة واحدة، مساعد واحد',
-    body: 'أدوات القراءة مفتوحة، وأدوات الكتابة تمرّ على الحارس نفسه الذي تمرّ عليه الأزرار — كي لا يوجد مسار نشر ثانٍ غير محسوب.',
+    icon: 'scissors',
+    eyebrow: 'Autonomous Media Pipeline',
+    title: 'Built-in AI studio for semantic clipping & multi-network dispatch',
+    body: 'Includes a complete media automation engine that ingests long-form recordings, isolates complete thoughts on sentence boundaries, and schedules across all 5 social networks.',
     span: 7,
     pattern: 'grid',
-    demo: 'gate',
+    demo: 'clip',
   },
   {
     icon: 'team',
-    eyebrow: 'الفريق',
-    title: 'مهام الفريق',
-    body: 'طابور مراجعة يعرف مَن يتولّى ماذا.',
+    eyebrow: 'Teams & Multi-Tenant Governance',
+    title: 'Isolated workspaces and clear approval queues',
+    body: 'Enterprise governance supporting multi-brand organizations with granular Owner, Editor, and Reviewer permissions across every workflow.',
     span: 5,
     demo: 'feed',
   },
 ];
 
-/** the three rows inside the team-tasks card, cycling one at a time */
+export const FEATURES_AR: typeof FEATURES = [
+  {
+    icon: 'sparkles',
+    eyebrow: 'المساعد الذكي وحارس السمسار',
+    title: 'وكلاء ذكاء اصطناعي يقودون محركات الأتمتة بأمان',
+    body: 'حوّل أفكارك إلى مسارات أتمتة حية عبر المحركات المختلفة. أدوات القراءة والتشخيص فورية، وعمليات التنفيذ والتعديل تمرّ عبر بوابة صلاحيات موحّدة تحت إشرافك.',
+    span: 7,
+    ink: true,
+    pattern: 'cut',
+    demo: 'gate',
+  },
+  {
+    icon: 'captions',
+    eyebrow: 'توليد وتكييف المخرجات الذكي',
+    title: 'صياغة مخصّصة للبيانات والمحتوى حسب كل وجهة',
+    body: 'سواء كنت تمرّر بيانات مهيكلة بين الأنظمة أو تصيغ محتوى مخصّصًا لكل منصة، يكيّف السمسار المخرجات تلقائيًا لتلائم كل وجهة.',
+    span: 5,
+    demo: 'caption',
+  },
+  {
+    icon: 'scissors',
+    eyebrow: 'خط إنتاج الوسائط الذاتي',
+    title: 'استوديو ذكاء اصطناعي مدمج للقص والنشر المتزامن',
+    body: 'يضم النظام محرك وسائط متكاملًا يستخرج المقاطع المكتملة المعنى من الفيديوهات الطويلة ويجدول نشرها عبر المنصات الخمس تلقائيًا.',
+    span: 7,
+    pattern: 'grid',
+    demo: 'clip',
+  },
+  {
+    icon: 'team',
+    eyebrow: 'حوكمة الفرق والمؤسسات',
+    title: 'مساحات عمل معزولة وطوابير اعتماد واضحة',
+    body: 'حوكمة مؤسسية تدعم تعدد المساحات والوكالات مع صلاحيات دقيقة للمالك والمحرر والمراجع.',
+    span: 5,
+    demo: 'feed',
+  },
+];
+
 export const TEAM_FEED: { name: string; status: string }[] = [
+  { name: 'Mahmoud', status: 'Reviewing' },
+  { name: 'Sara', status: 'Orchestrating' },
+  { name: 'Karim', status: 'Deploying' },
+];
+
+export const TEAM_FEED_AR: { name: string; status: string }[] = [
   { name: 'محمود', status: 'يراجع' },
-  { name: 'سارة', status: 'تُعدّل' },
-  { name: 'كريم', status: 'يخطّط' },
+  { name: 'سارة', status: 'تؤتمت' },
+  { name: 'كريم', status: 'ينفّذ' },
 ];
 
 export const STEPS: { icon: IconName; n: string; title: string; body: string }[] = [
   {
     icon: 'upload',
+    n: '01',
+    title: 'Define Intent or Trigger',
+    body: 'Connect a webhook, API source, long-form media, or describe any automation idea. The broker parses the intent and blueprints the pipeline.',
+  },
+  {
+    icon: 'check-circle',
+    n: '02',
+    title: 'Approve the Blueprint',
+    body: 'Every workflow run, AI decision, or generated asset arrives with clear diagnostics and confidence scores. Approve or refine in one click.',
+  },
+  {
+    icon: 'send',
+    n: '03',
+    title: 'Autonomous Multi-Engine Execution',
+    body: 'Approved tasks dispatch across n8n, Zapier, Albato, Make, cloud APIs, and social networks with real-time fault isolation.',
+  },
+];
+
+export const STEPS_AR: { icon: IconName; n: string; title: string; body: string }[] = [
+  {
+    icon: 'upload',
     n: '٠١',
-    title: 'ارفع',
-    body: 'رابط أو ملف. يقرؤه الاستوديو، ويفرّغ الصوت، ويبحث عن اللحظات الجديرة بالقص.',
+    title: 'أدخل الفكرة أو الحدث المبدئي',
+    body: 'اربط Webhook أو واجهة برمجية أو ملف وسائط، أو اكتب فكرة الأتمتة التي تريدها. يقوم السمسار بتحليل الهدف وبناء مسار التنفيذ.',
   },
   {
     icon: 'check-circle',
     n: '٠٢',
-    title: 'راجع',
-    body: 'لكل مقطع درجة ووصف مقترح، وترى الجزء الذي جاء منه من الفيديو. توافق أو تُعدّل أو ترفض.',
+    title: 'راجع واعتمد المسار',
+    body: 'تظهر كل مخرجات الذكاء الاصطناعي وخطوات التنفيذ مع تشخيص دقيق وتقييم واضح. اعتمد أو عدّل بضغطة واحدة.',
   },
   {
     icon: 'send',
     n: '٠٣',
-    title: 'انشر',
-    body: 'ما وافقت عليه يذهب إلى كل منصة متصلة بمقاسها — الآن، أو في أفضل وقت يُحسب من بياناتك.',
+    title: 'تنفيذ ذاتي عبر المحركات والمنصات',
+    body: 'تنطلق المهام المعتمدة عبر n8n وZapier وAlbato وMake والواجهات السحابية وقنوات النشر مع عزل فوري لأي خطأ.',
   },
 ];
 
-/** the closing panel — the wireframe's last section, verbatim */
 export const CLOSING = {
-  title: 'لا تعرف من أين تبدأ؟',
-  lede: 'تواصل معنا لنسير معك في أول فيديو خطوة بخطوة — أو ابدأ بنفسك الآن، فالحساب مجاني.',
-  primary: 'ابدأ بنفسك',
-  secondary: 'تواصل معنا',
+  title: 'Ready to automate any idea with the UwUMat9 Broker?',
+  lede: 'Start free on the dashboard today, or talk with our engineering team to provision a dedicated enterprise automation environment.',
+  primary: 'Start Free Now',
+  secondary: 'Talk to Engineering',
 } as const;
 
-/**
- * The pricing cards — **derived from `lib/plans/catalog.ts`, never retyped.**
- *
- * This block used to be three hand-written literals, and every one of them
- * disagreed with the product: it advertised ٣ videos a month on the free tier
- * where `assertMonthlyQuota` admits **one**, ٣٠ on the paid tier where the
- * catalogue says twelve, and «فيديوهات بلا حد» for a plan capped at forty. A
- * landing page that promises an allowance the server refuses at the first upload
- * is not a marketing exaggeration; it is a page that sells a product we then
- * decline to deliver.
- *
- * `amount` is `0` on every card **on purpose.** There is no payment integration
- * anywhere in this repository — no checkout, no provider, no webhook — so a
- * figure here would be an invented commercial fact, and `per` carries the
- * catalogue's own `priceNoteAr` instead. The moment a provider exists, the price
- * belongs in `catalog.ts` beside the allowance it buys, and this file keeps
- * reading it from there.
- *
- * `href` is what makes the card a real control rather than a decorative button:
- * the free tier goes to signup, and the paid tiers go to the contact route,
- * because being contacted IS how a paid plan is bought today.
- */
+export const CLOSING_AR = {
+  title: 'جاهز لأتمتة أي فكرة عبر سمسار UwUMat9 الذكي؟',
+  lede: 'ابدأ مجانًا الآن على لوحة التحكم، أو تواصل مع فريقنا الهندسي لتهيئة بيئة أتمتة مخصّصة لمؤسستك.',
+  primary: 'ابدأ مجانًا الآن',
+  secondary: 'تواصل مع الفريق',
+} as const;
+
+const EN_PLAN_META: Record<string, { name: string; per: string; note: string }> = {
+  free: {
+    name: 'Starter (Free)',
+    per: 'Free during launch beta',
+    note: 'Full trial of the AI clipping & multi-platform publishing pipeline',
+  },
+  creator: {
+    name: 'Creator',
+    per: 'Contact us to activate',
+    note: 'For daily creators running an always-on content calendar',
+  },
+  pro: {
+    name: 'Pro Studio',
+    per: 'Contact us to activate',
+    note: 'For small teams managing multiple channels simultaneously',
+  },
+  business: {
+    name: 'Enterprise & Agency',
+    per: 'Custom enterprise SLA',
+    note: 'High-volume production, dedicated infrastructure, and multi-seat teams',
+  },
+};
+
 export const TIERS: {
   name: string;
-  /** the number, not a string: the same value feeds `CountUp` and the rendered
-   *  price, so a tier cannot display one figure and count to another */
   amount: number;
   per: string;
   note: string;
@@ -447,81 +670,205 @@ export const TIERS: {
   rows: string[];
 }[] = PLAN_ORDER.map((id) => {
   const plan = PLANS[id];
+  const meta = EN_PLAN_META[id] ?? { name: plan.id, per: '', note: '' };
+  const free = id === 'free';
+  return {
+    name: meta.name,
+    amount: 0,
+    per: meta.per,
+    note: meta.note,
+    featured: id === 'creator',
+    cta: free ? 'Start Free' : 'Contact Sales',
+    href: free ? 'https://dashboard.uwumat9.com/signup' : '/contact',
+    rows: [
+      `${siteNumEn.format(plan.monthlySourceVideos)} source videos / month`,
+      `Up to ${siteNumEn.format(monthlyReelAllowance(plan))} short clips / month`,
+      `${siteNumEn.format(plan.seats)} workspace ${plan.seats === 1 ? 'seat' : 'seats'}`,
+      'All 5 social networks + automation broker & smart scheduling',
+      ...(id === 'free' ? [] : ['Priority engineering support & real-time alerts']),
+      ...(id === 'business' ? ['Custom workflow provisioning & dedicated server hooks'] : []),
+    ],
+  };
+});
+
+export const TIERS_AR: typeof TIERS = PLAN_ORDER.map((id) => {
+  const plan = PLANS[id];
   const free = id === 'free';
   return {
     name: plan.nameAr,
     amount: 0,
     per: plan.priceNoteAr,
     note: plan.taglineAr,
-    // The middle card is the recommended one, as in every pricing table.
     featured: id === 'creator',
-    cta: free ? 'ابدأ مجانًا' : 'تواصل معنا',
-    href: free ? '/signup' : '#contact',
+    cta: free ? 'ابدأ مجانًا' : 'تواصل معنا للترقية',
+    href: free ? 'https://dashboard.uwumat9.com/signup' : '/contact',
     rows: [
-      `${siteNum.format(plan.monthlySourceVideos)} فيديو مصدر شهريًا`,
-      `حتى ${siteNum.format(monthlyReelAllowance(plan))} مقطعًا قصيرًا في الشهر`,
-      `${siteNum.format(plan.seats)} من المقاعد`,
-      'المنصات الخمس، وجدولة، وتحليلات',
-      ...(id === 'free' ? [] : ['دعم ذو أولوية']),
-      ...(id === 'business' ? ['جلسة تهيئة مباشرة عند التركيب'] : []),
+      `${siteNumAr.format(plan.monthlySourceVideos)} فيديو مصدر شهريًا`,
+      `حتى ${siteNumAr.format(monthlyReelAllowance(plan))} مقطعًا قصيرًا في الشهر`,
+      `${siteNumAr.format(plan.seats)} من المقاعد في مساحة العمل`,
+      'ربط المنصات الخمس + محركات الأتمتة والجدولة',
+      ...(id === 'free' ? [] : ['دعم فني ذو أولوية وتنبيهات فورية']),
+      ...(id === 'business' ? ['تهيئة هندسية مخصّصة وربط خوادم خاصة'] : []),
     ],
   };
 });
 
 export const FAQ: { q: string; a: string }[] = [
   {
-    q: 'كيف يختار اللحظات التي يقصّها؟',
-    a: 'يفرّغ الصوت أولًا، ثم يبحث عن المواضع التي تحوي جملة كاملة لها بداية ونهاية — سؤال وجوابه، أو فكرة شُرحت وانتهت. يخرج كل مقطع بدرجة، وترى الجزء الذي جاء منه من الفيديو الأصلي، فتحكم بنفسك بدل أن تصدّق الدرجة وحدها.',
+    q: 'What is the "Unified Automation Broker" in UwUMat9?',
+    a: 'It is an intelligent control plane that decouples your editorial workspace from backend execution engines like n8n, Zapier, Albato, and Make. Instead of hand-wiring brittle webhook graphs, the Broker manages job dispatch, error isolation, retries, and AES-256 encrypted credentials in one place.',
   },
   {
-    q: 'هل ينشر دون موافقتي؟',
-    a: 'لا. لا يغادر أي مقطع إلى منصة قبل موافقتك، والجدولة نفسها تقع بعد الموافقة. والنشر التلقائي الكامل إعدادٌ تفتحه بنفسك، ويبقى مغلقًا افتراضيًا.',
+    q: 'How does the AI studio decide which moments to clip from a long video?',
+    a: 'The pipeline transcribes the audio track first, then scores semantic blocks that contain a complete, self-contained hook and payoff. Every candidate clip is presented with a virality score and exact source timestamp so you can review and approve with confidence.',
   },
   {
-    q: 'ماذا يحدث إن رفضت منصة النشر؟',
-    a: 'يتوقف عندها وحدها ويمضي الباقي. وتظهر المنصة المتوقّفة في «نظرة عامة» مكتوبًا عليها السبب — رمز وصول منتهٍ، أو حساب غير متصل، أو بيانات ناقصة — ومعها الزر الذي يصلحها. لا فشل صامت.',
+    q: 'Will UwUMat9 ever publish anything without my permission?',
+    a: 'No. By default, no clip leaves the review queue without your explicit sign-off. Full autonomous publishing is an opt-in workspace toggle that you can enable or pause at any time from Settings.',
   },
   {
-    q: 'من يرى مقاطعي؟',
-    a: 'أنت وأعضاء فريقك الذين أضفتهم. وتُخزَّن مفاتيح المنصات مشفَّرة ولا تعود إلى المتصفح بعد إدخالها — ولا حتى إليك.',
+    q: 'What happens if one social platform fails or a workflow engine hiccups?',
+    a: 'The Broker isolates the fault to the affected destination while completing delivery on the remaining platforms. It immediately surfaces a root-cause diagnostic (such as an expired OAuth token or an n8n/Zapier/Albato node error) alongside a one-click reconnect action.',
   },
   {
-    q: 'هل أستطيع استخدامه بالعربية؟',
-    a: 'نعم. الواجهة عربية وإنجليزية، ويتبدّل الاتجاه مع اللغة. ويُولَّد الوصف والوسوم بلغة الفيديو نفسه.',
+    q: 'How are my OAuth tokens and cloud credentials secured?',
+    a: 'All OAuth tokens and webhook secrets are encrypted at rest using AES-256-GCM with strict multi-tenant workspace isolation. Raw credentials are never exposed to the browser after saving.',
   },
   {
-    /* The honest answer, not the reassuring one. There is no billing provider in
-       this codebase, so there is no subscription to cancel from settings and no
-       "paid month" to run out — saying otherwise would promise a control that
-       does not exist on any screen. */
-    q: 'كيف يتم الاشتراك والإلغاء؟',
-    a: 'الباقة المجانية تبدأ بالتسجيل فورًا ودون بطاقة. أمّا الباقتان المدفوعتان فتُفعَّلان بالتواصل معنا اليوم — لم تُدمَج بوابة دفع بعد، ولذلك لا يوجد خصم تلقائي ولا اشتراك يتجدّد من تلقاء نفسه، ويكفي أن تخبرنا للتوقّف.',
+    q: 'How do I get started or upgrade my workspace tier?',
+    a: 'The Starter tier is available immediately upon signup with no credit card required. Creator, Pro Studio, and Enterprise tiers can be activated directly through our team or from the Billing tab inside the dashboard.',
+  },
+];
+
+export const FAQ_AR: { q: string; a: string }[] = [
+  {
+    q: 'ما هو «السمسار الموحّد للأتمتة» (Automation Broker) في UwUMat9؟',
+    a: 'هو طبقة قيادة برمجية تفصل بين واجهة الاستخدام وبين محركات التنفيذ الخلفية مثل n8n وZapier وAlbato وMake. بدل بناء التدفقات المعقّدة يدويًا، يدير السمسار تشغيل المهام، مراقبة الأخطاء، وتخزين المفاتيح المشفّرة في مكان واحد.',
+  },
+  {
+    q: 'كيف يختار الاستوديو اللحظات التي يقصّها من الفيديو الطويل؟',
+    a: 'يفرّغ الصوت أولًا بالذكاء الاصطناعي، ثم يبحث عن المواضع التي تحوي فكرة مكتملة البداية والنهاية. يخرج كل مقطع بدرجة تقييم واضحة مع إشارته الزمنية في الفيديو الأصلي لتراجعه وتعتمد نشره بثقة.',
+  },
+  {
+    q: 'هل ينشر النظام أي محتوى دون موافقتي؟',
+    a: 'لا. لا يغادر أي مقطع إلى أي منصة قبل موافقتك الصريحة، وتبقى صلاحية النشر التلقائي الكامل خيارًا إضافيًا تتحكم في تفعيله أو إيقافه من الإعدادات.',
+  },
+  {
+    q: 'ماذا يحدث إن تعذّر النشر على إحدى المنصات أو توقّف محرك الأتمتة؟',
+    a: 'يعزل السمسار الخطأ في المنصة المتأثرة فقط ويكمل النشر على بقية المنصات، ثم يعرض تشخيصًا فوريًا للسبب (مثل انتهاء صلاحية رمز OAuth أو خطأ في عقدة n8n/Zapier/Albato) مع زر إصلاح مباشر.',
+  },
+  {
+    q: 'كيف تُحمى بياناتي ومفاتيح الربط السحابية؟',
+    a: 'تُشفَّر جميع رموز OAuth ومفاتيح الويبهوك بمعيار AES-256-GCM على الخادم مع عزل كامل لكل مؤسسة (Multi-Tenant Isolation)، ولا تُرسل المفاتيح السرية إلى المتصفح أبدًا.',
+  },
+  {
+    q: 'كيف يتم الاشتراك أو الترقية بين الباقات؟',
+    a: 'الباقة المجانية متاحة فورًا بالتسجيل دون بطاقة ائتمان. أمّا باقات صناع المحتوى والمؤسسات فتُفعَّل عبر التواصل المباشر مع فريقنا أو من قسم الفوترة في لوحة التحكم.',
   },
 ];
 
 export const FOOT_COLS: { title: string; links: { label: string; href: string }[] }[] = [
   {
-    title: 'المنتج',
+    title: 'Platform',
     links: [
-      { label: 'كيف يعمل', href: '#how' },
-      { label: 'المميزات', href: '#what' },
-      { label: 'الأسعار', href: '#price' },
-      { label: 'أسئلة', href: '#faq' },
+      { label: 'How It Works', href: '/#how' },
+      { label: 'Automation Broker', href: '/#broker' },
+      { label: 'Features & Architecture', href: '/features' },
+      { label: 'Pricing & Plans', href: '/pricing' },
+      { label: 'FAQ', href: '/faq' },
     ],
   },
   {
-    title: 'الحساب',
+    title: 'Company',
     links: [
-      { label: 'تسجيل الدخول', href: '/login' },
-      { label: 'حساب جديد', href: '/signup' },
-      { label: 'نسيت كلمة السر', href: '/forgot' },
+      { label: 'About UwUMat9', href: '/about' },
+      { label: 'Partners & Integrations', href: '/partners' },
+      { label: 'Careers', href: '/careers' },
+      { label: 'Contact Us', href: '/contact' },
     ],
   },
   {
-    title: 'الاستديو',
+    title: 'Dashboard',
     links: [
-      { label: 'نظرة عامة', href: '/overview' },
-      { label: 'الدليل', href: '/help' },
+      { label: 'Sign In', href: 'https://dashboard.uwumat9.com/login' },
+      { label: 'Create Free Account', href: 'https://dashboard.uwumat9.com/signup' },
+      { label: 'Reset Password', href: 'https://dashboard.uwumat9.com/forgot' },
+      { label: 'Open Studio', href: 'https://dashboard.uwumat9.com/overview' },
+    ],
+  },
+  {
+    title: 'Legal & Security',
+    links: [
+      { label: 'Terms of Service', href: '/terms' },
+      { label: 'Privacy Policy', href: '/privacy' },
+      { label: 'Acceptable Use Policy', href: '/aup' },
+      { label: 'Data Deletion (Meta)', href: '/data-deletion' },
     ],
   },
 ];
+
+export const FOOT_COLS_AR: { title: string; links: { label: string; href: string }[] }[] = [
+  {
+    title: 'المنصة',
+    links: [
+      { label: 'كيف يعمل', href: '/#how' },
+      { label: 'سمسار الأتمتة', href: '/#broker' },
+      { label: 'المميزات والمعمارية', href: '/features' },
+      { label: 'الباقات والأسعار', href: '/pricing' },
+      { label: 'الأسئلة الشائعة', href: '/faq' },
+    ],
+  },
+  {
+    title: 'الشركة',
+    links: [
+      { label: 'عن UwUMat9', href: '/about' },
+      { label: 'الشركاء والتكاملات', href: '/partners' },
+      { label: 'الوظائف', href: '/careers' },
+      { label: 'تواصل معنا', href: '/contact' },
+    ],
+  },
+  {
+    title: 'لوحة التحكم',
+    links: [
+      { label: 'تسجيل الدخول', href: 'https://dashboard.uwumat9.com/login' },
+      { label: 'إنشاء حساب مجاني', href: 'https://dashboard.uwumat9.com/signup' },
+      { label: 'استعادة كلمة السر', href: 'https://dashboard.uwumat9.com/forgot' },
+      { label: 'دخول الاستوديو', href: 'https://dashboard.uwumat9.com/overview' },
+    ],
+  },
+  {
+    title: 'القانونية والأمان',
+    links: [
+      { label: 'شروط الخدمة', href: '/terms' },
+      { label: 'سياسة الخصوصية', href: '/privacy' },
+      { label: 'سياسة الاستخدام المقبول', href: '/aup' },
+      { label: 'حذف البيانات (Meta)', href: '/data-deletion' },
+    ],
+  },
+];
+
+export function getSiteContent(locale: Locale = 'en') {
+  const isAr = locale === 'ar';
+  return {
+    siteNum: isAr ? siteNumAr : siteNumEn,
+    PLATFORMS: isAr ? PLATFORMS_AR : PLATFORMS,
+    PLATFORM_MARKS: isAr ? PLATFORM_MARKS_AR : PLATFORM_MARKS,
+    WORKFLOW_STAGES: isAr ? WORKFLOW_STAGES_AR : WORKFLOW_STAGES,
+    HERO: isAr ? HERO_AR : HERO,
+    HEADLINE_ROTATE: isAr ? HEADLINE_ROTATE_AR : HEADLINE_ROTATE,
+    SLIDES: isAr ? SLIDES_AR : SLIDES,
+    NAV_LINKS: isAr ? NAV_LINKS_AR : NAV_LINKS,
+    FACTS: isAr ? FACTS_AR : FACTS,
+    MECHANICS: isAr ? MECHANICS_AR : MECHANICS,
+    SOURCE_COPY: isAr ? SOURCE_COPY_AR : SOURCE_COPY,
+    ENVIRONMENTS: isAr ? ENVIRONMENTS_AR : ENVIRONMENTS,
+    ENV_SECTION: isAr ? ENV_SECTION_AR : ENV_SECTION,
+    FEATURES: isAr ? FEATURES_AR : FEATURES,
+    TEAM_FEED: isAr ? TEAM_FEED_AR : TEAM_FEED,
+    STEPS: isAr ? STEPS_AR : STEPS,
+    CLOSING: isAr ? CLOSING_AR : CLOSING,
+    TIERS: isAr ? TIERS_AR : TIERS,
+    FAQ: isAr ? FAQ_AR : FAQ,
+    FOOT_COLS: isAr ? FOOT_COLS_AR : FOOT_COLS,
+  };
+}

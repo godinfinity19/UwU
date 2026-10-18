@@ -96,9 +96,9 @@ async function fetchGraphJson<T>(
     const graphError = graphErrorSchema.safeParse(body)
     const code = graphError.success ? graphError.data.error?.code : undefined
     if (res.status === 401 || code === GRAPH_CODE_TOKEN_EXPIRED) {
-      throw new UserFacingError('توكن فيسبوك انتهى — أعد الربط بتوكن جديد')
+      throw new UserFacingError('Facebook token expired — please reconnect with a fresh token')
     }
-    throw new Error(`facebook graph ${path} responded ${res.status} (code ${code ?? '؟'})`)
+    throw new Error(`facebook graph ${path} responded ${res.status} (code ${code ?? '?'})`)
   }
 
   const parsed = schema.safeParse(body)
@@ -120,7 +120,7 @@ export const fetchFacebookInsights: InsightsAdapter = async (
     getSecret(orgId, SECRET_KEYS.facebookPageId),
     getSecret(orgId, SECRET_KEYS.facebookPageToken),
   ])
-  if (!pageId || !pageToken) throw new UserFacingError('اربط فيسبوك أولًا')
+  if (!pageId || !pageToken) throw new UserFacingError('Connect Facebook first')
 
   /**
    * `allSettled`, not `all`.

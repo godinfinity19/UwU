@@ -73,7 +73,7 @@ export function DashboardShell({
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
         >
-          تخطَّ إلى المحتوى
+          Skip to content
         </a>
 
         <div className="mx-auto flex min-h-dvh max-w-shell">
@@ -83,7 +83,7 @@ export function DashboardShell({
             <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
             <main
               id="main"
-              className="flex flex-1 flex-col gap-5 bg-paper px-4 pb-24 pt-5 lg:px-6 lg:pb-28 lg:pt-6"
+              className="flex flex-1 flex-col gap-4 bg-paper px-4 pb-16 pt-4 lg:px-6 lg:pb-20 lg:pt-5"
             >
               {children}
             </main>

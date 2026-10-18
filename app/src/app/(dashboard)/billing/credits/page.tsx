@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
  * its own — the only in-flight state left is the snapshot's `retry()`.
  *
  * A failed read degrades to the view's error card instead of a 500: a person on
- * their billing page during a database blip should see "تعذّر" with a retry, not
+ * their billing page during a database blip should see an error state with a retry, not
  * lose the whole page — the plan card and the comparison table need no query.
  */
 export default async function CreditsPage() {
@@ -38,7 +38,7 @@ export default async function CreditsPage() {
       // an unexpected shape still surfaces — silently rendering "0 used" on a
       // billing page would be inventing a favourable fact
       console.error('[credits] quota read failed:', error);
-      failure = 'حدث خطأ غير متوقع أثناء قراءة الحصة — أعد المحاولة بعد قليل.';
+      failure = 'An unexpected error occurred while reading your quota — please try again shortly.';
     }
   }
 

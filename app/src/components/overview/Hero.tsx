@@ -18,36 +18,6 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 import { SkelBlock, SkelLine } from '@/components/ui/States';
 
-/**
- * The hero, in three states.
- *
- * `setup` — R6. A new workspace is guided, never rendered as a wall of zeroes.
- * `alert` — every blocking failure in the product, with its route to a fix (R1).
- * `live`  — the boring, correct state, which most days is the right answer.
- *
- * The state is derived, not chosen: it falls out of whether anything is wrong.
- * That is why "everything is fine" cannot be faked by a card that forgot to
- * check, and why fixing the last alert visibly changes the top of the page.
- *
- * ## Four surfaces, one clock
- *
- * The copy, the action row, the recent-video card and the sparkle field all take
- * their timing from `lib/motion.ts` (`HERO_*`), so the hero arrives as one event
- * rather than as four components that each happen to animate. The copy leads, the
- * row follows a third of a second later, and the sparks land last — after the
- * data, which is what makes them read as its consequence.
- *
- * **The animation is on MOUNT, not on scroll.** Every other block in the app
- * enters through `Reveal` + an IntersectionObserver; the hero is already on
- * screen when the page arrives, so an observer either fires on the first frame
- * (an entrance with no beat) or, on a short viewport, never fires at all.
- *
- * ## `overflow-hidden` on the section is a contract
- *
- * `HeroSparkles` starts its sparks hundreds of pixels outside the section and
- * relies on this element to clip them until they cross the edge. There is no
- * second mask. Remove the class and sparks fly across the page.
- */
 export function Hero() {
   const { view, stateOf, openOverlay } = useStudio();
   const t = useT();
@@ -56,59 +26,35 @@ export function Hero() {
 
   if (state === 'loading') {
     return (
-      <div className="relative h-[236px] overflow-hidden rounded-card border border-ink-900 bg-ink-900 p-6">
-        <div className="flex flex-col gap-4">
+      <div className="relative h-[196px] overflow-hidden rounded-card border border-ink-900 bg-ink-900 p-5">
+        <div className="flex flex-col gap-3">
           <SkelLine w={120} h={9} className="opacity-20" />
-          <SkelBlock className="h-8 w-[62%] opacity-20" />
-          <SkelLine w="42%" h={8} className="opacity-20" />
+          <SkelBlock className="h-7 w-[58%] opacity-20" />
+          <SkelLine w="40%" h={8} className="opacity-20" />
         </div>
       </div>
     );
   }
 
-  /**
-   * `ParallaxPoster` is a *background layer* — `absolute inset-0 -z-10`. It has
-   * to live inside a positioned, sized wrapper. Used as the outer element it has
-   * no positioned ancestor to resolve against, so it lays itself out against the
-   * viewport and the whole hero escapes to sit under the page.
-   */
   return (
-    <section className="on-ink relative isolate min-h-[252px] overflow-hidden rounded-card border border-ink-900 text-white shadow-card">
+    <section className="on-ink relative isolate min-h-[204px] overflow-hidden rounded-card border border-ink-900 text-white shadow-card">
       <ParallaxPoster accent={view.data.sources[0]?.tint ?? '#D9542B'} />
       <HeroSparkles />
       <RecentVideo />
 
-      {/* The automation's health, anchored in the top-end corner opposite the
-          alert badge. It used to sit in the button row behind an `ms-auto`, which
-          left it floating in whatever space the buttons happened not to use — a
-          readout with no home. Two status chips in two opposite corners is a
-          header: what is wrong on one side, whether the factory is running on the
-          other. */}
       <N8nPulse />
 
-      <div className="relative flex min-h-[252px] flex-col justify-between gap-5 p-6">
-        {/* ── the copy ───────────────────────────────────────────────────────
-            The end-padding reserves the recent-video card's column and ONLY this
-            block carries it, because the card occupies the top of that column and
-            not the bottom. The number is DERIVED: `end-6` (24px) + `CARD_W` (272)
-            + clearance. **Change `CARD_W` in `RecentVideo` and change this.** The
-            card hides below `lg` and the reservation goes with it.
-
-            The presence child doubles as the copy's stagger parent, so the state
-            exchange and the first-paint entrance are one animation rather than a
-            block fade with a second entrance nested inside it. */}
-        <div className="lg:pe-[320px]">
-          <AnimatePresence mode="wait">
-            <motion.div key={view.hero} variants={heroParent} initial="hidden" animate="shown" exit="out">
-              {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
-            </motion.div>
-          </AnimatePresence>
+      <div className="relative flex min-h-[204px] flex-col justify-between gap-4 p-5">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center lg:pe-[300px]">
+          <div className="min-w-0 flex-1">
+            <AnimatePresence mode="wait">
+              <motion.div key={view.hero} variants={heroParent} initial="hidden" animate="shown" exit="out">
+                {view.hero === 'setup' ? <Setup /> : view.hero === 'alert' ? <Alerts /> : <Live />}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
 
-        {/* ── the action row ─────────────────────────────────────────────────
-            Buttons at the start, the news line taking whatever is left. They wrap
-            onto separate lines below `sm`, which is the right failure: a ticker
-            squeezed beside two buttons on a phone has no room to be read. */}
         <motion.div
           className="flex flex-wrap items-center gap-3"
           variants={heroParent}
@@ -143,35 +89,14 @@ export function Hero() {
   );
 }
 
-/**
- * The travelling entrance, or the flat one.
- *
- * `useReduce()` is false on the render that mounts and flips a commit later, so
- * framer has already written `y: 14` inline by the time the flat variant arrives
- * — which is why `heroChildFlat` names `y` as well as `opacity`. See the note
- * above `revealChildFlat` in `lib/motion.ts`.
- */
 function useHeroChild() {
   return useReduce() ? heroChildFlat : heroChild;
 }
 
-/**
- * The automation's heartbeat — one dot, four states it can actually be in.
- *
- * The design source drew a single pulsing dot and rendered it only when a pulse
- * existed, so the two states that matter most — "never connected" and "connected
- * but the workflow is not installed" — showed **nothing at all**, which is the
- * one moment the owner needs to be told something. The states come straight from
- * `deriveAutomation`, so this cannot claim a health the data does not support.
- *
- * It stays a dot on purpose (the owner's constraint): the difference is carried
- * by fill, ring and motion, not by size or an icon. Only the live state animates
- * — a pulse that never stops means nothing, and a pulse on a dead connection is
- * a lie.
- */
 function N8nPulse() {
   const { view } = useStudio();
   const { locale } = usePrefs();
+  const isAr = locale === 'ar';
   const a = view.automation;
 
   const state = !view.data.n8n.connected
@@ -188,7 +113,11 @@ function N8nPulse() {
       ring: 'border-brand-lift/70',
       pulse: true,
       text: 'text-white/60',
-      label: a.lastPulse ? `n8n · ${since(a.lastPulse, locale)}` : 'n8n · نشِط',
+      label: a.lastPulse
+        ? `n8n · ${since(a.lastPulse, locale)}`
+        : isAr
+          ? 'n8n · نشِط'
+          : 'n8n · active',
       href: null as string | null,
     },
     degraded: {
@@ -196,16 +125,15 @@ function N8nPulse() {
       ring: 'border-warning-lift/60',
       pulse: false,
       text: 'text-warning-lift/90',
-      label: `n8n · ${a.failedRuns} تشغيلة فشلت`,
+      label: isAr ? `n8n · ${a.failedRuns} تشغيلة فشلت` : `n8n · ${a.failedRuns} failed`,
       href: '/connections',
     },
     setup: {
-      // hollow, not filled: the connection exists, the work does not
       dot: 'bg-transparent border border-white/70',
       ring: 'border-white/25',
       pulse: false,
       text: 'text-white/70',
-      label: 'n8n · الـworkflow غير مثبّت',
+      label: isAr ? 'n8n · الـworkflow غير مثبّت' : 'n8n · workflow not installed',
       href: '/connections',
     },
     offline: {
@@ -213,7 +141,7 @@ function N8nPulse() {
       ring: 'border-white/10',
       pulse: false,
       text: 'text-white/45',
-      label: 'n8n · غير مربوط',
+      label: isAr ? 'n8n · غير مربوط' : 'n8n · disconnected',
       href: '/connections',
     },
   }[state];
@@ -228,18 +156,11 @@ function N8nPulse() {
     </>
   );
 
-  /* A chip, not loose text: it has to hold its own against a photographic poster
-     behind it, and a corner readout with no edge reads as something that fell
-     there. Ink at 55% plus a blur keeps it legible over any frame. */
   const className = cn(
-    // `/10`, not `/12`: the opacity scale in this config has no 12 step, so
-    // `border-white/12` compiles to nothing at all and the chip loses its edge.
     'absolute end-6 top-5 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-ink-900/55 px-[10px] py-[5px] font-mono text-mono-sm backdrop-blur-[6px]',
     S.text,
   );
 
-  /* A state that needs action is a link; a healthy one is a readout. A readout
-     that looks clickable and is not is its own small lie. */
   return S.href ? (
     <Link
       href={S.href}
@@ -260,21 +181,11 @@ function Live() {
 
   return (
     <div className="max-w-prose">
-      {/* Each line is its own variant child, so the badge, the headline and the
-          body arrive one beat apart. `motion.div` wrappers rather than motion on
-          the elements themselves: `StatusPill` is not a motion component, and
-          giving the h2 its own transform would fight the type's own metrics. */}
       <motion.div variants={child}>
-        <StatusPill tone="ok" className="mb-3 border-white/25 bg-white/10 text-white">
+        <StatusPill tone="ok" className="mb-3 border-white/25 bg-ink-850 text-white">
           {t('ov.hero.allGood')}
         </StatusPill>
       </motion.div>
-      {/*
-        h2, not h1. `PageHeader` already emitted the page's only h1 immediately
-        above this, so a second one at level 1 gives the route two top-level
-        headings — a heading rotor that lands twice at the top, and a type scale
-        (hero 26px) that outranks the page title (24px) it is subordinate to.
-      */}
       <motion.h2 variants={child} className="text-hero font-semibold text-white">
         {t('ov.hero.liveTitle', {
           clips: compact(view.publishing.publishedClips, locale),
@@ -295,7 +206,7 @@ function Setup() {
   return (
     <div className="max-w-prose">
       <motion.div variants={child}>
-        <StatusPill tone="info" className="mb-3 border-white/25 bg-white/10 text-white">
+        <StatusPill tone="info" className="mb-3 border-white/25 bg-ink-850 text-white">
           {t('ov.hero.firstRun')}
         </StatusPill>
       </motion.div>

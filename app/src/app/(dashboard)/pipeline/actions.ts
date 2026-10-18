@@ -36,7 +36,7 @@ const youtubeUrl = z
   .trim()
   .url()
   .refine((u) => /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)/.test(u), {
-    message: 'رابط يوتيوب غير صالح.',
+    message: 'Invalid YouTube URL.',
   })
 const clipId = z.string().uuid()
 /** Derived from the publish registry so the boundary can never drift from the
@@ -57,7 +57,7 @@ async function resolveOrg(): Promise<{ orgId: string; role: MemberRole } | { err
     const { orgId, role } = await getActiveOrg(supabase)
     return { orgId, role }
   } catch {
-    return { error: { ok: false, message: 'سجّل الدخول من جديد.' } }
+    return { error: { ok: false, message: 'Please sign in again.' } }
   }
 }
 
@@ -94,7 +94,7 @@ async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): P
     revalidatePath('/pipeline')
     return result
   } catch (e) {
-    return { ok: false, message: toUserMessage(e, 'تعذّر بدء التشغيل — راجع اتصال n8n.') }
+    return { ok: false, message: toUserMessage(e, 'Could not start run — check your n8n connection.') }
   }
 }
 
@@ -113,7 +113,7 @@ async function runTrigger(fn: (t: PipelineTrigger) => Promise<TriggerResult>): P
  */
 export async function startClipJob(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = youtubeUrl.safeParse(String(formData.get('url') ?? ''))
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'رابط غير صالح.' }
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Invalid URL.' }
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
@@ -125,7 +125,7 @@ export async function startClipJob(_prev: ActionState, formData: FormData): Prom
   if (result?.ok && existing) {
     return {
       ...result,
-      message: `هذا الفيديو قُصّ من قبل (${existing.clip_count} مقطع) — نعيد قصّه الآن ✅ ستُضاف المقاطع الجديدة بجانب القديمة خلال ~١٥ دقيقة.`,
+      message: `This video was already clipped (${existing.clip_count} clips) — re-clipping now ✅ New clips will be added alongside the existing ones in ~15 minutes.`,
     }
   }
   return result
@@ -170,9 +170,9 @@ export async function publishClipToTargets(
   confirmed = false,
 ): Promise<ActionState> {
   const id = z.string().uuid().safeParse(clipId)
-  if (!id.success) return { ok: false, message: 'مقطع غير صالح.' }
+  if (!id.success) return { ok: false, message: 'Invalid clip.' }
   const parsed = z.array(publishTargetSchema).min(1).max(10).safeParse(rawTargets)
-  if (!parsed.success) return { ok: false, message: 'اختر منصة واحدة على الأقل.' }
+  if (!parsed.success) return { ok: false, message: 'Select at least one platform.' }
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
@@ -191,7 +191,7 @@ export async function publishClipToTargets(
    * `evaluatePublishGuard` has existed in `lib/guardrails/policy.ts` since the
    * first phase, its own doc comment claims "no action bypasses these", and it had
    * **no call site**: the transplanted capability registry documents the gap
-   * verbatim ("يُحفظ الحد اليومي لكن لا أحد يفرضه"). So `daily_post_limit` and
+   * verbatim ("daily limit is saved, but nothing enforces it"). So `daily_post_limit` and
    * `require_publish_confirmation` were settings the owner could change that
    * changed nothing — a lie told by the settings page.
    *
@@ -216,15 +216,15 @@ export async function publishClipToTargets(
    * switch and both doors read it.
    */
   const status = await getClipStatus(org.orgId, id.data)
-  if (status === null) return { ok: false, message: 'المقطع غير موجود.' }
+  if (status === null) return { ok: false, message: 'Clip not found.' }
   const reviewed = status === 'approved' || (policy.allow_publish_without_review && status === 'draft')
   if (!reviewed) {
     return {
       ok: false,
       message:
         status === 'draft'
-          ? 'المقطع ما يزال مسوّدة ويحتاج مراجعة. اعتمده من صفحة المحتوى، أو فعّل «النشر دون مراجعة» من إعداد المحتوى.'
-          : 'المقطع ليس في حالة تسمح بالنشر.',
+          ? 'This clip is still a draft and requires review. Approve it on the Content page, or enable "Publish without review" in Content Settings.'
+          : 'This clip is not in a publishable state.',
     }
   }
 
@@ -271,7 +271,7 @@ export async function publishClipToTargets(
       const claimable: ClipStatus[] = policy.allow_publish_without_review ? ['draft', 'approved'] : ['approved']
       const gated = await setClipStatusIfCurrent(org.orgId, id.data, claimable, 'scheduled')
       if (!gated) {
-        return { ok: false, message: 'تغيّرت حالة المقطع قبل أن نبدأ — حدّث الصفحة وحاول مرة أخرى.' }
+        return { ok: false, message: 'Clip status changed before publishing started — refresh the page and try again.' }
       }
       const storageUrl = await getClipPresignedUrl(org.orgId, id.data)
       for (const t of nowTargets) {
@@ -295,15 +295,15 @@ export async function publishClipToTargets(
     revalidatePath('/pipeline')
 
     if (published === 0 && scheduled === 0 && failed === 0) {
-      return { ok: false, message: 'المنصات المختارة كلها منشورة أو مجدولة بالفعل.' }
+      return { ok: false, message: 'All selected platforms are already published or scheduled.' }
     }
     const parts: string[] = []
-    if (published) parts.push(`نشر على ${published} منصة`)
-    if (scheduled) parts.push(`جدولة ${scheduled}`)
-    if (failed) parts.push(`فشل ${failed}`)
+    if (published) parts.push(`Published to ${published} platform${published === 1 ? '' : 's'}`)
+    if (scheduled) parts.push(`Scheduled ${scheduled}`)
+    if (failed) parts.push(`Failed ${failed}`)
     return { ok: published + scheduled > 0, message: `${parts.join(' • ')} ✅` }
   } catch (e) {
-    return { ok: false, message: toUserMessage(e, 'تعذّر النشر — راجع اتصال n8n.') }
+    return { ok: false, message: toUserMessage(e, 'Could not publish — check your n8n connection.') }
   }
 }
 
@@ -368,7 +368,7 @@ export async function saveClipMetadata(_prev: ActionState, formData: FormData): 
       caption: String(formData.get('caption') ?? ''),
       hashtags: String(formData.get('hashtags') ?? ''),
     })
-  if (!parsed.success) return { ok: false, message: 'بيانات غير صالحة.' }
+  if (!parsed.success) return { ok: false, message: 'Invalid data.' }
 
   const org = await resolveOrg()
   if ('error' in org) return org.error
@@ -384,8 +384,8 @@ export async function saveClipMetadata(_prev: ActionState, formData: FormData): 
     revalidatePath('/pipeline')
     revalidatePath('/content')
     revalidatePath('/studio')
-    return { ok: true, message: 'تم حفظ التعديلات ✅' }
+    return { ok: true, message: 'Changes saved ✅' }
   } catch (e) {
-    return { ok: false, message: toUserMessage(e, 'تعذّر حفظ التعديلات.') }
+    return { ok: false, message: toUserMessage(e, 'Could not save changes.') }
   }
 }

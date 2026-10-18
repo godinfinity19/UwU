@@ -29,10 +29,10 @@ export function evaluatePublishGuard(
   postsPublishedToday: number,
 ): GuardDecision {
   if (settings.daily_post_limit > 0 && postsPublishedToday >= settings.daily_post_limit) {
-    return { status: 'blocked', reason: `تعدّى الحد اليومي للنشر (${settings.daily_post_limit}).` }
+    return { status: 'blocked', reason: `Daily publishing limit exceeded (${settings.daily_post_limit}).` }
   }
   if (settings.require_publish_confirmation) {
-    return { status: 'needs_confirmation', reason: 'النشر يتطلب تأكيدًا يدويًا قبل التنفيذ.' }
+    return { status: 'needs_confirmation', reason: 'Publishing requires manual confirmation before execution.' }
   }
   return { status: 'allow' }
 }

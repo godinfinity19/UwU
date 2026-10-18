@@ -69,13 +69,13 @@ export default function GoalsPage(): ReactElement {
                 <Stat
                   k={t('goals.stat.ahead')}
                   v={ahead}
-                  d={`من ${view.goals.length}`}
+                  d={`of ${view.goals.length}`}
                   tone={ahead > 0 ? 'ok' : undefined}
                 />
                 <Stat
                   k={t('goals.stat.behind')}
                   v={behind.length}
-                  d={behind.length > 0 ? t('goals.stat.behindSub') : 'لا يوجد'}
+                  d={behind.length > 0 ? t('goals.stat.behindSub') : 'None'}
                   tone={behind.length > 0 ? 'warn' : undefined}
                 />
                 <Stat
@@ -148,7 +148,7 @@ function GoalTile({ g }: { g: GoalView }): ReactElement {
         stroke={12}
       >
         <span className="text-tile font-bold tabular-nums">{g.achieved}</span>
-        <span className="eyebrow mt-[2px]">من {g.goal.target}</span>
+        <span className="eyebrow mt-[2px]">of {g.goal.target}</span>
       </ProgressRing>
 
       <p className={cn('text-center text-xs leading-relaxed', g.ahead ? 'text-success-ink' : 'text-warning-ink')}>
@@ -160,7 +160,7 @@ function GoalTile({ g }: { g: GoalView }): ReactElement {
       <dl className="w-full">
         <KV k={t('goals.paceSays')} v={t('unit.clips', { n: g.expected })} />
         <KV k={t('goals.elapsed')} v={<span className="ltr-num">{g.elapsedPct}%</span>} />
-        <KV k={t('goals.left')} v={`${g.daysLeft} يوم`} />
+        <KV k={t('goals.left')} v={`${g.daysLeft} days`} />
         <KV k={t('goals.perWeek')} v={perWeek === null ? '—' : String(perWeek)} />
       </dl>
 
@@ -198,13 +198,13 @@ function NoGoals(): ReactElement {
             headline={t('ov.goal.empty')}
             body={
               tableMissing
-                ? 'جدول الأهداف غير موجود في قاعدة البيانات بعد — الهجرة 0010 هي التي تضيفه. فور تطبيقها، سيُقاس كل هدف هنا على وتيرته.'
-                : 'الجدول موجود لكن لا صفوف فيه. الأهداف تُضبط من قاعدة البيانات حاليًا، ولا توجد شاشة لإضافتها بعد.'
+                ? 'The goals table has not been created in the database yet — migration 0010 adds it. Once applied, every goal will be tracked against its pace here.'
+                : 'The goals table exists but has no rows yet. Goals are currently configured directly in the database.'
             }
             /* The only honest action on this page: if nothing has been published
                there is no count for a goal to measure, and production is where
                that starts. Otherwise no control at all. */
-            action={published === 0 ? { label: 'ابدأ إنتاج', href: '/studio' } : undefined}
+            action={published === 0 ? { label: 'Start Production', href: '/studio' } : undefined}
           />
         </Card>
       </RevealBlock>
@@ -214,7 +214,7 @@ function NoGoals(): ReactElement {
       {published > 0 ? (
         <RevealBlock>
           <Card>
-            <CardHead title="الرقم الذي يُقاس عليه أي هدف" />
+            <CardHead title="Baseline Metric for All Goals" />
             <dl className="grid grid-cols-2 gap-4">
               <Stat k={t('goals.stat.published')} v={published} d={t('goals.stat.publishedSub')} />
               <Stat
@@ -247,8 +247,8 @@ function PaceExplainer(): ReactElement {
       <p className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
         <Icon name="info" size={13} className="mt-[2px] shrink-0" />
         <span>
-          الصفحة تقرأ جدول <span className="ltr">goals</span> وتقيسه فقط — لا إضافة ولا تعديل هدف من الواجهة بعد،
-          والصفوف تُضبط من قاعدة البيانات.
+          This page reads and evaluates the <span className="ltr">goals</span> table — goal creation and editing are
+          currently managed in the database.
         </span>
       </p>
     </Card>

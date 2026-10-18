@@ -25,20 +25,20 @@ export default function DashboardError({
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-prose flex-col items-center justify-center gap-4 px-5 text-center">
-      <h1 className="font-display text-page font-semibold text-ink-900">تعذّر تحميل لوحة التحكم</h1>
+      <h1 className="font-display text-page font-semibold text-ink-900">Could Not Load Dashboard</h1>
       <p className="text-body leading-relaxed text-ink-500">
-        حدث خطأ أثناء قراءة بيانات المساحة. المشكلة مسجّلة عندنا بالتفصيل — حاول مرة أخرى، وإذا تكرر
-        الخطأ عدة مرات فهناك شيء يحتاج إصلاحًا لا مجرد إعادة تحميل.
+        An error occurred while reading workspace data. The details have been logged — please try again, and if the
+        issue persists, check your database connection or migrations.
       </p>
       {error.digest ? (
-        <p className="ltr-num font-mono text-mono-sm text-ink-400">مرجع الخطأ: {error.digest}</p>
+        <p className="ltr-num font-mono text-mono-sm text-ink-400">Error reference: {error.digest}</p>
       ) : null}
       <button
         type="button"
         onClick={reset}
         className="mt-2 grid h-11 place-items-center rounded-full bg-ink-900 px-6 text-body font-medium text-white transition-colors duration-150 hover:bg-ink-700"
       >
-        حاول مرة أخرى
+        Try Again
       </button>
     </div>
   )

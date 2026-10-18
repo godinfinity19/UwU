@@ -15,7 +15,7 @@ function SubmitButton() {
       className="btn-pop inline-flex min-h-11 items-center gap-1.5 px-5 py-2.5 text-sm"
     >
       {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-      حفظ في الخزنة
+      Save to vault
     </button>
   )
 }
@@ -23,13 +23,13 @@ function SubmitButton() {
 /**
  * Manual connect: one input per credential field, labels and hints straight from
  * the platform's own docs. Saved values are never echoed back — a stored secret
- * shows as «محفوظ ✓» and an empty submit keeps whatever is there.
+ * shows as "Saved ✓" and an empty submit keeps whatever is there.
  *
  * `onlyKeys` narrows the field list, and it is not a convenience. The registry
  * lists every key a platform owns, and for an OAuth platform most of those are
  * the App REGISTRATION — TikTok's two "fields" are its Client Key and Secret,
- * which connect no account at all. Rendering them behind a door labelled «الربط
- * اليدوي» promises something the platform does not offer. The caller passes the
+ * which connect no account at all. Rendering them behind a door labelled "Manual
+ * connection" promises something the platform does not offer. The caller passes the
  * subset that genuinely is a connection (`manualFieldKeys`).
  *
  * The disconnect form that used to live at the bottom is gone. A destructive
@@ -70,13 +70,13 @@ export function ManualConnectForm({
                   {f.labelAr}
                   {f.required && <span className="text-danger"> *</span>}
                 </label>
-                {isSet && <span className="shrink-0 text-xs text-success">محفوظ ✓</span>}
+                {isSet && <span className="shrink-0 text-xs text-success">Saved ✓</span>}
               </div>
               <input
                 id={`${meta.id}-${f.vaultKey}`}
                 name={f.vaultKey}
                 type={f.secret ? 'password' : 'text'}
-                placeholder={isSet ? '•••• اتركه فارغًا للإبقاء على المحفوظ' : (f.placeholder ?? '')}
+                placeholder={isSet ? '•••• Leave blank to keep saved value' : (f.placeholder ?? '')}
                 autoComplete="off"
                 className="input-base ltr w-full text-sm"
               />
@@ -92,7 +92,7 @@ export function ManualConnectForm({
             rel="noreferrer"
             className="text-xs text-brand-dark underline-offset-2 hover:underline"
           >
-            وثائق المنصة الرسمية ↗
+            Official platform docs ↗
           </a>
         </div>
         {saveState && (

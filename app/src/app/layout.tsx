@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { IBM_Plex_Sans_Arabic } from 'next/font/google'
+import Script from 'next/script'
+import { MascotProvider } from '@/components/uwu/useMascot'
 import { DEFAULT_LOCALE } from '@/lib/i18n'
 import { PrefsProvider } from '@/lib/prefs'
 import './globals.css'
@@ -30,17 +32,29 @@ const arabic = IBM_Plex_Sans_Arabic({
 })
 
 export const metadata: Metadata = {
-  title: 'Reels Factory — مركز أتمتة المحتوى',
+  title: 'UwUMat9 — Unified Automation Broker & AI Content Factory',
   description:
-    'مركز تحكّم لتحويل الفيديوهات الطويلة إلى ريلز/شورتس ونشرها آليًا عبر المنصات بجودة 1080 وصوت نقي.',
-  applicationName: 'Reels Factory',
-  keywords: ['ريلز', 'شورتس', 'أتمتة المحتوى', 'يوتيوب', 'إنستجرام', 'فيسبوك', 'Reels', 'Shorts'],
+    'Enterprise Automation Broker OS orchestrating n8n, Zapier, Albato, and Make workflows alongside an autonomous AI Reels & Shorts production and multi-platform publishing studio.',
+  applicationName: 'UwUMat9',
+  keywords: [
+    'UwUMat9',
+    'Automation Broker',
+    'AI Content Factory',
+    'Reels Automation',
+    'Shorts Studio',
+    'n8n',
+    'Zapier',
+    'Albato',
+    'Make',
+    'AWS',
+  ],
   openGraph: {
-    title: 'مصنع الريلز — Reels Factory',
-    description: 'حوّل فيديو واحد طويل إلى ريلز يومية جاهزة للنشر — تلقائيًا.',
+    title: 'UwUMat9 — Unified Automation Broker & AI Content Factory',
+    description:
+      'One unified control plane orchestrating global automation engines and autonomous short-form video production.',
     type: 'website',
-    locale: 'ar_EG',
-    siteName: 'Reels Factory',
+    locale: 'en_US',
+    siteName: 'UwUMat9',
   },
 }
 
@@ -52,24 +66,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    /**
-     * Direction is hard-coded, not read from a cookie. The incoming system ships
-     * a locale cookie and an `ar`/`en` switch; this product is Arabic-only and
-     * has no language control anywhere in the UI, so resolving a locale per
-     * request would only add a cookie read that can never return anything else.
-     * `PrefsProvider` is initialised with the same fixed locale.
-     */
-    <html lang="ar" dir="rtl" className={arabic.variable} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={arabic.variable} suppressHydrationWarning>
       <head>
-        {/* Apply the persisted theme + Appearance (glass/background) before paint
-            so nothing flashes. KEPT THROUGH THE TRANSPLANT (install brief D5):
-            the four keys below are a contract with AppearanceProvider, and the
-            new design system is light-only, so the light/dark control is hidden
-            rather than removed — dropping these would desync stored prefs. */}
+        {/* Apply the persisted locale (en default) + theme + Appearance before paint */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var d=document.documentElement;if(localStorage.getItem('rf-theme')==='light')d.setAttribute('data-theme','light');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
+              "try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)rf_locale_v2=(ar|en)/);var l=m?m[1]:'en';d.lang=l;d.dir=l==='ar'?'rtl':'ltr';if(localStorage.getItem('rf-theme')==='light')d.setAttribute('data-theme','light');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
           }}
         />
       </head>
@@ -92,7 +95,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "window.__rv=setTimeout(function(){document.documentElement.classList.add('rv-off')},2500)",
           }}
         />
-        <PrefsProvider initialLocale={DEFAULT_LOCALE}>{children}</PrefsProvider>
+        <PrefsProvider initialLocale={DEFAULT_LOCALE}>
+          <MascotProvider>{children}</MascotProvider>
+        </PrefsProvider>
+        <Script src="/uwu/uwu-status.js" strategy="lazyOnload" />
       </body>
     </html>
   )

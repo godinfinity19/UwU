@@ -74,7 +74,7 @@ export default function ToolPage(): ReactElement {
     <>
       <PageHeader
         title={tool.name}
-        back={{ href: '/tools', label: 'الأدوات والتكامل' }}
+        back={{ href: '/tools', label: 'Tools & Integrations' }}
         eyebrow={tool.category}
         lede={tool.purpose || undefined}
         actions={<IntegrationBadge kind={integration.kind} />}
@@ -83,7 +83,7 @@ export default function ToolPage(): ReactElement {
       <RevealGroup className="grid gap-4 lg:grid-cols-12">
         <RevealItem className="flex lg:col-span-7">
           <Card>
-            <CardHead title="موقعها من هذا النظام" sub={KIND_SUB[integration.kind]} />
+            <CardHead title="Role in this system" sub={KIND_SUB[integration.kind]} />
 
             <p className="max-w-prose text-body leading-relaxed text-ink-700">{integration.role}</p>
 
@@ -91,14 +91,13 @@ export default function ToolPage(): ReactElement {
                 not a switch in this app — saying so here keeps the link honest. */}
             {integration.kind === 'connectable' ? (
               <p className="mt-3 max-w-prose text-body leading-relaxed text-ink-600">
-                طريق الوصل هو n8n: عقدة HTTP داخل مسار العمل تستدعي واجهة الأداة مباشرة. لا يوجد زر تفعيل في هذا التطبيق
-                — الوصل خطوة تُبنى في المسار.
+                Integration runs through n8n: an HTTP Request node inside the workflow calls the tool&apos;s API directly. There is no activation toggle in this app — the connection is built as a workflow step.
               </p>
             ) : null}
 
             {tool.whenNeeded ? (
               <div className="mt-4">
-                <p className="eyebrow">متى تحتاجها</p>
+                <p className="eyebrow">When you need it</p>
                 <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-600">{tool.whenNeeded}</p>
               </div>
             ) : null}
@@ -130,9 +129,8 @@ export default function ToolPage(): ReactElement {
 
             <div className="mt-4">
               <Provenance>
-                تصنيف الوصل مكتوب في شفرة هذه الصفحات ومطابَق باسم الأداة، إذ لا يحمل جدول{' '}
-                <code className="ltr-num font-mono">tools</code> عمودًا يصف الوصل — والاسم غير المعروف يُعرض كمرجع بدل أن
-                يُدّعى عنه شيء.
+                Integration classifications are defined in code and matched by tool name, since the{' '}
+                <code className="ltr-num font-mono">tools</code> table has no column describing connection status — unrecognized names are shown as reference items rather than making an unverified claim.
               </Provenance>
             </div>
           </Card>
@@ -140,7 +138,7 @@ export default function ToolPage(): ReactElement {
 
         <RevealItem className="flex lg:col-span-5">
           <Card>
-            <CardHead title="سعر مرجعي" sub="للتخطيط فقط" />
+            <CardHead title="Reference Price" sub="For planning only" />
             <p className={cn('text-stat font-bold tabular-nums', free && 'text-success-ink')}>
               {free
                 ? t('status.free')
@@ -156,15 +154,14 @@ export default function ToolPage(): ReactElement {
               <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
                 <Icon name="info" size={13} className="mt-[2px] shrink-0" />
                 <span>
-                  الحد الأدنى هو الطبقة المجانية أو أرخص خطة، والحد الأعلى هو الاستخدام الجاد — الرقم الفعلي يقع بينهما
-                  حسب الحجم.
+                  The minimum reflects the free tier or entry plan, and the ceiling reflects production usage — actual cost falls between them based on volume.
                 </span>
               </p>
             ) : null}
 
             <div className="mt-3">
               <Provenance>
-                رقم كتالوج للموازنة، لا فاتورة — لا يشتري هذا النظام الأداة ولا يفعّلها من هذه الصفحة.
+                A catalog figure for budgeting, not an invoice — this system neither purchases nor activates the tool from this page.
               </Provenance>
             </div>
 
@@ -179,7 +176,7 @@ export default function ToolPage(): ReactElement {
                 className="mt-auto inline-flex h-[38px] w-fit items-center gap-2 self-start rounded-full border border-ink-200 bg-white/70 px-5 text-body font-medium text-ink-700 transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-brand hover:-translate-y-px hover:border-ink-300 hover:text-ink-900 hover:shadow-hair"
               >
                 <Icon name="external" size={15} />
-                زيارة الموقع
+                Visit website
               </a>
             ) : null}
           </Card>
@@ -201,7 +198,7 @@ export default function ToolPage(): ReactElement {
               ))}
             </ul>
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              تُذكر البدائل لإبقاء قرار «نبني أم نشتري» مفتوحًا — قائمة مقارنة، لا عرض شراء.
+              Alternatives are listed to keep build-vs-buy decisions open — a comparison reference, not a store listing.
             </p>
           </Card>
         </RevealBlock>
@@ -210,7 +207,7 @@ export default function ToolPage(): ReactElement {
       {inScenarios.length > 0 ? (
         <RevealBlock>
           <Card>
-            <CardHead title="ضمن سيناريوهات الميزانية" sub={String(inScenarios.length)} />
+            <CardHead title="Included in budget scenarios" sub={String(inScenarios.length)} />
             <ul className="flex flex-col gap-2">
               {inScenarios.map((s) => (
                 <li key={s.id}>
@@ -228,7 +225,7 @@ export default function ToolPage(): ReactElement {
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-xs leading-relaxed text-ink-500">الرقم أمام كل سيناريو هو سقفه الشهري.</p>
+            <p className="mt-3 text-xs leading-relaxed text-ink-500">The figure next to each scenario is its monthly ceiling.</p>
           </Card>
         </RevealBlock>
       ) : null}

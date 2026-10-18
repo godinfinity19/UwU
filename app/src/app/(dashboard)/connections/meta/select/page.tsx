@@ -31,8 +31,8 @@ export default async function MetaSelectPage(): Promise<JSX.Element> {
   return (
     <>
       <PageHeader
-        title="اختر الصفحة التي ننشر باسمها"
-        lede="حسابك يدير أكثر من صفحة. اختر واحدة — ومعها يُربط حساب إنستجرام المرتبط بها."
+        title="Select the Facebook Page to Publish From"
+        lede="Your account manages multiple Pages. Choose one — its linked professional Instagram account will be connected automatically."
       />
 
       {pending.state === 'error' ? (

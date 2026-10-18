@@ -8,7 +8,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const GENERIC_ERROR_AR = 'تعذّر جلب حالة المنصات.'
+const GENERIC_ERROR = 'Failed to fetch platform connection status.'
 
 /**
  * Connection status for every platform card. Reads vault key *names* only —
@@ -24,10 +24,10 @@ export async function GET(): Promise<NextResponse> {
     // Only a genuinely unauthenticated caller is a 401 — transient DB failures
     // must not masquerade as "sign in again" (§6).
     if (e instanceof Error && e.message === 'unauthenticated') {
-      return NextResponse.json({ error: 'سجّل الدخول من جديد.' }, { status: 401 })
+      return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
     }
     console.error('[connections/status] org resolve failed:', e instanceof Error ? e.message : e)
-    return NextResponse.json({ error: GENERIC_ERROR_AR }, { status: 500 })
+    return NextResponse.json({ error: GENERIC_ERROR }, { status: 500 })
   }
 
   try {
@@ -35,7 +35,7 @@ export async function GET(): Promise<NextResponse> {
     return NextResponse.json({ statuses }, { headers: { 'cache-control': 'no-store' } })
   } catch (e) {
     console.error('[connections/status]', e instanceof Error ? e.message : e)
-    const message = e instanceof UserFacingError ? e.message : GENERIC_ERROR_AR
+    const message = e instanceof UserFacingError ? e.message : GENERIC_ERROR
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

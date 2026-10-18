@@ -33,23 +33,23 @@ import { Empty, ErrorState, Loading, SkelBlock } from '@/components/ui/States';
 type Tab = 'all' | ClipStatus;
 
 const TAB_LABEL: Record<Tab, string> = {
-  all: 'الكل',
-  draft: 'مسوّدات',
-  approved: 'معتمد',
-  scheduled: 'مجدول',
-  published: 'منشور',
-  failed: 'فشل',
-  rejected: 'مرفوض',
+  all: 'All',
+  draft: 'Drafts',
+  approved: 'Approved',
+  scheduled: 'Scheduled',
+  published: 'Published',
+  failed: 'Failed',
+  rejected: 'Rejected',
 };
 
 const EMPTY_BY_TAB: Record<Tab, string> = {
-  all: 'لا يوجد أي محتوى بعد — شغّل خط الإنتاج أولًا.',
-  draft: 'لا توجد مسودات تنتظر المراجعة.',
-  approved: 'لا توجد مقاطع معتمدة تنتظر النشر.',
-  scheduled: 'لا يوجد رفع جارٍ حاليًا.',
-  published: 'لم يُنشر شيء بعد.',
-  failed: 'لا توجد مقاطع فاشلة.',
-  rejected: 'لا توجد مقاطع مرفوضة.',
+  all: 'No content yet — run the production pipeline first.',
+  draft: 'No drafts waiting for review.',
+  approved: 'No approved clips waiting to be published.',
+  scheduled: 'No clips currently scheduled.',
+  published: 'Nothing has been published yet.',
+  failed: 'No failed clips.',
+  rejected: 'No rejected clips.',
 };
 
 export default function ContentPage(): ReactElement {
@@ -87,13 +87,13 @@ export default function ContentPage(): ReactElement {
   return (
     <>
       <PageHeader
-        title="المحتوى"
-        lede="المكتبة الكاملة — كل مقطع أُنتج، بأرشيفه."
+        title="Content Library"
+        lede="The complete archive — every generated clip and its publishing history."
         actions={
           /* The review policy governs the cards on this page, so it is reachable
              from here rather than buried in the global settings. */
           <ButtonLink href="/content/settings" variant="outline" icon="settings">
-            إعداد المحتوى
+            Content Settings
           </ButtonLink>
         }
       />
@@ -101,22 +101,22 @@ export default function ContentPage(): ReactElement {
       <RevealBlock>
         <Card>
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Stat k="كل المقاطع" v={view.clips.total} d={`من ${view.sources.done.length} مصدر`} />
+            <Stat k="Total Clips" v={view.clips.total} d={`From ${view.sources.done.length} sources`} />
             <Stat
-              k="منشور"
+              k="Published"
               v={view.clips.counts.published}
-              d={`${view.publishing.publishedPosts} منشور على المنصات`}
+              d={`${view.publishing.publishedPosts} platform posts`}
             />
             <Stat
-              k="بدون ترجمة"
+              k="Uncaptioned"
               v={view.clips.uncaptioned.length}
-              d="الترجمة اختيارية بالتصميم"
+              d="Captions are optional by design"
               tone={view.clips.uncaptioned.length > 0 ? 'warn' : undefined}
             />
             <Stat
-              k="متوسط الانتشار"
+              k="Avg Virality"
               v={<span className="ltr-num">{view.clips.averageVirality}%</span>}
-              d="تقدير الذكاء الاصطناعي"
+              d="AI model estimate"
             />
           </dl>
         </Card>
@@ -124,14 +124,14 @@ export default function ContentPage(): ReactElement {
 
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<Tab>
-          label="فلترة بالحالة"
+          label="Filter by status"
           grow={false}
           value={tab}
           onChange={setTab}
           items={tabs.map((t) => ({ key: t, label: `${TAB_LABEL[t]} ${countOf(t)}` }))}
         />
         <label className="relative ms-auto min-w-[220px] flex-1 sm:max-w-[300px]">
-          <span className="sr-only">بحث في المحتوى</span>
+          <span className="sr-only">Search content</span>
           <Icon
             name="search"
             size={14}
@@ -142,14 +142,14 @@ export default function ContentPage(): ReactElement {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ابحث بالكابشن أو الهاشتاج…"
+            placeholder="Search by caption or hashtag…"
             className={cn(inputClass, 'ps-8')}
           />
         </label>
       </div>
 
       {state === 'loading' ? (
-        <Loading label="المحتوى">
+        <Loading label="Content Library">
           <div className="grid gap-4 lg:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
               <SkelBlock key={i} className="h-[190px] w-full rounded-card" />
@@ -157,22 +157,22 @@ export default function ContentPage(): ReactElement {
           </div>
         </Loading>
       ) : state === 'error' ? (
-        <ErrorState cause="المكتبة أعادت خطأ من قاعدة البيانات — المقاطع غير محمّلة." onRetry={retry} />
+        <ErrorState cause="The content library returned a database error — clips could not be loaded." onRetry={retry} />
       ) : rows.length === 0 ? (
         <Empty
           icon="library"
-          headline={query ? `لا نتائج لـ «${query}»` : 'لا توجد مقاطع في هذا التصنيف'}
-          body={query ? 'جرّب كلمة أقصر أو أزل الفلتر.' : EMPTY_BY_TAB[tab]}
+          headline={query ? `No results for "${query}"` : 'No clips in this category'}
+          body={query ? 'Try a shorter keyword or clear the filter.' : EMPTY_BY_TAB[tab]}
           /* The only honest action: production is where a library starts. Offered
              only when the archive is genuinely empty — not when a filter is. */
           action={
-            view.clips.total === 0 && !query ? { label: 'ابدأ إنتاج', href: '/studio' } : undefined
+            view.clips.total === 0 && !query ? { label: 'Start Production', href: '/studio' } : undefined
           }
         />
       ) : (
         <>
           <p className="text-xs text-ink-500">
-            {rows.length} من {view.clips.total} مقطع
+            {rows.length} of {view.clips.total} clips
           </p>
           <RevealGroup className="grid gap-4 lg:grid-cols-2">
             {rows.map((clip) => (

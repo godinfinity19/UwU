@@ -43,7 +43,7 @@ export default function IdeasPage(): ReactElement {
       <PageHeader
         title={t('ideas.title')}
         lede={t('ideas.lede')}
-        actions={ideas.length > 0 ? <Tag>{ideas.length} فكرة</Tag> : undefined}
+        actions={ideas.length > 0 ? <Tag>{ideas.length} {ideas.length === 1 ? 'idea' : 'ideas'}</Tag> : undefined}
       />
 
       {state === 'loading' ? (
@@ -58,7 +58,7 @@ export default function IdeasPage(): ReactElement {
       ) : state === 'error' ? (
         <ErrorState
           headline={t('ideas.title')}
-          cause="تعذّرت قراءة جدول الأفكار من قاعدة البيانات."
+          cause="Could not read the ideas table from the database."
           onRetry={retry}
         />
       ) : state === 'empty' ? (
@@ -125,17 +125,16 @@ export default function IdeasPage(): ReactElement {
       {/* Renders in every state on purpose: when the list is short or empty, the
           reason is the first thing worth reading. */}
       <Card>
-        <CardHead title="من أين تأتي الأفكار" sub="قراءة فقط" />
+        <CardHead title="Where Ideas Come From" sub="Read-only" />
         <p className="max-w-prose text-body leading-relaxed text-ink-600">
-          الأفكار تُقرأ من جدولين في قاعدة البيانات — <code className="ltr-num font-mono">ideas</code> و
-          <code className="ltr-num font-mono">idea_platforms</code> — ولا يوجد إجراء في الواجهة يضيف فكرة أو
-          يعدّلها. عندما يُنفَّذ هذا الإجراء، سيظهر الزر هنا.
+          Ideas are read from two database tables — <code className="ltr-num font-mono">ideas</code> and{' '}
+          <code className="ltr-num font-mono">idea_platforms</code> — and are currently curated at the database level.
         </p>
         <p className="mt-3 flex max-w-prose items-start gap-2 text-xs leading-relaxed text-ink-500">
           <Icon name="info" size={13} className="mt-[2px] shrink-0" />
           <span>
-            الفكرة التي لا تملك أي صف منصة لا تُعرض هنا — فكرة بلا منصة تُنشر عليها لا تنفيذ لها. لذلك قد يظهر العدد
-            أعلاه أقل من عدد الصفوف في الجدول، وهذا مقصود.
+            Any idea without at least one target platform row is omitted here — an idea with nowhere to publish cannot
+            be executed.
           </span>
         </p>
       </Card>
@@ -150,7 +149,7 @@ export default function IdeasPage(): ReactElement {
  * once, because "$20 – $20" reads as a bug in the formatter.
  */
 function Cost({ idea, fmt }: { idea: Idea; fmt: (usd: number) => string }): ReactElement {
-  if (idea.costMaxUsd === 0) return <span className="text-xs text-ink-600">مجاني</span>;
+  if (idea.costMaxUsd === 0) return <span className="text-xs text-ink-600">Free</span>;
 
   const single = idea.costMinUsd === idea.costMaxUsd;
   return (

@@ -21,11 +21,11 @@ export type PublishPlatform = {
  * list in a component; iterate this.
  */
 export const PUBLISH_PLATFORMS: readonly PublishPlatform[] = [
-  { id: 'youtube', labelAr: 'يوتيوب', brandColor: '#FF0000' },
-  { id: 'tiktok', labelAr: 'تيك توك', brandColor: '#010101' },
-  { id: 'facebook', labelAr: 'فيسبوك', brandColor: '#1877F2' },
-  { id: 'instagram', labelAr: 'إنستجرام', brandColor: '#E4405F' },
-  { id: 'snapchat', labelAr: 'سناب شات', brandColor: '#FFFC00', darkOnBrand: true },
+  { id: 'youtube', labelAr: 'YouTube', brandColor: '#FF0000' },
+  { id: 'tiktok', labelAr: 'TikTok', brandColor: '#010101' },
+  { id: 'facebook', labelAr: 'Facebook', brandColor: '#1877F2' },
+  { id: 'instagram', labelAr: 'Instagram', brandColor: '#E4405F' },
+  { id: 'snapchat', labelAr: 'Snapchat', brandColor: '#FFFC00', darkOnBrand: true },
 ]
 
 /** Lookup one platform's presentation by id. */

@@ -55,14 +55,25 @@ export type PlanCapability =
   | 'onboardingSession';
 
 export const CAPABILITY_LABEL_AR: Readonly<Record<PlanCapability, string>> = {
-  workflowInstall: 'تثبيت مسار العمل على خادم n8n الخاص بك',
-  manualUrl: 'لصق رابط فيديو وبدء الإنتاج يدويًا',
-  autoLatest: 'التقاط أحدث فيديو من القناة تلقائيًا',
-  scheduling: 'جدولة النشر على التقويم',
-  multiPlatform: 'النشر على كل المنصات المتصلة',
-  analytics: 'تحليلات ما بعد النشر',
-  prioritySupport: 'دعم ذو أولوية عبر البريد',
-  onboardingSession: 'جلسة تهيئة مباشرة عند التركيب',
+  workflowInstall: 'Install workflow on your own n8n server',
+  manualUrl: 'Paste a video URL and trigger production manually',
+  autoLatest: 'Auto-capture latest video from connected channel',
+  scheduling: 'Schedule publishing on the calendar',
+  multiPlatform: 'Publish to all connected social platforms',
+  analytics: 'Post-publish performance analytics',
+  prioritySupport: 'Priority email support',
+  onboardingSession: 'Live 1-on-1 onboarding & setup session',
+};
+
+export const CAPABILITY_LABEL_EN: Readonly<Record<PlanCapability, string>> = {
+  workflowInstall: 'Install workflow on your own n8n server',
+  manualUrl: 'Paste a video URL and trigger production manually',
+  autoLatest: 'Auto-capture latest video from connected channel',
+  scheduling: 'Schedule publishing on the calendar',
+  multiPlatform: 'Publish to all connected social platforms',
+  analytics: 'Post-publish performance analytics',
+  prioritySupport: 'Priority email support',
+  onboardingSession: 'Live 1-on-1 onboarding & setup session',
 };
 
 /**
@@ -91,8 +102,10 @@ export const ALL_CAPABILITIES = [
 export type Plan = {
   readonly id: Tier;
   readonly nameAr: string;
+  readonly nameEn: string;
   /** one sentence on who the plan is for */
   readonly taglineAr: string;
+  readonly taglineEn: string;
   /** ⚠️ THE enforced number — source videos admitted per calendar month */
   readonly monthlySourceVideos: number;
   /** what the workflow cuts from each source video; promised, not enforced */
@@ -100,6 +113,7 @@ export type Plan = {
   readonly seats: number;
   /** never a figure — there is no payment integration to charge one */
   readonly priceNoteAr: string;
+  readonly priceNoteEn: string;
   readonly capabilities: readonly PlanCapability[];
 };
 
@@ -114,32 +128,41 @@ const REELS_PER_SOURCE_VIDEO = 3;
 export const PLANS: Readonly<Record<Tier, Plan>> = {
   free: {
     id: 'free',
-    nameAr: 'الباقة المجانية',
-    taglineAr: 'فيديو مصدر واحد شهريًا — يكفي لتجربة المسار كاملًا حتى أول ثلاثة مقاطع.',
+    nameAr: 'Free Plan',
+    nameEn: 'Free Plan',
+    taglineAr: '1 source video per month — enough to experience the full pipeline through your first 3 reels.',
+    taglineEn: '1 source video per month — enough to experience the full pipeline through your first 3 reels.',
     monthlySourceVideos: 1,
     reelsPerSourceVideo: REELS_PER_SOURCE_VIDEO,
     seats: 1,
-    priceNoteAr: 'مجانية',
+    priceNoteAr: 'Free',
+    priceNoteEn: 'Free',
     capabilities: SOFTWARE_CAPABILITIES,
   },
   creator: {
     id: 'creator',
-    nameAr: 'باقة المبدع',
-    taglineAr: 'إيقاع أسبوعي منتظم لصانع محتوى واحد يدير قناته بنفسه.',
+    nameAr: 'Creator Plan',
+    nameEn: 'Creator Plan',
+    taglineAr: 'Steady weekly production cadence for solo creators managing their own channels.',
+    taglineEn: 'Steady weekly production cadence for solo creators managing their own channels.',
     monthlySourceVideos: 12,
     reelsPerSourceVideo: REELS_PER_SOURCE_VIDEO,
     seats: 3,
-    priceNoteAr: 'يُحدَّد عند التواصل',
+    priceNoteAr: 'Quoted on contact',
+    priceNoteEn: 'Quoted on contact',
     capabilities: [...SOFTWARE_CAPABILITIES, 'prioritySupport'],
   },
   business: {
     id: 'business',
-    nameAr: 'باقة الأعمال',
-    taglineAr: 'فريق كامل داخل مؤسسة واحدة، بحجم إنتاج يومي تقريبًا.',
+    nameAr: 'Business Plan',
+    nameEn: 'Business Plan',
+    taglineAr: 'Full production team inside one workspace with near-daily output volume.',
+    taglineEn: 'Full production team inside one workspace with near-daily output volume.',
     monthlySourceVideos: 40,
     reelsPerSourceVideo: REELS_PER_SOURCE_VIDEO,
     seats: 10,
-    priceNoteAr: 'يُحدَّد عند التواصل',
+    priceNoteAr: 'Quoted on contact',
+    priceNoteEn: 'Quoted on contact',
     capabilities: [...SOFTWARE_CAPABILITIES, 'prioritySupport', 'onboardingSession'],
   },
 };

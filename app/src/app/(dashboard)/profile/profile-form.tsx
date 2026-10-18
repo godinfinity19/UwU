@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
 
 import { cn } from '@/lib/cn'
-import { DEVICE_LABELS } from '@/lib/constants'
 import { money } from '@/lib/format'
 import { usePrefs } from '@/lib/prefs'
 import type { ContentProfile, Device } from '@/types/db'
@@ -30,6 +29,12 @@ import { saveContentProfile, type FormState } from './actions'
  */
 
 const DEVICES: Device[] = ['phone', 'computer', 'both']
+
+const DEVICE_LABELS_EN: Record<Device, string> = {
+  phone: 'Phone',
+  computer: 'Computer',
+  both: 'Phone & Computer',
+}
 
 type ProfileDraft = {
   niche: string
@@ -76,15 +81,15 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
 
   return (
     <form ref={formRef} action={formAction}>
-      <Callout icon="alert" tone="warn" title="هذا يُحفظ — لكن لا يقرؤه أحد بعد">
-        كل حقل هنا يُحفظ في قاعدة البيانات ويعود كما هو بالحرف، لكن لا يوجد بعد كود يضعه في برومبت الذكاء
-        الاصطناعي — لا في اختيار اللحظات ولا في كتابة الكابشن. سياسة الكابشن الحالية مكتوبة داخل الـworkflow نفسه،
-        وليست مأخوذة من هذه الصفحة.
+      <Callout icon="alert" tone="warn" title="Saved to database — not yet wired into AI prompts">
+        Every field here is saved to the database and returned verbatim, but no code currently injects it into the AI
+        prompt — neither during moment selection nor caption writing. The active caption policy is currently hardcoded
+        inside the n8n workflow itself rather than read from this page.
       </Callout>
 
       <FormPage className="pt-5">
-        <FormSection title="المجال والوصف" hint="أول ما يُفترض أن يقرأه أي نموذج. الوصف الدقيق يقلّل اللحظات الخاطئة.">
-          <FormRow label="المجال" htmlFor="niche" hint="جملة قصيرة — مثال: ريادة أعمال، طبخ، تقنية.">
+        <FormSection title="Niche & Description" hint="The first context any model should read. A precise description reduces false-positive clips.">
+          <FormRow label="Niche" htmlFor="niche" hint="A short phrase — e.g. entrepreneurship, cooking, technology.">
             <input
               id="niche"
               name="niche"
@@ -94,9 +99,9 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
             />
           </FormRow>
           <FormRow
-            label="وصف المحتوى"
+            label="Content description"
             htmlFor="content_description"
-            hint="فقرة. اكتب ما تفعله فعلًا، لا ما تتمنى فعله."
+            hint="A short paragraph. Describe what you actually make, not what you hope to make."
           >
             <textarea
               id="content_description"
@@ -109,8 +114,8 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           </FormRow>
         </FormSection>
 
-        <FormSection title="الهدف والجمهور" hint="يُفترض أن توجّه ترتيب اللحظات: ما يخدم الهدف يأخذ درجة أعلى.">
-          <FormRow label="الهدف الأساسي" htmlFor="main_goal" hint="مثال: زيادة المتابعين، مبيعات، وعي بالبراند.">
+        <FormSection title="Goal & Audience" hint="Meant to guide moment ranking: clips that serve your main goal score higher.">
+          <FormRow label="Primary goal" htmlFor="main_goal" hint="e.g. audience growth, direct sales, brand awareness.">
             <input
               id="main_goal"
               name="main_goal"
@@ -120,9 +125,9 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
             />
           </FormRow>
           <FormRow
-            label="الجمهور المستهدف"
+            label="Target audience"
             htmlFor="target_audience"
-            hint="العمر والمكان والمرحلة — كلها تؤثر في اللهجة."
+            hint="Age, region, and stage — all shape the phrasing and tone."
           >
             <input
               id="target_audience"
@@ -134,11 +139,11 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           </FormRow>
           {/* Free text, not a chip group: the column stores one string and the
               dashboard splits it on commas. A closed vocabulary of chips would
-              rewrite a stored «عربي» as «العربية» the first time it saved. */}
+              rewrite a stored value the first time it saved. */}
           <FormRow
-            label="اللغات"
+            label="Languages"
             htmlFor="languages"
-            hint="مفصولة بفاصلة — مثال: عربي، إنجليزي. هذا لا يغيّر لغة الواجهة."
+            hint="Comma-separated — e.g. Arabic, English. This does not change the dashboard UI language."
           >
             <input
               id="languages"
@@ -151,10 +156,10 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
         </FormSection>
 
         <FormSection
-          title="النبرة والحدود"
-          hint="أهم قسم في الصفحة — عندما يوصَل بالبرومبت، ستُطبَّق النبرة على كل كابشن."
+          title="Tone & Guardrails"
+          hint="The most important section on this page — once wired to the prompt, this tone will govern every caption."
         >
-          <FormRow label="نبرة المحتوى" htmlFor="tone" hint="مثال: ودّي، احترافي، هادئ.">
+          <FormRow label="Content tone" htmlFor="tone" hint="e.g. friendly, professional, calm.">
             <input
               id="tone"
               name="tone"
@@ -164,9 +169,9 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
             />
           </FormRow>
           <FormRow
-            label="ملاحظات وممنوعات"
+            label="Notes & restrictions"
             htmlFor="notes"
-            hint="اكتبها كما تحب أن يقرأها النموذج — النص يُحفظ بالحرف دون إعادة صياغة."
+            hint="Write them exactly as you want the model to read them — saved verbatim without paraphrasing."
           >
             <textarea
               id="notes"
@@ -180,17 +185,17 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
           <p className="flex items-start gap-2 rounded-in border border-warning-line bg-warning-wash/60 px-3 py-2 text-xs leading-relaxed text-warning-ink">
             <Icon name="shield" size={13} className="mt-[2px] shrink-0" />
             <span>
-              الممنوعات المطبّقة حاليًا مكتوبة داخل برومبت الـworkflow، ولا يوجد فلتر يراجع ناتج النموذج بعدها —
-              <strong className="font-semibold"> مراجعتك البشرية في خط الإنتاج هي خط الدفاع الفعلي</strong>، لا هذا النص.
+              Active restrictions are currently written inside the workflow prompt, with no post-generation filter —
+              <strong className="font-semibold"> your human review in the Pipeline is the real line of defense</strong>, not this text field.
             </span>
           </p>
         </FormSection>
 
-        <FormSection title="الإنتاج" hint="الوتيرة والميزانية والجهاز — سياق الأدوات والخطة.">
+        <FormSection title="Production" hint="Cadence, budget, and equipment — context for your tools and plan.">
           {/* Free text, not a number: the column is text and the dashboard reads
               the first integer out of it. A number input would throw the words
-              away — «٣ مقاطع يوميًا» would come back as «3». */}
-          <FormRow label="معدّل النشر" htmlFor="posting_frequency" hint="نص حر — مثال: ٣ مقاطع في الأسبوع.">
+              away — "3 clips per day" would come back as "3". */}
+          <FormRow label="Posting frequency" htmlFor="posting_frequency" hint="Free text — e.g. 3 clips per week.">
             <input
               id="posting_frequency"
               name="posting_frequency"
@@ -200,12 +205,12 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
             />
           </FormRow>
           <FormRow
-            label="الميزانية الشهرية"
+            label="Monthly budget"
             htmlFor="budget_monthly"
             hint={
               draft.budget_monthly.trim() === '' || !Number.isFinite(budgetUsd)
-                ? 'بالدولار الأمريكي. اتركها فارغة إن لم تكن محدّدة.'
-                : `المعروض الآن ${money(fx(budgetUsd), currency, locale)}`
+                ? 'In USD. Leave blank if undecided.'
+                : `Displayed as ${money(fx(budgetUsd), currency, locale)}`
             }
           >
             <input
@@ -219,7 +224,7 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
               className={`${fieldClass} ltr-num max-w-[160px]`}
             />
           </FormRow>
-          <FormRow label="الأجهزة المتاحة" htmlFor="device">
+          <FormRow label="Available devices" htmlFor="device">
             <select
               id="device"
               name="device"
@@ -227,15 +232,15 @@ export function ProfileForm({ profile }: { profile: ContentProfile | null }): JS
               onChange={(e) => set('device', e.target.value as '' | Device)}
               className={`${fieldClass} max-w-[220px]`}
             >
-              <option value="">— اختر —</option>
+              <option value="">— Select —</option>
               {DEVICES.map((d) => (
                 <option key={d} value={d}>
-                  {DEVICE_LABELS[d]}
+                  {DEVICE_LABELS_EN[d]}
                 </option>
               ))}
             </select>
           </FormRow>
-          <FormRow label="الخطة الحالية" htmlFor="current_plan" hint="ماذا تفعل حاليًا؟">
+          <FormRow label="Current workflow" htmlFor="current_plan" hint="How are you producing content right now?">
             <input
               id="current_plan"
               name="current_plan"

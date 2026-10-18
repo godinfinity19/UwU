@@ -113,14 +113,14 @@ export function VerticalPreview({ clip, source, expiresAt = null, onRefresh, siz
               className="on-ink flex flex-col items-center gap-2 rounded-lg border border-white/25 bg-ink-900/70 px-4 py-3 text-white backdrop-blur-[6px] transition-colors duration-150 ease-brand hover:bg-ink-900/85"
             >
               <Icon name="refresh" size={18} />
-              <span className="text-xs font-medium">حدّث المعاينة</span>
-              <span className="font-mono text-mono-sm text-white/60">الرابط صلاحيته ساعة</span>
+              <span className="text-xs font-medium">Refresh preview</span>
+              <span className="font-mono text-mono-sm text-white/60">Link valid for 1 hour</span>
             </button>
           ) : (
             <motion.button
               type="button"
               onClick={() => setPlaying((p) => !p)}
-              aria-label={playing ? 'إيقاف' : 'تشغيل'}
+              aria-label={playing ? 'Pause' : 'Play'}
               initial={false}
               animate={reduce ? undefined : { scale: playing ? 0.9 : 1 }}
               transition={T.fast}
@@ -144,13 +144,13 @@ export function VerticalPreview({ clip, source, expiresAt = null, onRefresh, siz
               <>
                 <span aria-hidden>·</span>
                 <span className={cn('ltr-num tabular-nums', quality.soft && 'text-warning-lift')}>
-                  من {quality.cropWidth}px · تكبير ×{quality.upscale.toFixed(2)}
+                  from {quality.cropWidth}px · ×{quality.upscale.toFixed(2)} upscale
                 </span>
               </>
             ) : (
               <>
                 <span aria-hidden>·</span>
-                <span>مقاس المصدر غير معروف</span>
+                <span>Source resolution unknown</span>
               </>
             )}
           </span>
@@ -160,7 +160,7 @@ export function VerticalPreview({ clip, source, expiresAt = null, onRefresh, siz
       {/* the expiry counter is only interesting while it still means something */}
       {minutesLeft !== null && !stale && size === 'md' ? (
         <span className="absolute end-2 top-2 rounded-sm border border-white/20 bg-ink-900/55 px-[6px] py-[2px] font-mono text-mono-sm text-white/70 tabular-nums backdrop-blur-[4px]">
-          الرابط {minutesLeft}د
+          Link {minutesLeft}m
         </span>
       ) : null}
     </figure>

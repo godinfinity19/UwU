@@ -17,10 +17,8 @@ import { updateSession } from '@/lib/supabase/middleware'
  */
 const APEX_ALLOWED = new Set([
   '/',
-  '/login',
-  '/signup',
-  '/forgot',
   '/auth/callback',
+  '/api/auth/signout',
   '/api/health',
   '/terms',
   '/privacy',
@@ -38,7 +36,25 @@ const APEX_ALLOWED = new Set([
   '/features',
   '/partners',
   '/pricing',
-  '/tools',
+])
+
+/**
+ * Marketing and company pages that belong exclusively on the apex (`uwumat9.com`).
+ * If requested on `dashboard.uwumat9.com`, redirect to the apex domain so the
+ * dashboard subdomain stays strictly dedicated to authentication and studio work.
+ */
+const MARKETING_ONLY_PATHS = new Set([
+  '/about',
+  '/aup',
+  '/careers',
+  '/contact',
+  '/faq',
+  '/features',
+  '/partners',
+  '/pricing',
+  '/terms',
+  '/privacy',
+  '/data-deletion',
 ])
 
 function isDashboardHost(request: NextRequest): boolean {
@@ -61,8 +77,7 @@ function isPlatformCallback(pathname: string): boolean {
  * An invitation link is handed to somebody who is not in the workspace yet — and
  * is very often opened on whichever host the sender happened to copy. Forwarding
  * it between hosts is harmless (the session cookie is zone-wide) but it must not
- * be treated as a dashboard path that requires a membership to reach, so it is
- * allowed on the apex like the auth pages it behaves like.
+ * be treated as a dashboard path that requires a membership to reach.
  */
 function isInvite(pathname: string): boolean {
   return pathname.startsWith('/invite/')
@@ -86,6 +101,15 @@ async function refresh(request: NextRequest): Promise<NextResponse> {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const host = request.headers.get('host')?.toLowerCase() ?? ''
+
+  if (host.startsWith('www.')) {
+    const bareHost = host.slice(4)
+    return NextResponse.redirect(
+      new URL(pathname + request.nextUrl.search, `https://${bareHost}`),
+      301,
+    )
+  }
 
   if (isPlatformCallback(pathname)) return refresh(request)
 
@@ -98,19 +122,24 @@ export async function middleware(request: NextRequest) {
     if (pathname === '/') {
       return NextResponse.redirect(new URL('/overview', request.url), 302)
     }
+    // Marketing/company pages belong on uwumat9.com, never on dashboard.uwumat9.com.
+    if (MARKETING_ONLY_PATHS.has(pathname)) {
+      const appHost = process.env.APP_URL?.trim() || `https://${host.replace(/^dashboard\./, '')}`
+      return NextResponse.redirect(
+        new URL(pathname + request.nextUrl.search, appHost),
+        302,
+      )
+    }
     return refresh(request)
   }
 
   /**
-   * On the apex. Only the paths above belong here; a dashboard path asked of the
-   * apex is forwarded. Note `/tools` is in APEX_ALLOWED and is ALSO a dashboard
-   * route — that is why this gate is host-first and path-second, and why /tools
-   * has to be checked on both hosts.
+   * On the apex (`uwumat9.com`). Only the company/marketing paths in APEX_ALLOWED
+   * belong here; auth routes (`/login`, `/signup`, `/forgot`) and all dashboard
+   * paths are forwarded to `dashboard.uwumat9.com`.
    *
-   * Guarded by `dashboardHost`: with no DASHBOARD_URL configured there is nowhere
-   * to forward to, and redirecting to a relative path on the same host would
-   * loop. Unconfigured, the apex simply serves everything, which is exactly
-   * today's single-host behaviour.
+   * Guarded by `dashboardHost`: with no DASHBOARD_URL configured (e.g. localhost)
+   * there is nowhere separate to forward to, so localhost continues serving both.
    */
   if (!APEX_ALLOWED.has(pathname) && !isInvite(pathname)) {
     const dashboardHost = process.env.DASHBOARD_URL?.trim()
@@ -124,6 +153,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Run on everything except static assets and image files.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // Run on everything except static assets, loop videos, and image files.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|uwu/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|webm)$).*)'],
 }

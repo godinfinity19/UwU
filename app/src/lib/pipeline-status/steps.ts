@@ -24,25 +24,25 @@ export type StepSpec = { nodes: readonly string[]; label: string }
 
 /** BRANCH 1 — trigger `Webhook`, path /clip-job. The draft factory. */
 const REELS_STEPS: readonly StepSpec[] = [
-  { nodes: ['Webhook'], label: 'استلام الطلب' },
-  { nodes: ['Download'], label: 'تنزيل الفيديو' },
-  { nodes: ['Dedup: find'], label: 'فحص التكرار' },
-  { nodes: ['Dedup: gate'], label: 'فحص التكرار والاتجاه' },
-  { nodes: ['Save source video'], label: 'حفظ المصدر' },
-  { nodes: ['Build prompt'], label: 'تجهيز طلب الذكاء' },
-  { nodes: ['AI: pick moments'], label: 'اختيار أفضل اللحظات (AI)' },
-  { nodes: ['Parse moments'], label: 'تحليل اللحظات' },
-  { nodes: ['Clip'], label: 'قص وتحسين ورفع المقاطع' },
-  { nodes: ['Save draft clip'], label: 'حفظ المسودّات' },
+  { nodes: ['Webhook'], label: 'Receiving request' },
+  { nodes: ['Download'], label: 'Downloading video' },
+  { nodes: ['Dedup: find'], label: 'Checking for duplicates' },
+  { nodes: ['Dedup: gate'], label: 'Checking duplicates & orientation' },
+  { nodes: ['Save source video'], label: 'Saving source video' },
+  { nodes: ['Build prompt'], label: 'Building AI prompt' },
+  { nodes: ['AI: pick moments'], label: 'Selecting best moments (AI)' },
+  { nodes: ['Parse moments'], label: 'Parsing moments' },
+  { nodes: ['Clip'], label: 'Cutting, enhancing & uploading clips' },
+  { nodes: ['Save draft clip'], label: 'Saving drafts' },
 ]
 
 /** BRANCH 2 — trigger `Trigger (latest)`, path /latest. Picks the newest video. */
 const RESOLVER_STEPS: readonly StepSpec[] = [
-  { nodes: ['Trigger (latest)'], label: 'استلام الطلب' },
-  { nodes: ['List uploads'], label: 'قراءة قائمة الرفع' },
-  { nodes: ['Get durations'], label: 'قراءة مدد الفيديوهات' },
-  { nodes: ['Pick latest landscape'], label: 'اختيار آخر فيديو أفقي' },
-  { nodes: ['Dispatch to pipeline'], label: 'تشغيل خط الإنتاج' },
+  { nodes: ['Trigger (latest)'], label: 'Receiving request' },
+  { nodes: ['List uploads'], label: 'Reading uploads list' },
+  { nodes: ['Get durations'], label: 'Reading video durations' },
+  { nodes: ['Pick latest landscape'], label: 'Selecting latest landscape video' },
+  { nodes: ['Dispatch to pipeline'], label: 'Dispatching to pipeline' },
 ]
 
 /**
@@ -61,13 +61,13 @@ const RESOLVER_STEPS: readonly StepSpec[] = [
  * the stage it belongs to rather than jumping it forward.
  */
 const PUBLISH_STEPS: readonly StepSpec[] = [
-  { nodes: ['Trigger (publish)'], label: 'استلام الطلب' },
-  { nodes: ['Get clip'], label: 'جلب المقطع' },
-  { nodes: ['Guard'], label: 'تجهيز' },
-  { nodes: ['Route by platform'], label: 'توجيه حسب المنصة' },
-  { nodes: ['Upload to YouTube', 'TikTok: upload bytes'], label: 'رفع على المنصة' },
-  { nodes: ['Save post', 'TikTok: save post'], label: 'تسجيل المنشور' },
-  { nodes: ['Mark clip published', 'TikTok: mark clip published'], label: 'تحديث الحالة' },
+  { nodes: ['Trigger (publish)'], label: 'Receiving request' },
+  { nodes: ['Get clip'], label: 'Fetching clip' },
+  { nodes: ['Guard'], label: 'Preparing' },
+  { nodes: ['Route by platform'], label: 'Routing by platform' },
+  { nodes: ['Upload to YouTube', 'TikTok: upload bytes'], label: 'Uploading to platform' },
+  { nodes: ['Save post', 'TikTok: save post'], label: 'Recording post' },
+  { nodes: ['Mark clip published', 'TikTok: mark clip published'], label: 'Updating status' },
 ]
 
 const STEPS_BY_KIND: Readonly<Record<TaskKind, readonly StepSpec[]>> = {
@@ -85,10 +85,10 @@ const TRIGGER_KINDS: Readonly<Record<string, TaskKind>> = {
 }
 
 const KIND_LABELS: Readonly<Record<TaskKind, string>> = {
-  reels: 'إنتاج ريلز',
-  resolver: 'جلب آخر فيديو',
-  publish: 'نشر', // the UI appends the platform
-  other: 'عملية',
+  reels: 'Reels Production',
+  resolver: 'Fetch Latest Video',
+  publish: 'Publish', // the UI appends the platform
+  other: 'Job',
 }
 
 /** The steps of one kind, in order. */
@@ -133,7 +133,7 @@ export function currentStepIndex(
 }
 
 export function stepLabel(kind: TaskKind, index: number): string {
-  return STEPS_BY_KIND[kind][index]?.label ?? 'جارٍ المعالجة'
+  return STEPS_BY_KIND[kind][index]?.label ?? 'Processing'
 }
 
 /** Which kind owns a given node — the secondary signal for `classifyExecution`. */
@@ -187,7 +187,7 @@ export function classifyWorkflowName(name: string | null | undefined): TaskKind 
   return 'other'
 }
 
-/** Friendly Arabic label for a task; 'other' falls back to the raw workflow name. */
+/** Friendly label for a task; 'other' falls back to the raw workflow name. */
 export function taskLabel(kind: TaskKind, workflowName: string | null | undefined): string {
-  return kind === 'other' ? (workflowName?.trim() || 'عملية') : KIND_LABELS[kind]
+  return kind === 'other' ? (workflowName?.trim() || 'Job') : KIND_LABELS[kind]
 }

@@ -37,15 +37,15 @@ export async function saveOAuthAppCredentials(
   formData: FormData,
 ): Promise<ActionState> {
   const orgId = await resolveOrgId()
-  if (!orgId) return { ok: false, message: 'سجّل الدخول من جديد.' }
+  if (!orgId) return { ok: false, message: 'Please sign in again.' }
 
   const platform = oauthPlatformSchema.safeParse(formData.get('platform'))
-  if (!platform.success) return { ok: false, message: 'منصة غير معروفة.' }
+  if (!platform.success) return { ok: false, message: 'Unknown platform.' }
 
   // Resolve the exact vault keys from the provider registry — never trust the
   // form to name a vault key; the provider owns which SecretKeys it uses.
   const provider = getOAuthProvider(platform.data)
-  if (!provider) return { ok: false, message: 'منصة غير معروفة.' }
+  if (!provider) return { ok: false, message: 'Unknown platform.' }
 
   const targets: Array<{ vaultKey: SecretKey; labelAr: string }> = [
     { vaultKey: provider.appKeys.clientId, labelAr: 'Client ID' },
@@ -60,7 +60,7 @@ export async function saveOAuthAppCredentials(
       if (value === '') continue // blank = keep whatever is already stored
       const parsed = secretValueSchema.safeParse(value)
       if (!parsed.success) {
-        return { ok: false, message: `قيمة «${target.labelAr}» أطول من المسموح.` }
+        return { ok: false, message: `Value for "${target.labelAr}" exceeds the maximum allowed length.` }
       }
       await setSecret(orgId, target.vaultKey, parsed.data)
       savedCount += 1
@@ -68,13 +68,13 @@ export async function saveOAuthAppCredentials(
   } catch (e) {
     // Vault errors carry key names only (no values) — safe to log, not to show.
     console.error('[oauth-actions] save failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'حدث خطأ أثناء الحفظ — حاول مرة أخرى.' }
+    return { ok: false, message: 'An error occurred while saving — please try again.' }
   }
 
   if (savedCount === 0) {
-    return { ok: false, message: 'اكتب قيمة واحدة على الأقل — الحقول الفارغة تحتفظ بالمحفوظ.' }
+    return { ok: false, message: 'Enter at least one value — blank fields keep existing saved credentials.' }
   }
 
   revalidatePath(CONNECTIONS_PATH)
-  return { ok: true, message: 'تم حفظ بيانات المطوّر في الخزنة ✅ اضغط الآن زر تسجيل الدخول.' }
+  return { ok: true, message: 'Developer credentials saved to the encrypted vault ✅ You can now click Sign In.' }
 }

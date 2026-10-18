@@ -122,12 +122,12 @@ export function NotificationIsland() {
 
   const restLabel =
     failed > 0
-      ? `${failed} ${failed === 1 ? 'عُطل' : 'أعطال'}`
+      ? `${failed} ${failed === 1 ? 'failure' : 'failures'}`
       : busy > 0
-        ? `${busy} ${busy === 1 ? 'تشغيل' : 'عمليات تشغيل'}`
+        ? `${busy} ${busy === 1 ? 'run' : 'runs'}`
         : alerts.length > 0
-          ? `${alerts.length} بانتظار المراجعة`
-          : 'لا يوجد جديد';
+          ? `${alerts.length} awaiting review`
+          : 'All clear';
 
   const move = reduce ? { duration: 0.2 } : ISLAND_SPRING;
 
@@ -165,7 +165,7 @@ export function NotificationIsland() {
               >
                 {failed === 0 && busy === 0 && alerts.length === 0 ? (
                   <p className="px-2 py-8 text-center text-body text-ink-500">
-                    لا توجد عمليات جارية ولا عناصر بانتظار المراجعة.
+                    No active runs or items awaiting review.
                   </p>
                 ) : null}
 
@@ -174,7 +174,7 @@ export function NotificationIsland() {
                     key={f.id}
                     tone="critical"
                     icon="x-circle"
-                    title={`${L.run(f.kind)} — أخفق`}
+                    title={`${L.run(f.kind)} — failed`}
                     detail={f.subject}
                     raw={f.message ?? undefined}
                     meta={since(f.startedAt, locale)}
@@ -250,12 +250,12 @@ export function NotificationIsland() {
       {/* announced even while the island is shut — the entire point of it */}
       <p aria-live="polite" className="sr-only">
         {failed > 0
-          ? `${failed} عملية تشغيل أخفقت`
+          ? `${failed} ${failed === 1 ? 'run failed' : 'runs failed'}`
           : busy > 0
-            ? `${busy} عملية تشغيل قيد التنفيذ`
+            ? `${busy} ${busy === 1 ? 'run in progress' : 'runs in progress'}`
             : alerts.length > 0
-              ? `${alerts.length} عنصر بانتظار المراجعة`
-              : 'لا توجد عمليات جارية'}
+              ? `${alerts.length} ${alerts.length === 1 ? 'item awaiting review' : 'items awaiting review'}`
+              : 'No active runs'}
       </p>
     </div>
   );
@@ -280,14 +280,14 @@ function Panel({
           hairline inside it would read as the edge the panel deliberately does
           not have. */}
       <header className="flex items-center gap-3 border-b border-ink-100 px-4 py-3">
-        <h2 className="flex-1 text-card font-semibold text-ink-900">مركز الإشعارات</h2>
+        <h2 className="flex-1 text-card font-semibold text-ink-900">Notification Center</h2>
         <span className="font-mono text-mono-sm uppercase tracking-caps text-ink-500">
-          كل {Math.round(pollMs / 1000)} ثانية
+          Every {Math.round(pollMs / 1000)}s
         </span>
         <button
           type="button"
           onClick={onClose}
-          aria-label="إغلاق"
+          aria-label="Close"
           className="grid h-[24px] w-[24px] place-items-center rounded-full text-ink-500 transition-colors duration-150 ease-brand hover:bg-ink-100 hover:text-ink-900"
         >
           <Icon name="close" size={12} />
@@ -302,7 +302,7 @@ function Panel({
           href="/connections"
           className="shrink-0 whitespace-nowrap text-xs font-medium text-brand-600 underline decoration-brand-600/30 decoration-1 underline-offset-[3px] transition-[text-decoration-color] duration-150 ease-brand hover:decoration-brand-600"
         >
-          سجل عمليات التشغيل
+          Run history
         </Link>
       </footer>
     </div>
@@ -391,8 +391,8 @@ function Row({
             </span>
             <p className={cn('mt-[4px] text-xs', overrunning ? 'text-warning-ink' : 'text-ink-500')}>
               {overrunning
-                ? `المدة تجاوزت المعتاد — المتوقع ${expectedMin} دقيقة`
-                : `${progress}٪ · المتوقع ${expectedMin} دقيقة`}
+                ? `Taking longer than usual — expected ${expectedMin}m`
+                : `${progress}% · expected ${expectedMin}m`}
             </p>
           </div>
         ) : null}

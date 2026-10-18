@@ -69,7 +69,7 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
               )}
             >
               <StatusPill tone={STATUS_TONE[status]}>{labels.status(status)}</StatusPill>
-              {orphan ? <span className="ms-1 font-mono text-mono-sm text-ink-400">لا انتقال</span> : null}
+              {orphan ? <span className="ms-1 font-mono text-mono-sm text-ink-400">no transition</span> : null}
             </button>
           );
         })}
@@ -94,7 +94,7 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
               <div className="flex shrink-0 items-center gap-2">
                 {edge.from === 'none' ? (
                   <span className="rounded-sm border border-dashed border-ink-300 px-2 py-[3px] font-mono text-mono-sm text-ink-500">
-                    من العدم
+                    initial
                   </span>
                 ) : (
                   <StatusPill tone={STATUS_TONE[edge.from]}>{labels.status(edge.from)}</StatusPill>
@@ -110,7 +110,7 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
               <div className="flex shrink-0 items-center gap-[6px]">
                 {edge.guarded ? (
                   <span
-                    title="التحديث يشترط الحالة الحالية"
+                    title="Update requires matching current state"
                     className="grid h-6 w-6 place-items-center rounded-sm border border-ink-200 bg-white text-ink-600"
                   >
                     <Icon name="lock" size={11} />
@@ -126,9 +126,10 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
       </ol>
 
       <Callout tone="info" icon="lock">
-        القفل يعني <strong className="font-semibold">بوابة محروسة</strong>: التحديث يذكر الحالة الحالية في شرطه
-        (<code className="ltr-num font-mono">setClipStatusIfCurrent</code>)، فالضغطة الثانية تجدها قد تغيّرت فتُرفض. هذه
-        هي التي تمنع النشر المزدوج — لا تعطيل الزر.
+        The lock icon indicates a <strong className="font-semibold">guarded transition</strong>: the update query
+        includes the expected current state in its predicate (<code className="ltr-num font-mono">setClipStatusIfCurrent</code>),
+        so a concurrent second click sees the state has already changed and is rejected. This atomic check — not a
+        disabled button — prevents double publishing.
       </Callout>
 
       {/*
@@ -138,8 +139,9 @@ export function StateMachine({ className }: { className?: string }): JSX.Element
         codebase does not make — which is worse than drawing nothing.
       */}
       <Callout tone="warn" icon="alert">
-        استثناء حقيقي غير مرسوم أعلاه: نافذة النشر تفتح البوابة من «مسوّدة» كذلك، لا من «معتمد» فقط. ما يمنع التكرار هنا
-        هو فحص لكل (مقطع، منصة) — لا حالة المقطع.
+        Active exception not drawn above: the publish modal also opens the gate from &ldquo;Draft&rdquo; when direct
+        publishing is enabled, not only from &ldquo;Approved&rdquo;. Duplicate prevention there is enforced per
+        (clip, platform) pair rather than by clip status alone.
       </Callout>
     </div>
   );

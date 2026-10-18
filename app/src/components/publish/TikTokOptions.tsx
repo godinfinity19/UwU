@@ -55,13 +55,13 @@ export function TikTokOptionsPanel({
         const body = (await r.json()) as TikTokCreatorInfo & { error?: string }
         if (!alive) return
         if (!r.ok) {
-          setError(body.error ?? 'تعذّر قراءة إعدادات تيك توك.')
+          setError(body.error ?? 'Could not read TikTok settings.')
           return
         }
         setInfo(body)
         onChange(defaultTikTokOptions(body))
       })
-      .catch(() => alive && setError('تعذّر الوصول إلى تيك توك.'))
+      .catch(() => alive && setError('Could not reach TikTok.'))
       .finally(() => alive && setLoading(false))
     return () => {
       alive = false
@@ -71,7 +71,7 @@ export function TikTokOptionsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const problems = value ? blockers(value, info) : ['جارٍ التحميل…']
+  const problems = value ? blockers(value, info) : ['Loading…']
 
   useEffect(() => {
     onReadyChange?.(problems.length === 0)
@@ -81,7 +81,7 @@ export function TikTokOptionsPanel({
     return (
       <p className="flex items-center gap-2 px-1 py-3 text-sm text-muted">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        نقرأ إعدادات حسابك على تيك توك…
+        Reading your TikTok account settings…
       </p>
     )
   }
@@ -90,7 +90,7 @@ export function TikTokOptionsPanel({
     return (
       <p className="flex items-start gap-2 rounded-xl border border-danger/40 bg-card2/60 px-4 py-3 text-sm leading-relaxed text-danger">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        {error ?? 'تعذّر تجهيز خيارات تيك توك.'}
+        {error ?? 'Could not prepare TikTok options.'}
       </p>
     )
   }
@@ -124,7 +124,7 @@ export function TikTokOptionsPanel({
 
       {/* ── audience — no default, by requirement ───────────────────────────── */}
       <fieldset>
-        <legend className="eyebrow mb-2">من يمكنه المشاهدة</legend>
+        <legend className="eyebrow mb-2">Who can watch this video</legend>
         <div className="flex flex-wrap gap-2">
           {info.privacyOptions.map((option) => (
             <button
@@ -140,34 +140,34 @@ export function TikTokOptionsPanel({
         </div>
         {value.privacy === null && (
           <p className="mt-2 text-xs text-muted">
-            تيك توك يشترط اختيارًا صريحًا في كل مرة — لا يوجد خيار افتراضي.
+            TikTok requires an explicit audience choice every time — there is no default.
           </p>
         )}
       </fieldset>
 
       {/* ── interaction — mirrors the creator's own account settings ────────── */}
       <fieldset>
-        <legend className="eyebrow mb-2">التفاعل</legend>
+        <legend className="eyebrow mb-2">Interactions</legend>
         <div className="space-y-2">
           <Check
-            label="السماح بالتعليقات"
+            label="Allow comments"
             checked={value.allowComment}
             disabled={info.commentDisabled}
-            disabledNote="معطّل في إعدادات حسابك على تيك توك"
+            disabledNote="Disabled in your TikTok account settings"
             onChange={(v) => set({ allowComment: v })}
           />
           <Check
-            label="السماح بالدويت"
+            label="Allow Duet"
             checked={value.allowDuet}
             disabled={info.duetDisabled}
-            disabledNote="معطّل في إعدادات حسابك على تيك توك"
+            disabledNote="Disabled in your TikTok account settings"
             onChange={(v) => set({ allowDuet: v })}
           />
           <Check
-            label="السماح بالستيتش"
+            label="Allow Stitch"
             checked={value.allowStitch}
             disabled={info.stitchDisabled}
-            disabledNote="معطّل في إعدادات حسابك على تيك توك"
+            disabledNote="Disabled in your TikTok account settings"
             onChange={(v) => set({ allowStitch: v })}
           />
         </div>
@@ -175,9 +175,9 @@ export function TikTokOptionsPanel({
 
       {/* ── commercial disclosure ───────────────────────────────────────────── */}
       <fieldset>
-        <legend className="eyebrow mb-2">الإفصاح التجاري</legend>
+        <legend className="eyebrow mb-2">Commercial content disclosure</legend>
         <Check
-          label="هذا الفيديو يروّج لسلعة أو خدمة"
+          label="This video promotes goods or services"
           checked={value.disclose}
           onChange={(v) =>
             // Turning disclosure off must clear what it revealed, or a hidden
@@ -189,14 +189,14 @@ export function TikTokOptionsPanel({
         {value.disclose && (
           <div className="mt-3 space-y-2 border-s-2 border-border/60 ps-4">
             <Check
-              label="علامتك التجارية"
-              hint="تروّج لنفسك أو لنشاطك — يُصنَّف «محتوى ترويجي»"
+              label="Your brand"
+              hint="You are promoting yourself or your own business — labeled as “Promotional content”"
               checked={value.brandOrganic}
               onChange={(v) => set({ brandOrganic: v })}
             />
             <Check
-              label="محتوى مدعوم"
-              hint="شراكة مدفوعة مع علامة أخرى — يُصنَّف «شراكة مدفوعة»"
+              label="Branded content"
+              hint="You are in a paid partnership with another brand — labeled as “Paid partnership”"
               checked={value.brandedContent}
               onChange={(v) => set({ brandedContent: v })}
             />
