@@ -1,8 +1,17 @@
 import type { Metadata } from 'next'
 
+import { engineNamesIn, joinNames } from '@/app/_site/content'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 export const metadata: Metadata = { title: 'Careers — UwUMat9' }
+
+/* Which engines the product runs on is read from the engine registry, not typed
+   here — this line used to say we orchestrate live Zapier and Albato pipelines,
+   and neither has an adapter (ADR-058). The names are registry constants. */
+const span = (name: string): string => `<span>${name}</span>`
+const BUILT_ENGINES = joinNames(engineNamesIn('built').map(span), 'en')
+const SOON_ENGINES = engineNamesIn('soon').map(span)
+const NEXT_ENGINES = SOON_ENGINES.length ? ` — and ${joinNames(SOON_ENGINES, 'en')} adapters are next` : ''
 
 const CONTENT_EN = `<header>
   <h1>Careers at UwUMat9</h1>
@@ -26,7 +35,7 @@ const CONTENT_EN = `<header>
     <article>
       <div aria-hidden="true">✦</div>
       <h3>Real Production Systems</h3>
-      <p><span>UwUMat9</span> orchestrates live <span>n8n</span>, <span>Zapier</span>, and <span>Albato</span> pipelines alongside AI video clipping and multi-platform OAuth publishing.</p>
+      <p><span>UwUMat9</span> is built on real ${BUILT_ENGINES} pipelines, AI video clipping and multi-platform OAuth publishing${NEXT_ENGINES}.</p>
     </article>
   </div>
 </section>

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Features & Architecture — UwUMat9'
 
 const CONTENT_EN = `<header>
     <h1>Features &amp; Broker Architecture</h1>
-    <p>Everything you need to turn one long-form recording into daily short-form content — from semantic AI clipping to multi-engine workflow orchestration.</p>
+    <p>Everything you need to turn one long-form recording into daily short-form content — from semantic AI clipping to workflow orchestration on your automation engine.</p>
   </header>
 
   <section>
@@ -53,7 +53,7 @@ const CONTENT_EN = `<header>
       <article>
         <div aria-hidden="true">◔</div>
         <h3>Unified Cross-Platform Analytics</h3>
-        <p>Track clip velocity, completion rates, and workflow health across all connected networks and automation engines in one dashboard.</p>
+        <p>Track clip velocity, completion rates, and workflow health across all connected networks and your automation engine in one dashboard.</p>
       </article>
       <article>
         <div aria-hidden="true">✓</div>
@@ -63,7 +63,7 @@ const CONTENT_EN = `<header>
       <article>
         <div aria-hidden="true">★</div>
         <h3>AES-256-GCM Encrypted Vault</h3>
-        <p>All OAuth tokens and n8n/Zapier/Albato webhook secrets are encrypted at rest on the server and never exposed to the browser.</p>
+        <p>All OAuth tokens and automation engine keys are encrypted at rest on the server and never exposed to the browser.</p>
       </article>
     </div>
   </section>

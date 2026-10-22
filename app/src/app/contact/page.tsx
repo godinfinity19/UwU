@@ -1,8 +1,14 @@
 import type { Metadata } from 'next'
 
+import { engineNamesIn } from '@/app/_site/content'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 export const metadata: Metadata = { title: 'Contact Us — UwUMat9' }
+
+/* Support covers what exists: OAuth plus the engines the registry calls built.
+   This list used to offer help with Zapier and Albato connections, which no
+   one can make yet (ADR-058). */
+const SUPPORTED = ['OAuth', ...engineNamesIn('built')].map((name) => `<span>${name}</span>`).join(' / ')
 
 const CONTENT_EN = `<header>
     <h1>Contact Us</h1>
@@ -32,7 +38,7 @@ const CONTENT_EN = `<header>
       <article>
         <div aria-hidden="true">◔</div>
         <h3>Technical Support</h3>
-        <p>Need help with video processing, publishing, or <span>OAuth</span> / <span>n8n</span> / <span>Zapier</span> / <span>Albato</span> connections? Include your job ID if available.</p>
+        <p>Need help with video processing, publishing, or ${SUPPORTED} connections? Include your job ID if available.</p>
         <a href="mailto:Support@UwUMat9.com?subject=Technical%20Support%20—%20UwUMat9">Open Support Ticket</a>
       </article>
       <article>
