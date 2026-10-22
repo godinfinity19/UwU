@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 
+import { oauthReturnPath } from '@/lib/oauth/return-path'
 import { usePrefs } from '@/lib/prefs'
 
 /**
@@ -37,7 +38,10 @@ export default function OAuthDonePage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const redirect = params.get('redirect')
+    /* `?redirect=` is attacker-controllable — anyone can link to this page. Only an
+       allow-listed in-app path survives; anything else reads as "no redirect" and
+       the page falls back to /connections (SEC-30). */
+    const redirect = oauthReturnPath(params.get('redirect'))
     const payload = {
       channel: CHANNEL,
       ok: params.get('oauth_ok'),

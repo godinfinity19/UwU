@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowUpLeft, ChartNoAxesCombined, CheckCircle2, KeyRound, RotateCw, X, XCircle } from 'lucide-react'
+import { oauthReturnPath } from '@/lib/oauth/return-path'
 import { cn } from '@/lib/utils'
 import { PLATFORM_ORDER, PLATFORM_REGISTRY } from '@/lib/platforms/registry'
 import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
@@ -74,8 +75,12 @@ function useOAuthOutcome(onConnected: () => void): { toast: Toast | null; dismis
       (result: OAuthResult) => {
         /* Meta handed back more than one Page: the choice needs a full window,
            so the popup told us where to go rather than rendering it itself. */
-        if (result.redirect) {
-          router.push(result.redirect)
+        /* Re-checked on arrival: the message passed an origin check, but any
+           script on this origin can post one, so the path is held to the same
+           allow-list `/auth/done` applies (SEC-30). */
+        const next = oauthReturnPath(result.redirect)
+        if (next) {
+          router.push(next)
           return
         }
         setToast(toastFor(result))
