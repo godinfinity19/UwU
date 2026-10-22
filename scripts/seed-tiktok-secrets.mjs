@@ -20,30 +20,18 @@
  * never the secret values.
  */
 
-import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+
+/* One envelope reader for the whole repo (SEC-28, W-8): the app writes
+   `v2.<keyId>.…`, this seeds the same shape, and the tag length is pinned in one
+   place instead of being left to default in four. */
+import { decryptEnvelope, sealV2 } from '../n8n/workflows/envelope.mjs'
 
 // The single demo org (single-tenant v1) — see supabase/seed.sql.
 const ORG_ID = '00000000-0000-0000-0000-000000000001'
 
-const ENC_VERSION = 'v1'
-const ALGO = 'aes-256-gcm'
-const IV_BYTES = 12
-
-/** Encrypt exactly like app/src/lib/crypto/encryption.ts (v1.<iv>.<tag>.<data>). */
-function encryptSecret(plaintext) {
-  const key = getKey()
-  const iv = crypto.randomBytes(IV_BYTES)
-  const cipher = crypto.createCipheriv(ALGO, key, iv)
-  const data = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return [
-    ENC_VERSION,
-    iv.toString('base64url'),
-    tag.toString('base64url'),
-    data.toString('base64url'),
-  ].join('.')
-}
+/** Encrypt exactly like app/src/lib/crypto/encryption.ts (v2.<keyId>.<iv>.<tag>.<data>). */
+const encryptSecret = (plaintext) => sealV2(getKey(), plaintext)
 
 function getKey() {
   const raw = process.env.TOKEN_ENCRYPTION_KEY
@@ -104,18 +92,8 @@ async function main() {
   console.log('TikTok secrets seeded into the vault.')
 }
 
-/** Inverse of encryptSecret — used only to verify the round-trip. */
-function decryptSecret(ciphertext) {
-  const [version, ivB64, tagB64, dataB64] = ciphertext.split('.')
-  if (version !== ENC_VERSION) throw new Error(`unexpected ciphertext version: ${version}`)
-  const key = getKey()
-  const decipher = crypto.createDecipheriv(ALGO, key, Buffer.from(ivB64, 'base64url'))
-  decipher.setAuthTag(Buffer.from(tagB64, 'base64url'))
-  return Buffer.concat([
-    decipher.update(Buffer.from(dataB64, 'base64url')),
-    decipher.final(),
-  ]).toString('utf8')
-}
+/** Inverse of encryptSecret — used only to verify the round-trip. Reads v1 and v2. */
+const decryptSecret = (ciphertext) => decryptEnvelope(ciphertext, [getKey()])
 
 main().catch((err) => {
   console.error('seed-tiktok-secrets failed:', err.message)

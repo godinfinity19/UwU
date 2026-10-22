@@ -30,6 +30,15 @@ import { getEncryptionKey, getPreviousEncryptionKey } from '@/lib/env'
 
 const ALGORITHM = 'aes-256-gcm'
 const IV_BYTES = 12
+/**
+ * Pinned, not defaulted (ISSUES `SEC-28`). `createDecipheriv` with no
+ * `authTagLength` accepts whatever length `setAuthTag` is handed — GCM allows
+ * tags down to 4 bytes — and a shorter tag is proportionally easier to forge.
+ * Our sealer always emits the full 16, so anything else is tampering, and the
+ * cipher is told so up front rather than discovering it at `final()`.
+ * `n8n/workflows/envelope.mjs` reads the same formats and pins the same value.
+ */
+const AUTH_TAG_BYTES = 16
 const V1 = 'v1'
 const V2 = 'v2'
 
@@ -59,7 +68,14 @@ function seal(key: Buffer, plaintext: string): { iv: Buffer; tag: Buffer; data: 
 }
 
 function open(key: Buffer, iv: Buffer, tag: Buffer, data: Buffer): string {
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv)
+  /* Checked here as well as by the cipher: Node rejects a mismatched tag length
+     inside `setAuthTag`, but with a message about the cipher's state, not about
+     the data. A sentence naming the actual length is what the person reading a
+     failed decrypt at 2am needs. */
+  if (tag.length !== AUTH_TAG_BYTES) {
+    throw new Error(`Invalid ciphertext: auth tag is ${tag.length} bytes, expected ${AUTH_TAG_BYTES}.`)
+  }
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_BYTES })
   decipher.setAuthTag(tag)
   return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
 }

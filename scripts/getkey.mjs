@@ -12,7 +12,10 @@
  *
  * Used by scripts/remote-deploy.sh. Not part of the app bundle.
  */
-import crypto from 'node:crypto'
+/* The repo's one envelope reader: v1 and v2 (a rotated row is v2 and the old
+   v1-only parser here would have broken this script at the exact moment the
+   rotation needed confirming), with the GCM tag length pinned (SEC-28). */
+import { decryptEnvelope } from '../n8n/workflows/envelope.mjs'
 
 const ORG_ID = '00000000-0000-0000-0000-000000000001'
 
@@ -24,14 +27,8 @@ function encryptionKey() {
   return key
 }
 
-/** Inverse of the app's encryptSecret — format: v1.<iv>.<tag>.<data> (base64url). */
-function decryptSecret(ciphertext) {
-  const [version, iv, tag, data] = ciphertext.split('.')
-  if (version !== 'v1') throw new Error(`unexpected ciphertext version: ${version}`)
-  const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(iv, 'base64url'))
-  decipher.setAuthTag(Buffer.from(tag, 'base64url'))
-  return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8')
-}
+/** Inverse of the app's encryptSecret — reads `v1.<iv>.<tag>.<data>` and `v2.<keyId>.…`. */
+const decryptSecret = (ciphertext) => decryptEnvelope(ciphertext, [encryptionKey()])
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '')
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY

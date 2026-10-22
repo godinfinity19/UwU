@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Security
+- **`SEC-28` closed (2026-10-22):** `lib/crypto/encryption.ts` pins `authTagLength: 16` and refuses any other tag length by name; `scripts/getkey.mjs` and both `seed-tiktok-secrets*.mjs` drop their private v1-only deciphers and read through `n8n/workflows/envelope.mjs` (which also makes `getkey.mjs` survive a key rotation). The seeders now write `v2.<keyId>.…` (`W-8` closed). Tests: `encryption.test.ts` (15) and `envelope-compat.test.ts` (3, app ⇄ scripts byte compatibility); the pre-fix code fails 5 of them.
+
 ### Changed
 - **CI triggers on `main` only (2026-10-22):** the owner switched GitHub's default branch to `main`, so `design-transplant` leaves `ci.yml` (`INF-10` closed as `CL-31`).
 
