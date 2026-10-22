@@ -1,0 +1,250 @@
+# Project-specific Semgrep rules.
+#
+# WHY THESE EXIST, AND WHY THEY ARE NOT gitleaks RULES
+# ----------------------------------------------------
+# gitleaks answers one question — "does this string look like a credential" —
+# and it would have walked straight past every defect below without a word,
+# because none of them is a secret. `SEC-24` is a MISSING `org_id` filter:
+# absent logic. You cannot pattern-match the absence of a thing with a secret
+# scanner. That class needs a tool that reads structure, which is this file.
+#
+# Each rule turns one row of ISSUES.md into something that fails the build, so
+# the register stops being a document people mean to act on and starts being a
+# gate they cannot walk past. Every rule names its issue id in `message`, so a
+# developer who trips it can read why it exists rather than guessing.
+#
+# ⚠️ THE THING THAT IS EASY TO GET WRONG HERE
+# --------------------------------------------
+# `n8n/workflows/build-unified.mjs` is a BUILDER: it emits a workflow as JSON,
+# and every query it produces is a *string literal* in the source. To Semgrep's
+# JavaScript parser those are template literals — there is no `.from()` call, no
+# member chain, no query to analyse. A structural rule sees nothing there, and
+# would report a clean pass over the single most dangerous file in the repo.
+# So the rules that cover it are `pattern-regex`, deliberately, and they are
+# marked as such. Structural rules cover the dashboard, where real calls exist.
+#
+# Suppressions: `// nosemgrep: <rule-id>` MUST carry the issue id it is waiting
+# on, in a comment on the same or preceding line, and it is deleted when that
+# issue closes. A bare suppression is a silent skip, which is the failure mode
+# this whole phase exists to remove.
+
+rules:
+  # ────────────────────────────────────────────────────────────────────────
+  # SEC-24 — the publish path reads a clip with no org filter, then trusts the
+  # org id it finds IN THAT ROW. The system verifies tenancy by asking the data
+  # it is attacking. This is the highest-severity open item in the register and
+  # it is invisible to every other gate we run.
+  # ────────────────────────────────────────────────────────────────────────
+  - id: no-postgrest-tenant-query-without-org-filter
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SEC-24: a PostgREST query against a tenant-owned table with no
+      `org_id=eq.` predicate. This runs under the service-role key, which
+      bypasses RLS entirely — so the filter in the URL is the ONLY thing
+      separating one customer's rows from another's. Add `org_id=eq.<org>` from
+      an AUTHENTICATED org id, never from the row that was just read.
+    paths:
+      include:
+        - 'n8n/**'
+        - 'scripts/**'
+    patterns:
+      # A PostgREST URL touching a tenant table…
+      - pattern-regex: >-
+          /(clips|posts|source_videos|org_secrets|platform_accounts|published_posts|agent_actions)\?[^`'"]*
+      # …with no org scoping anywhere in it.
+      #
+      # ⚠️ THE EXEMPTION MUST DEMAND A *PREDICATE*, NOT THE WORD.
+      # This originally read `…*org_id` — the bare string — and it therefore
+      # exempted the single line this entire rule was written for:
+      #     `${SUPA}/clips?id=eq.{{ $json.body.clipId }}&select=id,org_id,caption,…`
+      # (build-unified.mjs:539). That `org_id` is in the SELECT LIST — a column
+      # being read back — not a filter. Asking for a column by name is the
+      # opposite of restricting rows by it, and the rule scored it as safe. The
+      # scan stayed green, the rule's own message still said "SEC-24", and the
+      # deepest hole in the repo sat inside its blind spot.
+      # `org_id=` is a PostgREST filter (`org_id=eq.…`, `org_id=in.…`);
+      # `org_id.eq.` is the same predicate nested inside `and=(…)`. A select
+      # list can contain neither.
+      - pattern-not-regex: >-
+          /(clips|posts|source_videos|org_secrets|platform_accounts|published_posts|agent_actions)\?[^`'"]*org_id(=|\.eq\.)
+
+  # The dashboard half of the same defect: a real call chain on the admin
+  # client, which DOES have an AST, so it gets a structural rule.
+  - id: no-admin-client-query-without-org-filter
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SEC-24 / permanent trap: `createSupabaseAdminClient()` bypasses RLS
+      completely, so any file reaching for it owes the org check that the
+      anon client would have enforced for free. This query has no
+      `.eq('org_id', …)`. Isolation is not a role check — add the org filter.
+    paths:
+      include:
+        - 'app/src/**'
+    patterns:
+      - pattern-inside: |
+          $ADMIN = createSupabaseAdminClient(...)
+          ...
+      - pattern-either:
+          - pattern: $ADMIN.from($TABLE).select(...)
+          - pattern: $ADMIN.from($TABLE).update(...)
+          - pattern: $ADMIN.from($TABLE).delete(...)
+          - pattern: $ADMIN.from($TABLE).upsert(...)
+      # WHY `pattern-not-inside` AND NOT `pattern-not`: Semgrep matches the
+      # SMALLEST node, so `admin.from('clips').delete()` is the match even when
+      # the real statement continues `.eq('id', …).eq('org_id', …)`. A
+      # `pattern-not` naming the longer chain cancels nothing, because the
+      # longer chain is a different node. `not-inside` asks the right question:
+      # is this match ENCLOSED by an expression that applies the org filter?
+      - pattern-not-inside: $X.eq("org_id", ...)
+
+  # ────────────────────────────────────────────────────────────────────────
+  # SEC-5 — env read outside the one validated module. A1 in the constitution.
+  # ────────────────────────────────────────────────────────────────────────
+  - id: no-raw-process-env
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      SEC-5 / rule A1: `process.env` read outside `lib/env.ts`. Business code
+      must go through the validated, typed config module — an unvalidated read
+      is a value that is `undefined` in production and discovered by an
+      outage. If this genuinely belongs at the edge, move it into `lib/env.ts`
+      and export a typed accessor.
+    paths:
+      include:
+        - 'app/src/**'
+      exclude:
+        - 'app/src/lib/env.ts'
+    pattern: process.env
+
+  # ────────────────────────────────────────────────────────────────────────
+  # SEC-13 — a platform access token placed into an outbound request body, in a
+  # workflow whose every node input and output n8n stores in its execution log.
+  # A 60-day Facebook token sits there readable for two months.
+  # ────────────────────────────────────────────────────────────────────────
+  - id: no-token-in-outbound-body
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SEC-13: a `token` field is being serialised into an outbound request
+      body. In `build-unified.mjs` this lands in n8n's execution log, where
+      every node's inputs and outputs are stored — anyone who can open the
+      execution history reads the customer's live platform token. Pass a
+      reference the worker can exchange, not the credential.
+    patterns:
+      - pattern-regex: >-
+          JSON\.stringify\(\s*\{[^{}]*\b(token|platformToken|accessToken|access_token|refresh_token)\b\s*:
+    paths:
+      exclude:
+        - '**/*.test.mjs'
+        - '.semgrep/**'
+
+  # ────────────────────────────────────────────────────────────────────────
+  # The `deploy.sh` class (CL-14): a secret printed to a log. The file was
+  # chmod 600; the deploy log, the CI transcript and the scrollback were not.
+  # ────────────────────────────────────────────────────────────────────────
+  - id: no-secret-in-console
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      CL-14 class: a value whose name says it is a credential is being written
+      to a log. The variable may be protected; the log is not — it survives in
+      CI output, in deploy transcripts and in terminal scrollback, and anything
+      printed there is burned and must be rotated. Print the PATH or a
+      fingerprint, never the value.
+    patterns:
+      - pattern-either:
+          - pattern: console.$M(..., $X, ...)
+          - pattern: console.$M(..., `...${$X}...`, ...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*(secret|token|password|passwd|apikey|api_key|privatekey|private_key|credential)([^a-z].*)?$
+      # WHY A SECOND REGEX AND NOT `pattern-not` OR `metavariable-pattern` —
+      # the §3.2 probe caught this rule red-handed on two false positives:
+      # `console.log('token length', token.length)` matched twice over, once
+      # because the LABEL string contains the word "token" and once because
+      # `token.length` still ends in a name the first regex accepts. Neither is
+      # a credential. Both repairs that look right are wrong here:
+      #   • `pattern-not: console.$M(..., $X.length, ...)` cancels nothing — $X
+      #     is already bound to `token.length`, so the not-pattern goes looking
+      #     for `token.length.length`, which does not exist.
+      #   • `metavariable-pattern` was measured against this same probe and
+      #     returned line 21 — the ONE line it was added to suppress — while
+      #     dropping both real hits. It is the wrong instrument for this.
+      # A second constraint on the same metavariable is evaluated as an AND, so
+      # it is the place to say what $X must NOT be.
+      #
+      # ⚠️ IT MUST REJECT A WHOLE STRING LITERAL, NOT "STARTS WITH A QUOTE".
+      # The first version of this line was `^(?!['"`])…` and it went blind to
+      # `console.log('N8N_API_KEY=' + decrypt(row.api_key_ciphertext))` in
+      # n8n/workflows/getn8n.mjs — a concatenation whose TEXT begins with a
+      # quote but whose VALUE is a decrypted credential. That is the single most
+      # dangerous shape this rule exists to catch, and the "fix" deleted it from
+      # the results while the scan still reported success. Anchored alternation
+      # (`'…'` end-to-end) keeps labels excluded and concatenations caught.
+      #
+      # `(?!.*\$\{)` drops any binding that contains an interpolation. That is
+      # not a hole: the second pattern above (`` `...${$X}...` ``) binds $X to
+      # the interpolated EXPRESSION, so `console.log(`sending ${apiSecret}`)` is
+      # still caught — by the value, which is the thing that matters. Without
+      # this, the first pattern also binds $X to the whole template and matched
+      # `[oauth] ${platformId} token refresh failed:` in lib/oauth/refresh.ts —
+      # a message, not a credential. An interpolated string is analysed through
+      # its interpolations, never as one opaque blob.
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?!'[^']*'$)(?!"[^"]*"$)(?!`[^`]*`$)(?!.*\$\{)(?!.*\.length$).*$
+    paths:
+      exclude:
+        - '**/*.test.mjs'
+        - '.semgrep/**'
+
+  # ────────────────────────────────────────────────────────────────────────
+  # SEC-26 — one tenant's identifiers compiled into the pipeline. Multi-tenancy
+  # is not disabled here, it is structurally impossible: a second customer needs
+  # a second workflow, which breaks the owner's "one workflow for everything".
+  # ────────────────────────────────────────────────────────────────────────
+  - id: no-hardcoded-uuid-in-pipeline
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SEC-26: a literal UUID in the pipeline. An org id belongs in the webhook
+      body or a lookup row, never in the source — compiled in, it silently
+      overrides whatever org the caller authenticated as, and every customer's
+      drafts are written under the same tenant.
+    paths:
+      include:
+        - 'n8n/**'
+        - 'scripts/**'
+        - 'media-worker/**'
+    patterns:
+      - pattern-regex: >-
+          ['"`][0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}['"`]
+
+  # ────────────────────────────────────────────────────────────────────────
+  # BUG-1 — the intent row is deleted the moment the transport says "received".
+  # `res.ok` means n8n accepted the request, not that a platform published.
+  # If the workflow dies after acceptance, the post vanishes without a trace.
+  # ────────────────────────────────────────────────────────────────────────
+  - id: no-delete-before-confirm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      BUG-1: a row is deleted inside an `if (res.ok)` branch. `res.ok` proves
+      the request was ACCEPTED, not that the work completed — if the job dies
+      after acceptance the record is already gone and the failure is invisible.
+      Move to an intermediate state (`publishing`) and delete only on a
+      confirmed terminal outcome.
+    patterns:
+      - pattern-inside: |
+          if ($RES.ok) { ... }
+      - pattern-either:
+          - pattern: $Q.delete(...)
+          - pattern: await $Q.delete(...)
+      - metavariable-regex:
+          metavariable: $RES
+          regex: ^(res|response|r)$
+    paths:
+      include:
+        - 'app/src/**'

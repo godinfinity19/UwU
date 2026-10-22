@@ -1,0 +1,12 @@
+# Blank issues stay ON. A template that blocks someone from reporting something
+# it did not anticipate costs more than the inconsistency it prevents.
+blank_issues_enabled: true
+
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/godinfinity19/UwU/security/advisories/new
+    about: >-
+      Do NOT open a public issue for a vulnerability. Use a private security
+      advisory, which is visible only to the maintainer until a fix ships.
+      A public issue is a disclosure — it tells everyone how to exploit the
+      problem before anyone can fix it.

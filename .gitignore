@@ -16,12 +16,39 @@ out/
 *.zip
 
 # Environment / secrets — NEVER commit real values (Constitution §8)
-.env
-.env.local
-.env.*.local
+#
+# `.env*` is deliberately broad. The old list named `.env`, `.env.local` and
+# `.env.*.local` and nothing else, so `.env.production`, `.env.staging` and the
+# `.env.local.bak` that a nervous edit leaves behind were all committable in
+# silence — and README claimed `.env*` coverage that did not exist.
+#
+# The negations keep the two templates visible. They are the documentation for
+# what must be set, they hold placeholders only, and a pattern without a slash
+# matches at every depth, so `app/.env.example` is covered by the first one too.
+.env*
+!.env.example
+!**/.env.example
+!.env.*.example
+!**/.env.*.example
+
+# Cloudflare Workers local secrets (wrangler dev reads them). Not a `.env*` name, so it needs its own line.
 .dev.vars
+
+# Private keys, certificates and provider credentials — by extension, so a new
+# one is caught the day it appears rather than the day someone remembers.
 *.pem
 *.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.keystore
+*.ppk
+*.tfvars
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
 
 # Logs
 *.log

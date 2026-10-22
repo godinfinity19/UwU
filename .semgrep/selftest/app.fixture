@@ -1,0 +1,36 @@
+// Fixture for scripts/semgrep-selftest.mjs — copied into app/src/ at test time.
+// See n8n.fixture for the marker contract.
+/* eslint-disable */
+// @ts-nocheck
+
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+
+// SEMGREP-EXPECT: no-raw-process-env
+const REGION = process.env.SELFTEST_REGION
+
+async function adminQueries(orgId: string) {
+  const admin = createSupabaseAdminClient()
+
+  // SEMGREP-EXPECT: no-admin-client-query-without-org-filter
+  const leaked = await admin.from('clips').select('*')
+
+  // unmarked: the same call, org scoped — must stay silent
+  const scoped = await admin.from('clips').select('*').eq('org_id', orgId)
+
+  return { leaked, scoped }
+}
+
+async function deleteTiming(db: any, res: Response, id: string) {
+  if (res.ok) {
+    // SEMGREP-EXPECT: no-delete-before-confirm
+    await db.from('posts').delete().eq('id', id)
+  }
+
+  const outcome = await db.from('posts').select('state').eq('id', id).single()
+  if (outcome.data?.state === 'published') {
+    // unmarked: gated on a confirmed terminal outcome, not on transport
+    await db.from('posts').delete().eq('id', id)
+  }
+}
+
+export { REGION, adminQueries, deleteTiming }

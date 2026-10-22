@@ -19,7 +19,7 @@ The project's long-term memory lives in five files. They are how this codebase
 1. Read `CLAUDE.md` (this file), `ROADMAP.md`, and `DECISIONS.md`.
 2. Skim the "Harvested notes" section below (architecture, conventions, security, design, OAuth) and `docs/MASTER_OVERVIEW.md` when touching code.
 3. State a short plan (bullets) before large changes.
-4. **Until `phase0-security` is merged:** that branch has its own `ISSUES.md` and `DECISIONS.md` (ADR-045…053, SEC-10…32, BUG-1…2, W-12…14, ME-9…14, CL-11…20 — of which CL-11…14 already mean something else on `main`). Read the reserved-ID list at the top of `ISSUES.md` before assigning any new ADR or issue number.
+4. **Before assigning any new ADR or issue number,** read the id banner at the top of `ISSUES.md`. `phase0-security` was merged into `main` on 2026-10-22 and the two registers are now one, but some ids are burned (never used, never reused) and four rows were renumbered (`main`'s old `CL-11…14` are `CL-24…27`).
 
 **At the END of every task:**
 0. Update **`ISSUES.md`** — move what you closed (with the commit that closed it),
@@ -30,6 +30,42 @@ The project's long-term memory lives in five files. They are how this codebase
 3. Add an ADR to `DECISIONS.md` if you made an architectural choice.
 4. Update `docs/MASTER_OVERVIEW.md` (and the "Harvested notes" section here) if behavior or structure changed.
 5. Commit with a Conventional Commit message. Then pause for review. **Run `git status` first:** the memory files live at the repo root, so a path-scoped `git add app docs supabase` silently leaves them behind (ISSUES `ME-15`).
+
+**ONE WRITER PER MEMORY FILE (ADR-047).** Analysis from a parallel session arrives as a
+prompt; **you** — the session holding the branch — are the only one who writes
+`ISSUES.md`, `DECISIONS.md`, `CHANGELOG.md` and `ROADMAP.md`. Two authors on a file whose
+whole value is *being the single answer* is a contradiction, and it has already produced
+two id collisions in one day. Corollaries: **an id is never reused and never duplicated** —
+a finding that is already registered is merged into its existing row with its new evidence,
+never re-filed under a second number; and **a `file:line` in any plan is a claim, not a
+measurement** — re-check it against the tree before you write it down (ME-10).
+
+**THE LOOP HAS A MACHINE NOW.** `node scripts/memory-check.mjs` derives what the memory
+files claim and fails on a contradiction. It runs as `pre-push` and in CI, so a stale
+`ISSUES.md`/`CHANGELOG.md` blocks the push rather than being noticed three sessions later.
+`npm run memory` to read it, `npm run memory:strict` for the gate's own answer.
+
+**CITE THE GRAPH, DO NOT CITE HAVING RUN IT.** `graphify update .` is necessary and not
+sufficient: from the outside, a session that consulted the graph and one that ignored it
+produce identical reports. So **every report carries a `Graph findings` section** stating
+(a) which hyperedge(s) you pulled for the area you touched, by id or label; (b) which files
+that hyperedge named **that a plain text search would not have found**; (c) whether the
+post-change graph shows **edges you did not intend** — an unintended edge is coupling that
+just leaked in, and it is fixed before the chapter closes; and (d) `EXTRACTED` vs
+`INFERRED` for anything you relied on — an `INFERRED` edge is the tool's guess and **may
+not be cited as fact without opening the file**. If the graph told you nothing useful,
+**say that explicitly**. "I ran it" is not a finding. (Remember `graphify-out/` is
+gitignored, so `.gitignore`-respecting search tools report it absent — ME-3.)
+
+**ONE APPEND-ONLY SESSION BLOCK.** At the end of every session, append one block to
+`REMASTER-PLAN/SESSION-LOG.md` (create it if absent) in the fixed YAML-in-Markdown shape
+that file's own header specifies. **Nothing there is ever edited or deleted — append only**,
+because it feeds a journal kept outside this repo and a rewritten history is not a journal.
+Every non-trivial judgement gets an entry *including the ones that went nowhere* — a
+rejected option with its reason is worth as much as an accepted one — `kind: mistake` is
+mandatory whenever you got something wrong (alongside its `ME-*` row: the journal keeps the
+story, `ISSUES.md` keeps the lesson), **`why` may never be empty**, and it is written in
+**English** because it is translated on the way out.
 
 If you are ever unsure whether a rule applies — **it applies.** When these files and
 your instinct disagree, the files win. When the files are silent, follow the
@@ -107,6 +143,11 @@ This platform is an **Engine-Agnostic Automation Broker & Operating System** (`R
 - **`ISSUES.md` is the living register** and the only one that answers "what is wrong *today*". `ROADMAP.md` holds direction and a done log; `DECISIONS.md` holds why a shape was chosen; `ISSUES.md` holds open defects, permanent traps, weak-but-working logic, and a log of mistakes actually made. They do not overlap: a trap belongs in ISSUES because it recurs, a decision belongs in DECISIONS because it was settled. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - Public functions/modules get a short doc comment (purpose, params, returns).
+- **`REMASTER-PLAN/SESSION-LOG.md` is not one of the nine and is not prose.** It is an
+  append-only feed for a journal kept outside this repo (§0). Do not tidy it, do not
+  deduplicate it, do not rewrite an old block when a decision is later reversed — append
+  the reversal as its own entry with its own `why`. A log you may edit is a log you cannot
+  trust as a record of what was believed at the time.
 
 ## 12) The learning & memory loop
 See §0. This is the most important rule. The memory files (`CLAUDE.md`,
@@ -168,7 +209,8 @@ No half-features. No dead buttons. No silent skips.
 - Resilient networking: `app/src/lib/net/resilient-fetch.ts` forces DNS via Cloudflare/Google resolvers + cache + OS fallback + retries, wired into the Supabase server client (survives flaky `*.supabase.co` DNS). Middleware fails open on a network blip (auth still enforced by the layout).
 - Publish guardrails: `evaluatePublishGuard()` in `lib/guardrails/policy.ts` → `allow|needs_confirmation|blocked`; `require_publish_confirmation` (default on) + `daily_post_limit`. Guarded agent tools (`publish_now`, `schedule_post`, `update_settings`) always route through it; agent writes audited to `agent_actions`.
 - HTTP hardening headers in `next.config.mjs` (CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS). TLS is terminated by Cloudflare since the move to Workers (2026-10-16); Caddy/Traefik belonged to the stopped VPS.
-- Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis for multi-instance). Pending secret rotations (exposed in chat during setup): Gemini/Google key, YouTube Data API key, YouTube OAuth client secret, n8n API token, Supabase DB password.
+- **Secrets never enter git.** Two different gates: `scripts/hooks/pre-commit` scans the **index** (`gitleaks git --staged`) and **fails closed** when gitleaks is missing; CI's `secrets` job scans the **pushed history** with `fetch-depth: 0` and cannot be skipped. Neither is sufficient alone — a history scan cannot see the secret you are adding now, and a hook cannot bind a clone that never ran `npm run setup`. `.gitleaksignore` holds **fingerprints only**; a bare path there would blind the hook permanently.
+- Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis or a Durable Object; on Workers it is also per isolate, never global). **Pending credential rotations are 12, not 5, and they are the one thing here nobody but the owner can do** — the canonical register with provenance is `docs/OWNER_TASKS.md` §د-١. The VPS ran every container on one flat `n8n_default` network with zero segmentation (ISSUES `SEC-10`); that VPS is gone, but the rule it teaches applies to every server we provision next.
 
 ### ⚡ CURRENT design contract — persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30)
 > **Binding. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier
@@ -313,7 +355,7 @@ No half-features. No dead buttons. No silent skips.
   - Truncated Gemini JSON caused a silent 0-moment "success" → add `responseSchema` (typed array) + `maxOutputTokens:2048` + `thinkingBudget:0`; parse node repairs truncation and **fails loudly** if <1 moment; prompt pins start/end within `[0,duration]`.
   - n8n "invalid syntax": build the full Gemini request body in a Code node, send `={{ JSON.stringify($json.geminiBody) }}` (don't inline a big object literal in an expression).
   - **2-vCPU contention death-spiral**: n8n's HTTP node fires the 3 `/clip` requests concurrently → 3 ffmpeg fought 2 cores, timed out, orphaned, thrashed (load 17×); `smartblur` made it ~24 min/clip. Fixes in `media-worker/server.mjs` + `build-workflow.mjs`: encode **mutex** (one ffmpeg at a time) [key fix], **orphan kill** at each `/download`, dropped smartblur for a lighter chain (bicubic scale + hqdn3d + cas + grade, veryfast, CRF 20 ≈5 min/clip), retries on AI+Download nodes, 30-min timeout on Clip/Download. Constraint: on 2 vCPU the enhancement must stay light + serialized.
-- n8n credentials (in n8n's encrypted vault): `RF media-worker` (httpHeaderAuth `x-worker-secret`) id `GcSCWEKaNHBNCpew`; `RF Gemini` (httpQueryAuth `?key=`) id `uWjDpgJwwaNaqLXV`; `RF Supabase` (httpCustomAuth) id `z4lsCKzUHC8cEwDU`. n8n API key + webhook secret stored encrypted in `n8n_connections`; decrypt helper `scratchpad/db/getn8n.mjs`. Webhook `POST /webhook/clip-job` header-auth `x-rf-secret` (unauth → 403).
+- n8n credentials (VPS era, in that n8n's encrypted vault): `RF media-worker` (httpHeaderAuth `x-worker-secret`) id `GcSCWEKaNHBNCpew`; `RF Gemini` (httpQueryAuth `?key=`) id `uWjDpgJwwaNaqLXV`; `RF Supabase` (httpCustomAuth) id `z4lsCKzUHC8cEwDU`. n8n API key + webhook secret stored encrypted in `n8n_connections`; decrypt helper **`n8n/workflows/getn8n.mjs`** (the old `scratchpad/db/` path in this line was stale — that directory does not exist). It reads both `v1` and `v2.<keyId>.…` envelopes through `n8n/workflows/envelope.mjs` (`CL-20`, 12 tests) and writes the values to a mode-`600` file instead of printing them (`CL-19`). Webhook `POST /webhook/clip-job` header-auth `x-rf-secret` (unauth → 403).
 - Server containers (gone with the VPS): `rf-media-worker` (`http://rf-media-worker:8080`), `bgutil-provider` (`http://bgutil-provider:4416`), `rf-browser` (`https://browser.srv1818288.hstgr.cloud`).
 
 ### ⚡ CURRENT hosting — Cloudflare Workers (ADR-054, 2026-10-16; checked 2026-10-22)
@@ -324,7 +366,13 @@ No half-features. No dead buttons. No silent skips.
 - Gone with the Hostinger VPS: `n8n`, `media-worker`, Traefik, `rf-browser`, `bgutil-provider`. Supabase (DB, Auth, vault) and R2 are unchanged.
 
 ### docs/deployment.md + docs/DEPLOY_DASHBOARD_STEPS.md + docs/GO_LIVE.md — deploy & hosting — ⛔ SUPERSEDED by Cloudflare Workers above (VPS era, kept as history)
-- Two separate deployables: the **marketing site** `uwumat9-site/` (static HTML/CSS/JS) → **Cloudflare Pages** at `uwumat9.com`; the **dashboard** `app/` (live Next.js server) → **VPS via Docker + Caddy** at `dashboard.uwumat9.com` (same box as n8n, `srv1818288.hstgr.cloud`, IPv4 `76.13.3.213`). The dashboard CANNOT run on Cloudflare Pages (needs Server Actions, Supabase sessions, server secrets, API routes); built with `output:'standalone'`. Alt host = Vercel (Root Directory = `app`).
-- Deploy: `.env` at repo root on the server (from `.env.example`): `APP_DOMAIN`, `APP_URL`, `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY` (32-byte base64), `R2_*`. `NEXT_PUBLIC_*` must exist at BUILD time (baked into the bundle; compose passes them as build args). `Caddyfile` reads `APP_DOMAIN` and serves it with auto-HTTPS. Build/run: `docker compose up -d --build web caddy`; watch `docker compose logs -f caddy` for TLS issuance. Update: `git pull && docker compose up -d --build web`.
-- Gotchas: the `dashboard` DNS A record must point at the VPS IP with **Proxy = DNS only (grey cloud)** first so Caddy can issue TLS (re-enable proxy after). In Supabase → Auth → URL Configuration set Site URL `https://dashboard.uwumat9.com` and add Redirect URL `https://dashboard.uwumat9.com/auth/callback` — else login fails after deploy. Health check `/api/health` = 200. Release runbook: local `typecheck`+`build` green → apply new migrations → push/deploy → smoke `/`, `/login`, login, `/overview`, `/api/health`.
+> **History.** The VPS these bullets describe stopped around 2026-10-16 and the app moved to
+> Cloudflare Workers (above). Even before that, Caddy was gone (ADR-025, 2026-07-15) — the root
+> `Caddyfile` is deleted and `docker compose up -d --build web caddy` fails; the VPS proxy was
+> **Traefik**, shared with n8n. Kept because the next customer server will face the same gotchas.
+
+- Two separate deployables: the **marketing site** `uwumat9-site/` (static HTML/CSS/JS) → **Cloudflare Pages** at `uwumat9.com`; the **dashboard** `app/` (live Next.js server) → **VPS behind the existing Traefik** at `dashboard.uwumat9.com` (same box as n8n, `srv1818288.hstgr.cloud`, IPv4 `76.13.3.213`). The dashboard CANNOT run on Cloudflare Pages (needs Server Actions, Supabase sessions, server secrets, API routes); built with `output:'standalone'`. Alt host = Vercel (Root Directory = `app`).
+- Deploy: `.env` at repo root on the server (from `.env.example`): `APP_DOMAIN`, `APP_URL`, `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY` (32-byte base64), `R2_*`. `NEXT_PUBLIC_*` must exist at BUILD time (baked into the bundle; compose passes them as build args). The `web` service joins Traefik's external network `n8n_default` and declares router labels (`rule=Host(...)`, `entrypoints=web,websecure`, `tls.certresolver=mytlschallenge`, `loadbalancer.server.port=3000`) — it only `expose`s 3000 and publishes no host port. Build/run: `docker compose up -d --build web`; watch `docker logs -f <traefik>` for TLS issuance. Update: `git pull && docker compose up -d --build web`. One-command deploy from Windows: `powershell -File scripts/deploy.ps1` (~63s).
+- The **dev** surface is a separate compose project: `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`. The `--env-file` flag is load-bearing — compose resolves `${...}` from the project env file, which defaults to the **production** `.env`. It is gated by Traefik basic auth that compose refuses to start without.
+- Gotchas: the `dashboard` DNS A record must point at the VPS IP with **Proxy = DNS only (grey cloud)** so Traefik can complete the ACME **HTTP-01** challenge — behind an orange cloud Cloudflare answers the challenge instead of us, it fails, and repeated failures **burn the Let's Encrypt rate limit for a week**. In Supabase → Auth → URL Configuration set Site URL `https://dashboard.uwumat9.com` and add Redirect URL `https://dashboard.uwumat9.com/auth/callback` — else login fails after deploy. Health check `/api/health` = 200. Release runbook: local `typecheck`+`build` green → apply new migrations → push/deploy → smoke `/`, `/login`, login, `/overview`, `/api/health`.
 - Hosting split rationale (owner Q): Supabase owns DB (real Postgres + RLS + 7 migrations) + Auth (sessions/OAuth/reset) + encrypted secrets vault; Cloudflare owns R2 clip storage (10GB free + free egress), the static site (Pages), and DNS/CDN. Not moving DB+Auth to Cloudflare D1 (SQLite — would lose RLS + require rewriting everything, and CF has no ready-made auth); revisit only as a separate epic if ever needed.

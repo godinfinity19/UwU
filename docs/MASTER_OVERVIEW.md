@@ -997,9 +997,10 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 | `ARCHITECTURE.md` | **الأسماء اللي فيه خيالية** — `ContentRepository`, `LlmProvider`, `MediaGenerator` (`:39-41`) **ولا واحدة موجودة**. بس **الـ ports الحقيقية موجودة فعلاً**: `ObjectStore` · `PipelineTrigger` (`n8n/types.ts:23-30`) · `OAuthProvider` (`oauth/providers.ts:253`) · `InsightsAdapter` (`insights/index.ts:10-13`) · `Deleter` (`publishing/delete.ts:10-12`) — **الملف محتاج يتكتب على الحقيقة، مش إن المعمارية غلط** |
 | `n8n/README.md` | **١٠٠٪ خيالي** — بيقول n8n في `docker-compose.yml` (مش موجود)، وبيعدّد ٦ workflows (مفيش ولا واحد)، وبيقول `N8N_WEBHOOK_BASE` (**صفر كود بيقراه**) |
 | `docs/PHASE2_WORKFLOW.md` | **كل رقم فيه قديم**: بيقول `veryfast`/CRF 20 (الحقيقي `faster`/CRF 17)، ٣٠ دقيقة timeout (الحقيقي ٤٥)، «٣-٥ لحظات» (الحقيقي ٣ مقفولة)، وبيوثّق `killOrphans` **اللي مش موجود** |
-| `SECURITY.md` | `:51` بيقول التشفير لـ `platform_accounts` — **الجدول ده مالوش أي كود**. `:83` بيقول التدقيق في `agent_actions` — **محدش بيكتبه**. `:91` بيقول Caddy — **اتشال (ADR-025)** |
+| ~~`SECURITY.md`~~ | ✅ **اتشال — والقرار إنه مايرجعش (§11 + ADR-045).** كان بيقول تشفير لـ`platform_accounts` (جدول بلا كود) وتدقيق في `agent_actions` (محدش بيكتبه) وCaddy (اتشال بـADR-025). **سياسة الإفصاح دلوقتي عنوان في `README.md`** — مكان واحد بيتقرا أحسن من ملف تاني بيتنسى ويقدم |
 | `supabase/README.md` | **ترتيب التطبيق بيسيب 0004–0007** → قاعدة من غير خزنة ولا تخزين ولا dedup |
-| `docs/GO_LIVE.md` + `DEPLOY_DASHBOARD_STEPS.md` | لسه بيقولوا `docker compose up -d --build web caddy` — **الأمر ده بيفشل**، مفيش خدمة caddy |
+| `docs/GO_LIVE.md` + `DEPLOY_DASHBOARD_STEPS.md` | لسه بيقولوا `docker compose up -d --build web caddy` — **الأمر ده بيفشل**، مفيش خدمة caddy. ✅ **`CLAUDE.md` اتصلّح (2026-08-05)** والـ`Caddyfile` اليتيم في الروت **اتمسح**؛ الملفين دول لسه محتاجين تصليح |
+| `CLAUDE.md:298` (اتصلّح) | كان بيوجّه على `scratchpad/db/getn8n.mjs` — **المسار ده مش موجود**. الحقيقي `n8n/workflows/getn8n.mjs`، و**بيفكّ `v1` بس** (ISSUES §SEC-12) |
 
 ### ١٠.٧ ⚠️ تفاصيل صغيرة بس مهمة
 

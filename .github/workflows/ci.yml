@@ -1,14 +1,20 @@
 name: CI
 
-# Every push and every pull request runs the same four gates that must pass
-# locally before a deploy. The point is not ceremony: three of these four have
-# each caught a real defect in this repo, and the fourth (dead classes) catches a
-# failure mode that `tsc`, `eslint` AND `next build` all report as success.
+# Every push and every pull request runs the same gates that must pass locally
+# before a deploy. The point is not ceremony: three of these have each caught a
+# real defect in this repo, one (dead classes) catches a failure mode that `tsc`,
+# `eslint` AND `next build` all report as success, and one (secrets) is the only
+# check here that guards something you cannot undo by pushing a fix.
 on:
   push:
-    branches: [main, design-transplant]
+    branches: [main, design-transplant, phase0-security]
+  # `design-transplant` is listed because it is the remote's ACTUAL default
+  # branch (`git ls-remote --symref origin HEAD`), not `main`. With `main`
+  # alone, a pull request opened with git's default base targets
+  # `design-transplant` and runs **zero** CI — every gate below silently
+  # skipped on the one path most likely to be used.
   pull_request:
-    branches: [main]
+    branches: [main, design-transplant]
 
 # A second push to the same branch cancels the first — a queue of runs against
 # superseded commits tells you nothing and costs minutes.
@@ -17,6 +23,200 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # THE ONLY GATE HERE THAT GUARDS AN IRREVERSIBLE MISTAKE. A type error ships a
+  # fix; a committed key is public the moment it is pushed and stays in the
+  # objects forever — the fix is rotation at the provider, not a revert.
+  #
+  # This is a SEPARATE job on purpose: it needs no npm install and no build, so
+  # it reports in seconds alongside `verify` instead of queueing behind it.
+  #
+  # It complements, and does not duplicate, the pre-commit hook. The hook scans
+  # the INDEX (`gitleaks git --staged`) and can be skipped with `--no-verify` or
+  # simply never installed on a given clone; this scans the pushed HISTORY, and
+  # nobody can opt out of it. Neither one alone is sufficient.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # `fetch-depth: 0` is load-bearing. The default shallow clone fetches one
+      # commit, so a history scan would scan one commit and report "clean" — the
+      # exact false all-clear this job exists to prevent.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The binary is installed directly rather than via gitleaks-action, which
+      # requires a licence key for organisation accounts and would make this gate
+      # fail for a reason that has nothing to do with secrets. Pinned to the same
+      # version developers install locally so CI and the hook agree on findings.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      # `--redact` so a real finding does not print the secret into a public
+      # build log, which would leak it a second time in the act of reporting it.
+      # `.gitleaksignore` is read automatically and holds fingerprints only.
+      - name: Scan history for secrets
+        run: gitleaks git . --redact --no-banner
+
+      # TruffleHog answers a question gitleaks cannot: not "does this look like a
+      # credential" but "does this credential still WORK". `--only-verified` makes
+      # it authenticate each candidate against the real provider, so it reports
+      # live keys and stays quiet about the dead ones and the fixtures. That is a
+      # different failure mode from gitleaks' pattern match, which is why both run.
+      #
+      # ⚠️ `--since-commit` is what keeps this affordable. A full-history verified
+      # scan re-authenticates every candidate in 142 commits on every push; scoped
+      # to the range just pushed, it probes only what this push introduced. The
+      # full-history sweep is a deliberate, occasional operation (`npm run
+      # scan:live`), not something to run on a typo fix.
+      #
+      # `github.event.before` is all-zeros for a branch's first push, and is
+      # absent entirely for pull_request events. In both cases there is no usable
+      # range, so the step scans the single HEAD commit rather than silently
+      # scanning nothing and reporting success.
+      # Pinned to the version the findings in ISSUES.md were actually produced
+      # with, for the same reason gitleaks is pinned above: a scanner that
+      # disagrees with the one a developer ran locally turns every CI failure
+      # into an argument about the tool instead of the finding.
+      - name: Install TruffleHog
+        env:
+          TRUFFLEHOG_VERSION: 3.96.0
+        run: |
+          curl -sSfL \
+            "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin trufflehog
+          trufflehog --version
+
+      - name: Scan pushed range for LIVE credentials
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BEFORE:-}" ] && [ "${BEFORE}" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            RANGE="--since-commit ${BEFORE}"
+            echo "scanning range ${BEFORE}..HEAD"
+          else
+            RANGE="--max-depth 1"
+            echo "no usable base commit — scanning HEAD only"
+          fi
+          # `--fail` turns a verified finding into a non-zero exit. No `--json`:
+          # TruffleHog has no `--redact`, so JSON output would print the live
+          # secret into a build log and leak it a second time in the act of
+          # reporting it.
+          trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
+
+  # The memory files are load-bearing in this repo (Constitution §0/§12), and a
+  # rule no machine enforces decays — this one already did, which is why ME-5
+  # exists. So it gets a gate like any other invariant.
+  #
+  # It runs in the `secrets` job's shape and not `verify`'s on purpose: it needs
+  # no npm install and no build, only node and the git history. It DOES need the
+  # full history — `checkSilence` counts the code commits since a memory file was
+  # last touched, and a shallow clone would find one commit and report "fresh",
+  # the same false all-clear `fetch-depth: 0` prevents for the secret scan.
+  #
+  # `--strict` turns FAILs into a non-zero exit. WARNs stay advisory: "the graph
+  # is stale" cannot be a hard failure here because `graphify-out/` is gitignored
+  # and never exists in CI (ISSUES.md → ME-3).
+  memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Memory freshness
+        run: npm run memory:strict
+
+  # Structural analysis. gitleaks and TruffleHog both answer "is this string a
+  # credential"; every rule in `.semgrep/rules.yml` answers something neither can
+  # — SEC-24 is a MISSING `org_id` filter, and you cannot pattern-match the
+  # absence of a thing with a secret scanner.
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # Full history: the baseline step below needs the merge base to exist.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Same pinning rule as gitleaks and TruffleHog: this is the version the
+      # 60 standing findings and the self-test expectations were measured with.
+      - name: Install semgrep
+        run: |
+          pipx install semgrep==1.172.0
+          semgrep --version
+
+      # RUNS FIRST, AND IT IS A HARD GATE. A Semgrep rule can stop matching and
+      # take nothing down with it: the scan still exits 0, still prints "Rules
+      # run: 7", still says "completed successfully". The only visible difference
+      # is a smaller number — which is what everyone is hoping to see. During the
+      # session that wrote these rules an exclusion silently blinded
+      # `no-secret-in-console` to a real `console.log('N8N_API_KEY=' + decrypt(…))`
+      # and the run reported success. So the rules are tested like any other
+      # logic, BEFORE their verdict is trusted. `SEMGREP_REQUIRED=1` means a
+      # missing binary fails here instead of skipping quietly.
+      - name: Semgrep self-test
+        env:
+          SEMGREP_REQUIRED: '1'
+        run: npm run scan:code:selftest
+
+      # THE BLOCKING GATE: anything this change introduces.
+      #
+      # ⚠️ WHY A BASELINE AND NOT 60 INLINE SUPPRESSIONS. The register's own
+      # rule is that a known-open finding carries `// nosemgrep: <rule> —
+      # <issue-id>` at its site. That is right for the dashboard hits and WRONG,
+      # unsafely so, for the n8n ones: the `no-postgrest-*` and
+      # `no-token-in-outbound-body` findings sit INSIDE template literals in
+      # build-unified.mjs, which are the workflow JSON being emitted. A comment
+      # inserted there is not a comment — it is string content, and it corrupts
+      # the workflow. A baseline gates new defects without editing a single one
+      # of those strings. The 60 standing findings stay visible in the inventory
+      # step below and are registered in ISSUES.md, not hidden.
+      - name: Semgrep — findings introduced by this change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE:-}" ] && [ "${BASE}" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "baseline: ${BASE}"
+            semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit "${BASE}"
+          else
+            echo "no usable baseline — this branch has no ancestor in this event."
+            echo "Falling back to the full scan, which is expected to fail while ISSUES.md still lists the standing findings."
+            semgrep scan --config .semgrep/rules.yml --error --metrics=off
+          fi
+
+      # NON-BLOCKING BY DESIGN, AND SAID OUT LOUD. These are the defects already
+      # registered in ISSUES.md. Failing on them would make CI permanently red,
+      # and a permanently red gate is one people learn to ignore — which is worse
+      # than no gate. Printing the count on every run is what stops it drifting
+      # out of sight. When a row in ISSUES.md closes, this number drops.
+      - name: Semgrep — standing inventory (informational)
+        continue-on-error: true
+        run: semgrep scan --config .semgrep/rules.yml --metrics=off
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

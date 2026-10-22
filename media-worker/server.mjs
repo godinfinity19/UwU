@@ -5,10 +5,11 @@ import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { r2PutFile } from './s3.mjs'
+import { HttpError, classifyYtDlp, failure } from './yt-errors.mjs'
 
 // Every external tool run is tied to its HTTP request's AbortSignal: when the
 // caller disconnects, ONLY that request's child is killed immediately (no CPU
@@ -97,6 +98,83 @@ const AF_ENHANCE =
   'acompressor=threshold=-18dB:ratio=3:attack=15:release=200,' +
   'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.97'
 
+/** Run yt-dlp and let it say what went wrong in a word we chose. */
+async function runYtDlp(args, opts = {}) {
+  try {
+    return await run('yt-dlp', args, opts)
+  } catch (err) {
+    // The session fact is read HERE and handed in, so the classifier itself
+    // stays pure — that is what lets it be tested without a filesystem.
+    throw classifyYtDlp(err, { hasSession: cookieState().state !== 'missing' }) ?? err
+  }
+}
+
+// ── the YouTube session: where it comes from, and what is wrong with it ─────
+
+/**
+ * The cookie names a SIGNED-IN YouTube session actually rides on. A cookie file
+ * that exists but carries none of these is not a session — it is the export of
+ * a logged-out browser. That is a different problem from having no file at all,
+ * and it needs a different sentence said to a human, so the two are separated
+ * here rather than both collapsing into "no cookies".
+ */
+const SESSION_COOKIE_NAMES = ['SID', 'SAPISID', '__Secure-1PSID', '__Secure-3PSID']
+
+/** A Netscape cookie file is a few KB. Anything far bigger is not read. */
+const MAX_COOKIE_FILE_BYTES = 5 * 1024 * 1024
+
+/**
+ * Where a YouTube session could come from, and whether it is usable:
+ *   `ok`      — usable; `args` are the yt-dlp flags that authenticate
+ *   `expired` — a cookie file is there but holds no session cookie
+ *   `missing` — neither the browser profile nor a cookie file exists
+ *
+ * WHY the browser path can never report `expired`: its cookie store is a SQLite
+ * database, and reading it here would need either a dependency or a hand-rolled
+ * parser to answer a question yt-dlp itself answers a second later. For that
+ * path expiry is DETECTED from the failure (`classifyYtDlp`), not predicted
+ * before it. Saying that plainly beats a check that looks thorough and silently
+ * always returns `ok`.
+ */
+function cookieState() {
+  if (BROWSER_PROFILE && existsSync(path.join(BROWSER_PROFILE, 'Default', 'Cookies'))) {
+    return {
+      args: ['--cookies-from-browser', `chromium:${BROWSER_PROFILE}`],
+      state: 'ok',
+      source: 'browser',
+    }
+  }
+  if (existsSync(COOKIES)) {
+    return { args: ['--cookies', COOKIES], state: cookieFileState(), source: 'file' }
+  }
+  return { args: null, state: 'missing', source: null }
+}
+
+/**
+ * Read the cookie FILE and decide whether it still represents a login.
+ * Netscape format is tab-separated with the name in field 5, so the name is
+ * matched as a whole field — a substring test would accept `__Secure-1PSIDTS`
+ * (a timestamp companion that survives logout) as proof of a session.
+ */
+function cookieFileState() {
+  let text = ''
+  try {
+    if (statSync(COOKIES).size <= MAX_COOKIE_FILE_BYTES) text = readFileSync(COOKIES, 'utf8')
+  } catch {
+    /* Unreadable is treated as unusable below — never as a crash at boot. */
+  }
+  const present = new Set()
+  for (const line of text.split('\n')) {
+    if (!line || line.startsWith('#')) continue
+    const fields = line.split('\t')
+    if (fields.length >= 7) present.add(fields[5])
+  }
+  return SESSION_COOKIE_NAMES.some((name) => present.has(name)) ? 'ok' : 'expired'
+}
+
+/** True when yt-dlp can authenticate. Checked live: the browser can log out. */
+const hasYoutubeCookies = () => cookieState().state === 'ok'
+
 function ytBase() {
   // --remote-components ejs:github lets yt-dlp fetch the official signature/nsig
   // challenge-solver scripts (run via Deno). Required for YouTube formats now.
@@ -105,19 +183,22 @@ function ytBase() {
     args.push('--extractor-args', `youtubepot-bgutilhttp:base_url=${POT_BASE_URL}`)
   }
   // Prefer live cookies from the persistent browser; fall back to a cookies file.
-  if (BROWSER_PROFILE && existsSync(path.join(BROWSER_PROFILE, 'Default', 'Cookies'))) {
-    args.push('--cookies-from-browser', `chromium:${BROWSER_PROFILE}`)
-  } else if (existsSync(COOKIES)) {
-    args.push('--cookies', COOKIES)
+  //
+  // REFUSING HERE IS THE POINT. This used to fall through with no branch for
+  // "neither exists", so a logged-out browser produced an ANONYMOUS yt-dlp call
+  // — which YouTube answers from a datacenter IP with "Sign in to confirm
+  // you're not a bot", surfacing as a generic download failure several layers
+  // away from its cause. Refuse rather than issue a request that is known in
+  // advance to fail, and name WHICH of the two conditions it is.
+  const cookies = cookieState()
+  if (cookies.state !== 'ok') {
+    throw failure(
+      cookies.state === 'expired' ? 'COOKIES_EXPIRED' : 'COOKIES_MISSING',
+      `checked the browser profile ${BROWSER_PROFILE || '(BROWSER_PROFILE unset)'} and the cookies file ${COOKIES}`,
+    )
   }
+  args.push(...cookies.args)
   return args
-}
-
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message)
-    this.status = status
-  }
 }
 
 const isId = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s)
@@ -160,7 +241,20 @@ async function download({ url }, ctx = {}) {
   if (typeof url !== 'string' || !/^https?:\/\//.test(url)) throw new HttpError(400, 'bad url')
   await ensureDiskSpace()
 
-  const { stdout } = await run('yt-dlp', [...ytBase(), '-J', url], { signal: ctx.signal })
+  // Resolve the session ONCE for the whole request, and reuse it for all three
+  // yt-dlp calls below.
+  //
+  // THIS IS NOT A TIDINESS REFACTOR — it fixes a defect the new check exposed.
+  // `yt-dlp --cookies <file>` REWRITES that file with the jar it ended with, so
+  // asking `ytBase()` again between calls reads a file yt-dlp just replaced.
+  // Observed live: metadata succeeds, yt-dlp rewrites the file, and the very
+  // next call refuses the download it was in the middle of with COOKIES_EXPIRED
+  // — a request failing halfway on a session that never changed. One decision
+  // per request also means the answer cannot differ between the checks inside
+  // one job, which is the property that makes the code trustworthy at all.
+  const ytArgs = ytBase()
+
+  const { stdout } = await runYtDlp([...ytArgs, '-J', url], { signal: ctx.signal })
   const meta = JSON.parse(stdout)
   const id = meta.id
   if (!isId(id)) throw new HttpError(400, 'bad video id')
@@ -170,10 +264,9 @@ async function download({ url }, ctx = {}) {
 
   // 1) Video (+audio) — this MUST succeed. No subtitles here so a subtitle
   //    rate-limit can never fail the download.
-  await run(
-    'yt-dlp',
+  await runYtDlp(
     [
-      ...ytBase(),
+      ...ytArgs,
       '-f',
       'bv*[height<=1440]+ba/b[height<=1440]/b',
       '--merge-output-format',
@@ -189,10 +282,9 @@ async function download({ url }, ctx = {}) {
   //    video with no captions must never break the pipeline; the transcript is
   //    a bonus. Narrowed to ar,en (2 tracks, not ~13) + gentle pacing to avoid
   //    the rate-limit that was aborting the whole job.
-  await run(
-    'yt-dlp',
+  await runYtDlp(
     [
-      ...ytBase(),
+      ...ytArgs,
       '--skip-download',
       '--write-auto-subs',
       '--write-subs',
@@ -884,7 +976,23 @@ const server = createServer(async (req, res) => {
   }
   try {
     const key = `${req.method} ${req.url.split('?')[0]}`
-    if (key === 'GET /health') return send(200, { status: 'ok', service: 'rf-media-worker' })
+    // `/health` is the only route reachable without the shared secret, so it
+    // reports a BOOLEAN and never the paths it checked — an unauthenticated
+    // caller does not get to learn this container's filesystem layout.
+    // `youtubeCookies: false` is the early warning that downloads are about to
+    // start failing, hours before a job actually does.
+    if (key === 'GET /health') {
+      // `youtubeCookieState` is one of ok | expired | missing. It names a
+      // CONDITION, never a path, so it stays safe on this unauthenticated route
+      // while letting a monitor tell "nobody ever signed in" apart from "the
+      // session lapsed" — which are the same boolean but different call-outs.
+      return send(200, {
+        status: 'ok',
+        service: 'rf-media-worker',
+        youtubeCookies: hasYoutubeCookies(),
+        youtubeCookieState: cookieState().state,
+      })
+    }
     if (!secretOk(req.headers['x-worker-secret'])) return send(401, { error: 'unauthorized' })
 
     const handler = ROUTES[key]
@@ -904,8 +1012,17 @@ const server = createServer(async (req, res) => {
     const result = await handler(body, { signal: ac.signal })
     send(200, result)
   } catch (err) {
-    const status = err instanceof HttpError ? err.status : 500
-    send(status, { error: err.message ?? 'error' })
+    const named = err instanceof HttpError
+    const status = named ? err.status : 500
+    // `code` and `ar` are only ever emitted for errors WE named. Node attaches
+    // its own `code` (ENOENT, ABORT_ERR…) to anything that throws, and passing
+    // that through as if it were one of ours would put a machine identifier in
+    // the field callers are meant to branch on — a lie with a stable name.
+    send(status, {
+      error: err.message ?? 'error',
+      ...(named && err.code ? { code: err.code } : {}),
+      ...(named && err.ar ? { ar: err.ar } : {}),
+    })
   }
 })
 
@@ -916,4 +1033,29 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 40 * 60 * 1000
 server.headersTimeout = 0
 
-server.listen(PORT, () => console.warn(`media-worker listening on :${PORT}`))
+server.listen(PORT, () => {
+  console.warn(`media-worker listening on :${PORT}`)
+  /* Say it at boot, where a deploy log is actually read, instead of waiting for
+     the first download to fail with an error that points somewhere else — and
+     say WHICH of the two it is, because "sign in for the first time" and "your
+     session lapsed" send someone to the same screen for different reasons.
+
+     This warns rather than exits ON PURPOSE, and the reason is a deviation
+     worth stating: the five upload routes (TikTok, YouTube, Snapchat, Instagram,
+     Facebook) and /clip do not touch YouTube cookies at all. Killing the process
+     over a missing YouTube session would take publishing down for an ingest
+     problem — a bigger silent failure than the one being fixed. Ingest itself
+     still fails CLOSED, per request, with a named code. */
+  const { state } = cookieState()
+  if (state !== 'ok') {
+    console.warn(
+      state === 'expired'
+        ? '⚠ YouTube session EXPIRED (cookie file present, no session cookie) — ' +
+            'every /download will be refused with COOKIES_EXPIRED until someone ' +
+            'signs in again in the persistent Chromium.'
+        : '⚠ no YouTube session at all — every /download will be refused with ' +
+            'COOKIES_MISSING until someone signs in to YouTube once in the ' +
+            'persistent Chromium.',
+    )
+  }
+})
