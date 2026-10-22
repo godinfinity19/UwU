@@ -1142,7 +1142,9 @@ function scheduleNodes() {
       url: `${DASH}/api/cron/publish-due`,
       authType: 'httpHeaderAuth',
       cred: CRED.webhook,
-      jsonBody: '={{ JSON.stringify({}) }}',
+      // The tick names its org and proves it with that org's secret; the
+      // dashboard refuses with 401 before any query otherwise (SEC-4).
+      jsonBody: `={{ JSON.stringify({ orgId: "${ORG}" }) }}`,
       pos,
     }),
   ]

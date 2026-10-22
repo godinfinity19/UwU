@@ -1,9 +1,9 @@
-import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getSecret, SECRET_KEYS } from '@/lib/secrets'
 import { createPipelineTrigger } from '@/lib/n8n'
 import { getClipPresignedUrl, setClipStatusIfCurrent } from '@/lib/data/clips'
+import { authenticateTick, TICK_SECRET_HEADER } from '@/lib/publishing/tick-auth'
 import type { Platform } from '@/types/db'
 
 /**
@@ -17,23 +17,35 @@ import type { Platform } from '@/types/db'
  * A scheduled `posts` row is a scheduling INTENT: on a successful fire we delete it
  * and let n8n INSERT the real `published` row (as it does for immediate publishes),
  * so there is never a duplicate per (clip, platform).
+ *
+ * The caller names its org (`{ orgId }` in the body) and proves it with that org's
+ * pipeline secret in `x-rf-secret`. Both are checked BEFORE any `posts` query, and
+ * a failure is a `401` — never a healthy-looking `{ published: 0 }` (ISSUES `SEC-4`).
  */
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const SECRET_HEADER = 'x-rf-secret'
 const BATCH = 50
 
-/** Constant-time shared-secret comparison (§8). */
-function secretsMatch(a: string, b: string): boolean {
-  const ab = Buffer.from(a)
-  const bb = Buffer.from(b)
-  return ab.length === bb.length && timingSafeEqual(ab, bb)
+async function readJsonBody(req: Request): Promise<unknown> {
+  try {
+    return await req.json()
+  } catch {
+    return null
+  }
 }
 
 export async function POST(req: Request): Promise<NextResponse> {
-  const secret = req.headers.get(SECRET_HEADER)
-  if (!secret) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const auth = await authenticateTick(req.headers.get(TICK_SECRET_HEADER), await readJsonBody(req), (orgId) =>
+    getSecret(orgId, SECRET_KEYS.pipelineWebhookSecret),
+  )
+  if (!auth.ok) {
+    // The reason goes to the log, not the caller: an unauthenticated probe learns
+    // nothing about which half it got wrong.
+    console.warn(`[cron/publish-due] refused: ${auth.reason}`)
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
+  const { orgId } = auth
 
   const admin = createSupabaseAdminClient()
   const nowIso = new Date().toISOString()
@@ -41,6 +53,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   const { data: due, error } = await admin
     .from('posts')
     .select('id, org_id, clip_id, platform, title, hashtags')
+    .eq('org_id', orgId)
     .eq('status', 'scheduled')
     .lte('scheduled_at', nowIso)
     .order('scheduled_at', { ascending: true })
@@ -48,18 +61,10 @@ export async function POST(req: Request): Promise<NextResponse> {
   if (error) return NextResponse.json({ error: 'query failed' }, { status: 500 })
   if (!due?.length) return NextResponse.json({ published: 0, failed: 0 })
 
-  // Authorize per org: the caller's shared secret must equal that org's pipeline
-  // webhook secret. Single-tenant today, but this stays correct multi-tenant.
-  const authorized = new Set<string>()
-  for (const orgId of [...new Set(due.map((p) => p.org_id))]) {
-    const orgSecret = await getSecret(orgId, SECRET_KEYS.pipelineWebhookSecret)
-    if (orgSecret && secretsMatch(orgSecret, secret)) authorized.add(orgId)
-  }
-
   let published = 0
   let failed = 0
   for (const post of due) {
-    if (!authorized.has(post.org_id) || !post.clip_id) continue
+    if (!post.clip_id) continue
 
     // Claim atomically so an overlapping tick can't double-fire the same post.
     const { data: claimed } = await admin
