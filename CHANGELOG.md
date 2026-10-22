@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Fixed
+- **Root `npm test` runs on Node 20 (2026-10-22):** the scripts named test files with `*` globs, which Node 20 (`.nvmrc`, CI) does not expand — the first CI run of the new test step failed with `Could not find 'media-worker/*.test.mjs'`. Files are now listed explicitly; verified under Node 20.20 and 22.22.
+
+### Fixed
 - **OAuth round-trips are pinned to the dashboard origin (2026-10-22, `BUG-3`, unverified live):** `lib/oauth/origin.ts` resolves the origin from `DASHBOARD_URL` → `APP_URL` → forwarded headers → request, and `/api/connections/<p>/oauth/start` refuses with `reason=origin_mismatch` when the request host is not the one the callback will land on (the host-only state cookie could never be read there). `getPublicOrigin()` reads env through `lib/urls.ts` instead of `process.env`. 10 tests.
 - **`scripts/check-dead-classes.mjs` skips `*.test.ts(x)` (2026-10-22):** a test fixture string (`'from-before'`) read as the `from-*` gradient scale and failed the gate; tests never render.
 
