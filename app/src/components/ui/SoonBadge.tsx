@@ -1,0 +1,72 @@
+'use client';
+
+import { cn } from '@/lib/cn';
+import { stateOf, type BrokerItemId } from '@/lib/engines/registry';
+import { useT } from '@/lib/prefs';
+import { Icon } from '@/components/ui/Icon';
+
+/**
+ * The "Soon" mark (ADR-058) — for engines and broker surfaces that are not built.
+ *
+ * Both components take a registry id, never a state. A call site cannot decide
+ * that something is coming; it can only ask `lib/engines/registry`, which is
+ * checked against the tree by its own test. That is what keeps the landing page
+ * and the dashboard from ever disagreeing about the same engine.
+ *
+ * One look for "not built" everywhere: the `planned` treatment of
+ * `components/ui/Capability.tsx` — a dashed hairline on wash, with a glyph and a
+ * word, so the state is never carried by colour alone.
+ */
+const SOON_LOOK = 'border-dashed border-ink-300 bg-ink-50 text-ink-500';
+
+/** The badge on its own. Renders nothing for a built item — built needs no label. */
+export function SoonBadge({ id, className }: { id: BrokerItemId; className?: string }) {
+  const t = useT();
+  if (stateOf(id) === 'built') return null;
+
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-[5px] rounded-sm border px-2 py-[3px] font-mono text-mono-sm uppercase ltr:tracking-wide',
+        SOON_LOOK,
+        className,
+      )}
+    >
+      <Icon name="lock" size={10} strokeWidth={2} />
+      {t('cap.soon')}
+    </span>
+  );
+}
+
+/**
+ * A named item in a list of engines or surfaces. Built: a plain chip. Soon: the
+ * same chip in the not-built look, with the word spelled out — so a row such as
+ * "n8n · Make · Zapier" reads its own state without a legend.
+ */
+export function BuildChip({
+  id,
+  name,
+  onInk = false,
+}: {
+  id: BrokerItemId;
+  name: string;
+  /** a built chip sitting on an ink surface; a soon chip keeps its one look */
+  onInk?: boolean;
+}) {
+  const t = useT();
+  const soon = stateOf(id) === 'soon';
+
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-semibold',
+        soon ? SOON_LOOK : onInk ? 'border-white/20 bg-white/10 text-white' : 'border-ink-200 bg-white text-ink-700',
+      )}
+    >
+      {soon ? <Icon name="lock" size={10} strokeWidth={2} /> : null}
+      {/* isolated: a Latin brand name inside an Arabic row must not drag its neighbours */}
+      <bdi>{name}</bdi>
+      {soon ? <span className="font-mono text-mono-sm uppercase ltr:tracking-wide">· {t('cap.soon')}</span> : null}
+    </span>
+  );
+}

@@ -182,6 +182,7 @@ const ar = {
   'cap.planned': 'غير منفّذ',
   'cap.notEnforced': 'هذه القاعدة غير مفروضة فعليًا حتى الآن.',
   'cap.whatActuallyHappens': 'ما يحدث فعليًا',
+  'cap.soon': 'قريبًا',
 
   /* ── accessibility ────────────────────────────────────────────────────── */
   'a11y.skipToContent': 'تخطّي للمحتوى',
@@ -556,7 +557,7 @@ const ar = {
 
   /* ── connections ──────────────────────────────────────────────────────── */
   'conn.title': 'الاتصال والحسابات',
-  'conn.lede': 'n8n وحسابات المنصات. كل المفاتيح تُخزَّن مشفّرة ولا تعود إلى المتصفح.',
+  'conn.lede': 'محركات الأتمتة وحسابات المنصات. كل المفاتيح تُخزَّن مشفّرة ولا تعود إلى المتصفح.',
   'conn.stat.connected': 'متصل',
   'conn.stat.connectedSub': 'من ٥ منصات',
   'conn.stat.blocked': 'موقوف',
@@ -579,6 +580,11 @@ const ar = {
     'الجدولة تعيش في الداشبورد لا في n8n، لأن إطلاق منشور يحتاج توكنًا مفكوكًا — وn8n لا يقدر على فك الخزنة. n8n يدق الجرس فقط، والداشبورد هو الذي يعمل. والنتيجة: آلية جدولة واحدة موحّدة لكل المنصات الخمس.',
   'conn.n8n.tested': 'الاتصال يعمل',
   'conn.n8n.workflowInstalled': 'ثُبّت الـworkflow',
+  'conn.engines.title': 'محركات الأتمتة',
+  'conn.engines.lede': 'لكل محرك حاويته. الحاوية المقفولة لم تُبنَ بعد، ولا شيء فيها يعمل.',
+  'conn.engines.available': '{n} من {total} متاح',
+  'conn.engines.soonNote':
+    'لم يُبنَ بعد. سيربط حسابك على {name} ليثبّت السمسار مساراتك عليه ويُبلغك بنتيجة كل تشغيل.',
   'conn.renewal.title': 'تجديد التوكن',
   'conn.renewal.sub': 'ثلاثة أنواع، ثلاث طرق للفشل',
   'conn.card.lastLink': 'آخر ربط',
@@ -1197,6 +1203,7 @@ const en: Record<keyof typeof ar, string> = {
   'cap.planned': 'Not implemented',
   'cap.notEnforced': 'This rule is not actually enforced yet.',
   'cap.whatActuallyHappens': 'What actually happens',
+  'cap.soon': 'Soon',
 
   'a11y.skipToContent': 'Skip to content',
   'a11y.clocks': 'World clocks',
@@ -1559,7 +1566,7 @@ const en: Record<keyof typeof ar, string> = {
   'set.dirty': '{n} fields changed and not yet saved',
 
   'conn.title': 'Connections',
-  'conn.lede': 'n8n and the platform accounts. Every key is stored encrypted and never returns to the browser.',
+  'conn.lede': 'Automation engines and platform accounts. Every key is stored encrypted and never returns to the browser.',
   'conn.stat.connected': 'Connected',
   'conn.stat.connectedSub': 'of 5 platforms',
   'conn.stat.blocked': 'Blocked',
@@ -1582,6 +1589,11 @@ const en: Record<keyof typeof ar, string> = {
     'Scheduling lives in the dashboard rather than in n8n, because releasing a post needs a decrypted token — and n8n cannot open the vault. n8n rings the bell; the dashboard does the work. The upshot is one scheduling mechanism for all five platforms.',
   'conn.n8n.tested': 'Connection is live',
   'conn.n8n.workflowInstalled': 'Workflow installed',
+  'conn.engines.title': 'Automation engines',
+  'conn.engines.lede': 'Each engine has its own container. A locked one is not built yet, and nothing inside it runs.',
+  'conn.engines.available': '{n} of {total} available',
+  'conn.engines.soonNote':
+    'Not built yet. It will connect your {name} account so the broker can install your workflows on it and report how each run went.',
   'conn.renewal.title': 'Token renewal',
   'conn.renewal.sub': 'three kinds, three ways to fail',
   'conn.card.lastLink': 'Last connected',
