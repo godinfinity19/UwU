@@ -14,7 +14,7 @@
     "scan:secrets": "gitleaks git . --redact --no-banner",
     "scan:secrets:staged": "gitleaks git --staged --redact --no-banner",
     "scan:code": "semgrep scan --config .semgrep/rules.yml --error --metrics=off",
-    "scan:code:diff": "semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit origin/design-transplant",
+    "scan:code:diff": "semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit origin/main",
     "scan:code:selftest": "node scripts/semgrep-selftest.mjs",
     "scan:live": "trufflehog git file://. --only-verified --no-update",
     "memory": "node scripts/memory-check.mjs",
