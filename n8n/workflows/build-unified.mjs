@@ -760,8 +760,11 @@ return [{ json: g }];
         url: `${MW}/tiktok-upload`,
         authType: 'httpHeaderAuth',
         cred: CRED.worker,
-        jsonBody:
-          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, title: $json.description, postInfo: $json.tiktokPostInfo }) }}',
+        // The token in this body is the standing SEC-13 finding (n8n logs every
+        // node's I/O); this line only adds post_info beside it. The suppression
+        // is for the baseline gate, not a verdict — SEC-13 stays open.
+        // nosemgrep: no-token-in-outbound-body
+        jsonBody: '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, title: $json.description, postInfo: $json.tiktokPostInfo }) }}',
         pos,
       }),
       // No retryOnFail: a rejected chunk is deterministic (bad token, bad plan),

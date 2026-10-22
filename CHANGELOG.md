@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Fixed
+- **CI `code` job on `d21a7a0` (2026-10-22):** the Semgrep baseline counted the standing `SEC-13` finding in `build-unified.mjs` as new because the line gained `post_info`; suppressed at the site with `// nosemgrep: no-token-in-outbound-body` — `SEC-13` stays open and the standing inventory is unchanged at 50.
+
 ### Added
 - **Unbuilt engines and surfaces are shown locked with a "Soon" badge, from one registry (2026-10-22, `PRD-8` narrowed, ADR-058):** `lib/engines/registry.ts` (+ a test that checks every entry against the tree in both directions), `components/ui/SoonBadge.tsx`; the landing page derives every engine sentence, count, stage gate and badge from it and drops every fake endpoint, latency, "200 OK", pulse and simulated run; the Connections page shows one container per engine — n8n unchanged, Make/Zapier/Albato locked (`aria-disabled`, no control) — and no longer flashes the mascot's Zapier/Albato "problem" states. Message keys `cap.soon`, `conn.engines.*`. Built by a parallel session, reviewed and merged (`b733d0d`); served `/` has 0 fake-telemetry strings and 30 "Soon". Still naming engines as live: `layout.tsx` meta, partners/about/pricing/faq — listed on `PRD-8`.
 
