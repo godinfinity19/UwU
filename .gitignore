@@ -8,6 +8,7 @@ node_modules/
 dist/
 build/
 .next/
+.open-next/
 out/
 *.tsbuildinfo
 
@@ -18,6 +19,7 @@ out/
 .env
 .env.local
 .env.*.local
+.dev.vars
 *.pem
 *.key
 

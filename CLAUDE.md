@@ -19,6 +19,7 @@ The project's long-term memory lives in five files. They are how this codebase
 1. Read `CLAUDE.md` (this file), `ROADMAP.md`, and `DECISIONS.md`.
 2. Skim the "Harvested notes" section below (architecture, conventions, security, design, OAuth) and `docs/MASTER_OVERVIEW.md` when touching code.
 3. State a short plan (bullets) before large changes.
+4. **Until `phase0-security` is merged:** that branch has its own `ISSUES.md` and `DECISIONS.md` (ADR-045…053, SEC-10…32, BUG-1…2, W-12…14, ME-9…14, CL-11…20 — of which CL-11…14 already mean something else on `main`). Read the reserved-ID list at the top of `ISSUES.md` before assigning any new ADR or issue number.
 
 **At the END of every task:**
 0. Update **`ISSUES.md`** — move what you closed (with the commit that closed it),
@@ -28,11 +29,23 @@ The project's long-term memory lives in five files. They are how this codebase
 2. Update `CHANGELOG.md` — under `[Unreleased]`.
 3. Add an ADR to `DECISIONS.md` if you made an architectural choice.
 4. Update `docs/MASTER_OVERVIEW.md` (and the "Harvested notes" section here) if behavior or structure changed.
-5. Commit with a Conventional Commit message. Then pause for review.
+5. Commit with a Conventional Commit message. Then pause for review. **Run `git status` first:** the memory files live at the repo root, so a path-scoped `git add app docs supabase` silently leaves them behind (ISSUES `ME-15`).
 
 If you are ever unsure whether a rule applies — **it applies.** When these files and
 your instinct disagree, the files win. When the files are silent, follow the
 philosophy in §1 and record the new decision.
+
+---
+
+## 0.1) PROJECT IDENTITY — Engine-Agnostic Automation Broker OS (UWUMAT3 / UwUMat9)
+
+This platform is an **Engine-Agnostic Automation Broker & Operating System** (`REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md`), **not** a single-workflow tool and **never** dependent on `n8n` to run its own core:
+- **What the Broker does:** A business owner (supermarket, clothing store, company, or content creator) subscribes $\rightarrow$ the Broker either auto-provisions a dedicated VPS for them (via Reseller API) or connects their existing automation account (**`n8n`**, **`Zapier`**, **`Albato`**, **`Make`**) via official APIs $\rightarrow$ installs the chosen workflow template (or builds one via **RAG AI** / **Contact Sales**) $\rightarrow$ prompts the customer for the exact permissions needed across interchangeable **Multi-Provider Capability Slots** (**Google Cloud**, **Microsoft Azure/365**, **Amazon AWS**, **Meta**, **TikTok**, **Notion**, **ERP/Accounting/POS**) $\rightarrow$ presents a simplified, workflow-specific Arabic control UI while keeping their automation running 24/7 (plus full **Documentation & Self-Service Mode** for power users).
+- **Strict Separation of Core vs. Target Engines & Add-ons:**
+  1. **Our Core Platform (`app/` on Cloudflare Workers + Supabase) does NOT need `n8n` to function.** `n8n`, `Zapier`, `Albato`, and `Make` are external target engines controlled through pluggable API adapters.
+  2. **A testbed is where we play a test customer** to validate workflow templates and engine integrations. **There is no testbed today:** the Oracle Cloud Free Tier VM was abandoned on 2026-10-22 because it could not be created at all (ADR-055), and the old Hostinger VPS has stopped. Choosing a host is an open owner decision (ISSUES `INF-9`).
+  3. **Heavy tools (`ffmpeg`, `Chromium`, `media-worker`) are on-demand workflow add-ons**, installed only on a customer's server when their selected workflow requires video/audio processing — never part of the base platform stack.
+- **Status (2026-10-22): this section is direction, not code.** Built: the Workers + Supabase control plane and one engine adapter (`app/src/lib/n8n/`). Not built: the `AutomationEnginePort`, Zapier/Albato/Make adapters, templates catalog, capability slots, add-ons, VPS provisioning, RAG. See ADR-054's amendment and ISSUES `PRD-8` before describing any of it as available.
 
 ---
 
@@ -45,7 +58,7 @@ philosophy in §1 and record the new decision.
 ## 2) Architecture rules (no spaghetti)
 - **Layered / clean architecture:** `ui → application/services → domain → infrastructure`. UI never talks to infrastructure directly.
 - **Feature-based folders.** Organize by feature/module, each self-contained with a public API barrel (`index.ts`). Not by file type dumped together.
-- **Ports & adapters (hexagonal).** Every external dependency (AI providers, DB, storage, platform APIs, n8n) sits behind an **interface**. Swapping/adding an implementation must not touch business logic.
+- **Ports & adapters (hexagonal).** Every external dependency (automation engines `n8n`/`Zapier`/`Albato`/`Make`, AI providers, DB, storage, multi-cloud & business provider APIs) sits behind an **interface**. Swapping/adding an implementation must not touch business logic.
 - **Dependency direction points inward.** Domain has zero framework dependencies. Inject dependencies via parameters/config; never import concretions deep inside logic.
 - **No God files/functions.** A module does one thing.
 
@@ -141,6 +154,7 @@ No half-features. No dead buttons. No silent skips.
 
 ### README.md / PHASE_1_DONE.md
 - Project = "Reels Factory" — Arabic-first (RTL) ERP/CRM + automation control panel + AI-agent workspace turning long videos into vertical Shorts/Reels/TikToks. UI Arabic (RTL); all code/identifiers English.
+- ⚠️ **Contradicted by the code since `c3242a2` (2026-10-18):** the app now defaults to **English** (`DEFAULT_LOCALE = 'en'`, `<html lang="en" dir="ltr">`, cookie `rf_locale_v2`) and ~1,400 lines of Arabic UI literals were replaced by English literals, not i18n keys — so the Arabic switch flips direction but leaves many screens in English. No ADR was written. Owner decision pending: ISSUES `PRD-9`.
 - Stack: Next.js 14 (App Router) · React 18 · TypeScript strict · Tailwind (RTL) · Supabase (`@supabase/ssr`) · recharts · lucide-react · zod. Package manager **npm** (ADR-008). Node ≥ 20.
 - Phase 1 shipped (2026-07-09): 9 cross-linked dashboard pages; Content Profile + Settings read/write DB; auth (email/password + magic link) with protected routes + middleware; Supabase full schema + RLS (`auth_org_id()`, `handle_new_user`) + seed (5 ideas, 33 tools, 4 cost scenarios); org-scoped/multi-tenant from day 1; Docker Compose (web + Caddy).
 - Run locally: apply `supabase/migrations/0001_schema.sql` → `0002_rls.sql` → `seed.sql`; `cd app && cp .env.example .env.local` (fill `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`); `npm install && npm run dev` (:3000). App boots with a setup notice if Supabase unconfigured (never crashes). Verify via `npm run typecheck && npm run lint && npm run build`.
@@ -150,10 +164,10 @@ No half-features. No dead buttons. No silent skips.
 - Vault = `org_secrets` (migration `0005`), org-bound key→value, each value AES-256-GCM encrypted before Postgres. **Service-role only**: RLS on, zero grants to anon/authenticated (anon SELECT → 401). Backend door: `app/src/lib/secrets/` (`getSecret/setSecret/hasSecret/listSecretKeys/deleteSecret`) via the service-role admin client (`lib/supabase/admin.ts`) + crypto; typed `SECRET_KEYS` registry.
 - Encryption: `app/src/lib/crypto/encryption.ts` AES-256-GCM, ciphertext `v1.<iv>.<authTag>.<data>` (base64url), 32-byte `TOKEN_ENCRYPTION_KEY`. Covers `org_secrets.value_ciphertext`, `platform_accounts.access_token/refresh_token`, `n8n_connections.*_ciphertext`. Gen key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
 - media-worker holds the Supabase service key (gitignored `/docker/media-worker/.supabase.env`) to upload clips to the private `clips` bucket; clip media is served to browsers only via short-lived signed URLs minted server-side.
-- Auth is server-side (Server Actions); the browser never calls Supabase directly; httpOnly cookie sessions via `@supabase/ssr`; middleware refreshes + protects, the dashboard layout re-checks. Login rate-limited 10 attempts / 5 min per email+IP (`lib/guardrails/rate-limit.ts`).
+- Auth is server-side (Server Actions); the browser never calls Supabase directly; httpOnly cookie sessions via `@supabase/ssr`; middleware refreshes + protects, the dashboard layout re-checks. Login rate-limited 10 attempts / 5 min per email+IP (`lib/guardrails/rate-limit.ts`) — an in-memory `Map`, which on Cloudflare Workers lives per isolate, so it is not a global limit (ISSUES `SEC-6`).
 - Resilient networking: `app/src/lib/net/resilient-fetch.ts` forces DNS via Cloudflare/Google resolvers + cache + OS fallback + retries, wired into the Supabase server client (survives flaky `*.supabase.co` DNS). Middleware fails open on a network blip (auth still enforced by the layout).
 - Publish guardrails: `evaluatePublishGuard()` in `lib/guardrails/policy.ts` → `allow|needs_confirmation|blocked`; `require_publish_confirmation` (default on) + `daily_post_limit`. Guarded agent tools (`publish_now`, `schedule_post`, `update_settings`) always route through it; agent writes audited to `agent_actions`.
-- HTTP hardening headers in `next.config.mjs` (CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS). Caddy terminates TLS.
+- HTTP hardening headers in `next.config.mjs` (CSP, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS). TLS is terminated by Cloudflare since the move to Workers (2026-10-16); Caddy/Traefik belonged to the stopped VPS.
 - Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis for multi-instance). Pending secret rotations (exposed in chat during setup): Gemini/Google key, YouTube Data API key, YouTube OAuth client secret, n8n API token, Supabase DB password.
 
 ### ⚡ CURRENT design contract — persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30)
@@ -166,9 +180,12 @@ No half-features. No dead buttons. No silent skips.
   light/dark control was removed rather than kept — a toggle with nothing to toggle is a dead control.
   The pre-paint script's `rf-theme`/`rf-glass`/`rf-bg-*` keys are inert; the whole
   `components/appearance/` subtree and `theme-toggle.tsx` are retired.
-- **Tokens** (single source: `app/src/app/globals.css`): canvas warm paper `#fbfaf7` · ink ladder
-  `#18171a` (text) → `#201f24` → `#4c4a52` → `#716f78` → `#918f98` → `#b8b6be` → `#dcdad5` → `#e7e5e0`
-  (hairline) → `#f0eee9` (wash) · brand **persimmon** `#d9542b`, deep `#b8421f`, lift `#ff8a5c`.
+- **Tokens** (single source: `app/src/app/globals.css`) — **v2 values since `c3242a2` (2026-10-18)**,
+  recorded here after the fact because that commit shipped without an ADR: paper `#f8f7f4` · canvas
+  `#efece6` · ink ladder `#121115` (text) → `#19181d` → `#424049` → `#6b6972` → `#8d8b95` → `#b5b3bc` →
+  `#d8d5cf` → `#e4e1db` (hairline) → `#eceae4` (wash) · brand **persimmon** `#e04f26`, deep `#be3d18`,
+  lift `#ff8454`. (v1 was paper `#fbfaf7`, ink `#18171a`…`#f0eee9`, persimmon `#d9542b`/`#b8421f`/`#ff8a5c`.)
+  `SERIES_HEX[0]` below still holds the v1 persimmon `#D9542B`.
   Charts use five FIXED categorical slots (`lib/series.ts` `SERIES_HEX`: `#D9542B` `#2C6EA8` `#B0810E`
   `#0E7C5A` `#7A4B8F`) — one slot per platform, assigned once, never cycled.
 - **Type:** IBM Plex Sans Arabic via `next/font` (weights 400/500/600/700), `--font-ar`. Named steps,
@@ -269,6 +286,7 @@ No half-features. No dead buttons. No silent skips.
 
 ### docs/OAUTH_REFERENCE.md — unified dashboard-side OAuth (ADR-027)
 > All flows land on `/auth/<platform>/callback` at `https://dashboard.uwumat9.com` (origin derived from the request). Confirmed vs official docs 2026-07.
+> ⚠️ **The code no longer matches this line:** `getPublicOrigin()` trusts `APP_URL` first, and `app/wrangler.jsonc` sets `APP_URL=https://uwumat9.com`, so redirect URIs are built on the **apex** while the OAuth state cookie is host-only on `dashboard.`. Read ISSUES `BUG-3` before touching OAuth.
 - TikTok + Google(YouTube) = full auth-code with refresh_token; TikTok **requires PKCE (S256)**. Meta (FB+IG) = code→token, **no refresh token** (exchange short→long-lived 60d user token → derive a non-expiring Page token). Graph API pinned **v25.0**. Instagram = **Path A** (Facebook Login + IG scopes on a linked Page): one route, one token store. Snapchat = confidential, no PKCE. CSRF: random `state` in an HttpOnly SameSite=Lax cookie; TikTok also stores the PKCE `code_verifier` server-side.
 - Redirect URIs (exact): tiktok/youtube/facebook/snapchat = `https://dashboard.uwumat9.com/auth/<p>/callback`; IG reuses the Facebook redirect. localhost dev OK for YouTube/Facebook/Snapchat; TikTok is HTTPS-only (needs a tunnel).
 - TikTok: authorize `https://www.tiktok.com/v2/auth/authorize/` (scope comma-separated `user.info.basic,video.upload,video.publish`, S256 challenge); token `POST https://open.tiktokapis.com/v2/oauth/token/` (URL-decode `code` first) → access 24h, refresh 365d **and rotates — store the new one**; persist `open_id` (identity for Content Posting API). `video.upload` = drafts/sandbox works now; `video.publish` needs App Audit.
@@ -284,7 +302,8 @@ No half-features. No dead buttons. No silent skips.
 - OAuth is initiated **from the dashboard, not n8n** (Connections page "sign in with TikTok"). Redirect URI in Login Kit: `https://dashboard.uwumat9.com/auth/tiktok/callback` (local dev via tunnel). Client Key/Secret entered once in the Connections "developer settings (one-time)" drawer → stored in the encrypted `org_secrets` vault, never in code/chat.
 
 ### docs/PHASE2_WORKFLOW.md — n8n YouTube→Reels pipeline (build log & gotchas)
-- Pipeline (LIVE, verified end-to-end): newest LANDSCAPE video from the channel (YouTube Data API v3, ≥5 min, landscape guard rejects vertical) → dedup vs `source_videos` → media-worker `/download` (video + Arabic transcript) → Gemini picks 3 moments **95–120s (hard floor 95s)** (+virality score) → media-worker `/clip` (1080×1920) → Gemini caption per clip → save as **draft** rows in `clips` (nothing auto-published) → mark source processed → separate manual cleanup workflow → `/cleanup`. Dedup verified (re-run = 0 duplicates).
+- ⛔ **OFFLINE since the Hostinger VPS stopped (~2026-10-16).** No `n8n` host exists (Oracle abandoned, ADR-055) — ISSUES `INF-9`. Everything below is the build log of the pipeline as it ran on that VPS.
+- Pipeline (was LIVE, verified end-to-end): newest LANDSCAPE video from the channel (YouTube Data API v3, ≥5 min, landscape guard rejects vertical) → dedup vs `source_videos` → media-worker `/download` (video + Arabic transcript) → Gemini picks 3 moments **95–120s (hard floor 95s)** (+virality score) → media-worker `/clip` (1080×1920) → Gemini caption per clip → save as **draft** rows in `clips` (nothing auto-published) → mark source processed → separate manual cleanup workflow → `/cleanup`. Dedup verified (re-run = 0 duplicates).
 - Decisions: run ffmpeg/yt-dlp via a **separate secure media-worker API**, never n8n Execute Command (avoids shell/command injection); AI = Google Gemini (free); 3 clips/video. Reused the *logic* of n8n template #11584 but rebuilt securely (that template has command/ffmpeg injection + arbitrary shell — do NOT run as-is).
 - Caption policy (owner-confirmed): simple, general, professional Arabic from the clip's speech. Forbidden: hate, racism, profanity, insults, degradation. Only allowed "negative" theme = الندب / dignified lament about injustice (resilience-after-injustice). No names, no attacks.
 - Gotchas/fixes learned:
@@ -295,9 +314,16 @@ No half-features. No dead buttons. No silent skips.
   - n8n "invalid syntax": build the full Gemini request body in a Code node, send `={{ JSON.stringify($json.geminiBody) }}` (don't inline a big object literal in an expression).
   - **2-vCPU contention death-spiral**: n8n's HTTP node fires the 3 `/clip` requests concurrently → 3 ffmpeg fought 2 cores, timed out, orphaned, thrashed (load 17×); `smartblur` made it ~24 min/clip. Fixes in `media-worker/server.mjs` + `build-workflow.mjs`: encode **mutex** (one ffmpeg at a time) [key fix], **orphan kill** at each `/download`, dropped smartblur for a lighter chain (bicubic scale + hqdn3d + cas + grade, veryfast, CRF 20 ≈5 min/clip), retries on AI+Download nodes, 30-min timeout on Clip/Download. Constraint: on 2 vCPU the enhancement must stay light + serialized.
 - n8n credentials (in n8n's encrypted vault): `RF media-worker` (httpHeaderAuth `x-worker-secret`) id `GcSCWEKaNHBNCpew`; `RF Gemini` (httpQueryAuth `?key=`) id `uWjDpgJwwaNaqLXV`; `RF Supabase` (httpCustomAuth) id `z4lsCKzUHC8cEwDU`. n8n API key + webhook secret stored encrypted in `n8n_connections`; decrypt helper `scratchpad/db/getn8n.mjs`. Webhook `POST /webhook/clip-job` header-auth `x-rf-secret` (unauth → 403).
-- Live server containers: `rf-media-worker` (`http://rf-media-worker:8080`), `bgutil-provider` (`http://bgutil-provider:4416`), `rf-browser` (`https://browser.srv1818288.hstgr.cloud`).
+- Server containers (gone with the VPS): `rf-media-worker` (`http://rf-media-worker:8080`), `bgutil-provider` (`http://bgutil-provider:4416`), `rf-browser` (`https://browser.srv1818288.hstgr.cloud`).
 
-### docs/deployment.md + docs/DEPLOY_DASHBOARD_STEPS.md + docs/GO_LIVE.md — deploy & hosting
+### ⚡ CURRENT hosting — Cloudflare Workers (ADR-054, 2026-10-16; checked 2026-10-22)
+- `app/` (public site **and** dashboard, one Worker named `uwumat9-app`) runs on **Cloudflare Workers** through `@opennextjs/cloudflare` (`app/open-next.config.ts`, `app/wrangler.jsonc`). Routes: `uwumat9.com/*`, `www.uwumat9.com/*`, `dashboard.uwumat9.com/*` on zone `uwumat9.com`. Plain vars in `wrangler.jsonc`: `APP_URL=https://uwumat9.com`, `APP_DOMAIN`, `DASHBOARD_URL=https://dashboard.uwumat9.com`, `COOKIE_DOMAIN=.uwumat9.com`. Secrets are Worker secrets (nine uploaded on 2026-10-16, per WORKLOG) — write-only once set, so keep an offline copy. Local dev secrets live in `app/.dev.vars`.
+- Build and deploy from `app/`: `npm run cf:build`, then `npm run cf:deploy`. Deploys are manual — CI (`.github/workflows/ci.yml`) only verifies — so **what is live can include uncommitted work**. Commit first, then deploy.
+- Host split (`app/src/middleware.ts`): the apex serves marketing/legal pages, `/auth/callback` and the Meta data-deletion endpoints; `/login`, `/signup`, `/forgot` and every dashboard path redirect to `dashboard.`; the dashboard sends marketing paths back to the apex. Platform OAuth callbacks (`/auth/<platform>/callback`) are exempt on every host.
+- Runtime facts that differ from the VPS: in-memory state (rate limiter, caches) is per isolate, never global; `lib/net/safe-url.ts` resolves hosts through DNS-over-HTTPS (`1.1.1.1`) instead of `node:dns`.
+- Gone with the Hostinger VPS: `n8n`, `media-worker`, Traefik, `rf-browser`, `bgutil-provider`. Supabase (DB, Auth, vault) and R2 are unchanged.
+
+### docs/deployment.md + docs/DEPLOY_DASHBOARD_STEPS.md + docs/GO_LIVE.md — deploy & hosting — ⛔ SUPERSEDED by Cloudflare Workers above (VPS era, kept as history)
 - Two separate deployables: the **marketing site** `uwumat9-site/` (static HTML/CSS/JS) → **Cloudflare Pages** at `uwumat9.com`; the **dashboard** `app/` (live Next.js server) → **VPS via Docker + Caddy** at `dashboard.uwumat9.com` (same box as n8n, `srv1818288.hstgr.cloud`, IPv4 `76.13.3.213`). The dashboard CANNOT run on Cloudflare Pages (needs Server Actions, Supabase sessions, server secrets, API routes); built with `output:'standalone'`. Alt host = Vercel (Root Directory = `app`).
 - Deploy: `.env` at repo root on the server (from `.env.example`): `APP_DOMAIN`, `APP_URL`, `NEXT_PUBLIC_SUPABASE_URL/ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY` (32-byte base64), `R2_*`. `NEXT_PUBLIC_*` must exist at BUILD time (baked into the bundle; compose passes them as build args). `Caddyfile` reads `APP_DOMAIN` and serves it with auto-HTTPS. Build/run: `docker compose up -d --build web caddy`; watch `docker compose logs -f caddy` for TLS issuance. Update: `git pull && docker compose up -d --build web`.
 - Gotchas: the `dashboard` DNS A record must point at the VPS IP with **Proxy = DNS only (grey cloud)** first so Caddy can issue TLS (re-enable proxy after). In Supabase → Auth → URL Configuration set Site URL `https://dashboard.uwumat9.com` and add Redirect URL `https://dashboard.uwumat9.com/auth/callback` — else login fails after deploy. Health check `/api/health` = 200. Release runbook: local `typecheck`+`build` green → apply new migrations → push/deploy → smoke `/`, `/login`, login, `/overview`, `/api/health`.

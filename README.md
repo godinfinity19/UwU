@@ -1,18 +1,21 @@
-# Reels Factory · UwUMat9
+# UwUMat9 · Engine-Agnostic Automation Broker OS (UWUMAT3)
 
-An Arabic-first (RTL) content-automation workspace: one long video goes in, vertical
-clips come out — cut, captioned, scheduled and published to YouTube, TikTok,
-Instagram, Facebook and Snapchat from one place.
+An **Engine-Agnostic Automation Broker & Control Plane**, Arabic-first by charter (the code currently defaults to English — `ISSUES.md` `PRD-9`): business owners (retail, supermarkets, e-commerce, agencies, content creators) subscribe, get an auto-provisioned server or connect their existing automation account (**n8n**, **Zapier**, **Albato**, **Make**), link their preferred cloud/business providers (**Google Cloud**, **Microsoft Azure/365**, **AWS**, **Meta**, **TikTok**, **Notion**, **ERP/POS**) in one click, and run ready-made or AI-built (RAG) workflows 24/7 through a tailored human interface — without ever touching complex node editors.
 
-Two deployables live in this repository:
+> **Core Architectural Law:** Our core platform (`app/`) is **100% independent of `n8n`**. `n8n`, `Zapier`, `Albato`, and `Make` are external target engines controlled via official API adapters. Heavy media binaries (`ffmpeg`, `Chromium`, `media-worker`) are on-demand workflow add-ons installed only on customer servers running the **Reels Factory** media template.
+
+> **Status (2026-10-22):** the two paragraphs above are the direction (ADR-054). Built today: the
+> control plane on Cloudflare Workers + Supabase and **one** engine adapter (`n8n`). Zapier/Albato/Make
+> adapters, the templates catalog, provisioning and the RAG builder are not built (`ISSUES.md` `PRD-8`).
+> **No `n8n` host runs anywhere** (the Hostinger VPS stopped; the Oracle testbed was abandoned,
+> ADR-055), so clip jobs, publishing and scheduled posts are offline (`INF-9`).
 
 | | what | where it runs |
 |---|---|---|
-| `app/` | Next.js 14 dashboard **and** the public site | VPS, Docker behind Traefik → `dashboard.uwumat9.com` |
-| `media-worker/` | ffmpeg / yt-dlp service (download, clip, upload) | same VPS, its own container |
+| `app/` | Next.js 14 Control Plane, Broker Dashboard **and** public site | **Cloudflare Workers** (`uwumat9.com` & `dashboard.uwumat9.com`) |
+| `media-worker/` | On-demand workflow add-on (`ffmpeg` / `yt-dlp` / uploaders) for the Reels Factory template | **Nowhere today** — it ran on the Hostinger VPS, which stopped around 2026-10-16 |
 
-Supporting: `n8n/` (the single unified workflow), `supabase/` (schema + RLS +
-migrations), `scripts/` (deploy, seeding, the dead-class gate).
+Supporting: `REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md` (the Broker master plan), `n8n/` (Reels Factory template builder), `supabase/` (schema + RLS + `org_secrets` vault; the RAG is planned, not built), `scripts/` (seeding, the dead-class gate, and VPS-era deploy scripts).
 
 ---
 
@@ -54,13 +57,18 @@ unstyled. `check-dead-classes.mjs` is the only thing that catches it.
 
 ## Deploying
 
-```powershell
-pwsh scripts/deploy.ps1               # verifies, ships source, rebuilds on the VPS
-pwsh scripts/deploy.ps1 -SkipWorkflow # dashboard only, leave n8n alone
+`app/` deploys to Cloudflare Workers (ADR-054). Run the four gates first, and **commit before you
+deploy** — a deploy ships your working tree, committed or not.
+
+```bash
+cd app
+npm run cf:build     # OpenNext build for Workers
+npm run cf:deploy    # publishes the Worker `uwumat9-app` (routes and vars in wrangler.jsonc)
 ```
 
-Source only — `node_modules` and `.next` are rebuilt inside Docker and
-`.env.local` never leaves the machine. The server keeps its own `/root/reels/.env`.
+Secrets are Worker secrets (`wrangler secret put …`); local ones live in `app/.dev.vars`, which
+must never be committed. `scripts/deploy.ps1` and `/root/reels/.env` belong to the stopped VPS
+and are kept only as history.
 
 ---
 
@@ -90,8 +98,10 @@ readable through exactly one module (`app/src/lib/secrets/`).
 The master key is rotatable: ciphertext names the key that sealed it
 (`v2.<keyId>.…`), and Settings carries the four-step runbook (ADR-044).
 
-**Never commit a real secret.** `.gitignore` covers `.env*`, `*.pem`, `*.key`.
-The history was audited before this repository was first pushed and contains none.
+**Never commit a real secret.** `.gitignore` covers `.env`, `.env.local`, `.env.*.local`, `*.pem`,
+`*.key` and `.dev.vars` — not every `.env*` name. The claim that the history "was audited and
+contains none" was withdrawn on `phase0-security`, where a real scan found one result; the secret
+gates built there are not on `main` yet (`ISSUES.md` `SEC-33`, `INF-10`).
 
 ---
 
