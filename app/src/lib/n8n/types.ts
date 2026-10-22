@@ -1,4 +1,5 @@
 import type { Platform } from '@/types/db'
+import type { TikTokPostInfo } from '@/lib/publishing/tiktok-options'
 
 /** Port: how the application triggers pipeline runs, independent of n8n. */
 export type TriggerResult = { ok: boolean; message: string }
@@ -17,6 +18,12 @@ export type PublishRequest = {
   title?: string | null
   /** Per-platform hashtags (rendered into the platform description). */
   hashtags?: string[]
+  /**
+   * TikTok's `post_info` — the audience, interaction and disclosure choices the
+   * creator made in the sheet, already validated server-side (PRD-1). Only ever
+   * present for `platform: 'tiktok'`.
+   */
+  tiktokPostInfo?: TikTokPostInfo | null
 }
 
 /**

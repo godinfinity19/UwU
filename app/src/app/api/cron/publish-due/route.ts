@@ -4,7 +4,8 @@ import { getSecret, SECRET_KEYS } from '@/lib/secrets'
 import { createPipelineTrigger } from '@/lib/n8n'
 import { getClipPresignedUrl, setClipStatusIfCurrent } from '@/lib/data/clips'
 import { authenticateTick, TICK_SECRET_HEADER } from '@/lib/publishing/tick-auth'
-import type { Platform } from '@/types/db'
+import type { Platform, PostOptions } from '@/types/db'
+import { tikTokPostInfoSchema } from '@/lib/publishing/tiktok-options'
 
 /**
  * Dashboard-side scheduler tick. The unified n8n workflow's Schedule trigger POSTs
@@ -52,7 +53,7 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const { data: due, error } = await admin
     .from('posts')
-    .select('id, org_id, clip_id, platform, title, hashtags')
+    .select('id, org_id, clip_id, platform, title, hashtags, options')
     .eq('org_id', orgId)
     .eq('status', 'scheduled')
     .lte('scheduled_at', nowIso)
@@ -76,6 +77,13 @@ export async function POST(req: Request): Promise<NextResponse> {
     if (!claimed?.length) continue
 
     try {
+      /* The choices made when the post was scheduled, published as made (PRD-1).
+         A TikTok intent whose stored choices do not parse is refused, not
+         published with defaults TikTok never saw the creator pick. */
+      const storedTikTok = tikTokPostInfoSchema.safeParse((post.options as PostOptions | null)?.tiktok)
+      if (post.platform === 'tiktok' && !storedTikTok.success) {
+        throw new Error('TikTok publish options are missing from this scheduled post — re-schedule it from the publish sheet.')
+      }
       const trigger = await createPipelineTrigger(post.org_id)
       const storageUrl = await getClipPresignedUrl(post.org_id, post.clip_id)
       // Show the clip as in-progress in the workbench while it publishes.
@@ -86,6 +94,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         storageUrl,
         title: post.title,
         hashtags: (post.hashtags as string[]) ?? [],
+        tiktokPostInfo: storedTikTok.success ? storedTikTok.data : null,
       })
       if (res.ok) {
         // Intent fulfilled → remove it; n8n records the real published row.

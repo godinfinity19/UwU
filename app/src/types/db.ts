@@ -199,10 +199,27 @@ export type Post = {
   title: string | null
   /** Per-platform hashtags (owner-editable in the publish modal). */
   hashtags: string[]
+  /**
+   * Platform-specific publish choices, kept with the intent so a scheduled post
+   * is published with exactly what the owner selected (PRD-1). Today only
+   * `tiktok` is defined — the Content Posting API's `post_info`.
+   */
+  options: PostOptions
   status: string
   error: string | null
   created_at: string
   updated_at: string
+}
+
+export type PostOptions = {
+  tiktok?: {
+    privacy_level: string
+    disable_comment: boolean
+    disable_duet: boolean
+    disable_stitch: boolean
+    brand_content_toggle: boolean
+    brand_organic_toggle: boolean
+  }
 }
 
 // Encrypted secrets vault (service-role only). `value_ciphertext` is AES-256-GCM.

@@ -105,7 +105,7 @@ class N8nPipelineTrigger implements PipelineTrigger {
     return this.post('latest', {}, 'Job started ✅ — fetching and clipping the latest video; drafts will appear shortly.')
   }
 
-  async publishClip({ clipId, platform, storageUrl, title, hashtags }: PublishRequest): Promise<TriggerResult> {
+  async publishClip({ clipId, platform, storageUrl, title, hashtags, tiktokPostInfo }: PublishRequest): Promise<TriggerResult> {
     // One unified webhook; the workflow Switches on `platform`. `storageUrl` is
     // the presigned clip the worker downloads, and `platformToken` hands n8n the
     // decrypted (and freshly-refreshed) token it can't decrypt from the vault.
@@ -124,7 +124,18 @@ class N8nPipelineTrigger implements PipelineTrigger {
     const accountId = await this.getAccountId(platform)
     return this.post(
       'publish',
-      { clipId, platform, storageUrl, platformToken, title: title ?? null, hashtags: hashtags ?? [], accountId },
+      {
+        clipId,
+        platform,
+        storageUrl,
+        platformToken,
+        title: title ?? null,
+        hashtags: hashtags ?? [],
+        accountId,
+        // Validated by the action against a fresh creator_info (PRD-1); the
+        // workflow hands it to the worker's TikTok init call untouched.
+        tiktokPostInfo: platform === 'tiktok' ? (tiktokPostInfo ?? null) : null,
+      },
       `Uploading to ${label} ✅ — status will update to "Published" momentarily.`,
     )
   }

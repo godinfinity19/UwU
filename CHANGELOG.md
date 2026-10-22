@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Added
+- **TikTok publish choices reach the platform (2026-10-22, `PRD-1`, unverified live):** the sheet sends `tiktok` options with the target; `publishClipToTargets` judges them again against a fresh `creator_info` (`lib/publishing/tiktok-target.ts`) and refuses with the unmet rule; scheduled posts keep them in `posts.options` (migration `0015_posts_options.sql`, parsed with zod on the way out); the n8n adapter and `build-unified.mjs` carry `tiktokPostInfo` to the worker, whose `/tiktok-upload` does a Direct Post with `post_info` when `TIKTOK_DIRECT_POST=1` (needs TikTok's `video.publish` after App Review) and otherwise an Inbox draft reported as `postInfoApplied: false`. 7 tests.
+
 ### Security
 - **`SEC-5` closed (2026-10-22):** no `process.env` read outside `lib/env.ts` — new accessors `publicOrigins()`, `cookieDomain()`, `isProduction()`, `zoneCookieOptions()`, `optionalEnv()`; the five hand-copied zone-cookie option blocks (both Supabase clients, the org cookie, two sign-out paths) are one function. Semgrep standing inventory 68 → 50.
 

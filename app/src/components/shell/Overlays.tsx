@@ -199,6 +199,10 @@ function PublishSheet() {
         .filter(Boolean)
         .slice(0, 30),
       scheduledAt,
+      /* The TikTok choices travel WITH the target. The server judges them again
+         against a fresh creator_info before anything is scheduled or sent — this
+         sheet's own check above is a courtesy, not the gate (PRD-1). */
+      ...(platform === 'tiktok' && tiktok ? { tiktok } : {}),
     }));
 
     // `true`: the owner saw every platform, its title and the schedule in this

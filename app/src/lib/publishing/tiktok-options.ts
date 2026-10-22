@@ -28,6 +28,8 @@
  *    changes with the disclosure.
  */
 
+import { z } from 'zod'
+
 export const TIKTOK_PRIVACY = [
   'PUBLIC_TO_EVERYONE',
   'MUTUAL_FOLLOW_FRIENDS',
@@ -58,19 +60,26 @@ export type TikTokCreatorInfo = {
   maxDurationSec: number
 }
 
-/** The creator's choices. `privacy: null` is the required initial state. */
-export type TikTokOptions = {
-  privacy: TikTokPrivacy | null
-  allowComment: boolean
-  allowDuet: boolean
-  allowStitch: boolean
+/**
+ * The creator's choices, as the sheet sends them to the server (ISSUES `PRD-1`).
+ * The server parses this at its boundary and re-runs `blockers()` — the browser
+ * verdict is a courtesy, the server verdict is the contract.
+ */
+export const tikTokOptionsSchema = z.object({
+  /** `null` is the required initial state: no default audience, ever. */
+  privacy: z.enum(TIKTOK_PRIVACY).nullable(),
+  allowComment: z.boolean(),
+  allowDuet: z.boolean(),
+  allowStitch: z.boolean(),
   /** "Disclose video content" — the master switch for commercial disclosure. */
-  disclose: boolean
+  disclose: z.boolean(),
   /** Promoting the creator's own brand. */
-  brandOrganic: boolean
+  brandOrganic: z.boolean(),
   /** A paid partnership with a third party. */
-  brandedContent: boolean
-}
+  brandedContent: z.boolean(),
+})
+
+export type TikTokOptions = z.infer<typeof tikTokOptionsSchema>
 
 /**
  * The starting state. Interaction switches follow the account: a creator who has
@@ -159,15 +168,22 @@ export function blockers(o: TikTokOptions, info: TikTokCreatorInfo | null): stri
   return out
 }
 
-/** The shape the Content Posting API wants, built only from a valid selection. */
-export type TikTokPostInfo = {
-  privacy_level: TikTokPrivacy
-  disable_comment: boolean
-  disable_duet: boolean
-  disable_stitch: boolean
-  brand_content_toggle: boolean
-  brand_organic_toggle: boolean
-}
+/**
+ * The shape the Content Posting API wants, built only from a valid selection.
+ * Also the shape a scheduled post stores in `posts.options.tiktok`, which is why
+ * it has a schema: a jsonb column is a boundary, and what comes back out of it is
+ * parsed, never cast.
+ */
+export const tikTokPostInfoSchema = z.object({
+  privacy_level: z.enum(TIKTOK_PRIVACY),
+  disable_comment: z.boolean(),
+  disable_duet: z.boolean(),
+  disable_stitch: z.boolean(),
+  brand_content_toggle: z.boolean(),
+  brand_organic_toggle: z.boolean(),
+})
+
+export type TikTokPostInfo = z.infer<typeof tikTokPostInfoSchema>
 
 /** Null when the options are not publishable — the caller must show `blockers`. */
 export function toPostInfo(o: TikTokOptions, info: TikTokCreatorInfo | null): TikTokPostInfo | null {

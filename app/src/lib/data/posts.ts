@@ -1,5 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import type { Platform } from '@/types/db'
+import type { Platform, PostOptions } from '@/types/db'
 
 /** Post statuses that mean "there's already an active post for this clip+platform". */
 const ACTIVE_STATUSES = ['scheduled', 'publishing', 'published'] as const
@@ -29,6 +29,8 @@ export type ScheduledPostInput = {
   hashtags: string[]
   /** ISO timestamp the dashboard-side scheduler will publish at. */
   scheduledAt: string
+  /** Platform-specific choices to publish WITH, kept beside the intent (PRD-1). */
+  options?: PostOptions
 }
 
 /** Insert a `scheduled` post the cron publishes at `scheduledAt` (org-scoped). */
@@ -40,6 +42,7 @@ export async function createScheduledPost(orgId: string, input: ScheduledPostInp
     platform: input.platform,
     title: input.title,
     hashtags: input.hashtags,
+    options: input.options ?? {},
     scheduled_at: input.scheduledAt,
     status: 'scheduled',
   })

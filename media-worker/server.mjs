@@ -508,6 +508,19 @@ async function ensureDiskSpace() {
 // where a real fetch exists, which is here; pushing media is this service's job
 // anyway. n8n now makes one call and gets a publish_id back.
 const TIKTOK_INIT_URL = 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
+/**
+ * Direct Post — the video goes live on the profile with the creator's `post_info`
+ * (audience, interaction, disclosure) applied. It needs the `video.publish`
+ * scope, which TikTok grants only after App Review, so it is an explicit opt-in:
+ * `TIKTOK_DIRECT_POST=1`. Without it every upload lands in the creator's Inbox as
+ * a draft (`video.upload`) and `post_info` is recorded in the response as
+ * `postInfoApplied: false` — the dashboard says so instead of implying the
+ * choices took effect (PRD-1).
+ */
+const TIKTOK_DIRECT_INIT_URL = 'https://open.tiktokapis.com/v2/post/publish/video/init/'
+const TIKTOK_DIRECT_POST = process.env.TIKTOK_DIRECT_POST === '1'
+/** TikTok caps a Direct Post caption (title) at 2200 characters. */
+const TIKTOK_TITLE_MAX = 2200
 const TIKTOK_STATUS_URL = 'https://open.tiktokapis.com/v2/post/publish/status/fetch/'
 const TIKTOK_MIN_CHUNK = 5 * 1024 * 1024
 const TIKTOK_MAX_CHUNK = 64 * 1024 * 1024
@@ -531,9 +544,36 @@ function planChunks(videoSize) {
   return { chunkSize, totalChunkCount: Math.floor(videoSize / chunkSize) }
 }
 
-async function tiktokUpload({ storageUrl, token }, { signal } = {}) {
+/**
+ * The `post_info` block for a Direct Post, from the dashboard's validated choices.
+ * Every field is required by TikTok; a missing one is a dashboard bug, so it is
+ * refused loudly here rather than defaulted — a default is a choice the creator
+ * never saw.
+ */
+function tiktokPostInfoBlock(postInfo, title) {
+  const required = ['privacy_level', 'disable_comment', 'disable_duet', 'disable_stitch', 'brand_content_toggle', 'brand_organic_toggle']
+  for (const key of required) {
+    if (postInfo == null || typeof postInfo !== 'object' || !(key in postInfo)) {
+      throw new HttpError(400, `TIKTOK_DIRECT_POST is on but postInfo.${key} is missing — the dashboard must send the creator's choices`)
+    }
+  }
+  return {
+    title: String(title || '').slice(0, TIKTOK_TITLE_MAX),
+    privacy_level: String(postInfo.privacy_level),
+    disable_comment: Boolean(postInfo.disable_comment),
+    disable_duet: Boolean(postInfo.disable_duet),
+    disable_stitch: Boolean(postInfo.disable_stitch),
+    brand_content_toggle: Boolean(postInfo.brand_content_toggle),
+    brand_organic_toggle: Boolean(postInfo.brand_organic_toggle),
+  }
+}
+
+async function tiktokUpload({ storageUrl, token, title, postInfo }, { signal } = {}) {
   if (!storageUrl) throw new HttpError(400, 'storageUrl is required')
   if (!token) throw new HttpError(400, 'token is required')
+  // Mode is decided once, here, and reported back — never inferred by a caller.
+  const direct = TIKTOK_DIRECT_POST && postInfo != null
+  const initUrl = direct ? TIKTOK_DIRECT_INIT_URL : TIKTOK_INIT_URL
 
   const media = await fetch(storageUrl, { signal })
   if (!media.ok) throw new HttpError(502, `clip fetch failed: ${media.status}`)
@@ -546,10 +586,11 @@ async function tiktokUpload({ storageUrl, token }, { signal } = {}) {
     throw new HttpError(400, `cannot plan chunks for ${videoSize} bytes (count=${totalChunkCount})`)
   }
 
-  const initRes = await fetch(TIKTOK_INIT_URL, {
+  const initRes = await fetch(initUrl, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=UTF-8' },
     body: JSON.stringify({
+      ...(direct ? { post_info: tiktokPostInfoBlock(postInfo, title) } : {}),
       source_info: { source: 'FILE_UPLOAD', video_size: videoSize, chunk_size: chunkSize, total_chunk_count: totalChunkCount },
     }),
     signal,
@@ -589,7 +630,17 @@ async function tiktokUpload({ storageUrl, token }, { signal } = {}) {
   }
 
   const status = await tiktokAwaitStatus(publishId, token, { signal })
-  return { publishId, videoSize, chunkSize, totalChunkCount, status }
+  return {
+    publishId,
+    videoSize,
+    chunkSize,
+    totalChunkCount,
+    status,
+    mode: direct ? 'direct' : 'inbox',
+    // True only when TikTok actually received post_info. An inbox draft carries
+    // none — the creator finishes those choices inside the TikTok app.
+    postInfoApplied: direct,
+  }
 }
 
 /**

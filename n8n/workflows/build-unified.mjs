@@ -521,6 +521,10 @@ return [{ json: {
   platformToken: String(body.platformToken || ''),
   // IG/FB publish also need a target account/page id (resolved dashboard-side).
   accountId: String(body.accountId || ''),
+  // TikTok's post_info — audience, interaction and disclosure choices — already
+  // validated by the dashboard against creator_info (PRD-1). Passed through to
+  // the worker untouched; null for every other platform.
+  tiktokPostInfo: body.tiktokPostInfo && typeof body.tiktokPostInfo === 'object' ? body.tiktokPostInfo : null,
 } }];
 `.trim()
 
@@ -756,7 +760,8 @@ return [{ json: g }];
         url: `${MW}/tiktok-upload`,
         authType: 'httpHeaderAuth',
         cred: CRED.worker,
-        jsonBody: '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken }) }}',
+        jsonBody:
+          '={{ JSON.stringify({ storageUrl: $json.storageUrl, token: $json.platformToken, title: $json.description, postInfo: $json.tiktokPostInfo }) }}',
         pos,
       }),
       // No retryOnFail: a rejected chunk is deterministic (bad token, bad plan),

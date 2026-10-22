@@ -28,6 +28,8 @@ import { evaluatePublishGuard } from '@/lib/guardrails/policy'
 import { findProcessedSource, youtubeVideoId } from '@/lib/data/sources'
 import { assertMonthlyQuota } from '@/lib/plans/quota'
 import { UserFacingError } from '@/lib/errors'
+import { judgeTikTokTargetForOrg } from '@/lib/publishing/tiktok-target'
+import type { TikTokPostInfo } from '@/lib/publishing/tiktok-options'
 
 export type ActionState = { ok: boolean; message: string } | null
 
@@ -142,6 +144,8 @@ const publishTargetSchema = z.object({
   title: z.string().trim().max(200).nullable(),
   hashtags: z.array(z.string().trim().max(60)).max(30),
   scheduledAt: z.string().datetime().nullable(),
+  /** TikTok's required publish choices; parsed and judged by `lib/publishing/tiktok-target` (PRD-1). */
+  tiktok: z.unknown().optional(),
 })
 
 /**
@@ -231,6 +235,22 @@ export async function publishClipToTargets(
   const nowMs = Date.now()
   const isFuture = (iso: string | null): boolean => iso != null && new Date(iso).getTime() > nowMs
 
+  /**
+   * TikTok's publish controls are a condition of its App Review, and this action
+   * is a public endpoint — so the choices the sheet collected are judged HERE,
+   * against a fresh `creator_info`, before anything is scheduled or sent (PRD-1).
+   * A refusal names the unmet rule, exactly as the sheet would have.
+   */
+  const tiktokPostInfoByTarget = new Map<number, TikTokPostInfo>()
+  for (const [index, t] of parsed.data.entries()) {
+    if (t.platform !== 'tiktok') continue
+    const verdict = await judgeTikTokTargetForOrg(org.orgId, t.tiktok)
+    if (!verdict.ok) return { ok: false, message: `TikTok: ${verdict.message}` }
+    tiktokPostInfoByTarget.set(index, verdict.postInfo)
+  }
+  const tiktokPostInfoFor = (t: (typeof parsed.data)[number]): TikTokPostInfo | undefined =>
+    tiktokPostInfoByTarget.get(parsed.data.indexOf(t))
+
   try {
     const trigger = await createPipelineTrigger(org.orgId)
 
@@ -238,12 +258,14 @@ export async function publishClipToTargets(
     let scheduled = 0
     for (const t of parsed.data.filter((x) => isFuture(x.scheduledAt))) {
       if (await hasActivePost(org.orgId, id.data, t.platform)) continue
+      const tiktok = tiktokPostInfoFor(t)
       await createScheduledPost(org.orgId, {
         clipId: id.data,
         platform: t.platform,
         title: t.title,
         hashtags: t.hashtags,
         scheduledAt: t.scheduledAt as string,
+        options: tiktok ? { tiktok } : {},
       })
       scheduled += 1
     }
@@ -281,6 +303,7 @@ export async function publishClipToTargets(
           storageUrl,
           title: t.title,
           hashtags: t.hashtags,
+          tiktokPostInfo: tiktokPostInfoFor(t) ?? null,
         })
         if (res.ok) published += 1
         else failed += 1

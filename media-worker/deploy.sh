@@ -57,6 +57,10 @@ docker run -d --name rf-browser --restart unless-stopped --network "$NET" \
 cd "$DIR"
 docker build -t rf-media-worker .
 SECRET="$(secret_or_new "$DIR/.worker-secret" 24)"
+# TIKTOK_DIRECT_POST=1 switches the TikTok uploader from Inbox drafts
+# (video.upload) to Direct Post with the creator's post_info (video.publish —
+# granted by TikTok only after App Review). Off by default; export it before
+# running this script on a server whose app has passed review (PRD-1).
 # Supabase Storage creds (clip preview) live in a gitignored server-side file:
 #   $DIR/.supabase.env  ->  SUPABASE_URL=... / SUPABASE_SERVICE_KEY=... / STORAGE_BUCKET=clips
 [ -f "$DIR/.supabase.env" ] && set -a && . "$DIR/.supabase.env" && set +a
@@ -69,6 +73,7 @@ docker run -d --name rf-media-worker --restart unless-stopped \
   -e SUPABASE_URL="${SUPABASE_URL:-}" \
   -e SUPABASE_SERVICE_KEY="${SUPABASE_SERVICE_KEY:-}" \
   -e STORAGE_BUCKET="${STORAGE_BUCKET:-clips}" \
+  -e TIKTOK_DIRECT_POST="${TIKTOK_DIRECT_POST:-0}" \
   -v rf_media_data:/data \
   -v rf_browser_config:/browser:ro \
   rf-media-worker
