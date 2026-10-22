@@ -1,0 +1,133 @@
+/**
+ * ── Built or soon ────────────────────────────────────────────────────────────
+ *
+ * The one place that says whether each automation engine — and each broker
+ * surface the public site names — exists in this codebase today (ADR-058,
+ * ISSUES `PRD-8`). The landing page and the dashboard's Connections page both
+ * read `state` from here, so the two cannot disagree, and no page writes a
+ * "Soon" badge by hand: a page passes an id, the registry answers.
+ *
+ * Two states, on purpose:
+ *   · built — the code exists in this repository. It does NOT mean "running for
+ *             you right now": the n8n adapter is built and no n8n host exists
+ *             today (ISSUES `INF-9`). Whether something is up is a runtime
+ *             question the Connections page answers from real rows; this file
+ *             only answers whether it is written.
+ *   · soon  — not written. Shown, locked and labelled "Soon"; never sold as
+ *             working, never hidden.
+ *
+ * `home` is the folder under `app/src/lib/` that holds the implementation, or
+ * will. `registry.test.ts` checks it in both directions: a `built` entry whose
+ * home is missing or empty fails, and so does a `soon` entry whose home has
+ * appeared. Shipping an adapter without flipping its badge, or flipping a badge
+ * without shipping the adapter, breaks the test run instead of the landing page.
+ * (`lib/capability.ts` is kept by hand and has already lied once — ISSUES `W-3`.)
+ *
+ * No copy lives here. A brand name (`n8n`, `Make`) is a fact and stays with its
+ * entry; anything translatable stays with the surface that shows it — the
+ * landing's `app/_site/content.ts`, the dashboard's `lib/messages.ts`.
+ */
+
+export type BuildState = 'built' | 'soon'
+
+export type EngineId = 'n8n' | 'make' | 'zapier' | 'albato'
+
+/** Non-engine capabilities the public site advertises next to the engines. */
+export type SurfaceId =
+  | 'storage'
+  | 'cloudSlots'
+  | 'webhookApi'
+  | 'managedServers'
+  | 'aiBuilder'
+  | 'selfHealing'
+
+export type BrokerItemId = EngineId | SurfaceId
+
+type Entry = {
+  readonly state: BuildState
+  /** folder under `app/src/lib/` that holds — or will hold — the implementation */
+  readonly home: string
+}
+
+export type EngineEntry = Entry & {
+  readonly id: EngineId
+  /** brand name, the same in every language */
+  readonly name: string
+}
+
+export type SurfaceEntry = Entry & { readonly id: SurfaceId }
+
+/**
+ * Render order wherever engines are listed: the one that works, then the
+ * current focus (the project brief names n8n and Make), then the rest.
+ */
+export const ENGINE_ORDER = ['n8n', 'make', 'zapier', 'albato'] as const satisfies readonly EngineId[]
+
+export const ENGINE_REGISTRY = {
+  // Connection test, webhook triggers and the read-only executions API.
+  n8n: { id: 'n8n', name: 'n8n', state: 'built', home: 'n8n' },
+  make: { id: 'make', name: 'Make', state: 'soon', home: 'make' },
+  zapier: { id: 'zapier', name: 'Zapier', state: 'soon', home: 'zapier' },
+  albato: { id: 'albato', name: 'Albato', state: 'soon', home: 'albato' },
+} as const satisfies Record<EngineId, EngineEntry>
+
+export const SURFACE_ORDER = [
+  'managedServers',
+  'storage',
+  'cloudSlots',
+  'webhookApi',
+  'aiBuilder',
+  'selfHealing',
+] as const satisfies readonly SurfaceId[]
+
+export const SURFACE_REGISTRY = {
+  // A server per customer with n8n installed, sold through us (ADR-056).
+  managedServers: { id: 'managedServers', state: 'soon', home: 'provisioning' },
+  // Cloudflare R2 behind the `ObjectStore` port — presigned reads, signed deletes.
+  storage: { id: 'storage', state: 'built', home: 'storage' },
+  // The customer's own AWS / Google Cloud / Azure storage as a capability slot (ADR-054).
+  cloudSlots: { id: 'cloudSlots', state: 'soon', home: 'cloud-slots' },
+  // Inbound webhooks and a public API — every `/v2/broker/*` path the site printed.
+  webhookApi: { id: 'webhookApi', state: 'soon', home: 'broker-api' },
+  // Describe a goal, get a workflow: the RAG workflow builder (ADR-054).
+  aiBuilder: { id: 'aiBuilder', state: 'soon', home: 'workflow-builder' },
+  // Automatic retries, fault isolation and a named cause for every failed run.
+  selfHealing: { id: 'selfHealing', state: 'soon', home: 'self-healing' },
+} as const satisfies Record<SurfaceId, SurfaceEntry>
+
+type EngineState<K extends EngineId> = (typeof ENGINE_REGISTRY)[K]['state']
+
+/**
+ * The engines the registry calls built, as a type. A Connections container map
+ * keyed by this stops compiling the moment an engine flips to `built` without a
+ * real container to show it — there is no way to ship the badge-less card empty.
+ */
+export type BuiltEngineId = { [K in EngineId]: EngineState<K> extends 'built' ? K : never }[EngineId]
+
+export function isEngineId(id: BrokerItemId): id is EngineId {
+  return Object.prototype.hasOwnProperty.call(ENGINE_REGISTRY, id)
+}
+
+export function stateOf(id: BrokerItemId): BuildState {
+  return isEngineId(id) ? ENGINE_REGISTRY[id].state : SURFACE_REGISTRY[id].state
+}
+
+export function isSoon(id: BrokerItemId): boolean {
+  return stateOf(id) === 'soon'
+}
+
+export function isBuiltEngine(id: EngineId): id is BuiltEngineId {
+  return ENGINE_REGISTRY[id].state === 'built'
+}
+
+/** The engines in one state, in render order. */
+export function enginesIn(state: BuildState): EngineEntry[] {
+  return ENGINE_ORDER.map((id) => ENGINE_REGISTRY[id]).filter((entry) => entry.state === state)
+}
+
+/** How many of `ids` are built and how many are coming — for derived counts, never typed ones. */
+export function tally(ids: readonly BrokerItemId[]): Record<BuildState, number> {
+  const out: Record<BuildState, number> = { built: 0, soon: 0 }
+  for (const id of ids) out[stateOf(id)] += 1
+  return out
+}
