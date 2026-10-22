@@ -623,7 +623,9 @@ flowchart TD
 
 > **المشكلة:** الـ webhook بيرجّع 200 لحظة ما n8n **يقبل** الطلب — مش لما الرفع **ينجح**. لو الرن مات جوّه عقدة تيك توك، **محدش بينقل المقطع من `scheduled`** والداشبورد بيفضل يقول «جارٍ الرفع» للأبد. و**n8n مش قادر ينده علينا تاني** (`reconcile.ts:5-18`).
 
-**الحل:** `GET /api/pipeline/status` (اللي كل داشبورد مفتوح بيعمله poll أصلاً) بينده `reconcilePublishJobs` — أرخص نبضة قلب متاحة (`route.ts:19-22`, `:41-48`).
+**الحل (وقتها):** `GET /api/pipeline/status` (اللي كان كل داشبورد مفتوح بيعمله poll) كان بينده `reconcilePublishJobs` — أرخص نبضة قلب متاحة.
+
+> ⚠️ **2026-10-22:** النقطة دي اتشالت (`W-15`) لأن الـshell الجديد (2026-07-30) بطّل يناديها أصلًا — يعني المصحّح **ماشتغلش فعليًا من يوليو**، والواجهة لسه بتوعد إنه هيرجّع المقاطع العالقة. مسجّل كـ`BUG-4`؛ `reconcile.ts` موجود بلا منادٍ لحد ما يتربط بنبضة حقيقية.
 
 > **قاعدة الأمان المقدّسة:** المصحّح **بيرجّع المقطع لورا بس** (`scheduled` → `approved`) — **عمره ما بيقدّمه**. أسوأ حاجة ممكنة لو خمّن غلط: انت تضغط نشر تاني. **مفيش مقطع بيضيع، ومفيش نشر مزدوج** — لأن الانتقال لـ `published` ملك n8n لوحده (`:15-18`).
 
@@ -1085,9 +1087,9 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 | رفع R2 | `media-worker/s3.mjs` |
 | آلة حالات المقاطع | `app/src/lib/data/clips.ts:117-155` |
 | أزرار المراجعة والنشر | `app/src/app/(dashboard)/pipeline/actions.ts` |
-| الشفاء الذاتي | `app/src/lib/publishing/reconcile.ts` |
+| الشفاء الذاتي | `app/src/lib/publishing/reconcile.ts` — **بلا منادٍ حاليًا** (`BUG-4`) |
 | OAuth | `app/src/lib/oauth/providers.ts` |
-| مركز النشاط | `app/src/lib/pipeline-status/service.ts` |
+| مركز النشاط | `app/src/lib/studio/derive.ts` (`view.activity`) — *`lib/pipeline-status/service.ts` اتشال 2026-10-22 (`W-15`)* |
 | التصميم | `app/src/app/globals.css` |
 | النشر | `scripts/deploy.ps1` + `scripts/remote-deploy.sh` |
 | القرارات المعمارية | `DECISIONS.md` |

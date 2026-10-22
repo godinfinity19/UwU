@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Removed
+- **`GET /api/pipeline/status` and its aggregator (2026-10-22, `W-15` → `CL-34`):** `app/src/app/api/pipeline/status/route.ts`, `lib/pipeline-status/{service,steps}.ts` and `lib/n8n/executions.ts` — 821 lines nothing had called since the shell transplant (2026-07-30). With them goes the app's only reader of n8n execution bodies, which carried `platformToken` into process memory (`SEC-25` → `CL-35`). Kept: `lib/pipeline-status/types.ts` and `lib/publishing/reconcile.ts`, because the reconciler they describe now has no trigger at all — registered as **`BUG-4`** (the UI still promises stuck clips will be reverted). `docs/api.md`, `docs/PRD.md`, `docs/MASTER_OVERVIEW.md` updated.
+
 ### Security
 - **`SEC-28` closed (2026-10-22):** `lib/crypto/encryption.ts` pins `authTagLength: 16` and refuses any other tag length by name; `scripts/getkey.mjs` and both `seed-tiktok-secrets*.mjs` drop their private v1-only deciphers and read through `n8n/workflows/envelope.mjs` (which also makes `getkey.mjs` survive a key rotation). The seeders now write `v2.<keyId>.…` (`W-8` closed). Tests: `encryption.test.ts` (15) and `envelope-compat.test.ts` (3, app ⇄ scripts byte compatibility); the pre-fix code fails 5 of them.
 

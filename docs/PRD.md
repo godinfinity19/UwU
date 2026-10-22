@@ -560,7 +560,7 @@ Meta: **مفيش refresh بالتصميم** — توكن ٦٠ يوم ولما ي
 | النقطة | الوظيفة | الحماية |
 |---|---|---|
 | `GET /api/health` | فحص صحّة | مفتوح |
-| `GET /api/pipeline/status` | حالة التشغيلات (**وبيشغّل المصحّح**) | جلسة |
+| ~~`GET /api/pipeline/status`~~ | **اتشالت 2026-10-22** (`W-15`) — ماكانش بيناديها حد من 2026-07-30؛ المصحّح اللي كانت بتشغّله بقى بلا منادٍ (`BUG-4`) | — |
 | `GET /api/connections/status` | حالة ربط كل منصة | جلسة |
 | `GET /api/connections/[platform]/insights` | تحليلات منصة | جلسة |
 | `GET /api/connections/[platform]/oauth/start` | بدء OAuth | جلسة |

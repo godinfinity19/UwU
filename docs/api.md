@@ -28,7 +28,8 @@
 | POST | `/api/cron/publish-due` | `x-rf-secret` header | Called by the unified workflow's Schedule trigger (every 5 min). Publishes due `scheduled` posts with the org's decrypted token. Returns `{ published, failed }`. ⚠️ Known defect SEC-4 open: validates the secret after querying with the admin client, so a wrong secret currently gets `200` (PHASE0-COMPLETION STEP 7b). ⚠️ **No caller today:** its only caller was the `n8n` Schedule node, and no `n8n` host runs (ISSUES `INF-9`) — scheduled posts are not published. See also `BUG-1` |
 | POST | `/api/data-deletion/meta` | Meta `signed_request` (HMAC) | Facebook data-deletion callback: verifies the signature, deletes the org's Meta tokens immediately. Own content is deliberately not deleted — stated on the page. Audit-trail gap registered as PRD-7 |
 | GET | `/api/data-deletion/meta` | none | Renders the deletion-info response Meta's review expects |
-| GET | `/api/pipeline/status` | session | Live n8n pipeline run snapshot for dashboard polling (execution state per stage). ⚠️ SEC-25 open: caches execution detail containing the plaintext token in-process until STEP 7d lands. ⚠️ **No UI component calls this route** since the shell transplant (ISSUES `W-15`), and it needs a live `n8n` (`INF-9`) |
+
+> **Removed 2026-10-22:** `GET /api/pipeline/status` (the old header-widget poll that also ran the publish reconciler). Nothing in the shell called it since 2026-07-30 (`W-15`), and it was the only code pulling n8n execution bodies — and their platform tokens — into process memory (`SEC-25`). The reconciler it used to trigger now has no caller: ISSUES `BUG-4`.
 
 OAuth callbacks are **route handlers under `app/src/app/auth/`**, not API routes: they land on
 `/auth/<platform>/callback`, exchange the code server-side, and store tokens in the vault. The
