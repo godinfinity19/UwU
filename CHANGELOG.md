@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **`Deploy` workflow surfaces Cloudflare output as job annotations (2026-10-23):** a `wrangler whoami` step (`::notice::`) and the deploy step's last 3,500 bytes on failure (`::error::`), because the Actions log store is unreachable from the maintenance sandbox and the first production run (`39865154271`) failed in "Deploy the Worker" with no readable cause. ISSUES §3 gains the trap.
+
 ### Added
 - **`Deploy` workflow (2026-10-23, ADR-059):** production deploys run from `main` on a GitHub runner — manual `workflow_dispatch` with `confirm=deploy`, every gate re-run on the commit, `cf:build` + `cf:deploy`, then a smoke of both hosts. Needs four repository secrets (OWNER_TASKS د-٦). README and CLAUDE.md hosting notes updated; ISSUES §3 gains the sandbox-fonts trap.
 

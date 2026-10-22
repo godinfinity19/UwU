@@ -102,12 +102,35 @@ jobs:
       - name: Dead classes
         run: node scripts/check-dead-classes.mjs --no-build
 
+      # The two Cloudflare steps repeat their output as job ANNOTATIONS, not just
+      # log lines. The Actions log store is unreachable from the cloud sandbox this
+      # repo is maintained from (its proxy denies the log blob hosts), while
+      # annotations are served by the ordinary REST API — so a failed deploy can be
+      # diagnosed without the owner copying logs by hand. Secret values are masked
+      # by the runner before anything reaches an annotation.
+      - name: Who is deploying
+        working-directory: app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx wrangler whoami 2>&1 | tee "$RUNNER_TEMP/whoami.log" || true
+          printf '::notice title=wrangler whoami::%s\n' \
+            "$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/whoami.log" | tail -c 1500 | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN{ORS="%0A"}{print}')"
+
       - name: Deploy the Worker
         working-directory: app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run cf:deploy
+        run: |
+          set -o pipefail
+          if ! npm run cf:deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"; then
+            printf '::error title=wrangler deploy failed::%s\n' \
+              "$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/deploy.log" | tail -c 3500 | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN{ORS="%0A"}{print}')"
+            exit 1
+          fi
 
       # The deploy command succeeding means Cloudflare accepted the upload, not
       # that the site answers. Ask both hosts before calling it done.
