@@ -633,7 +633,7 @@ export const ENVIRONMENTS: readonly EnvironmentGroup[] = [
       {
         id: 'n8n',
         role: 'Your own n8n instance, connected with its URL and an API key',
-        specs: ['Connection test', 'Webhook triggers', 'Run history'],
+        specs: ['Connection test', 'Webhook triggers', 'Run tracking'],
         protocol: 'REST API · WEBHOOKS',
         call: N8N_CALL,
       },
@@ -690,7 +690,7 @@ export const ENVIRONMENTS_AR: readonly EnvironmentGroup[] = [
       {
         id: 'n8n',
         role: 'نسختك الخاصة من n8n، تُربط بعنوانها ومفتاح API',
-        specs: ['اختبار الاتصال', 'تشغيل عبر Webhook', 'سجل التشغيلات'],
+        specs: ['اختبار الاتصال', 'تشغيل عبر Webhook', 'متابعة التشغيلات'],
         protocol: 'REST API · WEBHOOKS',
         call: N8N_CALL,
       },

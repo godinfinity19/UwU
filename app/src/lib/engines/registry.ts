@@ -64,7 +64,7 @@ export type SurfaceEntry = Entry & { readonly id: SurfaceId }
 export const ENGINE_ORDER = ['n8n', 'make', 'zapier', 'albato'] as const satisfies readonly EngineId[]
 
 export const ENGINE_REGISTRY = {
-  // Connection test, webhook triggers and the read-only executions API.
+  // Connection test and webhook triggers (`createPipelineTrigger`); run status comes from our own job rows.
   n8n: { id: 'n8n', name: 'n8n', state: 'built', home: 'n8n' },
   make: { id: 'make', name: 'Make', state: 'soon', home: 'make' },
   zapier: { id: 'zapier', name: 'Zapier', state: 'soon', home: 'zapier' },
