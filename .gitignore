@@ -85,6 +85,9 @@ Thumbs.db
 # The shared, reviewable half is `.claude/settings.json`, which stays tracked.
 .claude/settings.local.json
 .claude/settings.local.json.bak
+# Agent worktrees are checkouts of this repo, never content of it (a `git add -A`
+# once swept one in as a gitlink — ISSUES ME-17).
+.claude/worktrees/
 
 # Secrets saved at the owner's request — never commit
 R2-CREDENTIALS.txt

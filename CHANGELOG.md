@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **CI triggers on `main` only (2026-10-22):** the owner switched GitHub's default branch to `main`, so `design-transplant` leaves `ci.yml` (`INF-10` closed as `CL-31`).
+
 ### Security
 - **`SEC-30` closed (2026-10-22):** `/auth/done` and the connections grid only follow allow-listed in-app paths (`lib/net/safe-redirect.ts`). App gets Vitest 3.2.7 (ADR-005) with 13 tests; CI now runs `npm test` at the root and in `app/`. Local `next build` could not run here (Google Fonts unreachable from the sandbox); typecheck and lint pass.
 

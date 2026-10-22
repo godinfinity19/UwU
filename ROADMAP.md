@@ -243,7 +243,7 @@ interface without touching the core.
 - [ ] "Soon" badges from one built-or-soon source on the landing page and Connections (`PRD-8`, ADR-058) — M
 - [ ] Complete Arabic: every literal back into `lib/messages.ts` keys, screen by screen (`PRD-9`, ADR-057) — L
 - [x] ~~Merge `phase0-security` into `main`, reconcile the two registers and the `CL-11…14` collision~~ — done 2026-10-22
-- [ ] **Owner:** set GitHub's default branch to `main` — Claude sessions are refused repository-settings writes (`INF-10`, OWNER_TASKS `د-٠`) — XS
+- [x] ~~**Owner:** set GitHub's default branch to `main`~~ — done by the owner 2026-10-22 (`INF-10` → `CL-31`)
 - [ ] `SEC-30` open redirect on `/auth/done` (allow-list internal paths) — S
 - [ ] `SEC-28` `authTagLength: 16` in `encryption.ts` + a tag-length test — S
 - [ ] Delete the orphaned `GET /api/pipeline/status` + `lib/pipeline-status/` (`W-15`, half of `SEC-25`) — S
