@@ -107,8 +107,12 @@ const css = cssFiles.map((f) => readFileSync(f, 'utf8')).join('');
 const stripComments = (s) =>
   s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
+/* Test files never render: a fixture such as `encryptSecret('from-before')` is a
+   string the scanner would otherwise read as the `from-*` gradient scale. */
+const isTestFile = (f) => /\.test\.tsx?$/.test(f);
+
 const found = new Map();
-for (const file of walk(SRC).filter((f) => ['.ts', '.tsx'].includes(extname(f)))) {
+for (const file of walk(SRC).filter((f) => ['.ts', '.tsx'].includes(extname(f)) && !isTestFile(f))) {
   const src = stripComments(readFileSync(file, 'utf8'));
   /* every string literal, not just `className="…"` — this is what catches cn(),
      clsx(), template literals, ternaries and module-level class constants */

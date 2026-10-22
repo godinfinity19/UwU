@@ -6,7 +6,11 @@ export { OAUTH_PROVIDERS, getOAuthProvider, type OAuthProviderId } from './provi
 export { getAppCredentials, storeOAuthToken } from './store'
 export { setOAuthSession, readOAuthSession, clearOAuthSession, startedInPopup } from './session'
 export { createCodeVerifier, codeChallengeS256, randomToken, safeEqual } from './pkce'
+export { originMatchesRequest } from './origin'
 export type { OAuthProvider, OAuthTokenResult, OAuthPlatform } from './types'
+
+import { appUrl, dashboardUrl } from '@/lib/urls'
+import { resolveOAuthOrigin } from './origin'
 
 /** Build the exact redirect URI for a platform from the request origin. */
 export function buildRedirectUri(origin: string, platform: string): string {
@@ -14,20 +18,13 @@ export function buildRedirectUri(origin: string, platform: string): string {
 }
 
 /**
- * The public origin the *user's browser* used — NOT the container's internal
- * address. Behind a reverse proxy (Traefik) `new URL(request.url).origin` is the
- * internal `http://0.0.0.0:3000`, which breaks OAuth redirect_uri matching. Trust
- * `APP_URL` first (set in the container env), then the proxy's forwarded headers,
- * and only fall back to the request origin for local dev.
+ * The origin every OAuth round-trip is pinned to — start, `redirect_uri`, token
+ * exchange and callback all derive from this one call, so they can never
+ * disagree with each other. The dashboard host comes first: that is where the
+ * connections page is and where the platform consoles have the callback
+ * registered (`docs/OAUTH_REFERENCE`). See `./origin.ts` for the rule and the
+ * history (ISSUES `BUG-3`).
  */
 export function getPublicOrigin(request: Request): string {
-  const appUrl = process.env.APP_URL?.trim()
-  if (appUrl) return appUrl.replace(/\/+$/, '')
-
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
-  if (host) {
-    const proto = request.headers.get('x-forwarded-proto') ?? 'https'
-    return `${proto}://${host}`
-  }
-  return new URL(request.url).origin
+  return resolveOAuthOrigin(request, { dashboardUrl: dashboardUrl(), appUrl: appUrl() })
 }

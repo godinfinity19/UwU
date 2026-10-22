@@ -26,6 +26,8 @@ const OAUTH_ERROR_AR: Record<string, string> = {
      a redirect URI that is not registered character-for-character. */
   exchange_failed: 'The platform rejected the token exchange — the redirect URI is likely not registered character-for-character in the app console.',
   unknown_platform: 'Unknown platform — invalid link.',
+  origin_mismatch:
+    'Connections must start from the dashboard address itself (where the callback is registered). Open the dashboard at its own address and try again.',
   session_expired: 'Your session expired while connecting. Sign in to the dashboard and try again.',
 }
 

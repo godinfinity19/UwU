@@ -238,7 +238,7 @@ interface without touching the core.
 ## Backlog (prioritized — 2026-10-22)
 - [x] ~~**Owner:** choose where `n8n` runs~~ — ADR-056: a resold server per customer, administered by us
 - [ ] **Owner:** pick the server provider to resell, and the first server (customer zero = the owner's channel) — unblocks `INF-9` — decision
-- [ ] Verify `BUG-3` with one real platform connect, then fix the OAuth origin/cookie mismatch — S
+- [ ] `BUG-3`: fix committed 2026-10-22 (`lib/oauth/origin.ts`); **owner** confirms with one real platform connect after the next deploy — S
 - [x] ~~**Owner:** language and landing-page claims~~ — ADR-057 (English primary, Arabic complete), ADR-058 (locked "Soon")
 - [ ] "Soon" badges from one built-or-soon source on the landing page and Connections (`PRD-8`, ADR-058) — M
 - [ ] Complete Arabic: every literal back into `lib/messages.ts` keys, screen by screen (`PRD-9`, ADR-057) — L

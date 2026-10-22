@@ -8,6 +8,7 @@ import {
   getAppCredentials,
   getOAuthProvider,
   getPublicOrigin,
+  originMatchesRequest,
   randomToken,
   setOAuthSession,
   type OAuthProviderId,
@@ -32,12 +33,21 @@ function fail(origin: string, platform: string, reason: string, inPopup: boolean
 }
 
 export async function GET(request: Request, context: RouteContext): Promise<NextResponse> {
-  // Public origin (through the proxy) — NOT the internal 0.0.0.0:3000 address,
-  // or TikTok/Meta reject the redirect_uri as unregistered.
+  // The one origin the whole round-trip is pinned to: redirect_uri, the token
+  // exchange and the callback all derive from this same call.
   const origin = getPublicOrigin(request)
   const inPopup = new URL(request.url).searchParams.get('popup') === '1'
   const provider = getOAuthProvider(context.params.platform)
   if (!provider) return fail(origin, context.params.platform, 'unknown_platform', inPopup)
+
+  /* The state and PKCE cookies set below are host-only. If this request did not
+     arrive on the host `redirect_uri` will name, the callback can never read them
+     and the flow is doomed before the platform is even asked — so it is refused
+     here, on the host the person is actually looking at, with a reason that
+     names the fix (ISSUES `BUG-3`). */
+  if (!originMatchesRequest(origin, request)) {
+    return fail(new URL(request.url).origin, provider.id, 'origin_mismatch', inPopup)
+  }
 
   let orgId: string
   try {

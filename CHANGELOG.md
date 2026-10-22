@@ -10,6 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Fixed
+- **OAuth round-trips are pinned to the dashboard origin (2026-10-22, `BUG-3`, unverified live):** `lib/oauth/origin.ts` resolves the origin from `DASHBOARD_URL` → `APP_URL` → forwarded headers → request, and `/api/connections/<p>/oauth/start` refuses with `reason=origin_mismatch` when the request host is not the one the callback will land on (the host-only state cookie could never be read there). `getPublicOrigin()` reads env through `lib/urls.ts` instead of `process.env`. 10 tests.
+- **`scripts/check-dead-classes.mjs` skips `*.test.ts(x)` (2026-10-22):** a test fixture string (`'from-before'`) read as the `from-*` gradient scale and failed the gate; tests never render.
+
 ### Removed
 - **`GET /api/pipeline/status` and its aggregator (2026-10-22, `W-15` → `CL-34`):** `app/src/app/api/pipeline/status/route.ts`, `lib/pipeline-status/{service,steps}.ts` and `lib/n8n/executions.ts` — 821 lines nothing had called since the shell transplant (2026-07-30). With them goes the app's only reader of n8n execution bodies, which carried `platformToken` into process memory (`SEC-25` → `CL-35`). Kept: `lib/pipeline-status/types.ts` and `lib/publishing/reconcile.ts`, because the reconciler they describe now has no trigger at all — registered as **`BUG-4`** (the UI still promises stuck clips will be reverted). `docs/api.md`, `docs/PRD.md`, `docs/MASTER_OVERVIEW.md` updated.
 
