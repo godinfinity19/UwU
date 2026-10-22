@@ -36,6 +36,15 @@
 
 ## ٢٢ أكتوبر ٢٠٢٦
 
+### ٤) شارات «قريبًا» وصلت، واختيارات تيك توك بقت توصل للمنصة
+
+**الملفات:** `app/src/lib/engines/registry.ts` (+ اختباره) · `components/ui/SoonBadge.tsx` · `(dashboard)/connections/connections-view.tsx` · `app/_site/*` · `app/{page,features,careers,contact}/page.tsx` · `lib/messages.ts` — و`lib/publishing/tiktok-target.ts` · `pipeline/actions.ts` · `api/cron/publish-due` · `n8n/workflows/build-unified.mjs` · `media-worker/server.mjs` · `supabase/migrations/0015_posts_options.sql`
+
+1. **شارات «قريبًا» (`PRD-8`) — من المساعد الفرعي (Opus 5.5)، راجعته ودمجته (`b733d0d`):** ملف واحد `lib/engines/registry.ts` بيقول إيه المبني (n8n · تخزين R2) وإيه القادم (Make · Zapier · Albato · السيرفرات المدارة · فتحات السحابة · واجهة الويبهوك · باني الذكاء · الإصلاح الذاتي)، واختباره بيطابقه مع الكود في الاتجاهين — لو حد قال «مبني» ومفيش كود، الاختبار يقع. صفحة الموقع بقت تقرأ منه كل جملة وعدّاد وشارة، واتشالت كل التلفزيونات الوهمية (`200 OK` · `14ms` · «Simulate DAG» · «Run Live Batch»). صفحة الاتصالات بقى فيها حاوية لكل محرك: n8n زي ما هو، والتلاتة التانيين مقفولين بشارة «قريبًا» ومن غير أي زر. شغّلت الموقع المبني وعدّيت: صفر نصوص وهمية، و٣٠ «Soon».
+   **لسه فاضل في `PRD-8`:** ٥ صفحات ثابتة والميتا بيسمّوا المحركات كحيّة، و٣ أزرار وهمية في الشرائح والبلاطات، ومبالغات نصّية — كلهم مسجّلين بالسطر.
+2. **اختيارات تيك توك (`PRD-1`):** الشيت كان بيعرض اختيارات الجمهور والتعليقات والإفصاح التجاري وبيرميها. دلوقتي بتتبعت للخادم، والخادم بيعيد الحكم عليها ضد حساب تيك توك الفعلي، وبتتحفظ مع المنشور المجدوَل، وبتمرّ لـn8n والـworker اللي بينشر بيها **نشرًا مباشرًا** لو الفلاج `TIKTOK_DIRECT_POST=1` (ده محتاج موافقة تيك توك `video.publish` بعد المراجعة)، وإلا مسوّدة Inbox وبيقول بصراحة إن الاختيارات ماتطبّقتش. **محتاج منك:** تلصق ميجريشن `0015` في Supabase (المهمة `د-١-ج`). مش مجرَّب حيًّا لأن مفيش سيرفر.
+3. **غلطة المساعد الفرعي اللي اتلقطت:** الـworktree اتعمل من رأس قديم بـ٧ كوميتات؛ لاحظ وعمل ff قبل أي تعديل. اتسجّلت كمصيدة دائمة.
+
 ### ٣) الكود اتحرّك — ٦ عيوب مسجّلة اتقفلت، وأول اختبارات في التطبيق
 
 **الملفات:** `app/src/lib/{net/safe-redirect,crypto/encryption,oauth/origin,publishing/tick-auth}.ts` واختباراتها · `app/src/lib/env.ts` · `app/src/app/auth/done/page.tsx` · `app/src/app/api/cron/publish-due/route.ts` · `app/src/app/api/connections/[platform]/oauth/start/route.ts` · `scripts/{getkey,seed-tiktok-secrets*}.mjs` · `n8n/workflows/build-unified.mjs` · `.github/workflows/ci.yml` · (محذوف) `app/src/app/api/pipeline/status/` و`lib/pipeline-status/{service,steps}.ts` و`lib/n8n/executions.ts`

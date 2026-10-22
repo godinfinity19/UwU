@@ -1088,6 +1088,7 @@ n8n بيسمح بأكتر من webhook trigger في نفس الـ workflow → �
 | آلة حالات المقاطع | `app/src/lib/data/clips.ts:117-155` |
 | أزرار المراجعة والنشر | `app/src/app/(dashboard)/pipeline/actions.ts` |
 | الشفاء الذاتي | `app/src/lib/publishing/reconcile.ts` — **بلا منادٍ حاليًا** (`BUG-4`) |
+| مبني / قريبًا (المحركات والسطوح المعلنة) | `app/src/lib/engines/registry.ts` — المصدر الوحيد للحالة؛ `components/ui/SoonBadge.tsx` يرسمها (`ADR-058`) |
 | OAuth | `app/src/lib/oauth/providers.ts` |
 | مركز النشاط | `app/src/lib/studio/derive.ts` (`view.activity`) — *`lib/pipeline-status/service.ts` اتشال 2026-10-22 (`W-15`)* |
 | التصميم | `app/src/app/globals.css` |

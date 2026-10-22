@@ -370,3 +370,137 @@ entries:
       12 envelope tests, a syntax check, and the print path read by eye.
     evidence: "`node --check` OK; pg not installed at repo root; 12/12 tests pass."
 ```
+
+## 2026-10-22 · main · The merge, three owner decisions, seven defects closed in code, PRD-8 and PRD-1 landed
+
+```yaml
+entries:
+  - kind: decision
+    what: Merged phase0-security into main before Phase 0's exit proof, on the owner's order; amended ADR-053 rather than deleting its merge gate.
+    why: >-
+      The proof needs a running n8n host and none exists (INF-9), while keeping the
+      branch apart left main with no secret gate at all (SEC-33). Lifting the gate and
+      keeping the definition of done are two different statements; the ADR now says both.
+    evidence: aab7644; DECISIONS.md ADR-053 amendment; ISSUES CL-29.
+
+  - kind: decision
+    what: Resolved the CL-11…14 id collision by renumbering main's auth rows to CL-24…27, not the branch's.
+    why: >-
+      The branch held those ids first (2026-08-05 vs 2026-08-16) and three plans in
+      REMASTER-PLAN cite them; renumbering the side with fewer citations rewrites less history.
+    evidence: ISSUES.md banner; ROADMAP done log 2026-08-16.
+
+  - kind: measurement
+    what: gitleaks 8.30.1 over all 150 commits of every ref, after unshallowing the clone — no leaks.
+    why: >-
+      The clone was shallow (50 commits); a history scan over a shallow clone reports
+      "clean" for history it cannot see. Unshallow first, then believe the zero.
+    evidence: git fetch --unshallow; gitleaks git . --log-opts=--all → 150 commits scanned, no leaks.
+
+  - kind: decision
+    what: Recorded ADR-056 (n8n on a resold, customer-owned server administered by us), ADR-057 (English primary, Arabic complete), ADR-058 (unbuilt shown locked with Soon) from the owner's single message, marking what each leaves open.
+    why: >-
+      A decision that lives only in chat is advisory; the parts the owner did not decide
+      (provider, trials, root access) would otherwise be inferred as decided.
+    evidence: DECISIONS.md ADR-056…058; ISSUES INF-9 / PRD-8 / PRD-9 rows.
+
+  - kind: decision
+    what: Vitest 3.2.7 for app/, node --test kept for the dependency-free root .mjs suites.
+    why: >-
+      app/ is TypeScript behind the @/ alias and needs a transformer; the root suites
+      deliberately install nothing. Two runners, each the simplest thing for its code.
+    evidence: app/vitest.config.ts; package.json test scripts; ROADMAP open questions.
+
+  - kind: measurement
+    what: Every app fix was tested the inverse way — remove the fix, the new tests must fail.
+    why: A suite that has never been red has only shown it can be green.
+    evidence: SEC-30 4 failures, SEC-28 5 failures on the pre-fix modules; then green.
+
+  - kind: mistake
+    what: `git add -A` swept the subagent's worktree into a commit as a gitlink.
+    why: >-
+      -A adds everything new in the tree, and the worktree folder had just appeared.
+      Caught in --stat before pushing; removed and ignored. ME-17.
+    evidence: git rm --cached .claude/worktrees/…; .gitignore; ISSUES ME-17.
+
+  - kind: mistake
+    what: The new CI test step was tried locally on Node 22 only; CI runs Node 20, where node --test does not expand globs.
+    why: The gate must be tried on the runtime that runs it; .nvmrc exists for that and /opt/node20 was available. ME-18.
+    evidence: CI run on f8aa7ef failed "Could not find media-worker/*.test.mjs"; 2b7478f names the files; green on 2b7478f.
+
+  - kind: decision
+    what: Deleted the orphaned status endpoint, aggregator and the n8n execution reader; kept reconcile.ts and the snapshot types.
+    why: >-
+      The reader was the app's half of SEC-25 and nothing called it; the reconciler's
+      behaviour is promised by live UI copy, so its loss of a trigger is a defect to
+      register (BUG-4), not code to delete.
+    evidence: 69a5169 (−821 lines); ISSUES CL-34, CL-35, BUG-4.
+
+  - kind: decision
+    what: OAuth origin derives from DASHBOARD_URL first, and the start route refuses host mismatches instead of letting the platform discover them.
+    why: >-
+      Host-only cookies set on one host cannot be read on another; the failure belongs
+      at the start, on the host the person is looking at, with a reason that names the fix.
+    evidence: lib/oauth/origin.ts; 10 tests; ISSUES BUG-3 (open until one live connect).
+
+  - kind: decision
+    what: The cron tick names its org and proves it with that org's secret before any query.
+    why: >-
+      Per-org secrets cannot be verified without an org; the old route queried every due
+      post first and returned a healthy-looking 200 to a wrong secret.
+    evidence: lib/publishing/tick-auth.ts; build-unified.mjs Publish due node; ISSUES CL-36.
+
+  - kind: decision
+    what: TikTok's post_info is judged server-side against a fresh creator_info, stored on the scheduled post, and applied by the worker only behind TIKTOK_DIRECT_POST=1.
+    why: >-
+      Direct Post needs video.publish, which TikTok grants after App Review; shipping the
+      path dark but honest (postInfoApplied: false) is better than a flag that lies.
+    evidence: d21a7a0; migration 0015; media-worker/server.mjs tiktokUpload.
+
+  - kind: decision
+    what: Delegated PRD-8 to one parallel session (Opus 5.5) in its own worktree, on the owner's explicit request; reviewed its diff and re-ran every gate on the merged tree before committing.
+    why: >-
+      Independent file set (landing, Connections, a new registry) and a design-heavy
+      task; ADR-047 keeps the memory files with the main session, so the agent reported
+      and I filed.
+    evidence: b733d0d; served / has 0 fake-telemetry strings and 30 "Soon".
+
+  # ── carried over from the parallel session's report, verbatim in substance ──
+  - kind: measurement
+    what: The subagent's worktree base was c3242a2, seven commits behind the main its brief described.
+    why: PRD-8, ADR-058, Vitest and INTEGRATIONS existed only on main; it fast-forwarded before any edit. Registered as a §3 trap.
+    evidence: git merge-base HEAD main = c3242a2; git merge --ff-only main → f8aa7ef.
+  - kind: decision
+    what: Registry = 4 engines + 6 advertised surfaces, each with a home folder the test checks both ways.
+    why: PRD-8 and ADR-058 name these surfaces and in-scope pages draw them; a tree check stops the drift W-3 recorded.
+    evidence: registry.test.ts; flipping make→built and storage→soon fails 2 cases.
+  - kind: rejected
+    what: Registry entries for a templates catalogue and Activepieces.
+    why: No in-scope page names either; an unread entry is dead data.
+    evidence: rg over _site and features/careers/contact.
+  - kind: decision
+    what: n8n shows its real webhook call on the landing page, never a 200 OK or latency.
+    why: The page never calls anyone's n8n and /v2/broker/* does not exist, so any result shown there is invented.
+    evidence: app/src/lib/n8n/n8n-pipeline.ts posts clip-job, latest, publish.
+  - kind: deviation
+    what: Locked engine containers are aria-disabled groups with no control, not inert.
+    why: inert would drop the name and the reason from the accessibility tree; ADR-058 says never hidden.
+    evidence: connections-view.tsx LockedEngine.
+  - kind: decision
+    what: Engine-naming sentences are composed from the registry with a hand-rolled list join.
+    why: Typed sentences would rot when Make ships; Intl.ListFormat can differ between server and browser.
+    evidence: content.ts joinNames, engineReach.
+  - kind: mistake
+    what: The subagent's first BuildChip wrapped every name in .ltr, which would have mis-ordered Arabic surface names.
+    why: Names are copy and can be Arabic; .ltr belongs on Latin inline runs only. Replaced with <bdi> before commit.
+    evidence: SoonBadge.tsx BuildChip.
+  - kind: measurement
+    what: main deleted lib/n8n/executions.ts mid-task, which made the subagent's "Run history" copy false.
+    why: A rebase can merge cleanly as text and still turn a claim false; fixed after rebasing.
+    evidence: main 69a5169 (CL-34/CL-35); branch d440098.
+
+  - kind: measurement
+    what: Graph findings — none. graphify is not installed in this environment and graphify-out/ does not exist in either checkout.
+    why: Stated explicitly because "I ran it" and "it told me nothing" are different claims; this is the second one.
+    evidence: memory-check WARN "Graphify — لا يوجد رسم"; files located with ripgrep.
+```

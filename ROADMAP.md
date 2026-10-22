@@ -43,7 +43,7 @@ interface without touching the core.
 - **`BUG-3` fixed by reading, not yet by running:** OAuth is pinned to the dashboard origin and refuses host mismatches at start. The owner confirms with one live connect after the next deploy.
 - **Found on the way:** `BUG-4` — the stuck-clip reconciler has had no caller since the shell transplant (July) while the UI promises it; and two mistakes, `ME-17` (a `git add -A` swept an agent worktree in as a gitlink — caught before push) and `ME-18` (the new CI test step was tried on Node 22 only; CI runs Node 20, where `node --test` does not expand globs).
 - **Tests:** `app/` has Vitest 3.2.7 and 52 tests across five files; the root suites stay on `node --test` (23). Both run in CI's `verify` job. Each app fix was checked the inverse way too — remove the fix, the tests must fail, and they did.
-- **In flight:** `PRD-8` — a parallel session is building the "Soon" registry and badges (ADR-058); it lands as a reviewed merge. Semgrep standing inventory 68 → 50. Nothing deployed.
+- **Landed from the parallel session (`b733d0d`, reviewed, all gates re-run):** `PRD-8` — `lib/engines/registry.ts` is the one source of built-or-soon; the landing page and Connections read it, locked containers carry no control, the served `/` has zero fake telemetry strings and thirty "Soon". Still open on `PRD-8`: five static pages and the layout meta that name engines as live, three fake controls in `GlassSlider`/`Landing.tsx`, a copy-honesty sweep. Also landed: `PRD-1` end to end in code (TikTok choices → server verdict → `posts.options` → n8n → worker Direct Post behind `TIKTOK_DIRECT_POST`), unverified live; owner pastes migration `0015`. Semgrep standing inventory 68 → 50. Nothing deployed.
 
 **Earlier (2026-10-22, afternoon): 🧭 Three owner decisions recorded — the questions that blocked everything are answered.**
 - **ADR-056 — where `n8n` runs:** on a server per customer that we resell; the customer owns it, our platform holds admin access and installs `n8n` and the workflows in their place. Still open: which provider we resell, how trials run, which server comes first (the owner's own channel is customer zero) — so `INF-9` stays open, narrowed.
@@ -247,7 +247,8 @@ interface without touching the core.
 - [ ] **Owner:** pick the server provider to resell, and the first server (customer zero = the owner's channel) — unblocks `INF-9` — decision
 - [ ] `BUG-3`: fix committed 2026-10-22 (`lib/oauth/origin.ts`); **owner** confirms with one real platform connect after the next deploy — S
 - [x] ~~**Owner:** language and landing-page claims~~ — ADR-057 (English primary, Arabic complete), ADR-058 (locked "Soon")
-- [ ] "Soon" badges from one built-or-soon source on the landing page and Connections (`PRD-8`, ADR-058) — M
+- [x] ~~"Soon" badges from one built-or-soon source on the landing page and Connections~~ — `b733d0d`
+- [ ] `PRD-8` remainder: `layout.tsx` meta, partners/about/pricing/faq pages, the three fake controls, the copy-honesty sweep (list on the row) — S
 - [ ] Complete Arabic: every literal back into `lib/messages.ts` keys, screen by screen (`PRD-9`, ADR-057) — L
 - [x] ~~Merge `phase0-security` into `main`, reconcile the two registers and the `CL-11…14` collision~~ — done 2026-10-22
 - [x] ~~**Owner:** set GitHub's default branch to `main`~~ — done by the owner 2026-10-22 (`INF-10` → `CL-31`)
@@ -256,7 +257,7 @@ interface without touching the core.
 - [x] ~~Delete the orphaned `GET /api/pipeline/status` + `lib/pipeline-status/`~~ — `CL-34`, `CL-35`
 - [ ] `BUG-4`: give the reconciler a real heartbeat and a token-free n8n execution reader — M (needs an `n8n` host to prove)
 - [ ] `BUG-1`: `publishing` state + sweeper instead of deleting the intent row on n8n's 200 — M
-- [ ] Send TikTok publish choices to the server and re-check them there (`PRD-1`) — M
+- [x] ~~Send TikTok publish choices to the server and re-check them there~~ — `d21a7a0`; `PRD-1` stays open until migration `0015` is applied, a host exists, and TikTok grants `video.publish`
 - [x] ~~First test suite (ISSUES §7)~~ — Vitest in `app/` (52 tests) + `node --test` at the root (23), both in CI; items 1, 2, 4, 5, 6, 7 of §7 still open
 - [x] ~~Choose DB + ORM~~ — settled: Supabase Postgres via `supabase-js`, no ORM (July)
 - [x] ~~Choose auth approach~~ — settled: Supabase Auth, server-side sessions; Google sign-in added 2026-10-17
@@ -264,6 +265,7 @@ interface without touching the core.
 - [ ] Define the engine contract (`AutomationEnginePort`) that ADR-054 names; today only the n8n webhook contract exists — M
 
 ## Done log (newest first)
+- 2026-10-22 — **`PRD-8` landing + Connections (`b733d0d`, parallel session on Opus 5.5, reviewed and merged) and `PRD-1` end to end (`d21a7a0`).** Registry + 18 tests; 77 app tests total. New: `W-16` (unreachable mascot states), `W-17` (`content.ts` ~1,100 lines), a worktree-base trap in §3.
 - 2026-10-22 — **Six defects closed in code, the first app tests, CI runs them.** `SEC-30` (`f8aa7ef`) · `INF-10` (`119ee8e`, owner flipped the default branch) · `SEC-28`+`W-8` (`7889cd4`) · `W-15`+`SEC-25` (`69a5169`, −821 lines) · `BUG-3` fix (`794adf5`, live check pending) · Node 20 test fix (`2b7478f`) · `SEC-4` (`b560e0b`) · `SEC-5` (`4a8aa75`). Found: `BUG-4`, `ME-17`, `ME-18`. Vitest 3.2.7 added to `app/` (52 tests, 5 files). Nothing deployed.
 - 2026-10-22 — **Merged `phase0-security` into `main`** (owner's order, before the Phase 0 proof). Conflicts resolved in `.gitignore` (the branch's `.env*` block + `.dev.vars`), `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `CLAUDE.md` and `ISSUES.md`; the two registers reconciled into one (36 open · 29 closed; `CL-11…14` collision → `main`'s rows renumbered `CL-24…27`; `SEC-33` → `CL-29`, `SEC-34` → `CL-28`; `INF-10` narrowed to the default branch). Docs and tooling only — no app code changed, nothing deployed. — ADR-045…053.
 - 2026-10-22 — **Memory sync to the real state + Oracle dropped.** Compared every tracked file on the owner's machine with the last commit: all code committed; 7 memory files and `REMASTER-PLAN/` uncommitted since 2026-10-16. Rewrote ISSUES (27 open defects + 12 weak spots, 18 closed; new `INF-9` `INF-10` `BUG-3` `PRD-8` `PRD-9` `SEC-33` `SEC-34` `W-15` `ME-15` `ME-16`; closed `INF-1` `INF-2` `INF-6`; imported `SEC-25` `SEC-28` `SEC-30` `SEC-32` `BUG-1` from `phase0-security` after verifying them on `main`). ADR-045 → ADR-054 (collision with `phase0-security`); new ADR-055 (Oracle abandoned). Updated CLAUDE.md (current hosting, v2 tokens, locale and OAuth warnings), CHANGELOG, WORKLOG, README, the broker plan, `docs/MASTER_OVERVIEW.md`, `docs/api.md`, `docs/PRD.md` banners. Docs only — no code changed, nothing deployed. — ADR-054, ADR-055.

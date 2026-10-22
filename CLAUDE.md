@@ -261,6 +261,10 @@ No half-features. No dead buttons. No silent skips.
   rule. `stateOf(section)` DERIVES emptiness from real rows — so "a workspace with no data is never a
   grid of zeroes" holds automatically. **`lib/_demo/` is the landing page's mock ONLY; never import it
   from a dashboard route.**
+- **BUILT-OR-SOON HAS ONE SOURCE (ADR-058):** `app/src/lib/engines/registry.ts`. The landing page
+  and the Connections page read `stateOf(id)` from it; `components/ui/SoonBadge.tsx` renders the badge
+  from an id, never from a state a page typed. `registry.test.ts` fails when a `built` entry has no code
+  under `lib/<home>` or a `soon` entry's folder has appeared — flip the entry, don't edit a page.
 - **NO FAKE ACTIONS.** The reference `Overlays.tsx` shipped with every action stubbed to a success
   toast. Every control must call a real Server Action and surface **what the server said**, be a real
   link, or say it is not built (`<CapabilityNote>`). Never a pre-written success string.

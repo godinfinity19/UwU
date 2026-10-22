@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **Unbuilt engines and surfaces are shown locked with a "Soon" badge, from one registry (2026-10-22, `PRD-8` narrowed, ADR-058):** `lib/engines/registry.ts` (+ a test that checks every entry against the tree in both directions), `components/ui/SoonBadge.tsx`; the landing page derives every engine sentence, count, stage gate and badge from it and drops every fake endpoint, latency, "200 OK", pulse and simulated run; the Connections page shows one container per engine — n8n unchanged, Make/Zapier/Albato locked (`aria-disabled`, no control) — and no longer flashes the mascot's Zapier/Albato "problem" states. Message keys `cap.soon`, `conn.engines.*`. Built by a parallel session, reviewed and merged (`b733d0d`); served `/` has 0 fake-telemetry strings and 30 "Soon". Still naming engines as live: `layout.tsx` meta, partners/about/pricing/faq — listed on `PRD-8`.
+
+### Added
 - **TikTok publish choices reach the platform (2026-10-22, `PRD-1`, unverified live):** the sheet sends `tiktok` options with the target; `publishClipToTargets` judges them again against a fresh `creator_info` (`lib/publishing/tiktok-target.ts`) and refuses with the unmet rule; scheduled posts keep them in `posts.options` (migration `0015_posts_options.sql`, parsed with zod on the way out); the n8n adapter and `build-unified.mjs` carry `tiktokPostInfo` to the worker, whose `/tiktok-upload` does a Direct Post with `post_info` when `TIKTOK_DIRECT_POST=1` (needs TikTok's `video.publish` after App Review) and otherwise an Inbox draft reported as `postInfoApplied: false`. 7 tests.
 
 ### Security
