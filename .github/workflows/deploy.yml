@@ -1,0 +1,121 @@
+name: Deploy
+
+# Production deploys happen HERE, from a commit on `main` — never from someone's
+# working tree (ADR-059). Two reasons, both learned the hard way:
+#   · what is live used to be "whatever was on the owner's disk when he ran
+#     cf:deploy", committed or not (ISSUES §3 "النشر");
+#   · the cloud sandbox this project is maintained from cannot reach Google Fonts,
+#     so a bundle built there carries mocked font files and must never be shipped
+#     (ISSUES §3 "next/font").
+# A GitHub runner has neither problem, and every deploy is then a commit hash the
+# repository can point at.
+#
+# MANUAL ON PURPOSE. `workflow_dispatch` only, with a typed confirmation — a push
+# never deploys by itself. The constitution says ask before touching production;
+# the owner says when, the gates below say whether.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to publish main to production'
+        required: true
+        type: string
+
+# One deploy at a time, and a second request waits instead of cancelling the
+# first — cancelling mid-upload is how a half-published Worker happens.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://uwumat9.com
+
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # `next build` inlines NEXT_PUBLIC_* into the bundle, so these must be the
+      # REAL public values here — unlike ci.yml, which deliberately uses fakes.
+      # The anon key is public by design (it is sent to every browser); the URL
+      # is public too. Both still live in GitHub secrets so they are set once.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      # Build-time only: satisfies the 32-byte check while static pages generate.
+      # The Worker's real key is a Worker secret (`wrangler secret put`) and is
+      # never in this file or this repository.
+      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # A bundle built without these would ship the "Supabase is not configured"
+      # setup notice to every visitor and still deploy successfully. Refuse first.
+      - name: Refuse to build without the public Supabase config
+        run: |
+          if [ -z "${NEXT_PUBLIC_SUPABASE_URL}" ] || [ -z "${NEXT_PUBLIC_SUPABASE_ANON_KEY}" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
+            exit 1
+          fi
+          if [ -z "${{ secrets.CLOUDFLARE_API_TOKEN }}" ] || [ -z "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
+            exit 1
+          fi
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      # The same gates ci.yml runs, run again here on the exact commit that ships.
+      # ci.yml having passed on this commit is likely but not guaranteed (a deploy
+      # can be requested before CI finishes), and a deploy is the one place where
+      # "probably green" is not good enough.
+      - name: Unit tests (media-worker, n8n)
+        run: npm test
+
+      - name: Unit tests (app)
+        working-directory: app
+        run: npm test
+
+      - name: Typecheck
+        working-directory: app
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: app
+        run: npm run lint
+
+      # OpenNext runs `next build` itself and then shapes the output for Workers.
+      - name: Build for Cloudflare Workers
+        working-directory: app
+        run: npm run cf:build
+
+      - name: Dead classes
+        run: node scripts/check-dead-classes.mjs --no-build
+
+      - name: Deploy the Worker
+        working-directory: app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run cf:deploy
+
+      # The deploy command succeeding means Cloudflare accepted the upload, not
+      # that the site answers. Ask both hosts before calling it done.
+      - name: Smoke
+        run: |
+          set -euo pipefail
+          sleep 10
+          curl -fsS -o /dev/null -w 'uwumat9.com → %{http_code}\n' https://uwumat9.com/
+          curl -fsS https://dashboard.uwumat9.com/api/health
+          echo
+          echo "deployed ${GITHUB_SHA}"

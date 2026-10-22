@@ -59,14 +59,19 @@ unstyled. `check-dead-classes.mjs` is the only thing that catches it.
 
 ## Deploying
 
-`app/` deploys to Cloudflare Workers (ADR-054). Run the four gates first, and **commit before you
-deploy** — a deploy ships your working tree, committed or not.
+`app/` deploys to Cloudflare Workers (ADR-054), **from `main`, through the `Deploy` workflow**
+(ADR-059): GitHub → Actions → Deploy → Run workflow → type `deploy`. The run re-runs every gate
+on the exact commit, builds with OpenNext and publishes the Worker `uwumat9-app`, then checks both
+hosts answer. From a terminal: `gh workflow run deploy.yml --ref main -f confirm=deploy`.
 
-```bash
-cd app
-npm run cf:build     # OpenNext build for Workers
-npm run cf:deploy    # publishes the Worker `uwumat9-app` (routes and vars in wrangler.jsonc)
-```
+It needs four repository secrets, set once (`docs/OWNER_TASKS.md` د-٦): `CLOUDFLARE_API_TOKEN`
+(template "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`, `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
+A deploy from a laptop still works — `cd app && npm run cf:build && npm run cf:deploy` with a
+`wrangler login` — but it ships whatever is on that disk, committed or not, so it is the fallback,
+not the path. Never deploy from the cloud sandbox: it cannot reach Google Fonts and its builds carry
+mocked font files (`ISSUES.md` §3).
 
 Secrets are Worker secrets (`wrangler secret put …`); local ones live in `app/.dev.vars`, which
 must never be committed. `scripts/deploy.ps1` and `/root/reels/.env` belong to the stopped VPS

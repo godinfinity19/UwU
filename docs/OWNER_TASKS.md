@@ -240,6 +240,24 @@
 
 ## المجموعة د — أمان وقرارات
 
+### د-٦ · ٤ أسرار على GitHub عشان النشر يبقى بضغطة ⭐⭐⭐⭐⭐ *(أُضيفت 2026-10-23)*
+
+**ده إيه؟** الـworkflow «Deploy» بينشر الموقع من `main` على Cloudflare بعد ما يعدّي كل الفحوصات. محتاج ٤ قيم مرة واحدة — بعدها أنا أقدر أنشر بنفسي بأمر واحد، ومن غير ما أي سرّ يعدّي في الشات.
+
+**الخطوات:**
+1. Cloudflare → أيقونة البروفايل → **My Profile → API Tokens → Create Token** → قالب **«Edit Cloudflare Workers»** → Continue → Create → انسخ التوكن (بيظهر مرة واحدة).
+2. Cloudflare → Workers & Pages → في اليمين **Account ID** → انسخه.
+3. GitHub → المستودع → **Settings → Secrets and variables → Actions → New repository secret**، وضيف الأربعة:
+   - `CLOUDFLARE_API_TOKEN` = التوكن من (١)
+   - `CLOUDFLARE_ACCOUNT_ID` = من (٢)
+   - `NEXT_PUBLIC_SUPABASE_URL` = نفس القيمة اللي في `app/.dev.vars` عندك (`https://….supabase.co`)
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = نفس القيمة اللي في `app/.dev.vars` (مفتاح anon — عام بطبيعته)
+4. قولّي «تمام» وأنا أشغّل النشر وأتأكد إن الموقعين بيردّوا.
+
+**لو مااتعملش؟** النشر يفضل من جهازك بس (`cd app && npm run cf:build && npm run cf:deploy`) — وده بيشحن اللي على الديسك بالظبط حتى لو مش متعمول له commit.
+
+---
+
 ### ~~د-٠ · خلّي `main` هو الفرع الافتراضي على GitHub~~ ✅ *(أُضيفت واتعملت 2026-10-22)*
 
 **ده إيه؟** إعداد في GitHub بيحدّد الفرع اللي بيظهر أول ما حد يفتح المستودع، واللي أي PR بيستهدفه افتراضيًا.

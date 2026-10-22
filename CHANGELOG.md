@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Added
+- **`Deploy` workflow (2026-10-23, ADR-059):** production deploys run from `main` on a GitHub runner — manual `workflow_dispatch` with `confirm=deploy`, every gate re-run on the commit, `cf:build` + `cf:deploy`, then a smoke of both hosts. Needs four repository secrets (OWNER_TASKS د-٦). README and CLAUDE.md hosting notes updated; ISSUES §3 gains the sandbox-fonts trap.
+
 ### Fixed
 - **CI `code` job on `d21a7a0` (2026-10-22):** the Semgrep baseline counted the standing `SEC-13` finding in `build-unified.mjs` as new because the line gained `post_info`; suppressed at the site with `// nosemgrep: no-token-in-outbound-body` — `SEC-13` stays open and the standing inventory is unchanged at 50.
 
