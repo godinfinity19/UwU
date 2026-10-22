@@ -38,7 +38,14 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-22, LATEST): 🧭 Three owner decisions recorded — the questions that blocked everything are answered.**
+**NOW (2026-10-22, evening, LATEST): 🔧 The code moves again — six registered defects closed, the app has tests, CI runs them.**
+- **Closed with evidence:** `SEC-30` open redirect on `/auth/done` (allow-list, `CL-30`) · `SEC-28` GCM tag length pinned in `encryption.ts` and the three scripts routed through the one tested envelope reader (`CL-32`; `W-8` → `CL-33`) · `W-15` the orphaned status endpoint, aggregator and n8n execution reader deleted — 821 lines, and with them the app's half of `SEC-25` (`CL-34`, `CL-35`) · `SEC-4` the cron tick authenticates before it queries (`CL-36`) · `SEC-5` every env variable spelled once in `lib/env.ts` (`CL-37`) · `INF-10` the owner switched the default branch (`CL-31`).
+- **`BUG-3` fixed by reading, not yet by running:** OAuth is pinned to the dashboard origin and refuses host mismatches at start. The owner confirms with one live connect after the next deploy.
+- **Found on the way:** `BUG-4` — the stuck-clip reconciler has had no caller since the shell transplant (July) while the UI promises it; and two mistakes, `ME-17` (a `git add -A` swept an agent worktree in as a gitlink — caught before push) and `ME-18` (the new CI test step was tried on Node 22 only; CI runs Node 20, where `node --test` does not expand globs).
+- **Tests:** `app/` has Vitest 3.2.7 and 52 tests across five files; the root suites stay on `node --test` (23). Both run in CI's `verify` job. Each app fix was checked the inverse way too — remove the fix, the tests must fail, and they did.
+- **In flight:** `PRD-8` — a parallel session is building the "Soon" registry and badges (ADR-058); it lands as a reviewed merge. Semgrep standing inventory 68 → 50. Nothing deployed.
+
+**Earlier (2026-10-22, afternoon): 🧭 Three owner decisions recorded — the questions that blocked everything are answered.**
 - **ADR-056 — where `n8n` runs:** on a server per customer that we resell; the customer owns it, our platform holds admin access and installs `n8n` and the workflows in their place. Still open: which provider we resell, how trials run, which server comes first (the owner's own channel is customer zero) — so `INF-9` stays open, narrowed.
 - **ADR-057 — language:** English is the primary language; Arabic is a complete second language. `PRD-9` becomes implementation: move every literal into `lib/messages.ts` keys, screen by screen.
 - **ADR-058 — what the site may claim:** everything unbuilt stays visible, locked, with a "Soon" badge, from one built-or-soon source shared by the landing page and the dashboard (`PRD-8`).
@@ -244,17 +251,20 @@ interface without touching the core.
 - [ ] Complete Arabic: every literal back into `lib/messages.ts` keys, screen by screen (`PRD-9`, ADR-057) — L
 - [x] ~~Merge `phase0-security` into `main`, reconcile the two registers and the `CL-11…14` collision~~ — done 2026-10-22
 - [x] ~~**Owner:** set GitHub's default branch to `main`~~ — done by the owner 2026-10-22 (`INF-10` → `CL-31`)
-- [ ] `SEC-30` open redirect on `/auth/done` (allow-list internal paths) — S
-- [ ] `SEC-28` `authTagLength: 16` in `encryption.ts` + a tag-length test — S
-- [ ] Delete the orphaned `GET /api/pipeline/status` + `lib/pipeline-status/` (`W-15`, half of `SEC-25`) — S
+- [x] ~~`SEC-30` open redirect on `/auth/done`~~ — `CL-30`
+- [x] ~~`SEC-28` `authTagLength: 16` + tests~~ — `CL-32`
+- [x] ~~Delete the orphaned `GET /api/pipeline/status` + `lib/pipeline-status/`~~ — `CL-34`, `CL-35`
+- [ ] `BUG-4`: give the reconciler a real heartbeat and a token-free n8n execution reader — M (needs an `n8n` host to prove)
+- [ ] `BUG-1`: `publishing` state + sweeper instead of deleting the intent row on n8n's 200 — M
 - [ ] Send TikTok publish choices to the server and re-check them there (`PRD-1`) — M
-- [ ] First test suite (ISSUES §7) — M
+- [x] ~~First test suite (ISSUES §7)~~ — Vitest in `app/` (52 tests) + `node --test` at the root (23), both in CI; items 1, 2, 4, 5, 6, 7 of §7 still open
 - [x] ~~Choose DB + ORM~~ — settled: Supabase Postgres via `supabase-js`, no ORM (July)
 - [x] ~~Choose auth approach~~ — settled: Supabase Auth, server-side sessions; Google sign-in added 2026-10-17
 - [ ] Decide LLM + media provider matrix and the port interfaces they implement — M
 - [ ] Define the engine contract (`AutomationEnginePort`) that ADR-054 names; today only the n8n webhook contract exists — M
 
 ## Done log (newest first)
+- 2026-10-22 — **Six defects closed in code, the first app tests, CI runs them.** `SEC-30` (`f8aa7ef`) · `INF-10` (`119ee8e`, owner flipped the default branch) · `SEC-28`+`W-8` (`7889cd4`) · `W-15`+`SEC-25` (`69a5169`, −821 lines) · `BUG-3` fix (`794adf5`, live check pending) · Node 20 test fix (`2b7478f`) · `SEC-4` (`b560e0b`) · `SEC-5` (`4a8aa75`). Found: `BUG-4`, `ME-17`, `ME-18`. Vitest 3.2.7 added to `app/` (52 tests, 5 files). Nothing deployed.
 - 2026-10-22 — **Merged `phase0-security` into `main`** (owner's order, before the Phase 0 proof). Conflicts resolved in `.gitignore` (the branch's `.env*` block + `.dev.vars`), `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `CLAUDE.md` and `ISSUES.md`; the two registers reconciled into one (36 open · 29 closed; `CL-11…14` collision → `main`'s rows renumbered `CL-24…27`; `SEC-33` → `CL-29`, `SEC-34` → `CL-28`; `INF-10` narrowed to the default branch). Docs and tooling only — no app code changed, nothing deployed. — ADR-045…053.
 - 2026-10-22 — **Memory sync to the real state + Oracle dropped.** Compared every tracked file on the owner's machine with the last commit: all code committed; 7 memory files and `REMASTER-PLAN/` uncommitted since 2026-10-16. Rewrote ISSUES (27 open defects + 12 weak spots, 18 closed; new `INF-9` `INF-10` `BUG-3` `PRD-8` `PRD-9` `SEC-33` `SEC-34` `W-15` `ME-15` `ME-16`; closed `INF-1` `INF-2` `INF-6`; imported `SEC-25` `SEC-28` `SEC-30` `SEC-32` `BUG-1` from `phase0-security` after verifying them on `main`). ADR-045 → ADR-054 (collision with `phase0-security`); new ADR-055 (Oracle abandoned). Updated CLAUDE.md (current hosting, v2 tokens, locale and OAuth warnings), CHANGELOG, WORKLOG, README, the broker plan, `docs/MASTER_OVERVIEW.md`, `docs/api.md`, `docs/PRD.md` banners. Docs only — no code changed, nothing deployed. — ADR-054, ADR-055.
 - 2026-10-18 — **Three commits:** `c3242a2` (288 files: Workers move, Google sign-in, host split, 22-state mascot, new logo, v2 tokens, English-default locale, `/api/auth/signout`, the 2026-08-26 docs pass) · `e7b036b` (landing mechanics, 3D integrations, features matrix) · `4fdf98f` (interactive landing scenario engine). **No memory file was committed with them** (`ME-15`).
@@ -290,6 +300,10 @@ interface without touching the core.
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **Try the gate on the runtime the gate runs on.** The new CI test step passed locally on Node 22 and failed on CI's Node 20 because `node --test` only started expanding `*` in Node 21. `.nvmrc` names the version for exactly this reason, and a second Node was one `PATH` away (ME-18).
+- **A test is proved by the fix it catches, not by passing.** Every app test added today was run once against the pre-fix code: 4 failures for `SEC-30`, 5 for `SEC-28`. A suite that has never been red has only shown it can be green.
+- **Deleting dead code can expose a live lie.** Removing the unused status endpoint made explicit that the reconciler it used to trigger had not run since July, while two UI strings still promised it (`BUG-4`). The code was dead; the promise was not.
+- **Five hand-copied blocks that must agree are one function waiting to be written.** The zone-cookie options existed in five files with a comment asking them to stay identical. Comments do not keep things identical; a shared accessor does (`SEC-5`).
 - **Matching refs is not the same as "pushed".** On 2026-10-22 all three branch heads matched GitHub while seven memory files and the broker plan existed only on one disk. A status claim about git needs the working tree compared too — `git status`, or hashing each tracked file against `HEAD` when no shell is available.
 - **A path-scoped `git add` is how memory files get left behind.** They live at the repo root; `git add app docs supabase media-worker` shipped 288 files and none of the six documents that described them. The same week, an unmerged branch quietly kept its own numbering, and ADR-045 ended up with two meanings.
 - **A long-lived branch grows its own truth.** `phase0-security` has carried a newer security register, the first tests and the git hooks since 2026-08-05; `main` kept pointing `core.hooksPath` at a folder only that branch contains. Merge early, or at least read the other register before numbering anything.
@@ -356,6 +370,6 @@ interface without touching the core.
 - ~~Arabic-first or bilingual?~~ — ADR-057: English primary, Arabic complete.
 - ~~What may the landing page claim?~~ — ADR-058: unbuilt stays visible, locked, "Soon".
 - ~~When to merge `phase0-security`~~ — merged 2026-10-22 on the owner's order.
-- Test runner: Vitest assumed (ADR-005), but the first real tests (on `phase0-security`) use `node --test`. Pick one before the app's first suite.
+- ~~Test runner~~ — settled 2026-10-22: Vitest for `app/` (TypeScript, `@/` alias), `node --test` for the dependency-free root `.mjs` suites.
 - ~~Package manager~~ — settled: npm (ADR-008).
 - ~~Hosting target~~ — settled: Cloudflare Workers for `app/` (ADR-054).
