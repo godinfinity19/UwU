@@ -4,7 +4,7 @@
   "private": true,
   "description": "Reels Factory — Content Automation Command Center (Next.js web app).",
   "engines": {
-    "node": ">=18.17"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "next dev",

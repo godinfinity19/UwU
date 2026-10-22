@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Fixed
+- **Production deploy ran on Node 20 and `wrangler` 4.151 refuses anything below 22 (2026-10-23):** both `Deploy` runs (`39865154271`, `39866320078`) died in "Deploy the Worker" with `Wrangler requires at least Node.js v22.0.0`. `.nvmrc` → `22` (CI and Deploy read it), `app/package.json` `engines.node` → `>=22.0.0`; README and CLAUDE.md say Node 22.
+
 ### Changed
 - **`Deploy` workflow surfaces Cloudflare output as job annotations (2026-10-23):** a `wrangler whoami` step (`::notice::`) and the deploy step's last 3,500 bytes on failure (`::error::`), because the Actions log store is unreachable from the maintenance sandbox and the first production run (`39865154271`) failed in "Deploy the Worker" with no readable cause. ISSUES §3 gains the trap.
 

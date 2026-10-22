@@ -23,7 +23,7 @@ Supporting: `REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md` (the Broker master 
 
 ## Running it locally
 
-Requires **Node 20** (`.nvmrc`) and **npm** — not pnpm (ADR-008).
+Requires **Node 22** (`.nvmrc`; wrangler 4.x refuses Node 20) and **npm** — not pnpm (ADR-008).
 
 ```bash
 cd app
