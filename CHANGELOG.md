@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Decided
+- **Three owner decisions recorded (2026-10-22, docs only):** ADR-056 — `n8n` runs on a server per customer that we resell; the customer owns it, our platform administers it (provider, trials and root access still open). ADR-057 — English is the primary language and Arabic a complete second one; every literal moves into `lib/messages.ts` keys. ADR-058 — everything not built stays visible, locked, with a "Soon" badge, from one built-or-soon source. ADR-053 amended (merge gate lifted, definition of done kept). `ISSUES.md` `INF-9`, `PRD-8`, `PRD-9` updated from "owner decision" to implementation; README, CLAUDE.md §0.1, `docs/PRD.md` (languages table), `docs/MASTER_OVERVIEW.md` and the broker plan aligned.
+
 ### Fixed
 - **Repo tooling after the merge (2026-10-22):** `scripts/hooks/pre-commit` and `pre-push` are committed executable (`100755`) — they were `100644`, which git on Linux/macOS skips as "not set as executable" unless `npm run setup` had already chmodded them, and the chmod itself left every such clone with a permanently dirty tree. `npm run scan:code:diff` now baselines against `origin/main` instead of `origin/design-transplant`. `ci.yml` keeps `design-transplant` in its triggers until the owner switches GitHub's default branch (`ISSUES.md` `INF-10`; Claude sessions are refused repository-settings writes) — task `د-٠` in `docs/OWNER_TASKS.md`. Semgrep inventory on merged `main` recorded in `ISSUES.md`: 68 = the branch's 63 + five `no-raw-process-env` from October's work (`SEC-5` class; no new tenant-isolation finding).
 

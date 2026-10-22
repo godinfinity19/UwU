@@ -38,7 +38,13 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-22, LATEST): 🔀 `phase0-security` merged into `main`, on the owner's order.**
+**NOW (2026-10-22, LATEST): 🧭 Three owner decisions recorded — the questions that blocked everything are answered.**
+- **ADR-056 — where `n8n` runs:** on a server per customer that we resell; the customer owns it, our platform holds admin access and installs `n8n` and the workflows in their place. Still open: which provider we resell, how trials run, which server comes first (the owner's own channel is customer zero) — so `INF-9` stays open, narrowed.
+- **ADR-057 — language:** English is the primary language; Arabic is a complete second language. `PRD-9` becomes implementation: move every literal into `lib/messages.ts` keys, screen by screen.
+- **ADR-058 — what the site may claim:** everything unbuilt stays visible, locked, with a "Soon" badge, from one built-or-soon source shared by the landing page and the dashboard (`PRD-8`).
+- **Next, in order:** `SEC-30` (open redirect) → `SEC-28` (GCM tag length + the app's first test) → `W-15` (delete the orphaned pipeline-status endpoint) → `PRD-8` (Soon badges) → `BUG-3` (OAuth origin, needs one real connect to confirm) → `PRD-9` (complete Arabic, phased). Nothing is deployed without asking.
+
+**Earlier (2026-10-22): 🔀 `phase0-security` merged into `main`, on the owner's order (`aab7644`).**
 - **What arrived on `main`:** the secret gate (gitleaks pre-commit hook on the index + a CI history scan + TruffleHog on the pushed range), the Semgrep rules and their self-test, `memory-check.mjs` (`npm run memory`, a pre-push hook and a CI job), the repository's first tests (`media-worker/yt-errors.test.mjs` 11 · `n8n/workflows/envelope.test.mjs` 12), the media-worker and dev-compose hardening, and ADR-045…053. `core.hooksPath` finally names a folder that exists on `main` (`SEC-33` → `CL-29`). `INF-10` shrank to its last part: GitHub's default branch is still `design-transplant`.
 - **One register, not two.** The branch's rows kept their ids. `main`'s four auth rows that collided with the branch's `CL-11…14` were renumbered `CL-24…27`; rows both sides had imported (`SEC-25` `SEC-28` `SEC-30` `SEC-32` `BUG-1`) appear once.
 - **What did not change:** nothing was deployed and no server was touched. Phase 0's exit proof (two organisations, one video, no crossing) is still unproven and still needs an `n8n` host.
@@ -48,7 +54,7 @@ interface without touching the core.
 - **What is live** (checked 2026-10-22): `uwumat9.com` (landing, English by default) and `dashboard.uwumat9.com` (sign-in page) on Cloudflare Workers. Latest commit `4fdf98f` (2026-10-18).
 - **What the docs had wrong, now corrected:** the Oct 16–17 memory updates were never committed (`ME-15`); ISSUES was frozen at 2026-08-01; `ADR-045` was double-booked against `phase0-security` → renumbered to ADR-054 (`CL-23`); `INF-1`, `INF-2`, `INF-6` were already resolved and are closed; `PRD-1` turned out to be half-built.
 - **Found while syncing (registered, not fixed):** `BUG-3` platform OAuth likely broken by the host split (state cookie on `dashboard.`, redirect URI on the apex) — **highest priority to verify**; `SEC-33` the git hooks path points to a folder that only exists on `phase0-security`, so no secret gate runs on `main`; `SEC-30` open redirect on `/auth/done`; `PRD-8` the landing page promises engines that are not built; `PRD-9` the app flipped to English-by-default and dropped ~1,400 lines of Arabic without a decision; `INF-10` `phase0-security` (security tooling, the first tests) unmerged since 2026-08-05 and GitHub's default branch is `design-transplant`.
-- **Owner decisions needed, in order:** (1) where `n8n` runs; (2) Arabic-first vs. bilingual (`PRD-9`); (3) what the landing page may claim (`PRD-8`); (4) merge `phase0-security` — **(4) was answered the same day: merge now** (see NOW above).
+- **Owner decisions needed, in order:** (1) where `n8n` runs; (2) Arabic-first vs. bilingual (`PRD-9`); (3) what the landing page may claim (`PRD-8`); (4) merge `phase0-security` — **all four were answered the same day:** ADR-056, ADR-057, ADR-058 and the merge (see above).
 - **Next engineering step once (1)–(4) are answered:** verify `BUG-3` with one real connect attempt, then fix it; then merge `phase0-security` and reconcile the two registers.
 
 **Phase 0 — security & tenant isolation (ADR-053)** — scope written on `phase0-security` on
@@ -230,11 +236,14 @@ interface without touching the core.
 **Previous (2026-07-12 PM):** R2 keys received + verified + fully staged (env seeded both sides, one-shot `r2-golive.sh` on the VPS) — **blocked ONLY on the owner clicking "Enable R2" in the Cloudflare dashboard** (API 10042; the local ISP also SNI-blocks `*.r2.cloudflarestorage.com`, so all R2 ops run from the VPS). Pipeline v2 deployed meanwhile: workflow failure-isolation + atomic dedup (migration 0007) + self-healing processing→done claims; worker ~40-45% faster encodes (preset `faster` + crop-before-scale) with upload-retry/reaper/per-request-abort hardening. In flight: Connections page revamp (per-platform containers + vault manual-connect + live status + insights + best-time algorithm) and a dashboard-wide visual upgrade. After R2 enable: bucket + round-trip → re-process the 3 videos → Meta publishing (needs owner's `instagram_content_publish` + IG-as-Business; the App Secret field now exists in the Connections vault UI).
 
 ## Backlog (prioritized — 2026-10-22)
-- [ ] **Owner:** choose where `n8n` runs (ISSUES `INF-9`, ADR-055) — blocks the pipeline, publishing and scheduling — decision
+- [x] ~~**Owner:** choose where `n8n` runs~~ — ADR-056: a resold server per customer, administered by us
+- [ ] **Owner:** pick the server provider to resell, and the first server (customer zero = the owner's channel) — unblocks `INF-9` — decision
 - [ ] Verify `BUG-3` with one real platform connect, then fix the OAuth origin/cookie mismatch — S
-- [ ] **Owner:** Arabic-first or bilingual-with-keys (`PRD-9`), and what the landing page may claim (`PRD-8`) — decision
+- [x] ~~**Owner:** language and landing-page claims~~ — ADR-057 (English primary, Arabic complete), ADR-058 (locked "Soon")
+- [ ] "Soon" badges from one built-or-soon source on the landing page and Connections (`PRD-8`, ADR-058) — M
+- [ ] Complete Arabic: every literal back into `lib/messages.ts` keys, screen by screen (`PRD-9`, ADR-057) — L
 - [x] ~~Merge `phase0-security` into `main`, reconcile the two registers and the `CL-11…14` collision~~ — done 2026-10-22
-- [ ] Set GitHub's default branch to `main` (it is still `design-transplant`, so a PR opened with git's defaults targets the wrong branch) — XS
+- [ ] **Owner:** set GitHub's default branch to `main` — Claude sessions are refused repository-settings writes (`INF-10`, OWNER_TASKS `د-٠`) — XS
 - [ ] `SEC-30` open redirect on `/auth/done` (allow-list internal paths) — S
 - [ ] `SEC-28` `authTagLength: 16` in `encryption.ts` + a tag-length test — S
 - [ ] Delete the orphaned `GET /api/pipeline/status` + `lib/pipeline-status/` (`W-15`, half of `SEC-25`) — S
@@ -340,9 +349,12 @@ interface without touching the core.
 - 2026-07-09 — Live end-to-end (auth + DB persistence) is unverified locally because it needs the owner's Supabase project keys. Build/typecheck/lint are green. — Medium — owner runs migrations + sets `.env.local` to confirm.
 
 ## Open questions
-- **Where does `n8n` run?** Hostinger stopped, Oracle abandoned (ADR-055). No candidate evaluated yet.
-- **Arabic-first or bilingual?** The code defaults to English since 2026-10-18 without a decision (ISSUES `PRD-9`).
-- **What may the landing page claim** about engines and features that are not built (`PRD-8`)?
+- ~~Where does `n8n` run?~~ — ADR-056: a server per customer, resold by us, administered by our platform.
+- **Which provider do we resell**, ideally one that accepts a reseller without prepayment? None evaluated yet (ADR-056).
+- **How does a free trial run** — its own small server, or a shared one? The Phase 0 briefs assumed shared; ADR-056 does not settle it, and a shared one keeps `SEC-16` cross-tenant.
+- **Does the customer get root on the server they own**, or only through our platform? (ADR-056)
+- ~~Arabic-first or bilingual?~~ — ADR-057: English primary, Arabic complete.
+- ~~What may the landing page claim?~~ — ADR-058: unbuilt stays visible, locked, "Soon".
 - ~~When to merge `phase0-security`~~ — merged 2026-10-22 on the owner's order.
 - Test runner: Vitest assumed (ADR-005), but the first real tests (on `phase0-security`) use `node --test`. Pick one before the app's first suite.
 - ~~Package manager~~ — settled: npm (ADR-008).

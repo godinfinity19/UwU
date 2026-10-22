@@ -1,14 +1,16 @@
 # UwUMat9 · Engine-Agnostic Automation Broker OS (UWUMAT3)
 
-An **Engine-Agnostic Automation Broker & Control Plane**, Arabic-first by charter (the code currently defaults to English — `ISSUES.md` `PRD-9`): business owners (retail, supermarkets, e-commerce, agencies, content creators) subscribe, get an auto-provisioned server or connect their existing automation account (**n8n**, **Zapier**, **Albato**, **Make**), link their preferred cloud/business providers (**Google Cloud**, **Microsoft Azure/365**, **AWS**, **Meta**, **TikTok**, **Notion**, **ERP/POS**) in one click, and run ready-made or AI-built (RAG) workflows 24/7 through a tailored human interface — without ever touching complex node editors.
+An **Engine-Agnostic Automation Broker & Control Plane**, in English and Arabic — English primary, Arabic complete (ADR-057): business owners (retail, supermarkets, e-commerce, agencies, content creators) subscribe, get a server we resell, install and run for them — theirs, administered by us (ADR-056) — or connect their existing automation account (**n8n**, **Zapier**, **Albato**, **Make**), link their preferred cloud/business providers (**Google Cloud**, **Microsoft Azure/365**, **AWS**, **Meta**, **TikTok**, **Notion**, **ERP/POS**) in one click, and run ready-made or AI-built (RAG) workflows 24/7 through a tailored human interface — without ever touching complex node editors.
 
 > **Core Architectural Law:** Our core platform (`app/`) is **100% independent of `n8n`**. `n8n`, `Zapier`, `Albato`, and `Make` are external target engines controlled via official API adapters. Heavy media binaries (`ffmpeg`, `Chromium`, `media-worker`) are on-demand workflow add-ons installed only on customer servers running the **Reels Factory** media template.
 
 > **Status (2026-10-22):** the two paragraphs above are the direction (ADR-054). Built today: the
 > control plane on Cloudflare Workers + Supabase and **one** engine adapter (`n8n`). Zapier/Albato/Make
-> adapters, the templates catalog, provisioning and the RAG builder are not built (`ISSUES.md` `PRD-8`).
+> adapters, the templates catalog, provisioning and the RAG builder are not built; ADR-058 says they are
+> shown locked with a "Soon" badge, which the landing page does not do yet (`ISSUES.md` `PRD-8`).
 > **No `n8n` host runs anywhere** (the Hostinger VPS stopped; the Oracle testbed was abandoned,
-> ADR-055), so clip jobs, publishing and scheduled posts are offline (`INF-9`).
+> ADR-055), so clip jobs, publishing and scheduled posts are offline (`INF-9`). ADR-056 settles where
+> it will run — a server per customer — but no provider is chosen and no server exists yet.
 
 | | what | where it runs |
 |---|---|---|

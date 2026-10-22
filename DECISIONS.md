@@ -523,3 +523,45 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Decision: **Phase 0 is complete when two organisations can run the full pipeline concurrently and neither can read, overwrite, or publish on behalf of the other — proved by execution, not by reading — and every failure on that path is named and visible.** Anything less is not complete, however much was built.
 - Consequence: `phase0-security` does not merge until that proof exists as a **committed test**. A proof that ran once is a story, not a guarantee.
 - Amended 2026-10-22 (owner): **the merge gate is lifted; the definition of done is not.** The branch was merged into `main` before the proof, because the proof needs a running `n8n` host and none exists (`ISSUES.md` `INF-9`), while keeping the branch apart left `main` with no secret gate at all (`SEC-33`). Phase 0 is still complete only when the committed two-organisation test passes.
+
+---
+
+> **ADR-056 … ADR-058 record three owner decisions given on 2026-10-22** in one message,
+> quoted where it matters. They answer the three questions the 2026-10-22 memory sync left
+> open (ISSUES `INF-9`, `PRD-9`, `PRD-8`). What they leave undecided is listed in each, so
+> an open question is not mistaken for a settled one.
+
+## ADR-056: `n8n` runs on a server per customer that we resell — the customer owns it, our platform administers it
+- Date: 2026-10-22
+- Status: accepted (owner decision). The provider, the provisioning mechanism and the trial model are **not** decided here.
+- Context: ADR-054 named a "Managed VPS Reseller" path, and ADR-055 left *where `n8n` runs* open after the Oracle testbed was dropped. Two readings were possible: one `n8n` operated by us for every customer, or one instance per customer. The owner settled it: "n8n will run on the customer's server … our service takes admin rights on the server, like the Hostinger model, but it is our system that works in the customer's place and installs the workflows … we are resellers of the servers n8n is installed on, and we give our system rights on it — and it is the customer's."
+- Decision: **One server per customer, sold through us as a reseller, owned by the customer.** `n8n` — and any on-demand add-on such as `media-worker` — is installed **on that server**, never on the control plane. **Our platform holds administrative access to it** and acts in the customer's place: it installs `n8n`, installs and updates workflow templates, and keeps them running, so the customer never opens a node editor.
+- Unchanged: the control plane (`app/` on Cloudflare Workers + Supabase) stays engine-free (ADR-054).
+- Rules this inherits from the constitution and the project's security brief (they follow from the decision; they are not new choices):
+  1. **A customer server's admin credential is that customer's secret.** It lives in the encrypted vault scoped to that org, is unique to that server — never one SSH key or one API token shared across customers — and is rotatable and revocable. One leaked credential may compromise one customer, never all of them.
+  2. **Nothing installed on a customer server may carry a credential that reaches another customer.** A server the customer owns is a server the customer can read. This is why `SEC-14` (universal Supabase key inside the workflow), `SEC-24` (no `org_id` filter), `SEC-26` (hard-coded org and channel) and `SEC-13` (tokens in the execution log) must close **before the first customer server is provisioned**, not after.
+  3. Every privileged action the platform takes on a customer server is attributable — org, actor, action, time — extending the `agent_actions` audit pattern.
+- Recommended direction, **not yet binding** (to be checked against the chosen provider's documentation first): provision through the provider's API with cloud-init/user-data rather than interactive SSH; run day-2 operations through `n8n`'s own REST API over HTTPS with a per-server key; keep no long-lived root SSH key in the control plane where an API suffices. A Worker is the wrong place to hold an SSH session in any case — if SSH is needed it belongs in a separate, isolated job runner.
+- Open, for the owner: which provider(s) we resell (the project brief asks for one that accepts a reseller without prepayment); how a free trial runs (the Phase 0 briefs assumed "trials run on our server", which this decision does not settle); whether the customer also receives root access to the server they own.
+- Alternatives considered: one shared `n8n` operated by us for all customers (not chosen — and it would make every `SEC-14`/`SEC-24`-class defect cross-customer by construction); customers bring their own engine only (kept as ADR-054's "connect your existing account" path, not the default).
+- Consequences: ISSUES `INF-9` narrows from *where does `n8n` run* to *which server exists first*. The owner's own channel (the Reels Factory pipeline) is customer zero and stays offline until its server exists. Until provisioning is built, the landing page shows this path as "Soon" (ADR-058).
+
+## ADR-057: English is the primary language; Arabic is a complete second language, never a partial one
+- Date: 2026-10-22
+- Status: accepted (owner decision) — supersedes "Arabic-first" for the product UI (README, CLAUDE.md harvested notes, `docs/PRD.md` §languages).
+- Context: since `c3242a2` (2026-10-18) the code defaults to English (`DEFAULT_LOCALE = 'en'`, cookie `rf_locale_v2`), and roughly 1,400 lines of Arabic UI copy became hard-coded English with no recorded decision (ISSUES `PRD-9`). The owner: "the platform is English and Arabic, and the primary is English."
+- Decision: **English is the default locale** of the public site and the dashboard. **Arabic is a full second locale:** every user-facing string exists in both, and choosing Arabic switches the layout to RTL with no English left on any screen.
+- Implementation rule: user-facing copy comes from `app/src/lib/messages.ts` through `translatorFor` / `translate` (`lib/i18n.ts`) — never a literal in a component, in either language. The two tables are already type-checked for parity, so a key added to one language and not the other stops compiling; the work is to move the literals into keys, screen by screen. Legal pages stay bilingual as today. Generated content (captions, hashtags) follows the customer's content language, not the UI locale.
+- Unchanged: code, identifiers and commits stay English; reports to the owner stay Arabic (CLAUDE.md §14); the RTL rules (logical properties, `.ltr` only on inline spans) still bind every screen, because Arabic is a first-class locale.
+- Alternatives considered: Arabic-first (the old charter — the owner chose English as primary); English-only (rejected — the owner wants both).
+- Consequences: `PRD-9` is now implementation, not a decision; `W-7` (missing keys) is the same work. Done means a key-parity check plus a scan that finds no user-facing literal outside `messages.ts`.
+
+## ADR-058: What is not built is shown, locked and labelled "Soon" — never sold as working, never hidden
+- Date: 2026-10-22
+- Status: accepted (owner decision)
+- Context: the landing page presents Zapier, Albato, Make, multi-cloud storage and more as live — `content.ts` even marks Zapier and Albato `state: 'live'` — while the code has exactly one engine adapter, `app/src/lib/n8n/` (ISSUES `PRD-8`). Asked whether to label or remove them, the owner answered: "put them in, put the containers and everything, and lock them with a Soon badge."
+- Decision: **every capability that is not built stays visible — on the landing page and as a dashboard container — but locked and marked "Soon" / «قريبًا».** A locked item has no live action: no control that calls a Server Action, no link into a flow that does not exist, no pre-written success message. It shows what it will be, never a pretend state (CLAUDE.md "NO FAKE ACTIONS").
+- Decision: **built-or-soon is one fact with one source**, read by both the landing page and the dashboard, so they cannot disagree; the badge is never hand-written per page.
+- Built today, so no badge: the `n8n` adapter (connection test and webhook triggers — though no `n8n` host exists, `INF-9`), platform OAuth connections (subject to `BUG-3`), the encrypted vault, analytics. Everything else the site names is "Soon" until its adapter exists — Zapier, Make, Albato, managed server provisioning (ADR-056), the templates catalogue and the RAG builder among them. The project brief names `n8n` and Make as the current focus, so Make is the first badge expected to come off.
+- Accessibility: the badge is text, not colour alone; a locked control is `aria-disabled` and says why it is locked.
+- Consequences: `PRD-8` closes when the landing page and the Connections page render from that single source with these badges, and no landing scenario reports a "200 OK" from an engine we do not call.
