@@ -132,3 +132,55 @@ export function getPreviousEncryptionKey(): Buffer | null {
   if (!raw) return null
   return parseKey(raw, 'TOKEN_ENCRYPTION_KEY_PREVIOUS')
 }
+
+/* ── deployment shape: hosts and cookies ──────────────────────────────────── */
+
+const trimUrl = (value: string | undefined): string => value?.trim().replace(/\/+$/, '') ?? ''
+
+/**
+ * The two public origins, raw. Both are OPTIONAL by design: unset means "one
+ * host, relative URLs", which is how `localhost:3000` works with no env at all.
+ * `lib/urls.ts` is the reader everything else goes through; this is the only
+ * place the variables are spelled.
+ */
+export function publicOrigins(): { app: string; dashboard: string } {
+  return { app: trimUrl(process.env.APP_URL), dashboard: trimUrl(process.env.DASHBOARD_URL) }
+}
+
+export function isProduction(): boolean {
+  return process.env.NODE_ENV === 'production'
+}
+
+/**
+ * The Domain every zone-wide cookie shares (the Supabase session, the active
+ * org). `undefined` in local dev on purpose: a `.uwumat9.com` cookie cannot be
+ * set from localhost, and every local login would fail silently.
+ */
+export function cookieDomain(): string | undefined {
+  return process.env.COOKIE_DOMAIN?.trim() || undefined
+}
+
+/**
+ * Attributes that MUST agree between every writer of a zone-wide cookie. If the
+ * middleware refreshes the session under a different Domain than the server
+ * client reads, the session refreshes into a cookie nobody can see — which is
+ * why these were five hand-copied blocks before, and are one function now
+ * (ISSUES `SEC-5`).
+ */
+export function zoneCookieOptions(): {
+  domain: string | undefined
+  sameSite: 'lax'
+  secure: boolean
+  path: '/'
+} {
+  return { domain: cookieDomain(), sameSite: 'lax', secure: isProduction(), path: '/' }
+}
+
+/**
+ * Optional, platform-specific registrations (`TIKTOK_CLIENT_KEY`, …). Read by
+ * name because a deployment that has not registered a Snapchat app yet is a
+ * normal deployment, not a misconfigured one; validation is the caller's.
+ */
+export function optionalEnv(name: string): string | null {
+  return process.env[name]?.trim() || null
+}

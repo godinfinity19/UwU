@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { getClientEnv } from '@/lib/env'
+import { getClientEnv, zoneCookieOptions } from '@/lib/env'
 import type { Database } from '@/types/db'
 
 /**
@@ -29,17 +29,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
        * COOKIE_DOMAIN MUST be unset in local dev: a '.uwumat9.com' cookie is not
        * settable from localhost, and every local login would fail silently.
        *
-       * These options are duplicated verbatim in the other supabase client. They
-       * have to agree — if the middleware writes a cookie under a different
-       * Domain than the server client reads, the session refreshes into a cookie
-       * nobody can see.
+       * The other supabase client reads the SAME `zoneCookieOptions()` — if the
+       * middleware wrote a cookie under a different Domain than the server client
+       * reads, the session would refresh into a cookie nobody can see.
        */
-      cookieOptions: {
-        domain: process.env.COOKIE_DOMAIN?.trim() || undefined,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-      },
+      cookieOptions: zoneCookieOptions(),
       cookies: {
         getAll() {
           return request.cookies.getAll()

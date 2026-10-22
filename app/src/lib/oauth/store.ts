@@ -1,3 +1,4 @@
+import { optionalEnv } from '@/lib/env'
 import { getSecret, setSecret } from '@/lib/secrets'
 import type { OAuthProvider, OAuthTokenResult } from './types'
 
@@ -94,8 +95,8 @@ export async function getAppCredentials(
 /**
  * The product's own registration with a platform, from the server environment.
  *
- * Read through `process.env` here rather than the validated config module on
- * purpose: these are OPTIONAL. A deployment that has not registered a Snapchat
+ * Read through `optionalEnv()` rather than a validated accessor on purpose:
+ * these are OPTIONAL. A deployment that has not registered a Snapchat
  * app yet is a normal deployment, not a misconfigured one, and failing startup
  * over a missing key that only one screen needs would be the wrong trade.
  * `hasPlatformAppEnv` lets the UI answer "can this button work" without ever
@@ -125,7 +126,7 @@ const ENV_KEYS: Record<string, { id: string[]; secret: string[] }> = {
 
 function firstEnv(names: string[]): string | null {
   for (const name of names) {
-    const value = process.env[name]?.trim()
+    const value = optionalEnv(name)
     if (value) return value
   }
   return null

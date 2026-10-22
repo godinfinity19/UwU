@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Security
+- **`SEC-5` closed (2026-10-22):** no `process.env` read outside `lib/env.ts` — new accessors `publicOrigins()`, `cookieDomain()`, `isProduction()`, `zoneCookieOptions()`, `optionalEnv()`; the five hand-copied zone-cookie option blocks (both Supabase clients, the org cookie, two sign-out paths) are one function. Semgrep standing inventory 68 → 50.
+
+### Security
 - **`SEC-4` closed (2026-10-22):** `POST /api/cron/publish-due` authenticates before it queries — the tick names its org (`{ orgId }`) and proves it with that org's pipeline secret (`lib/publishing/tick-auth.ts`, constant-time); any failure is `401`, the due-posts query is scoped to that org, and the n8n builder's "Publish due" node now sends `orgId`. 10 tests.
 
 ### Fixed

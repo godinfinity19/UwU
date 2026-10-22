@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { cookieDomain, isProduction } from '@/lib/env'
 import { dashboardUrl } from '@/lib/urls'
 
 function clearAuthCookies(response: NextResponse, request: NextRequest) {
@@ -8,9 +9,8 @@ function clearAuthCookies(response: NextResponse, request: NextRequest) {
   const allCookies = cookieStore.getAll()
   const host = request.headers.get('host')?.toLowerCase() ?? ''
   const isLocal = host.includes('localhost') || host.startsWith('127.0.0.1')
-  const configuredDomain = process.env.COOKIE_DOMAIN?.trim()
-  const zoneDomain = !isLocal ? configuredDomain || '.uwumat9.com' : undefined
-  const secure = process.env.NODE_ENV === 'production' && !isLocal
+  const zoneDomain = !isLocal ? cookieDomain() || '.uwumat9.com' : undefined
+  const secure = isProduction() && !isLocal
 
   for (const c of allCookies) {
     if (c.name.startsWith('sb-') || c.name === 'uwu_active_org') {

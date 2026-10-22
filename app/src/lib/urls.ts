@@ -12,18 +12,18 @@
  * Never make these throw — a missing variable must degrade to today's behaviour,
  * not break the login.
  *
- * `APP_URL` already existed and is already read by `lib/oauth/index.ts`'s
- * `getPublicOrigin()`; it is reused here rather than duplicated.
+ * The variables themselves are spelled once, in `lib/env.ts` (`publicOrigins`);
+ * this module is the reader every route, action and `getPublicOrigin()` share.
  */
 
-const trim = (v: string | undefined): string => v?.trim().replace(/\/+$/, '') ?? '';
+import { publicOrigins } from '@/lib/env';
 
 /** Origin of the apex — the landing page, /login, /signup, /forgot. */
 export function appUrl(): string {
-  return trim(process.env.APP_URL);
+  return publicOrigins().app;
 }
 
 /** Origin of the dashboard subdomain. Falls back to APP_URL, then to relative. */
 export function dashboardUrl(): string {
-  return trim(process.env.DASHBOARD_URL) || appUrl();
+  return publicOrigins().dashboard || appUrl();
 }

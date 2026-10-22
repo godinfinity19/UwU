@@ -8,6 +8,7 @@ import { z } from 'zod'
 
 import { ORG_COOKIE, getActiveOrg, listMemberships, require_, type MemberRole } from '@/lib/org/active'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { zoneCookieOptions } from '@/lib/env'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 /**
@@ -46,10 +47,7 @@ const roleSchema = z.enum(['owner', 'admin', 'member', 'viewer'])
    selection is lost on the apex → dashboard hop while the session survives —
    which reads as "the switcher randomly resets" rather than as a cookie bug. */
 const cookieOptions = {
-  domain: process.env.COOKIE_DOMAIN?.trim() || undefined,
-  sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
-  path: '/',
+  ...zoneCookieOptions(),
   httpOnly: true,
   maxAge: 60 * 60 * 24 * 365,
 }

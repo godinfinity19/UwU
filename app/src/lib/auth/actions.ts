@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { cookieDomain, isProduction } from '@/lib/env'
 
 /** Sign the user out and return to the login page on the dashboard host. */
 export async function signOut(): Promise<void> {
@@ -14,8 +15,8 @@ export async function signOut(): Promise<void> {
   }
   try {
     const cookieStore = cookies()
-    const domain = process.env.COOKIE_DOMAIN?.trim() || undefined
-    const secure = process.env.NODE_ENV === 'production'
+    const domain = cookieDomain()
+    const secure = isProduction()
     for (const c of cookieStore.getAll()) {
       if (c.name.startsWith('sb-') || c.name === 'uwu_active_org') {
         cookieStore.set(c.name, '', { path: '/', maxAge: 0, expires: new Date(0), sameSite: 'lax', secure })

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { isSupabaseConfigured } from '@/lib/env'
+import { appUrl, dashboardUrl } from '@/lib/urls'
 import { updateSession } from '@/lib/supabase/middleware'
 
 /**
@@ -124,7 +125,7 @@ export async function middleware(request: NextRequest) {
     }
     // Marketing/company pages belong on uwumat9.com, never on dashboard.uwumat9.com.
     if (MARKETING_ONLY_PATHS.has(pathname)) {
-      const appHost = process.env.APP_URL?.trim() || `https://${host.replace(/^dashboard\./, '')}`
+      const appHost = appUrl() || `https://${host.replace(/^dashboard\./, '')}`
       return NextResponse.redirect(
         new URL(pathname + request.nextUrl.search, appHost),
         302,
@@ -142,7 +143,7 @@ export async function middleware(request: NextRequest) {
    * there is nowhere separate to forward to, so localhost continues serving both.
    */
   if (!APEX_ALLOWED.has(pathname) && !isInvite(pathname)) {
-    const dashboardHost = process.env.DASHBOARD_URL?.trim()
+    const dashboardHost = dashboardUrl()
     if (dashboardHost) {
       const target = new URL(pathname + request.nextUrl.search, dashboardHost)
       return NextResponse.redirect(target, 302)

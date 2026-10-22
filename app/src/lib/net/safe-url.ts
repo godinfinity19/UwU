@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { isProduction } from '@/lib/env'
+
 /**
  * Server-side request forgery guard for URLs the *user* supplies.
  *
@@ -33,7 +35,7 @@ export type UrlVerdict = { ok: true; url: URL } | { ok: false; reason: string }
 const INTERNAL_SUFFIXES = ['.local', '.internal', '.localhost', '.home.arpa']
 
 /** Development keeps working against a local n8n; production never does. */
-const isDev = process.env.NODE_ENV !== 'production'
+const isDev = !isProduction()
 
 const DOH_ENDPOINT = 'https://1.1.1.1/dns-query'
 

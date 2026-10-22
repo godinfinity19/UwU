@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
-import { getClientEnv } from '@/lib/env'
+import { getClientEnv, zoneCookieOptions } from '@/lib/env'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import type { Database } from '@/types/db'
 
@@ -25,17 +25,10 @@ export function createSupabaseServerClient(): SupabaseClient<Database> {
        * COOKIE_DOMAIN MUST be unset in local dev: a '.uwumat9.com' cookie is not
        * settable from localhost, and every local login would fail silently.
        *
-       * These options are duplicated verbatim in the other supabase client. They
-       * have to agree — if the middleware writes a cookie under a different
-       * Domain than the server client reads, the session refreshes into a cookie
-       * nobody can see.
+       * The middleware client reads the SAME `zoneCookieOptions()` — the two
+       * writers of this cookie can no longer disagree about its Domain.
        */
-      cookieOptions: {
-        domain: process.env.COOKIE_DOMAIN?.trim() || undefined,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-      },
+      cookieOptions: zoneCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll()
