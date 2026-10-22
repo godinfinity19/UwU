@@ -9,7 +9,10 @@
 :root {
   color-scheme: light;
 
-  --ease: cubic-bezier(0.2, 0.8, 0.25, 1);
+  /* Apple's standard curve — a fast start that settles without a bounce. One
+     curve for the whole product; `lib/motion.ts` `EASE` and the config's
+     `ease-brand` carry the same four numbers (ADR-060). */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 150ms;
   --dur-med: 240ms;
   --dur-swap: 300ms;
@@ -34,8 +37,43 @@
 
   --aurora: 1.55;
 
+  /* ── LIQUID GLASS (ADR-060) ──────────────────────────────────────────────
+     The material model, bottom to top: the cloud field (below) → a translucent
+     white fill → `backdrop-filter` blur + saturation → a 1px light hairline →
+     a specular inset along the top edge → a short, low-alpha shadow. Three
+     weights, by how much sits behind them:
+       · regular — cards, the content surface. Enough fill that ink text clears
+         AA on the busiest backdrop (worst case ≈ #c9c7c4 under #121115 → 9.6:1).
+       · chrome  — bars and the sidebar, which overlay scrolling content and so
+         carry the most blur.
+       · thick   — sheets, menus, the palette: floating, nearly opaque, because
+         a dialog must separate from the page it covers.
+     Every alpha here is the LIGHT theme's — this system has one theme. */
+  --glass-regular: rgba(255, 255, 255, 0.62);
+  --glass-regular-hover: rgba(255, 255, 255, 0.74);
+  --glass-chrome: rgba(248, 247, 244, 0.66);
+  --glass-thick: rgba(255, 255, 255, 0.82);
+  --glass-control: rgba(255, 255, 255, 0.56);
+  --glass-line-lt: rgba(255, 255, 255, 0.72);
+  --glass-line-ink: rgba(18, 17, 21, 0.07);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --blur-regular: 24px;
+  --blur-chrome: 40px;
+  --blur-thick: 44px;
+
+  /* The cloud field — what the glass refracts. Three tinted bodies (persimmon
+     warmth, sky, lilac) under translucent white clouds on paper. Tints peak
+     near 30% alpha at a blob's core and are under 12% across most of the
+     field, so the page still reads as paper, not as a gradient. The
+     two cool hues exist ONLY here: they are atmosphere behind the glass and
+     never a fill, a border or a text colour — persimmon remains the one
+     accent. */
+  --cloud-warm: 224 79 38;
+  --cloud-sky: 96 150 230;
+  --cloud-lilac: 176 132 232;
+
   /* surfaces */
-  --card-bg: rgba(255, 255, 255, 0.9);
+  --card-bg: var(--glass-regular);
   --card-bg-solid: #ffffff;
   --glass-bg: rgba(255, 255, 255, 0.1);
   --glass-line: rgba(255, 255, 255, 0.18);
@@ -80,6 +118,10 @@
   body {
     background-color: var(--paper);
     color: var(--ink-900);
+    /* `isolation` so the cloud layer below can sit at z-index -1 BEHIND the
+       page's content and still ABOVE the body's own paper — without it a
+       negative z-index child drops behind the root background and vanishes. */
+    isolation: isolate;
     /* No `font-feature-settings` here. The three that used to sit on this line
        were Inter character variants (cv05, cv09, ss03), and Inter is gone. An
        OpenType feature tag is only meaningful per font: the same `ss03` in a
@@ -89,6 +131,45 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
+
+  /* ── the cloud field ──────────────────────────────────────────────────────
+     Glass needs something behind it; a translucent pane over a flat colour is a
+     grey rectangle. This is the refraction source for every surface in the
+     product: one fixed layer, five gradients, no image to download and no
+     `filter` to re-rasterise. Overscanned 12% on every side so the drift never
+     exposes an edge. The drift is a `transform` on a background-image element —
+     the single cheapest thing a browser animates — and it stops under
+     `prefers-reduced-motion` (a 70-second drift is not vestibular, but a
+     setting that says "no movement" means no movement). */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: -12%;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--paper);
+    background-image:
+      radial-gradient(38% 34% at 14% 10%, rgb(255 255 255 / 0.95) 0%, transparent 68%),
+      radial-gradient(40% 38% at 86% 14%, rgb(var(--cloud-warm) / 0.3) 0%, rgb(var(--cloud-warm) / 0.1) 45%, transparent 72%),
+      radial-gradient(48% 44% at 76% 82%, rgb(var(--cloud-sky) / 0.32) 0%, rgb(var(--cloud-sky) / 0.11) 46%, transparent 74%),
+      radial-gradient(40% 36% at 18% 88%, rgb(var(--cloud-lilac) / 0.28) 0%, rgb(var(--cloud-lilac) / 0.09) 46%, transparent 72%),
+      radial-gradient(30% 28% at 46% 30%, rgb(var(--cloud-sky) / 0.14) 0%, transparent 70%),
+      radial-gradient(34% 30% at 58% 64%, rgb(255 255 255 / 0.7) 0%, transparent 70%),
+      radial-gradient(70% 58% at 50% 50%, rgb(255 255 255 / 0.22) 0%, transparent 78%);
+    will-change: transform;
+    animation: cloud-drift 70s ease-in-out infinite alternate;
+  }
+  @keyframes cloud-drift {
+    from {
+      transform: translate3d(-2.5%, -1.5%, 0) scale(1);
+    }
+    to {
+      transform: translate3d(2.5%, 2%, 0) scale(1.06);
+    }
+  }
+  /* The setting is about transparency, not about colour: the clouds stay (they
+     are a background, not a see-through), and every glass surface goes solid
+     via the `prefers-reduced-transparency` blocks beside each material. */
 
   /* one focus treatment, everywhere */
   :focus-visible {
@@ -103,7 +184,7 @@
   }
 
   ::selection {
-    background: rgba(217, 84, 43, 0.18);
+    background: rgba(224, 79, 38, 0.18);
   }
 
   /* tabular figures wherever numbers must align in a column */
@@ -141,10 +222,16 @@
    COMPONENT PRIMITIVES — only things Tailwind can't express cleanly
    ══════════════════════════════════════════════════════════════════════════ */
 @layer components {
+  /* REGULAR glass — the content surface (`components/ui/Card`). The specular
+     inset is the thickness of the pane; the light hairline is its edge. Call
+     sites add `shadow-hair` for the dark outer hairline, so the edge reads on
+     both a bright cloud and a tinted one. */
   .surface-card {
     background: var(--card-bg);
-    backdrop-filter: blur(10px) saturate(1.4);
-    -webkit-backdrop-filter: blur(10px) saturate(1.4);
+    border-color: var(--glass-line-lt);
+    backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
+    box-shadow: var(--glass-specular);
   }
 
   .surface-glass {
@@ -152,6 +239,24 @@
     border: 1px solid var(--glass-line);
     backdrop-filter: blur(14px) saturate(1.3);
     -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  }
+
+  /* No blur, no translucency: a 62% fill over an unblurred page is a
+     legibility bug, not a lighter look. Same answer for the user who asked for
+     it in their OS settings. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .surface-card {
+      background: var(--card-bg-solid);
+      border-color: var(--ink-150);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .surface-card {
+      background: var(--card-bg-solid);
+      border-color: var(--ink-150);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
   }
 
   .hatch {
@@ -502,7 +607,7 @@
     pointer-events: none;
     border-radius: inherit;
     opacity: var(--sl, 0);
-    transition: opacity 240ms cubic-bezier(0.2, 0.8, 0.25, 1);
+    transition: opacity 240ms var(--ease);
     background: radial-gradient(
       210px circle at var(--sx, 50%) var(--sy, 50%),
       rgba(217, 84, 43, 0.09) 0%,
@@ -812,26 +917,35 @@ html.rv-off [data-reveal] {
      radial hairline; now the canonical card — one flat white surface, one ink
      hairline, one soft shadow. `rounded-card` is 16px here, not the old 20px. */
   .card {
-    @apply relative rounded-card border border-ink-150 bg-white shadow-card;
+    @apply relative rounded-card border shadow-card;
+    background-color: var(--glass-regular);
+    border-color: var(--glass-line-lt);
+    backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
   }
 
-  /* The frosted top bar. Kept translucent because it overlays scrolling content,
-     which is the one place a blur earns its cost. */
-  .surface-chrome {
-    @apply border-b border-ink-150 bg-paper/85 backdrop-blur-card;
-  }
-
-  /* The sidebar. Opaque — it never overlays anything, so a blur here is pure GPU
-     cost for an effect nobody can see. */
+  /* CHROME glass — the top bar, the sidebar, the mobile tab bar. These overlay
+     scrolling content, so they carry the most blur; the fill is paper-tinted
+     rather than white so the chrome reads as part of the page, not a plate laid
+     on it. Borders are the call site's: a bar wants a bottom hairline, the rail
+     wants an end one. */
+  .surface-chrome,
   .surface-sidenav {
-    @apply border-e border-ink-150 bg-white;
+    background-color: var(--glass-chrome);
+    backdrop-filter: blur(var(--blur-chrome)) saturate(1.8);
+    -webkit-backdrop-filter: blur(var(--blur-chrome)) saturate(1.8);
+  }
+  .surface-sidenav {
+    border-inline-end: 1px solid var(--glass-line-ink);
   }
 
   /* Translucent white over the page. `--glass` scales the alpha so the appearance
      panel's existing control still does something. */
   .glass {
-    background-color: rgb(255 255 255 / calc(0.72 * var(--glass, 1)));
-    @apply border border-ink-150 backdrop-blur-glass;
+    background-color: rgb(255 255 255 / calc(0.62 * var(--glass, 1)));
+    border-color: var(--glass-line-lt);
+    @apply border backdrop-blur-glass;
+    box-shadow: var(--glass-specular);
   }
 
   /* The same idea on an ink surface — used inside the dark panels. */
@@ -851,9 +965,51 @@ html.rv-off [data-reveal] {
     @apply bg-ink-900/40 backdrop-blur-[3px];
   }
 
-  /* The surface a dialog actually sits on: a card that happens to float. */
+  /* THICK glass — the surface a dialog, drawer, menu or the palette sits on.
+     Nearly opaque: a floating layer has to separate from the page it covers,
+     and the blurred page showing faintly through its edges is what says
+     "floating" rather than "pasted". */
   .sheet {
-    @apply border border-ink-150 bg-white shadow-pop;
+    @apply border shadow-pop;
+    background-color: var(--glass-thick);
+    border-color: var(--glass-line-lt);
+    backdrop-filter: blur(var(--blur-thick)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--blur-thick)) saturate(1.6);
+    box-shadow:
+      var(--glass-specular),
+      0 6px 14px rgb(18 17 21 / 0.08),
+      0 24px 48px -16px rgb(18 17 21 / 0.24);
+  }
+
+  /* Solid fallbacks for every material above — one block, so a new material
+     cannot be added without being asked where its solid form is. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .card,
+    .glass,
+    .sheet {
+      background-color: var(--card-bg-solid);
+      border-color: var(--ink-150);
+    }
+    .surface-chrome,
+    .surface-sidenav {
+      background-color: var(--paper);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .card,
+    .glass,
+    .sheet {
+      background-color: var(--card-bg-solid);
+      border-color: var(--ink-150);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .surface-chrome,
+    .surface-sidenav {
+      background-color: var(--paper);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
   }
 
   /* ── the dialog scrim ─────────────────────────────────────────────────────
@@ -1271,8 +1427,11 @@ html.rv-off [data-reveal] {
      cover gradient; now warm paper plus the site's dot field, so the surface has
      a texture instead of a colour. */
   .ocean-bg {
-    @apply bg-paper;
-    background-image: radial-gradient(circle, rgb(24 23 26 / 0.055) 1px, transparent 1px);
+    /* Transparent since ADR-060: the cloud field on `body::before` is the page
+       canvas now, and a paper fill here would hide it. The dot field stays as
+       texture over the clouds. */
+    background-color: transparent;
+    background-image: radial-gradient(circle, rgb(24 23 26 / 0.05) 1px, transparent 1px);
     background-size: 26px 26px;
   }
 
@@ -1302,50 +1461,78 @@ html.rv-off [data-reveal] {
      `min-h-11` (44px) is the WCAG 2.5.5 touch target and was already deliberate
      in the old code. It is preserved, not rounded to the new scale. */
 
+  /* Capsules, all four (ADR-060). The primary is the one filled control on the
+     page — brand-600, not brand-500, because white on #E04F26 is 3.9:1 and
+     fails AA for text at this size; #BE3D18 is 5.3:1. The press is a scale,
+     not a translate: a control that sinks under the finger is the one motion
+     Apple's system keeps when everything else is still. */
   .btn-pop {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-transparent
-      bg-brand-500 px-4 text-card font-bold text-white
-      transition-[background-color,box-shadow] duration-150 ease-brand
-      hover:bg-brand-600 focus-visible:outline focus-visible:outline-2
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-transparent
+      bg-brand-600 px-5 text-card font-semibold text-white
+      transition-[background-color,box-shadow,transform] duration-150 ease-brand
+      hover:bg-brand-700 active:scale-[0.97] focus-visible:outline focus-visible:outline-2
       focus-visible:outline-offset-2 focus-visible:outline-brand-600
       disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
   }
 
   .btn-info {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-200
-      bg-brand-50 px-4 text-card font-semibold text-brand-600
-      transition-[background-color,border-color] duration-150 ease-brand
-      hover:border-brand-300 hover:bg-brand-100 focus-visible:outline focus-visible:outline-2
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand-200
+      bg-brand-50/80 px-5 text-card font-semibold text-brand-600
+      transition-[background-color,border-color,transform] duration-150 ease-brand
+      hover:border-brand-300 hover:bg-brand-100 active:scale-[0.97] focus-visible:outline focus-visible:outline-2
       focus-visible:outline-offset-2 focus-visible:outline-brand-600
       disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-ghost {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-transparent
-      bg-transparent px-3 text-card font-medium text-ink-600
-      transition-colors duration-150 ease-brand
-      hover:bg-ink-50 hover:text-ink-900 focus-visible:outline focus-visible:outline-2
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-transparent
+      bg-transparent px-4 text-card font-medium text-ink-600
+      transition-[background-color,color,transform] duration-150 ease-brand
+      hover:bg-white/60 hover:text-ink-900 active:scale-[0.97] focus-visible:outline focus-visible:outline-2
       focus-visible:outline-offset-2 focus-visible:outline-brand-600
       disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* The glass control: a pane of the page's own light. */
   .btn-utility {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-in border border-ink-150
-      bg-white px-3 text-body font-medium text-ink-700 shadow-hair
-      transition-[background-color,border-color] duration-150 ease-brand
-      hover:border-ink-200 hover:bg-ink-50 focus-visible:outline focus-visible:outline-2
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border
+      px-4 text-body font-medium text-ink-700 shadow-hair
+      transition-[background-color,border-color,transform] duration-150 ease-brand
+      active:scale-[0.97] focus-visible:outline focus-visible:outline-2
       focus-visible:outline-offset-2 focus-visible:outline-brand-600
       disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: var(--glass-control);
+    border-color: var(--glass-line-lt);
+    backdrop-filter: blur(16px) saturate(1.5);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  }
+  .btn-utility:hover {
+    background-color: var(--glass-regular-hover);
   }
 
   /* ── forms ────────────────────────────────────────────────────────────── */
 
+  /* Fields are glass too, but a shade MORE opaque than a card: what is typed
+     has to be read against the field, not against the clouds behind it. The
+     ink hairline (not the light one) is what makes an empty field findable on
+     a bright backdrop. */
   .input-base {
-    @apply block w-full min-h-11 rounded-in border border-ink-200 bg-white px-3 text-card text-ink-900
-      transition-[border-color,box-shadow] duration-150 ease-brand
+    @apply block w-full min-h-11 rounded-in border px-3.5 text-card text-ink-900
+      transition-[border-color,box-shadow,background-color] duration-150 ease-brand
       placeholder:text-ink-400
       focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20
-      disabled:cursor-not-allowed disabled:bg-ink-50 disabled:text-ink-400;
+      disabled:cursor-not-allowed disabled:text-ink-400;
+    background-color: rgb(255 255 255 / 0.7);
+    border-color: var(--glass-line-ink);
+    backdrop-filter: blur(12px) saturate(1.4);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  }
+  .input-base:focus {
+    background-color: rgb(255 255 255 / 0.92);
+  }
+  .input-base:disabled {
+    background-color: rgb(236 234 228 / 0.6);
   }
 
   /* Same control on a translucent surface. */
@@ -1364,8 +1551,27 @@ html.rv-off [data-reveal] {
   /* ── small parts ──────────────────────────────────────────────────────── */
 
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-ink-150 bg-ink-50
+    @apply inline-flex items-center gap-1 rounded-full border
       px-2 py-px text-xs font-medium text-ink-600;
+    background-color: var(--glass-control);
+    border-color: var(--glass-line-lt);
+    box-shadow: 0 0 0 1px var(--glass-line-ink);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .btn-utility,
+    .input-base {
+      background-color: var(--card-bg-solid);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .btn-utility,
+    .input-base,
+    .chip {
+      background-color: var(--card-bg-solid);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
   }
 
   /* A lift on hover. Guarded, because a transform is exactly what
@@ -1457,7 +1663,7 @@ html.rv-off [data-reveal] {
       rgb(255 255 255 / 0.55) 50%,
       transparent 100%
     );
-    animation: shimmer 1.6s cubic-bezier(0.2, 0.8, 0.25, 1) infinite;
+    animation: shimmer 1.6s var(--ease) infinite;
   }
   @media (prefers-reduced-motion: reduce) {
     .animate-shimmer::after {

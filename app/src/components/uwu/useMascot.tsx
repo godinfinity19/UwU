@@ -13,6 +13,7 @@ import React, {
 import { cn } from '@/lib/cn'
 import { usePrefs } from '@/lib/prefs'
 import { Uwu, type UwuState } from './Uwu'
+import { EASE } from '@/lib/motion'
 
 export type IntegrationEngine = 'n8n' | 'zapier' | 'albato' | 'factory'
 
@@ -571,7 +572,7 @@ function MascotEventPopup({
           initial={{ opacity: 0, y: 28, scale: 0.88 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 18, scale: 0.92 }}
-          transition={{ duration: 0.32, ease: [0.2, 0.8, 0.25, 1] }}
+          transition={{ duration: 0.32, ease: EASE }}
           className="no-print pointer-events-none fixed bottom-5 end-5 z-[95] flex flex-col items-center sm:bottom-7 sm:end-7"
         >
           {/* Containerless Mascot Floating on Air (على الهواء بدون أي حاوية) */}

@@ -54,7 +54,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="sticky top-0 z-30 hidden h-dvh shrink-0 flex-col gap-5 overflow-y-auto border-e border-ink-150 bg-paper px-4 py-5 lg:flex lg:w-[244px]">
+    <aside className="surface-sidenav sticky top-0 z-30 hidden h-dvh shrink-0 flex-col gap-5 overflow-y-auto px-4 py-5 lg:flex lg:w-[244px]">
       <UserCard userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
 
       <div className="flex flex-col gap-4">
@@ -144,8 +144,8 @@ function Group({
               className={cn(
                 'group relative flex items-center gap-3 rounded-in px-2.5 py-[7px] text-xs transition-all duration-150 ease-brand',
                 on
-                  ? 'bg-white font-bold text-ink-900 shadow-hair'
-                  : 'font-medium text-ink-600 hover:bg-white/70 hover:text-ink-900',
+                  ? 'bg-white/80 font-bold text-ink-900 shadow-hair'
+                  : 'font-medium text-ink-600 hover:bg-white/50 hover:text-ink-900',
               )}
             >
               {on ? (

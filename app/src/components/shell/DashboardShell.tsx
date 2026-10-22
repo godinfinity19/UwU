@@ -83,7 +83,7 @@ export function DashboardShell({
             <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
             <main
               id="main"
-              className="flex flex-1 flex-col gap-4 bg-paper px-4 pb-16 pt-4 lg:px-6 lg:pb-20 lg:pt-5"
+              className="flex flex-1 flex-col gap-4 px-4 pb-16 pt-4 lg:px-6 lg:pb-20 lg:pt-5"
             >
               {children}
             </main>

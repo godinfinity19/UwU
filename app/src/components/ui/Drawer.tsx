@@ -77,9 +77,9 @@ export function Drawer({
             animate={reduce ? { opacity: 1 } : { x: 0 }}
             exit={reduce ? { opacity: 0 } : { x: offscreen }}
             transition={T.swap}
-            className="relative z-10 ms-auto flex h-full flex-col border-s border-ink-150 bg-paper shadow-pop"
+            className="sheet relative z-10 ms-auto flex h-full flex-col border-s"
           >
-            <header className="flex items-start gap-4 border-b border-ink-150 bg-white px-5 py-4">
+            <header className="flex items-start gap-4 border-b border-ink-900/[0.07] px-5 py-4">
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="text-sub font-semibold">
                   {title}

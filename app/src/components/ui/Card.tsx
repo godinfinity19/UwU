@@ -30,8 +30,11 @@ type BaseProps = {
 const shell =
   'relative isolate flex w-full flex-1 flex-col rounded-card border transition-[box-shadow,border-color,transform] duration-240 ease-brand';
 
+/* `surface-card` is the glass (fill, blur, light hairline, specular — see
+   globals.css); `shadow-hair` adds the dark outer hairline so the pane's edge
+   reads on a bright cloud as well as a tinted one. */
 const toneClass: Record<Tone, string> = {
-  paper: 'surface-card border-ink-150 shadow-hair text-ink-900',
+  paper: 'surface-card shadow-hair text-ink-900',
   ink: 'border-ink-900 bg-ink-850 text-white shadow-card on-ink',
 };
 
@@ -42,7 +45,6 @@ export function Card({ children, className, tone = 'paper', flush = false }: Bas
         shell,
         toneClass[tone],
         flush ? 'p-0' : 'p-5',
-        tone === 'paper' && 'hover:border-ink-200',
         className,
       )}
     >
@@ -94,7 +96,7 @@ export function LinkCard({
         flush ? 'p-0' : 'p-5',
         'group/card',
         tone === 'paper'
-          ? 'hover:-translate-y-hair hover:border-ink-200 hover:shadow-card'
+          ? 'hover:-translate-y-hair hover:shadow-card'
           : 'hover:-translate-y-hair hover:shadow-lift',
         className,
       )}

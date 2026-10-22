@@ -88,7 +88,7 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
         <div
           role="tablist"
           aria-label={isAr ? 'طريقة تسجيل الدخول' : 'Sign-in method'}
-          className="mb-4 grid grid-cols-2 gap-1 rounded-in border border-ink-150 bg-paper p-1"
+          className="mb-4 grid grid-cols-2 gap-1 rounded-full border border-ink-900/[0.06] bg-ink-900/[0.05] p-1"
         >
           <button
             type="button"
@@ -96,7 +96,7 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
             aria-selected={!magic}
             onClick={() => setMode('password')}
             className={cn(
-              'rounded-sm py-1.5 text-xs font-semibold transition-all duration-150',
+              'rounded-full py-1.5 text-xs font-semibold transition-all duration-150',
               !magic
                 ? 'bg-white text-ink-900 shadow-hair'
                 : 'text-ink-600 hover:text-ink-900',
@@ -110,7 +110,7 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
             aria-selected={magic}
             onClick={() => setMode('magic')}
             className={cn(
-              'rounded-sm py-1.5 text-xs font-semibold transition-all duration-150',
+              'rounded-full py-1.5 text-xs font-semibold transition-all duration-150',
               magic
                 ? 'bg-white text-ink-900 shadow-hair'
                 : 'text-ink-600 hover:text-ink-900',

@@ -12,6 +12,7 @@ import type { Tier } from '@/lib/types';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { useMascot } from '@/components/uwu/useMascot';
+import { EASE } from '@/lib/motion';
 
 const GREETINGS_AR: readonly [fromHour: number, text: string][] = [
   [5, 'صباح الخير'],
@@ -222,7 +223,7 @@ export function UserCard({
                     key={greeting}
                     initial={{ opacity: 0, y: 3 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, ease: [0.2, 0.8, 0.25, 1] }}
+                    transition={{ duration: 0.28, ease: EASE }}
                     className="block truncate font-mono text-mono-sm text-white/50"
                   >
                     {greeting}
@@ -270,7 +271,7 @@ export function UserCard({
               initial={{ opacity: 0, x: 10, scale: 0.98 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 8, scale: 0.98 }}
-              transition={{ duration: 0.19, ease: [0.2, 0.8, 0.25, 1] }}
+              transition={{ duration: 0.19, ease: EASE }}
               style={placeMenu(rect)}
               className="rounded-card border border-ink-150 bg-white p-2 shadow-pop"
             >

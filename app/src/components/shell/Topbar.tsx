@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
-import { T } from '@/lib/motion';
+import { EASE, T } from '@/lib/motion';
 import { titleKeyFor } from '@/lib/nav';
 import { nowInstant } from '@/lib/now';
 import type { OrgSummary } from '@/lib/org/types';
@@ -62,8 +62,8 @@ export function Topbar({
   return (
     <header
       className={cn(
-        'no-print sticky top-0 z-40 flex items-center gap-3 border-b bg-paper/85 px-4 backdrop-blur-[10px] transition-[height,border-color] duration-240 ease-brand sm:px-6',
-        condensed ? 'h-[52px] border-ink-150' : 'h-[62px] border-transparent',
+        'surface-chrome no-print sticky top-0 z-40 flex items-center gap-3 border-b px-4 transition-[height,border-color] duration-240 ease-brand sm:px-6',
+        condensed ? 'h-[52px] border-ink-900/[0.07]' : 'h-[62px] border-transparent',
       )}
     >
       {/*
@@ -172,7 +172,7 @@ function SearchField({
           }}
           initial={false}
           animate={hover ? { x: ['-120%', '520%'] } : { x: '-120%' }}
-          transition={hover ? { duration: 0.85, ease: [0.2, 0.8, 0.25, 1] } : { duration: 0.2 }}
+          transition={hover ? { duration: 0.85, ease: EASE } : { duration: 0.2 }}
         />
       ) : null}
 

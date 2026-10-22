@@ -12,7 +12,7 @@ export default function NotFound() {
   return (
     <main
       dir={dir}
-      className="relative flex min-h-dvh flex-col items-center justify-center bg-paper px-5 py-12 text-center"
+      className="relative flex min-h-dvh flex-col items-center justify-center px-5 py-12 text-center"
     >
       <span aria-hidden className="site-dots pointer-events-none absolute inset-0 opacity-60" />
 

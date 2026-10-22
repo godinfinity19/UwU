@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **Liquid Glass design system (2026-10-23, ADR-060):** `globals.css` gains the `--glass-*`/`--blur-*`/`--cloud-*` tokens, a fixed cloud field on `body::before`, and glass materials for `.surface-card`, `.card`, `.glass`, `.surface-chrome`, `.surface-sidenav`, `.sheet`, the four `.btn-*`, `.input-base` and `.chip` — each with `@supports` and `prefers-reduced-transparency` fallbacks; `.ocean-bg` is transparent. `tailwind.config.ts`: radii one step up (`card` 18, `shell` 22, `canvas` 26, `in` 12), `backdropBlur` 24/28/40, specular shadows, Apple easing. `Card` (paper tone) and `Button` (glass capsules, brand-600 primary, scale press) restyled; the dashboard `main`, `Sidebar`, `Topbar`, `MobileNav`, `Modal`, `Drawer`, `CommandPalette`, the auth layout/card/controls and the 404 page sit on the new materials. `lib/motion.ts` `EASE` is Apple's curve and the five inline `[0.2,0.8,0.25,1]` arrays import it. CLAUDE.md carries the new contract.
+
 ### Fixed
 - **Production deploy ran on Node 20 and `wrangler` 4.151 refuses anything below 22 (2026-10-23):** both `Deploy` runs (`39865154271`, `39866320078`) died in "Deploy the Worker" with `Wrangler requires at least Node.js v22.0.0`. `.nvmrc` → `22` (CI and Deploy read it), `app/package.json` `engines.node` → `>=22.0.0`; README and CLAUDE.md say Node 22.
 

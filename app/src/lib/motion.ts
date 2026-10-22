@@ -1,11 +1,13 @@
 import type { Transition, Variants } from 'framer-motion';
 
 /**
- * ONE curve for the whole product (ROADMAP §4): cubic-bezier(.2,.8,.25,1).
- * Anything that moves borrows a duration from this table — there are no
- * bespoke timings anywhere else in the codebase.
+ * ONE curve for the whole product (ROADMAP §4, ADR-060): Apple's standard
+ * `cubic-bezier(.32,.72,0,1)` — a fast start that settles without a bounce.
+ * The same four numbers live in `globals.css` (`--ease`) and in the Tailwind
+ * config (`ease-brand`). Anything that moves borrows a duration from the table
+ * below — there are no bespoke timings anywhere else in the codebase.
  */
-export const EASE = [0.2, 0.8, 0.25, 1] as const;
+export const EASE = [0.32, 0.72, 0, 1] as const;
 
 export const DUR = {
   fast: 0.15, // hover, press

@@ -38,7 +38,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label={t('a11y.navigate')}
-      className="no-print sticky bottom-0 z-30 flex border-t border-ink-150 bg-paper/95 backdrop-blur-[10px] lg:hidden"
+      className="surface-chrome no-print sticky bottom-0 z-30 flex border-t border-ink-900/[0.07] lg:hidden"
     >
       {items.map((item) => {
         const on = isActive(pathname, item);

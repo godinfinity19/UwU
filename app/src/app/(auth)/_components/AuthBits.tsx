@@ -20,7 +20,7 @@ import { usePrefs } from '@/lib/prefs';
  */
 export const authInputClass = cn(
   inputClass,
-  'h-[42px] rounded-in border-ink-200 bg-paper/60 px-3.5 text-body text-ink-900 shadow-hair transition-colors placeholder:text-ink-400 hover:border-ink-300 focus:border-brand-500 focus:bg-white',
+  'h-[42px] rounded-in border-ink-900/[0.08] bg-white/60 px-3.5 text-body text-ink-900 backdrop-blur-glass transition-colors placeholder:text-ink-400 hover:border-ink-900/[0.16] focus:border-brand-500 focus:bg-white/90',
 );
 
 export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
@@ -49,7 +49,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
         <div
           role="group"
           aria-label="Language switcher"
-          className="inline-flex h-[32px] items-center rounded-pill border border-ink-200 bg-white p-0.5 shadow-hair"
+          className="inline-flex h-[32px] items-center rounded-pill border border-white/70 bg-white/55 p-0.5 shadow-hair backdrop-blur-glass"
         >
           <button
             type="button"
@@ -77,7 +77,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
 
         <a
           href={mainSiteUrl}
-          className="inline-flex h-[32px] items-center gap-1.5 rounded-pill border border-ink-200 bg-white px-3.5 text-xs font-medium text-ink-700 shadow-hair transition-colors hover:border-ink-300 hover:bg-ink-50 hover:text-ink-900"
+          className="inline-flex h-[32px] items-center gap-1.5 rounded-pill border border-white/70 bg-white/55 px-3.5 text-xs font-medium text-ink-700 shadow-hair backdrop-blur-glass transition-colors hover:bg-white/80 hover:text-ink-900"
         >
           <span>{isAr ? 'الموقع الرئيسي' : 'Main Website'}</span>
           <Icon name="arrow-up-right" size={13} />
@@ -443,7 +443,7 @@ function GoogleOAuthInnerButton({ label, isAr }: { label: string; isAr: boolean 
       type="submit"
       disabled={pending}
       aria-busy={pending}
-      className="flex h-[42px] w-full items-center justify-center gap-2.5 rounded-in border border-ink-200 bg-white px-4 text-card font-semibold text-ink-900 shadow-hair transition-all duration-150 ease-brand hover:border-ink-300 hover:bg-ink-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex h-[42px] w-full items-center justify-center gap-2.5 rounded-full border border-white/70 bg-white/60 px-4 text-card font-semibold text-ink-900 shadow-hair backdrop-blur-glass transition-[background-color,transform] duration-150 ease-brand hover:bg-white/85 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending ? (
         <Icon name="spinner" size={18} className="animate-spin text-brand-500" />
@@ -596,7 +596,7 @@ export function AuthSubmit({ label, pending }: { label: string; pending: string 
       type="submit"
       aria-busy={busy}
       disabled={busy}
-      className="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-in bg-ink-900 px-4 text-card font-semibold text-white shadow-hair transition-all duration-150 ease-brand hover:bg-ink-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-full bg-brand-600 px-4 text-card font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-[background-color,transform] duration-150 ease-brand hover:bg-brand-700 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {busy ? <Icon name="spinner" size={16} className="animate-spin text-brand-lift" /> : null}
       <span>{busy ? pending : label}</span>

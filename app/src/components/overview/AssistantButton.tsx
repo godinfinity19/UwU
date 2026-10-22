@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { Icon } from '@/components/ui/Icon';
+import { EASE } from '@/lib/motion';
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -173,7 +174,7 @@ export function AssistantButton() {
           }}
           initial={false}
           animate={hover ? { x: ['-120%', '420%'] } : { x: '-120%' }}
-          transition={hover ? { duration: 0.9, ease: [0.2, 0.8, 0.25, 1] } : { duration: 0.2 }}
+          transition={hover ? { duration: 0.9, ease: EASE } : { duration: 0.2 }}
         />
       ) : null}
 

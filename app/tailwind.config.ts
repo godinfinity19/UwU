@@ -136,21 +136,24 @@ const config: Config = {
       xs: '4px',
       sm: '6px',
       md: '8px',
-      in: '10px',
-      lg: '12px',
-      xl: '14px',
-      card: '14px',
-      shell: '16px',
-      canvas: '20px',
+      /* Liquid Glass radii (ADR-060): a step larger than paper's across the
+         board — a translucent pane with a tight corner reads as a window, with a
+         generous one as a lens. Names unchanged so the bridge holds. */
+      in: '12px',
+      lg: '14px',
+      xl: '16px',
+      card: '18px',
+      shell: '22px',
+      canvas: '26px',
       full: '999px',
 
       /* ── LEGACY BRIDGE · borderRadius ───────────────────────────────────── */
-      DEFAULT: '10px',   // was 12px
+      DEFAULT: '12px',   // → `in`
       pill: '999px',     // → `full`
-      button: '10px',    // → `in`
-      form: '20px',      // → `canvas`
-      '2xl': '20px',     // → `canvas`
-      '3xl': '20px',     // → `canvas`
+      button: '12px',    // → `in`
+      form: '26px',      // → `canvas`
+      '2xl': '26px',     // → `canvas`
+      '3xl': '26px',     // → `canvas`
     },
 
     // ── COLOUR ─────────────────────────────────────────────────────────────
@@ -347,8 +350,10 @@ const config: Config = {
         12: 'repeat(12, minmax(0, 1fr))',
       },
       backdropBlur: {
-        card: '10px',
-        glass: '14px',
+        /* the three glass weights — see `--blur-*` in globals.css */
+        card: '24px',
+        glass: '28px',
+        chrome: '40px',
       },
       boxShadow: {
         /* ⚠️ TIGHT ON PURPOSE — read this before making any of them bigger.
@@ -361,9 +366,13 @@ const config: Config = {
            Short throw, low alpha, and a hairline doing the separating: elevation
            reads as an EDGE, not as a bloom. */
         hair: '0 0 0 1px rgba(18,17,21,0.065)',
-        card: '0 1px 2px rgba(18,17,21,0.045), 0 6px 16px -6px rgba(18,17,21,0.085), inset 0 1px 0 rgba(255,255,255,0.75)',
-        lift: '0 2px 4px rgba(18,17,21,0.06), 0 12px 26px -10px rgba(18,17,21,0.14), inset 0 1px 0 rgba(255,255,255,0.85)',
-        pop: '0 4px 10px rgba(18,17,21,0.08), 0 18px 38px -14px rgba(18,17,21,0.22)',
+        /* Glass (ADR-060) throws a little longer than paper did — a pane has
+           thickness and the shadow is how you see it — but the alpha stays
+           under 12% and the throw under 32px, which is where the peach haze
+           above began. The inset line is the specular edge of the pane. */
+        card: '0 1px 2px rgba(18,17,21,0.04), 0 8px 24px -8px rgba(18,17,21,0.10), inset 0 1px 0 rgba(255,255,255,0.85)',
+        lift: '0 2px 4px rgba(18,17,21,0.05), 0 16px 32px -12px rgba(18,17,21,0.16), inset 0 1px 0 rgba(255,255,255,0.9)',
+        pop: '0 6px 14px rgba(18,17,21,0.08), 0 24px 48px -16px rgba(18,17,21,0.24), inset 0 1px 0 rgba(255,255,255,0.85)',
         inset: 'inset 0 1px 0 rgba(255,255,255,0.7)',
         'glass-inset': 'inset 0 1px 0 rgba(255,255,255,0.16)',
 
@@ -377,7 +386,9 @@ const config: Config = {
         'gradient-cover': 'linear-gradient(159deg, #F8F7F4 14%, #F5F3EE 56%, #ECEAE4 88%)',
       },
       transitionTimingFunction: {
-        brand: 'cubic-bezier(.2,.8,.25,1)',
+        /* Apple's standard curve; `--ease` in globals.css and `EASE` in
+           lib/motion.ts are the same four numbers (ADR-060). */
+        brand: 'cubic-bezier(.32,.72,0,1)',
       },
       transitionDuration: {
         150: '150ms',
@@ -400,10 +411,10 @@ const config: Config = {
 
       },
       animation: {
-        rise: 'rise 420ms cubic-bezier(.2,.8,.25,1) both',
-        'pulse-ring': 'pulse-ring 2s cubic-bezier(.2,.8,.25,1) infinite',
-        shimmer: 'shimmer 1.6s cubic-bezier(.2,.8,.25,1) infinite',
-        'fade-in': 'fade-in 240ms cubic-bezier(.2,.8,.25,1) both',
+        rise: 'rise 420ms cubic-bezier(.32,.72,0,1) both',
+        'pulse-ring': 'pulse-ring 2s cubic-bezier(.32,.72,0,1) infinite',
+        shimmer: 'shimmer 1.6s cubic-bezier(.32,.72,0,1) infinite',
+        'fade-in': 'fade-in 240ms cubic-bezier(.32,.72,0,1) both',
         /* The hero deck's float and fan live in globals.css next to the rest of
            the `.clip-deck` rules — the fan needs a `:hover`/`:focus-within`
            descendant selector, which a Tailwind utility cannot express. Keeping

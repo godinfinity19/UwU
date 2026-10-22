@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { MemberRole, OrgSummary } from '@/lib/org/types';
 import { Icon } from '@/components/ui/Icon';
+import { EASE } from '@/lib/motion';
 
 /**
  * The organization switcher — the topbar's identity control.
@@ -110,7 +111,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
             initial={{ opacity: 0, y: -4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: [0.2, 0.8, 0.25, 1] }}
+            transition={{ duration: 0.16, ease: EASE }}
             className="absolute end-0 top-full z-50 mt-1 w-[286px] rounded-card border border-ink-150 bg-white p-2 shadow-pop"
           >
             <p className="eyebrow px-2 pb-1 pt-1">Organizations</p>

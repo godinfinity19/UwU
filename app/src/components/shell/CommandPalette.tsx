@@ -187,9 +187,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
             transition={T.swap}
-            className="relative z-10 w-full max-w-[560px] overflow-hidden rounded-card border border-ink-150 bg-paper shadow-pop"
+            className="sheet relative z-10 w-full max-w-[560px] overflow-hidden rounded-card"
           >
-            <div className="flex items-center gap-3 border-b border-ink-150 bg-white px-4">
+            <div className="flex items-center gap-3 border-b border-ink-900/[0.07] px-4">
               <Icon name="search" size={16} className="shrink-0 text-ink-500" />
               <input
                 ref={input}

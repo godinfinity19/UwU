@@ -18,13 +18,22 @@ const sizes: Record<Size, string> = {
   xs: 'h-[26px] px-3 text-mono-lg font-mono tracking-wide uppercase',
 };
 
+/* Liquid Glass (ADR-060). `solid` is the ONE filled control and it is the
+   accent — brand-600 rather than brand-500 because white text on #E04F26 is
+   3.9:1 and fails AA at this size (#BE3D18 is 5.3:1). `outline` is the glass
+   capsule: a translucent pane with a light hairline and a blur, which is what
+   every secondary action in the product wears. Presses scale down instead of
+   translating — a control that sinks under the finger is the one motion the
+   system keeps when everything else is still. */
 const variants: Record<Variant, string> = {
-  solid: 'border-ink-900 bg-ink-900 text-white hover:-translate-y-px hover:bg-ink-800 hover:shadow-card active:translate-y-0',
-  outline: 'border-ink-200 bg-white/70 text-ink-700 hover:-translate-y-px hover:border-ink-300 hover:text-ink-900 hover:shadow-hair active:translate-y-0',
-  ghost: 'border-transparent bg-transparent text-ink-500 hover:bg-ink-100 hover:text-ink-900',
-  onInk: 'border-white/20 bg-white/10 text-white hover:-translate-y-px hover:border-white/35 hover:bg-white/[0.18] active:translate-y-0',
-  onInkSolid: 'border-white bg-white font-semibold text-ink-900 hover:-translate-y-px hover:bg-ink-50 active:translate-y-0',
-  danger: 'border-critical-line bg-critical-wash text-critical-ink hover:-translate-y-px hover:border-critical-ink/40 active:translate-y-0',
+  solid:
+    'border-transparent bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-brand-700 active:scale-[0.97]',
+  outline:
+    'border-white/70 bg-white/55 text-ink-700 shadow-hair backdrop-blur-glass hover:bg-white/75 hover:text-ink-900 active:scale-[0.97]',
+  ghost: 'border-transparent bg-transparent text-ink-500 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',
+  onInk: 'border-white/20 bg-white/10 text-white backdrop-blur-glass hover:border-white/35 hover:bg-white/[0.18] active:scale-[0.97]',
+  onInkSolid: 'border-white bg-white font-semibold text-ink-900 hover:bg-ink-50 active:scale-[0.97]',
+  danger: 'border-critical-line bg-critical-wash/80 text-critical-ink hover:border-critical-ink/40 active:scale-[0.97]',
 };
 
 type Common = {
@@ -105,8 +114,8 @@ export function IconButton({
       className={cn(
         'relative grid shrink-0 place-items-center rounded-in border transition-[background-color,border-color,color,transform] duration-150 ease-brand',
         tone === 'paper'
-          ? 'border-ink-200 bg-white text-ink-500 hover:-translate-y-px hover:border-ink-300 hover:text-ink-900'
-          : 'border-white/20 bg-white/10 text-white/80 hover:-translate-y-px hover:border-white/40 hover:text-white',
+          ? 'border-white/70 bg-white/55 text-ink-500 shadow-hair backdrop-blur-glass hover:bg-white/80 hover:text-ink-900 active:scale-[0.96]'
+          : 'border-white/20 bg-white/10 text-white/80 backdrop-blur-glass hover:border-white/40 hover:text-white active:scale-[0.96]',
         className,
       )}
       {...rest}

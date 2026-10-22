@@ -212,8 +212,44 @@ No half-features. No dead buttons. No silent skips.
 - **Secrets never enter git.** Two different gates: `scripts/hooks/pre-commit` scans the **index** (`gitleaks git --staged`) and **fails closed** when gitleaks is missing; CI's `secrets` job scans the **pushed history** with `fetch-depth: 0` and cannot be skipped. Neither is sufficient alone — a history scan cannot see the secret you are adding now, and a hook cannot bind a clone that never ran `npm run setup`. `.gitleaksignore` holds **fingerprints only**; a bare path there would blind the hook permanently.
 - Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis or a Durable Object; on Workers it is also per isolate, never global). **Pending credential rotations are 12, not 5, and they are the one thing here nobody but the owner can do** — the canonical register with provenance is `docs/OWNER_TASKS.md` §د-١. The VPS ran every container on one flat `n8n_default` network with zero segmentation (ISSUES `SEC-10`); that VPS is gone, but the rule it teaches applies to every server we provision next.
 
-### ⚡ CURRENT design contract — persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30)
-> **Binding. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier
+### ⚡ CURRENT design contract — Liquid Glass on paper (ADR-060, 2026-10-23)
+> **Binding for materials, motion and controls. Everything else in the persimmon-on-paper
+> section below (tokens, type, the token bridge, the data spine, "no fake actions", the
+> iron rules) still binds — read both.** Owner decision: "a completely glass design,
+> professional liquid Glassmorphism, Apple's design system, with a slightly transparent
+> cloudy gradient."
+- **The material is decided in three files:** `app/src/app/globals.css` (tokens `--glass-*`,
+  `--blur-*`, `--cloud-*`; materials `.surface-card` `.card` `.glass` `.surface-chrome`
+  `.surface-sidenav` `.sheet` `.btn-*` `.input-base` `.chip`), `app/tailwind.config.ts`
+  (radii, shadows, `backdropBlur`, `ease-brand`) and `components/ui/{Card,Button}.tsx`.
+  Restyle there; never hand-paint a surface at a call site.
+- **The cloud field** is `body::before` — fixed, five tinted radial bodies (persimmon warmth,
+  sky, lilac) under white clouds on paper, a 70s `transform` drift. It is the refraction
+  source: **nothing between it and a card may be opaque** (`bg-paper`/`bg-white` on a layout
+  wrapper hides it — the dashboard `main`, the sidebar, the auth grid and the 404 page lost
+  theirs). Sky and lilac are atmosphere only — **never a fill, border or text colour**;
+  persimmon stays the one accent.
+- **Three weights:** regular (62% white, blur 24 — cards), chrome (66% paper, blur 40 — bars,
+  rail), thick (82%, blur 44 — `.sheet` for modal/drawer/palette). Each pane = light hairline
+  `--glass-line-lt` + specular inset + the call site's `shadow-hair` for the dark outer line.
+  **Max two blurred layers stacked**; a tile inside a card is `.glass-tile` (no blur of its
+  own). Fields are 70% with an **ink** hairline.
+- **Every material has two fallbacks in ONE block** (`@supports not (backdrop-filter)` and
+  `prefers-reduced-transparency` → solid white, no blur). Add a material → add it to both.
+- **Controls are capsules.** Primary = `bg-brand-600` (white on brand-500 is 3.9:1 — fails AA at
+  button size), hover `brand-700`, inset highlight; secondary = glass capsule (`Button`
+  `outline`); press = `active:scale-[0.97]`, never a translate.
+- **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
+  same numbers. No inline bezier arrays in components (import `EASE`). Durations from
+  `lib/motion.ts` `DUR` only. `prefers-reduced-motion` = no movement, fades allowed.
+- **Radii:** `in` 12 · `lg` 14 · `xl` 16 · `card` 18 · `shell` 22 · `canvas` 26 · `full`.
+  Shadows stay short and low-alpha (the peach-haze trap in the config is still real).
+- **Visual QA is a screenshot, not a build:** `node shot.mjs <url> <png>` (playwright-core +
+  the preinstalled Chromium) against `next start` with placeholder env and **no**
+  `DASHBOARD_URL` (set to localhost it redirects `/login` to itself).
+
+### persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30) — tokens, type, bridge, data spine: STILL BINDING; materials SUPERSEDED by Liquid Glass above
+> **Binding except where the Liquid Glass section above says otherwise. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier
 > reskin this one arrived as **real source**, not a spec — working Tailwind config, `globals.css`, ~70
 > components and ~25 reference pages, all Arabic-first and RTL-native. The reference pages live at
 > `Migration/3-REFERENCE-DO-NOT-COPY/` (gitignored). That folder name means "do not copy **blind**":
