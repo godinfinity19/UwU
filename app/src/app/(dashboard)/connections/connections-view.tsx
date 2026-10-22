@@ -3,6 +3,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { cn } from '@/lib/cn'
+import {
+  ENGINE_ORDER,
+  ENGINE_REGISTRY,
+  isBuiltEngine,
+  tally,
+  type BuiltEngineId,
+  type EngineId,
+} from '@/lib/engines/registry'
 import { since } from '@/lib/format'
 import { PLATFORM_ORDER } from '@/lib/platforms/registry'
 import type { ConnectionState, PlatformId, PlatformStatus } from '@/lib/platforms/types'
@@ -16,11 +24,38 @@ import { CapabilityNote } from '@/components/ui/Capability'
 import { Card, CardHead } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { StatusPill } from '@/components/ui/Pill'
+import { SoonBadge } from '@/components/ui/SoonBadge'
 import type { UwuState } from '@/components/uwu/Uwu'
 import { useMascot } from '@/components/uwu/useMascot'
 import { N8nConnectForm } from './n8n-connect-form'
 
-type BrokerEngineKey = 'auto' | 'n8n' | 'zapier' | 'albato' | 'factory'
+/** The server-read rows an engine container needs. One field per built engine. */
+type EngineRows = { n8n: N8nConnection | null }
+
+/**
+ * One real container per built engine. Keyed by `BuiltEngineId`, so flipping an
+ * engine to `built` in `lib/engines/registry` does not compile until its
+ * container exists here — a built engine can never render as an empty card, and
+ * a soon one can never be handed a form by mistake.
+ */
+const BUILT_ENGINE_CONTAINERS: { [K in BuiltEngineId]: (rows: EngineRows) => ReactNode } = {
+  n8n: ({ n8n }) => <N8nContainer connection={n8n} />,
+}
+
+/**
+ * What the status card says, from real rows only and in this order: the OAuth
+ * round-trip that just came back, the n8n heartbeat, then the clip factory's
+ * failed runs. The engine tab row that used to sit beside it is gone — two of
+ * its tabs announced checks on Zapier and Albato, which have no adapter to
+ * check (ADR-058), and the factory's one real fact, failed runs, is read here
+ * and in the n8n container below.
+ */
+function statusStateFor(automation: { online: boolean; failedRuns: number }, oauthFlash: UwuState | null): UwuState {
+  if (oauthFlash) return oauthFlash
+  if (!automation.online) return 'n8n_problem'
+  if (automation.failedRuns > 0) return 'factory_problem'
+  return 'connect_accounts'
+}
 
 export function ConnectionsView({
   n8n,
@@ -33,9 +68,8 @@ export function ConnectionsView({
   outcome: { ok: string | null; error: string | null; reason: string | null }
 }) {
   const { view } = useStudio()
-  const { locale } = usePrefs()
+  const { locale, t } = usePrefs()
   const mascot = useMascot('connect_accounts')
-  const [selectedEngine, setSelectedEngine] = useState<BrokerEngineKey>('auto')
   const [oauthFlash, setOauthFlash] = useState<UwuState | null>(null)
 
   const stateById = new Map<PlatformId, ConnectionState>(
@@ -45,42 +79,22 @@ export function ConnectionsView({
   const openCount = PLATFORM_ORDER.length - connectedCount
   const missingAppConfig = view.connections.needsAppConfig.length
   const automation = view.automation
+  const engineCount = tally(ENGINE_ORDER)
 
   useEffect(() => {
     if (outcome.ok) {
       setOauthFlash('connect_accounts')
       mascot.flash('connect_accounts', 4200)
-      const t = window.setTimeout(() => setOauthFlash(null), 3500)
-      return () => window.clearTimeout(t)
+      const timer = window.setTimeout(() => setOauthFlash(null), 3500)
+      return () => window.clearTimeout(timer)
     }
     if (outcome.error) {
       const r = (outcome.reason ?? outcome.error).toLowerCase()
-      const errState: UwuState = r.includes('zapier')
-        ? 'zapier_problem'
-        : r.includes('albato')
-          ? 'albato_problem'
-          : r.includes('n8n')
-            ? 'n8n_problem'
-            : 'problem'
+      const errState: UwuState = r.includes('n8n') ? 'n8n_problem' : 'problem'
       setOauthFlash(errState)
       mascot.flash(errState, 5000)
     }
   }, [outcome.ok, outcome.error, outcome.reason, mascot])
-
-  const stateForEngine = (engine: BrokerEngineKey): UwuState => {
-    if (engine === 'n8n') return automation.online ? 'connect_accounts' : 'n8n_problem'
-    if (engine === 'zapier') return 'zapier_problem'
-    if (engine === 'albato') return 'albato_problem'
-    if (engine === 'factory') {
-      return automation.failedRuns > 0 ? 'factory_problem' : 'connect_accounts'
-    }
-    if (oauthFlash) return oauthFlash
-    if (!automation.online) return 'n8n_problem'
-    if (automation.failedRuns > 0) return 'factory_problem'
-    return 'connect_accounts'
-  }
-
-  const resolvedMascotState: UwuState = stateForEngine(selectedEngine)
 
   const isAr = locale === 'ar'
 
@@ -101,20 +115,6 @@ export function ConnectionsView({
         : 'n8n engine is offline or has not sent a recent heartbeat — verify your instance URL and secret below.',
       tone: 'bad',
     },
-    zapier_problem: {
-      title: isAr ? 'فحص قناة Zapier Webhook' : 'Zapier Webhook Check',
-      desc: isAr
-        ? 'لم يتم تسجيل نبضة Webhook نشطة من Zapier بعد — أضف رابط الويبهوك لتفعيل المسار.'
-        : 'No active Zapier webhook pulse recorded yet — add your webhook endpoint to activate the trigger.',
-      tone: 'warn',
-    },
-    albato_problem: {
-      title: isAr ? 'فحص وسيط Albato' : 'Albato Broker Check',
-      desc: isAr
-        ? 'بانتظار ربط مفتاح Albato Webhook لمزامنة الأحداث الثنائية مع لوحة التحكم.'
-        : 'Waiting for Albato webhook secret to synchronize bi-directional events with the dashboard.',
-      tone: 'warn',
-    },
     factory_problem: {
       title: isAr ? 'تنبيه في خط إنتاج المقاطع (Factory)' : 'Content Factory Pipeline Alert',
       desc: isAr
@@ -131,7 +131,7 @@ export function ConnectionsView({
     },
   }
 
-  const activeStatus = mascotStatusText[resolvedMascotState] ?? defaultStatus
+  const activeStatus = mascotStatusText[statusStateFor(automation, oauthFlash)] ?? defaultStatus
 
   return (
     <>
@@ -141,66 +141,24 @@ export function ConnectionsView({
             ? 'الاتصال والحسابات — سمسار الأتمتة'
             : 'Connections & Accounts — Automation Broker'
         }
-        lede={
-          isAr
-            ? 'إدارة محركات الأتمتة (n8n · Zapier · Albato) وحسابات المنصات. كل المفاتيح تُخزَّن مشفّرة في الخزنة ولا تعود إلى المتصفح.'
-            : 'Manage your automation engines (n8n · Zapier · Albato) and social platform accounts. All tokens are stored encrypted in the server vault and never return to the browser.'
-        }
+        lede={t('conn.lede')}
       />
 
       <RevealBlock>
-        <div className="mb-4 flex flex-col justify-between gap-4 rounded-card border border-ink-150 bg-white p-4 shadow-card lg:flex-row lg:items-center">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill tone={activeStatus.tone}>
-                {activeStatus.tone === 'ok'
-                  ? isAr
-                    ? 'متصل وآمن'
-                    : 'Connected & Secure'
-                  : isAr
-                    ? 'يحتاج مراجعة'
-                    : 'Needs Attention'}
-              </StatusPill>
-              <span className="ltr-num font-mono text-xs text-ink-500">
-                engine: {selectedEngine} · {resolvedMascotState}
-              </span>
-            </div>
-            <h2 className="mt-1.5 text-sub font-bold text-ink-900">{activeStatus.title}</h2>
-            <p className="mt-1 max-w-prose text-body leading-relaxed text-ink-600">
-              {activeStatus.desc}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 rounded-in border border-ink-150 bg-paper p-1.5">
-            {(
-              [
-                { id: 'auto', label: isAr ? 'تلقائي' : 'Auto' },
-                { id: 'n8n', label: 'n8n' },
-                { id: 'zapier', label: 'Zapier' },
-                { id: 'albato', label: 'Albato' },
-                { id: 'factory', label: 'Factory' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSelectedEngine(item.id)
-                  const nextState = stateForEngine(item.id)
-                  const info = mascotStatusText[nextState] ?? defaultStatus
-                  mascot.flash(nextState, 4200, { title: info.title, message: info.desc })
-                }}
-                className={cn(
-                  'rounded-sm px-2.5 py-1.5 text-xs font-semibold transition-colors',
-                  selectedEngine === item.id
-                    ? 'bg-ink-900 text-white shadow-hair'
-                    : 'text-ink-600 hover:bg-white hover:text-ink-900',
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+        <div className="mb-4 rounded-card border border-ink-150 bg-white p-4 shadow-card">
+          <StatusPill tone={activeStatus.tone}>
+            {activeStatus.tone === 'ok'
+              ? isAr
+                ? 'متصل وآمن'
+                : 'Connected & Secure'
+              : isAr
+                ? 'يحتاج مراجعة'
+                : 'Needs Attention'}
+          </StatusPill>
+          <h2 className="mt-1.5 text-sub font-bold text-ink-900">{activeStatus.title}</h2>
+          <p className="mt-1 max-w-prose text-body leading-relaxed text-ink-600">
+            {activeStatus.desc}
+          </p>
         </div>
 
         <dl className="grid grid-cols-2 gap-4 rounded-card border border-ink-150 bg-white p-5 sm:grid-cols-4">
@@ -277,69 +235,34 @@ export function ConnectionsView({
       </div>
 
       <RevealBlock delay={0.12}>
-        <Card>
-          <CardHead
-            title="n8n"
-            sub={isAr ? 'workflow واحد موحّد' : 'Unified automation workflow'}
-          />
-          <div className="grid gap-6 lg:grid-cols-2">
-            <N8nConnectForm connection={n8n} />
-
-            <div className="flex flex-col gap-4">
-              <dl>
-                <KV
-                  k={isAr ? 'الحالة' : 'Status'}
-                  v={
-                    <StatusPill tone={automation.online ? 'ok' : 'bad'}>
-                      {automation.online
-                        ? isAr
-                          ? 'متصل'
-                          : 'Connected'
-                        : isAr
-                          ? 'مفصول'
-                          : 'Disconnected'}
-                    </StatusPill>
-                  }
-                />
-                <KV
-                  k={isAr ? 'الـworkflow' : 'Workflow'}
-                  v={
-                    view.data.n8n.workflowInstalled
-                      ? isAr
-                        ? 'مثبّت'
-                        : 'Installed'
-                      : isAr
-                        ? 'غير مثبّت'
-                        : 'Not installed'
-                  }
-                />
-                <KV
-                  k={isAr ? 'آخر نبضة' : 'Last Heartbeat'}
-                  v={automation.lastPulse ? since(automation.lastPulse, locale) : '—'}
-                />
-                <KV
-                  k={isAr ? 'تشغيلات فشلت (٢٤ ساعة)' : 'Failed Runs (24h)'}
-                  v={automation.failedRuns}
-                  mono
-                />
-                <KV
-                  k={isAr ? 'المداخل' : 'Webhook Endpoints'}
-                  v={<span className="ltr">clip-job · latest · publish</span>}
-                  mono
-                />
-              </dl>
-
-              <p className="flex items-start gap-2 rounded-in border border-info-line bg-info-wash/60 px-3 py-2 text-xs leading-relaxed text-info-ink">
-                <Icon name="lock" size={13} className="mt-[2px] shrink-0" />
-                <span>
-                  {isAr
-                    ? 'الجدولة تعيش في لوحة التحكم لا في n8n، لأن إطلاق منشور يحتاج توكن مفكوكًا — وn8n لا يستطيع فك الخزنة. n8n يدق الجرس فقط، ولوحة التحكم هي التي تعمل. النتيجة: آلية جدولة واحدة موحّدة لكل المنصات.'
-                    : 'Scheduling lives inside the dashboard rather than n8n because publishing requires decrypted OAuth tokens — and n8n never has access to the vault. n8n triggers the clock while the dashboard executes, giving you one unified scheduler across all platforms.'}
-                </span>
-              </p>
+        <section aria-labelledby="engines-title" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="engines-title" className="text-sub font-semibold">
+                {t('conn.engines.title')}
+              </h2>
+              <p className="mt-2 max-w-prose text-body leading-relaxed text-ink-500">{t('conn.engines.lede')}</p>
             </div>
+            <StatusPill tone={engineCount.built > 0 ? 'ok' : 'muted'} className="mb-1">
+              {t('conn.engines.available', { n: engineCount.built, total: ENGINE_ORDER.length })}
+            </StatusPill>
           </div>
-        </Card>
+
+          {/* ENGINE_ORDER is the registry's order: what works first, then what is
+              coming. A built engine spans the row with its real container; the
+              soon ones line up underneath, locked. */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            {ENGINE_ORDER.map((id) =>
+              isBuiltEngine(id) ? (
+                <div key={id} className="sm:col-span-3">
+                  {BUILT_ENGINE_CONTAINERS[id]({ n8n })}
+                </div>
+              ) : (
+                <LockedEngine key={id} id={id} />
+              ),
+            )}
+          </div>
+        </section>
       </RevealBlock>
 
       <RevealBlock delay={0.16}>
@@ -354,6 +277,115 @@ export function ConnectionsView({
         </Card>
       </RevealBlock>
     </>
+  )
+}
+
+/* ── the engine containers ────────────────────────────────────────────────── */
+
+/** n8n — built: the connect form and the live status, exactly as before the containers. */
+function N8nContainer({ connection }: { connection: N8nConnection | null }) {
+  const { view } = useStudio()
+  const { locale } = usePrefs()
+  const automation = view.automation
+  const isAr = locale === 'ar'
+
+  return (
+    <Card>
+      <CardHead title="n8n" sub={isAr ? 'workflow واحد موحّد' : 'Unified automation workflow'} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <N8nConnectForm connection={connection} />
+
+        <div className="flex flex-col gap-4">
+          <dl>
+            <KV
+              k={isAr ? 'الحالة' : 'Status'}
+              v={
+                <StatusPill tone={automation.online ? 'ok' : 'bad'}>
+                  {automation.online
+                    ? isAr
+                      ? 'متصل'
+                      : 'Connected'
+                    : isAr
+                      ? 'مفصول'
+                      : 'Disconnected'}
+                </StatusPill>
+              }
+            />
+            <KV
+              k={isAr ? 'الـworkflow' : 'Workflow'}
+              v={
+                view.data.n8n.workflowInstalled
+                  ? isAr
+                    ? 'مثبّت'
+                    : 'Installed'
+                  : isAr
+                    ? 'غير مثبّت'
+                    : 'Not installed'
+              }
+            />
+            <KV
+              k={isAr ? 'آخر نبضة' : 'Last Heartbeat'}
+              v={automation.lastPulse ? since(automation.lastPulse, locale) : '—'}
+            />
+            <KV k={isAr ? 'تشغيلات فشلت (٢٤ ساعة)' : 'Failed Runs (24h)'} v={automation.failedRuns} mono />
+            <KV
+              k={isAr ? 'المداخل' : 'Webhook Endpoints'}
+              v={<span className="ltr">clip-job · latest · publish</span>}
+              mono
+            />
+          </dl>
+
+          <p className="flex items-start gap-2 rounded-in border border-info-line bg-info-wash/60 px-3 py-2 text-xs leading-relaxed text-info-ink">
+            <Icon name="lock" size={13} className="mt-[2px] shrink-0" />
+            <span>
+              {isAr
+                ? 'الجدولة تعيش في لوحة التحكم لا في n8n، لأن إطلاق منشور يحتاج توكن مفكوكًا — وn8n لا يستطيع فك الخزنة. n8n يدق الجرس فقط، ولوحة التحكم هي التي تعمل. النتيجة: آلية جدولة واحدة موحّدة لكل المنصات.'
+                : 'Scheduling lives inside the dashboard rather than n8n because publishing requires decrypted OAuth tokens — and n8n never has access to the vault. n8n triggers the clock while the dashboard executes, giving you one unified scheduler across all platforms.'}
+            </span>
+          </p>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+/**
+ * An engine that is not built (ADR-058): shown, named, labelled — and unable to
+ * act. It holds no control, so nothing in it can call anything and nothing in it
+ * takes keyboard focus; `aria-disabled` tells assistive tech it is unavailable
+ * and `aria-describedby` reads out why.
+ *
+ * Deliberately NOT `inert` on the container. `Capable` makes only the *control*
+ * inert and keeps the reason outside it; `inert` on the whole box would also
+ * drop the name and the reason from the accessibility tree — hiding the engine
+ * from exactly the people the badge is written for, which ADR-058 rules out.
+ * When this container grows a real control, that control goes inside `Capable`'s
+ * pattern: inert box, reason outside.
+ */
+function LockedEngine({ id }: { id: EngineId }) {
+  const { t } = usePrefs()
+  const { name } = ENGINE_REGISTRY[id]
+  const titleId = `engine-${id}-title`
+  const noteId = `engine-${id}-note`
+
+  return (
+    <section
+      role="group"
+      aria-labelledby={titleId}
+      aria-describedby={noteId}
+      aria-disabled="true"
+      className="flex flex-col gap-3 rounded-card border border-dashed border-ink-300 bg-ink-50 p-5"
+    >
+      <header className="flex items-center justify-between gap-3">
+        <h3 id={titleId} className="truncate text-card font-semibold text-ink-700">
+          <bdi>{name}</bdi>
+        </h3>
+        <SoonBadge id={id} />
+      </header>
+      <p id={noteId} className="text-xs leading-relaxed text-ink-600">
+        {t('conn.engines.soonNote', { name })}
+      </p>
+    </section>
   )
 }
 

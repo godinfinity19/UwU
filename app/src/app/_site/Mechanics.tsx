@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   getSiteContent,
+  stageIsLive,
   type WorkflowStage,
   type WorkflowStageKey,
 } from './content';
@@ -13,7 +14,7 @@ import { DUR, EASE } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
-import { emitMascotEvent } from '@/components/uwu/useMascot';
+import { BuildChip, SoonBadge } from '@/components/ui/SoonBadge';
 
 const CYCLE = 4200;
 
@@ -163,95 +164,72 @@ function WorkflowFlatGlyph({
   );
 }
 
-const STAGE_SPEC_EN: Record<
-  WorkflowStageKey,
-  { short: string; input: string; broker: string; output: string; latency: string; trace: string }
-> = {
+/* What goes in and what comes out of each stage. No latency, precision or SLA
+   figures and no sample payloads: nothing on the page measured any of them, and
+   two of the five stages are not built (their `gate` in content.ts says so). */
+const STAGE_SPEC_EN: Record<WorkflowStageKey, { short: string; input: string; broker: string; output: string }> = {
   brainstorm: {
     short: 'Intent Parser',
-    input: 'Raw Prompt / Webhook',
-    broker: 'Semantic AST Compiler',
-    output: 'Executable Blueprint',
-    latency: '14ms parse',
-    trace: '{ "intent": "multi_cut_9x16", "branches": 5, "guard": "strict" }',
+    input: 'Prompt or webhook',
+    broker: 'AI workflow builder',
+    output: 'Workflow draft',
   },
   workflow: {
-    short: 'Workflow DAG',
-    input: 'Blueprint Graph',
-    broker: 'Multi-Engine Router',
-    output: 'n8n · Zapier · Albato',
-    latency: '0-hop fanout',
-    trace: '{ "route": ["n8n.dag.main", "zapier.crm.hook", "albato.sync"] }',
+    short: 'Workflow Engine',
+    input: 'Approved workflow',
+    broker: 'Engine adapter',
+    output: 'A run on your engine',
   },
   cognition: {
     short: 'AI Cognition',
-    input: 'Context + Media Stream',
-    broker: 'Multi-Agent Guardrail',
-    output: 'Scored & Verified Payload',
-    latency: '99.4% precision',
-    trace: '{ "agent": "uwu_cortex_v2", "virality_score": 94.8, "policy": "PASS" }',
+    input: 'Source + transcript',
+    broker: 'AI + your rules',
+    output: 'Scored draft',
   },
   mesh: {
-    short: 'Cloud Mesh',
-    input: 'Signed Payload',
-    broker: 'OAuth2 + R2/S3 Vault',
-    output: 'Multi-Cloud Sync',
-    latency: 'TLS 1.3 mTLS',
-    trace: '{ "vault": "AES-256-GCM", "storage": "r2://uwumat9-prod/cuts" }',
+    short: 'Vault & Storage',
+    input: 'OAuth token or file',
+    broker: 'AES-256-GCM vault',
+    output: 'Sealed at rest',
   },
   autonomous: {
     short: 'Self-Healing',
-    input: 'Live Execution Trace',
+    input: 'Run events',
     broker: 'Auto-Retry & Circuit Guard',
-    output: 'Guaranteed Delivery',
-    latency: '99.98% SLA',
-    trace: '{ "status": "DISPATCHED", "retries": 0, "networks": 5 }',
+    output: 'A retry or a named cause',
   },
 };
 
-const STAGE_SPEC_AR: Record<
-  WorkflowStageKey,
-  { short: string; input: string; broker: string; output: string; latency: string; trace: string }
-> = {
+const STAGE_SPEC_AR: Record<WorkflowStageKey, { short: string; input: string; broker: string; output: string }> = {
   brainstorm: {
     short: 'تحليل النية',
-    input: 'أمر خام / Webhook',
-    broker: 'مُحلّل دلالي ذكي',
-    output: 'مخطط تنفيذي مهيكل',
-    latency: '14ms استجابة',
-    trace: '{ "intent": "multi_cut_9x16", "branches": 5, "guard": "strict" }',
+    input: 'نص أو Webhook',
+    broker: 'باني المسارات الذكي',
+    output: 'مسودة مسار',
   },
   workflow: {
-    short: 'مسارات DAG',
-    input: 'مخطط المهام',
-    broker: 'موجّه المحركات المتعددة',
-    output: 'n8n · Zapier · Albato',
-    latency: 'توازي فوري',
-    trace: '{ "route": ["n8n.dag.main", "zapier.crm.hook", "albato.sync"] }',
+    short: 'محرك المسارات',
+    input: 'مسار معتمد',
+    broker: 'موصّل المحرك',
+    output: 'تشغيل على محركك',
   },
   cognition: {
     short: 'إدراك بشري',
-    input: 'سياق وبيانات حية',
-    broker: 'حوكمة الوكلاء الأذكياء',
-    output: 'مخرجات مُدقّقة ومُقيّمة',
-    latency: '99.4% دقة',
-    trace: '{ "agent": "uwu_cortex_v2", "virality_score": 94.8, "policy": "PASS" }',
+    input: 'المصدر والنص المفرّغ',
+    broker: 'الذكاء الاصطناعي وقواعدك',
+    output: 'مسودة مُقيّمة',
   },
   mesh: {
-    short: 'شبكة السحابة',
-    input: 'حزمة مشفّرة',
-    broker: 'خزنة OAuth2 و R2/S3',
-    output: 'مزامنة سحابية شاملة',
-    latency: 'TLS 1.3 مشفر',
-    trace: '{ "vault": "AES-256-GCM", "storage": "r2://uwumat9-prod/cuts" }',
+    short: 'الخزنة والتخزين',
+    input: 'مفتاح OAuth أو ملف',
+    broker: 'خزنة AES-256-GCM',
+    output: 'محفوظ مشفّرًا',
   },
   autonomous: {
     short: 'تعافٍ ذاتي',
-    input: 'تتبّع التنفيذ الحي',
+    input: 'أحداث التشغيل',
     broker: 'معالجة الأخطاء التلقائية',
-    output: 'تسليم مضمون 100%',
-    latency: '99.98% SLA',
-    trace: '{ "status": "DISPATCHED", "retries": 0, "networks": 5 }',
+    output: 'إعادة محاولة أو سبب واضح',
   },
 };
 
@@ -259,14 +237,14 @@ export function Mechanics() {
   const reduce = useReduce();
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
-  const { MECHANICS, WORKFLOW_STAGES: stages } = getSiteContent(locale);
+  const { BROKER_NAME, MECHANICS, WORKFLOW_STAGES: stages } = getSiteContent(locale);
   const [index, setIndex] = useState(0);
   const [activeNodeInspect, setActiveNodeInspect] = useState<'input' | 'broker' | 'output'>('broker');
-  const [isSimulatingAll, setIsSimulatingAll] = useState(false);
+  const [isWalking, setIsWalking] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (isSimulatingAll) return;
+    if (isWalking) return;
     const id = window.setInterval(() => {
       const el = root.current;
       if (!el) return;
@@ -276,26 +254,19 @@ export function Mechanics() {
       setIndex((prev) => (prev + 1) % stages.length);
     }, CYCLE);
     return () => window.clearInterval(id);
-  }, [stages.length, isSimulatingAll]);
+  }, [stages.length, isWalking]);
 
-  const handleRunFullSimulation = () => {
-    setIsSimulatingAll(true);
+  /* A walk through the diagram, nothing more: it moves the selection from 01 to
+     05 and stops. It used to end on a toast saying all five stages had been
+     "verified end to end" — two of them are not built (ADR-058). */
+  const handleWalkThrough = () => {
+    setIsWalking(true);
     setIndex(0);
     stages.forEach((_, idx) => {
       if (idx === 0) return;
       window.setTimeout(() => setIndex(idx), idx * 520);
     });
-    window.setTimeout(() => {
-      setIsSimulatingAll(false);
-      emitMascotEvent({
-        state: 'success',
-        title: isAr ? 'اكتملت محاكاة المراحل الخمس بنجاح' : '5-Stage DAG Simulation Complete',
-        message: isAr
-          ? 'تم التحقق من تحليل النية وتوجيه n8n وحوكمة الذكاء الاصطناعي والتشفير السحابي'
-          : 'Intent AST, multi-engine DAG, AI guardrails, and cloud vault verified end to end',
-        durationMs: 4000,
-      });
-    }, stages.length * 520);
+    window.setTimeout(() => setIsWalking(false), stages.length * 520);
   };
 
   const active: WorkflowStage | undefined = stages[index] ?? stages[0];
@@ -377,6 +348,9 @@ export function Mechanics() {
                 >
                   {s.tag}
                 </p>
+                {/* on its own line: five tabs share one row at `sm`, too narrow
+                    to hold a badge beside the glyph and the number */}
+                {s.gate ? <SoonBadge id={s.gate} className="mt-1.5" /> : null}
               </div>
             </button>
           );
@@ -385,7 +359,7 @@ export function Mechanics() {
 
       {/* Main Architectural Stage Deck */}
       <div className="mt-3 grid gap-3 lg:grid-cols-12">
-        {/* Left 6 Cols: Active Stage Deep Telemetry Console */}
+        {/* Left 6 Cols: the selected stage */}
         <div
           className="on-ink relative flex flex-col justify-between overflow-hidden rounded-canvas border border-ink-900 bg-ink-900 p-6 text-white shadow-lift lg:col-span-6"
           style={{
@@ -405,19 +379,11 @@ export function Mechanics() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleRunFullSimulation}
+                onClick={handleWalkThrough}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-white transition-colors hover:border-brand-500 hover:bg-brand-500"
               >
-                <Icon name="bolt" size={11} className="text-brand-lift" />
-                <span>
-                  {isSimulatingAll
-                    ? isAr
-                      ? 'جاري التنفيذ المتسلسل...'
-                      : 'Running 01→05...'
-                    : isAr
-                      ? 'محاكاة المراحل الـ 5'
-                      : 'Simulate All 5 Stages'}
-                </span>
+                <Icon name="chevron-right" size={11} className="text-brand-lift rtl:rotate-180" />
+                <span>{isWalking ? MECHANICS.walking : MECHANICS.walk}</span>
               </button>
               <span
                 className="rounded-full px-2.5 py-0.5 font-mono text-mono-xs font-semibold"
@@ -447,6 +413,7 @@ export function Mechanics() {
                 <h3 className="text-sub font-bold leading-snug tracking-tight text-white">
                   {active.label}
                 </h3>
+                {active.gate ? <SoonBadge id={active.gate} className="ms-auto" /> : null}
               </div>
 
               <p className="mt-3 text-body leading-relaxed text-white/80">
@@ -489,25 +456,23 @@ export function Mechanics() {
                 })}
               </div>
 
-              {/* Live JSON Trace Bar */}
-              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-in border border-white/10 bg-ink-900/80 px-3 py-2 font-mono text-mono-xs text-white/80">
-                <span className="truncate">{activeSpec.trace}</span>
-                <span
-                  className="shrink-0 font-semibold"
-                  style={{ color: active.color }}
-                >
-                  [{activeNodeInspect.toUpperCase()}]
-                </span>
-              </div>
+              {/* What the stage runs on, each part with its own state from the
+                  registry. This row replaces a "live JSON trace" of payloads that
+                  never ran — one of which routed to Zapier and Albato. */}
+              {active.parts ? (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {active.parts.map((id) => (
+                    <BuildChip key={id} id={id} name={BROKER_NAME(id)} onInk />
+                  ))}
+                </div>
+              ) : null}
             </motion.div>
           </AnimatePresence>
 
-          <div className="relative flex items-center justify-between gap-3 border-t border-white/10 pt-3.5 font-mono text-mono-xs text-white/65">
-            <span className="flex items-center gap-2">
-              <Icon name="sparkles" size={13} className="text-brand-lift" />
-              {MECHANICS.cardFoot}
-            </span>
-            <span className="ltr-num text-white/90">{activeSpec.latency}</span>
+          {/* the foot counts the stages from the registry instead of claiming all five */}
+          <div className="relative flex items-center gap-2 border-t border-white/10 pt-3.5 font-mono text-mono-xs text-white/65">
+            <Icon name="sparkles" size={13} className="text-brand-lift" />
+            {MECHANICS.cardFoot}
           </div>
         </div>
 
@@ -519,17 +484,13 @@ export function Mechanics() {
             <span className="font-mono text-mono-xs font-semibold uppercase tracking-wider text-ink-500">
               {isAr ? 'مخطط تدفق البيانات المعماري (تفاعلي)' : 'INTERACTIVE CIRCUIT TOPOLOGY · CLICK ANY NODE'}
             </span>
-            <span className="inline-flex items-center gap-1.5 font-mono text-mono-xs font-semibold text-success-ink">
-              <span className="h-1.5 w-1.5 rounded-full bg-success-lift" />
-              {isAr ? 'متزامن لحظيًا' : 'LIVE BUS'}
-            </span>
           </div>
 
           {/* Interactive SVG Vector Circuit */}
           <div className="relative my-4 flex flex-col gap-2.5">
             {stages.map((s, i) => {
               const on = i === index;
-              const spec = specs[s.key];
+              const live = stageIsLive(s);
               return (
                 <button
                   key={s.key}
@@ -546,14 +507,14 @@ export function Mechanics() {
                   <span
                     aria-hidden
                     className="h-5 w-[3px] shrink-0 rounded-full transition-colors"
-                    style={{ backgroundColor: on ? s.color : '#DCDAD5' }}
+                    style={{ backgroundColor: on && live ? s.color : '#DCDAD5' }}
                   />
 
                   {/* Flat Containerless Glyph */}
                   <WorkflowFlatGlyph
                     stageKey={s.key}
                     size={22}
-                    color={on ? s.color : '#5B5963'}
+                    color={on && live ? s.color : '#5B5963'}
                   />
 
                   <div className="min-w-0 flex-1">
@@ -566,20 +527,16 @@ export function Mechanics() {
                       >
                         {s.label}
                       </span>
-                      <span
-                        className="ltr-num shrink-0 font-mono text-mono-xs font-semibold"
-                        style={{ color: on ? s.color : '#8D8B95' }}
-                      >
-                        {spec.latency}
-                      </span>
+                      {s.gate ? <SoonBadge id={s.gate} /> : null}
                     </div>
 
-                    {/* Animated Progress Conduit Bar */}
+                    {/* Selection bar — a Soon stage is drawn in ink, never in its
+                        accent, so a selected Soon stage does not read as running */}
                     <div className="mt-1.5 h-[3px] w-full overflow-hidden rounded-full bg-ink-150">
                       <motion.span
                         aria-hidden
-                        className="block h-full rounded-full"
-                        style={{ backgroundColor: s.color }}
+                        className={cn('block h-full rounded-full', !live && 'bg-ink-300')}
+                        style={live ? { backgroundColor: s.color } : undefined}
                         initial={false}
                         animate={{ width: on ? '100%' : '22%', opacity: on ? 1 : 0.45 }}
                         transition={{ duration: reduce ? 0 : 0.55, ease: EASE }}
@@ -591,10 +548,9 @@ export function Mechanics() {
             })}
           </div>
 
-          <div className="relative flex items-center justify-between border-t border-ink-150 pt-3 font-mono text-mono-xs text-ink-500">
-            <span>{isAr ? 'بروتوكول التوجيه: Samsar Mesh v2.4' : 'PROTOCOL: SAMSAR MESH v2.4'}</span>
+          <div className="relative flex items-center justify-end border-t border-ink-150 pt-3 font-mono text-mono-xs text-ink-500">
             <span className="ltr-num font-semibold text-ink-900">
-              STAGE 0{index + 1} / 05 ACTIVE
+              STAGE 0{index + 1} / 05
             </span>
           </div>
         </div>

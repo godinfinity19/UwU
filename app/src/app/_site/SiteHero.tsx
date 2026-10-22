@@ -10,24 +10,33 @@ import { FramePreview } from './FramePreview';
 import { GlassSlider } from './GlassSlider';
 import { FloatingBrandIcon, HeroCluster } from './PlatformMarks';
 import { cn } from '@/lib/cn';
+import { isSoon, type BrokerItemId } from '@/lib/engines/registry';
 import { EASE } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';
 import { useReduce } from '@/components/motion/reduce';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { emitMascotEvent } from '@/components/uwu/useMascot';
+import { BuildChip, SoonBadge } from '@/components/ui/SoonBadge';
 
+/**
+ * A scenario names what it would run on (`needs`, registry ids) instead of
+ * printing an engine string and a latency. Its state is derived: one Soon need
+ * makes the whole scenario Soon. Nothing here simulates a run — selecting a
+ * scenario fills the field and shows what it needs, with each item's state.
+ */
 interface ScenarioPreset {
   id: string;
   badgeEn: string;
   badgeAr: string;
   intentEn: string;
   intentAr: string;
-  engine: string;
-  latency: string;
+  needs: readonly BrokerItemId[];
   color: string;
 }
+
+/** The clip pipeline every platform icon describes: n8n runs it, R2 holds the files. */
+const REELS_NEEDS: readonly BrokerItemId[] = ['n8n', 'storage'];
 
 const SCENARIO_PRESETS: ScenarioPreset[] = [
   {
@@ -36,41 +45,42 @@ const SCENARIO_PRESETS: ScenarioPreset[] = [
     badgeAr: 'مصنع المقاطع الفيروسية 9:16',
     intentEn: 'Ingest 1h stream → extract 5 viral 9:16 cuts → auto-caption & schedule across 5 networks',
     intentAr: 'سحب فيديو طويل ← استخراج 5 مقاطع 9:16 ← كتابة وصف ذكي وجدولة عبر 5 منصات',
-    engine: 'n8n DAG + AI Vision + R2 Vault',
-    latency: '18ms route',
+    needs: REELS_NEEDS,
     color: '#E04F26',
   },
   {
     id: 'webhook-sync',
     badgeEn: 'Multi-Engine Webhook Sync',
     badgeAr: 'مزامنة محركات الأتمتة',
-    intentEn: 'Listen to Stripe/CRM webhook → enrich via AI agent → fan out to n8n, Zapier & Albato',
-    intentAr: 'استقبال Webhook فوري ← إثراء البيانات بالذكاء الاصطناعي ← توزيع متوازٍ عبر n8n و Zapier و Albato',
-    engine: 'Samsar Broker + Zapier + Albato',
-    latency: '12ms fanout',
+    intentEn: 'Receive a Stripe or CRM webhook → enrich it with AI → hand it to the engine that runs the next step',
+    intentAr: 'استقبال Webhook من Stripe أو CRM ← إثراؤه بالذكاء الاصطناعي ← تسليمه للمحرك الذي ينفّذ الخطوة التالية',
+    needs: ['webhookApi', 'n8n', 'zapier', 'albato'],
     color: '#38BDF8',
   },
   {
     id: 'ai-guard',
     badgeEn: 'Autonomous AI Guardrail',
     badgeAr: 'حوكمة الوكيل الذكي',
-    intentEn: 'Audit outbound social & API payloads → verify brand policy → hold write-lane for 1-click sign-off',
-    intentAr: 'فحص المخرجات تلقائيًا ← التحقق من سياسات الأمان ← فتح مسار الاعتماد بضغطة واحدة',
-    engine: 'Cognitive Cortex + Write-Gate',
-    latency: '99.4% accuracy',
+    intentEn: 'Check every outgoing post against your rules → hold it for a one-click sign-off',
+    intentAr: 'فحص كل منشور خارج مقابل قواعدك ← حجزه لاعتماد بضغطة واحدة',
+    needs: [],
     color: '#A855F7',
   },
   {
     id: 'cloud-mesh',
     badgeEn: 'Cloud Vault & Asset Sync',
     badgeAr: 'خزنة السحابة المشفرة',
-    intentEn: 'Stream raw masters from AWS S3 / Cloudflare R2 → transcode edge variants → sign OAuth tokens',
-    intentAr: 'مزامنة الملفات من AWS S3 و Cloudflare R2 ← معالجة سحابية مشفرة ← توقيع مفاتيح OAuth2',
-    engine: 'AWS S3 · Cloudflare R2 · AES-256',
-    latency: '0-egress',
+    intentEn: 'Read source files from your own AWS, Google Cloud or Azure storage → process them → keep the results in Cloudflare R2',
+    intentAr: 'قراءة الملفات من تخزينك على AWS أو Google Cloud أو Azure ← معالجتها ← حفظ النتائج في Cloudflare R2',
+    needs: ['cloudSlots', 'storage'],
     color: '#2DD4BF',
   },
 ];
+
+/** The first Soon need of a scenario, if any — enough to badge it with the registry's word. */
+function firstSoonNeed(needs: readonly BrokerItemId[]): BrokerItemId | undefined {
+  return needs.find(isSoon);
+}
 
 const PLATFORM_SCENARIOS: Record<
   PlatformMark['key'],
@@ -116,40 +126,22 @@ export function SiteHero() {
   const [activePlatform, setActivePlatform] = useState<PlatformMark['key'] | null>(null);
   const [activePreset, setActivePreset] = useState<string>(SCENARIO_PRESETS[0]!.id);
   const [intentValue, setIntentValue] = useState<string>('');
-  const [simStep, setSimStep] = useState<number>(0);
-
-  // Run a 4-step pipeline simulation whenever a scenario or platform is triggered
-  const triggerSimulation = (text: string, label?: string) => {
-    setIntentValue(text);
-    setSimStep(1);
-    window.setTimeout(() => setSimStep(2), 380);
-    window.setTimeout(() => setSimStep(3), 780);
-    window.setTimeout(() => setSimStep(4), 1180);
-    if (label) {
-      emitMascotEvent({
-        state: 'working',
-        title: isAr ? `تجهيز مسار: ${label}` : `Simulating: ${label}`,
-        message: isAr
-          ? 'يقوم سمسار بتفكيك الهدف وتوجيه العُقد عبر n8n والذكاء الاصطناعي'
-          : 'Samsar Broker is compiling intent AST and routing DAG nodes',
-        durationMs: 3600,
-      });
-    }
-  };
+  /* What the readout lists: the selected scenario's needs, or `null` until the
+     visitor picks one. Picking fills the field — it does not pretend to run. */
+  const [needs, setNeeds] = useState<readonly BrokerItemId[] | null>(null);
 
   const handleSelectPlatform = (mark: PlatformMark) => {
     setActivePlatform(mark.key);
     const p = PLATFORM_SCENARIOS[mark.key];
-    triggerSimulation(isAr ? p.intentAr : p.intentEn, mark.label);
+    setIntentValue(isAr ? p.intentAr : p.intentEn);
+    setNeeds(REELS_NEEDS);
   };
 
   const handleSelectPreset = (preset: ScenarioPreset) => {
     setActivePlatform(null);
     setActivePreset(preset.id);
-    triggerSimulation(
-      isAr ? preset.intentAr : preset.intentEn,
-      isAr ? preset.badgeAr : preset.badgeEn,
-    );
+    setIntentValue(isAr ? preset.intentAr : preset.intentEn);
+    setNeeds(preset.needs);
   };
 
   const selectedMark = activePlatform
@@ -211,14 +203,7 @@ export function SiteHero() {
             onChange={setIntentValue}
             activePreset={activePreset}
             onSelectPreset={handleSelectPreset}
-            simStep={simStep}
-            onSimulate={() =>
-              triggerSimulation(
-                intentValue ||
-                  (isAr ? SCENARIO_PRESETS[0]!.intentAr : SCENARIO_PRESETS[0]!.intentEn),
-                isAr ? 'مسار سمسار الذاتي' : 'Samsar Live Pipeline',
-              )
-            }
+            needs={needs}
           />
         </RevealBlock>
 
@@ -502,37 +487,31 @@ function Capsule({
   onChange,
   activePreset,
   onSelectPreset,
-  simStep,
-  onSimulate,
+  needs,
 }: {
   value: string;
   onChange: (v: string) => void;
   activePreset: string;
   onSelectPreset: (preset: ScenarioPreset) => void;
-  simStep: number;
-  onSimulate: () => void;
+  /** what the selected scenario runs on; `null` until one is picked */
+  needs: readonly BrokerItemId[] | null;
 }) {
   const reduce = useReduce();
   const { locale, dir } = usePrefs();
   const isAr = locale === 'ar';
-  const { HERO } = getSiteContent(locale);
+  const { BROKER_NAME, HERO } = getSiteContent(locale);
   const sweep = dir === 'rtl' ? ['110%', '-220%'] : ['-110%', '220%'];
 
   const currentPreset =
     SCENARIO_PRESETS.find((p) => p.id === activePreset) ?? SCENARIO_PRESETS[0]!;
+  const soonNeed = needs ? firstSoonNeed(needs) : undefined;
 
   return (
     <div className="mx-auto mt-5 w-full max-w-[840px]">
-      <form
-        action="https://dashboard.uwumat9.com/signup"
-        method="get"
-        onSubmit={(e) => {
-          if (simStep === 0) {
-            e.preventDefault();
-            onSimulate();
-          }
-        }}
-      >
+      {/* A plain GET to sign-up. It used to swallow the first press to play a
+          pretend "intent → DAG" compile; turning words into a workflow is the AI
+          builder, which is not built, so the field says so instead. */}
+      <form action="https://dashboard.uwumat9.com/signup" method="get">
         <div className="relative flex h-[50px] items-center gap-3 overflow-hidden rounded-card border border-ink-200 bg-white pe-2 ps-4 shadow-card transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 sm:h-[54px] sm:ps-5">
           {reduce ? null : (
             <motion.span
@@ -559,14 +538,9 @@ function Capsule({
             className="relative min-w-0 flex-1 border-0 bg-transparent text-start text-xs font-medium text-ink-900 outline-none placeholder:text-ink-500 sm:text-body"
           />
 
-          <button
-            type="button"
-            onClick={onSimulate}
-            className="relative hidden h-[36px] shrink-0 items-center gap-1.5 rounded-in border border-ink-200 bg-ink-50 px-3 font-mono text-mono-xs font-semibold text-ink-800 transition-colors hover:border-brand-500/40 hover:bg-brand-50 hover:text-brand-600 sm:inline-flex"
-          >
-            <Icon name="bolt" size={12} className="text-brand-600" />
-            <span>{isAr ? 'محاكاة المسار' : 'Simulate DAG'}</span>
-          </button>
+          <span className="relative hidden shrink-0 sm:inline-flex">
+            <BuildChip id="aiBuilder" name={BROKER_NAME('aiBuilder')} />
+          </span>
 
           <Button
             type="submit"
@@ -578,13 +552,15 @@ function Capsule({
         </div>
       </form>
 
-      {/* Interactive Quick-Scenario Preset Chips */}
+      {/* Quick scenarios — each one carries the registry's badge when any part of
+          it is not built */}
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
         <span className="font-mono text-mono-xs font-semibold uppercase tracking-wider text-ink-400">
-          {isAr ? 'سيناريوهات حية:' : 'LIVE SCENARIOS:'}
+          {HERO.scenariosLabel}
         </span>
         {SCENARIO_PRESETS.map((preset) => {
           const on = activePreset === preset.id;
+          const soon = firstSoonNeed(preset.needs);
           return (
             <button
               key={preset.id}
@@ -599,18 +575,21 @@ function Capsule({
             >
               <span
                 aria-hidden
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: preset.color }}
+                className={cn('h-1.5 w-1.5 rounded-full', soon && 'bg-ink-300')}
+                style={soon ? undefined : { backgroundColor: preset.color }}
               />
               <span>{isAr ? preset.badgeAr : preset.badgeEn}</span>
+              {soon ? <SoonBadge id={soon} /> : null}
             </button>
           );
         })}
       </div>
 
-      {/* Interactive Live Broker Compilation Drawer (appears when a scenario or platform is simulated) */}
+      {/* What the picked scenario runs on, each item in its own state. A built
+          scenario gets the real next step — sign-up; a Soon one gets nothing to
+          press, because there is nothing behind it yet. */}
       <AnimatePresence>
-        {simStep > 0 ? (
+        {needs ? (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -618,45 +597,32 @@ function Capsule({
             transition={{ duration: 0.24, ease: EASE }}
             className="on-ink mt-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-ink-900 bg-ink-900 px-4 py-2.5 text-start text-white shadow-card"
           >
-            <div className="flex flex-wrap items-center gap-3">
-              {[
-                { step: 1, en: '01 · Intent AST', ar: '01 · تحليل الهدف' },
-                { step: 2, en: '02 · DAG Route', ar: '02 · توجيه المحركات' },
-                { step: 3, en: '03 · AI Guardrail', ar: '03 · فحص الأمان' },
-                { step: 4, en: '04 · Ready to Dispatch', ar: '04 · جاهز للإطلاق' },
-              ].map((s) => {
-                const done = simStep >= s.step;
-                return (
-                  <span
-                    key={s.step}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 font-mono text-mono-xs font-semibold transition-opacity',
-                      done ? 'text-white opacity-100' : 'text-white/40 opacity-60',
-                    )}
-                  >
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        backgroundColor: done ? currentPreset.color : 'rgba(255,255,255,0.25)',
-                      }}
-                    />
-                    {isAr ? s.ar : s.en}
-                  </span>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                aria-hidden
+                className={cn('h-1.5 w-1.5 rounded-full', soonNeed && 'bg-ink-300')}
+                style={soonNeed ? undefined : { backgroundColor: currentPreset.color }}
+              />
+              {needs.length > 0 ? (
+                <>
+                  <span className="font-mono text-mono-xs font-semibold text-white/70">{HERO.runsOn}</span>
+                  {needs.map((id) => (
+                    <BuildChip key={id} id={id} name={BROKER_NAME(id)} onInk />
+                  ))}
+                </>
+              ) : null}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <span className="ltr-num font-mono text-mono-xs text-brand-lift">
-                {currentPreset.engine} · {currentPreset.latency}
-              </span>
+            {soonNeed ? (
+              <SoonBadge id={soonNeed} />
+            ) : (
               <Link
                 href="https://dashboard.uwumat9.com/signup"
                 className="rounded-full bg-brand-500 px-3 py-0.5 font-mono text-mono-xs font-semibold text-white transition-colors hover:bg-brand-600"
               >
-                {isAr ? 'تنفيذ الآن ←' : 'Execute Live →'}
+                {HERO.startFree}
               </Link>
-            </div>
+            )}
           </motion.div>
         ) : null}
       </AnimatePresence>

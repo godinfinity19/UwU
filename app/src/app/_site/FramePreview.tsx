@@ -3,8 +3,10 @@
 import { animate, AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { getSiteContent } from './content';
 import { NAV } from '@/lib/nav';
 import { cn } from '@/lib/cn';
+import { ENGINE_ORDER, ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { compact, signed } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { DUR, EASE } from '@/lib/motion';
@@ -13,39 +15,33 @@ import { StudioProvider, useView } from '@/lib/_demo/store';
 import { useReduce } from '@/components/motion/reduce';
 import { Card, CardHead, GoDot } from '@/components/ui/Card';
 import { Icon, Logomark } from '@/components/ui/Icon';
+import { BuildChip } from '@/components/ui/SoonBadge';
 import { ProgressRing } from '@/components/ui/charts/ProgressRing';
 import { emitMascotEvent } from '@/components/uwu/useMascot';
 
-const ENGINE_NODES = [
-  { id: 'n8n', label: 'n8n DAG', latency: '14ms', boost: 1.0 },
-  { id: 'zapier', label: 'Zapier', latency: '21ms', boost: 1.15 },
-  { id: 'albato', label: 'Albato', latency: '19ms', boost: 1.08 },
-  { id: 'guard', label: 'AI Guard', latency: '99.9%', boost: 1.24 },
-] as const;
-
-type EngineId = (typeof ENGINE_NODES)[number]['id'];
-
+/**
+ * The hero's dashboard preview. It runs on demo rows (`lib/_demo`), so it says
+ * so: the engine row reads its states from the registry and is not a selector
+ * (there is one engine to run on), and the batch button adds sample data — it
+ * used to "route 5 cuts via Zapier" with a per-engine latency and a made-up
+ * speed multiplier (ADR-058).
+ */
 export function FramePreview() {
   const { locale, t } = usePrefs();
+  const { FRAME } = getSiteContent(locale);
   const isAr = locale === 'ar';
 
   const [activeNav, setActiveNav] = useState<string>('/overview');
-  const [activeEngine, setActiveEngine] = useState<EngineId>('n8n');
   const [selectedKpi, setSelectedKpi] = useState<number>(0);
   const [batchCount, setBatchCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>('');
-
-  const currentEngine =
-    ENGINE_NODES.find((e) => e.id === activeEngine) ?? ENGINE_NODES[0];
 
   const handleTriggerBatch = () => {
     setBatchCount((c) => c + 1);
     emitMascotEvent({
       state: 'project_success',
-      title: isAr ? 'تم إطلاق دفعة أتمتة جديدة' : 'Autonomous Batch Dispatched',
-      message: isAr
-        ? `تم توجيه 5 مقاطع عبر ${currentEngine.label} وتحديث المؤشرات الحية`
-        : `Routed 5 cuts via ${currentEngine.label} and updated live telemetry`,
+      title: FRAME.sampleTitle,
+      message: FRAME.sampleMessage,
       durationMs: 3600,
     });
   };
@@ -73,39 +69,17 @@ export function FramePreview() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {ENGINE_NODES.map((node) => {
-            const on = activeEngine === node.id;
-            return (
-              <button
-                key={node.id}
-                type="button"
-                onClick={() => setActiveEngine(node.id)}
-                className={cn(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-mono-xs transition-all duration-150',
-                  on
-                    ? 'border-brand-500 bg-brand-500/20 font-semibold text-white'
-                    : 'border-white/10 bg-white/[0.05] text-white/75 hover:border-white/25 hover:text-white',
-                )}
-              >
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-full',
-                    on ? 'bg-brand-lift' : 'bg-success-lift',
-                  )}
-                />
-                <span>{node.label}</span>
-                {on ? <span className="text-brand-lift">· {node.latency}</span> : null}
-              </button>
-            );
-          })}
+          {ENGINE_ORDER.map((id) => (
+            <BuildChip key={id} id={id} name={ENGINE_REGISTRY[id].name} onInk />
+          ))}
 
           <button
             type="button"
             onClick={handleTriggerBatch}
-            className="ltr-num inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand-500/50 bg-brand-500 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-white transition-colors hover:bg-brand-600"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand-500/50 bg-brand-500 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-white transition-colors hover:bg-brand-600"
           >
-            <Icon name="bolt" size={11} />
-            <span>{isAr ? 'تشغيل دفعة حية' : 'Run Live Batch'}</span>
+            <Icon name="plus" size={11} />
+            <span>{FRAME.sampleBatch}</span>
           </button>
         </div>
       </div>
@@ -143,9 +117,6 @@ export function FramePreview() {
                                     ? t('nav.goals')
                                     : t('nav.opportunities')}
                     </h3>
-                    <span className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-mono text-mono-xs font-semibold text-brand-600">
-                      {currentEngine.label} · {currentEngine.latency}
-                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -162,7 +133,6 @@ export function FramePreview() {
                   selectedKpi={selectedKpi}
                   onSelectKpi={setSelectedKpi}
                   batchCount={batchCount}
-                  engineBoost={currentEngine.boost}
                 />
 
                 {/* Bottom 8/4 Split: Interactive Trend Chart + Interactive Goal Ring */}
@@ -171,7 +141,6 @@ export function FramePreview() {
                     <LiveTrend
                       selectedKpi={selectedKpi}
                       batchCount={batchCount}
-                      activeEngine={currentEngine.label}
                       onTriggerBatch={handleTriggerBatch}
                     />
                   </div>
@@ -192,12 +161,10 @@ function LiveKpiRow({
   selectedKpi,
   onSelectKpi,
   batchCount,
-  engineBoost,
 }: {
   selectedKpi: number;
   onSelectKpi: (idx: number) => void;
   batchCount: number;
-  engineBoost: number;
 }) {
   const view = useView();
   const { locale, t } = usePrefs();
@@ -206,13 +173,13 @@ function LiveKpiRow({
   const cells = [
     {
       k: t('ov.kpi.publishedClips'),
-      base: Math.round((view.publishing.publishedClips + batchCount * 5) * engineBoost),
+      base: view.publishing.publishedClips + batchCount * 5,
       floor: 6,
       note: isAr ? 'هذا الشهر · اضغط لعرض المنحنى' : 'This month · Click to plot curve',
     },
     {
       k: isAr ? 'منشورات على المنصات' : 'Platform posts',
-      base: Math.round((view.publishing.publishedPosts + batchCount * 12) * engineBoost),
+      base: view.publishing.publishedPosts + batchCount * 12,
       floor: 12,
       note: isAr ? '5 من 5 منصات متصلة' : '5 of 5 networks synced',
     },
@@ -377,16 +344,15 @@ function pathsFor(values: number[]): { line: string; area: string } {
 function LiveTrend({
   selectedKpi,
   batchCount,
-  activeEngine,
   onTriggerBatch,
 }: {
   selectedKpi: number;
   batchCount: number;
-  activeEngine: string;
   onTriggerBatch: () => void;
 }) {
   const view = useView();
   const { locale } = usePrefs();
+  const { FRAME } = getSiteContent(locale);
   const isAr = locale === 'ar';
   const reduce = useReduce();
   const uid = useId().replace(/:/g, '');
@@ -449,11 +415,7 @@ function LiveTrend({
     <Card>
       <CardHead
         title={`${isAr ? kpiTitlesAr[selectedKpi] : kpiTitlesEn[selectedKpi]} — ${range}`}
-        sub={
-          isAr
-            ? `${total} عملية عبر ${activeEngine}`
-            : `${total} events routed via ${activeEngine}`
-        }
+        sub={FRAME.trendSub(total)}
       >
         <div className="flex items-center gap-1">
           {(['7D', '14D', '30D'] as const).map((r) => (

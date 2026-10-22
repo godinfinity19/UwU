@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
+import { SITE_META } from './_site/content';
 import { Landing } from './_site/Landing';
 
 export const dynamic = 'force-dynamic';
@@ -12,15 +13,16 @@ export const dynamic = 'force-dynamic';
  * `dashboard.uwumat9.com` never renders `<Landing />`: both `middleware.ts` and
  * this server component guard `/` by host so even a client-side RSC prefetch on
  * the dashboard host redirects straight to `/overview`.
+ *
+ * The descriptions name engines, so they are composed from the engine registry
+ * in `content.ts` — a search snippet is the page too (ADR-058).
  */
 export const metadata: Metadata = {
   title: 'UwUMat9 — The Intelligent Automation Broker',
-  description:
-    'Orchestrate any workflow, AI agent, or media pipeline across n8n, Zapier, Albato, Make, cloud APIs, and global networks from one cognitive command center.',
+  description: SITE_META.description,
   openGraph: {
     title: 'UwUMat9 — The Intelligent Automation Broker',
-    description:
-      'Turn any idea into an autonomous multi-engine workflow with UwUMat9.',
+    description: SITE_META.ogDescription,
     type: 'website',
   },
 };

@@ -1,14 +1,114 @@
 /**
  * Every string on the public site, in one file — bilingual (`en` default + `ar`).
+ *
+ * Whether an engine or a broker surface is built is NOT decided here. It is read
+ * from `lib/engines/registry` (ADR-058): copy says what a thing does or will do,
+ * the registry says whether it exists, and any sentence that has to name engines
+ * is composed from the registry below rather than typed.
  */
 
+import {
+  ENGINE_ORDER,
+  ENGINE_REGISTRY,
+  enginesIn,
+  isEngineId,
+  stateOf,
+  tally,
+  type BrokerItemId,
+  type BuildState,
+  type EngineId,
+  type SurfaceId,
+} from '@/lib/engines/registry';
+import { translatorFor, type Locale } from '@/lib/i18n';
 import { PLANS, PLAN_ORDER, monthlyReelAllowance } from '@/lib/plans/catalog';
-import type { Locale } from '@/lib/i18n';
 import type { IconName } from '@/components/ui/Icon';
 
 export const siteNumEn = new Intl.NumberFormat('en-US');
 export const siteNumAr = new Intl.NumberFormat('ar-EG', { numberingSystem: 'arab' });
 export const siteNum = siteNumEn;
+
+/* ── built-or-soon in prose ─────────────────────────────────────────────────
+   Every sentence on this page that names engines is built from the registry.
+   When Make ships, flipping its entry rewrites each of them in the same commit;
+   none of them can go on claiming an engine the code does not have. */
+
+/** The badge word itself, from the one table the badge reads. */
+const SOON_EN = translatorFor('en')('cap.soon');
+const SOON_AR = translatorFor('ar')('cap.soon');
+
+/**
+ * "A", "A and B", "A, B and C" (Arabic: "A وB وC"). Hand-rolled on purpose:
+ * `Intl.ListFormat` reads ICU data that differs between Node, workerd and the
+ * browser, and a difference here would be a hydration mismatch on every load.
+ */
+export function joinNames(names: readonly string[], locale: Locale): string {
+  if (locale === 'ar') return names.join(' و');
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+}
+
+/** Engine brand names in one state, in registry order. */
+export function engineNamesIn(state: BuildState): string[] {
+  return enginesIn(state).map((engine) => engine.name);
+}
+
+function reach(built: readonly string[], soon: readonly string[], locale: Locale): string {
+  const now = joinNames(built, locale);
+  const next = joinNames(soon, locale);
+  if (locale === 'ar') {
+    if (soon.length === 0) return now;
+    if (built.length === 0) return `${next} قريبًا`;
+    return `${now} اليوم، و${next} قريبًا`;
+  }
+  if (soon.length === 0) return now;
+  if (built.length === 0) return `${next}, soon`;
+  return `${now} today, with ${next} soon`;
+}
+
+/** "n8n today, with Make, Zapier and Albato soon" — or a plain list once all are built. */
+export function engineReach(locale: Locale): string {
+  return reach(engineNamesIn('built'), engineNamesIn('soon'), locale);
+}
+
+/** "1 live · 3 soon" for any set of registry ids. */
+function tallyLine(ids: readonly BrokerItemId[], locale: Locale): string {
+  const { built, soon } = tally(ids);
+  if (locale === 'ar') {
+    const live = `${siteNumAr.format(built)} يعمل`;
+    return soon ? `${live} · ${siteNumAr.format(soon)} ${SOON_AR}` : live;
+  }
+  const live = `${siteNumEn.format(built)} live`;
+  return soon ? `${live} · ${siteNumEn.format(soon)} soon` : live;
+}
+
+/* ── names ──────────────────────────────────────────────────────────────────
+   An engine's name is a brand and lives in the registry. A surface's name is
+   copy, so it lives here in both languages. */
+
+const SURFACE_NAMES: Record<SurfaceId, string> = {
+  managedServers: 'Managed n8n server',
+  storage: 'Cloudflare R2',
+  cloudSlots: 'AWS · Google Cloud · Azure',
+  webhookApi: 'Webhooks & API',
+  aiBuilder: 'AI workflow builder',
+  selfHealing: 'Self-healing runs',
+};
+
+const SURFACE_NAMES_AR: Record<SurfaceId, string> = {
+  managedServers: 'سيرفر n8n مُدار',
+  storage: 'Cloudflare R2',
+  cloudSlots: 'AWS · Google Cloud · Azure',
+  webhookApi: 'Webhooks وواجهة API',
+  aiBuilder: 'باني المسارات بالذكاء الاصطناعي',
+  selfHealing: 'التعافي الذاتي',
+};
+
+function namer(surfaces: Record<SurfaceId, string>): (id: BrokerItemId) => string {
+  return (id) => (isEngineId(id) ? ENGINE_REGISTRY[id].name : surfaces[id]);
+}
+
+const BROKER_NAME = namer(SURFACE_NAMES);
+const BROKER_NAME_AR = namer(SURFACE_NAMES_AR);
 
 export type PlatformMark = {
   key: 'youtube' | 'facebook' | 'instagram' | 'tiktok' | 'snapchat';
@@ -57,7 +157,28 @@ export type WorkflowStage = {
   color: string;
   deep: string;
   copy: string;
+  /** the registry item the whole stage stands on; the stage is Soon while it is */
+  gate?: BrokerItemId;
+  /** the registry items the stage runs on, each shown with its own state */
+  parts?: readonly BrokerItemId[];
 };
+
+/** A stage is live unless the registry item it stands on is still coming. */
+export function stageIsLive(stage: WorkflowStage): boolean {
+  return !stage.gate || stateOf(stage.gate) === 'built';
+}
+
+/** "3 of 5 stages live · 2 soon" */
+function stageTallyLine(stages: readonly WorkflowStage[], locale: Locale): string {
+  const live = stages.filter(stageIsLive).length;
+  const soon = stages.length - live;
+  if (locale === 'ar') {
+    const head = `${siteNumAr.format(live)} من ${siteNumAr.format(stages.length)} مراحل تعمل`;
+    return soon ? `${head} · ${siteNumAr.format(soon)} ${SOON_AR}` : head;
+  }
+  const head = `${siteNumEn.format(live)} of ${siteNumEn.format(stages.length)} stages live`;
+  return soon ? `${head} · ${siteNumEn.format(soon)} soon` : head;
+}
 
 export const PLATFORMS: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
   { label: 'YouTube', series: 1 },
@@ -93,22 +214,26 @@ export const PLATFORM_MARKS_AR: PlatformMark[] = [
 
 export const HERO = {
   title: 'One Automation Broker,',
-  description:
-    'UwUMat9 is the cognitive orchestration layer that turns any idea, business logic, or creative pipeline into an autonomous system — mediating between AI agents, n8n, Zapier, Albato, Make, cloud APIs, and global networks from one command center.',
+  description: `UwUMat9 is the automation broker that turns an idea, a business process or a content pipeline into a workflow that runs by itself — on ${engineReach('en')} — managed from one command center.`,
   placeholder: 'Describe any workflow idea, webhook, or system you want to automate...',
   cta: 'Start Automating',
   micro: '',
   invalid: '',
+  scenariosLabel: 'SCENARIOS:',
+  runsOn: 'Runs on',
+  startFree: 'Start free →',
 } as const;
 
 export const HERO_AR = {
   title: 'سمسار أتمتة واحد،',
-  description:
-    'UwUMat9 هو طبقة الوساطة الإدراكية التي تحوّل أي فكرة أو منطق برمجي أو خط إنتاج رقمي إلى منظومة ذاتية التشغيل — ليربط وكلاء الذكاء الاصطناعي ومحركات n8n وZapier وAlbato وMake والأنظمة السحابية في مركز قيادة واحد.',
+  description: `UwUMat9 هو سمسار الأتمتة الذي يحوّل فكرة أو عملية عمل أو خط إنتاج محتوى إلى مسار يعمل وحده — على ${engineReach('ar')} — وتديره من مركز قيادة واحد.`,
   placeholder: 'اكتب أي فكرة أتمتة، أو رابط نظام، أو عملية تريد تشغيلها تلقائيًا...',
   cta: 'ابدأ الأتمتة',
   micro: '',
   invalid: '',
+  scenariosLabel: 'سيناريوهات:',
+  runsOn: 'يعمل على',
+  startFree: 'ابدأ مجانًا ←',
 } as const;
 
 export const HEADLINE_ROTATE: Rotator[] = [
@@ -125,7 +250,7 @@ export const HEADLINE_ROTATE: Rotator[] = [
     gradient: 'linear-gradient(90deg, #2563EB 0%, #0EA5E9 52%, #10B981 100%)',
   },
   {
-    label: 'Every Engine Unified',
+    label: `Built on ${joinNames(engineNamesIn('built'), 'en')}`,
     gradient: 'linear-gradient(90deg, #0D9488 0%, #2563EB 52%, #7C3AED 100%)',
   },
   {
@@ -148,7 +273,7 @@ export const HEADLINE_ROTATE_AR: Rotator[] = [
     gradient: 'linear-gradient(90deg, #2563EB 0%, #0EA5E9 52%, #10B981 100%)',
   },
   {
-    label: 'يوحّد كل محركات الأتمتة',
+    label: `مبني على ${joinNames(engineNamesIn('built'), 'ar')}`,
     gradient: 'linear-gradient(90deg, #0D9488 0%, #2563EB 52%, #7C3AED 100%)',
   },
   {
@@ -157,14 +282,20 @@ export const HEADLINE_ROTATE_AR: Rotator[] = [
   },
 ];
 
+/** A slide's metric chip — or the badge word, while what the slide shows is still coming. */
+function gated(id: BrokerItemId, metric: string, locale: Locale): string {
+  if (stateOf(id) === 'built') return metric;
+  return locale === 'ar' ? SOON_AR : SOON_EN;
+}
+
 export const SLIDES: Slide[] = [
   {
     scene: 'broker-matrix',
     src: '/site/broker-core.jpg',
     badge: 'BROKER CORE',
-    metric: '4 Engines · 1 Plane',
-    title: 'Unified Multi-Engine Broker',
-    subtitle: 'Orchestrate n8n, Zapier, Albato & Make without raw node chaos',
+    metric: tallyLine(ENGINE_ORDER, 'en'),
+    title: 'Automation Engine Broker',
+    subtitle: 'One dashboard over your automation engine',
     accent: '#FF7A45',
     secondary: '#D9542B',
     href: '#broker',
@@ -173,7 +304,7 @@ export const SLIDES: Slide[] = [
     scene: 'neural-cognition',
     src: '/site/cognitive-ai.jpg',
     badge: 'COGNITIVE AI',
-    metric: 'Autonomous Agents',
+    metric: gated('aiBuilder', 'Autonomous Agents', 'en'),
     title: 'Human-Grade AI Reasoning',
     subtitle: 'Context-aware agents that plan, decide, and adapt in real time',
     accent: '#A855F7',
@@ -184,9 +315,9 @@ export const SLIDES: Slide[] = [
     scene: 'idea-to-dag',
     src: '/site/workflow-dag.jpg',
     badge: 'INTENT → DAG',
-    metric: 'Zero-Code Blueprint',
+    metric: gated('aiBuilder', 'Zero-Code Blueprint', 'en'),
     title: 'Automate Any Idea Instantly',
-    subtitle: 'Turn raw concepts or webhooks into live multi-branch pipelines',
+    subtitle: 'Turn a raw concept or a webhook into a multi-branch workflow',
     accent: '#38BDF8',
     secondary: '#2563EB',
     href: '#how',
@@ -194,10 +325,10 @@ export const SLIDES: Slide[] = [
   {
     scene: 'cloud-vault',
     src: '/site/cloud-vault.jpg',
-    badge: 'ZERO-TRUST MESH',
+    badge: 'TOKEN VAULT',
     metric: 'AES-256-GCM',
-    title: 'Multi-Cloud Encrypted Fabric',
-    subtitle: 'Isolated tenant vaults across AWS, Google Cloud & Azure',
+    title: 'Encrypted Token Vault',
+    subtitle: 'Every OAuth token sealed with AES-256-GCM, per workspace',
     accent: '#2DD4BF',
     secondary: '#0D9488',
     href: '#broker',
@@ -217,9 +348,9 @@ export const SLIDES: Slide[] = [
     scene: 'self-healing',
     src: '/site/self-healing.jpg',
     badge: 'TELEMETRY GUARD',
-    metric: '99.98% Reliability',
+    metric: gated('selfHealing', 'Retries & named causes', 'en'),
     title: 'Self-Healing Fault Isolation',
-    subtitle: 'Instant root-cause diagnostics and automatic retry routing',
+    subtitle: 'Root-cause diagnostics and automatic retries',
     accent: '#FBBF24',
     secondary: '#D97706',
     href: '#what',
@@ -231,9 +362,9 @@ export const SLIDES_AR: Slide[] = [
     scene: 'broker-matrix',
     src: '/site/broker-core.jpg',
     badge: 'نواة السمسار',
-    metric: '٤ محركات · واجهة واحدة',
-    title: 'سمسار الأتمتة الموحّد',
-    subtitle: 'قُد n8n وZapier وAlbato وMake دون فوضى العُقد البرمجية',
+    metric: tallyLine(ENGINE_ORDER, 'ar'),
+    title: 'سمسار محركات الأتمتة',
+    subtitle: 'لوحة واحدة فوق محرك الأتمتة الخاص بك',
     accent: '#FF7A45',
     secondary: '#D9542B',
     href: '#broker',
@@ -242,7 +373,7 @@ export const SLIDES_AR: Slide[] = [
     scene: 'neural-cognition',
     src: '/site/cognitive-ai.jpg',
     badge: 'ذكاء إدراكي',
-    metric: 'وكلاء مستقلون',
+    metric: gated('aiBuilder', 'وكلاء مستقلون', 'ar'),
     title: 'تفكير وقرار بمستوى بشري',
     subtitle: 'وكلاء ذكاء اصطناعي يحللون السياق ويتخذون القرار لحظيًا',
     accent: '#A855F7',
@@ -253,9 +384,9 @@ export const SLIDES_AR: Slide[] = [
     scene: 'idea-to-dag',
     src: '/site/workflow-dag.jpg',
     badge: 'من الفكرة للتنفيذ',
-    metric: 'مخطط هندسي فوري',
+    metric: gated('aiBuilder', 'مخطط هندسي فوري', 'ar'),
     title: 'أتمت أي فكرة تخطر ببالك',
-    subtitle: 'حوّل الأفكار أو الـ Webhooks إلى مسارات أتمتة حية متعددة الفروع',
+    subtitle: 'حوّل فكرة أو Webhook إلى مسار أتمتة متعدد الفروع',
     accent: '#38BDF8',
     secondary: '#2563EB',
     href: '#how',
@@ -263,10 +394,10 @@ export const SLIDES_AR: Slide[] = [
   {
     scene: 'cloud-vault',
     src: '/site/cloud-vault.jpg',
-    badge: 'نسيج سحابي مشفّر',
+    badge: 'خزنة المفاتيح',
     metric: 'AES-256-GCM',
-    title: 'بنية سحابية معزولة وآمنة',
-    subtitle: 'خزائن مفاتيح مشفّرة عبر AWS وGoogle Cloud وAzure',
+    title: 'خزنة مفاتيح مشفّرة',
+    subtitle: 'كل مفتاح OAuth مختوم بـAES-256-GCM لكل مساحة عمل',
     accent: '#2DD4BF',
     secondary: '#0D9488',
     href: '#broker',
@@ -286,9 +417,9 @@ export const SLIDES_AR: Slide[] = [
     scene: 'self-healing',
     src: '/site/self-healing.jpg',
     badge: 'حارس الاعتمادية',
-    metric: '٩٩.٩٨٪ استقرار',
+    metric: gated('selfHealing', 'إعادة محاولة وسبب واضح', 'ar'),
     title: 'عزل الأعطال والتعافي الذاتي',
-    subtitle: 'تشخيص لحظي للأخطاء وإعادة توجيه تلقائية للمهام',
+    subtitle: 'تشخيص سبب الخطأ وإعادة المحاولة تلقائيًا',
     accent: '#FBBF24',
     secondary: '#D97706',
     href: '#what',
@@ -313,20 +444,33 @@ export const NAV_LINKS_AR = [
   { href: '/about', label: 'عن الشركة' },
 ];
 
+/* The engine and storage counts are derived: `value` is what is built today and
+   the note names the rest as coming — both read from the registry. */
+const STORAGE_IDS = ['storage', 'cloudSlots'] as const satisfies readonly BrokerItemId[];
+
+function storageReach(locale: Locale): string {
+  const names = locale === 'ar' ? BROKER_NAME_AR : BROKER_NAME;
+  const pick = (state: BuildState) => STORAGE_IDS.filter((id) => stateOf(id) === state).map(names);
+  return reach(pick('built'), pick('soon'), locale);
+}
+
 export const FACTS: { label: string; value: number; suffix?: string; note: string }[] = [
   { label: 'Cognitive workflow stages', value: 5, note: 'Intent · DAG Routing · AI Cognition · Cloud Mesh · Execution' },
-  { label: 'Automation engines wired', value: 4, note: 'n8n · Zapier · Albato · Make' },
-  { label: 'Cloud environments', value: 3, note: 'AWS · Google Cloud · Microsoft Azure' },
+  { label: 'Automation engines live', value: tally(ENGINE_ORDER).built, note: engineReach('en') },
+  { label: 'Cloud storage live', value: tally(STORAGE_IDS).built, note: storageReach('en') },
   { label: 'Human step required', value: 1, note: 'Approve & command — everything else runs autonomously' },
 ];
 
 export const FACTS_AR: { label: string; value: number; suffix?: string; note: string }[] = [
   { label: 'مراحل هندسية للأتمتة', value: 5, note: 'تفكيك الفكرة · توجيه المسارات · ذكاء إدراكي · ربط سحابي · تنفيذ' },
-  { label: 'محركات أتمتة مدعومة', value: 4, note: 'n8n · Zapier · Albato · Make' },
-  { label: 'بيئات سحابية متوافقة', value: 3, note: 'AWS · Google Cloud · Microsoft Azure' },
+  { label: 'محركات أتمتة تعمل', value: tally(ENGINE_ORDER).built, note: engineReach('ar') },
+  { label: 'تخزين سحابي يعمل', value: tally(STORAGE_IDS).built, note: storageReach('ar') },
   { label: 'خطوات تقع عليك', value: 1, note: 'التوجيه والاعتماد — والباقي يعمل تلقائيًا' },
 ];
 
+/* `gate` and `parts` are registry ids, so each stage shows the state of what it
+   stands on instead of claiming it. The copy says what a stage does; while its
+   gate is Soon, that is what it will do. */
 export const WORKFLOW_STAGES: WorkflowStage[] = [
   {
     key: 'brainstorm',
@@ -335,14 +479,16 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
     color: '#D9542B',
     deep: '#7A240E',
     copy: 'Decomposes raw human ideas, natural-language prompts, or incoming webhooks into a structured architectural blueprint with clear parameters and branching logic.',
+    gate: 'aiBuilder',
   },
   {
     key: 'workflow',
-    label: 'Multi-Engine Workflow DAG',
+    label: 'Workflow Engine',
     tag: 'STAGE 02 · BROKER ROUTING',
     color: '#2563EB',
     deep: '#0F296B',
-    copy: 'Dynamically brokers execution across n8n, Zapier, Albato, and Make — routing each sub-task to the optimal engine without brittle manual node-wiring.',
+    copy: 'Runs each workflow on your automation engine through its official API, so nobody wires nodes by hand.',
+    parts: ENGINE_ORDER,
   },
   {
     key: 'cognition',
@@ -350,23 +496,25 @@ export const WORKFLOW_STAGES: WorkflowStage[] = [
     tag: 'STAGE 03 · NEURAL AGENTS',
     color: '#8B5CF6',
     deep: '#3B1A78',
-    copy: 'Autonomous AI agents reason over live context, make nuanced human-like decisions, synthesize media or structured payloads, and adapt to edge cases on the fly.',
+    copy: 'AI reads the source and your rules, then drafts the result — the moments worth clipping and a caption for each platform. Nothing leaves without your approval.',
   },
   {
     key: 'mesh',
-    label: 'Universal API & Cloud Mesh',
+    label: 'Vault & Cloud Storage',
     tag: 'STAGE 04 · DATA FABRIC',
     color: '#0D9488',
     deep: '#084C46',
-    copy: 'Bridges databases, webhooks, cloud storage (AWS, GCP, Azure), and external SaaS APIs into one unified, AES-256-GCM encrypted execution fabric.',
+    copy: 'Keeps every connected account’s token in an AES-256-GCM vault and every file in cloud storage, so a workflow acts for you without ever seeing a password.',
+    parts: ['storage', 'cloudSlots', 'webhookApi'],
   },
   {
     key: 'autonomous',
     label: 'Self-Healing Execution',
-    tag: 'STAGE 05 · LIVE TELEMETRY',
+    tag: 'STAGE 05 · TELEMETRY',
     color: '#E5A83B',
     deep: '#784F08',
-    copy: 'Monitors every micro-step with real-time telemetry — isolating faults, auto-retrying transient failures, and dispatching outputs across every target system and network.',
+    copy: 'Watches every step of a run, retries the failures that are temporary and names the cause of the ones that are not.',
+    gate: 'selfHealing',
   },
 ];
 
@@ -378,14 +526,16 @@ export const WORKFLOW_STAGES_AR: WorkflowStage[] = [
     color: '#D9542B',
     deep: '#7A240E',
     copy: 'يفكّك الأفكار الخام أو الأوامر النصية أو أحداث الـ Webhook إلى مخطط هندسي مهيكل بمعايير واضحة ومسارات منطقية متفرعة.',
+    gate: 'aiBuilder',
   },
   {
     key: 'workflow',
-    label: 'توجيه مسارات الأتمتة (DAG)',
+    label: 'محرك المسارات',
     tag: 'المرحلة ٠٢ · وساطة المحركات',
     color: '#2563EB',
     deep: '#0F296B',
-    copy: 'يتوسط بذكاء بين محركات n8n وZapier وAlbato وMake، ويوجه كل مهمة فرعية إلى المحرك الأمثل دون الحاجة لربط العُقد البرمجية يدويًا.',
+    copy: 'يشغّل كل مسار على محرك الأتمتة الخاص بك عبر واجهته الرسمية، فلا يربط أحد العُقد يدويًا.',
+    parts: ENGINE_ORDER,
   },
   {
     key: 'cognition',
@@ -393,15 +543,16 @@ export const WORKFLOW_STAGES_AR: WorkflowStage[] = [
     tag: 'المرحلة ٠٣ · وكلاء مستقلون',
     color: '#8B5CF6',
     deep: '#3B1A78',
-    copy: 'وكلاء ذكاء اصطناعي يحللون السياق الحي، ويتخذون قرارات إدراكية تحاكي العقل البشري، ويعالجون البيانات والمحتوى والوسائط لحظيًا.',
+    copy: 'يقرأ الذكاء الاصطناعي المصدر وقواعدك، ثم يصوغ النتيجة — اللحظات التي تستحق القص ووصفًا لكل منصة. ولا يخرج شيء دون موافقتك.',
   },
   {
     key: 'mesh',
-    label: 'نسيج الربط السحابي والأنظمة',
+    label: 'الخزنة والتخزين السحابي',
     tag: 'المرحلة ٠٤ · تكامل البيانات',
     color: '#0D9488',
     deep: '#084C46',
-    copy: 'يربط قواعد البيانات والـ Webhooks والتخزين السحابي (AWS وGCP وAzure) والواجهات البرمجية في نسيج موحّد مشفّر بمعيار AES-256-GCM.',
+    copy: 'يحفظ مفتاح كل حساب مربوط في خزنة مشفّرة بمعيار AES-256-GCM وكل ملف في تخزين سحابي، فيعمل المسار نيابةً عنك دون أن يرى كلمة مرور.',
+    parts: ['storage', 'cloudSlots', 'webhookApi'],
   },
   {
     key: 'autonomous',
@@ -409,26 +560,31 @@ export const WORKFLOW_STAGES_AR: WorkflowStage[] = [
     tag: 'المرحلة ٠٥ · استدامة التشغيل',
     color: '#E5A83B',
     deep: '#784F08',
-    copy: 'يراقب كل خطوة لحظيًا — يعزل الأعطال تلقائيًا، ويعيد المحاولة الذكية عند الطوارئ، ويوصل المخرجات النهائية لكل الأنظمة والقنوات.',
+    copy: 'يراقب كل خطوة في التشغيل، ويعيد المحاولة حين يكون الفشل عابرًا، ويسمّي السبب حين لا يكون كذلك.',
+    gate: 'selfHealing',
   },
 ];
 
 export const MECHANICS = {
   eyebrow: 'Cognitive Workflow Engine',
   title: 'One Signal. Total Autonomous Execution.',
-  lede: 'Start with any concept, webhook trigger, or media source — the Broker decomposes intent, routes tasks across AI agents and automation engines, and executes autonomously.',
+  lede: 'From a signal to a finished run in five stages — each one shows what it runs on today and what is still to come.',
   cardKicker: 'AUTONOMOUS BROKER CORE',
   cardTitle: 'One Intent',
-  cardFoot: '1 signal in · 5 cognitive stages live',
+  cardFoot: stageTallyLine(WORKFLOW_STAGES, 'en'),
+  walk: 'Walk Through 5 Stages',
+  walking: 'Walking 01 → 05...',
 } as const;
 
 export const MECHANICS_AR = {
   eyebrow: 'محرك التدفقات والذكاء الإدراكي',
   title: 'إشارة واحدة.. وتنفيذ ذاتي متكامل.',
-  lede: 'ابدأ بأي فكرة أو حدث برمجي أو مصدر محتوى — يفكّك السمسار الهدف، ويوجه المهام عبر وكلاء الذكاء الاصطناعي ومحركات الأتمتة العالمية ذاتيًا.',
+  lede: 'من الإشارة إلى تشغيل مكتمل في خمس مراحل — كل مرحلة تُظهر ما تعمل عليه اليوم وما لم يُبنَ بعد.',
   cardKicker: 'نواة السمسار الذاتي',
   cardTitle: 'فكرة واحدة',
-  cardFoot: 'إشارة واحدة · ٥ مراحل هندسية متزامنة',
+  cardFoot: stageTallyLine(WORKFLOW_STAGES_AR, 'ar'),
+  walk: 'استعرض المراحل الخمس',
+  walking: 'جاري الاستعراض...',
 } as const;
 
 export const SOURCE_COPY: Record<PlatformMark['key'], string> = {
@@ -447,40 +603,163 @@ export const SOURCE_COPY_AR: Record<PlatformMark['key'], string> = {
   snapchat: 'Spotlight رأسي، بلا حروف على حافة الشاشة، ويبدأ الصوت من الثانية الأولى لا بعد مقدمة.',
 };
 
-export const ENVIRONMENTS: {
-  name: string;
-  state: 'live' | 'soon';
-  lines: [string, string];
-}[] = [
-  { name: 'n8n', state: 'live', lines: ['Primary DAG Workflow Engine', 'Self-hosted · AES-256 encrypted'] },
-  { name: 'Zapier', state: 'live', lines: ['6,000+ App Webhook Mesh', 'Instant multi-zap event bridge'] },
-  { name: 'Albato', state: 'live', lines: ['Bi-Directional API Broker', 'Real-time routing & smart alerts'] },
-  { name: 'Make', state: 'live', lines: ['Multi-Branch Scenario Router', 'Direct broker-layer orchestration'] },
-  { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'Zero-egress media & state fabric'] },
+/* ── the engines & infrastructure section ──────────────────────────────────
+   One card per registry item. A card carries no state of its own — the
+   section asks the registry, so a Soon card can never be typed as live again
+   (it was: every entry here used to say `state: 'live'`). `protocol` and
+   `call` describe the real call shape and are only shown while the item is
+   built; they are the same in both languages because they are code. */
+
+export type EnvironmentNodeId = EngineId | 'managedServers' | 'storage' | 'cloudSlots' | 'webhookApi';
+
+export type EnvironmentNode = {
+  id: EnvironmentNodeId;
+  /** what it does — or, while its badge says Soon, what it will do */
+  role: string;
+  specs: readonly [string, string, string];
+  protocol?: string;
+  call?: string;
+};
+
+export type EnvironmentGroup = { title: string; nodes: readonly EnvironmentNode[] };
+
+const N8N_CALL = 'POST <your-n8n>/webhook/clip-job · latest · publish';
+const R2_CALL = 'S3 SigV4 · presigned GET · signed DELETE';
+
+export const ENVIRONMENTS: readonly EnvironmentGroup[] = [
+  {
+    title: 'Automation engines',
+    nodes: [
+      {
+        id: 'n8n',
+        role: 'Your own n8n instance, connected with its URL and an API key',
+        specs: ['Connection test', 'Webhook triggers', 'Run tracking'],
+        protocol: 'REST API · WEBHOOKS',
+        call: N8N_CALL,
+      },
+      {
+        id: 'make',
+        role: 'Visual scenarios with routers, iterators and error routes',
+        specs: ['Scenario install', 'Webhook triggers', 'Run status'],
+      },
+      {
+        id: 'zapier',
+        role: 'Triggers and actions across thousands of apps',
+        specs: ['Zap install', 'Catch hooks', 'Run status'],
+      },
+      {
+        id: 'albato',
+        role: 'No-code integrations with field mapping between apps',
+        specs: ['Automation install', 'Field mapping', 'Run status'],
+      },
+    ],
+  },
+  {
+    title: 'Servers, storage & APIs',
+    nodes: [
+      {
+        id: 'managedServers',
+        role: 'A server with n8n installed, set up for you — yours to own, run by our platform',
+        specs: ['Your own server', 'n8n preinstalled', 'Kept running'],
+      },
+      {
+        id: 'storage',
+        role: 'Rendered files, read through short-lived signed links',
+        specs: ['Private objects', 'Signed links', 'S3-compatible API'],
+        protocol: 'S3 API · SIGNED URLS',
+        call: R2_CALL,
+      },
+      {
+        id: 'cloudSlots',
+        role: 'Your own cloud storage — a workflow asks for the slot, you pick the provider',
+        specs: ['Amazon S3', 'Google Cloud Storage', 'Azure Blob'],
+      },
+      {
+        id: 'webhookApi',
+        role: 'Send events in and read results out of any system you run',
+        specs: ['Signed payloads', 'Idempotency keys', 'Replay protection'],
+      },
+    ],
+  },
 ];
 
-export const ENVIRONMENTS_AR: {
-  name: string;
-  state: 'live' | 'soon';
-  lines: [string, string];
-}[] = [
-  { name: 'n8n', state: 'live', lines: ['محرك تدفقات DAG الأساسي', 'خادمك الخاص · تشفير AES-256'] },
-  { name: 'Zapier', state: 'live', lines: ['ربط فوري مع +6,000 تطبيق', 'بوابة Webhook متعددة المسارات'] },
-  { name: 'Albato', state: 'live', lines: ['وسيط المزامنة ثنائي الاتجاه', 'توجيه الأحداث والتنبيهات الذكية'] },
-  { name: 'Make', state: 'live', lines: ['توجيه السيناريوهات المتفرعة', 'تنسيق مباشر عبر طبقة السمسار'] },
-  { name: 'AWS & Cloud', state: 'live', lines: ['Amazon S3 · Cloudflare R2', 'النسيج السحابي والتخزين المؤتمت'] },
+export const ENVIRONMENTS_AR: readonly EnvironmentGroup[] = [
+  {
+    title: 'محركات الأتمتة',
+    nodes: [
+      {
+        id: 'n8n',
+        role: 'نسختك الخاصة من n8n، تُربط بعنوانها ومفتاح API',
+        specs: ['اختبار الاتصال', 'تشغيل عبر Webhook', 'متابعة التشغيلات'],
+        protocol: 'REST API · WEBHOOKS',
+        call: N8N_CALL,
+      },
+      {
+        id: 'make',
+        role: 'سيناريوهات مرئية بموجّهات وتكرار ومسارات للأخطاء',
+        specs: ['تثبيت السيناريو', 'تشغيل عبر Webhook', 'حالة التشغيل'],
+      },
+      {
+        id: 'zapier',
+        role: 'مشغّلات وإجراءات عبر آلاف التطبيقات',
+        specs: ['تثبيت الـZap', 'استقبال Webhook', 'حالة التشغيل'],
+      },
+      {
+        id: 'albato',
+        role: 'تكاملات بلا كود مع ربط الحقول بين التطبيقات',
+        specs: ['تثبيت الأتمتة', 'ربط الحقول', 'حالة التشغيل'],
+      },
+    ],
+  },
+  {
+    title: 'السيرفرات والتخزين والواجهات',
+    nodes: [
+      {
+        id: 'managedServers',
+        role: 'سيرفر عليه n8n نجهّزه لك — ملكك أنت، وتديره منصّتنا',
+        specs: ['سيرفر ملكك', 'n8n مثبّت مسبقًا', 'يبقى شغّالًا'],
+      },
+      {
+        id: 'storage',
+        role: 'الملفات الناتجة، تُقرأ بروابط موقّعة قصيرة العمر',
+        specs: ['ملفات خاصة', 'روابط موقّعة', 'واجهة متوافقة مع S3'],
+        protocol: 'S3 API · SIGNED URLS',
+        call: R2_CALL,
+      },
+      {
+        id: 'cloudSlots',
+        role: 'تخزينك السحابي أنت — المسار يطلب الخانة وأنت تختار المزوّد',
+        specs: ['Amazon S3', 'Google Cloud Storage', 'Azure Blob'],
+      },
+      {
+        id: 'webhookApi',
+        role: 'أرسل الأحداث من أي نظام لديك واقرأ النتائج منه',
+        specs: ['حمولات موقّعة', 'مفاتيح منع التكرار', 'حماية من الإعادة'],
+      },
+    ],
+  },
 ];
 
 export const ENV_SECTION = {
   eyebrow: '3D WORKFLOW & ENGINE INTEGRATIONS',
-  title: 'Every Automation Engine. One 3D Workflow Mesh.',
-  lede: 'Deep native integrations across n8n, Zapier, Albato, Make, custom Webhooks, and multi-cloud storage (AWS, GCP, Azure) — orchestrated inside one unified 3D workflow topology.',
+  title: 'One Broker Over Every Engine — One Engine at a Time.',
+  lede: `Workflows run on ${engineReach('en')}. Anything marked ${SOON_EN} is planned and locked: it shows what it will do, and nothing on it runs yet.`,
+  hint: 'ENGINES & INFRASTRUCTURE · SELECT A CARD FOR DETAILS',
+  engineTally: `ENGINES · ${tallyLine(ENGINE_ORDER, 'en').toUpperCase()}`,
+  coreKicker: 'UWUMAT9 BROKER CORE',
+  coreTitle: 'One dashboard over your automation engine',
+  notBuilt: 'Not built yet — nothing here runs.',
 } as const;
 
 export const ENV_SECTION_AR = {
   eyebrow: 'تكاملات الوورك فلو ثلاثية الأبعاد · 3D Workflow Mesh',
-  title: 'كل محركات الأتمتة في نسيج ثلاثي الأبعاد.',
-  lede: 'تكاملات عميقة ومباشرة مع n8n وZapier وAlbato وMake والـ Webhooks المخصّصة وبيئات AWS وGoogle Cloud وAzure ضمن معمارية وورك فلو ثلاثية الأبعاد.',
+  title: 'سمسار واحد فوق كل المحركات — محركًا بعد محرك.',
+  lede: `المسارات تعمل على ${engineReach('ar')}. كل ما عليه شارة «${SOON_AR}» مخطّط ومقفول: يعرض ما سيفعله، ولا شيء فيه يعمل بعد.`,
+  hint: 'المحركات والبنية التحتية · اختر بطاقة لعرض تفاصيلها',
+  engineTally: `المحركات · ${tallyLine(ENGINE_ORDER, 'ar')}`,
+  coreKicker: 'نواة سمسار UwUMat9',
+  coreTitle: 'لوحة واحدة فوق محرك الأتمتة الخاص بك',
+  notBuilt: 'لم يُبنَ بعد — لا شيء هنا يعمل.',
 } as const;
 
 export const FEATURES: {
@@ -497,7 +776,7 @@ export const FEATURES: {
     icon: 'sparkles',
     eyebrow: 'AI Copilot & Broker Guard',
     title: 'Cognitive Agents with Guarded Execution',
-    body: 'Turn natural-language ideas into live multi-engine workflows. Diagnostic tools run instantaneously, while every mutating action passes through a unified permission gate.',
+    body: 'Read-only checks run straight away, while every action that changes something — publishing, scheduling, settings — passes one permission gate.',
     span: 7,
     ink: true,
     pattern: 'cut',
@@ -535,7 +814,7 @@ export const FEATURES_AR: typeof FEATURES = [
     icon: 'sparkles',
     eyebrow: 'المساعد الذكي وحارس السمسار',
     title: 'وكلاء ذكاء اصطناعي بحوكمة فورية',
-    body: 'حوّل أفكارك إلى مسارات أتمتة حية عبر المحركات المختلفة. أدوات التشخيص فورية، وعمليات التنفيذ تمرّ عبر بوابة صلاحيات موحّدة.',
+    body: 'أدوات الفحص تعمل فورًا، وكل إجراء يغيّر شيئًا — النشر والجدولة والإعدادات — يمرّ عبر بوابة صلاحيات واحدة.',
     span: 7,
     ink: true,
     pattern: 'cut',
@@ -580,12 +859,22 @@ export const TEAM_FEED_AR: { name: string; status: string }[] = [
   { name: 'كريم', status: 'ينفّذ' },
 ];
 
-export const STEPS: { icon: IconName; n: string; title: string; body: string }[] = [
+type Step = {
+  icon: IconName;
+  n: string;
+  title: string;
+  body: string;
+  /** registry items the step depends on, each shown with its own state */
+  parts?: readonly BrokerItemId[];
+};
+
+export const STEPS: Step[] = [
   {
     icon: 'upload',
     n: '01',
     title: 'Define Intent or Trigger',
-    body: 'Connect a webhook, API source, long-form media, or describe any automation idea. The broker parses the intent and blueprints the pipeline.',
+    body: 'Start from a source: a long-form video, an incoming webhook, or an idea described in your own words.',
+    parts: ['aiBuilder', 'webhookApi'],
   },
   {
     icon: 'check-circle',
@@ -596,17 +885,19 @@ export const STEPS: { icon: IconName; n: string; title: string; body: string }[]
   {
     icon: 'send',
     n: '03',
-    title: 'Autonomous Multi-Engine Execution',
-    body: 'Approved tasks dispatch across n8n, Zapier, Albato, Make, cloud APIs, and social networks with real-time fault isolation.',
+    title: 'Run on Your Engine',
+    body: 'Approved work runs on your automation engine and is published to the networks you connected.',
+    parts: ENGINE_ORDER,
   },
 ];
 
-export const STEPS_AR: { icon: IconName; n: string; title: string; body: string }[] = [
+export const STEPS_AR: Step[] = [
   {
     icon: 'upload',
     n: '٠١',
     title: 'أدخل الفكرة أو الحدث المبدئي',
-    body: 'اربط Webhook أو واجهة برمجية أو ملف وسائط، أو اكتب فكرة الأتمتة التي تريدها. يقوم السمسار بتحليل الهدف وبناء مسار التنفيذ.',
+    body: 'ابدأ من مصدر: فيديو طويل، أو Webhook وارد، أو فكرة تكتبها بكلماتك.',
+    parts: ['aiBuilder', 'webhookApi'],
   },
   {
     icon: 'check-circle',
@@ -617,21 +908,22 @@ export const STEPS_AR: { icon: IconName; n: string; title: string; body: string 
   {
     icon: 'send',
     n: '٠٣',
-    title: 'تنفيذ ذاتي عبر المحركات والمنصات',
-    body: 'تنطلق المهام المعتمدة عبر n8n وZapier وAlbato وMake والواجهات السحابية وقنوات النشر مع عزل فوري لأي خطأ.',
+    title: 'التشغيل على محركك',
+    body: 'يعمل ما اعتمدته على محرك الأتمتة الخاص بك ويُنشر على المنصات التي ربطتها.',
+    parts: ENGINE_ORDER,
   },
 ];
 
 export const CLOSING = {
   title: 'Ready to automate any idea with the UwUMat9 Broker?',
-  lede: 'Start free on the dashboard today, or talk with our engineering team to provision a dedicated enterprise automation environment.',
+  lede: 'Start free on the dashboard today, or talk to our team about a workflow built for your business.',
   primary: 'Start Free Now',
   secondary: 'Talk to Engineering',
 } as const;
 
 export const CLOSING_AR = {
   title: 'جاهز لأتمتة أي فكرة عبر سمسار UwUMat9 الذكي؟',
-  lede: 'ابدأ مجانًا الآن على لوحة التحكم، أو تواصل مع فريقنا الهندسي لتهيئة بيئة أتمتة مخصّصة لمؤسستك.',
+  lede: 'ابدأ مجانًا الآن على لوحة التحكم، أو تواصل مع فريقنا بشأن مسار أتمتة مبني لعملك.',
   primary: 'ابدأ مجانًا الآن',
   secondary: 'تواصل مع الفريق',
 } as const;
@@ -686,7 +978,7 @@ export const TIERS: {
       `${siteNumEn.format(plan.seats)} workspace ${plan.seats === 1 ? 'seat' : 'seats'}`,
       'All 5 social networks + automation broker & smart scheduling',
       ...(id === 'free' ? [] : ['Priority engineering support & real-time alerts']),
-      ...(id === 'business' ? ['Custom workflow provisioning & dedicated server hooks'] : []),
+      ...(id === 'business' ? ['Custom workflows on request'] : []),
     ],
   };
 });
@@ -708,7 +1000,7 @@ export const TIERS_AR: typeof TIERS = PLAN_ORDER.map((id) => {
       `${siteNumAr.format(plan.seats)} من المقاعد في مساحة العمل`,
       'ربط المنصات الخمس + محركات الأتمتة والجدولة',
       ...(id === 'free' ? [] : ['دعم فني ذو أولوية وتنبيهات فورية']),
-      ...(id === 'business' ? ['تهيئة هندسية مخصّصة وربط خوادم خاصة'] : []),
+      ...(id === 'business' ? ['مسارات مخصّصة عند الطلب'] : []),
     ],
   };
 });
@@ -716,7 +1008,7 @@ export const TIERS_AR: typeof TIERS = PLAN_ORDER.map((id) => {
 export const FAQ: { q: string; a: string }[] = [
   {
     q: 'What is the "Unified Automation Broker" in UwUMat9?',
-    a: 'It is an intelligent control plane that decouples your editorial workspace from backend execution engines like n8n, Zapier, Albato, and Make. Instead of hand-wiring brittle webhook graphs, the Broker manages job dispatch, error isolation, retries, and AES-256 encrypted credentials in one place.',
+    a: `It is the control plane between you and your automation engine — ${engineReach('en')}. Instead of hand-wiring webhook graphs, the broker triggers the runs, tracks their status and keeps the credentials AES-256-GCM encrypted in one place.`,
   },
   {
     q: 'How does the AI studio decide which moments to clip from a long video?',
@@ -728,7 +1020,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'What happens if one social platform fails or a workflow engine hiccups?',
-    a: 'The Broker isolates the fault to the affected destination while completing delivery on the remaining platforms. It immediately surfaces a root-cause diagnostic (such as an expired OAuth token or an n8n/Zapier/Albato node error) alongside a one-click reconnect action.',
+    a: 'The Broker isolates the fault to the affected destination while completing delivery on the remaining platforms. It immediately surfaces a root-cause diagnostic (such as an expired OAuth token or a failed run on your automation engine) alongside a one-click reconnect action.',
   },
   {
     q: 'How are my OAuth tokens and cloud credentials secured?',
@@ -743,7 +1035,7 @@ export const FAQ: { q: string; a: string }[] = [
 export const FAQ_AR: { q: string; a: string }[] = [
   {
     q: 'ما هو «السمسار الموحّد للأتمتة» (Automation Broker) في UwUMat9؟',
-    a: 'هو طبقة قيادة برمجية تفصل بين واجهة الاستخدام وبين محركات التنفيذ الخلفية مثل n8n وZapier وAlbato وMake. بدل بناء التدفقات المعقّدة يدويًا، يدير السمسار تشغيل المهام، مراقبة الأخطاء، وتخزين المفاتيح المشفّرة في مكان واحد.',
+    a: `هو طبقة القيادة بينك وبين محرك الأتمتة — ${engineReach('ar')}. بدل ربط تدفقات الـWebhook يدويًا، يطلق السمسار التشغيلات ويتابع حالتها ويحفظ المفاتيح مشفّرة بمعيار AES-256-GCM في مكان واحد.`,
   },
   {
     q: 'كيف يختار الاستوديو اللحظات التي يقصّها من الفيديو الطويل؟',
@@ -755,7 +1047,7 @@ export const FAQ_AR: { q: string; a: string }[] = [
   },
   {
     q: 'ماذا يحدث إن تعذّر النشر على إحدى المنصات أو توقّف محرك الأتمتة؟',
-    a: 'يعزل السمسار الخطأ في المنصة المتأثرة فقط ويكمل النشر على بقية المنصات، ثم يعرض تشخيصًا فوريًا للسبب (مثل انتهاء صلاحية رمز OAuth أو خطأ في عقدة n8n/Zapier/Albato) مع زر إصلاح مباشر.',
+    a: 'يعزل السمسار الخطأ في المنصة المتأثرة فقط ويكمل النشر على بقية المنصات، ثم يعرض تشخيصًا فوريًا للسبب (مثل انتهاء صلاحية رمز OAuth أو فشل تشغيلة على محرك الأتمتة) مع زر إصلاح مباشر.',
   },
   {
     q: 'كيف تُحمى بياناتي ومفاتيح الربط السحابية؟',
@@ -847,9 +1139,54 @@ export const FOOT_COLS_AR: { title: string; links: { label: string; href: string
   },
 ];
 
+/* ── the hero's dashboard preview ───────────────────────────────────────────
+   It runs on demo rows (`lib/_demo`), so what it says has to say so: a button
+   there adds sample data, it does not dispatch anything. */
+export const FRAME = {
+  sampleBatch: 'Add Sample Batch',
+  sampleTitle: 'Sample batch added',
+  sampleMessage: 'Preview data only — nothing was sent.',
+  trendSub: (total: number) => `${siteNumEn.format(total)} events · sample data`,
+} as const;
+
+export const FRAME_AR = {
+  sampleBatch: 'أضف دفعة تجريبية',
+  sampleTitle: 'أُضيفت دفعة تجريبية',
+  sampleMessage: 'بيانات للعرض فقط — لم يُرسَل شيء.',
+  trendSub: (total: number) => `الأحداث: ${siteNumAr.format(total)} · بيانات تجريبية`,
+} as const;
+
+export const STEPS_HEAD = { label: 'HOW A RUN MOVES · 3 PHASES' } as const;
+export const STEPS_HEAD_AR = { label: 'كيف يمضي التشغيل · ٣ مراحل' } as const;
+
+/** The footer's chips: one plain fact, then registry items that carry their own state. */
+const FOOTER_CHIP_IDS = ['storage', 'cloudSlots'] as const satisfies readonly BrokerItemId[];
+
+export const FOOTER = {
+  tagline: 'The Intelligent Automation Broker',
+  blurb: `An automation broker over your workflow engine — ${engineReach('en')} — with publishing to five social networks.`,
+  chipIds: FOOTER_CHIP_IDS,
+} as const;
+
+export const FOOTER_AR = {
+  tagline: 'سمسار الأتمتة الإدراكي الموحّد',
+  blurb: `سمسار أتمتة فوق محرك المسارات الخاص بك — ${engineReach('ar')} — مع النشر على خمس منصات اجتماعية.`,
+  chipIds: FOOTER_CHIP_IDS,
+} as const;
+
+/** `app/page.tsx` metadata — English, like every other `<meta>` on the site. */
+export const SITE_META = {
+  description: `Run workflows, AI steps and media pipelines from one command center — on ${engineReach('en')}.`,
+  ogDescription: `Turn an idea into a workflow that runs by itself — on ${engineReach('en')}.`,
+} as const;
+
 export function getSiteContent(locale: Locale = 'en') {
   const isAr = locale === 'ar';
   return {
+    BROKER_NAME: isAr ? BROKER_NAME_AR : BROKER_NAME,
+    FRAME: isAr ? FRAME_AR : FRAME,
+    STEPS_HEAD: isAr ? STEPS_HEAD_AR : STEPS_HEAD,
+    FOOTER: isAr ? FOOTER_AR : FOOTER,
     siteNum: isAr ? siteNumAr : siteNumEn,
     PLATFORMS: isAr ? PLATFORMS_AR : PLATFORMS,
     PLATFORM_MARKS: isAr ? PLATFORM_MARKS_AR : PLATFORM_MARKS,

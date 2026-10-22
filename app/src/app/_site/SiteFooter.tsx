@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { getSiteContent } from './content';
 import { usePrefs } from '@/lib/prefs';
 import { Logomark } from '@/components/ui/Icon';
+import { BuildChip } from '@/components/ui/SoonBadge';
 
 export function SiteFooter() {
   const { locale } = usePrefs();
-  const { FOOT_COLS } = getSiteContent(locale);
+  const { BROKER_NAME, FOOTER, FOOT_COLS } = getSiteContent(locale);
   const isAr = locale === 'ar';
 
   return (
@@ -20,28 +21,19 @@ export function SiteFooter() {
               <Logomark size={34} />
               <div className="flex flex-col">
                 <span className="text-sub font-bold tracking-tight text-ink-900">UwUMat9</span>
-                <span className="text-xs text-ink-500">
-                  {isAr
-                    ? 'سمسار الأتمتة الإدراكي الموحّد'
-                    : 'The Intelligent Automation Broker'}
-                </span>
+                <span className="text-xs text-ink-500">{FOOTER.tagline}</span>
               </div>
             </Link>
-            <p className="mt-4 max-w-[36ch] text-body leading-relaxed text-ink-600">
-              {isAr
-                ? 'منصة وساطة ذكية تقود وكلاء الذكاء الاصطناعي ومحركات الأتمتة العالمية (n8n · Zapier · Albato · Make) والأنظمة السحابية وقنوات النشر من مركز قيادة واحد.'
-                : 'A cognitive orchestration platform uniting autonomous AI agents, global automation engines (n8n · Zapier · Albato · Make), cloud APIs, and multi-network publishing.'}
-            </p>
+            <p className="mt-4 max-w-[36ch] text-body leading-relaxed text-ink-600">{FOOTER.blurb}</p>
+            {/* One plain fact, then registry items that carry their own state. The
+                row used to say "AWS Cloud Ready" — there is no AWS adapter. */}
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="ltr-num rounded-sm border border-ink-200 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-ink-700">
-                AWS Cloud Ready
-              </span>
-              <span className="ltr-num rounded-sm border border-ink-200 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-ink-700">
-                Google Cloud OAuth
-              </span>
-              <span className="ltr-num rounded-sm border border-ink-200 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-ink-700">
+              <span className="inline-flex shrink-0 items-center rounded-sm border border-ink-200 bg-white px-2 py-0.5 text-xs font-semibold text-ink-700">
                 AES-256-GCM
               </span>
+              {FOOTER.chipIds.map((id) => (
+                <BuildChip key={id} id={id} name={BROKER_NAME(id)} />
+              ))}
             </div>
           </div>
 
