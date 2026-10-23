@@ -56,6 +56,14 @@ export function PrefsProvider({
 }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
   const [currency, setCurrency] = useState<Currency>('USD');
+  /**
+   * A page rendered per request nests a provider that knows the language on the
+   * first byte (the dashboard, the landing, the sign-in pages). What sits outside
+   * it — the mascot, under the root's provider — reads the enclosing one, so a
+   * switch made inside is passed outward too, or the mascot keeps talking in the
+   * language the page just left. `undefined` at the root.
+   */
+  const setEnclosingLocale = useContext(Ctx)?.setLocale;
 
   useEffect(() => {
     const saved = readCookieLocale();
@@ -82,13 +90,14 @@ export function PrefsProvider({
    */
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
+    setEnclosingLocale?.(next);
     const dir = dirOf(next);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = next;
       document.documentElement.dir = dir;
       document.cookie = `${LOCALE_COOKIE}=${next};path=/;max-age=31536000;samesite=lax`;
     }
-  }, []);
+  }, [setEnclosingLocale]);
 
   const value = useMemo<Prefs>(
     () => ({

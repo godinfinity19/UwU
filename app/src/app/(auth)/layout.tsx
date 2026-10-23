@@ -1,4 +1,6 @@
 import { AuthAsidePanel, AuthFooterBar, AuthHeaderBar } from './_components/AuthBits';
+import { readLocale } from '@/lib/locale-server';
+import { PrefsProvider } from '@/lib/prefs';
 import { appUrl } from '@/lib/urls';
 
 /**
@@ -7,11 +9,16 @@ import { appUrl } from '@/lib/urls';
  *
  * Designed with a centered, high-contrast card on the form side and an
  * investor-grade Automation Broker showcase panel on the ink side (`lg:`).
+ *
+ * The visitor's language is read from the cookie on the server, so a sign-in
+ * page opens in Arabic for an Arabic reader instead of switching after the
+ * page loads. That makes `/forgot` render per request like its two siblings.
  */
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   const mainSiteUrl = appUrl() || 'https://uwumat9.com';
 
   return (
+    <PrefsProvider initialLocale={await readLocale()}>
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)]">
       <div className="relative flex flex-col justify-between px-4 py-4 sm:px-8 lg:px-12 lg:py-5">
         {/* Subtle ambient background dots */}
@@ -33,6 +40,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
       <AuthAsidePanel />
     </div>
+    </PrefsProvider>
   );
 }
 

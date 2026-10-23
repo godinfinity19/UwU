@@ -265,7 +265,10 @@ No half-features. No dead buttons. No silent skips.
   the loads. Revisit only on a release that compares props in the insertion effect (≥ 14.6), and
   verify any change to how motion loads with several fresh loads, not one (`ME-23`).
 - **Copy is keys** (`lib/messages.ts`, ADR-057) and counts are plural-aware: `t('runs.count',
-  { n })` picks `runs.count.one` / `.two` / `.many` when the table has them.
+  { n })` picks `runs.count.one` / `.two` / `.many` when the table has them. A page rendered per
+  request reads `readLocale()` and nests `PrefsProvider`, so its first byte is in the visitor's
+  language (dashboard, landing, sign-in); a static page still paints English first (`PRD-13`) —
+  check the other language from the first frame with the CPU throttled, not from a screenshot.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
   the organisation group + help + account are behind the top-bar menu, search is a button.
 - **The public site (ADR-063) is built from the same parts.** `_site/content.ts` holds only what

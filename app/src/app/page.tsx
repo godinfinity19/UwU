@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
+import { readLocale } from '@/lib/locale-server';
+import { PrefsProvider } from '@/lib/prefs';
+
 import { SITE_META } from './_site/content';
 import { Landing } from './_site/Landing';
 
@@ -16,6 +19,10 @@ export const dynamic = 'force-dynamic';
  *
  * The description names engines, so it is composed from the registry in
  * `content.ts` — a search snippet is the page too (ADR-058).
+ *
+ * The page is rendered per request anyway (the host check), so it reads the
+ * visitor's language there too: an Arabic visitor gets Arabic on the first
+ * byte instead of English for the second or so until the browser switches it.
  */
 export const metadata: Metadata = {
   title: SITE_META.title,
@@ -32,5 +39,9 @@ export default async function RootPage() {
   if (host.startsWith('dashboard.')) {
     redirect('/overview');
   }
-  return <Landing />;
+  return (
+    <PrefsProvider initialLocale={await readLocale()}>
+      <Landing />
+    </PrefsProvider>
+  );
 }
