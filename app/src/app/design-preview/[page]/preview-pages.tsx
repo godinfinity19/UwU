@@ -8,9 +8,13 @@ import { HelpView } from '@/app/(dashboard)/help/help-view';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 import { ServersView } from '@/app/(dashboard)/servers/servers-view';
+import { KeyRotationCard } from '@/app/(dashboard)/settings/key-rotation';
+import { OrgForm } from '@/app/(dashboard)/settings/org-form';
 import { TeamClient } from '@/app/(dashboard)/team/team-client';
 import { WorkflowsView } from '@/app/(dashboard)/workflows/workflows-view';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
+import { useT } from '@/lib/prefs';
+import { PageHeader } from '@/components/shell/PageHeader';
 
 import type { PreviewPage } from './pages';
 
@@ -26,9 +30,22 @@ const INVITES: PendingInvite[] = [
   { id: 'i-2', email: 'partner@example.com', role: 'owner', token: 'preview-link-for-an-owner-invite', expiresAt: '2026-11-05T10:00:00.000Z', createdAt: '2026-10-22T10:00:00.000Z' },
 ];
 
+const ORG = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role: 'owner' as const, memberCount: MEMBERS.length };
+
 function TeamPreview(): JSX.Element {
-  const org = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role: 'owner' as const, memberCount: MEMBERS.length };
-  return <TeamClient org={org} myRole="owner" myUserId="u-owner" members={MEMBERS} invites={INVITES} pendingCount={INVITES.length} />;
+  return <TeamClient org={ORG} myRole="owner" myUserId="u-owner" members={MEMBERS} invites={INVITES} pendingCount={INVITES.length} />;
+}
+
+/** Settings as a platform administrator sees it — the only person the rotation card is rendered for. */
+function SettingsPreview(): JSX.Element {
+  const t = useT();
+  return (
+    <>
+      <PageHeader title={t('set.title')} lede={t('set.lede')} />
+      <OrgForm org={ORG} role="owner" />
+      <KeyRotationCard />
+    </>
+  );
 }
 
 const VIEWS: Record<PreviewPage, () => JSX.Element> = {
@@ -39,6 +56,7 @@ const VIEWS: Record<PreviewPage, () => JSX.Element> = {
   servers: ServersView,
   billing: BillingView,
   team: TeamPreview,
+  settings: SettingsPreview,
   help: HelpView,
 };
 

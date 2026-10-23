@@ -1,85 +1,107 @@
 'use client'
 
-import { useActionState, type JSX } from 'react'
-
+import { useActionState, type JSX, type ReactNode } from 'react'
 import { useFormStatus } from 'react-dom'
 
+import type { ActionState } from '@/lib/action-result'
+import { useT } from '@/lib/prefs'
 import { Button } from '@/components/ui/Button'
-import { rotateEncryptionKeyAction, type FormState } from './actions'
+import { Card } from '@/components/ui/Card'
+
+import { rotateEncryptionKeyAction } from './actions'
+
+const ACTIVE_KEY = 'TOKEN_ENCRYPTION_KEY'
+const PREVIOUS_KEY = 'TOKEN_ENCRYPTION_KEY_PREVIOUS'
+const NEW_KEY_COMMAND = `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
 
 /**
  * Encryption-key rotation — the one step of the runbook that belongs on a screen.
  *
- * The other three are env edits and redeploys, which is why this card spells the
- * whole sequence out rather than presenting a lone button. A control that
+ * The other steps are secret edits in Cloudflare, which is why the card spells
+ * the whole sequence out rather than presenting a lone button: a control that
  * rewrites every secret in the installation should not be reachable by someone
- * who does not know what the step before it was.
+ * who does not know what the step before it was. It is rendered for platform
+ * administrators only, and the action refuses everyone else on its own.
  *
- * It is safe to press twice: rows already sealed by the active key are skipped,
- * so a second run reports "nothing to rotate" instead of doing the work again.
+ * The secret names and the command stay out of the sentences — they are shown
+ * as code under the step that uses them, so Arabic text never has to carry an
+ * English identifier through its bidi run.
  */
 export function KeyRotationCard(): JSX.Element {
-  const [state, formAction] = useActionState<FormState, FormData>(rotateEncryptionKeyAction, null)
+  const t = useT()
+  const [state, formAction] = useActionState<ActionState, FormData>(rotateEncryptionKeyAction, null)
 
   return (
-    <section className="card mt-6 p-5">
-      <p className="eyebrow">Security</p>
-      <h2 className="mt-2 text-lead font-semibold text-fg">Rotate encryption key</h2>
+    <Card>
+      <p className="eyebrow">{t('set.security')}</p>
+      <h2 className="mt-2 text-lead font-semibold text-ink-900">{t('set.security.rotation')}</h2>
+      <p className="mt-2 max-w-[62ch] text-body leading-relaxed text-ink-600">{t('set.security.rotation.sub')}</p>
 
-      <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-muted">
-        All secrets — engine API keys and tokens, webhook secrets and provider keys — are stored encrypted under a single master
-        key in your server environment. If that key is ever exposed, rotate it here: set a new key, then re-encrypt
-        every stored secret under the new key.
-      </p>
-
-      <ol className="mt-4 space-y-2 text-sm leading-relaxed text-muted-strong">
-        <li>
-          <span className="text-fg">1.</span> Generate a new key:{' '}
-          <code className="ltr rounded bg-card2 px-1.5 py-0.5 text-mono-xs">
-            node -e &quot;console.log(require(&apos;crypto&apos;).randomBytes(32).toString(&apos;base64&apos;))&quot;
-          </code>
-        </li>
-        <li>
-          <span className="text-fg">2.</span> In <code className="ltr text-mono-xs">.env</code> on the server: move the
-          current value to <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY_PREVIOUS</code>, set the new value in{' '}
-          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY</code>, and redeploy. Nothing breaks — the previous
-          key still decrypts what it sealed.
-        </li>
-        <li>
-          <span className="text-fg">3.</span> Click the button below.
-        </li>
-        <li>
-          <span className="text-fg">4.</span> Remove{' '}
-          <code className="ltr text-mono-xs">TOKEN_ENCRYPTION_KEY_PREVIOUS</code> and redeploy — until this step, the
-          old key remains valid.
-        </li>
+      <ol className="mt-4 flex flex-col gap-3 text-body leading-relaxed text-ink-700">
+        <Step n={1} text={t('set.rotate.step1')}>
+          <Code>{NEW_KEY_COMMAND}</Code>
+        </Step>
+        <Step n={2} text={t('set.rotate.step2')}>
+          <Code>
+            {PREVIOUS_KEY} ← {t('set.rotate.current')}
+          </Code>
+          <Code>
+            {ACTIVE_KEY} ← {t('set.rotate.new')}
+          </Code>
+        </Step>
+        <Step n={3} text={t('set.rotate.step3')} />
+        <Step n={4} text={t('set.rotate.step4')}>
+          <Code>{PREVIOUS_KEY}</Code>
+        </Step>
       </ol>
 
       <form action={formAction} className="mt-5">
         <SubmitButton />
       </form>
 
-      {state && (
+      {state ? (
         <p
           role="status"
           className={
             state.ok
-              ? 'mt-4 rounded-xl border border-success/40 bg-card2/60 px-4 py-3 text-sm leading-relaxed text-success'
-              : 'mt-4 rounded-xl border border-danger/40 bg-card2/60 px-4 py-3 text-sm leading-relaxed text-danger'
+              ? 'mt-4 rounded-in border border-success-line bg-success-wash/70 px-4 py-3 text-body leading-relaxed text-success-ink'
+              : 'mt-4 rounded-in border border-critical-line bg-critical-wash/70 px-4 py-3 text-body leading-relaxed text-critical-ink'
           }
         >
-          {state.message}
+          {t(state.key, state.params)}
         </p>
-      )}
-    </section>
+      ) : null}
+    </Card>
+  )
+}
+
+function Step({ n, text, children }: { n: number; text: string; children?: ReactNode }): JSX.Element {
+  return (
+    <li className="flex gap-2">
+      <span className="tnum shrink-0 font-semibold text-ink-900">{n}.</span>
+      <div className="flex min-w-0 flex-col gap-[6px]">
+        <span>{text}</span>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+/** A command or a secret name: left-to-right inside either language, and wraps instead of overflowing on a phone. */
+function Code({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <code dir="ltr" className="block self-start break-all rounded-sm bg-ink-50 px-2 py-1 text-start font-mono text-mono-xs text-ink-700">
+      {children}
+    </code>
   )
 }
 
 function SubmitButton(): JSX.Element {
+  const t = useT()
   const { pending } = useFormStatus()
   return (
     <Button type="submit" variant="outline" disabled={pending}>
-      {pending ? 'Re-encrypting…' : 'Re-encrypt all secrets with active key'}
+      {pending ? t('set.rotate.working') : t('set.rotate.submit')}
     </Button>
   )
 }

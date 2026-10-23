@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import { getActiveOrg } from '@/lib/org/active'
 import { translate } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
+import { isPlatformAdmin } from '@/lib/platform/admins'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { OrgForm } from '@/app/(dashboard)/settings/org-form'
 import { PageHeader } from '@/components/shell/PageHeader'
@@ -16,9 +17,10 @@ export const metadata: Metadata = { title: 'Settings — UwUMat9' }
 /**
  * Settings — the workspace (name, slug, image) and its security.
  *
- * Rotation rewrites secrets for the whole installation, so the card is not
- * rendered for anyone but the owner — and the action refuses again on its own,
- * because hiding a Server Action's button hides nothing.
+ * Rotation rewrites secrets for the whole installation, so the card is
+ * rendered for platform administrators only (`SEC-40`) — and the action
+ * refuses everyone else on its own, because hiding a Server Action's button
+ * hides nothing.
  */
 export default async function SettingsPage(): Promise<JSX.Element> {
   const supabase = await createSupabaseServerClient()
@@ -29,7 +31,7 @@ export default async function SettingsPage(): Promise<JSX.Element> {
     <>
       <PageHeader title={translate(locale, 'set.title')} lede={translate(locale, 'set.lede')} />
       <OrgForm org={active.org} role={active.role} />
-      {active.role === 'owner' && <KeyRotationCard />}
+      {isPlatformAdmin(active.userId) ? <KeyRotationCard /> : null}
     </>
   )
 }

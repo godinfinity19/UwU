@@ -14,14 +14,15 @@ import type { Database } from '@/types/db'
  *
  *   1. Generate a new 32-byte key:
  *      `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
- *   2. In the server's `.env`: move the CURRENT value to
- *      `TOKEN_ENCRYPTION_KEY_PREVIOUS`, put the NEW one in `TOKEN_ENCRYPTION_KEY`,
- *      and redeploy. Nothing breaks at this point — old rows are still readable
- *      through the previous key.
- *   3. Run this (Settings → «تدوير مفتاح التشفير»). Every row is rewritten under
- *      the new key.
- *   4. Delete `TOKEN_ENCRYPTION_KEY_PREVIOUS` and redeploy. The old key can now
- *      open nothing.
+ *   2. In the Worker's secrets (Cloudflare → Workers → uwumat9-app → Settings →
+ *      Variables and Secrets): save the CURRENT value — from the offline copy,
+ *      since a Worker secret cannot be read back — as
+ *      `TOKEN_ENCRYPTION_KEY_PREVIOUS`, and the NEW one as `TOKEN_ENCRYPTION_KEY`.
+ *      Cloudflare applies secrets at once. Nothing breaks at this point — old
+ *      rows are still readable through the previous key.
+ *   3. Run this (Settings → Encryption key rotation; platform administrators
+ *      only, `SEC-40`). Every row is rewritten under the new key.
+ *   4. Delete `TOKEN_ENCRYPTION_KEY_PREVIOUS`. The old key can now open nothing.
  *
  * ## Why it is written to be re-runnable
  *

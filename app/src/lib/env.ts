@@ -142,6 +142,36 @@ export function buildSha(): string | null {
   return process.env.NEXT_PUBLIC_BUILD_SHA?.trim() || null
 }
 
+const userIdSchema = z.string().uuid()
+
+/**
+ * Parse an allowlist of Supabase user ids — comma- or space-separated. An entry
+ * that is not a UUID is dropped rather than trusted, so a typo can only ever
+ * shrink the list. Exported for its tests; read the list through
+ * `platformAdminIds()`.
+ */
+export function parseUserIds(raw: string | undefined): ReadonlySet<string> {
+  const ids = (raw ?? '')
+    .split(/[\s,]+/)
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => userIdSchema.safeParse(value).success)
+  return new Set(ids)
+}
+
+/**
+ * The people who operate the INSTALLATION rather than an organization in it —
+ * `PLATFORM_ADMIN_USER_IDS`, a Worker secret holding Supabase user ids.
+ *
+ * Every signup owns an organization, so "owner" says nothing about who may run
+ * an operation that touches every tenant (ISSUES `SEC-40`). Ids, not emails:
+ * an id exists only for an account that already exists, while an allowlisted
+ * email nobody has registered yet could be claimed by whoever signs up first.
+ * Unset means nobody — fail closed.
+ */
+export function platformAdminIds(): ReadonlySet<string> {
+  return parseUserIds(process.env.PLATFORM_ADMIN_USER_IDS)
+}
+
 /**
  * The design preview route (`/design-preview/*`) renders the dashboard on
  * fixture data with no session. It is a development tool and exists only

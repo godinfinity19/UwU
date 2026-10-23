@@ -248,11 +248,27 @@ const en = {
   /* ── settings ─────────────────────────────────────────────────────────── */
   'set.title': 'Settings',
   'set.lede': 'The workspace, its security and what members may do.',
-  'set.workspace': 'Workspace',
-  'set.security': 'Security',
+  'set.security': 'Installation security',
   'set.security.rotation': 'Encryption key rotation',
-  'set.security.rotation.sub': 'Re-encrypts every stored credential with the current key. Owners only.',
-  'set.danger': 'Danger zone',
+  'set.security.rotation.sub':
+    'Every engine API key, token and webhook secret — in every organization on this installation — is sealed with one master key kept as a Worker secret. If it may have been exposed, replace it and re-seal everything here. Only platform administrators see this card.',
+  'set.rotate.step1': 'Generate a new 32-byte key on your computer:',
+  'set.rotate.step2':
+    'In Cloudflare, open Workers, then uwumat9-app, then Settings, then Variables and Secrets. Save your current key (from your offline copy) and the new one there, as these two secrets. Cloudflare applies secrets at once, and nothing breaks: the previous key still opens what it sealed.',
+  'set.rotate.step3': 'Press the button below. Pressing it twice is safe: values already sealed with the new key are skipped.',
+  'set.rotate.step4': 'Delete the previous-key secret. Until you do, the old key still opens everything.',
+  'set.rotate.current': 'your current key',
+  'set.rotate.new': 'the new key',
+  'set.rotate.submit': 'Re-seal every secret with the active key',
+  'set.rotate.working': 'Re-sealing…',
+  'set.rotate.err.notAdmin': 'Key rotation is limited to the platform administrators of this installation.',
+  'set.rotate.err.crashed': 'Rotation stopped before it finished. Rows already re-sealed are fine and the rest are untouched — run it again to finish.',
+  'set.rotate.partial':
+    'Values re-sealed: {rewritten}. Values that failed: {failed} — none of them was overwritten. Most likely the previous-key secret is missing: add it and run this again.',
+  'set.rotate.nothing': 'Nothing to rotate — every value ({current}) is already sealed with key “{key}”.',
+  'set.rotate.done': 'Values re-sealed with key “{key}”: {rewritten} of {scanned}.',
+  'set.rotate.done.previous':
+    'Values re-sealed with key “{key}”: {rewritten} of {scanned}. Now delete the previous-key secret — until you do, the old key still opens everything.',
 
   /* ── billing ──────────────────────────────────────────────────────────── */
   'bill.title': 'Billing',
@@ -646,11 +662,27 @@ const ar = {
 
   'set.title': 'الإعدادات',
   'set.lede': 'مساحة العمل، وأمانها، وما يُسمح للأعضاء بفعله.',
-  'set.workspace': 'مساحة العمل',
-  'set.security': 'الأمان',
+  'set.security': 'أمان المنصّة',
   'set.security.rotation': 'تدوير مفتاح التشفير',
-  'set.security.rotation.sub': 'يعيد تشفير كل بيانات الاعتماد المحفوظة بالمفتاح الحالي. للمالكين فقط.',
-  'set.danger': 'منطقة الخطر',
+  'set.security.rotation.sub':
+    'كل مفاتيح API والتوكنات وأسرار الـwebhook للمحرّكات — في كل مؤسسة على هذه المنصّة — مختومة بمفتاح رئيسي واحد محفوظ كسرّ في الـWorker. إن احتُمل أنه انكشف، فاستبدله وأعِد ختم كل شيء من هنا. لا يرى هذه البطاقة إلا مديرو المنصّة.',
+  'set.rotate.step1': 'أنشئ مفتاحًا جديدًا بطول 32 بايت على جهازك:',
+  'set.rotate.step2':
+    'في Cloudflare افتح Workers، ثم uwumat9-app، ثم Settings، ثم Variables and Secrets. احفظ هناك مفتاحك الحالي (من نسختك الاحتياطية) والمفتاح الجديد، في هذين السرّين. تطبّق Cloudflare الأسرار فورًا، ولا يتعطّل شيء: المفتاح السابق ما زال يفتح ما ختمه.',
+  'set.rotate.step3': 'اضغط الزر بالأسفل. الضغط مرتين آمن: القيم المختومة بالمفتاح الجديد تُتخطّى.',
+  'set.rotate.step4': 'احذف سرّ المفتاح السابق. حتى تحذفه، يظل المفتاح القديم يفتح كل شيء.',
+  'set.rotate.current': 'مفتاحك الحالي',
+  'set.rotate.new': 'المفتاح الجديد',
+  'set.rotate.submit': 'أعِد ختم كل الأسرار بالمفتاح النشط',
+  'set.rotate.working': 'جارٍ إعادة الختم…',
+  'set.rotate.err.notAdmin': 'تدوير المفتاح مقصور على مديري هذه المنصّة.',
+  'set.rotate.err.crashed': 'توقّف التدوير قبل أن يكتمل. الصفوف التي أُعيد ختمها سليمة والباقي لم يُمَس — شغّله مرة أخرى ليكتمل.',
+  'set.rotate.partial':
+    'القيم المُعاد ختمها: {rewritten}. القيم التي فشلت: {failed} — ولم يُكتب فوق أيٍّ منها. الأرجح أن سرّ المفتاح السابق غير موجود: أضِفه وشغّل هذا مرة أخرى.',
+  'set.rotate.nothing': 'لا شيء لتدويره — كل القيم ({current}) مختومة أصلًا بالمفتاح «{key}».',
+  'set.rotate.done': 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}.',
+  'set.rotate.done.previous':
+    'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}. احذف الآن سرّ المفتاح السابق — حتى تحذفه، يظل المفتاح القديم يفتح كل شيء.',
 
   'bill.title': 'الفوترة',
   'bill.lede': 'الخطط لم تُفعَّل بعد. كل شيء في مساحة العمل مجاني خلال فترة الإطلاق.',

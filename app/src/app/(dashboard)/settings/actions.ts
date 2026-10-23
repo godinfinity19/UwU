@@ -1,84 +1,51 @@
 'use server'
 
+import { fail, succeed, type ActionResult, type ActionState } from '@/lib/action-result'
+import { rotateEncryptedColumns, type RotationReport } from '@/lib/crypto/rotate'
+import { isPlatformAdmin } from '@/lib/platform/admins'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { getActiveOrg } from '@/lib/org/active'
-import { rotateEncryptedColumns } from '@/lib/crypto/rotate'
-
-export type FormState = { ok: boolean; message: string } | null
 
 /**
  * Re-seal every stored secret under the active encryption key.
  *
- * ## Why this is gated on `owner` rather than on a capability
+ * ## Why this is gated on a platform administrator, not on a role
  *
- * The encryption key belongs to the DEPLOYMENT, not to a tenant: this pass
- * rewrites `org_secrets` and `engine_connections` for every organisation on the
- * box, not only the one the caller is acting as. There is no capability for
- * "may act on the whole installation", because the capability table describes
- * what a role may do INSIDE an org — so `settings.write` would be wrong here in
- * a way that reads correct, since `admin` holds it.
- *
- * `owner` is the honest interim while this installation has one real tenant.
- * **When a second paying agency exists, this control has to move off the tenant
- * settings page onto a platform-admin surface**, or one customer's owner is
- * pressing a button that rewrites another customer's secrets.
+ * The encryption key belongs to the INSTALLATION: this pass rewrites
+ * `org_secrets` and `engine_connections` for every organization, not only the
+ * caller's. Roles describe what a person may do inside one organization — and
+ * every signup owns one, so "owner" admitted anyone with an account, who could
+ * then read installation-wide counts and run a maintenance step out of its
+ * runbook order (ISSUES `SEC-40`). `isPlatformAdmin` reads an allowlist of
+ * user ids the operator sets as a Worker secret; unset admits nobody.
  */
-export async function rotateEncryptionKeyAction(
-  _prev: FormState,
-  _formData: FormData,
-): Promise<FormState> {
+export async function rotateEncryptionKeyAction(_prev: ActionState, _formData: FormData): Promise<ActionResult> {
   const supabase = await createSupabaseServerClient()
-
-  let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
-  try {
-    ;({ role } = await getActiveOrg(supabase))
-  } catch {
-    return { ok: false, message: 'Could not verify your account. Please sign in again.' }
-  }
-  if (role !== 'owner') {
-    return { ok: false, message: 'Encryption key rotation is restricted to the organization owner.' }
-  }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return fail('err.signIn')
+  if (!isPlatformAdmin(user.id)) return fail('set.rotate.err.notAdmin')
 
   try {
-    const report = await rotateEncryptedColumns()
-
-    if (report.failures.length > 0) {
-      console.error('[rotate] failures:', report.failures)
-      return {
-        ok: false,
-        message:
-          `Re-encrypted ${report.rewritten} values, but ${report.failures.length} failed — ` +
-          'no failed row was overwritten, and its data remains intact. Most likely the previous key is not configured: ' +
-          'set the old key in TOKEN_ENCRYPTION_KEY_PREVIOUS and try again.',
-      }
-    }
-
-    if (report.rewritten === 0) {
-      return {
-        ok: true,
-        message:
-          `Nothing to rotate — all secrets (${report.alreadyCurrent}) are already encrypted with the active key ` +
-          `"${report.activeKeyId}".`,
-      }
-    }
-
-    /* The last step is a human one and the screen has to say so: while
-       TOKEN_ENCRYPTION_KEY_PREVIOUS is still set, the retired key can still open
-       everything, which is the state rotation exists to leave. */
-    const tail = report.previousKeyConfigured
-      ? ' Now remove TOKEN_ENCRYPTION_KEY_PREVIOUS from your server environment and redeploy — until then, the old key remains accepted.'
-      : ''
-
-    return {
-      ok: true,
-      message:
-        `Re-encrypted ${report.rewritten} values with key "${report.activeKeyId}"` +
-        (report.alreadyCurrent ? ` (${report.alreadyCurrent} were already current)` : '') +
-        '.' +
-        tail,
-    }
+    return answerFor(await rotateEncryptedColumns())
   } catch (e) {
     console.error('[rotate] failed:', e instanceof Error ? e.message : e)
-    return { ok: false, message: 'Could not complete key rotation — check the server logs.' }
+    return fail('set.rotate.err.crashed')
   }
+}
+
+/** What the person who pressed the button needs to hear, and do next. */
+function answerFor(report: RotationReport): ActionResult {
+  if (report.failures.length > 0) {
+    console.error('[rotate] failures:', report.failures)
+    return fail('set.rotate.partial', { rewritten: report.rewritten, failed: report.failures.length })
+  }
+  if (report.rewritten === 0) {
+    return succeed('set.rotate.nothing', { current: report.alreadyCurrent, key: report.activeKeyId })
+  }
+  /* The last step is a human one and the screen has to say so: while the
+     previous key is still set, it can still open everything — the state
+     rotation exists to leave. */
+  const params = { rewritten: report.rewritten, scanned: report.scanned, key: report.activeKeyId }
+  return succeed(report.previousKeyConfigured ? 'set.rotate.done.previous' : 'set.rotate.done', params)
 }
