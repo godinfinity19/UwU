@@ -6,15 +6,15 @@ export const metadata: Metadata = { title: 'Acceptable Use Policy — UwUMat9' }
 
 const CONTENT_EN = `<header>
   <h1>Acceptable Use Policy</h1>
-  <p>The rules governing how you use the <span>UwUMat9</span> platform · Last updated: July 2026</p>
+  <p>The rules governing how you use the <span>UwUMat9</span> platform · Last updated: October 2026</p>
 </header>
 
 <section>
   <div>
   <p>
     This Acceptable Use Policy defines what is permitted and what is prohibited when using <span>UwUMat9</span>.
-    Our goal is straightforward: keep the platform safe and reliable for creators and teams, and protect the standing
-    of your connected social accounts. By using the Service, you agree to this policy, which forms an integral part of our
+    Our goal is straightforward: keep the platform safe and reliable for businesses and teams, and protect the standing
+    of the engines and accounts your workflows use. By using the Service, you agree to this policy, which forms an integral part of our
     <a href="/terms">Terms of Service</a> and should be read alongside our <a href="/privacy">Privacy Policy</a>.
   </p>
 
@@ -38,10 +38,10 @@ const CONTENT_EN = `<header>
     <li>Creating fake or duplicate accounts to circumvent platform rate limits or policies.</li>
   </ul>
 
-  <h3>1.3 Violating Third-Party Platform Policies</h3>
+  <h3>1.3 Violating Third-Party Policies</h3>
   <ul>
-    <li>Breaching the terms or community guidelines of destination platforms including <span>TikTok</span>, <span>YouTube</span>, <span>Instagram</span>, <span>Facebook</span>, and <span>Snapchat</span>.</li>
-    <li>Using the Service to bypass restrictions or bans imposed on your account by those platforms.</li>
+    <li>Breaching the terms or guidelines of the engines, apps and platforms your workflows connect to or send to.</li>
+    <li>Using the Service to bypass restrictions or bans imposed on your account by those providers.</li>
   </ul>
 
   <h3>1.4 Intellectual Property &amp; Privacy Infringement</h3>
@@ -61,9 +61,9 @@ const CONTENT_EN = `<header>
 
   <h2>2. User Responsibility</h2>
   <p>
-    You are solely responsible for all content you process or publish through the platform and for all accounts you connect via
-    official <span>OAuth</span> flows. This includes ensuring you hold the necessary rights to the content and that everything you publish
-    complies with applicable laws and destination platform policies. While your connected account tokens are stored encrypted at rest,
+    You are solely responsible for all content your workflows process, send or publish and for every engine and account you connect.
+    This includes ensuring you have the right to connect them and hold the necessary rights to the content, and that everything your
+    workflows do complies with applicable laws and the providers' policies. While your engine keys are stored encrypted at rest,
     you remain responsible for your use of the Service and its outcomes.
   </p>
 
@@ -109,7 +109,7 @@ const CONTENT_EN = `<header>
 
 const CONTENT_AR = `<header>
   <h1>سياسة الاستخدام المقبول</h1>
-  <p>القواعد التي تحكم كيفية استخدامك لمنصّة <span>UwUMat9</span> · آخر تحديث: يوليو 2026</p>
+  <p>القواعد التي تحكم كيفية استخدامك لمنصّة <span>UwUMat9</span> · آخر تحديث: أكتوبر 2026</p>
 </header>
 
 <section>
@@ -117,7 +117,7 @@ const CONTENT_AR = `<header>
   <p>
     تحدّد سياسة الاستخدام المقبول هذه (<span>Acceptable Use Policy</span>) ما يُسمح به وما يُمنع
     عند استخدامك لمنصّة <span>UwUMat9</span>. الهدف بسيط: أن تبقى المنصّة مساحة آمنة وموثوقة
-    للمبدعين، وأن نحمي حساباتك المربوطة وسمعتها على المنصّات الاجتماعية. باستخدامك للخدمة فإنك توافق على هذه السياسة،
+    للأعمال والفرق، وأن نحمي المحرّكات والحسابات التي تستخدمها مساراتك وسمعتها. باستخدامك للخدمة فإنك توافق على هذه السياسة،
     وهي جزء لا يتجزأ من <a href="/terms">شروط الخدمة</a>، وتُقرأ جنبًا إلى جنب مع
     <a href="/privacy">سياسة الخصوصية</a>.
   </p>
@@ -142,10 +142,10 @@ const CONTENT_AR = `<header>
     <li>إنشاء حسابات وهمية أو متعددة بهدف الالتفاف على حدود المنصّات أو سياساتها.</li>
   </ul>
 
-  <h3>1.3 انتهاك سياسات المنصّات الخارجية</h3>
+  <h3>1.3 انتهاك سياسات الأطراف الخارجية</h3>
   <ul>
-    <li>مخالفة شروط وسياسات المنصّات التي تنشر إليها، بما فيها <span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>.</li>
-    <li>استخدام المنصّة للالتفاف على قيود أو حظر مفروض من تلك المنصّات على حسابك.</li>
+    <li>مخالفة شروط أو إرشادات المحرّكات والتطبيقات والمنصّات التي تتصل بها مساراتك أو ترسل إليها.</li>
+    <li>استخدام الخدمة للالتفاف على قيود أو حظر مفروض على حسابك من أولئك المزوّدين.</li>
   </ul>
 
   <h3>1.4 انتهاك حقوق الملكية أو الخصوصية</h3>
@@ -165,10 +165,9 @@ const CONTENT_AR = `<header>
 
   <h2>2. مسؤولية المستخدم</h2>
   <p>
-    أنت وحدك المسؤول عن كل محتوى تعالجه أو تنشره عبر المنصّة، وعن جميع الحسابات التي تربطها عبر
-    تسجيل الدخول الرسمي (<span>OAuth</span>). يشمل ذلك التأكد من امتلاكك للحقوق اللازمة على المحتوى،
-    والتزام كل ما تنشره بقوانين بلدك وبسياسات المنصّات المستهدَفة. الرموز المرتبطة بحساباتك تُخزَّن مشفَّرة،
-    لكنّك تبقى مسؤولًا عن استخدامك للخدمة ونتائج ذلك الاستخدام.
+    أنت وحدك المسؤول عن كل محتوى تعالجه مساراتك أو ترسله أو تنشره، وعن كل محرّك وحساب تربطه.
+    يشمل ذلك التأكد من أن لك حق ربطها وأنك تملك الحقوق اللازمة على المحتوى، وأن كل ما تفعله مساراتك
+    ملتزم بالقوانين وبسياسات المزوّدين. مفاتيح محرّكاتك تُخزَّن مشفَّرة، لكنّك تبقى مسؤولًا عن استخدامك للخدمة ونتائجه.
   </p>
 
   <h2>3. حقّنا في التعليق والإنهاء</h2>

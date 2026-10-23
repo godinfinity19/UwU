@@ -3,127 +3,157 @@ import type { Metadata } from 'next'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
- * Ported from uwumat9-site/privacy.html (install brief D4).
+ * The privacy policy, rewritten on 2026-10-23 to describe what the broker
+ * stores (ADR-061, ADR-063, ISSUES `PRD-10`). The legal clauses — rights,
+ * children, changes, transfers, the 30-day deletion commitment — are kept
+ * word for word from the 2026-07-14 version; only the facts about the service
+ * and its data changed. Pending the owner's review (OWNER_TASKS).
  *
- * This URL is registered with TikTok, Meta and Google as part of app review —
- * the English wording is preserved intact.
+ * This URL was registered with TikTok, Meta and Google during app review; the
+ * PATH must not change. The integrations those registrations describe were
+ * retired with the clip factory, which section 7 says in plain words.
  */
-export const metadata: Metadata = { title: 'Privacy Policy — UwUMat9' }
+export const metadata: Metadata = {
+  title: 'Privacy Policy — UwUMat9',
+  description: 'What UwUMat9 stores, why, for how long, and how to delete it.',
+}
 
-const CONTENT_EN = `<header>
-    <h1>Privacy Policy</h1>
-    <p>Last updated: July 14, 2026 · Effective date: July 14, 2026</p>
-  </header>
+const CONTENT_EN = `<h1>Privacy Policy</h1>
+<p>Last updated: October 23, 2026 · Effective date: October 23, 2026</p>
 
-  <section>
-    <div>
-    <h2>1. Who We Are</h2>
-    <p><strong>UwUMat9</strong> ("we", "us", "our") is a content automation platform that helps creators turn long-form videos into short-form vertical clips and publish them to their own connected social media accounts, including TikTok, YouTube and Instagram. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
+<h2>1. Who We Are</h2>
+<p><strong>UwUMat9</strong> ("we", "us", "our") is an automation broker operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, and shows you the status of the runs. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
-    <h2>2. Information We Collect</h2>
-    <ul>
-      <li><strong>Account information:</strong> your email address and basic profile details you provide when creating an account.</li>
-      <li><strong>Connected platform data:</strong> when you connect a social account (e.g. TikTok), we receive an OAuth access token, your platform user identifier and basic public profile information (display name, avatar) — only within the scopes you explicitly approve.</li>
-      <li><strong>Content you provide:</strong> videos, captions, titles, hashtags and scheduling preferences you create or upload for processing and publishing.</li>
-      <li><strong>Usage data:</strong> basic technical logs (timestamps, feature usage, error reports) used to keep the service reliable and secure.</li>
-    </ul>
-    <p>We do <strong>not</strong> collect or store your social media passwords. Authentication always happens directly on the platform's own login page via OAuth.</p>
-    <p><strong>Cookies &amp; similar technologies:</strong> the app uses strictly necessary cookies and local storage for authentication and session management only — no advertising or cross-site tracking cookies. This website loads fonts from Google Fonts, which means your IP address is sent to Google to serve the font files.</p>
+<h2>2. Information We Collect</h2>
+<ul>
+  <li><strong>Account information:</strong> your email address, the name you give us, and — if you sign in with Google — the name, email address and profile picture Google shares with our authentication provider.</li>
+  <li><strong>Workspace information:</strong> your workspace's name, its members, their roles and pending invitations.</li>
+  <li><strong>Engine connections:</strong> the address of each engine you connect, the label you give it, and the API key you enter for it. The key is encrypted before it is stored (section 5) and is never shown back to you.</li>
+  <li><strong>Workflows and runs:</strong> which workflows we installed for you, and for each run on a connected engine its workflow name, status, start and end times, and the error message the engine reported, if any.</li>
+  <li><strong>Server requests:</strong> what you tell us when you ask for a managed server.</li>
+  <li><strong>Usage data:</strong> basic technical logs (timestamps, feature usage, error reports) used to keep the service reliable and secure.</li>
+</ul>
+<p>We do <strong>not</strong> request or store the data your workflows process. When we read your runs, we ask your engine for their status and timing only — never for the execution data (the orders, messages and records that passed through a run), so it never leaves your engine.</p>
+<p><strong>Cookies &amp; similar technologies:</strong> the app uses strictly necessary cookies only — your sign-in session, the workspace you have open, and your language choice. There are no advertising or cross-site tracking cookies. Fonts are served from our own domain.</p>
 
-    <h2>3. How We Use Your Information</h2>
-    <ul>
-      <li>To provide the service: process your videos and upload or publish clips to the accounts you connected, <strong>only when you explicitly request or schedule it</strong>.</li>
-      <li>To maintain your platform connections (e.g. refreshing OAuth tokens).</li>
-      <li>To show you the status and performance of your published content.</li>
-      <li>To secure, debug and improve the service.</li>
-    </ul>
-    <p>We do <strong>not</strong> sell your personal data, and we do not use your data for third-party advertising.</p>
+<h2>3. How We Use Your Information</h2>
+<ul>
+  <li>To provide the service: test and use the engine connections you created, read run status from them, and install, activate or remove workflows <strong>only when you or a member of your workspace with permission asks for it</strong>.</li>
+  <li>To show you and your workspace the status of your engines, workflows and runs.</li>
+  <li>To answer your requests, including managed-server and custom-workflow requests.</li>
+  <li>To secure, debug and improve the service.</li>
+</ul>
+<p>We do <strong>not</strong> sell your personal data, and we do not use your data for third-party advertising.</p>
 
-    <h2>4. TikTok Platform Data</h2>
-    <p>When you connect your TikTok account, UwUMat9 uses TikTok's official APIs (including the Login Kit and the Content Posting API) with the scopes you approve, such as <span>user.info.basic</span>, <span>video.upload</span> and <span>video.publish</span>. Specifically:</p>
-    <ul>
-      <li>We access your basic TikTok profile (display name, avatar, open ID) to identify the connected account inside the app.</li>
-      <li>We upload or publish video content to your TikTok account <strong>only on your explicit instruction</strong> (a publish action or a schedule you configured).</li>
-      <li>Access and refresh tokens are stored <strong>encrypted at rest</strong> and are never shared with third parties.</li>
-      <li>We retain TikTok data only as long as your account connection is active. You can disconnect TikTok at any time from within UwUMat9, and you can additionally revoke access from your TikTok app settings (<em>Settings → Security &amp; permissions → Apps and services</em>). Upon disconnection, the associated tokens are deleted.</li>
-    </ul>
-    <p>Our use of TikTok data complies with the <a href="https://developers.tiktok.com/terms" rel="noopener">TikTok Developer Terms of Service</a>.</p>
+<h2>4. Your Engine and Its Key</h2>
+<ul>
+  <li>An engine's API key is sent only to the address you entered for that engine, and only from our server — it is never sent to your browser after you save it.</li>
+  <li>Before an engine address is saved or called, our server checks that it is a public address and refuses private, internal or local ones; it does not follow redirects to another host.</li>
+  <li>Removing a connection deletes its key, the record of the workflows we installed through it and its synced runs from UwUMat9 at once. Nothing on the engine itself is changed by removing it.</li>
+</ul>
 
-    <h2>5. Data Storage &amp; Security</h2>
-    <ul>
-      <li>All traffic between you, our servers and platform APIs is encrypted in transit (HTTPS/TLS).</li>
-      <li>OAuth tokens and other sensitive credentials are encrypted at rest using industry-standard authenticated encryption.</li>
-      <li>Access to production systems is restricted on a least-privilege basis.</li>
-    </ul>
+<h2>5. Data Storage &amp; Security</h2>
+<ul>
+  <li>All traffic between you, our servers and your engine is encrypted in transit (HTTPS/TLS).</li>
+  <li>Engine API keys and other secrets are encrypted at rest with AES-256-GCM; the encryption key can be rotated.</li>
+  <li>Each workspace's records are isolated at the database level, and every action is checked against the member's role on the server.</li>
+  <li>Access to production systems is restricted on a least-privilege basis.</li>
+</ul>
 
-    <h2>6. Data Retention &amp; Deletion</h2>
-    <ul>
-      <li>Platform tokens are deleted immediately when you disconnect the corresponding account.</li>
-      <li>Your content (clips, captions, schedules) is retained while your account is active so the service can function.</li>
-      <li>You may request full deletion of your account and all associated data at any time by emailing <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We complete deletion requests within 30 days.</li>
-    </ul>
+<h2>6. Data Retention &amp; Deletion</h2>
+<ul>
+  <li>An engine's key, installed-workflow records and runs are deleted immediately when you remove the connection.</li>
+  <li>Your account and workspace information is retained while your account is active so the service can function.</li>
+  <li>You may request full deletion of your account and all associated data at any time by emailing <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We complete deletion requests within 30 days. See also <a href="/data-deletion">Data Deletion</a>.</li>
+</ul>
 
-    <h2>7. Third-Party Services</h2>
-    <p>UwUMat9 interacts with third-party platforms solely to provide the service you request: TikTok (TikTok Pte. Ltd.), YouTube (Google LLC) and Meta platforms. Your use of those platforms is governed by their own terms and privacy policies. We also use reputable infrastructure providers (hosting, storage, databases) that process data on our behalf under standard data-protection safeguards.</p>
-    <p>UwUMat9's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
-    <p><strong>International transfers:</strong> our infrastructure providers may process data on servers located outside your country. Where that happens, we rely on the providers' standard data-protection safeguards and contractual commitments.</p>
+<h2>7. Third-Party Services</h2>
+<p>UwUMat9 runs on infrastructure providers that process data on our behalf under standard data-protection safeguards: <strong>Supabase</strong> (database and authentication) and <strong>Cloudflare</strong> (hosting and network). If you sign in with Google, Google's own terms and privacy policy apply to that sign-in. The automation engine you connect is yours, and its provider's terms apply to it.</p>
+<p>UwUMat9's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p><strong>Earlier social connections:</strong> until October 23, 2026, UwUMat9 also offered connections to TikTok, YouTube and Meta platforms for a video-clip service. That service has been retired and UwUMat9 no longer connects to those platforms. If you connected one of them before that date, you can revoke our access from the platform's own settings, and write to us to have any credential we still hold deleted.</p>
+<p><strong>International transfers:</strong> our infrastructure providers may process data on servers located outside your country. Where that happens, we rely on the providers' standard data-protection safeguards and contractual commitments.</p>
 
-    <h2>8. Your Rights</h2>
-    <p>Depending on your jurisdiction, you may have the right to access, correct, export or delete your personal data, and to object to or restrict certain processing. To exercise any of these rights, contact <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We respond to all legitimate requests within 30 days.</p>
+<h2>8. Your Rights</h2>
+<p>Depending on your jurisdiction, you may have the right to access, correct, export or delete your personal data, and to object to or restrict certain processing. To exercise any of these rights, contact <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. We respond to all legitimate requests within 30 days.</p>
 
-    <h2>9. Children's Privacy</h2>
-    <p>UwUMat9 is not directed to children under 13 (or the minimum age required in your jurisdiction), and we do not knowingly collect data from them. If you believe a child has provided us data, contact us and we will delete it.</p>
+<h2>9. Children's Privacy</h2>
+<p>UwUMat9 is not directed to children under 13 (or the minimum age required in your jurisdiction), and we do not knowingly collect data from them. If you believe a child has provided us data, contact us and we will delete it.</p>
 
-    <h2>10. Changes to This Policy</h2>
-    <p>We may update this policy from time to time. Material changes will be announced on this page with an updated "Last updated" date. Continued use of the service after changes means you accept the updated policy.</p>
+<h2>10. Changes to This Policy</h2>
+<p>We may update this policy from time to time. Material changes will be announced on this page with an updated "Last updated" date. Continued use of the service after changes means you accept the updated policy.</p>
 
-    <h2>11. Contact</h2>
-    <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
-    </div>
-  </section>`
+<h2>11. Contact</h2>
+<p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
-const CONTENT_AR = `<header>
-    <h1>سياسة الخصوصية</h1>
-    <p>آخر تحديث: 14 يوليو 2026 · تاريخ السريان: 14 يوليو 2026</p>
-  </header>
+const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
+<p>آخر تحديث: 23 أكتوبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+<p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
-  <section>
-    <div>
-    <span>العربية — ترجمة استرشادية، والنسخة الإنجليزية هي المرجع</span>
+<h2>1. من نحن</h2>
+<p><strong>UwUMat9</strong> سمسار أتمتة تشغّله شركة <strong>UwU Technologies LLC</strong>. يربط محرّك الأتمتة الذي تشغّله (مثل نسختك من n8n)، ويثبّت عليه مسارات العمل بطلبك، ويعرض لك حالة تشغيلاتها. للتواصل: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
-    <h2>1. من نحن</h2>
-    <p><strong><span>UwUMat9</span></strong> منصّة أتمتة محتوى تساعد صنّاع المحتوى على تحويل الفيديوهات الطويلة إلى مقاطع قصيرة رأسية ونشرها على حساباتهم المتصلة (<span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>). للتواصل: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
+<h2>2. البيانات التي نجمعها</h2>
+<ul>
+  <li><strong>بيانات الحساب:</strong> بريدك الإلكتروني والاسم الذي تعطينا إياه، وإن سجّلت الدخول عبر Google: الاسم والبريد وصورة الملف التي يشاركها Google مع مزوّد المصادقة لدينا.</li>
+  <li><strong>بيانات مساحة العمل:</strong> اسم مساحة العمل وأعضاؤها وأدوارهم والدعوات المعلّقة.</li>
+  <li><strong>اتصالات المحرّكات:</strong> عنوان كل محرّك تربطه، والاسم الذي تعطيه له، ومفتاح API الذي تدخله. المفتاح يُشفَّر قبل حفظه (البند 5) ولا يُعرض لك مرة أخرى.</li>
+  <li><strong>المسارات والتشغيلات:</strong> المسارات التي ثبّتناها لك، ولكل تشغيل على محرّك متصل: اسم المسار وحالته ووقت بدايته ونهايته ورسالة الخطأ التي أبلغ عنها المحرّك إن وُجدت.</li>
+  <li><strong>طلبات الخوادم:</strong> ما تخبرنا به حين تطلب خادمًا مُدارًا.</li>
+  <li><strong>بيانات الاستخدام:</strong> سجلّات تقنية أساسية (أوقات، استخدام المزايا، تقارير الأخطاء) لضمان موثوقية الخدمة وأمانها.</li>
+</ul>
+<p><strong>لا</strong> نطلب البيانات التي تعالجها مساراتك ولا نخزّنها. حين نقرأ تشغيلاتك نطلب من محرّكك حالتها وتوقيتها فقط — لا بيانات التنفيذ أبدًا (الطلبات والرسائل والسجلات التي مرّت في التشغيل)، فلا تغادر محرّكك.</p>
+<p><strong>ملفات تعريف الارتباط:</strong> نستخدم ملفات ضرورية فقط — جلسة تسجيل الدخول، ومساحة العمل المفتوحة، واختيار اللغة. لا كوكيز إعلانية ولا تتبّع بين المواقع. والخطوط تُقدَّم من نطاقنا نحن.</p>
 
-    <h2>2. البيانات التي نجمعها</h2>
-    <ul>
-      <li><strong>بيانات الحساب:</strong> بريدك الإلكتروني وبيانات ملفك الأساسية.</li>
-      <li><strong>بيانات المنصّات المتصلة:</strong> عند ربط حساب (مثل <span>TikTok</span>) نستلم رمز وصول <span>OAuth</span> ومعرّفك وبياناتك العامة الأساسية — ضمن الصلاحيات التي توافق عليها صراحة فقط.</li>
-      <li><strong>المحتوى الذي تقدّمه:</strong> الفيديوهات والعناوين والكابشن ومواعيد الجدولة.</li>
-      <li><strong>بيانات الاستخدام:</strong> سجلّات تقنية أساسية لضمان موثوقية الخدمة وأمانها.</li>
-    </ul>
-    <p>لا نجمع كلمات مرور حساباتك إطلاقًا — تسجيل الدخول يتم دائمًا على صفحة المنصّة نفسها. ونستخدم ملفات تعريف ارتباط ضرورية فقط (تسجيل الدخول والجلسات) — لا كوكيز إعلانية أو تتبّع.</p>
+<h2>3. كيف نستخدم بياناتك</h2>
+<ul>
+  <li>لتشغيل الخدمة: اختبار اتصالات المحرّكات التي أنشأتها واستخدامها، وقراءة حالة التشغيلات منها، وتثبيت المسارات أو تفعيلها أو إزالتها <strong>فقط حين تطلب ذلك أنت أو عضو في مساحة عملك لديه الصلاحية</strong>.</li>
+  <li>لعرض حالة محرّكاتك ومساراتك وتشغيلاتك لك ولمساحة عملك.</li>
+  <li>للرد على طلباتك، ومنها طلبات الخوادم المُدارة والمسارات المخصّصة.</li>
+  <li>لتأمين الخدمة وإصلاحها وتحسينها.</li>
+</ul>
+<p><strong>لا نبيع</strong> بياناتك الشخصية، ولا نستخدمها لإعلانات طرف ثالث.</p>
 
-    <h2>3. كيف نستخدم بياناتك</h2>
-    <p>نستخدم البيانات لتشغيل الخدمة فقط: معالجة فيديوهاتك ونشر المقاطع على حساباتك <strong>بأمر صريح منك</strong>، والحفاظ على اتصال حساباتك، وعرض أداء المحتوى، وتأمين الخدمة وتحسينها. <strong>لا نبيع بياناتك</strong> ولا نستخدمها لإعلانات طرف ثالث.</p>
+<h2>4. محرّكك ومفتاحه</h2>
+<ul>
+  <li>مفتاح API للمحرّك يُرسَل فقط إلى العنوان الذي أدخلته لذلك المحرّك، ومن خادمنا فقط — ولا يُرسَل إلى متصفّحك بعد حفظه.</li>
+  <li>قبل حفظ عنوان محرّك أو الاتصال به، يتحقّق خادمنا من أنه عنوان عام ويرفض العناوين الخاصة أو الداخلية أو المحلية، ولا يتبع التحويل إلى مضيف آخر.</li>
+  <li>إزالة اتصال تحذف مفتاحه، وسجلّ المسارات التي ثبّتناها عبره، وتشغيلاته المزامَنة من UwUMat9 فورًا. ولا يتغيّر شيء على المحرّك نفسه بإزالته.</li>
+</ul>
 
-    <h2>4. بيانات منصّة <span>TikTok</span></h2>
-    <p>عند ربط حسابك نستخدم واجهات <span>TikTok</span> الرسمية بالصلاحيات التي توافق عليها. ننشر على حسابك <strong>بأمرك الصريح فقط</strong>، ورموز الوصول مخزّنة <strong>مشفّرة</strong> ولا تُشارك مع أي طرف ثالث. يمكنك فصل الحساب في أي وقت من داخل التطبيق أو من إعدادات <span>TikTok</span>، وعندها تُحذف الرموز المرتبطة فورًا.</p>
+<h2>5. التخزين والأمان</h2>
+<ul>
+  <li>كل الاتصالات بينك وبين خوادمنا ومحرّكك مشفّرة أثناء النقل (HTTPS/TLS).</li>
+  <li>مفاتيح المحرّكات والأسرار الأخرى مشفّرة أثناء التخزين بـ AES-256-GCM، ومفتاح التشفير قابل للتدوير.</li>
+  <li>سجلّات كل مساحة عمل معزولة على مستوى قاعدة البيانات، وكل فعل يُفحص على الخادم مقابل دور العضو.</li>
+  <li>الوصول إلى أنظمة الإنتاج محكوم بمبدأ أقل صلاحية.</li>
+</ul>
 
-    <h2>5. التخزين والأمان</h2>
-    <p>كل الاتصالات مشفّرة أثناء النقل (<span>HTTPS/TLS</span>)، والرموز الحسّاسة مشفّرة أثناء التخزين، والوصول للأنظمة محكوم بمبدأ أقل صلاحية.</p>
+<h2>6. الاحتفاظ والحذف</h2>
+<ul>
+  <li>يُحذف مفتاح المحرّك وسجلّات المسارات المثبّتة وتشغيلاته فور إزالة الاتصال.</li>
+  <li>بيانات حسابك ومساحة عملك تُحفظ ما دام حسابك نشطًا لتعمل الخدمة.</li>
+  <li>يمكنك طلب حذف حسابك وكل بياناته في أي وقت عبر البريد <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>، وننفّذ الطلب خلال 30 يومًا. راجع أيضًا <a href="/data-deletion">حذف البيانات</a>.</li>
+</ul>
 
-    <h2>6. الاحتفاظ والحذف</h2>
-    <p>تُحذف رموز المنصّات فور فصل الحساب. ويمكنك طلب حذف حسابك وكل بياناتك نهائيًا عبر البريد <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> — ننفّذ الطلب خلال <span>30</span> يومًا.</p>
+<h2>7. الخدمات الخارجية</h2>
+<p>يعمل UwUMat9 على مزوّدي بنية تحتية يعالجون البيانات نيابةً عنا بضمانات حماية البيانات المعتادة: <strong>Supabase</strong> (قاعدة البيانات والمصادقة) و<strong>Cloudflare</strong> (الاستضافة والشبكة). وإن سجّلت الدخول عبر Google فشروط Google وسياسة خصوصيته تنطبق على ذلك الدخول. والمحرّك الذي تربطه ملكك، وتنطبق عليه شروط مزوّده.</p>
+<p>استخدام UwUMat9 للمعلومات الواردة من واجهات Google يلتزم بـ <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">سياسة بيانات مستخدمي خدمات Google API</a>، بما في ذلك متطلبات الاستخدام المحدود.</p>
+<p><strong>الاتصالات الاجتماعية السابقة:</strong> حتى 23 أكتوبر 2026 كان UwUMat9 يتيح أيضًا ربط TikTok وYouTube ومنصّات Meta لخدمة مقاطع فيديو. تلك الخدمة أُوقفت ولم يعد UwUMat9 يتصل بتلك المنصّات. إن كنت ربطت إحداها قبل ذلك التاريخ، يمكنك إلغاء وصولنا من إعدادات المنصّة نفسها، ومراسلتنا لحذف أي اعتماد ما زلنا نحتفظ به.</p>
+<p><strong>نقل البيانات دوليًّا:</strong> قد يعالج مزوّدو البنية التحتية البيانات على خوادم خارج بلدك، وحينها نعتمد على ضماناتهم والتزاماتهم التعاقدية المعتادة لحماية البيانات.</p>
 
-    <h2>7. حقوقك</h2>
-    <p>لك حق الاطّلاع على بياناتك وتصحيحها وتصديرها وحذفها. تواصل معنا وسنستجيب خلال <span>30</span> يومًا.</p>
+<h2>8. حقوقك</h2>
+<p>بحسب ولايتك القضائية، قد يحق لك الاطّلاع على بياناتك الشخصية وتصحيحها وتصديرها وحذفها، والاعتراض على بعض المعالجة أو تقييدها. لممارسة أي من هذه الحقوق تواصل مع <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. نستجيب لكل طلب مشروع خلال 30 يومًا.</p>
 
-    <h2>8. التواصل</h2>
-    <p>لأي سؤال: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
-    </div>
-  </section>`
+<h2>9. خصوصية الأطفال</h2>
+<p>UwUMat9 غير موجّه للأطفال دون 13 عامًا (أو السن الأدنى المطلوب في ولايتك القضائية)، ولا نجمع بياناتهم عن علم. إن اعتقدت أن طفلًا قدّم لنا بيانات، تواصل معنا وسنحذفها.</p>
 
-export default function Page() {
+<h2>10. تغييرات هذه السياسة</h2>
+<p>قد نحدّث هذه السياسة من وقت لآخر. تُعلن التغييرات الجوهرية في هذه الصفحة مع تحديث تاريخ «آخر تحديث». واستمرارك في استخدام الخدمة بعد التغييرات يعني قبولك السياسة المحدّثة.</p>
+
+<h2>11. التواصل</h2>
+<p>للأسئلة أو الطلبات: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
+
+export default function PrivacyPage() {
   return (
     <SitePageShell>
       <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />

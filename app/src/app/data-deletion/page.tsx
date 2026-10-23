@@ -3,87 +3,73 @@ import type { Metadata } from 'next'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
- * The Data Deletion Instructions URL required by Meta for advanced permissions,
- * and the page the callback's `url` points a person at afterwards.
+ * How data is deleted — rewritten on 2026-10-23 (ISSUES `PRD-10`). The old page
+ * promised that removing the app in Facebook deleted our tokens automatically;
+ * the endpoint that did it (`api/data-deletion/meta`) left `main` with the clip
+ * factory (ADR-061), so the promise had become false. The 30-day account
+ * deletion commitment is kept word for word.
  *
- * ⚠️ This URL gets registered in the Meta app console. Editing the WORDING is
+ * ⚠️ This URL is registered in the Meta app console. Editing the WORDING is
  * fine; changing the PATH means re-submitting.
  */
 export const metadata: Metadata = {
   title: 'Data Deletion — UwUMat9',
-  description:
-    'How to request data deletion from UwUMat9, and what is removed automatically when you disconnect your account.',
+  description: 'What you can delete yourself in UwUMat9, what we delete on request, and how to ask.',
 }
 
-const CONTENT_EN = `<header>
-    <h1>Data Deletion</h1>
-    <p>Last updated: August 1, 2026</p>
-  </header>
+const CONTENT_EN = `<h1>Data Deletion</h1>
+<p>Last updated: October 23, 2026</p>
 
-  <section>
-    <div>
-    <h2>1. Removing the app from Facebook or Instagram</h2>
-    <p>Open <em>Facebook → Settings &amp; privacy → Settings → Apps and websites</em>, find <strong>UwUMat9</strong> and choose <strong>Remove</strong>. Facebook notifies us automatically and we delete the credentials your authorization created — no email, no waiting.</p>
-    <p>You can do the same from inside UwUMat9 at any time: <em>Connections → the platform card → Disconnect</em>. Both routes delete the same things.</p>
+<h2>1. Removing an engine connection</h2>
+<p>In your workspace, open <em>Engines</em>, choose the connection and select <strong>Remove</strong> (owners and admins can do this). It deletes, at once and permanently:</p>
+<ul>
+  <li>the engine's API key, which we stored encrypted;</li>
+  <li>the record of the workflows we installed through that connection;</li>
+  <li>the runs we synced from it.</li>
+</ul>
+<p>Nothing on the engine itself is touched: the workflows keep existing there until you delete them in the engine. We never stored the data your runs processed, so there is none of it to delete.</p>
 
-    <h2>2. What is deleted automatically</h2>
-    <ul>
-      <li>The Facebook <strong>Page access token</strong> and Page identifier.</li>
-      <li>The linked <strong>Instagram business account id</strong> and the token used to publish to it.</li>
-      <li>Any half-finished sign-in still held while a Page was being chosen.</li>
-    </ul>
-    <p>We never store your Facebook or Instagram password, profile, friends, messages or email. Authentication happens on Meta's own login page; all we ever hold is the token you approved.</p>
+<h2>2. Deleting everything, including your workspace</h2>
+<p>To erase your account and all of its data, email <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> from the address you signed up with, with the subject <strong>“Delete my account”</strong>. We complete the deletion within <span>30</span> days and confirm by email when it is done.</p>
 
-    <h2>3. What is NOT deleted, and why</h2>
-    <p>Your <strong>own content</strong> — the videos you uploaded, the clips the studio produced, your captions, schedules and settings — stays in your workspace. Removing an app authorization is a request to end our access to your Meta account, not a request to destroy work you created. Nothing in your workspace is published anywhere after the tokens are gone; publishing simply stops.</p>
-    <p>Posts already published on Facebook or Instagram remain on those platforms and are yours to delete there. We cannot remove them once our access ends.</p>
+<h2>3. Social accounts connected before October 23, 2026</h2>
+<p>UwUMat9 used to offer a video-clip service that connected to Facebook, Instagram, TikTok and YouTube. That service is retired and UwUMat9 no longer connects to those platforms. If you connected one of them before that date:</p>
+<ul>
+  <li>Revoke our access in the platform itself — for Facebook: <em>Settings &amp; privacy → Settings → Apps and websites → UwUMat9 → Remove</em>.</li>
+  <li>Email <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> with the subject <strong>“Delete my platform data”</strong> and we delete any credential and identifier we still hold for that connection, then confirm by email.</li>
+</ul>
+<p>Revoking in the platform no longer notifies us automatically, which is why the email matters. Posts already published on those platforms stay there and are yours to delete in the platform.</p>
 
-    <h2>4. Deleting everything, including your workspace</h2>
-    <p>To erase your account and all of its content, email <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> from the address you signed up with, with the subject <strong>“Delete my account”</strong>. We complete the deletion within <span>30</span> days and confirm by email when it is done.</p>
+<h2>4. Contact</h2>
+<p>Any question about your data: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
-    <h2>5. Confirming a deletion</h2>
-    <p>When Meta sends us a deletion request we reply with a confirmation code. If you arrived here with a <span>?code=</span> in the address bar, that request was received and the credentials above were removed. Quote the code to us if you want us to confirm it in writing.</p>
+const CONTENT_AR = `<h1>حذف البيانات</h1>
+<p>آخر تحديث: 23 أكتوبر 2026</p>
 
-    <h2>6. Contact</h2>
-    <p>Any question about your data: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
-    </div>
-  </section>`
+<h2>1. إزالة اتصال محرّك</h2>
+<p>في مساحة عملك افتح <em>المحرّكات</em>، واختر الاتصال ثم <strong>إزالة</strong> (للمالك والمدير). يُحذف فورًا ونهائيًّا:</p>
+<ul>
+  <li>مفتاح API الخاص بالمحرّك، الذي كنا نخزّنه مشفّرًا؛</li>
+  <li>سجلّ المسارات التي ثبّتناها عبر هذا الاتصال؛</li>
+  <li>التشغيلات التي زامنّاها منه.</li>
+</ul>
+<p>لا يُمسّ شيء على المحرّك نفسه: تبقى المسارات موجودة هناك حتى تحذفها من المحرّك. ولم نخزّن أبدًا البيانات التي عالجتها تشغيلاتك، فلا شيء منها يُحذف.</p>
 
-const CONTENT_AR = `<header>
-    <h1>حذف البيانات</h1>
-    <p>آخر تحديث: 1 أغسطس 2026</p>
-  </header>
+<h2>2. حذف كل شيء، بما فيه مساحة العمل</h2>
+<p>لمحو حسابك وكل بياناته، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«Delete my account»</strong>. ننفّذ الحذف خلال <span>30</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>
 
-  <section>
-    <div>
-    <h2>1. إزالة التطبيق من فيسبوك أو إنستجرام</h2>
-    <p>من <em>فيسبوك ← الإعدادات والخصوصية ← الإعدادات ← التطبيقات والمواقع</em>، اختر <strong>UwUMat9</strong> ثم <strong>إزالة</strong>. يُبلغنا فيسبوك تلقائيًا فنحذف ما أنشأه إذنك — بلا بريد وبلا انتظار.</p>
-    <p>ويمكنك فعل الشيء نفسه من داخل UwUMat9 في أي وقت: <em>الاتصال والحسابات ← بطاقة المنصة ← قطع الاتصال</em>. الطريقان يحذفان الشيء نفسه.</p>
+<h2>3. الحسابات الاجتماعية المربوطة قبل 23 أكتوبر 2026</h2>
+<p>كان UwUMat9 يقدّم خدمة مقاطع فيديو تتصل بفيسبوك وإنستجرام وتيك توك ويوتيوب. تلك الخدمة أُوقفت ولم يعد UwUMat9 يتصل بتلك المنصّات. إن كنت ربطت إحداها قبل ذلك التاريخ:</p>
+<ul>
+  <li>ألغِ وصولنا من المنصّة نفسها — في فيسبوك: <em>الإعدادات والخصوصية ← الإعدادات ← التطبيقات والمواقع ← UwUMat9 ← إزالة</em>.</li>
+  <li>راسل <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> بعنوان <strong>«Delete my platform data»</strong> فنحذف أي اعتماد أو معرّف ما زلنا نحتفظ به لذلك الاتصال، ثم نؤكّد لك بالبريد.</li>
+</ul>
+<p>الإلغاء من المنصّة لم يعد يُبلغنا تلقائيًّا، ولذلك البريد مهم. أما ما نُشر فعلًا على تلك المنصّات فيبقى هناك وحذفه بيدك من المنصّة نفسها.</p>
 
-    <h2>2. ما الذي يُحذف تلقائيًا</h2>
-    <ul>
-      <li><strong>رمز صفحة فيسبوك</strong> ومعرّف الصفحة.</li>
-      <li><strong>معرّف حساب إنستجرام للأعمال</strong> المرتبط، والرمز المستخدم للنشر عليه.</li>
-      <li>أي تسجيل دخول لم يكتمل وما زال محفوظًا أثناء اختيار الصفحة.</li>
-    </ul>
-    <p>نحن لا نخزّن كلمة مرورك ولا ملفك الشخصي ولا أصدقاءك ولا رسائلك ولا بريدك على فيسبوك أو إنستجرام. تسجيل الدخول يتم على صفحة ميتا نفسها، وكل ما لدينا هو الرمز الذي وافقت عليه.</p>
+<h2>4. التواصل</h2>
+<p>لأي سؤال عن بياناتك: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
-    <h2>3. ما الذي لا يُحذف، ولماذا</h2>
-    <p><strong>محتواك أنت</strong> — الفيديوهات التي رفعتها، والمقاطع التي أنتجها الاستديو، والنصوص والجدولة والإعدادات — يبقى في مساحة عملك. إزالة إذن التطبيق طلبٌ بإنهاء وصولنا إلى حسابك على ميتا، لا طلبٌ بإتلاف عمل صنعته أنت. ولن يُنشر شيء بعد زوال الرموز — النشر يتوقف ببساطة.</p>
-    <p>أما المنشورات التي نُشرت فعلًا على فيسبوك أو إنستجرام فتبقى هناك وحذفها بيدك من المنصة نفسها؛ لا نستطيع إزالتها بعد انتهاء وصولنا.</p>
-
-    <h2>4. حذف كل شيء، بما فيه مساحة العمل</h2>
-    <p>لمحو حسابك وكل محتواه، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«Delete my account»</strong>. ننفّذ الحذف خلال <span>30</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>
-
-    <h2>5. تأكيد الحذف</h2>
-    <p>حين يرسل لنا فيسبوك طلب حذف نردّ عليه برمز تأكيد. إن وصلت إلى هذه الصفحة ومعها <span>?code=</span> في شريط العنوان، فالطلب وصل والرموز أعلاه حُذفت. اذكر الرمز لنا إن أردت تأكيدًا كتابيًا.</p>
-
-    <h2>6. التواصل</h2>
-    <p>لأي سؤال عن بياناتك: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>
-    </div>
-  </section>`
-
-export default function Page(): JSX.Element {
+export default function DataDeletionPage() {
   return (
     <SitePageShell>
       <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />

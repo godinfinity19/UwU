@@ -63,7 +63,13 @@ export async function saveAccount(formData: FormData): Promise<ActionResult> {
 
   const rawAvatar = String(formData.get('avatarUrl') ?? '').trim()
   if (rawAvatar) {
-    const url = z.string().url('Invalid avatar URL.').safeParse(rawAvatar)
+    // https only: the CSP admits images from any https origin (SEC-35), and a
+    // `javascript:`/`data:`/`http:` value is never a picture we want to render.
+    const url = z
+      .string()
+      .url('Invalid avatar URL.')
+      .refine((value) => /^https:\/\//i.test(value), 'Use an https:// image address.')
+      .safeParse(rawAvatar)
     if (!url.success) return { ok: false, message: issue(url.error) }
     patch.avatar_url = url.data
   } else {

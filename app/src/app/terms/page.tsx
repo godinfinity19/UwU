@@ -3,16 +3,19 @@ import type { Metadata } from 'next'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
- * Ported from uwumat9-site/terms.html (install brief D4).
- *
- * This URL is registered with TikTok, Meta and Google as part of app review —
- * the English wording is preserved intact.
+ * Ported from uwumat9-site/terms.html (install brief D4). On 2026-10-23 the
+ * FACTS were updated for the broker (ADR-061/063, ISSUES `PRD-10`): §2 the
+ * service, §3 one phrase, §4 your workflows and data, §5 connected engines,
+ * §6 one phrase, §8 one sentence. Every legal clause — liability, termination,
+ * survival (section numbers unchanged), governing law — is word for word.
+ * Pending the owner's review (OWNER_TASKS). The PATH is registered with
+ * third parties and must not change.
  */
 export const metadata: Metadata = { title: 'Terms of Service — UwUMat9' }
 
 const CONTENT_EN = `<header>
     <h1>Terms of Service</h1>
-    <p>Last updated: July 14, 2026 · Effective date: July 14, 2026</p>
+    <p>Last updated: October 23, 2026 · Effective date: October 23, 2026</p>
   </header>
 
   <section>
@@ -21,32 +24,32 @@ const CONTENT_EN = `<header>
     <p>These Terms of Service ("Terms") govern your access to and use of <strong>UwUMat9</strong> ("the Service", "we", "us"). By creating an account or using the Service you agree to these Terms and to our <a href="/privacy">Privacy Policy</a>. If you do not agree, do not use the Service.</p>
 
     <h2>2. The Service</h2>
-    <p>UwUMat9 is a content automation platform: it processes long-form videos you provide, generates short-form vertical clips (with automatic cropping, captions and enhancements), and — on your instruction — uploads or publishes those clips to social media accounts you have connected, such as TikTok, YouTube and Instagram.</p>
+    <p>UwUMat9 is an automation broker operated by UwU Technologies LLC: it connects automation engines you run or rent (such as your own n8n instance), installs, activates or removes workflows on them on your instruction, and shows you the status of their runs. Features marked "Soon" on the site or in the product are not available yet.</p>
 
     <h2>3. Eligibility &amp; Accounts</h2>
     <ul>
-      <li>You must be at least 13 years old (or the minimum legal age in your jurisdiction) and old enough to hold accounts on the platforms you connect.</li>
+      <li>You must be at least 13 years old (or the minimum legal age in your jurisdiction) and old enough to hold accounts on the services you connect.</li>
       <li>You must provide accurate information and keep your credentials secure. You are responsible for all activity under your account.</li>
     </ul>
 
-    <h2>4. Your Content</h2>
+    <h2>4. Your Workflows and Data</h2>
     <ul>
-      <li>You retain all ownership rights in the content you upload or connect to the Service.</li>
-      <li>You grant us a limited, revocable license to process that content (transcode, crop, caption, enhance) and to transmit it to the platforms you designate — solely to operate the Service on your behalf.</li>
-      <li>You represent that you own or have the necessary rights (including music and third-party material rights) to all content you process and publish through the Service.</li>
+      <li>You retain all ownership rights in your engines, your workflows and the data they process.</li>
+      <li>You grant us a limited, revocable license to use the access you give us — to install, configure, activate and remove workflows on your engines and to read the status of their runs — solely to operate the Service on your behalf.</li>
+      <li>You represent that you have the right to connect each engine and service you connect, and the necessary rights to all data and content your workflows process or send.</li>
     </ul>
 
-    <h2>5. Connected Platforms</h2>
+    <h2>5. Connected Engines</h2>
     <ul>
-      <li>You connect platform accounts through each platform's official OAuth flow, and you may disconnect them at any time.</li>
-      <li>Publishing happens <strong>only on your explicit instruction</strong> — a publish action or a schedule you configured.</li>
-      <li>Your use of each connected platform remains subject to that platform's own terms and rules, including the TikTok Terms of Service and TikTok Community Guidelines. You are responsible for ensuring content you publish complies with them.</li>
+      <li>You connect an engine with an address and an API key you provide, and you may remove the connection at any time.</li>
+      <li>We act on your engines <strong>only on the instruction of you or a member of your workspace with permission</strong> — an install, an activation, a removal or a sync.</li>
+      <li>Your use of each engine and of every service your workflows reach remains subject to that provider's own terms and rules. You are responsible for ensuring your workflows comply with them.</li>
     </ul>
 
     <h2>6. Acceptable Use</h2>
     <p>You must not use the Service to:</p>
     <ul>
-      <li>publish unlawful, infringing, hateful, or misleading content;</li>
+      <li>send, publish or process unlawful, infringing, hateful, or misleading content;</li>
       <li>spam, artificially manipulate engagement, or violate any platform's policies;</li>
       <li>infringe intellectual-property or privacy rights of others;</li>
       <li>probe, disrupt, or reverse-engineer the Service or use it to build a competing dataset.</li>
@@ -57,7 +60,7 @@ const CONTENT_EN = `<header>
     <p>The Service — including its software, design and branding — is owned by us and protected by applicable laws. These Terms grant you no rights in the Service other than the limited right to use it.</p>
 
     <h2>8. Disclaimers</h2>
-    <p>The Service is provided <strong>"as is" and "as available"</strong> without warranties of any kind, express or implied. We do not guarantee uninterrupted availability, that clips will achieve any particular performance, or that third-party platforms will accept every publish request.</p>
+    <p>The Service is provided <strong>"as is" and "as available"</strong> without warranties of any kind, express or implied. We do not guarantee uninterrupted availability, that any workflow will achieve a particular result, or that your engine or third-party services will be reachable or accept every request.</p>
 
     <h2>9. Limitation of Liability</h2>
     <p>To the maximum extent permitted by law, we are not liable for indirect, incidental, special or consequential damages, or loss of profits, data or goodwill, arising from your use of the Service. Our total liability for any claim is limited to the amount you paid us for the Service in the 12 months before the claim (or USD 50 if you paid nothing).</p>
@@ -78,7 +81,7 @@ const CONTENT_EN = `<header>
 
 const CONTENT_AR = `<header>
     <h1>الشروط والأحكام</h1>
-    <p>آخر تحديث: 14 يوليو 2026 · تاريخ السريان: 14 يوليو 2026</p>
+    <p>آخر تحديث: 23 أكتوبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
   </header>
 
   <section>
@@ -89,19 +92,19 @@ const CONTENT_AR = `<header>
     <p>باستخدامك <span>UwUMat9</span> («الخدمة») فأنت توافق على هذه الشروط وعلى <a href="/privacy">سياسة الخصوصية</a>. إن لم توافق، لا تستخدم الخدمة.</p>
 
     <h2>2. وصف الخدمة</h2>
-    <p>منصّة أتمتة محتوى: تعالج فيديوهاتك الطويلة، تُنتج مقاطع قصيرة رأسية (قصّ وكابشن وتحسينات تلقائية)، وتنشرها — بأمرك — على حساباتك المتصلة مثل <span>TikTok</span> و<span>YouTube</span> و<span>Instagram</span>.</p>
+    <p>سمسار أتمتة تشغّله شركة UwU Technologies LLC: يربط محرّكات الأتمتة التي تشغّلها أو تستأجرها (مثل نسختك من n8n)، ويثبّت عليها المسارات أو يفعّلها أو يزيلها بأمرك، ويعرض لك حالة تشغيلاتها. ما يحمل شارة «قريبًا» في الموقع أو المنتج غير متاح بعد.</p>
 
     <h2>3. الأهلية والحساب</h2>
     <p>يجب ألا يقل عمرك عن <span>13</span> عامًا (أو السن القانونية في بلدك)، وأن تقدّم بيانات صحيحة وتحافظ على سرية بيانات دخولك؛ أنت مسؤول عن كل نشاط يتم عبر حسابك.</p>
 
-    <h2>4. المحتوى الخاص بك</h2>
-    <p>تحتفظ بكامل ملكية محتواك، وتمنحنا ترخيصًا محدودًا قابلًا للإلغاء لمعالجته ونقله للمنصّات التي تحدّدها — لتشغيل الخدمة نيابة عنك فقط. وتقرّ بأنك تملك حقوق كل ما تنشره (بما فيها الموسيقى ومواد الغير).</p>
+    <h2>4. مساراتك وبياناتك</h2>
+    <p>تحتفظ بكامل ملكية محرّكاتك ومساراتك والبيانات التي تعالجها، وتمنحنا ترخيصًا محدودًا قابلًا للإلغاء لاستخدام الوصول الذي تعطينا إياه — لتثبيت المسارات وضبطها وتفعيلها وإزالتها على محرّكاتك وقراءة حالة تشغيلاتها — لتشغيل الخدمة نيابة عنك فقط. وتقرّ بأن لك حق ربط كل محرّك وخدمة تربطها، وبامتلاكك الحقوق اللازمة على كل ما تعالجه مساراتك أو ترسله.</p>
 
-    <h2>5. المنصّات المتصلة</h2>
-    <p>الربط يتم عبر تسجيل الدخول الرسمي لكل منصّة ويمكنك فصله في أي وقت. النشر يحدث <strong>بأمرك الصريح فقط</strong>، ويظل استخدامك لكل منصّة خاضعًا لشروطها وإرشادات مجتمعها (بما فيها شروط <span>TikTok</span>).</p>
+    <h2>5. المحرّكات المتصلة</h2>
+    <p>تربط المحرّك بعنوان ومفتاح API تقدّمهما، ويمكنك إزالة الاتصال في أي وقت. نتصرّف على محرّكاتك <strong>بأمرك أو بأمر عضو في مساحة عملك لديه الصلاحية فقط</strong>، ويظل استخدامك لكل محرّك ولكل خدمة تصلها مساراتك خاضعًا لشروط مزوّدها.</p>
 
     <h2>6. الاستخدام المقبول</h2>
-    <p>يُحظر نشر محتوى مخالف للقانون أو منتهك للحقوق أو مضلّل، أو السبام والتلاعب بالتفاعل، أو انتهاك سياسات المنصّات، أو محاولة تعطيل الخدمة أو عكس هندستها. المخالفة قد تؤدي لإيقاف الحساب.</p>
+    <p>يُحظر إرسال أو نشر أو معالجة محتوى مخالف للقانون أو منتهك للحقوق أو مضلّل، أو السبام والتلاعب بالتفاعل، أو انتهاك سياسات المنصّات، أو محاولة تعطيل الخدمة أو عكس هندستها. المخالفة قد تؤدي لإيقاف الحساب.</p>
 
     <h2>7. إخلاء المسؤولية وحدودها</h2>
     <p>تُقدَّم الخدمة «كما هي» دون ضمانات. وإلى الحد الذي يسمح به القانون، لا نتحمّل مسؤولية الأضرار غير المباشرة، وتنحصر مسؤوليتنا الإجمالية فيما دفعته لنا خلال الاثني عشر شهرًا السابقة للمطالبة.</p>

@@ -10,6 +10,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Security
+- **`SEC-35` closed (2026-10-23):** the CSP names only what the broker loads — `img-src 'self' data: blob: https:`, `media-src 'self'`, `font-src 'self'`, `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`; `'unsafe-eval'` only in development; `upgrade-insecure-requests` in production. The YouTube/Meta CDNs, R2, Supabase media and Google Fonts origins are gone. Avatar URLs must be `https://` (`account/actions.ts`).
+
+### Changed
+- **Legal pages describe the broker (2026-10-23, `PRD-10` narrowed):** `/privacy` (what we store — account, workspace, engine address + sealed key, run metadata, never execution data; Supabase and Cloudflare as processors; the retired social connections), `/terms` (§2 service, §4 your workflows and data, §5 connected engines, three phrases), `/aup` (third-party policies, user responsibility) and `/data-deletion` (removing a connection; the 30-day account deletion; how to ask for platform data from before 23 October now that the Meta callback is gone). Legal clauses unchanged word for word; owner review is `OWNER_TASKS` د-١٠.
+
 ### Changed
 - **The public site, rebuilt for the broker on Liquid Glass (2026-10-23, ADR-063, closes `PRD-8` · `W-17` · `W-20` as `CL-42`):** `_site/content.ts` 1,212 → 439 lines and holds only site copy; new `_site/Section.tsx` (one rhythm, `SectionHead level`) and `_site/sections/{Engines,Steps,Capabilities,Templates,Servers,Pricing,Faq,CallToAction}.tsx`; `SiteHero` draws the product console from `EngineMark` + the message table; `SiteNav` (glass capsule, phone sheet, `عربي/EN`), `SiteFooter` (engine count derived from the registry), `SitePageShell` (`prose` | `sections`, skip link). `/pricing`, `/faq` (four topics, 17 questions) and `/features` compose the sections; `/about`, `/partners`, `/careers`, `/contact` rewritten with owner-stated facts only; root and site metadata describe the broker. Product nouns read from `lib/messages.ts`; `TemplateSoonBadge` added (the dashboard's Workflows page uses it too); `EngineMark` moved to `components/ui`. `.spotlight` moved into `globals.css` as white light under the text.
 - **The `Logomark` stops sending the 777 KB logo master to every page:** `public/brand/logo-96.png` (9 KB) + `unoptimized`, because `/_next/image` on Workers returns the original without an `IMAGES` binding (ISSUES §3).

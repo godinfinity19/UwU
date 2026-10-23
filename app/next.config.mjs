@@ -1,23 +1,36 @@
 /** @type {import('next').NextConfig} */
 
 // Security headers applied to every response (professional hardening, §8/§9).
+//
+// The CSP names only what the broker loads (ISSUES `SEC-35`, 2026-10-23). The
+// clip era's origins — YouTube/Meta thumbnail CDNs, R2 and Supabase signed
+// media, Google Fonts — are gone with the code that needed them: fonts are
+// self-hosted by next/font, and nothing streams media but the mascot's loops.
+//
+// `img-src https:` is deliberate: an avatar is a URL a member types (account
+// settings), and a list of hosts would silently break every other one. The cost
+// is that the image host sees the viewer's address; when avatars are uploaded
+// to our own storage this narrows to 'self'.
+//
+// 'unsafe-eval' exists for development only (webpack HMR); production Next does
+// not evaluate strings. 'unsafe-inline' stays for Next's inline bootstrap and
+// the style attributes motion writes — a nonce-based policy is the next step.
+const isDev = process.env.NODE_ENV !== 'production'
+
 const ContentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-  // Clip thumbnails load from the active storage backend (Cloudflare R2 / Supabase);
-  // platform-insight thumbnails come from YouTube/Meta CDNs.
-  "img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com https://*.ytimg.com https://*.fbcdn.net https://*.cdninstagram.com",
-  // 9:16 clip previews are streamed from the private bucket via signed URLs (R2/Supabase).
-  "media-src 'self' blob: https://*.supabase.co https://*.r2.cloudflarestorage.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  // Next injects inline bootstrap scripts; 'unsafe-eval' is needed in dev/HMR.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  // Browser only talks to same-origin; Supabase kept for signed-URL media + APIs.
-  "connect-src 'self' https://*.supabase.co",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self'",
+  "font-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // The browser talks to its own origin only: every Supabase call is server-side.
+  "connect-src 'self'",
+  ...(isDev ? [] : ['upgrade-insecure-requests']),
 ].join('; ')
 
 const securityHeaders = [
