@@ -45,6 +45,7 @@ const en = {
   'action.save': 'Save',
   'action.saving': 'Saving…',
   'action.retry': 'Try again',
+  'action.reload': 'Reload the page',
   'action.refresh': 'Refresh',
   'action.sync': 'Sync runs',
   'action.syncing': 'Syncing…',
@@ -484,6 +485,8 @@ const en = {
   'err.page.body':
     'Reading your workspace failed. The details are in the server log — try again, and if it keeps happening, check that the database migrations are applied.',
   'err.page.ref': 'Error reference: {ref}',
+  'err.stale.title': 'This page is from an earlier version',
+  'err.stale.body': 'UwUMat9 was updated while this page was open, so your last action did not go through. Reload the page and try it again — everything already saved is safe.',
 
   /* ── rail ─────────────────────────────────────────────────────────────── */
   'rail.engines.on': '{n} engines online',
@@ -641,6 +644,7 @@ const ar = {
   'action.save': 'حفظ',
   'action.saving': 'جارٍ الحفظ…',
   'action.retry': 'حاول مرة أخرى',
+  'action.reload': 'أعد تحميل الصفحة',
   'action.refresh': 'تحديث',
   'action.sync': 'مزامنة التشغيلات',
   'action.syncing': 'جارٍ المزامنة…',
@@ -1080,6 +1084,8 @@ const ar = {
   'err.page.title': 'تعذّر تحميل هذه الصفحة',
   'err.page.body': 'فشلت قراءة بيانات مساحة العمل. التفاصيل في سجل الخادم — حاول مرة أخرى، وإن تكرّر ذلك فتأكّد من تطبيق ترحيلات قاعدة البيانات.',
   'err.page.ref': 'مرجع الخطأ: {ref}',
+  'err.stale.title': 'هذه الصفحة من إصدار سابق',
+  'err.stale.body': 'تم تحديث UwUMat9 وهذه الصفحة مفتوحة، فلم يتم آخر إجراء طلبته. أعد تحميل الصفحة وحاول مرة أخرى — كل ما حُفظ من قبل آمن.',
 
   'rail.engines.on': '{n} محرّكات متصلة',
   'rail.engines.on.one': 'محرّك واحد متصل',

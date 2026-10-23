@@ -319,6 +319,8 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-24 — `INF-8` narrowed:** the dashboard error page knows a page from an earlier build and offers a reload (two builds share no action id — measured).
+- **2026-10-23 — the 404 page** in glass and in the visitor's language from the first byte.
 - **2026-10-23 — `SEC-6` → `CL-64`: sign-in limits shared across isolates** through the Workers Rate Limiting binding, on top of the per-isolate window; proven on workerd.
 - **2026-10-23 — `SEC-7` → `CL-63` (ADR-073): a nonce per request; 'unsafe-inline' leaves script-src.** Verified on the built Worker under workerd, not only on `next start`.
 - **2026-10-23 — `W-16` + `W-19` → `CL-62`: the mascot rewritten small and honest.** 744 → 206 lines + a pure `mascot-popup.ts` with 8 tests; words are keys in both languages; the popup is glass and a landmark. Found and fixed: the failed-sign-in popup looped every 5 s (14 popups in 30 s → 2).
