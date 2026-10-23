@@ -10,6 +10,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Security
+- **The tenancy tables are written by the server only (2026-10-23, ADR-066, `SEC-37`, `SEC-38`, `SEC-39`):** migration `0017_tenancy_server_writes.sql` drops every client write policy on `organizations`, `memberships` and `invitations`, revokes their write grants from `anon`/`authenticated`, revokes every grant on `invitations`, and revokes `EXECUTE` on `provision_org()` from everyone but `service_role`. Through `0016` an admin could promote themselves to owner and delete the real owner through PostgREST, any member could read invitation tokens, and anyone holding the public anon key — no account needed — could create an organization owned by any user id — all three proven on a real Postgres before the fix. **Takes effect when the owner applies `0017`** (`OWNER_TASKS` د-١٣).
+- **Invitation links reach only someone who could have created them:** `loadRoster(orgId, viewerRole)` sends pending invitations only to roles that can invite, and a link only where `canInviteAs` allows; the team page used to serialise every token into every member's page.
+- **`lib/org/actions.ts` rewritten:** keys and params, `count: 'exact'` (`err.notFound` instead of a success over nothing), `canRemoveMember` (admins remove members and viewers only), no acting on yourself, validated ids and tokens, and `acceptInvite` claims the invitation atomically before joining (`BUG-7` → `CL-49`).
+- **A token becomes an organization once:** `lib/org/invitations.ts` (`checkInvitation`) is the only service-role read without an org filter; it refuses any string that is not a minted token's shape before querying, and the claim and its release are scoped by the `org_id` it returns. An accepted invitation never grants a membership twice — a missed claim stays a refusal even for the same person — so a member removed after joining cannot rejoin through the same link.
+- **Semgrep sees every org query again:** `actorWith()` had carried the service-role client on an object, which hid nine queries in `lib/org/actions.ts` from `no-admin-client-query-without-org-filter` (`ME-20`). The client is now created in each function that queries; the five justified exceptions carry `nosemgrep` with their reason, and dropping an `org_id` filter is flagged again (checked by mutation).
+
+### Added
+- **A SQL test harness:** `app/src/test/sql/` runs every migration in order on PGlite (`@electric-sql/pglite` 0.5.8, dev-only) over a Supabase baseline and executes statements as real users through the `authenticated` role. `migrations.test.ts` (numbering, clean apply) and `tenancy.test.ts` (14: the three holes through `0016`, their absence after `0017`, roster reads, the last-owner guard, provisioning by the server only, broker-table isolation); the harness also runs as `anon` and `service_role` and reports a refusal's SQLSTATE. `lib/org/invitations.test.ts` (6). 150 tests in 16 files.
+- `canInviteAs` / `canRemoveMember` in `lib/org/types.ts` with tests; a Team page in `/design-preview`.
+
+### Changed
+- **Team, invitation, organization switcher and organization form speak both languages** (`PRD-9` narrowed): every string is a message key; role descriptions now describe the broker's roles; the invitation page shows why an acceptance failed (it redirected with `?e=` and never displayed it), uses the glass sheet, and shows the role being granted. The switcher's menu is a glass sheet. The organization form no longer claims an admin may rename the organization.
+
+### Fixed
+- **`BUG-8` (`CL-50`):** `Icon.tsx` typed its paths as `Record<string, ReactNode>`, so any icon name compiled and an unknown one drew nothing; `satisfies` keeps the literal names and `tsc` found the one dead icon (`mail` on the team page).
+- **A database outage no longer reads as a bad invitation link:** the claim's error was ignored and fell through to "this invitation is not valid"; the invite page and `acceptInvite` now say "Something went wrong. Nothing was changed."
+- **Creating an organization no longer races its own check:** the slug was read first and inserted after; `provision_org`'s unique violation is now the answer (`org.err.slugTaken`).
+- **"Already a member" matched by pattern:** the e-mail went into `ilike` unescaped, so `_` matched any character; wildcards are now escaped.
+
 ### Documentation
 - **`PRD-11` registered; ADR-056 marked under review (2026-10-23):** n8n's licence FAQ allows installing and managing n8n on a client's server only when we are not also hosting it, so "a server we sell, with n8n on it" needs a commercial licence or a different shape. Proposed: the server in the customer's own provider account, administered by us (owner decision د-١٢). Research — licence, providers, referral programmes, a draft e-mail to n8n — is the claude.ai Project doc `claude/reseller-servers-research.ar.md`.
 

@@ -1,7 +1,12 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { translatorFor } from '@/lib/i18n'
+import { readLocale } from '@/lib/locale-server'
+import type { MessageKey } from '@/lib/messages'
 import { acceptInvite } from '@/lib/org/actions'
+import { INVITATION_PROBLEMS, checkInvitation } from '@/lib/org/invitations'
+import { asRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -20,83 +25,76 @@ export const dynamic = 'force-dynamic'
  * ## Why acceptance is a POST and not a side effect of the GET
  *
  * A single-use token consumed by a GET is consumed by anything that *previews* a
- * link — a chat client's unfurler, an email scanner, a prefetch. The invitation
- * would be spent before the human ever clicked. So the page reads the invitation
- * and renders it; a form the person submits is what accepts it.
+ * link — a chat client's unfurler, an email scanner, a prefetch. The page reads
+ * the invitation and renders it; the form the person submits accepts it.
  */
-export default async function InvitePage(props: { params: Promise<{ token: string }> }) {
-  const params = await props.params
+
+/** The answers `acceptInvite` can give that this page shows after a redirect; anything else in `?e=` is ignored. */
+const SHOWN_ERRORS = [
+  ...INVITATION_PROBLEMS,
+  'team.err.lastOwner',
+  'err.signIn',
+  'err.unexpected',
+] as const satisfies readonly MessageKey[]
+type ShownError = (typeof SHOWN_ERRORS)[number]
+
+function shownError(value: string | undefined): ShownError | null {
+  return SHOWN_ERRORS.find((key) => key === value) ?? null
+}
+
+export default async function InvitePage(props: { params: Promise<{ token: string }>; searchParams: Promise<{ e?: string }> }) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams])
+  const t = translatorFor(await readLocale())
+
   const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-
   if (!user) {
-    // come back here after signing in, rather than dumping them on /overview
+    // come back here after signing in, rather than landing on /overview
     redirect(`/login?next=${encodeURIComponent(`/invite/${params.token}`)}`)
   }
 
+  const check = await checkInvitation(params.token)
+  const invite = check.ok ? check.invite : null
+  const problem = shownError(searchParams.e) ?? (check.ok ? null : check.problem)
+
   const db = createSupabaseAdminClient()
-  const { data: invite } = await db
-    .from('invitations')
-    .select('id, org_id, email, role, accepted_at, revoked_at, expires_at')
-    .eq('token', params.token)
-    .maybeSingle()
-
-  const { data: org } = invite
-    ? await db.from('organizations').select('name, slug').eq('id', invite.org_id).maybeSingle()
-    : { data: null }
-
-  const problem = !invite
-    ? 'This invitation link is invalid.'
-    : invite.revoked_at
-      ? 'This invitation has been revoked.'
-      : invite.accepted_at
-        ? 'This invitation has already been used.'
-        : invite.expires_at && new Date(invite.expires_at) < new Date()
-          ? 'This invitation has expired. Please ask the workspace owner for a new invite.'
-          : null
+  // nosemgrep: no-admin-client-query-without-org-filter — the org a live invitation names, by its own id; the invitee is not a member yet
+  const { data: org } = invite ? await db.from('organizations').select('name, slug').eq('id', invite.org_id).maybeSingle() : { data: null }
+  const invitedElsewhere = invite && invite.email.toLowerCase() !== (user.email ?? '').toLowerCase()
 
   return (
-    <main className="ocean-bg grid min-h-dvh place-items-center px-4">
-      <div className="w-full max-w-[420px] rounded-card border border-ink-150 bg-white p-6 shadow-card">
-        <h1 className="text-page font-semibold">Workspace Invitation</h1>
+    <main className="grid min-h-dvh place-items-center px-4">
+      <div className="sheet w-full max-w-[440px] rounded-canvas p-6">
+        <h1 className="text-page font-semibold text-ink-900">{t('invite.title')}</h1>
 
-        {problem ? (
+        {problem || !invite ? (
           <>
-            <p className="mt-3 rounded-in bg-critical-wash px-3 py-2 text-body text-critical-ink">
-              {problem}
+            <p role="alert" className="mt-3 rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
+              {t(problem ?? 'invite.err.invalid')}
             </p>
             <Link
               href="/overview"
               className="mt-4 inline-block text-body font-medium text-brand-600 underline decoration-brand-600/30 underline-offset-[3px]"
             >
-              Back to Dashboard
+              {t('invite.back')}
             </Link>
           </>
         ) : (
           <>
             <p className="mt-2 text-body leading-relaxed text-ink-600">
-              You have been invited to join{' '}
-              <span className="font-semibold text-ink-900">{org?.name ?? 'Workspace'}</span>
-              {org?.slug ? <span className="ltr-num font-mono text-mono-lg text-ink-500"> @{org.slug}</span> : null}.
+              {t('invite.body', { org: org?.name ?? 'UwUMat9' })}
+              {org?.slug ? <span className="ltr-num font-mono text-mono-lg text-ink-500"> @{org.slug}</span> : null}
             </p>
+            <p className="mt-1 text-body text-ink-600">{t('invite.roleIs', { role: t(`role.${asRole(invite.role)}`) })}</p>
 
-            {/*
-              The invitation is honoured on the strength of the TOKEN, not of a
-              matching email: 24 random bytes, single use, expiring. Requiring the
-              session's address to equal the invited one would break the ordinary
-              case of being invited at work and signing in personally — while
-              adding no security, since anyone holding the token already has the
-              capability.
-            */}
             <p className="mt-3 rounded-in bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">
-              You will join with your current account:{' '}
-              <span className="ltr-num font-mono text-mono-lg text-ink-900">{user.email}</span>
-              {invite && invite.email.toLowerCase() !== (user.email ?? '').toLowerCase() ? (
+              <bdi>{t('invite.as', { email: user.email ?? '' })}</bdi>
+              {invitedElsewhere ? (
                 <>
-                  {' '}— the invitation was originally sent to{' '}
-                  <span className="ltr-num font-mono text-mono-lg">{invite.email}</span>, which is fine.
+                  {' '}
+                  <bdi>{t('invite.sentTo', { email: invite.email })}</bdi>
                 </>
               ) : null}
             </p>
@@ -106,15 +104,15 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
                 'use server'
                 const res = await acceptInvite(params.token)
                 if (res.ok) redirect('/overview')
-                redirect(`/invite/${params.token}?e=${encodeURIComponent(res.message)}`)
+                redirect(`/invite/${encodeURIComponent(params.token)}?e=${encodeURIComponent(shownError(res.key) ?? 'err.unexpected')}`)
               }}
               className="mt-5"
             >
               <button
                 type="submit"
-                className="h-[40px] w-full rounded-in bg-ink-900 text-body font-medium text-white"
+                className="h-[40px] w-full rounded-full bg-brand-600 text-body font-medium text-white transition-colors duration-150 ease-brand hover:bg-brand-700 active:scale-[0.97]"
               >
-                Accept Invitation &amp; Join
+                {t('invite.accept')}
               </button>
             </form>
           </>

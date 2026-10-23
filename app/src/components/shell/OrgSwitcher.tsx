@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
 import { cn } from '@/lib/cn';
-import { createOrg, switchOrg } from '@/lib/org/actions';
-import type { MemberRole, OrgSummary } from '@/lib/org/types';
-import { Icon } from '@/components/ui/Icon';
 import { EASE } from '@/lib/motion';
+import { createOrg, switchOrg } from '@/lib/org/actions';
+import type { OrgSummary } from '@/lib/org/types';
+import { useT } from '@/lib/prefs';
+import { Icon } from '@/components/ui/Icon';
 
 /**
  * The organization switcher — the topbar's identity control.
@@ -29,23 +30,15 @@ import { EASE } from '@/lib/motion';
  * back to your default rather than granting anything. That is what allows the
  * cookie to share the session's zone-wide `Domain` without being signed.
  *
- * ## Roles are shown, and ARE enforced by the database
+ * ## The role pill is real state
  *
- * The pill next to each org is real state from `memberships.role`; the server
- * actions check it, and since migration 0014 the row-level policies check it
- * again. `can_write_org(org_id)` gates every write on every org-scoped table, so
- * the pill is describing a rule Postgres holds rather than one the UI is politely
- * observing.
+ * It reads `memberships.role`, which the server actions check on every call;
+ * the org-scoped data tables check it again in Postgres, and the tenancy tables
+ * are written by the server only (migration 0017).
  */
 
-const ROLE_LABEL: Record<MemberRole, string> = {
-  owner: 'Owner',
-  admin: 'Admin',
-  member: 'Member',
-  viewer: 'Viewer',
-};
-
 export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSummary[] }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +75,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
     setError(null);
     start(async () => {
       const res = await switchOrg(id);
-      if (!res.ok) setError(res.message);
+      if (!res.ok) setError(t(res.key, res.params));
       else setOpen(false);
     });
   }
@@ -94,7 +87,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Current organization: ${active.name}`}
+        aria-label={t('org.current', { name: active.name })}
         className="flex items-center gap-2 rounded-in border border-ink-200 bg-white/70 py-[3px] pe-2 ps-[3px] transition-colors duration-150 ease-brand hover:border-ink-300"
       >
         <OrgMark org={active} size={26} />
@@ -112,9 +105,9 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: EASE }}
-            className="absolute end-0 top-full z-50 mt-1 w-[286px] rounded-card border border-ink-150 bg-white p-2 shadow-pop"
+            className="sheet absolute end-0 top-full z-50 mt-1 w-[286px] rounded-card p-2 shadow-pop"
           >
-            <p className="eyebrow px-2 pb-1 pt-1">Organizations</p>
+            <p className="eyebrow px-2 pb-1 pt-1">{t('org.list')}</p>
 
             <div className="flex max-h-[240px] flex-col gap-px overflow-y-auto">
               {orgs.map((o) => (
@@ -134,11 +127,11 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-medium text-ink-900">{o.name}</span>
                     <span className="ltr-num block truncate font-mono text-mono-sm text-ink-500">
-                      @{o.slug} · {o.memberCount} {o.memberCount === 1 ? 'member' : 'members'}
+                      @{o.slug} · {t('org.members', { n: o.memberCount })}
                     </span>
                   </span>
                   <span className="shrink-0 rounded-full bg-ink-100 px-[7px] py-[1px] font-mono text-mono-xs text-ink-600">
-                    {ROLE_LABEL[o.role]}
+                    {t(`role.${o.role}`)}
                   </span>
                   {o.id === active.id ? (
                     <Icon name="check" size={13} className="shrink-0 text-brand-600" />
@@ -174,7 +167,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   onClick={() => setCreating(true)}
                   className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
                 >
-                  <Icon name="plus" size={14} /> Create new organization
+                  <Icon name="plus" size={14} /> {t('org.create')}
                 </button>
                 <Link
                   href="/team"
@@ -182,7 +175,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   onClick={() => setOpen(false)}
                   className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
                 >
-                  <Icon name="team" size={14} /> Members & invitations
+                  <Icon name="team" size={14} /> {t('org.membersLink')}
                 </Link>
               </>
             )}
@@ -200,6 +193,7 @@ function CreateForm({
   onDone: (error: string | null) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [pending, start] = useTransition();
 
   return (
@@ -208,12 +202,12 @@ function CreateForm({
       action={(fd) =>
         start(async () => {
           const res = await createOrg(fd);
-          onDone(res.ok ? null : res.message);
+          onDone(res.ok ? null : t(res.key, res.params));
         })
       }
     >
       <label className="flex flex-col gap-1">
-        <span className="eyebrow">Organization name</span>
+        <span className="eyebrow">{t('org.form.name')}</span>
         <input
           name="name"
           required
@@ -224,7 +218,7 @@ function CreateForm({
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="eyebrow">Slug (optional)</span>
+        <span className="eyebrow">{t('org.form.slug')}</span>
         <input
           name="slug"
           dir="ltr"
@@ -239,14 +233,14 @@ function CreateForm({
           disabled={pending}
           className="h-[32px] flex-1 rounded-in bg-ink-900 text-xs font-medium text-white transition-opacity duration-150 disabled:opacity-60"
         >
-          {pending ? 'Creating…' : 'Create'}
+          {pending ? t('action.working') : t('org.form.create')}
         </button>
         <button
           type="button"
           onClick={onCancel}
           className="h-[32px] rounded-in border border-ink-200 px-3 text-xs text-ink-600 transition-colors duration-150 hover:bg-ink-50"
         >
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </form>

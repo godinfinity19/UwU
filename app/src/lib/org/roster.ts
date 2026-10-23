@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { asRole, type MemberRole } from '@/lib/org/types'
+import { asRole, can, canInviteAs, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 /**
@@ -27,7 +27,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 export type RosterMember = {
   userId: string
-  name: string
+  /** `null` when the profile row is missing — the page says so in the reader's language */
+  name: string | null
   email: string
   handle: string | null
   avatarUrl: string | null
@@ -39,15 +40,27 @@ export type PendingInvite = {
   id: string
   email: string
   role: MemberRole
-  token: string
+  /**
+   * The link's secret — only for a viewer who could have created this
+   * invitation (`canInviteAs`), `null` for everyone else. The token IS the
+   * capability to join with its role: sent to every member's browser, it let a
+   * viewer redeem an owner invitation with a second account (ISSUES `SEC-37`).
+   */
+  token: string | null
   expiresAt: string
   createdAt: string
 }
 
-export async function loadRoster(orgId: string): Promise<{
-  members: RosterMember[]
-  invites: PendingInvite[]
-}> {
+/**
+ * The roster as `viewerRole` may see it. Everyone sees the members; only a role
+ * that can invite sees the pending invitations (an invitee's address is not a
+ * viewer's business), and even then a link only where `canInviteAs` says so.
+ * `pendingCount` is the number every role may know.
+ */
+export async function loadRoster(
+  orgId: string,
+  viewerRole: MemberRole,
+): Promise<{ members: RosterMember[]; invites: PendingInvite[]; pendingCount: number }> {
   const db = createSupabaseAdminClient()
 
   const [mRes, iRes] = await Promise.all([
@@ -97,7 +110,7 @@ export async function loadRoster(orgId: string): Promise<{
          profile without deleting the auth user. Rather than drop the person —
          which would silently shrink a team roster, the one list where a missing
          name is itself the news — they are shown with the gap stated. */
-      name: p?.full_name?.trim() || p?.display_name?.trim() || 'Member without profile',
+      name: p?.full_name?.trim() || p?.display_name?.trim() || null,
       email: p?.email ?? '',
       handle: p?.handle ?? null,
       avatarUrl: p?.avatar_url ?? null,
@@ -119,10 +132,10 @@ export async function loadRoster(orgId: string): Promise<{
     id: i.id,
     email: i.email,
     role: asRole(i.role),
-    token: i.token,
+    token: canInviteAs(viewerRole, asRole(i.role)) ? i.token : null,
     expiresAt: i.expires_at,
     createdAt: i.created_at,
   }))
 
-  return { members, invites }
+  return { members, invites: can(viewerRole, 'org.invite') ? invites : [], pendingCount: invites.length }
 }

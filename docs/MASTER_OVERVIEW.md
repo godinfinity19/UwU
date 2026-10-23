@@ -50,7 +50,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `workspace/derive.ts` | pure rules with an explicit `now`: engines view, setup ladder, run counts/rate, alerts (as message keys), nav counts | `derive.test.ts` |
 | `workspace/provider.tsx` | `WorkspaceProvider` / `useWorkspace()` / `useView()`; `stateOf()` derived; overlays; toasts | `retry()` = `router.refresh()` |
 | `action-result.ts` | `ActionResult = { ok, key, params? }` | Server Actions speak keys (ADR-057) |
-| `org/types.ts` + `org/active.ts` + `org/actions.ts` | tenancy: roles, capabilities (`engines.manage` …), the org cookie validated against membership | `active.ts` is server-only |
+| `org/types.ts` + `org/active.ts` + `org/actions.ts` + `org/roster.ts` + `org/invitations.ts` | tenancy: roles, capabilities (`engines.manage` …), `canInviteAs` / `canRemoveMember`, the org cookie validated against membership, the roster cut to the viewer's role; invitation tokens (minting, shape, `checkInvitation` — the one service-role read without an org filter, `invitationProblem`) | `active.ts` and `invitations.ts` are server-only; `actions.ts` is the only writer of the tenancy tables since `0017` and creates the service-role client inside each function that queries (ADR-066) |
 | `secrets/` | the `org_secrets` vault (AES-256-GCM via `crypto/encryption.ts`) | no caller since ADR-061 (`W-18`) — kept for capability slots |
 | `crypto/encryption.ts` + `crypto/rotate.ts` | envelopes `v2.<keyId>.…`, key rotation over `ROTATION_TARGETS` | `rotate.test.ts` reads the migrations |
 | `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` | SSRF guard (DoH), internal-redirect allow-list, retrying fetch | |
@@ -74,7 +74,7 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 
 ## 5. Gates
 
-`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build` (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). Deploy: `deploy.yml`, manual, from `main`, smoke verifies `/api/health.commit === GITHUB_SHA`.
+`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). Deploy: `deploy.yml`, manual, from `main`, smoke verifies `/api/health.commit === GITHUB_SHA`.
 
 ## 6. What is not here
 

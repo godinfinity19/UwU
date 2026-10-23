@@ -1,0 +1,148 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+
+/**
+ * ── The migrations, run on a real Postgres before the owner pastes them ─────
+ *
+ * Nobody but the owner can run DDL against production (ISSUES §3 «Supabase
+ * DDL»), so until now a migration was checked by reading it. This boots
+ * Postgres compiled to WebAssembly (PGlite — the real server, not a mock),
+ * adds the handful of things Supabase provides that the migrations assume, and
+ * applies `supabase/migrations/*.sql` in order. A syntax error, a policy that
+ * does not do what its comment says, or a grant that opens more than intended
+ * fails a test here instead of in the owner's SQL editor.
+ *
+ * What it is not: Supabase. PostgREST, GoTrue and Storage are absent; `auth`
+ * is three objects. Row-level security, grants, triggers and SECURITY DEFINER
+ * functions are Postgres's own, and those are what the tests are about.
+ */
+
+const MIGRATIONS_DIR = fileURLToPath(new URL('../../../../supabase/migrations/', import.meta.url))
+
+/** What a Supabase project has before the first migration runs. */
+const SUPABASE_BASELINE = `
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
+
+create schema auth;
+create table auth.users (
+  id uuid primary key,
+  email text,
+  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+-- Supabase reads the caller from the request's JWT; the tests set the same settings.
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+create function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+$$;
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on all functions in schema auth to anon, authenticated, service_role;
+
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean);
+
+-- Supabase's default privileges on public: every new table, sequence and
+-- function is granted to the three API roles; row-level security is what narrows it.
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+`
+
+export function migrationFiles(): string[] {
+  return readdirSync(MIGRATIONS_DIR)
+    .filter((name) => /^\d{4}_.+\.sql$/.test(name))
+    .sort()
+}
+
+/**
+ * A fresh database with the Supabase baseline and the migrations applied in
+ * order — all of them, or those up to and including `through` (a file name),
+ * so a test can show a hole before the migration that closes it.
+ */
+export async function freshDatabase(options: { through?: string } = {}): Promise<PGlite> {
+  const db = new PGlite({ extensions: { pgcrypto } })
+  await db.exec(SUPABASE_BASELINE)
+  for (const name of migrationFiles()) {
+    try {
+      await db.exec(readFileSync(join(MIGRATIONS_DIR, name), 'utf8'))
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`migration ${name} failed: ${reason}`)
+    }
+    if (name === options.through) break
+  }
+  return db
+}
+
+export type TestUser = { readonly id: string; readonly email: string }
+
+/** Insert an auth user the way GoTrue does; `handle_new_user` provisions their profile and first organization. */
+export async function createUser(db: PGlite, email: string, name = email.split('@')[0] ?? 'user'): Promise<TestUser> {
+  const res = await db.query<{ id: string }>(
+    `insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), $1, jsonb_build_object('full_name', $2::text)) returning id`,
+    [email, name],
+  )
+  const id = res.rows[0]?.id
+  if (!id) throw new Error('auth.users insert returned no id')
+  return { id, email }
+}
+
+type ApiRole = 'anon' | 'authenticated' | 'service_role'
+
+/** Run `fn` as one of the three API roles, with the JWT settings PostgREST would set for it. */
+async function withRole<T>(db: PGlite, role: ApiRole, user: TestUser | null, fn: () => Promise<T>): Promise<T> {
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [
+    user?.id ?? '',
+    user ? JSON.stringify({ sub: user.id, email: user.email, role }) : '',
+  ])
+  await db.exec(`set role ${role}`)
+  try {
+    return await fn()
+  } finally {
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)`)
+  }
+}
+
+/**
+ * Run `fn` as `user` through the `authenticated` role — the same role and the
+ * same JWT settings PostgREST would use for a request carrying their session.
+ */
+export function asUser<T>(db: PGlite, user: TestUser, fn: () => Promise<T>): Promise<T> {
+  return withRole(db, 'authenticated', user, fn)
+}
+
+/** Run `fn` holding only the public anon key — what anyone who has loaded the site holds. */
+export function asAnon<T>(db: PGlite, fn: () => Promise<T>): Promise<T> {
+  return withRole(db, 'anon', null, fn)
+}
+
+/** Run `fn` as the server: the service role, which bypasses row-level security. */
+export function asServiceRole<T>(db: PGlite, fn: () => Promise<T>): Promise<T> {
+  return withRole(db, 'service_role', null, fn)
+}
+
+export type Attempt = { ok: true; rows: number } | { ok: false; error: string; code: string | null }
+
+/** The SQLSTATE Postgres attached to an error (`42501` permission denied, `23505` unique violation). */
+function sqlStateOf(error: unknown): string | null {
+  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : null
+}
+
+/** The outcome of one statement as a value, so a test can assert a refusal without try/catch noise. */
+export async function attempt(db: PGlite, sql: string, params: unknown[] = []): Promise<Attempt> {
+  try {
+    const res = await db.query(sql, params)
+    return { ok: true, rows: res.affectedRows ?? res.rows.length }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error), code: sqlStateOf(error) }
+  }
+}

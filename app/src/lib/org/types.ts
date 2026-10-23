@@ -82,6 +82,27 @@ export function can(role: MemberRole, capability: Capability): boolean {
   return GRANTS[role].includes(capability)
 }
 
+/**
+ * Rules about OTHER people's roles — what a capability alone cannot say.
+ * `org.invite` and `org.removeMember` are granted to admins, but an admin who
+ * could invite an owner, see an owner invitation's link, or remove an owner
+ * could make themselves one (ISSUES `SEC-37`, `SEC-38`). The ladder below is
+ * the whole rule; the server actions and the team page both read it.
+ */
+const RANK: Record<MemberRole, number> = { owner: 3, admin: 2, member: 1, viewer: 0 }
+
+/** May `actor` create — and so see the link of, or revoke — an invitation carrying `role`? */
+export function canInviteAs(actor: MemberRole, role: MemberRole): boolean {
+  if (!can(actor, 'org.invite')) return false
+  return actor === 'owner' || RANK[role] < RANK.owner
+}
+
+/** May `actor` remove a member who holds `target`? Owners anyone; admins only members and viewers. */
+export function canRemoveMember(actor: MemberRole, target: MemberRole): boolean {
+  if (!can(actor, 'org.removeMember')) return false
+  return actor === 'owner' || RANK[target] < RANK.admin
+}
+
 export function isMemberRole(value: unknown): value is MemberRole {
   return typeof value === 'string' && (MEMBER_ROLES as readonly string[]).includes(value)
 }

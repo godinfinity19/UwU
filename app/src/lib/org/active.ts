@@ -3,11 +3,12 @@ import 'server-only'
 import { cookies } from 'next/headers'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-import { asRole, can, type Capability, type MemberRole, type OrgSummary } from '@/lib/org/types'
+import { asRole, type MemberRole, type OrgSummary } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { Database } from '@/types/db'
 
-export type { Capability, MemberRole, OrgSummary }
+export type { Capability } from '@/lib/org/types'
+export type { MemberRole, OrgSummary }
 export { can } from '@/lib/org/types'
 
 /**
@@ -48,6 +49,8 @@ export { can } from '@/lib/org/types'
 export const ORG_COOKIE = 'rf_org'
 
 export type ActiveOrg = {
+  /** the signed-in user — resolved here so a caller never asks Auth twice */
+  userId: string
   orgId: string
   role: MemberRole
   org: OrgSummary
@@ -179,7 +182,7 @@ export async function getActiveOrg(
   // THE GATE. `find` over the membership list, never `requested` itself.
   const chosen = orgs.find((o) => o.id === requested) ?? fallback
 
-  return { orgId: chosen.id, role: chosen.role, org: chosen, orgs }
+  return { userId: user.id, orgId: chosen.id, role: chosen.role, org: chosen, orgs }
 }
 
 /**
@@ -196,42 +199,15 @@ export async function getActiveOrgId(supabase: SupabaseClient<Database>): Promis
 
 /* ── permissions ─────────────────────────────────────────────────────────────
  *
- * The grants themselves live in `lib/org/types.ts` so the UI and the server read
- * ONE table: the UI hides what you cannot do, the server refuses it, and neither
- * can drift from the other.
+ * The grants live in `lib/org/types.ts` (`can`, `canInviteAs`, `canRemoveMember`)
+ * so the UI and the server read ONE table. Since migration 0017 the tenancy
+ * tables — `organizations`, `memberships`, `invitations` — are written by the
+ * server only: no policy lets a client role write them, and `invitations` is not
+ * readable by one at all. That ended `SEC-37`/`SEC-38`, where 0014's policies
+ * let an admin do through PostgREST what `types.ts` reserved for owners.
  *
- * **Migration 0014 is applied, so these are no longer the only level.** Every
- * org-scoped table now carries `for insert/update/delete` policies gated on
- * `can_write_org(org_id)`, and the org, its memberships and its invitations on
- * `can_administer_org(id)`. A viewer holding the anon key is refused by Postgres,
- * not merely by a hidden button.
- *
- * ⚠️ What that leaves is a **duplication**, not a hole: the same rule is written
- * twice — here in TypeScript and there in SQL. They must be changed together. The
- * blanket `authenticated` grants from `0002` are deliberately still in place and
- * are NOT the gap they look like: a grant is all-or-nothing per table and only
- * decides which tables you may *attempt*, while the policies decide which rows
- * and how. Revoking them would break every Server Action that writes through the
- * user's own client without making anything safer.
+ * What remains duplicated is the write rule on the org-scoped DATA tables
+ * (`can_write_org` / `can_administer_org` in SQL, `can()` here — ISSUES `W-4`):
+ * those are written through the user's own client, so the database must keep
+ * its copy. `app/src/test/sql/tenancy.test.ts` runs the SQL side for real.
  */
-
-const NO_PERMISSION_AR = 'You do not have permission to perform this action in this organization.'
-
-/**
- * `null` when the role holds the capability, otherwise the refusal to show.
- *
- * Server Actions return form state rather than throw — a thrown error inside one
- * surfaces as a framework error page, which is the wrong shape for "you are a
- * viewer and this button was not for you". This is the form every mutating
- * action uses; `require_` below is the same check for call sites where throwing
- * IS right. One grant table, one sentence, two shapes.
- */
-export function denyReason(role: MemberRole, capability: Capability): string | null {
-  return can(role, capability) ? null : NO_PERMISSION_AR
-}
-
-/** Throws a message the UI can show verbatim. Server-side use only. */
-export function require_(role: MemberRole, capability: Capability): void {
-  const reason = denyReason(role, capability)
-  if (reason) throw new Error(reason)
-}

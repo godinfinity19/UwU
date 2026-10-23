@@ -10,7 +10,7 @@ import type { ReactNode, SVGProps } from 'react';
  * parts. Every glyph below reads correctly at 14px.
  */
 
-const P: Record<string, ReactNode> = {
+const P = {
   /* ── navigation ─────────────────────────────────────────────────────── */
   dashboard: (
     <>
@@ -512,8 +512,9 @@ const P: Record<string, ReactNode> = {
       <path d="M2.75 12h3.75l2.5-7 3.5 14 3-9 1.5 2h4.25" />
     </>
   ),
-};
+} satisfies Record<string, ReactNode>;
 
+/** The literal names above — `satisfies` keeps them, where a `Record<string, …>` annotation widened them to any string. */
 export type IconName = keyof typeof P;
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'name'> & {

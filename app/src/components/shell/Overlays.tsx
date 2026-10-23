@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import { inviteMember } from '@/lib/org/actions';
-import { can, MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
+import { can, canInviteAs, MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
@@ -41,8 +41,6 @@ export function Overlays({ role }: { role: MemberRole }) {
   );
 }
 
-const INVITABLE_ROLES: readonly MemberRole[] = MEMBER_ROLES.filter((r) => r !== 'owner');
-
 function InviteDialog({ role, onClose }: { role: MemberRole; onClose: () => void }) {
   const t = useT();
   const router = useRouter();
@@ -56,11 +54,11 @@ function InviteDialog({ role, onClose }: { role: MemberRole; onClose: () => void
     start(async () => {
       const res = await inviteMember(fd);
       if (res.ok) {
-        toast('ok', res.message);
+        toast('ok', t(res.key, res.params));
         router.refresh();
         onClose();
       } else {
-        setError(res.message);
+        setError(t(res.key, res.params));
       }
     });
   };
@@ -74,7 +72,7 @@ function InviteDialog({ role, onClose }: { role: MemberRole; onClose: () => void
           </Field>
           <Field label={t('team.role')}>
             <select name="role" defaultValue="member" className={inputClass}>
-              {INVITABLE_ROLES.map((r) => (
+              {MEMBER_ROLES.filter((r) => canInviteAs(role, r)).map((r) => (
                 <option key={r} value={r}>
                   {t(`role.${r}`)}
                 </option>
