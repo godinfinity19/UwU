@@ -2,14 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MemberRole } from '@/lib/org/types'
 import { isolate } from '@/lib/text'
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
 
 /**
- * The engine actions at their boundary: a fake Supabase plays the database
- * (recording every query and its filters), a fake adapter plays the engine, and
- * every assertion is about a promise the actions make — the role is checked
- * before anything happens, a key only goes to the address its connection is
- * saved for, a refused key changes nothing, and every write is scoped to the
- * caller's organization.
+ * The engine actions at their boundary: an in-memory Supabase plays the
+ * database and records every query with its filters, a fake adapter plays the
+ * engine, and every assertion is a promise the actions make — the role is
+ * checked before anything happens, a key only goes to the address its
+ * connection is saved for, nothing is written that the engine refused, and
+ * every write is scoped to the caller's organization.
  */
 
 const ORG = '11111111-1111-4111-8111-111111111111'
@@ -17,67 +18,34 @@ const OTHER_ORG = '99999999-9999-4999-8999-999999999999'
 const CONN = '22222222-2222-4222-8222-222222222222'
 const STORED_HOST = 'https://n8n.shop.example.com'
 
-type Query = { table: string; op: 'select' | 'update'; values?: Record<string, unknown>; filters: [string, unknown][] }
-
 const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
   role: 'owner' as MemberRole,
-  /** the connection as the database holds it — under ORG */
-  row: null as Record<string, unknown> | null,
-  queries: [] as { client: 'user' | 'admin'; query: Query }[],
-  probe: vi.fn(),
-  setWorkflowActive: vi.fn(),
+  hostVerdict: { ok: true } as { ok: true } | { ok: false; reason: string },
   engine: 'n8n' as 'n8n' | 'make',
+  adapter: {
+    resolveBaseUrl: vi.fn(),
+    probe: vi.fn(),
+    listRuns: vi.fn(),
+    setWorkflowActive: vi.fn(),
+  },
 }))
 
-/** A query builder that records what was asked and answers from `state`. */
-function fakeClient(client: 'user' | 'admin') {
-  return {
-    auth: { getUser: async () => ({ data: { user: { id: 'u-1' } } }) },
-    from(table: string) {
-      const query: Query = { table, op: 'select', filters: [] }
-      state.queries.push({ client, query })
-      const answer = () => {
-        if (query.op === 'update') return { error: null, count: 1 }
-        const matches = query.filters.every(([col, val]) => state.row?.[col] === val)
-        return { data: matches ? state.row : null, error: null }
-      }
-      const builder = {
-        select: () => builder,
-        update: (values: Record<string, unknown>) => {
-          query.op = 'update'
-          query.values = values
-          return builder
-        },
-        eq: (col: string, val: unknown) => {
-          query.filters.push([col, val])
-          return builder
-        },
-        maybeSingle: async () => answer(),
-        then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise.resolve(answer()).then(resolve, reject),
-      }
-      return builder
-    },
-  }
-}
-
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient('user') }))
-vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient('admin') }))
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
-vi.mock('@/lib/net/safe-url', () => ({ assertPublicHttpUrl: async () => ({ ok: true }) }))
+vi.mock('@/lib/net/safe-url', () => ({ assertPublicHttpUrl: async () => state.hostVerdict }))
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
   decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
 }))
 vi.mock('@/lib/engines', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/engines')>()
-  return {
-    ...real,
-    engineFor: () => ({ engine: state.engine, probe: state.probe, setWorkflowActive: state.setWorkflowActive }),
-  }
+  return { ...real, engineFor: () => ({ engine: state.engine, ...state.adapter }) }
 })
 
-const { replaceEngineKey } = await import('./actions')
+const { connectEngine, replaceEngineKey, syncEngineRuns } = await import('./actions')
 const { setEngineWorkflowActive } = await import('./workflow-actions')
 
 function form(fields: Record<string, string>): FormData {
@@ -86,70 +54,192 @@ function form(fields: Record<string, string>): FormData {
   return data
 }
 
-const adminWrites = () => state.queries.filter((q) => q.client === 'admin')
+const connection = (overrides: Row = {}): Row => ({
+  id: CONN,
+  org_id: ORG,
+  engine: 'n8n',
+  base_url: STORED_HOST,
+  api_key_ciphertext: 'sealed(old-key)',
+  status: 'connected',
+  workflow_count: 3,
+  ...overrides,
+})
+
+const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select')
+const accepted = (workflowCount: number) => ({ ok: true, value: { version: null, workflowCount } })
 
 beforeEach(() => {
+  state.db = fakeDatabase()
+  state.db.tables.engine_connections = [connection()]
   state.role = 'owner'
   state.engine = 'n8n'
-  state.queries = []
-  state.row = {
-    id: CONN,
-    org_id: ORG,
-    engine: 'n8n',
-    base_url: STORED_HOST,
-    api_key_ciphertext: 'sealed(old-key)',
-    status: 'connected',
-    workflow_count: 3,
-  }
-  state.probe.mockReset()
-  state.setWorkflowActive.mockReset()
+  state.hostVerdict = { ok: true }
+  for (const fn of Object.values(state.adapter)) fn.mockReset()
+  state.adapter.resolveBaseUrl.mockImplementation((input: string) =>
+    /^https?:\/\//.test(input) ? { ok: true, baseUrl: input.replace(/\/+$/, '') } : { ok: false, reason: 'notHttp' },
+  )
+})
+
+describe('connectEngine', () => {
+  const connect = (fields: Partial<Record<'engine' | 'label' | 'base_url' | 'api_key', string>> = {}) =>
+    connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1', ...fields }))
+
+  it('refuses a role that may not manage engines before any query or engine call', async () => {
+    state.role = 'member'
+    expect(await connect()).toEqual({ ok: false, key: 'err.forbidden' })
+    expect(state.db.queries).toHaveLength(0)
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+  })
+
+  it('lets the adapter refuse an address, and the network check refuse a host, before the key goes anywhere', async () => {
+    expect(await connect({ base_url: 'ftp://files.example.com' })).toEqual({ ok: false, key: 'engine.form.notHttp', params: { name: 'n8n' } })
+
+    state.hostVerdict = { ok: false, reason: 'resolves to a private address' }
+    expect(await connect({ base_url: 'http://10.0.0.5' })).toEqual({
+      ok: false,
+      key: 'engine.form.badHost',
+      params: { detail: 'resolves to a private address' },
+    })
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('refuses an address that already has a working connection without sending the key', async () => {
+    expect(await connect({ base_url: STORED_HOST })).toEqual({ ok: false, key: 'engine.form.duplicate' })
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('gives a FAILING connection at that address the new key, guarded so a working one is never overwritten', async () => {
+    state.db.tables.engine_connections = [connection({ status: 'error' })]
+    state.adapter.probe.mockResolvedValue(accepted(4))
+    expect(await connect({ base_url: STORED_HOST, api_key: 'fixed-key' })).toEqual({ ok: true, key: 'engine.connected', params: { n: 4 } })
+
+    const [update] = writes()
+    expect(update?.op).toBe('update')
+    expect(update?.values).toMatchObject({ api_key_ciphertext: 'sealed(fixed-key)', status: 'connected' })
+    expect(update?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', CONN],
+      ['status', 'eq', 'error'],
+    ])
+  })
+
+  it('stores a new connection in the caller’s organization, the key and a fresh webhook secret sealed', async () => {
+    state.adapter.probe.mockResolvedValue(accepted(2))
+    expect(await connect()).toEqual({ ok: true, key: 'engine.connected', params: { n: 2 } })
+    expect(state.adapter.probe).toHaveBeenCalledWith({ baseUrl: 'https://n8n.other.example.com', apiKey: 'key-1' })
+
+    const [insert] = writes()
+    expect(insert?.op).toBe('insert')
+    expect(insert?.values).toMatchObject({
+      org_id: ORG,
+      engine: 'n8n',
+      base_url: 'https://n8n.other.example.com',
+      label: 'Second',
+      api_key_ciphertext: 'sealed(key-1)',
+      created_by: 'u-1',
+      status: 'connected',
+    })
+    expect(String((insert?.values as Row).webhook_secret_ciphertext)).toMatch(/^sealed\(.{20,}\)$/)
+  })
+
+  it('keeps a connection whose test failed — so it can be repaired — and stores the error, not a sentence', async () => {
+    state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'forbidden', detail: 'Permission denied' } })
+    expect(await connect()).toEqual({ ok: false, key: 'engine.err.forbidden', params: { detail: isolate('Permission denied') } })
+    const [insert] = writes()
+    expect(insert?.values).toMatchObject({ status: 'error', last_error: '{"kind":"forbidden","detail":"Permission denied"}' })
+  })
 })
 
 describe('replaceEngineKey', () => {
+  const replace = (apiKey = 'new-key', connectionId = CONN) => replaceEngineKey(null, form({ connection_id: connectionId, api_key: apiKey }))
+
   it('refuses a role that may not manage engines before it reads, probes or writes anything', async () => {
     for (const role of ['member', 'viewer'] as const) {
       state.role = role
-      const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
-      expect(res).toEqual({ ok: false, key: 'err.forbidden' })
+      expect(await replace()).toEqual({ ok: false, key: 'err.forbidden' })
     }
-    expect(state.probe).not.toHaveBeenCalled()
-    expect(state.queries).toHaveLength(0)
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(state.db.queries).toHaveLength(0)
   })
 
   it('tries the new key on the stored address only, and keeps the old key when the engine refuses it', async () => {
-    state.probe.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
-    const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'typo-key' }))
-    expect(res).toEqual({ ok: false, key: 'engine.err.unauthorized' })
-    expect(state.probe).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'typo-key' })
-    expect(adminWrites()).toHaveLength(0)
+    state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
+    expect(await replace('typo-key')).toEqual({ ok: false, key: 'engine.err.unauthorized' })
+    expect(state.adapter.probe).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'typo-key' })
+    expect(writes()).toHaveLength(0)
   })
 
   it('stores an accepted key sealed, marks the connection working, and scopes the write to the caller’s organization', async () => {
-    state.probe.mockResolvedValue({ ok: true, value: { version: null, workflowCount: 5 } })
-    const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: '  new-key  ' }))
-    expect(res).toEqual({ ok: true, key: 'engine.keyReplaced', params: { n: 5 } })
+    state.adapter.probe.mockResolvedValue(accepted(5))
+    expect(await replace('  new-key  ')).toEqual({ ok: true, key: 'engine.keyReplaced', params: { n: 5 } })
 
-    const [write] = adminWrites()
-    expect(write?.query.op).toBe('update')
-    expect(write?.query.values).toMatchObject({ api_key_ciphertext: 'sealed(new-key)', status: 'connected', last_error: null, workflow_count: 5 })
-    expect(write?.query.filters).toEqual([
-      ['org_id', ORG],
-      ['id', CONN],
+    const [update] = writes()
+    expect(update?.op).toBe('update')
+    expect(update?.values).toMatchObject({ api_key_ciphertext: 'sealed(new-key)', status: 'connected', last_error: null, workflow_count: 5 })
+    expect(update?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', CONN],
     ])
   })
 
   it('cannot reach a connection of another organization', async () => {
-    state.row = { ...state.row, org_id: OTHER_ORG }
-    const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
-    expect(res).toEqual({ ok: false, key: 'err.notFound' })
-    expect(state.probe).not.toHaveBeenCalled()
-    expect(adminWrites()).toHaveLength(0)
+    state.db.tables.engine_connections = [connection({ org_id: OTHER_ORG })]
+    expect(await replace()).toEqual({ ok: false, key: 'err.notFound' })
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
   })
 
   it('refuses a malformed request without a query', async () => {
-    expect(await replaceEngineKey(null, form({ connection_id: 'not-a-uuid', api_key: 'k' }))).toEqual({ ok: false, key: 'engine.form.invalid' })
-    expect(await replaceEngineKey(null, form({ connection_id: CONN, api_key: '   ' }))).toEqual({ ok: false, key: 'engine.form.invalid' })
-    expect(state.queries).toHaveLength(0)
+    expect(await replace('k', 'not-a-uuid')).toEqual({ ok: false, key: 'engine.form.invalid' })
+    expect(await replace('   ')).toEqual({ ok: false, key: 'engine.form.invalid' })
+    expect(state.db.queries).toHaveLength(0)
+  })
+})
+
+describe('syncEngineRuns', () => {
+  const run = (id: string, workflowId: string) => ({
+    id,
+    workflowId,
+    workflowName: `Workflow ${workflowId}`,
+    status: 'succeeded',
+    startedAt: '2026-10-23T08:00:00.000Z',
+    finishedAt: '2026-10-23T08:00:03.000Z',
+    error: null,
+  })
+
+  it('refuses a viewer', async () => {
+    state.role = 'viewer'
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'err.forbidden' })
+    expect(state.adapter.listRuns).not.toHaveBeenCalled()
+  })
+
+  it('upserts each run once, every row carrying this organization and connection, linked to its install', async () => {
+    state.role = 'member'
+    state.db.tables.workflow_installs = [
+      { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1' },
+      { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-2' },
+    ]
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-1', 'wf-1'), run('r-2', 'wf-2')] })
+
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 2 } })
+    expect(state.adapter.listRuns).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, { limit: 50 })
+
+    const [upsert] = writes()
+    expect(upsert?.op).toBe('upsert')
+    const rows = upsert?.values as Row[]
+    expect(rows.map((r) => [r.org_id, r.connection_id, r.engine_run_id, r.install_id])).toEqual([
+      [ORG, CONN, 'r-1', 'install-mine'],
+      // another organization's install is never linked, even on the same connection id
+      [ORG, CONN, 'r-2', null],
+    ])
+  })
+
+  it('writes nothing when the engine refuses', async () => {
+    state.adapter.listRuns.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } })
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'engine.err.unreachable', params: { detail: isolate('timeout') } })
+    expect(writes()).toHaveLength(0)
   })
 })
 
@@ -160,16 +250,16 @@ describe('setEngineWorkflowActive', () => {
 
     state.role = 'member'
     expect(await setEngineWorkflowActive(CONN, '../users', true)).toEqual({ ok: false, key: 'err.invalid' })
-    expect(state.setWorkflowActive).not.toHaveBeenCalled()
+    expect(state.adapter.setWorkflowActive).not.toHaveBeenCalled()
 
-    state.setWorkflowActive.mockResolvedValue({ ok: true, value: undefined })
+    state.adapter.setWorkflowActive.mockResolvedValue({ ok: true, value: undefined })
     expect(await setEngineWorkflowActive(CONN, 'abc', false)).toEqual({ ok: true, key: 'wf.engine.deactivated' })
-    expect(state.setWorkflowActive).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, 'abc', false)
+    expect(state.adapter.setWorkflowActive).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, 'abc', false)
   })
 
   it('answers a 403 with how to get a key that may switch, in that engine’s words', async () => {
     state.engine = 'make'
-    state.setWorkflowActive.mockResolvedValue({ ok: false, error: { kind: 'forbidden', detail: 'Permission denied' } })
+    state.adapter.setWorkflowActive.mockResolvedValue({ ok: false, error: { kind: 'forbidden', detail: 'Permission denied' } })
     expect(await setEngineWorkflowActive(CONN, '42', true)).toEqual({
       ok: false,
       key: 'wf.engine.err.forbidden.make',
