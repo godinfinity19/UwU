@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
 import { useWorkspace } from '@/lib/workspace/provider';
-import { ENGINE_REGISTRY } from '@/lib/engines/registry';
+import { ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
@@ -125,9 +125,7 @@ export function ActivityIsland() {
                       transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                     />
                     <span className="min-w-0 flex-1 truncate text-body text-ink-900">{r.workflowName ?? t('runs.unnamed')}</span>
-                    <span className="shrink-0 font-mono text-mono-sm text-ink-500">
-                      {ENGINE_REGISTRY[view.data.connections.find((c) => c.id === r.connectionId)?.engine ?? 'n8n'].name}
-                    </span>
+                    <EngineName engine={view.data.connections.find((c) => c.id === r.connectionId)?.engine} />
                   </li>
                 ))}
               </ul>
@@ -147,4 +145,14 @@ export function ActivityIsland() {
       </AnimatePresence>
     </div>
   );
+}
+
+/**
+ * The engine a running run belongs to. A run whose connection is not loaded
+ * names no engine at all — with two built engines, a default would be a guess
+ * presented as a fact.
+ */
+function EngineName({ engine }: { engine: EngineId | undefined }) {
+  if (!engine) return null;
+  return <span className="shrink-0 font-mono text-mono-sm text-ink-500">{ENGINE_REGISTRY[engine].name}</span>;
 }

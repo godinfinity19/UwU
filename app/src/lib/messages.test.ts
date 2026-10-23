@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { ENGINE_ORDER, ENGINE_REGISTRY } from './engines/registry'
 import { MESSAGES, interpolate } from './messages'
 import { ALL_NAV, NAV } from './nav'
 
@@ -25,6 +26,18 @@ describe('message tables', () => {
     for (const [locale, table] of Object.entries(MESSAGES)) {
       for (const [key, value] of Object.entries(table as Record<string, string>)) {
         expect(value.trim().length, `${locale}:${key}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('never type a list of engines — lists come from the registry as {built} / {builtOr} / {soon}', () => {
+    // Four messages once said "n8n today — Make, Zapier and Albato when they land" by hand; all four
+    // were wrong the day Make shipped. One brand in a sentence is a fact; two is a list that will rot.
+    const brands = ENGINE_ORDER.map((id) => ENGINE_REGISTRY[id].name)
+    for (const [locale, table] of Object.entries(MESSAGES)) {
+      for (const [key, value] of Object.entries(table as Record<string, string>)) {
+        const named = brands.filter((brand) => new RegExp(`(^|[^\\w.])${brand}([^\\w.]|$)`).test(value))
+        expect(named.length, `${locale}:${key} names ${named.join(', ')}`).toBeLessThan(2)
       }
     }
   })

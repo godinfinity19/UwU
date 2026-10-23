@@ -10,6 +10,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Added
+- **Make is the second built engine (2026-10-23, ADR-065):** `lib/make/{adapter,zones,index}.ts` implement `AutomationEnginePort` over Make's REST API v2 with a personal API token — connection test (organizations in the chosen zone → their scenarios), run sync (per-scenario logs, metadata only, at most 10 scenarios a sync — `W-21`), scenario list, install into the account's one team, start/stop, delete. The token goes only to the six published zone hosts, re-checked on every call; a token whose organizations live in another zone answers `engine.err.elsewhere`, naming the zones. `lib/engines/registry.ts`: `make` → `built`; `lib/engines/index.ts` wires `makeEngine`. Verified against Make's reference and `@makehq/sdk` 1.7.1, not a live account (`W-22`, `OWNER_TASKS` د-١١).
+- **`resolveBaseUrl` on the engine port:** each adapter decides where its key may go before anything is stored — n8n any http(s) address (query, fragment and credentials dropped), Make one of its zones (a dashboard URL pasted whole is stored as its zone). New port error `elsewhere`; form keys `engine.form.notHttp` / `engine.form.notEngineHost`.
+- **`lib/engines/http.ts`:** the one request function both adapters use (timeout, `redirect: 'manual'`, results not throws, zod-checked bodies, the error line from a JSON `detail`/`message`).
+- **`lib/engines/names.ts`:** `joinNames` (and / or, both languages) and `engineNameParams` → `{built}` `{builtOr}` `{soon}` for every sentence that lists engines; `joinNames`/`engineNamesIn` moved here from `_site/content.ts`.
+- Tests: `lib/make/adapter.test.ts` (25), `lib/engines/names.test.ts` (3), and `messages.test.ts` now fails when a message types two engine brands by hand. 125 tests in 13 files.
+
+### Changed
+- **Connect dialog:** the page header's "Connect an engine" offers a choice of the built engines; Make asks for a zone from a list and an API token (scopes `organizations:read` + `scenarios:read`), n8n keeps its URL field; field copy is keyed per engine (`eng.form.{url,key}[.hint].<engine>`, replacing `eng.form.url*` / `eng.form.key*`). Locked engines sit in as many columns as there are.
+- **Copy that named engines by hand now reads the registry:** `ov.setup.engine.sub` and `help.a1` (both languages), the sign-in panel, and on the site the hero lede, "Which engines work today?" (was "n8n and Make is built"), "Do I need to understand n8n or Make?", "When will Zapier and Albato work?", the Starter plan row, and the partners page. `eng.make.desc` describes the connection; `engine.err.unauthorized` mentions the key's permissions.
+- `ActivityIsland` no longer labels a run whose connection is unknown as n8n; the key-rotation card says "engine API keys and tokens"; `layout.tsx` keywords add Make.
+
+### Fixed
+- **`BUG-5` (`CL-47`):** submitting a corrected key after a failed connection test answered "already connected"; a failing row at the same address is now given the new key (a working one is never overwritten).
+- **`BUG-6` (`CL-48`):** the n8n status mapping used `in` on a plain object, so a status named `constructor` became a function and failed the whole sync at the database's `check`; remote vocabularies are `Map`s now.
+
 ### Security
 - **Next.js 15.5.28 + React 19 (2026-10-23, ADR-064, closes `SEC-36` as `CL-44`):** `next` 14.2.35 → 15.5.28, `react`/`react-dom` 18.3.1 → 19.3.1, `eslint-config-next` 15.5.28, `@types/react*` 19.3.0, `@opennextjs/cloudflare` ^1.20.13, `@supabase/supabase-js` 2.45.6 → 2.118.0, `@supabase/ssr` 0.5.2 → 0.12.7. Async `cookies()`/`headers()`/`params`/`searchParams` (`createSupabaseServerClient()` and `readLocale()` are async), `useActionState` in the five forms, `JSX` from `react`, `RefObject<T | null>` in `useDialog`. The session-refreshing middleware applies the no-cache headers `@supabase/ssr` passes to `setAll`. Typed update patches for profiles and organizations; `rotate.ts` validates rows with zod and writes per table (no casts).
 - **Login rate limit keyed on the real client (`CL-45`):** `cf-connecting-ip`, then the last `X-Forwarded-For` hop — keying on the whole header let a client reset its own limit.

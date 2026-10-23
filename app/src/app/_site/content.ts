@@ -1,12 +1,11 @@
+import { engineNamesIn, joinNames } from '@/lib/engines/names';
 import {
   ENGINE_ORDER,
   ENGINE_REGISTRY,
   SURFACE_ORDER,
-  enginesIn,
   isEngineId,
   stateOf,
   type BrokerItemId,
-  type BuildState,
   type SurfaceId,
 } from '@/lib/engines/registry';
 import type { Locale } from '@/lib/i18n';
@@ -22,8 +21,8 @@ import type { RunStatus } from '@/lib/workspace/types';
  * `useT()`, so a customer never meets one name on the site and another in the
  * dashboard. Whether anything exists is read from `lib/engines/registry` and
  * `lib/templates/catalog` (ADR-058); every sentence that names engines is
- * composed from the registry, so flipping Make to built rewrites the prose in
- * the same commit.
+ * composed from the registry through `lib/engines/names`, so flipping an engine
+ * to built rewrites the prose in the same commit — Make's did (ADR-065).
  *
  * Two complete voices (ADR-057) behind one type — `SiteCopy` — so a sentence
  * that exists in English exists in Arabic, by the compiler.
@@ -38,30 +37,8 @@ export const SITE_URLS = {
 
 /* ── composing engine names ─────────────────────────────────────────────── */
 
-const JOIN: Record<Locale, { two: string; last: string; sep: string }> = {
-  en: { two: ' and ', last: ', and ', sep: ', ' },
-  ar: { two: ' و', last: ' و', sep: ' و' },
-};
-
-/**
- * "n8n" · "n8n and Make" · "Make, Zapier, and Albato". Hand-rolled on purpose:
- * `Intl.ListFormat` reads ICU data that differs between Node, workerd and the
- * browser, and a difference here is a hydration mismatch on every load.
- */
-export function joinNames(names: readonly string[], locale: Locale): string {
-  const j = JOIN[locale];
-  const last = names[names.length - 1];
-  if (names.length <= 1 || last === undefined) return names[0] ?? '';
-  if (names.length === 2) return `${names[0]}${j.two}${last}`;
-  return `${names.slice(0, -1).join(j.sep)}${j.last}${last}`;
-}
-
-/** Engine brand names in one state, in registry order. */
-export function engineNamesIn(state: BuildState): string[] {
-  return enginesIn(state).map((engine) => engine.name);
-}
-
 const builtNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale);
+const builtOrNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale, 'or');
 const soonNames = (locale: Locale): string => joinNames(engineNamesIn('soon'), locale);
 
 /* ── names of registry items ────────────────────────────────────────────── */
@@ -223,7 +200,7 @@ const EN: SiteCopy = {
     notLive: 'Not live yet',
     announced: 'Price to be announced',
     rows: {
-      starter: ['Connect your own n8n', 'The workflow catalogue as it ships', 'Run history synced from your engine', 'Email support'],
+      starter: [`Connect your own ${builtOrNames('en')}`, 'The workflow catalogue as it ships', 'Run history synced from your engine', 'Email support'],
       business: ['A server you own, run by us', 'n8n installed, updated, backed up', 'Custom workflows built with you', 'Priority support'],
       scale: ['Several managed servers', 'Several workspaces and teams', 'A named automation engineer', 'Custom agreements'],
     },
@@ -234,9 +211,9 @@ const EN: SiteCopy = {
     more: 'All questions',
     start: 'Getting started',
     items: [
-      { q: 'Do I need to understand n8n?', a: 'No. You paste an address and a key once; after that you pick workflows and read a status. If you do know n8n, nothing is hidden from you — the engine stays yours.' },
+      { q: `Do I need to understand ${builtOrNames('en')}?`, a: 'No. You connect your engine once — where it lives and a key — and after that you pick workflows and read a status. If you do know it well, nothing is hidden from you: the engine stays yours.' },
       { q: 'What do you store?', a: 'Your engine’s address and a sealed API key, the workflows we installed, and run metadata: status, start, end, name. Not the data that flowed through a run.' },
-      { q: 'Which engines work today?', a: `${builtNames('en')} is built. ${soonNames('en')} are on the roadmap and are shown locked with a Soon badge until their adapters ship.` },
+      { q: 'Which engines work today?', a: `Built today: ${builtNames('en')}. On the roadmap, shown locked with a Soon badge until their adapters ship: ${soonNames('en')}.` },
       { q: 'Can you run the engine for me?', a: 'That is the managed server: bought through us, owned by you, administered by our platform. Provisioning is not automated yet — talk to us and we set it up together.' },
       { q: 'What does it cost?', a: 'Nothing during launch. Paid plans are shown so you can plan around them, and are marked not live until they are.' },
     ],
@@ -256,7 +233,7 @@ const EN: SiteCopy = {
         items: [
           { q: 'What happens to workflows I built myself?', a: 'Nothing — they keep running on your engine. Their runs sync next to the ones we installed, marked as yours, so the run history shows everything the engine did.' },
           { q: 'What if my engine is unreachable?', a: 'The connection shows the engine’s own answer — unreachable, key rejected, or an error status — and the run history keeps what it already had. Fix the cause and test the connection again from the Engines page.' },
-          { q: 'When will Make, Zapier and Albato work?', a: 'They are on the roadmap and shown locked until their adapters ship. We do not publish dates for them; the badge flips the day the code exists.' },
+          { q: `When will ${soonNames('en')} work?`, a: 'They are on the roadmap and shown locked until their adapters ship. We do not publish dates for them; the badge flips the day the code exists — as it did for Make.' },
           { q: 'Can you build a workflow that is not in the catalogue?', a: 'Yes. Describe the job in plain words and we design the workflow with you, install it on your engine, and you watch it run from the same workspace.' },
         ],
       },
@@ -358,7 +335,7 @@ const AR: SiteCopy = {
     notLive: 'غير متاح بعد',
     announced: 'السعر يُعلن لاحقًا',
     rows: {
-      starter: ['اربط n8n الخاص بك', 'كتالوج مسارات العمل كلما صدر', 'سجل تشغيلات مزامَن من محرّكك', 'دعم عبر البريد'],
+      starter: [`اربط حسابك على ${builtOrNames('ar')}`, 'كتالوج مسارات العمل كلما صدر', 'سجل تشغيلات مزامَن من محرّكك', 'دعم عبر البريد'],
       business: ['خادم تملكه أنت وندير نحن تشغيله', 'n8n مثبَّت ومحدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
       scale: ['عدة خوادم مُدارة', 'عدة مساحات عمل وفرق', 'مهندس أتمتة مخصّص', 'اتفاقيات مخصّصة'],
     },
@@ -369,9 +346,9 @@ const AR: SiteCopy = {
     more: 'كل الأسئلة',
     start: 'البداية',
     items: [
-      { q: 'هل أحتاج أن أفهم n8n؟', a: 'لا. تلصق عنوانًا ومفتاحًا مرة واحدة؛ بعدها تختار مسارات وتقرأ حالة. وإن كنت تعرف n8n فلا شيء مخفيّ عنك — المحرّك يبقى ملكك.' },
+      { q: `هل أحتاج أن أفهم ${builtOrNames('ar')}؟`, a: 'لا. تربط محرّكك مرة واحدة — مكانه ومفتاحًا — وبعدها تختار مسارات وتقرأ حالة. وإن كنت تعرفه جيدًا فلا شيء مخفيّ عنك: المحرّك يبقى ملكك.' },
       { q: 'ماذا تخزّنون؟', a: 'عنوان محرّكك ومفتاح API مختومًا، ومسارات العمل التي ثبّتناها، وبيانات التشغيل الوصفية: الحالة والبداية والنهاية والاسم. لا البيانات التي مرّت في التشغيل.' },
-      { q: 'أي المحرّكات يعمل اليوم؟', a: `${builtNames('ar')} مبنيّ. ${soonNames('ar')} على خارطة الطريق وتُعرض مقفلة بشارة «قريبًا» حتى تصدر موصّلاتها.` },
+      { q: 'أي المحرّكات يعمل اليوم؟', a: `المبنيّ اليوم: ${builtNames('ar')}. وعلى خارطة الطريق، معروضة مقفلة بشارة «قريبًا» حتى تصدر موصّلاتها: ${soonNames('ar')}.` },
       { q: 'هل تشغّلون المحرّك بدلًا مني؟', a: 'هذا هو الخادم المُدار: يُشترى عبرنا، تملكه أنت، وتديره منصّتنا. التجهيز غير مؤتمت بعد — تواصل معنا ونجهّزه معًا.' },
       { q: 'كم التكلفة؟', a: 'لا شيء خلال الإطلاق. الخطط المدفوعة معروضة لتخطّط حولها، وموسومة «غير متاح بعد» حتى تصبح كذلك.' },
     ],
@@ -391,7 +368,7 @@ const AR: SiteCopy = {
         items: [
           { q: 'ماذا يحدث للمسارات التي بنيتها بنفسي؟', a: 'لا شيء — تستمر في العمل على محرّكك. وتُزامَن تشغيلاتها بجوار ما ثبّتناه نحن، موسومة بأنها لك، فيعرض سجل التشغيلات كل ما فعله المحرّك.' },
           { q: 'ماذا لو تعذّر الوصول إلى محرّكي؟', a: 'يعرض الاتصال إجابة المحرّك نفسه — تعذّر الوصول، أو رُفض المفتاح، أو حالة خطأ — ويحتفظ سجل التشغيلات بما لديه. أصلح السبب ثم اختبر الاتصال مجددًا من صفحة المحرّكات.' },
-          { q: 'متى يعمل Make وZapier وAlbato؟', a: 'هي على خارطة الطريق وتُعرض مقفلة حتى تصدر موصّلاتها. لا ننشر لها مواعيد؛ تنقلب الشارة يوم يوجد الكود.' },
+          { q: `متى يعمل ${soonNames('ar')}؟`, a: 'هي على خارطة الطريق وتُعرض مقفلة حتى تصدر موصّلاتها. لا ننشر لها مواعيد؛ تنقلب الشارة يوم يوجد الكود — كما حدث مع Make.' },
           { q: 'هل تبنون مسارًا غير موجود في الكتالوج؟', a: 'نعم. اشرح المهمة بكلمات بسيطة ونصمّم المسار معك، ونثبّته على محرّكك، وتراقبه يعمل من مساحة العمل نفسها.' },
         ],
       },

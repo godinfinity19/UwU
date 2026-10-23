@@ -159,6 +159,9 @@ describe('installWorkflow / activation / removal', () => {
 describe('internals', () => {
   it('maps every n8n status it knows and falls back on finished', () => {
     expect(_internal.mapRunStatus('crashed', null)).toBe('failed')
+    // a status is remote input: an inherited property name must not read as a mapping
+    expect(_internal.mapRunStatus('constructor', null)).toBe('queued')
+    expect(_internal.mapRunStatus('toString', true)).toBe('succeeded')
     expect(_internal.mapRunStatus('new', null)).toBe('queued')
     expect(_internal.mapRunStatus(undefined, true)).toBe('succeeded')
     expect(_internal.mapRunStatus(undefined, false)).toBe('running')
@@ -169,6 +172,14 @@ describe('internals', () => {
     expect(_internal.apiUrl('https://n8n.example.com/', '/workflows')).toBe('https://n8n.example.com/api/v1/workflows')
     expect(_internal.apiUrl('https://host/sub/', '/x')).toBe('https://host/sub/api/v1/x')
     expect(_internal.apiUrl('not a url', '/x')).toBeNull()
+  })
+
+  it('keeps the path of a base URL and drops what cannot sit in front of /api/v1', () => {
+    expect(_internal.resolveBaseUrl('https://n8n.example.com/')).toEqual({ ok: true, baseUrl: 'https://n8n.example.com' })
+    expect(_internal.resolveBaseUrl(' https://host/n8n/?tab=1#x ')).toEqual({ ok: true, baseUrl: 'https://host/n8n' })
+    expect(_internal.resolveBaseUrl('https://user:secret@host/')).toEqual({ ok: true, baseUrl: 'https://host' })
+    expect(_internal.resolveBaseUrl('ftp://host')).toEqual({ ok: false, reason: 'notHttp' })
+    expect(_internal.resolveBaseUrl('not a url')).toEqual({ ok: false, reason: 'notHttp' })
   })
 
   it('keeps error lines to one line and a bounded length', () => {

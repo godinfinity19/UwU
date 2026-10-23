@@ -5,10 +5,11 @@ import type { EngineId } from '@/lib/engines/registry';
  *
  * The one interface the product speaks to an automation engine through
  * (CLAUDE.md §2 ports & adapters, ADR-054). Pages, actions and the workspace
- * loader import THIS; the n8n adapter in `lib/n8n/adapter.ts` implements it,
- * and a Make or Zapier adapter will implement it without the callers changing.
+ * loader import THIS; `lib/n8n/adapter.ts` and `lib/make/adapter.ts` implement
+ * it, and a Zapier or Albato adapter will implement it without the callers
+ * changing. The HTTP mechanics they share live in `lib/engines/http.ts`.
  *
- * Three rules every adapter keeps:
+ * Four rules every adapter keeps:
  *   · It never throws for a remote condition. Unreachable, unauthorised,
  *     rejected and malformed are *values* (`EngineResult`), so a page can show
  *     the real reason instead of a generic failure (constitution §6).
@@ -18,20 +19,37 @@ import type { EngineId } from '@/lib/engines/registry';
  *   · It takes credentials per call. Adapters are stateless — the ciphertext
  *     lives in `engine_connections`, is decrypted by the action that needs it,
  *     and is gone when the call returns.
+ *   · It decides where its key may go. `resolveBaseUrl` runs before anything
+ *     is stored or sent: n8n lives wherever its owner put it, Make lives on
+ *     six hosts Make publishes, and a key never leaves for any other. The
+ *     action layer still runs `assertPublicHttpUrl` — the adapter knows the
+ *     engine, the action knows the network, neither replaces the other.
  */
 
 export type EngineCredentials = {
-  /** origin + optional path, no trailing slash — already vetted by `assertPublicHttpUrl` */
+  /** what `resolveBaseUrl` returned — origin + optional path, no trailing slash — and `assertPublicHttpUrl` vetted */
   readonly baseUrl: string;
   readonly apiKey: string;
 };
+
+/** Why a typed address is not one this adapter will send a key to. Codes, so the form can say it in either language. */
+export type BaseUrlRefusal = 'notHttp' | 'notEngineHost';
+
+export type BaseUrlVerdict = { ok: true; baseUrl: string } | { ok: false; reason: BaseUrlRefusal };
 
 export type EngineError =
   | { kind: 'unreachable'; detail: string }
   | { kind: 'unauthorized' }
   | { kind: 'rejected'; status: number; detail: string }
   | { kind: 'malformed'; detail: string }
-  | { kind: 'unsupported'; feature: string };
+  | { kind: 'unsupported'; feature: string }
+  /**
+   * The key works, but the account keeps nothing at this address: its
+   * workspaces live at other addresses of the same engine (a Make account's
+   * organizations sit in zones). `zones` names them — empty when the account
+   * has none at all.
+   */
+  | { kind: 'elsewhere'; zones: readonly string[] };
 
 export type EngineResult<T> = { ok: true; value: T } | { ok: false; error: EngineError };
 
@@ -81,6 +99,8 @@ export type ListRunsOptions = ListOptions & { readonly workflowId?: string };
 
 export interface AutomationEnginePort {
   readonly engine: EngineId;
+  /** The base URL this adapter will store and call for `input`, or why it refuses — pure, no network. */
+  resolveBaseUrl(input: string): BaseUrlVerdict;
   probe(creds: EngineCredentials): Promise<EngineResult<EngineProbe>>;
   listWorkflows(creds: EngineCredentials, opts?: ListOptions): Promise<EngineResult<EngineWorkflowSummary[]>>;
   listRuns(creds: EngineCredentials, opts?: ListRunsOptions): Promise<EngineResult<EngineRunSummary[]>>;
@@ -95,7 +115,9 @@ export function engineErrorKey(error: EngineError):
   | 'engine.err.unauthorized'
   | 'engine.err.rejected'
   | 'engine.err.malformed'
-  | 'engine.err.unsupported' {
+  | 'engine.err.unsupported'
+  | 'engine.err.elsewhere'
+  | 'engine.err.noWorkspace' {
   switch (error.kind) {
     case 'unreachable':
       return 'engine.err.unreachable';
@@ -107,5 +129,12 @@ export function engineErrorKey(error: EngineError):
       return 'engine.err.malformed';
     case 'unsupported':
       return 'engine.err.unsupported';
+    case 'elsewhere':
+      return error.zones.length > 0 ? 'engine.err.elsewhere' : 'engine.err.noWorkspace';
   }
+}
+
+/** The form's message key for a refused address. */
+export function baseUrlRefusalKey(reason: BaseUrlRefusal): 'engine.form.notHttp' | 'engine.form.notEngineHost' {
+  return reason === 'notHttp' ? 'engine.form.notHttp' : 'engine.form.notEngineHost';
 }

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
+import { firstLine, requestEngine } from '@/lib/engines/http';
 import {
   engineFail,
   engineOk,
   type AutomationEnginePort,
+  type BaseUrlVerdict,
   type EngineCredentials,
   type EngineError,
   type EngineResult,
@@ -14,7 +16,6 @@ import {
   type ListRunsOptions,
   type WorkflowDefinition,
 } from '@/lib/engines/port';
-import { resilientFetch } from '@/lib/net/resilient-fetch';
 
 /**
  * ── n8n, through its public REST API (`/api/v1`) ────────────────────────────
@@ -29,18 +30,17 @@ import { resilientFetch } from '@/lib/net/resilient-fetch';
  *     (ISSUES `SEC-25`).
  *   · trust the shape of the reply. Every body is `unknown` until a zod schema
  *     says otherwise; a 200 with an unexpected body is `malformed`, not a crash.
- *   · decide whether the URL is safe. The action layer runs `assertPublicHttpUrl`
- *     before a URL is ever stored; this module only refuses non-HTTP schemes.
+ *   · decide whether the host is safe. n8n lives wherever its owner put it, so
+ *     `resolveBaseUrl` only insists on http(s); the action layer runs
+ *     `assertPublicHttpUrl` before a URL is ever stored or called.
  *
  * Endpoint shapes checked against n8n's public API reference (v1): workflows
  * and executions return `{ data: [...], nextCursor }`; activation is
  * `POST /workflows/{id}/activate|deactivate`; removal is `DELETE /workflows/{id}`.
  */
 
-const REQUEST_TIMEOUT_MS = 10_000;
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 250;
-const ERROR_LINE_LIMIT = 200;
 
 const listEnvelope = <T extends z.ZodTypeAny>(item: T) =>
   z.object({ data: z.array(item), nextCursor: z.string().nullish() });
@@ -66,19 +66,21 @@ const executionItem = z.object({
 
 const createdWorkflow = z.object({ id: idLike });
 
-const N8N_STATUS: Record<string, EngineRunStatus> = {
-  success: 'succeeded',
-  error: 'failed',
-  crashed: 'failed',
-  running: 'running',
-  waiting: 'queued',
-  new: 'queued',
-  canceled: 'cancelled',
-  cancelled: 'cancelled',
-};
+/** A Map, not an object: `'constructor' in {}` is true, and an engine's status string is remote input. */
+const N8N_STATUS = new Map<string, EngineRunStatus>([
+  ['success', 'succeeded'],
+  ['error', 'failed'],
+  ['crashed', 'failed'],
+  ['running', 'running'],
+  ['waiting', 'queued'],
+  ['new', 'queued'],
+  ['canceled', 'cancelled'],
+  ['cancelled', 'cancelled'],
+]);
 
 function mapRunStatus(status: string | null | undefined, finished: boolean | null | undefined): EngineRunStatus {
-  if (status && status in N8N_STATUS) return N8N_STATUS[status] ?? 'queued';
+  const known = status ? N8N_STATUS.get(status) : undefined;
+  if (known) return known;
   if (finished === true) return 'succeeded';
   if (finished === false) return 'running';
   return 'queued';
@@ -87,11 +89,6 @@ function mapRunStatus(status: string | null | undefined, finished: boolean | nul
 function clampLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) return DEFAULT_LIST_LIMIT;
   return Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(limit)));
-}
-
-function firstLine(text: string): string {
-  const line = text.split(/\r?\n/, 1)[0] ?? '';
-  return line.length > ERROR_LINE_LIMIT ? `${line.slice(0, ERROR_LINE_LIMIT)}…` : line;
 }
 
 function apiUrl(baseUrl: string, path: string): string | null {
@@ -106,60 +103,37 @@ function apiUrl(baseUrl: string, path: string): string | null {
   return `${base}/api/v1${path}`;
 }
 
+/**
+ * Any http(s) address, kept with its path (n8n can be served under one, e.g.
+ * `N8N_PATH=/n8n/`) and stripped of query, fragment and credentials — none of
+ * which belongs in a base URL the API path is appended to.
+ */
+function resolveBaseUrl(input: string): BaseUrlVerdict {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return { ok: false, reason: 'notHttp' };
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { ok: false, reason: 'notHttp' };
+  return { ok: true, baseUrl: `${url.origin}${url.pathname}`.replace(/\/+$/, '') };
+}
+
 type Call = { method?: 'GET' | 'POST' | 'DELETE'; path: string; body?: unknown };
 
-/**
- * One HTTP round-trip, with every remote condition turned into an `EngineError`.
- * The caller only ever sees a parsed body or a reason — never a thrown fetch.
- */
+/** One round-trip with the instance's API key; every remote condition comes back as an `EngineError`. */
 async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<EngineResult<T>> {
   const url = apiUrl(creds.baseUrl, req.path);
   if (!url) return engineFail({ kind: 'malformed', detail: 'The n8n URL is not an http(s) origin.' });
-
-  let res: Response;
-  try {
-    res = await resilientFetch(url, {
-      method: req.method ?? 'GET',
-      headers: {
-        'X-N8N-API-KEY': creds.apiKey,
-        accept: 'application/json',
-        ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      redirect: 'manual',
-    });
-  } catch (error) {
-    const detail = error instanceof Error ? firstLine(error.message) : 'fetch failed';
-    return engineFail({ kind: 'unreachable', detail });
-  }
-
-  if (res.status === 401 || res.status === 403) return engineFail({ kind: 'unauthorized' });
-  if (!res.ok) {
-    const detail = firstLine(await res.text().catch(() => ''));
-    return engineFail({ kind: 'rejected', status: res.status, detail });
-  }
-
-  // 204 and empty bodies are legitimate for activate/deactivate/delete.
-  const text = await res.text().catch(() => '');
-  let json: unknown = null;
-  if (text.trim() !== '') {
-    try {
-      json = JSON.parse(text);
-    } catch {
-      return engineFail({ kind: 'malformed', detail: 'n8n answered with a body that is not JSON.' });
-    }
-  }
-
-  const parsed = schema.safeParse(json);
-  if (!parsed.success) {
-    return engineFail({ kind: 'malformed', detail: firstLine(parsed.error.issues[0]?.message ?? 'unexpected shape') });
-  }
-  return engineOk(parsed.data);
+  return requestEngine({ url, method: req.method, headers: { 'X-N8N-API-KEY': creds.apiKey }, body: req.body }, schema);
 }
 
 export class N8nEngine implements AutomationEnginePort {
   readonly engine = 'n8n' as const;
+
+  resolveBaseUrl(input: string): BaseUrlVerdict {
+    return resolveBaseUrl(input);
+  }
 
   async probe(creds: EngineCredentials): Promise<EngineResult<{ version: string | null; workflowCount: number | null }>> {
     const res = await call(creds, { path: `/workflows?limit=${MAX_LIST_LIMIT}` }, listEnvelope(workflowItem));
@@ -226,6 +200,6 @@ export class N8nEngine implements AutomationEnginePort {
 export const n8nEngine: AutomationEnginePort = new N8nEngine();
 
 /** Exposed for tests: the status mapping is the one piece of judgement in this file. */
-export const _internal = { mapRunStatus, apiUrl, firstLine, clampLimit } satisfies Record<string, unknown>;
+export const _internal = { mapRunStatus, apiUrl, firstLine, clampLimit, resolveBaseUrl } satisfies Record<string, unknown>;
 
 export type { EngineError };

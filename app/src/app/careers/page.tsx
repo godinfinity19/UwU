@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 
-import { engineNamesIn, joinNames } from '@/app/_site/content'
+import { engineNamesIn, joinNames } from '@/lib/engines/names'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 export const metadata: Metadata = {

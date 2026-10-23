@@ -1,5 +1,6 @@
 import type { AutomationEnginePort } from '@/lib/engines/port';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
+import { makeEngine } from '@/lib/make/adapter';
 import { n8nEngine } from '@/lib/n8n/adapter';
 
 /**
@@ -12,6 +13,7 @@ import { n8nEngine } from '@/lib/n8n/adapter';
  */
 const ADAPTERS: Record<BuiltEngineId, AutomationEnginePort> = {
   n8n: n8nEngine,
+  make: makeEngine,
 };
 
 export function engineFor(id: EngineId): AutomationEnginePort | null {

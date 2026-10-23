@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { stateOf } from '@/lib/engines/registry'
+
 import { deriveWorkspace } from './derive'
 import { EMPTY_WORKSPACE, type EngineConnection, type WorkflowInstall, type WorkflowRun, type WorkspaceData } from './types'
 
@@ -85,7 +87,9 @@ describe('engines', () => {
     const v = deriveWorkspace(data({ connections: [connection(), connection({ id: '55555555-5555-4555-8555-555555555555', status: 'error' })] }), NOW)
     expect(v.engines.map((e) => e.entry.id)).toEqual(['n8n', 'make', 'zapier', 'albato'])
     expect(v.engines[0]).toMatchObject({ connectedCount: 1, errorCount: 1 })
-    expect(v.engines[1]).toMatchObject({ connectedCount: 0, errorCount: 0, state: 'soon' })
+    expect(v.engines[1]).toMatchObject({ connectedCount: 0, errorCount: 0 })
+    // the state is the registry's, never a literal here — flipping an engine must not need this file
+    for (const e of v.engines) expect(e.state, e.entry.id).toBe(stateOf(e.entry.id))
   })
 })
 

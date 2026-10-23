@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import { cn } from '@/lib/cn';
+import { engineNameParams } from '@/lib/engines/names';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { since, shortDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
@@ -77,7 +78,7 @@ export function OverviewView() {
                     </span>
                     <span>
                       <span className="block text-card font-semibold text-ink-900">{t(`ov.setup.${step.id}`)}</span>
-                      <span className="mt-1 block text-xs leading-relaxed text-ink-500">{t(`ov.setup.${step.id}.sub`)}</span>
+                      <span className="mt-1 block text-xs leading-relaxed text-ink-500">{t(`ov.setup.${step.id}.sub`, engineNameParams(locale))}</span>
                     </span>
                   </Link>
                 </li>

@@ -3,7 +3,8 @@
 import { useState, useTransition } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
-import { ENGINE_REGISTRY, isBuiltEngine, type EngineId } from '@/lib/engines/registry';
+import { cn } from '@/lib/cn';
+import { ENGINE_REGISTRY, isBuiltEngine, type BuiltEngineId } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
 import type { EngineView } from '@/lib/workspace/derive';
@@ -20,9 +21,14 @@ import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { SoonBadge } from '@/components/ui/SoonBadge';
 
 import { removeEngineConnection, syncEngineRuns, testEngineConnection } from './actions';
-import { ConnectEngineForm } from './connect-form';
+import { CONNECTABLE, ConnectEngineForm } from './connect-form';
 
 const STATUS_TONE = { untested: 'muted', connected: 'ok', error: 'bad' } as const satisfies Record<EngineConnection['status'], Tone>;
+
+/** Static class names per count — Tailwind only emits classes it can read in the source. */
+const LOCKED_COLUMNS = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3'] as const;
+
+type Connecting = { engine: BuiltEngineId; choosable: boolean };
 
 /**
  * One container per engine, in registry order. A built engine lists its
@@ -33,8 +39,10 @@ const STATUS_TONE = { untested: 'muted', connected: 'ok', error: 'bad' } as cons
 export function EnginesView() {
   const t = useT();
   const { view } = useWorkspace();
-  const [connecting, setConnecting] = useState<EngineId | null>(null);
-  const built = view.engines.filter((e) => e.state === 'built').length;
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
+  const built = view.engines.flatMap((e) => (isBuiltEngine(e.entry.id) ? [{ id: e.entry.id, engine: e }] : []));
+  const locked = view.engines.filter((e) => !isBuiltEngine(e.entry.id));
+  const first = CONNECTABLE[0];
 
   return (
     <RevealGroup className="flex flex-col gap-5">
@@ -42,11 +50,13 @@ export function EnginesView() {
         <PageHeader
           title={t('eng.title')}
           lede={t('eng.lede')}
-          eyebrow={t('cap.builtOf', { built, total: view.engines.length })}
+          eyebrow={t('cap.builtOf', { built: built.length, total: view.engines.length })}
           actions={
-            <Button variant="solid" icon="plus" onClick={() => setConnecting('n8n')}>
-              {t('action.connectEngine')}
-            </Button>
+            first ? (
+              <Button variant="solid" icon="plus" onClick={() => setConnecting({ engine: first, choosable: true })}>
+                {t('action.connectEngine')}
+              </Button>
+            ) : null
           }
         />
       </RevealItem>
@@ -55,24 +65,24 @@ export function EnginesView() {
 
       {/* built engines take the full width — they hold real rows and real controls;
           the locked ones sit in one row below, at their natural height */}
-      {view.engines
-        .filter((e) => isBuiltEngine(e.entry.id))
-        .map((e) => (
-          <RevealItem key={e.entry.id}>
-            <EngineContainer engine={e} onConnect={() => setConnecting(e.entry.id)} />
-          </RevealItem>
-        ))}
-      <RevealItem>
-        <div className="grid gap-4 md:grid-cols-3">
-          {view.engines
-            .filter((e) => !isBuiltEngine(e.entry.id))
-            .map((e) => (
+      {built.map(({ id, engine }) => (
+        <RevealItem key={id}>
+          <EngineContainer engine={engine} onConnect={() => setConnecting({ engine: id, choosable: false })} />
+        </RevealItem>
+      ))}
+      {locked.length > 0 ? (
+        <RevealItem>
+          <div className={cn('grid gap-4', LOCKED_COLUMNS[Math.min(locked.length, LOCKED_COLUMNS.length - 1)])}>
+            {locked.map((e) => (
               <LockedEngine key={e.entry.id} engine={e} />
             ))}
-        </div>
-      </RevealItem>
+          </div>
+        </RevealItem>
+      ) : null}
 
-      {connecting ? <ConnectEngineForm engine={connecting} open onClose={() => setConnecting(null)} /> : null}
+      {connecting ? (
+        <ConnectEngineForm engine={connecting.engine} choosable={connecting.choosable} open onClose={() => setConnecting(null)} />
+      ) : null}
     </RevealGroup>
   );
 }

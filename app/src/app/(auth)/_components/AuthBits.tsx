@@ -9,6 +9,7 @@ import { Icon, Logomark } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
+import { engineNameParams } from '@/lib/engines/names';
 import { usePrefs } from '@/lib/prefs';
 
 /**
@@ -116,14 +117,15 @@ export function AuthFooterBar({ mainSiteUrl }: { mainSiteUrl: string }) {
 export function AuthAsidePanel() {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
+  const names = engineNameParams(locale);
   const points = isAr
     ? [
-        ['engine', 'اربط محرّكك', 'n8n الخاص بك اليوم — وMake وZapier وAlbato حين تصل'],
+        ['engine', 'اربط محرّكك', `حسابك على ${names.builtOr} اليوم، ثم ${names.soon}`],
         ['branch', 'ثبّت مسار عمل', 'من الكتالوج، أو نبنيه معك'],
         ['history', 'راقبه يعمل', 'التشغيلات تُزامَن بحالتها وتوقيتها — لا بياناتها'],
       ]
     : [
-        ['engine', 'Connect your engine', 'Your own n8n today — Make, Zapier and Albato when they land'],
+        ['engine', 'Connect your engine', `Your own ${names.builtOr} today; ${names.soon} next`],
         ['branch', 'Install a workflow', 'From the catalogue, or built with you'],
         ['history', 'Watch it run', 'Runs sync with status and timing — never the data inside'],
       ];

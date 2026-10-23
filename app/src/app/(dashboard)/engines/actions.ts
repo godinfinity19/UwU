@@ -6,8 +6,16 @@ import { z } from 'zod';
 
 import { fail, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
-import { engineFor, engineErrorKey, isEngineId, type EngineError } from '@/lib/engines';
-import { ENGINE_ORDER, ENGINE_REGISTRY } from '@/lib/engines/registry';
+import {
+  baseUrlRefusalKey,
+  engineFor,
+  engineErrorKey,
+  isEngineId,
+  type EngineError,
+  type EngineProbe,
+  type EngineResult,
+} from '@/lib/engines';
+import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { assertPublicHttpUrl } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
 import { can, type Capability } from '@/lib/org/types';
@@ -28,6 +36,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * only inside the action that needs it, for the duration of one engine call.
  * A stored key is never sent to a host other than the one it was saved for —
  * that is why a URL change always requires the key to be typed again.
+ *
+ * Addresses: the adapter decides where its engine lives (`resolveBaseUrl` —
+ * any http(s) host for n8n, one of six zones for Make) and the result is what
+ * gets stored, so a Make dashboard URL pasted whole is saved as its zone.
  */
 
 const WEBHOOK_SECRET_BYTES = 24;
@@ -78,6 +90,8 @@ function engineFailure(error: EngineError): ActionResult {
       return fail(engineErrorKey(error), { detail: error.detail });
     case 'unsupported':
       return fail(engineErrorKey(error), { feature: error.feature });
+    case 'elsewhere':
+      return fail(engineErrorKey(error), { zones: error.zones.join(', ') });
     case 'unauthorized':
       return fail(engineErrorKey(error));
   }
@@ -98,7 +112,71 @@ async function loadConnection(s: Session, id: string): Promise<EngineConnectionR
   return data ?? null;
 }
 
-/** Connect an engine instance: validate, vet the host, probe it, store the key encrypted. */
+/** What a probe wrote down: the columns a connect and a re-test both set. */
+function probeColumns(probe: EngineResult<EngineProbe>, fallbackCount: number | null) {
+  return {
+    status: probe.ok ? ('connected' as const) : ('error' as const),
+    last_tested_at: new Date().toISOString(),
+    last_error: probe.ok ? null : oneLine(describe(probe.error)),
+    workflow_count: probe.ok ? probe.value.workflowCount : fallbackCount,
+  };
+}
+
+type NewConnection = {
+  engine: EngineId;
+  label: string;
+  baseUrl: string;
+  apiKey: string;
+  probe: EngineResult<EngineProbe>;
+};
+
+/** The saved connection at this exact address, if any — the unique key is (org, engine, address). */
+async function findConnection(s: Session, engine: EngineId, baseUrl: string): Promise<Pick<EngineConnectionRow, 'id' | 'status'> | null> {
+  const { data } = await s.supabase
+    .from('engine_connections')
+    .select('id, status')
+    .eq('org_id', s.orgId)
+    .eq('engine', engine)
+    .eq('base_url', baseUrl)
+    .maybeSingle();
+  return data ?? null;
+}
+
+/**
+ * Store a new connection — or, when this address is already saved and FAILING,
+ * give that row the new key (ISSUES `BUG-5`): the dialog stays open after a
+ * failed test precisely so a typo can be fixed, and "already connected" was the
+ * only answer a corrected key used to get. A working connection is never
+ * overwritten; the `status = 'error'` guard holds even against a concurrent re-test.
+ */
+async function saveConnection(s: Session, c: NewConnection, failingId: string | null): Promise<ActionResult | null> {
+  const columns = { label: c.label, api_key_ciphertext: encryptSecret(c.apiKey), ...probeColumns(c.probe, null) };
+
+  if (failingId) {
+    const { error, count } = await s.supabase
+      .from('engine_connections')
+      .update(columns, { count: 'exact' })
+      .eq('org_id', s.orgId)
+      .eq('id', failingId)
+      .eq('status', 'error');
+    if (error) return fail('err.saveFailed', { detail: oneLine(error.message) });
+    return count ? null : fail('engine.form.duplicate');
+  }
+
+  const { error } = await s.supabase.from('engine_connections').insert({
+    ...columns,
+    org_id: s.orgId,
+    engine: c.engine,
+    base_url: c.baseUrl,
+    webhook_secret_ciphertext: encryptSecret(crypto.randomBytes(WEBHOOK_SECRET_BYTES).toString('base64url')),
+    created_by: s.userId,
+  });
+  if (!error) return null;
+  // 23505 = the unique (org, engine, url) constraint: this host was connected meanwhile.
+  return error.code === '23505' ? fail('engine.form.duplicate') : fail('err.saveFailed', { detail: oneLine(error.message) });
+}
+
+/** Connect an engine: validate, let the adapter place the address, vet the host, probe it, store the key encrypted. */
 export async function connectEngine(_prev: ActionState, formData: FormData): Promise<ActionResult> {
   const s = await session('engines.manage');
   if (!isSession(s)) return s;
@@ -111,34 +189,25 @@ export async function connectEngine(_prev: ActionState, formData: FormData): Pro
   });
   if (!parsed.success) return fail('engine.form.invalid');
 
-  const { engine, label, baseUrl, apiKey } = parsed.data;
+  const { engine, label, apiKey } = parsed.data;
+  const name = ENGINE_REGISTRY[engine].name;
   const adapter = engineFor(engine);
-  if (!adapter) return fail('engine.err.unsupported', { feature: ENGINE_REGISTRY[engine].name });
+  if (!adapter) return fail('engine.err.unsupported', { feature: name });
+
+  const placed = adapter.resolveBaseUrl(parsed.data.baseUrl);
+  if (!placed.ok) return fail(baseUrlRefusalKey(placed.reason), { name });
+  const baseUrl = placed.baseUrl;
 
   const target = await assertPublicHttpUrl(baseUrl);
   if (!target.ok) return fail('engine.form.badHost', { detail: target.reason });
 
+  // Refuse before the key is sent anywhere: a working connection to this address already exists.
+  const existing = await findConnection(s, engine, baseUrl);
+  if (existing && existing.status !== 'error') return fail('engine.form.duplicate');
+
   const probe = await adapter.probe({ baseUrl, apiKey });
-  const now = new Date().toISOString();
-
-  const { error } = await s.supabase.from('engine_connections').insert({
-    org_id: s.orgId,
-    engine,
-    label: label || ENGINE_REGISTRY[engine].name,
-    base_url: baseUrl,
-    api_key_ciphertext: encryptSecret(apiKey),
-    webhook_secret_ciphertext: encryptSecret(crypto.randomBytes(WEBHOOK_SECRET_BYTES).toString('base64url')),
-    status: probe.ok ? 'connected' : 'error',
-    last_tested_at: now,
-    last_error: probe.ok ? null : oneLine(describe(probe.error)),
-    workflow_count: probe.ok ? probe.value.workflowCount : null,
-    created_by: s.userId,
-  });
-
-  if (error) {
-    // 23505 = the unique (org, engine, url) constraint: this host is already connected.
-    return error.code === '23505' ? fail('engine.form.duplicate') : fail('err.saveFailed', { detail: oneLine(error.message) });
-  }
+  const saved = await saveConnection(s, { engine, label: label || name, baseUrl, apiKey, probe }, existing?.id ?? null);
+  if (saved) return saved;
 
   revalidatePath('/engines');
   revalidatePath('/overview');
@@ -167,12 +236,7 @@ export async function testEngineConnection(connectionId: string): Promise<Action
 
   await s.supabase
     .from('engine_connections')
-    .update({
-      status: probe.ok ? 'connected' : 'error',
-      last_tested_at: new Date().toISOString(),
-      last_error: probe.ok ? null : oneLine(describe(probe.error)),
-      workflow_count: probe.ok ? probe.value.workflowCount : row.workflow_count,
-    })
+    .update(probeColumns(probe, row.workflow_count))
     .eq('org_id', s.orgId)
     .eq('id', row.id);
 
@@ -281,5 +345,7 @@ function describe(error: EngineError): string {
       return `malformed: ${error.detail}`;
     case 'unsupported':
       return `unsupported: ${error.feature}`;
+    case 'elsewhere':
+      return error.zones.length > 0 ? `elsewhere: ${error.zones.join(', ')}` : 'elsewhere: no organization';
   }
 }

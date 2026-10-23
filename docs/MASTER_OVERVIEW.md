@@ -37,9 +37,12 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | Module | Role | Notes |
 |---|---|---|
 | `engines/registry.ts` | **built-or-soon** for engines and advertised surfaces (ADR-058) | `registry.test.ts` checks each `home` folder against the tree, both ways |
-| `engines/port.ts` | `AutomationEnginePort` — probe, listWorkflows, listRuns, installWorkflow, setWorkflowActive, removeWorkflow | results, never throws; run **metadata only**; credentials per call |
+| `engines/port.ts` | `AutomationEnginePort` — resolveBaseUrl, probe, listWorkflows, listRuns, installWorkflow, setWorkflowActive, removeWorkflow | results, never throws; run **metadata only**; credentials per call; the adapter decides where its key may go (ADR-065) |
 | `engines/index.ts` | composition root `engineFor(id)` | typed over `BuiltEngineId`: a `built` entry without an adapter does not compile |
-| `n8n/adapter.ts` | n8n over `/api/v1` (`X-N8N-API-KEY`) | zod on every body; `redirect: 'manual'`; never `includeData` |
+| `engines/http.ts` | the one request function every adapter uses (`server-only`) | timeout; `redirect: 'manual'`; results not throws; zod-checked body; error line from JSON `detail`/`message` |
+| `engines/names.ts` | engine lists inside sentences: `joinNames` (and/or, en/ar), `engineNameParams` → `{built}` `{builtOr}` `{soon}` | client-safe; `messages.test.ts` refuses hand-typed lists |
+| `n8n/adapter.ts` | n8n over `/api/v1` (`X-N8N-API-KEY`) | any http(s) base URL; never `includeData`; statuses mapped through a `Map` |
+| `make/adapter.ts` + `make/zones.ts` | Make over `/api/v2` (`Authorization: Token`), ADR-065 | token only to the six zone hosts, re-checked per call; organizations in the zone → scenarios → per-scenario logs (metadata only, ≤ 10 scenarios a sync — `W-21`); `elsewhere` names the right zone; not yet tried on a live account (`W-22`) |
 | `templates/catalog.ts` | the template registry + `BUILDERS` | six entries, all `soon`; `BUILDERS` typed over `BuiltTemplateId` (`never` today) |
 | `workspace/types.ts` | zod schemas: `EngineConnection` `WorkflowInstall` `WorkflowRun` `ManagedServer` `WorkspaceData` | the product's names (camelCase) |
 | `workspace/map.ts` | row → product, `unknown` in, dropped rows counted | a renamed column becomes a counted drop, not `undefined` in a card |
@@ -54,7 +57,6 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |
 | `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, formatting, the pinned instant | |
-| `storage/` | object-store port + R2/Supabase adapters | registry surface `storage: built` |
 | `guardrails/rate-limit.ts` | in-memory login limiter | per isolate on Workers (`SEC-6`) |
 
 ## 3. Request flow — the dashboard
@@ -76,4 +78,4 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 
 ## 6. What is not here
 
-Zapier/Make/Albato adapters, any template builder, capability slots, inbound engine webhooks, server provisioning, billing. Each is `soon` in a registry and shown locked. The Reels Factory (clipper + publisher) is on `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`.
+Zapier/Albato adapters, any template builder, capability slots, inbound engine webhooks, periodic run sync, server provisioning, billing, a file store for workflows (the clip-era `lib/storage` left in `86a9bdc`; the `storage` surface is `soon`). Each is `soon` in a registry and shown locked. The Reels Factory (clipper + publisher) is on `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`.

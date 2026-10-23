@@ -38,7 +38,15 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-23, LATEST): 🪟 The public site is the broker's, on glass, built from the product's own parts (ADR-063).**
+**NOW (2026-10-23, LATEST): 🔌 Make is the second engine (ADR-065).**
+- **Built:** `lib/make/` — an adapter on the same port as n8n over Make's REST API v2: connection test (the token's organizations in the chosen zone, then their scenarios), run sync from per-scenario logs (status and timing, never payloads), scenario list, install into the account's one team, start/stop, delete. The token only ever goes to the six published zone hosts, checked on every call. The port gained `resolveBaseUrl`; both adapters share `lib/engines/http.ts`; every sentence that lists engines is composed by `lib/engines/names.ts` from the registry (a test refuses hand-typed lists).
+- **The connect dialog:** choose the engine; Make asks for a zone from a list and an API token with `organizations:read` + `scenarios:read` only.
+- **Fixed on the way:** `BUG-5` (a corrected key after a failed test answered "already connected") · `BUG-6` (the n8n status map read the prototype).
+- **What it unblocks:** customer zero without a server. Make is hosted by Make, so a free Make account can be connected and synced as soon as migration 0016 is applied (`INF-11`, `OWNER_TASKS` د-١١).
+- **Known limits:** `W-21` (10 scenarios read per sync) · `W-22` (shapes from Make's reference and SDK, not yet a live account).
+- **Next, in order:** owner applies 0016 and connects a Make account (د-١١) → the first template builder and the first real install → periodic run sync on a Cron Trigger (also closes `W-21`) → the managed-server provider (`INF-9`).
+
+**Earlier (2026-10-23): 🪟 The public site is the broker's, on glass, built from the product's own parts (ADR-063).** *(Its "next" list — legal facts, CSP, unused dependencies, deploy, Next 15 — is done: Done log.)*
 - **Rebuilt:** the landing (hero with a console drawn from product atoms · engines · how it works · what you get · the template catalogue · managed servers · pricing · FAQ · the ask), `/pricing`, `/faq` (four topics), `/features`, and the company pages (about · partners · careers · contact) — English and complete Arabic. Product nouns come from `lib/messages.ts`, built-or-soon from the two registries, materials from `globals.css`; `_site` fell from ~5,800 lines to ~1,630, `legacy-site.css` is gone, and no price is printed (`content.test.ts` enforces it). `PRD-8`, `W-17`, `W-20` closed (`CL-42`).
 - **Found and fixed on the way:** the `Logomark` was shipping the 777 KB logo master to every page, because `/_next/image` on Workers is a pass-through without an `IMAGES` binding — now a 9 KB file (ISSUES §3). Dead `lib/storage` and the compose-era env templates retired (`86a9bdc`).
 - **Found, not fixed yet:** `PRD-10` the legal pages describe the archived product (and the data-deletion page promises an automatic Meta deletion whose endpoint is gone) · `SEC-35` the CSP still opens clip-era origins.
@@ -280,9 +288,13 @@ interface without touching the core.
 - [x] ~~Choose DB + ORM~~ — settled: Supabase Postgres via `supabase-js`, no ORM (July)
 - [x] ~~Choose auth approach~~ — settled: Supabase Auth, server-side sessions; Google sign-in added 2026-10-17
 - [ ] Decide LLM + media provider matrix and the port interfaces they implement — M
-- [ ] Define the engine contract (`AutomationEnginePort`) that ADR-054 names; today only the n8n webhook contract exists — M
+- [x] ~~Define the engine contract (`AutomationEnginePort`) that ADR-054 names~~ — ADR-061 (port + n8n), ADR-065 (Make, `resolveBaseUrl`)
+- [ ] **Owner:** apply migration 0016 (`INF-11`) and connect a Make account — the first live proof of the broker (د-١١) — S
+- [ ] Periodic run sync (Cloudflare Cron Trigger) with a saved cursor per connection, so Make accounts with many scenarios sync fully (`W-21`) — M
+- [ ] The first template builder (a Make blueprint or an n8n workflow) and the first install from the catalogue — L
 
 ## Done log (newest first)
+- **2026-10-23 — ADR-065.** Make adapter (`lib/make/{adapter,zones,index}.ts`, 25 tests) on the engine port; `resolveBaseUrl` on the port; `lib/engines/http.ts` shared by both adapters; `lib/engines/names.ts` + a test that refuses hand-typed engine lists; connect dialog with engine choice and a zone select; `BUG-5` → `CL-47`, `BUG-6` → `CL-48`; `W-21`, `W-22` opened. 125 tests, `next build`, dead classes 0, Semgrep 0 vs `main`; screenshots of the Engines page and dialog in en/ar/390px and the site's FAQ and hero.
 - **2026-10-23 — ADR-064.** Next 15.5.28 + React 19 + OpenNext 1.20 + Supabase clients, on branch `upgrade/next-15`, verified (typecheck · lint · 96 tests · build · `cf:build` · local workerd smoke with screenshots · Semgrep vs `main`) before merging. `SEC-36` → `CL-44`; found and fixed `CL-45` (spoofable rate-limit key) and `CL-46` (sign-out missed the org cookie).
 - **2026-10-23 — Dependencies.** Eight unused packages removed (+2 type stubs); the pre-paint script reduced to the locale. Found: `next@14.2.35` and `@supabase/supabase-js@2.45.6` carry published advisories with no 14.x fix (`SEC-36`).
 - **2026-10-23 — `SEC-35` + `PRD-10` facts.** CSP narrowed to the broker's own needs (dev-only `unsafe-eval`, `upgrade-insecure-requests`, https avatars); privacy/terms/AUP/data-deletion rewritten to what the code stores and deletes, legal clauses untouched; owner review is د-١٠.
@@ -327,6 +339,8 @@ interface without touching the core.
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **A sentence that lists the engines is a cache of the registry, and caches go stale.** The day Make shipped, four dashboard messages, the sign-in panel, three FAQ entries and one "n8n and Make **is** built" were wrong at once — none of them read the registry. Compose lists from the source (`lib/engines/names.ts`) and let a test refuse the hand-typed kind.
+- **Least privilege is a form field.** The scopes the connect hint names are the ones the code calls today (`organizations:read`, `scenarios:read`), not the ones a future feature might want; asking for `scenarios:write` "to save the user a step later" would hand us a write token nothing uses.
 - **When you cannot read the log, make the job write where you can.** Two deploys failed with no readable cause because the sandbox proxy denies the Actions log store. Repeating the last lines of a failing step as a `::error::` annotation turned the third attempt into a one-line diagnosis (`Wrangler requires at least Node.js v22`).
 - **A tool's engine floor is part of the runtime pin.** `wrangler` 4.x needs Node ≥ 22; `.nvmrc` said 20 because the tests and `next build` were happy there. The version that deploys has to satisfy every tool in the chain, not the ones that run most often.
 - **Try the gate on the runtime the gate runs on.** The new CI test step passed locally on Node 22 and failed on CI's Node 20 because `node --test` only started expanding `*` in Node 21. `.nvmrc` names the version for exactly this reason, and a second Node was one `PATH` away (ME-18).

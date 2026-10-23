@@ -9,10 +9,12 @@
  *
  * Two states, on purpose:
  *   · built — the code exists in this repository. It does NOT mean "running for
- *             you right now": the n8n adapter is built and no n8n host exists
- *             today (ISSUES `INF-9`). Whether something is up is a runtime
- *             question the Connections page answers from real rows; this file
- *             only answers whether it is written.
+ *             you right now": the n8n adapter is built and no n8n host of ours
+ *             exists today (ISSUES `INF-9`), and the Make adapter is built
+ *             against Make's reference, not yet against a live account.
+ *             Whether something is up is a runtime question the Engines page
+ *             answers from real rows; this file only answers whether it is
+ *             written.
  *   · soon  — not written. Shown, locked and labelled "Soon"; never sold as
  *             working, never hidden.
  *
@@ -64,9 +66,10 @@ export type SurfaceEntry = Entry & { readonly id: SurfaceId }
 export const ENGINE_ORDER = ['n8n', 'make', 'zapier', 'albato'] as const satisfies readonly EngineId[]
 
 export const ENGINE_REGISTRY = {
-  // Connection test and webhook triggers (`createPipelineTrigger`); run status comes from our own job rows.
+  // Public REST API v1 with the instance's API key: test, run sync, install / switch / remove.
   n8n: { id: 'n8n', name: 'n8n', state: 'built', home: 'n8n' },
-  make: { id: 'make', name: 'Make', state: 'soon', home: 'make' },
+  // Public REST API v2 with a personal API token, one zone per connection (ADR-065).
+  make: { id: 'make', name: 'Make', state: 'built', home: 'make' },
   zapier: { id: 'zapier', name: 'Zapier', state: 'soon', home: 'zapier' },
   albato: { id: 'albato', name: 'Albato', state: 'soon', home: 'albato' },
 } as const satisfies Record<EngineId, EngineEntry>

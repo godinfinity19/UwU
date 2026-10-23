@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 
-import { engineNamesIn, joinNames } from '@/app/_site/content'
+import { engineNamesIn, joinNames } from '@/lib/engines/names'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 export const metadata: Metadata = {
@@ -22,7 +22,7 @@ const CONTENT_EN = `<h1>Partners</h1>
 <p>If you build automations for clients, UwUMat9 can do the parts that repeat on every project — connecting the engine, asking for exactly the permissions a workflow needs, and giving your client a simple panel that shows it running.</p>
 
 <h2>Engine and app vendors</h2>
-<p>Each engine is one adapter behind one port. <span>${SOON}</span> are next on the roadmap; apps join as capability slots a workflow can ask for. If you maintain one of them, we would like to get the integration right with you.</p>
+<p>Each engine is one adapter behind one port. Next on the roadmap: <span>${SOON}</span>. Apps join as capability slots a workflow can ask for. If you maintain one of them, we would like to get the integration right with you.</p>
 
 <p><a href="${MAIL}">Write to us about a partnership</a></p>`
 
@@ -36,7 +36,7 @@ const CONTENT_AR = `<h1>الشركاء</h1>
 <p>إن كنت تبني أتمتة لعملائك، يستطيع UwUMat9 أن يتولّى الأجزاء التي تتكرّر في كل مشروع — ربط المحرّك، وطلب الصلاحيات التي يحتاجها المسار بالضبط، ومنح عميلك لوحة بسيطة تُريه المسار وهو يعمل.</p>
 
 <h2>مطوّرو المحرّكات والتطبيقات</h2>
-<p>كل محرّك هو موصّل واحد خلف منفذ واحد. <span>${SOON_AR}</span> هي التالية على خارطة الطريق، والتطبيقات تنضمّ كفتحات قدرات يطلبها المسار. إن كنت تطوّر أحدها، نودّ أن نبني التكامل معك بشكل صحيح.</p>
+<p>كل محرّك هو موصّل واحد خلف منفذ واحد. التالي على خارطة الطريق: <span>${SOON_AR}</span>. والتطبيقات تنضمّ كفتحات قدرات يطلبها المسار. إن كنت تطوّر أحدها، نودّ أن نبني التكامل معك بشكل صحيح.</p>
 
 <p><a href="${MAIL}">راسلنا بشأن شراكة</a></p>`
 

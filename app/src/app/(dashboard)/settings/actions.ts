@@ -12,7 +12,7 @@ export type FormState = { ok: boolean; message: string } | null
  * ## Why this is gated on `owner` rather than on a capability
  *
  * The encryption key belongs to the DEPLOYMENT, not to a tenant: this pass
- * rewrites `org_secrets` and `n8n_connections` for every organisation on the
+ * rewrites `org_secrets` and `engine_connections` for every organisation on the
  * box, not only the one the caller is acting as. There is no capability for
  * "may act on the whole installation", because the capability table describes
  * what a role may do INSIDE an org — so `settings.write` would be wrong here in

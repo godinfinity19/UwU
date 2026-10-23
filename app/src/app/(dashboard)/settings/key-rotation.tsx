@@ -27,7 +27,7 @@ export function KeyRotationCard(): JSX.Element {
       <h2 className="mt-2 text-lead font-semibold text-fg">Rotate encryption key</h2>
 
       <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-muted">
-        All secrets — platform tokens, the n8n API key, and provider keys — are stored encrypted under a single master
+        All secrets — engine API keys and tokens, webhook secrets and provider keys — are stored encrypted under a single master
         key in your server environment. If that key is ever exposed, rotate it here: set a new key, then re-encrypt
         every stored secret under the new key.
       </p>

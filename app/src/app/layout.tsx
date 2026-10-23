@@ -37,7 +37,7 @@ export const metadata: Metadata = {
   title: { default: SITE_META.title, template: '%s' },
   description: SITE_META.description,
   applicationName: 'UwUMat9',
-  keywords: ['UwUMat9', 'automation broker', 'n8n', 'workflow automation', 'managed n8n server', 'no-code automation', 'Arabic automation'],
+  keywords: ['UwUMat9', 'automation broker', 'n8n', 'Make', 'Make.com', 'workflow automation', 'managed n8n server', 'no-code automation', 'Arabic automation'],
   openGraph: {
     title: SITE_META.title,
     description: SITE_META.ogDescription,

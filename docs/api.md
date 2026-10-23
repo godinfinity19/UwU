@@ -25,7 +25,7 @@
 
 | Action | File | Capability | Does |
 |---|---|---|---|
-| `connectEngine(prev, formData)` | `(dashboard)/engines/actions.ts` | `engines.manage` | validates `engine` (registry, built only), `label`, `base_url`, `api_key`; vets the host; probes the engine; inserts `engine_connections` with the key encrypted, a generated webhook secret, status from the probe. Duplicate `(org, engine, url)` → `engine.form.duplicate` |
+| `connectEngine(prev, formData)` | `(dashboard)/engines/actions.ts` | `engines.manage` | validates `engine` (registry, built only), `label`, `base_url`, `api_key`; the adapter places the address (`resolveBaseUrl` → `engine.form.notHttp` / `engine.form.notEngineHost`; Make stores the zone's origin); vets the host; a **working** connection at the same `(org, engine, url)` → `engine.form.duplicate` before any probe; probes the engine; inserts `engine_connections` with the key encrypted, a generated webhook secret, status from the probe — or, when the row at that address is failing, gives it the new key (`BUG-5`) |
 | `testEngineConnection(id)` | same | `engines.manage` | re-vets the stored URL, probes with the stored key, updates status / `last_error` / `workflow_count` |
 | `removeEngineConnection(id)` | same | `engines.manage` | deletes the connection (installs and synced runs cascade) |
 | `syncEngineRuns(id)` | same | `runs.sync` | `listRuns` (≤ 50, no payloads) → upsert `workflow_runs` on `(connection_id, engine_run_id)`; links `install_id` by the engine's workflow id |
@@ -36,4 +36,7 @@
 
 ## Engine port (not HTTP, but the contract behind the actions)
 
-`lib/engines/port.ts` — `probe` · `listWorkflows` · `listRuns` · `installWorkflow` · `setWorkflowActive` · `removeWorkflow`, each returning `EngineResult<T>` = `{ ok: true, value } | { ok: false, error }` with `error.kind ∈ unreachable | unauthorized | rejected | malformed | unsupported`. The n8n adapter (`lib/n8n/adapter.ts`) talks to `<base_url>/api/v1/*` with `X-N8N-API-KEY`, 10 s timeout, redirects refused, bodies parsed with zod, executions requested **without** `includeData`.
+`lib/engines/port.ts` — `resolveBaseUrl` (pure) · `probe` · `listWorkflows` · `listRuns` · `installWorkflow` · `setWorkflowActive` · `removeWorkflow`, each remote one returning `EngineResult<T>` = `{ ok: true, value } | { ok: false, error }` with `error.kind ∈ unreachable | unauthorized | rejected | malformed | unsupported | elsewhere`. Both adapters send through `lib/engines/http.ts` (10 s timeout, redirects refused, bodies parsed with zod).
+
+- **n8n** (`lib/n8n/adapter.ts`): `<base_url>/api/v1/*` with `X-N8N-API-KEY`; executions requested **without** `includeData`.
+- **Make** (`lib/make/adapter.ts`, ADR-065): `https://<zone>/api/v2/*` with `Authorization: Token <token>`, only for the six zones in `lib/make/zones.ts`. `GET /organizations` (filtered to the zone; none there → `elsewhere { zones }`) → `GET /scenarios?organizationId=` → `GET /scenarios/{id}/logs` (metadata only; ≤ 10 scenarios a sync) · `POST /scenarios` (the account's one team) · `POST /scenarios/{id}/start|stop` · `DELETE /scenarios/{id}`. Scopes: `organizations:read` + `scenarios:read` today; `scenarios:write` for installs.

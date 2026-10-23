@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ENGINE_ORDER, ENGINE_REGISTRY, stateOf } from '@/lib/engines/registry'
 import { LOCALES } from '@/lib/i18n'
 
-import { FAQ_GROUPS, PLAN_ORDER, SITE_ENGINES, SITE_META, joinNames, siteCopy } from './content'
+import { FAQ_GROUPS, PLAN_ORDER, SITE_ENGINES, SITE_META, siteCopy } from './content'
 
 /**
  * The site's copy is two hand-written voices behind one type. The compiler
@@ -12,16 +12,6 @@ import { FAQ_GROUPS, PLAN_ORDER, SITE_ENGINES, SITE_META, joinNames, siteCopy } 
  * price sneaks back onto a site that sells nothing yet (ADR-063).
  */
 const [en, ar] = LOCALES.map((l) => siteCopy(l)) as [ReturnType<typeof siteCopy>, ReturnType<typeof siteCopy>]
-
-describe('joinNames', () => {
-  it('joins zero, one, two and many names in both languages', () => {
-    expect(joinNames([], 'en')).toBe('')
-    expect(joinNames(['n8n'], 'en')).toBe('n8n')
-    expect(joinNames(['n8n', 'Make'], 'en')).toBe('n8n and Make')
-    expect(joinNames(['Make', 'Zapier', 'Albato'], 'en')).toBe('Make, Zapier, and Albato')
-    expect(joinNames(['Make', 'Zapier', 'Albato'], 'ar')).toBe('Make وZapier وAlbato')
-  })
-})
 
 describe('the two voices', () => {
   it('say the same number of things in every list', () => {
