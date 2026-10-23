@@ -139,9 +139,8 @@ export function RunsView() {
                           {connection ? (
                             <button
                               type="button"
-                              disabled={viewer.isReading(r.engineWorkflowId)}
                               onClick={() => viewer.open(connection, { id: r.engineWorkflowId, name: r.workflowName ?? t('runs.unnamed') })}
-                              className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm text-start text-body font-medium text-ink-900 underline-offset-4 hover:underline disabled:opacity-60"
+                              className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm text-start text-body font-medium text-ink-900 underline-offset-4 hover:underline"
                             >
                               <span className="truncate">
                                 <bdi>{r.workflowName ?? t('runs.unnamed')}</bdi>

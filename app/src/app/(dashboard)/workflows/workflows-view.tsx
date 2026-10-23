@@ -8,7 +8,7 @@ import { useWorkspace } from '@/lib/workspace/provider';
 import type { WorkflowInstall } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { ButtonLink } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Card, CardHead } from '@/components/ui/Card';
 import { EngineMark } from '@/components/ui/EngineMark';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
@@ -17,13 +17,16 @@ import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
 import { Empty } from '@/components/ui/States';
 
 import { EngineWorkflows } from '../engines';
+import { useWorkflowViewer } from '../engines/use-workflow-viewer';
 
 const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', error: 'bad', removed: 'neutral' } as const satisfies Record<WorkflowInstall['status'], Tone>;
 
 /**
- * Installed workflows first — the thing that is running — then the workflows
- * the customer already has in each connected engine (read live, on request,
- * with the panel the Engines page uses — ADR-069), then the catalogue. Every
+ * Installed workflows first — the thing that is running, each openable
+ * read-only as its steps once the engine has given it an id (ADR-075) — then
+ * the workflows the customer already has in each connected engine (read live,
+ * on request, with the panel the Engines page uses — ADR-069), then the
+ * catalogue. Every
  * catalogue entry today is `soon`, shown locked with no install control
  * (ADR-058): the catalogue is the roadmap until a builder exists.
  */
@@ -32,6 +35,7 @@ export function WorkflowsView() {
   const locale = useLocale();
   const { view, stateOf } = useWorkspace();
   const built = templatesIn('built').length;
+  const viewer = useWorkflowViewer();
 
   return (
     <RevealGroup className="flex flex-col gap-5">
@@ -50,15 +54,23 @@ export function WorkflowsView() {
             <ul className="flex flex-col">
               {view.installs.all.map((i) => {
                 const connection = view.data.connections.find((c) => c.id === i.connectionId);
+                const name = isTemplateId(i.templateId) ? t(`tpl.${i.templateId}.name`) : i.templateId;
+                const workflowId = i.engineWorkflowId;
                 return (
                   <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-3 py-[10px]">
                     <StatusPill tone={INSTALL_TONE[i.status]}>{t(`wf.status.${i.status}`)}</StatusPill>
                     <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">
-                      {isTemplateId(i.templateId) ? t(`tpl.${i.templateId}.name`) : i.templateId}
+                      {name}
                     </span>
                     <Tag>{t('wf.version', { n: i.templateVersion })}</Tag>
                     {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
                     <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(i.installedAt, locale)}</span>
+                    {connection && workflowId ? (
+                      <Button size="sm" variant="ghost" icon="eye" onClick={() => viewer.open(connection, { id: workflowId, name })}>
+                        {t('wf.view.open')}
+                        <span className="sr-only"> — {name}</span>
+                      </Button>
+                    ) : null}
                   </li>
                 );
               })}
@@ -112,6 +124,7 @@ export function WorkflowsView() {
           </Card>
         </div>
       </RevealItem>
+      {viewer.dialog}
     </RevealGroup>
   );
 }

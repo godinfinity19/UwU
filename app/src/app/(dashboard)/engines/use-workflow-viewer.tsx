@@ -18,16 +18,21 @@ type Viewing = {
 export type WorkflowViewerControls = {
   /** Opens the viewer on `workflow` and reads it; reading the open one again keeps its last answer on screen. */
   readonly open: (connection: EngineConnection, workflow: ViewedWorkflow) => void;
-  /** a read of this workflow is under way */
-  readonly isReading: (workflowId: string) => boolean;
   /** the dialog, for the caller to render — `null` while nothing is open */
   readonly dialog: ReactNode;
 };
 
 /**
  * The one way a list opens a workflow read-only (ADR-075) — a connection's
- * workflows and the run history both name workflows, and both open them here.
- * An answer that arrives for a workflow no longer open is dropped.
+ * workflows, the installed ones and the run history all name workflows, and
+ * all open them here. An answer that arrives for a workflow no longer open is
+ * dropped.
+ *
+ * The button that opens it stays enabled while the read runs: the dialog
+ * covers it, and a button that disables itself loses focus — to `<body>` while
+ * the dialog opens, and for good when the dialog is closed before the answer
+ * (focus is handed back to a disabled button). A second click before the
+ * dialog appears reads the same workflow again; the later answer stands.
  */
 export function useWorkflowViewer(): WorkflowViewerControls {
   const [viewing, setViewing] = useState<Viewing | null>(null);
@@ -53,5 +58,5 @@ export function useWorkflowViewer(): WorkflowViewerControls {
     />
   ) : null;
 
-  return { open, isReading: (workflowId) => busy && viewing?.workflow.id === workflowId, dialog };
+  return { open, dialog };
 }

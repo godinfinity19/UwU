@@ -1222,3 +1222,173 @@ entries:
       restriction on new customers, and the next message corrected it (ME-25).
     evidence: The replies to the owner at about 00:15 and 00:45 on 2026-10-24; ISSUES ME-25.
 ```
+
+## 2026-10-24 · main · the viewer reaches every list, older n8n, Node 24 actions — and dialogs that never took focus
+
+```yaml
+entries:
+  - kind: measurement
+    what: Relative times in Arabic counted in Arabic-Indic digits while every other figure on the same line was Western.
+    why: >-
+      relFmt was the one formatter in lib/format.ts that did not ask for the
+      shared numbering system, and ar-EG defaults to Arabic-Indic. Found in the
+      viewer's Arabic screenshots (CL-69).
+    evidence: >-
+      format.test.ts fails when the -u-nu-latn tag is removed; commit 9d1edf0.
+
+  - kind: decision
+    what: The numbering system is written into the locale tag rather than passed as an option.
+    why: >-
+      TypeScript's RelativeTimeFormatOptions does not declare numberingSystem
+      although the engines accept it; the tag needs no cast and no lint
+      exception.
+    evidence: >-
+      lib/format.ts relFmt builds ar-EG-u-nu-latn.
+
+  - kind: decision
+    what: Every list that names a workflow opens it through one hook, useWorkflowViewer.
+    why: >-
+      The connection panel, the run history and the installed list each need
+      the same open, read, read-again and drop-a-stale-answer logic; three
+      copies would drift the way the two dialog effects once did.
+    evidence: >-
+      app/(dashboard)/engines/use-workflow-viewer.tsx and its three callers.
+
+  - kind: decision
+    what: getWorkflow asks once more without excludePinnedData when an n8n answers 400.
+    why: >-
+      n8n validates query parameters against its own spec, so a version older
+      than the parameter refuses it. The pinned data then reaches the Worker
+      and is dropped at the parse, like every field the schema does not name.
+    evidence: >-
+      lib/n8n/adapter.ts getWorkflow; the 400 case in adapter.test.ts; commit 0706faf.
+
+  - kind: rejected
+    what: Retrying on any 4xx, or never sending excludePinnedData.
+    why: >-
+      A 401, 403 or 404 does not change on a second ask. Never sending the
+      parameter would carry customers' pinned sample data to the Worker on every
+      read from a current n8n.
+    evidence: >-
+      The BAD_REQUEST constant in lib/n8n/adapter.ts.
+
+  - kind: measurement
+    what: n8n runs with its editor switched off and its owner created from the environment, and no variable mints an API key.
+    why: >-
+      Researched for the provisioning button (ADR-074). The key has to come
+      from the instance's own REST API after a login, so the button needs one
+      authenticated call after the first boot.
+    evidence: >-
+      N8N_DISABLE_UI, N8N_INSTANCE_OWNER_MANAGED_BY_ENV, N8N_INSTANCE_OWNER_EMAIL
+      and N8N_INSTANCE_OWNER_PASSWORD_HASH in n8n's documentation; the dated
+      update to ADR-074; commit 0ce5ce0.
+
+  - kind: rejected
+    what: A provider-agnostic cloud-init generator written before a provider is chosen.
+    why: >-
+      Nothing could verify it without a server, and its shape depends on the
+      provider the owner has not picked; written later, it is tested on the
+      first real machine.
+    evidence: >-
+      ISSUES INF-9 open; OWNER_TASKS section 12.
+
+  - kind: rejected
+    what: A publish-first path for W-27 that falls back to activate.
+    why: >-
+      activate still works on n8n 2.x, and a second path now doubles what must
+      be tested against two versions for a failure that does not exist yet.
+      Revisited when n8n removes activate.
+    evidence: >-
+      ISSUES W-27.
+
+  - kind: rejected
+    what: Splitting lib/messages.ts into one table per language.
+    why: >-
+      Deferred rather than refused. The saving was never measured, and the
+      parity test that keeps both languages complete reads them side by side
+      from one module; a split comes with a measurement in hand.
+    evidence: >-
+      app/src/lib/messages.test.ts.
+
+  - kind: decision
+    what: actions/checkout and actions/setup-node moved to v6, pinned to commits, while runs-on stays ubuntu-latest.
+    why: >-
+      v4.4.0 ran on Node 20, which GitHub retired (W-25). Pinning the runner
+      image would have changed the environment every green run used instead of
+      protecting it.
+    evidence: >-
+      CI run 40033512597 on 295c51b, zero Node 20 annotations against four on
+      the run before (CL-70).
+
+  - kind: measurement
+    what: Dialogs mostly did not take focus when they opened.
+    why: >-
+      useDialog focuses the first control on the next frame, and Portal mounted
+      its children from an effect, one commit after the dialog; the frame
+      usually came first.
+    evidence: >-
+      Samples of document.activeElement after the click. Connect an engine
+      left focus outside the dialog in 3 of 4 loads, the viewer left it on body
+      in 5 of 6. After the fix, 19 of 19 openings across six dialogs were
+      inside within 100 ms.
+
+  - kind: decision
+    what: Portal renders in the same commit through useSyncExternalStore instead of an effect.
+    why: >-
+      It removes the race for every dialog at its source. The server snapshot
+      keeps hydration identical, and every later render is in the browser.
+    evidence: >-
+      app/src/components/ui/Portal.tsx (CL-71).
+
+  - kind: rejected
+    what: Making useDialog try to focus again over several frames.
+    why: >-
+      It would hide the late mount instead of removing it, and every overlay
+      would still appear one commit after the state that opened it.
+    evidence: >-
+      The header of app/src/components/ui/Portal.tsx.
+
+  - kind: decision
+    what: The viewer's buttons no longer disable themselves while the workflow is read.
+    why: >-
+      The dialog covers them. A button that disables itself drops focus to
+      body, and focus handed back on close to a button still disabled is lost.
+    evidence: >-
+      isReading removed from use-workflow-viewer.tsx and its three callers.
+
+  - kind: decision
+    what: The account menu takes focus on its first item, wraps with the arrows, and gives focus back on Escape and Tab.
+    why: >-
+      It is portalled to the end of body, so a keyboard reached it only after
+      the whole page. Tab returns to the button because the menu's place in
+      the tab order is nowhere near it.
+    evidence: >-
+      A keyboard walk in English and Arabic; opened with the mouse it shows no
+      focus ring.
+
+  - kind: deviation
+    what: axe still names the open account menu under its best-practice region rule.
+    why: >-
+      A portalled menu is outside every landmark, and it cannot live in the
+      rail because the rail's backdrop-filter clips fixed children. Accepted
+      because the menu exists only while it holds focus; written into W-29.
+    evidence: >-
+      axe-core 4.14, whose region rule exempts dialogs and not menus.
+
+  - kind: decision
+    what: The organization switcher and the activity popover were filed as W-29, not fixed.
+    why: >-
+      The switcher holds a form inside a menu, so its fix is a change of
+      pattern rather than of keys. Both follow their buttons in the page order
+      and are reachable by Tab, so they are weak, not broken.
+    evidence: >-
+      ISSUES W-29.
+
+  - kind: mistake
+    what: Called the viewer verified after checking that it closed, without checking where focus went when it opened, and gave its button a disabled state while reading.
+    why: >-
+      Focus sat on body in five loads of six. The same shape as ME-23, a race
+      seen once as a pass (ME-26).
+    evidence: >-
+      The focus samples above; ISSUES ME-26.
+```

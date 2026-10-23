@@ -116,7 +116,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
                         <StatusPill tone={w.active ? 'ok' : 'muted'} icon={false}>
                           {w.active ? t('wf.engine.on') : t('wf.engine.off')}
                         </StatusPill>
-                        <Button size="sm" variant="ghost" icon="eye" disabled={viewer.isReading(w.id)} onClick={() => viewer.open(connection, w)}>
+                        <Button size="sm" variant="ghost" icon="eye" onClick={() => viewer.open(connection, w)}>
                           {t('wf.view.open')}
                           <span className="sr-only">
                             {' — '}
