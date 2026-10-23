@@ -1,0 +1,276 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { MemberRole } from '@/lib/org/types'
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
+
+/**
+ * The only writers of `organizations`, `memberships` and `invitations` since
+ * migration 0017 — so their checks are the whole defence. An in-memory
+ * Supabase plays the database and records every query; the caller's role in
+ * the active organization is whatever the test says. What is proven: who may
+ * do what to whom, that every write is scoped to the caller's organization,
+ * and that an invitation becomes a membership exactly once.
+ */
+
+const ORG = '11111111-1111-4111-8111-111111111111'
+const OTHER_ORG = '99999999-9999-4999-8999-999999999999'
+const OWNER = '00000000-0000-4000-8000-000000000001'
+const ADMIN = '00000000-0000-4000-8000-000000000002'
+const MEMBER = '00000000-0000-4000-8000-000000000003'
+const VIEWER = '00000000-0000-4000-8000-000000000004'
+const OUTSIDER = '00000000-0000-4000-8000-000000000005'
+const TOKEN = 'A'.repeat(32)
+const LATER = '2999-01-01T00:00:00.000Z'
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  actor: { userId: '', role: 'owner' as MemberRole },
+  cookies: new Map<string, string>(),
+}))
+
+vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ set: (name: string, value: string) => state.cookies.set(name, value), get: () => undefined }),
+}))
+vi.mock('@/lib/env', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/env')>()),
+  zoneCookieOptions: () => ({ path: '/' }),
+}))
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
+vi.mock('@/lib/org/active', () => ({
+  ORG_COOKIE: 'rf_org',
+  getActiveOrg: async () => ({
+    userId: state.actor.userId,
+    orgId: ORG,
+    role: state.actor.role,
+    org: { id: ORG, name: 'Acme', slug: 'acme', avatarUrl: null, role: state.actor.role, memberCount: 4 },
+    orgs: [],
+  }),
+  listMemberships: async (userId: string) =>
+    (state.db.tables.memberships ?? []).filter((m) => m.user_id === userId).map((m) => ({ id: m.org_id, role: m.role })),
+}))
+
+const actions = await import('./actions')
+
+const as = (userId: string, role: MemberRole) => {
+  state.actor = { userId, role }
+  state.db.user = { id: userId }
+}
+
+const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select')
+const membership = (orgId: string, userId: string) => state.db.tables.memberships?.find((m) => m.org_id === orgId && m.user_id === userId)
+const form = (fields: Record<string, string>) => {
+  const data = new FormData()
+  for (const [k, v] of Object.entries(fields)) data.set(k, v)
+  return data
+}
+
+const invitation = (overrides: Row = {}): Row => ({
+  id: '33333333-3333-4333-8333-333333333333',
+  org_id: ORG,
+  email: 'new@example.com',
+  role: 'member',
+  token: TOKEN,
+  accepted_at: null,
+  accepted_by: null,
+  revoked_at: null,
+  expires_at: LATER,
+  ...overrides,
+})
+
+beforeEach(() => {
+  state.db = fakeDatabase()
+  state.cookies = new Map()
+  state.db.tables.memberships = [
+    { org_id: ORG, user_id: OWNER, role: 'owner' },
+    { org_id: ORG, user_id: ADMIN, role: 'admin' },
+    { org_id: ORG, user_id: MEMBER, role: 'member' },
+    { org_id: ORG, user_id: VIEWER, role: 'viewer' },
+    { org_id: OTHER_ORG, user_id: OUTSIDER, role: 'owner' },
+  ]
+  state.db.tables.profiles = [
+    { user_id: MEMBER, email: 'axb@example.com' },
+    { user_id: OUTSIDER, email: 'outsider@example.com' },
+  ]
+  state.db.tables.invitations = []
+  as(OWNER, 'owner')
+})
+
+describe('changeRole', () => {
+  it('is the owner’s alone, and never on yourself', async () => {
+    as(ADMIN, 'admin')
+    expect(await actions.changeRole(MEMBER, 'admin')).toEqual({ ok: false, key: 'err.forbidden' })
+    as(OWNER, 'owner')
+    expect(await actions.changeRole(OWNER, 'viewer')).toEqual({ ok: false, key: 'team.err.self' })
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('changes a member of this organization only — scoped by organization and person', async () => {
+    expect(await actions.changeRole(OUTSIDER, 'viewer')).toEqual({ ok: false, key: 'err.notFound' })
+    expect(await actions.changeRole(MEMBER, 'admin')).toEqual({ ok: true, key: 'team.roleChanged' })
+    expect(membership(ORG, MEMBER)?.role).toBe('admin')
+    expect(membership(OTHER_ORG, OUTSIDER)?.role).toBe('owner')
+    expect(writes()[0]?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['user_id', 'eq', MEMBER],
+    ])
+  })
+
+  it('answers the database’s last-owner guard by name', async () => {
+    state.db.failures['memberships:update'] = { code: 'P0001', message: 'An organization must keep at least one owner.' }
+    expect(await actions.changeRole(ADMIN, 'member')).toEqual({ ok: false, key: 'team.err.lastOwner' })
+  })
+})
+
+describe('removeMember', () => {
+  it('lets an admin remove members and viewers, never an owner or another admin', async () => {
+    as(ADMIN, 'admin')
+    expect(await actions.removeMember(OWNER)).toEqual({ ok: false, key: 'err.forbidden' })
+    expect(membership(ORG, OWNER)).toBeDefined()
+    expect(await actions.removeMember(VIEWER)).toEqual({ ok: true, key: 'team.removed' })
+    expect(membership(ORG, VIEWER)).toBeUndefined()
+  })
+
+  it('refuses a member and a viewer outright, and removes only within this organization', async () => {
+    as(MEMBER, 'member')
+    expect(await actions.removeMember(VIEWER)).toEqual({ ok: false, key: 'err.forbidden' })
+    as(OWNER, 'owner')
+    expect(await actions.removeMember(OUTSIDER)).toEqual({ ok: false, key: 'err.notFound' })
+    expect(membership(OTHER_ORG, OUTSIDER)).toBeDefined()
+  })
+
+  it('deletes only the role it checked, so a promotion in between is not removed by a stale decision', async () => {
+    as(ADMIN, 'admin')
+    // the member is promoted to admin after the check reads them
+    state.db.beforeWrite = (q) => {
+      if (q.table === 'memberships' && q.op === 'delete') {
+        const target = membership(ORG, MEMBER)
+        if (target) target.role = 'admin'
+      }
+    }
+    expect(await actions.removeMember(MEMBER)).toEqual({ ok: false, key: 'err.notFound' })
+    expect(membership(ORG, MEMBER)?.role).toBe('admin')
+  })
+})
+
+describe('inviteMember', () => {
+  it('lets only roles that invite invite, and an admin never as owner', async () => {
+    as(VIEWER, 'viewer')
+    expect(await actions.inviteMember(form({ email: 'x@example.com', role: 'member' }))).toEqual({ ok: false, key: 'err.forbidden' })
+    as(ADMIN, 'admin')
+    expect(await actions.inviteMember(form({ email: 'x@example.com', role: 'owner' }))).toEqual({ ok: false, key: 'team.err.inviteOwner' })
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('creates a single-use invitation in this organization and hands the link back to the inviter', async () => {
+    const res = await actions.inviteMember(form({ email: 'New@Example.com', role: 'viewer' }))
+    expect(res.ok).toBe(true)
+    const [insert] = writes()
+    const row = insert?.values as Row
+    expect(row).toMatchObject({ org_id: ORG, email: 'new@example.com', role: 'viewer', invited_by: OWNER })
+    expect(String(row.token)).toMatch(/^[A-Za-z0-9_-]{32}$/)
+    expect(res.ok && res.params).toEqual({ link: `/invite/${String(row.token)}` })
+  })
+
+  it('knows who is already in, matching the e-mail literally — an underscore is not a wildcard', async () => {
+    expect(await actions.inviteMember(form({ email: 'axb@example.com' }))).toEqual({ ok: false, key: 'team.err.alreadyMember' })
+    // `a_b` must not match the member `axb`
+    expect((await actions.inviteMember(form({ email: 'a_b@example.com' }))).ok).toBe(true)
+    // someone in ANOTHER organization is invitable here
+    expect((await actions.inviteMember(form({ email: 'outsider@example.com' }))).ok).toBe(true)
+  })
+})
+
+describe('revokeInvite', () => {
+  it('revokes a live invitation of this organization; an admin cannot touch an owner invitation', async () => {
+    state.db.tables.invitations = [invitation({ role: 'owner' }), invitation({ id: '44444444-4444-4444-8444-444444444444', token: 'B'.repeat(32), org_id: OTHER_ORG })]
+    as(ADMIN, 'admin')
+    expect(await actions.revokeInvite('33333333-3333-4333-8333-333333333333')).toEqual({ ok: false, key: 'err.forbidden' })
+    as(OWNER, 'owner')
+    expect(await actions.revokeInvite('44444444-4444-4444-8444-444444444444')).toEqual({ ok: false, key: 'err.notFound' })
+    expect(await actions.revokeInvite('33333333-3333-4333-8333-333333333333')).toEqual({ ok: true, key: 'team.revoked' })
+    expect(state.db.tables.invitations?.[0]?.revoked_at).toEqual(expect.any(String))
+    expect(state.db.tables.invitations?.[1]?.revoked_at).toBeNull()
+  })
+})
+
+describe('acceptInvite', () => {
+  beforeEach(() => {
+    state.db.tables.invitations = [invitation()]
+    as(OUTSIDER, 'owner') // the outsider owns another organization and is joining this one
+  })
+
+  it('claims the invitation, grants exactly its role in its organization, and switches there', async () => {
+    expect(await actions.acceptInvite(TOKEN)).toEqual({ ok: true, key: 'invite.joined' })
+    expect(membership(ORG, OUTSIDER)?.role).toBe('member')
+    expect(state.db.tables.invitations?.[0]).toMatchObject({ accepted_by: OUTSIDER })
+    expect(state.cookies.get('rf_org')).toBe(ORG)
+
+    const claim = writes().find((q) => q.table === 'invitations')
+    expect(claim?.filters.map(([column, test]) => `${column} ${test}`)).toEqual([
+      'id eq',
+      'org_id eq',
+      'accepted_at is',
+      'revoked_at is',
+      'expires_at gt',
+    ])
+  })
+
+  it('becomes a membership once: a used, revoked or expired link is refused with its reason', async () => {
+    const cases: [Row, string][] = [
+      [{ accepted_at: '2026-10-01T00:00:00.000Z' }, 'invite.err.used'],
+      [{ revoked_at: '2026-10-01T00:00:00.000Z' }, 'invite.err.revoked'],
+      [{ expires_at: '2020-01-01T00:00:00.000Z' }, 'invite.err.expired'],
+    ]
+    for (const [overrides, key] of cases) {
+      state.db.tables.invitations = [invitation(overrides)]
+      expect(await actions.acceptInvite(TOKEN)).toEqual({ ok: false, key })
+    }
+    expect(membership(ORG, OUTSIDER)).toBeUndefined()
+  })
+
+  it('loses a race cleanly: when someone else claims it first, nobody is joined twice', async () => {
+    state.db.beforeWrite = (q) => {
+      if (q.table === 'invitations' && q.op === 'update') {
+        const live = state.db.tables.invitations?.[0]
+        if (live) live.accepted_at = new Date().toISOString()
+      }
+    }
+    expect(await actions.acceptInvite(TOKEN)).toEqual({ ok: false, key: 'invite.err.used' })
+    expect(membership(ORG, OUTSIDER)).toBeUndefined()
+  })
+
+  it('releases its claim when the membership cannot be written, so the link still works', async () => {
+    state.db.failures['memberships:upsert'] = { code: '23503', message: 'insert violates foreign key' }
+    expect((await actions.acceptInvite(TOKEN)).ok).toBe(false)
+    expect(state.db.tables.invitations?.[0]).toMatchObject({ accepted_at: null, accepted_by: null })
+  })
+
+  it('refuses a token that was never minted without asking the database', async () => {
+    expect(await actions.acceptInvite('../../etc')).toEqual({ ok: false, key: 'invite.err.invalid' })
+    expect(state.db.queries).toHaveLength(0)
+  })
+})
+
+describe('switchOrg and createOrg', () => {
+  it('switches only into an organization the caller belongs to', async () => {
+    expect(await actions.switchOrg(OTHER_ORG)).toEqual({ ok: false, key: 'org.err.notMember' })
+    expect(state.cookies.has('rf_org')).toBe(false)
+    as(OUTSIDER, 'owner')
+    expect(await actions.switchOrg(OTHER_ORG)).toEqual({ ok: true, key: 'org.switched' })
+    expect(state.cookies.get('rf_org')).toBe(OTHER_ORG)
+  })
+
+  it('provisions an organization owned by the session’s user — never by an id the form sends', async () => {
+    state.db.functions.provision_org = () => ({ data: '55555555-5555-4555-8555-555555555555', error: null })
+    const res = await actions.createOrg(form({ name: 'Second Shop', slug: 'second-shop', p_owner: OUTSIDER }))
+    expect(res).toEqual({ ok: true, key: 'org.created', params: { name: 'Second Shop' } })
+    expect(state.db.calls).toEqual([{ client: 'admin', fn: 'provision_org', args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER } }])
+  })
+
+  it('reads a taken slug from the unique index', async () => {
+    state.db.functions.provision_org = () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } })
+    expect(await actions.createOrg(form({ name: 'Acme', slug: 'acme' }))).toEqual({ ok: false, key: 'org.err.slugTaken' })
+  })
+})

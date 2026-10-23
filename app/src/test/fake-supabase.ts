@@ -1,19 +1,22 @@
 /**
- * An in-memory stand-in for the slice of the Supabase query builder the server
- * code uses — enough to test an action at its boundary without a database.
+ * An in-memory stand-in for the slice of the Supabase client the server code
+ * uses — enough to test an action at its boundary without a database.
  *
  * Every query is RECORDED (client, table, operation, values, filters), because
  * what these tests prove is usually about the query rather than its result:
  * that a write carried `org_id`, that a refused key was never written, that a
- * read went through the person's own client. Rows live in `tables`; `eq` and
- * `in` filter them, `order` sorts them, and writes report how many rows their
- * filters matched — the `count` the actions check — without changing anything,
- * so one test's setup is never another's state.
+ * read went through the person's own client. Rows live in `tables`; filters
+ * select them, `order` sorts and `limit` caps them, and writes APPLY — an
+ * update changes the rows its filters match and reports how many, an insert
+ * adds, a delete removes — so a multi-step action sees its own earlier steps.
+ * `failures` makes a table (or one operation on it) answer with an error, and
+ * `beforeWrite` lets a test change the world between an action's read and its
+ * write — the race a conditional update exists to win.
  */
 
 export type Row = Record<string, unknown>
 export type ClientKind = 'user' | 'admin'
-export type FilterTest = 'eq' | 'neq' | 'in'
+export type FilterTest = 'eq' | 'neq' | 'in' | 'is' | 'gt' | 'ilike'
 export type Operation = 'select' | 'insert' | 'update' | 'upsert' | 'delete'
 
 export type RecordedQuery = {
@@ -21,74 +24,156 @@ export type RecordedQuery = {
   readonly table: string
   op: Operation
   values?: unknown
+  options?: unknown
   readonly filters: [column: string, test: FilterTest, value: unknown][]
 }
+
+export type RecordedCall = { readonly client: ClientKind; readonly fn: string; readonly args: unknown }
+
+type DbError = { code: string; message: string }
 
 /** The chainable surface the server code calls; awaiting it settles the query. */
 export type FakeQuery = PromiseLike<unknown> & {
   select(columns?: string, opts?: { count?: 'exact'; head?: boolean }): FakeQuery
   insert(values: unknown): FakeQuery
-  upsert(values: unknown, opts?: unknown): FakeQuery
+  upsert(values: unknown, opts?: { onConflict?: string; ignoreDuplicates?: boolean }): FakeQuery
   update(values: unknown, opts?: unknown): FakeQuery
   delete(opts?: unknown): FakeQuery
   eq(column: string, value: unknown): FakeQuery
   neq(column: string, value: unknown): FakeQuery
   in(column: string, values: unknown): FakeQuery
+  is(column: string, value: null): FakeQuery
+  gt(column: string, value: unknown): FakeQuery
+  ilike(column: string, pattern: string): FakeQuery
   order(column: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): FakeQuery
   limit(count: number): FakeQuery
-  maybeSingle(): Promise<{ data: Row | null; error: null }>
+  maybeSingle(): Promise<{ data: Row | null; error: DbError | null }>
 }
 
 export type FakeDatabase = {
   tables: Record<string, Row[]>
-  /** a table named here answers every query with this error — an unmigrated table, an outage */
-  failures: Record<string, { code: string; message: string }>
+  /** `table` or `table:operation` → every such query answers with this error (an unmigrated table, a constraint) */
+  failures: Record<string, DbError>
+  /** `rpc` handlers by function name */
+  functions: Record<string, (args: Record<string, unknown>) => { data: unknown; error: DbError | null }>
+  /** runs just before a write applies — a test changes the world between an action's read and its write */
+  beforeWrite?: (query: RecordedQuery) => void
   queries: RecordedQuery[]
+  calls: RecordedCall[]
   user: { id: string } | null
 }
 
 export function fakeDatabase(): FakeDatabase {
-  return { tables: {}, failures: {}, queries: [], user: { id: 'u-1' } }
+  return { tables: {}, failures: {}, functions: {}, queries: [], calls: [], user: { id: 'u-1' } }
+}
+
+const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g
+
+/** SQL `ILIKE` with backslash escapes, as a regular expression. */
+function likePattern(pattern: string): RegExp {
+  let source = ''
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i] ?? ''
+    if (ch === '\\' && i + 1 < pattern.length) {
+      i += 1
+      source += (pattern[i] ?? '').replace(REGEX_SPECIAL, '\\$&')
+    } else if (ch === '%') source += '.*'
+    else if (ch === '_') source += '.'
+    else source += ch.replace(REGEX_SPECIAL, '\\$&')
+  }
+  return new RegExp(`^${source}$`, 'i')
 }
 
 function matches(row: Row, filters: RecordedQuery['filters']): boolean {
   return filters.every(([column, test, value]) => {
-    if (test === 'eq') return row[column] === value
-    if (test === 'neq') return row[column] !== value
-    return Array.isArray(value) && value.includes(row[column])
+    const cell = row[column]
+    switch (test) {
+      case 'eq':
+        return cell === value
+      case 'neq':
+        return cell !== value
+      case 'in':
+        return Array.isArray(value) && value.includes(cell)
+      case 'is':
+        return cell === null || cell === undefined
+      case 'gt':
+        return cell !== null && cell !== undefined && String(cell) > String(value)
+      case 'ilike':
+        return typeof cell === 'string' && likePattern(String(value)).test(cell)
+    }
   })
 }
+
+function byColumn(column: string, ascending: boolean) {
+  return (a: Row, b: Row): number => (String(a[column]) < String(b[column]) ? -1 : 1) * (ascending ? 1 : -1)
+}
+
+function rowsOf(values: unknown): Row[] {
+  return (Array.isArray(values) ? values : [values]).filter((v): v is Row => typeof v === 'object' && v !== null)
+}
+
+type Settled = { data: Row[] | null; error: DbError | null; count: number | null }
 
 /** A client over `db`, labelled so a test can tell the person's client from the service role. */
 export function fakeClient(db: FakeDatabase, client: ClientKind) {
   return {
     auth: { getUser: async () => ({ data: { user: db.user }, error: null }) },
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      db.calls.push({ client, fn, args })
+      const handler = db.functions[fn]
+      return handler ? handler(args) : { data: null, error: { code: 'PGRST202', message: `no function ${fn}` } }
+    },
     from(table: string): FakeQuery {
       const query: RecordedQuery = { client, table, op: 'select', filters: [] }
       db.queries.push(query)
       let sort: { column: string; ascending: boolean } | null = null
       let cap: number | null = null
       let headOnly = false
+      let settled: Settled | null = null
 
+      const rows = (): Row[] => (db.tables[table] ??= [])
       const selected = () => {
-        const rows = (db.tables[table] ?? []).filter((row) => matches(row, query.filters))
-        const sorted = sort ? [...rows].sort(byColumn(sort.column, sort.ascending)) : rows
+        const hit = rows().filter((row) => matches(row, query.filters))
+        const sorted = sort ? [...hit].sort(byColumn(sort.column, sort.ascending)) : hit
         return cap === null ? sorted : sorted.slice(0, cap)
       }
-      const settle = () => {
-        const failure = db.failures[table]
-        if (failure) return { data: null, error: failure, count: null }
-        if (query.op === 'select') {
-          const rows = selected()
-          return { data: headOnly ? null : rows, error: null, count: rows.length }
-        }
-        if (query.op === 'insert' || query.op === 'upsert') return { error: null, count: null }
-        return { error: null, count: selected().length }
-      }
 
-      const write = (op: Operation, values?: unknown): FakeQuery => {
+      const apply = (): Settled => {
+        const failure = db.failures[`${table}:${query.op}`] ?? db.failures[table]
+        if (failure) return { data: null, error: failure, count: null }
+        if (query.op !== 'select') db.beforeWrite?.(query)
+
+        if (query.op === 'select') {
+          const hit = selected()
+          return { data: headOnly ? null : hit, error: null, count: hit.length }
+        }
+        if (query.op === 'insert') {
+          const added = rowsOf(query.values).map((r) => ({ ...r }))
+          rows().push(...added)
+          return { data: added, error: null, count: null }
+        }
+        if (query.op === 'upsert') {
+          const opts = (query.options ?? {}) as { onConflict?: string; ignoreDuplicates?: boolean }
+          const keys = (opts.onConflict ?? 'id').split(',').map((k) => k.trim())
+          for (const value of rowsOf(query.values)) {
+            const existing = rows().find((row) => keys.every((k) => row[k] === value[k]))
+            if (!existing) rows().push({ ...value })
+            else if (!opts.ignoreDuplicates) Object.assign(existing, value)
+          }
+          return { data: null, error: null, count: null }
+        }
+        const hit = selected()
+        if (query.op === 'update') for (const row of hit) Object.assign(row, query.values as Row)
+        else db.tables[table] = rows().filter((row) => !hit.includes(row))
+        return { data: hit, error: null, count: hit.length }
+      }
+      /** A query applies once; every way of awaiting it reads the same outcome. */
+      const settle = (): Settled => (settled ??= apply())
+
+      const write = (op: Operation, values?: unknown, options?: unknown): FakeQuery => {
         query.op = op
         query.values = values
+        query.options = options
         return builder
       }
       const filter = (column: string, test: FilterTest, value: unknown): FakeQuery => {
@@ -100,13 +185,16 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
           headOnly = opts?.head === true
           return builder
         },
-        insert: (values: unknown) => write('insert', values),
-        upsert: (values: unknown) => write('upsert', values),
-        update: (values: unknown) => write('update', values),
+        insert: (values) => write('insert', values),
+        upsert: (values, opts) => write('upsert', values, opts),
+        update: (values) => write('update', values),
         delete: () => write('delete'),
-        eq: (column: string, value: unknown) => filter(column, 'eq', value),
-        neq: (column: string, value: unknown) => filter(column, 'neq', value),
-        in: (column: string, values: unknown) => filter(column, 'in', values),
+        eq: (column, value) => filter(column, 'eq', value),
+        neq: (column, value) => filter(column, 'neq', value),
+        in: (column, values) => filter(column, 'in', values),
+        is: (column, value) => filter(column, 'is', value),
+        gt: (column, value) => filter(column, 'gt', value),
+        ilike: (column, pattern) => filter(column, 'ilike', pattern),
         order: (column, opts) => {
           sort = { column, ascending: opts?.ascending ?? true }
           return builder
@@ -115,16 +203,15 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
           cap = count
           return builder
         },
-        maybeSingle: async () => ({ data: selected()[0] ?? null, error: null }),
+        maybeSingle: async () => {
+          const { data, error } = settle()
+          return { data: data?.[0] ?? null, error }
+        },
         then: (onFulfilled, onRejected) => Promise.resolve(settle()).then(onFulfilled, onRejected),
       }
       return builder
     },
   }
-}
-
-function byColumn(column: string, ascending: boolean) {
-  return (a: Row, b: Row): number => (String(a[column]) < String(b[column]) ? -1 : 1) * (ascending ? 1 : -1)
 }
 
 /** The queries one client made, for asserting on writes. */
