@@ -1,7 +1,7 @@
 'use client';
 
 import { outlineOf } from '@/lib/engines/outline';
-import { MAX_GRAPH_STEPS, type EngineWorkflowSummary } from '@/lib/engines/port';
+import { MAX_GRAPH_STEPS } from '@/lib/engines/port';
 import { clock } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
 import { isolate } from '@/lib/text';
@@ -11,6 +11,9 @@ import { Modal } from '@/components/ui/Modal';
 
 import { WorkflowMap } from './workflow-map';
 import type { EngineWorkflowViewAnswer } from './workflow-actions';
+
+/** The workflow a viewer opens: its engine id and name, and whether it is on when the list that opened it knows. */
+export type ViewedWorkflow = { readonly id: string; readonly name: string; readonly active?: boolean };
 
 /**
  * One of the engine's workflows, read-only: its steps and how they connect, as
@@ -30,7 +33,7 @@ export function WorkflowViewer({
   onReload,
   onClose,
 }: {
-  workflow: EngineWorkflowSummary;
+  workflow: ViewedWorkflow;
   engineName: string;
   /** `null` while the first read is under way */
   answer: EngineWorkflowViewAnswer | null;
@@ -41,7 +44,8 @@ export function WorkflowViewer({
 }) {
   const t = useT();
   const engine = isolate(engineName);
-  const sub = t('wf.view.sub', { engine, state: workflow.active ? 'wf.engine.on' : 'wf.engine.off' });
+  const sub =
+    workflow.active === undefined ? engine : t('wf.view.sub', { engine, state: workflow.active ? 'wf.engine.on' : 'wf.engine.off' });
 
   const footer = (
     <>

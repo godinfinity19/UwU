@@ -20,6 +20,7 @@ import { Segmented, type SegItem } from '@/components/ui/Segmented';
 import { Empty } from '@/components/ui/States';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
+import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
 
 const RUN_TONE = { queued: 'muted', running: 'info', succeeded: 'ok', failed: 'bad', cancelled: 'neutral' } as const satisfies Record<RunStatus, Tone>;
 type Filter = 'all' | RunStatus;
@@ -35,7 +36,8 @@ function runSeconds(run: WorkflowRun): number | null {
 /**
  * The run history, as a table on wide screens and a list on narrow ones.
  * Sync is per connection and idempotent; the status filter is a view over the
- * snapshot, never a second fetch.
+ * snapshot, never a second fetch. A run's workflow opens read-only from its
+ * name (ADR-075) — from a failed run straight to the steps that ran.
  */
 export function RunsView() {
   const t = useT();
@@ -44,6 +46,7 @@ export function RunsView() {
   const [filter, setFilter] = useState<Filter>('all');
   const [pending, start] = useTransition();
   const [syncing, setSyncing] = useState<string | null>(null);
+  const viewer = useWorkflowViewer();
 
   const rows = useMemo(
     () => (filter === 'all' ? view.data.runs : view.data.runs.filter((r) => r.status === filter)),
@@ -133,7 +136,24 @@ export function RunsView() {
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-body font-medium text-ink-900">{r.workflowName ?? t('runs.unnamed')}</span>
+                          {connection ? (
+                            <button
+                              type="button"
+                              disabled={viewer.isReading(r.engineWorkflowId)}
+                              onClick={() => viewer.open(connection, { id: r.engineWorkflowId, name: r.workflowName ?? t('runs.unnamed') })}
+                              className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm text-start text-body font-medium text-ink-900 underline-offset-4 hover:underline disabled:opacity-60"
+                            >
+                              <span className="truncate">
+                                <bdi>{r.workflowName ?? t('runs.unnamed')}</bdi>
+                              </span>
+                              <Icon name="eye" size={13} className="shrink-0 text-ink-400 transition-colors duration-150 ease-brand group-hover:text-ink-700" />
+                              <span className="sr-only"> — {t('wf.view.open')}</span>
+                            </button>
+                          ) : (
+                            <span className="truncate text-body font-medium text-ink-900">
+                              <bdi>{r.workflowName ?? t('runs.unnamed')}</bdi>
+                            </span>
+                          )}
                           {r.installId ? <Tag>{t('runs.ours')}</Tag> : null}
                         </div>
                         {r.error ? <p className="ltr-num mt-1 truncate font-mono text-mono-sm text-critical-ink">{r.error}</p> : null}
@@ -155,6 +175,7 @@ export function RunsView() {
           )}
         </Card>
       </RevealItem>
+      {viewer.dialog}
     </RevealGroup>
   );
 }

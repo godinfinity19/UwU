@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react';
 
 import type { EngineWorkflowSummary } from '@/lib/engines/port';
-import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { clock, since } from '@/lib/format';
 import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
@@ -15,17 +14,8 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
-import {
-  listEngineWorkflows,
-  setEngineWorkflowActive,
-  viewEngineWorkflow,
-  type EngineWorkflowsAnswer,
-  type EngineWorkflowViewAnswer,
-} from './workflow-actions';
-import { WorkflowViewer } from './workflow-viewer';
-
-/** The workflow open in the viewer, and what the engine last said about it (`null` until the first answer). */
-type Viewing = { readonly workflow: EngineWorkflowSummary; readonly answer: EngineWorkflowViewAnswer | null };
+import { useWorkflowViewer } from './use-workflow-viewer';
+import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswer } from './workflow-actions';
 
 /**
  * The engine's own workflows, under the connection they live in — the broker's
@@ -53,19 +43,9 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<EngineWorkflowsAnswer | null>(null);
   const [loading, startLoading] = useTransition();
-  const [viewing, setViewing] = useState<Viewing | null>(null);
-  const [reading, startReading] = useTransition();
+  const viewer = useWorkflowViewer();
 
   const load = () => startLoading(async () => setAnswer(await listEngineWorkflows(connection.id)));
-
-  /** Opens the viewer on `w` (a fresh read keeps the last answer on screen) and reads it; an answer for a workflow no longer open is dropped. */
-  const read = (w: EngineWorkflowSummary) => {
-    setViewing((current) => (current?.workflow.id === w.id ? current : { workflow: w, answer: null }));
-    startReading(async () => {
-      const next = await viewEngineWorkflow(connection.id, w.id);
-      setViewing((current) => (current?.workflow.id === w.id ? { workflow: w, answer: next } : current));
-    });
-  };
 
   const reveal = (next: boolean) => {
     setOpen(next);
@@ -136,7 +116,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
                         <StatusPill tone={w.active ? 'ok' : 'muted'} icon={false}>
                           {w.active ? t('wf.engine.on') : t('wf.engine.off')}
                         </StatusPill>
-                        <Button size="sm" variant="ghost" icon="eye" disabled={reading && viewing?.workflow.id === w.id} onClick={() => read(w)}>
+                        <Button size="sm" variant="ghost" icon="eye" disabled={viewer.isReading(w.id)} onClick={() => viewer.open(connection, w)}>
                           {t('wf.view.open')}
                           <span className="sr-only">
                             {' — '}
@@ -165,16 +145,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
         </section>
       ) : null}
 
-      {viewing ? (
-        <WorkflowViewer
-          workflow={viewing.workflow}
-          engineName={ENGINE_REGISTRY[connection.engine].name}
-          answer={viewing.answer}
-          busy={reading}
-          onReload={() => read(viewing.workflow)}
-          onClose={() => setViewing(null)}
-        />
-      ) : null}
+      {viewer.dialog}
     </div>
   );
 }
