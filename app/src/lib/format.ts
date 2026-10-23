@@ -1,5 +1,6 @@
 import { type Locale, DEFAULT_LOCALE, NUMERALS, tagOf } from '@/lib/i18n';
 import { nowInstant, TZ } from '@/lib/now';
+import { isolate } from '@/lib/text';
 
 /**
  * Every formatter here is pure and clock-free — it reads the pinned request
@@ -94,24 +95,23 @@ export function group(n: number, locale: Locale = DEFAULT_LOCALE): string {
  * from its surroundings. The digits end up one embedding level deeper than the
  * sign, and reordering puts the sign on the far side of them — `+3` renders as
  * `3+` in Arabic. Wrapping the run in FSI…PDI (U+2068…U+2069) makes it a single
- * isolated LTR run, so the sign stays attached wherever the string is dropped.
+ * isolated LTR run (`isolate`, `lib/text.ts`), so the sign stays attached wherever
+ * the string is dropped.
  *
  * Doing it here rather than at the call sites is deliberate: there is no way to
  * use these two functions incorrectly, and no future caller has to know the rule.
  */
-const FSI = '⁨';
-const PDI = '⁩';
 
 /** 16.4 → "+16.4%" · -4.1 → "−4.1%" (true minus sign, not a hyphen) */
 export function signedPct(n: number, digits = 1): string {
   if (n === 0) return '0%';
   const v = Math.abs(n).toFixed(digits).replace(/\.0$/, '');
-  return `${FSI}${n > 0 ? '+' : '−'}${v}%${PDI}`;
+  return isolate(`${n > 0 ? '+' : '−'}${v}%`);
 }
 
 export function signed(n: number): string {
   if (n === 0) return '0';
-  return `${FSI}${n > 0 ? '+' : '−'}${Math.abs(n)}${PDI}`;
+  return isolate(`${n > 0 ? '+' : '−'}${Math.abs(n)}`);
 }
 
 export function pct(n: number, digits = 0): string {

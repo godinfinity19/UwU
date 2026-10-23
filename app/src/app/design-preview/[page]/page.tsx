@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 
 import { isDesignPreviewEnabled } from '@/lib/env';
 import { isLocale, type Locale } from '@/lib/i18n';
+import { MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
 import { PrefsProvider } from '@/lib/prefs';
 import { ACTIVE_FIXTURE, EMPTY_FIXTURE } from '@/lib/workspace/fixtures';
 import { DashboardShell } from '@/components/shell/DashboardShell';
@@ -17,18 +18,22 @@ export const dynamic = 'force-dynamic';
  * state. It exists only when `UWU_DESIGN_PREVIEW=1` is set at runtime; the
  * production Worker never sets it, so there it is a 404.
  *
- *   /design-preview/overview?state=empty|active&locale=en|ar
+ *   /design-preview/overview?state=empty|active&locale=en|ar&role=owner|admin|member|viewer
+ *
+ * `role` shows what a less privileged member sees — controls their role may not
+ * use are not offered (the server refuses them regardless).
  */
 export default async function DesignPreviewPage(props: {
   params: Promise<{ page: string }>;
-  searchParams: Promise<{ state?: string; locale?: string }>;
+  searchParams: Promise<{ state?: string; locale?: string; role?: string }>;
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
 
   const data = searchParams.state === 'empty' ? EMPTY_FIXTURE : ACTIVE_FIXTURE;
   const locale: Locale = isLocale(searchParams.locale) ? searchParams.locale : 'en';
-  const org = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role: 'owner' as const, memberCount: data.memberCount };
+  const role: MemberRole = MEMBER_ROLES.find((r) => r === searchParams.role) ?? 'owner';
+  const org = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role, memberCount: data.memberCount };
 
   return (
     <PrefsProvider initialLocale={locale}>
@@ -44,7 +49,7 @@ export default async function DesignPreviewPage(props: {
         avatarUrl={null}
         activeOrg={org}
         orgs={[org]}
-        role="owner"
+        role={role}
       >
         <PreviewPageBody page={params.page} />
       </DashboardShell>

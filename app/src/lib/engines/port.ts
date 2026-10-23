@@ -67,6 +67,17 @@ export type EngineProbe = {
   readonly workflowCount: number | null;
 };
 
+/**
+ * An engine's own workflow id, as it may appear in a request path: n8n's are
+ * alphanumeric strings, Make's are numbers. The adapters encode it as well; the
+ * check is so a value from a browser never reaches them in any other shape.
+ */
+const WORKFLOW_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isEngineWorkflowId(value: unknown): value is string {
+  return typeof value === 'string' && WORKFLOW_ID.test(value);
+}
+
 export type EngineWorkflowSummary = {
   readonly id: string;
   readonly name: string;

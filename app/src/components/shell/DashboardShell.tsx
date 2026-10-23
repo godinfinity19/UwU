@@ -4,6 +4,7 @@ import { MotionConfig } from 'framer-motion';
 import { useState } from 'react';
 
 import { EASE } from '@/lib/motion';
+import { RoleProvider } from '@/lib/org/role-context';
 import type { MemberRole, OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { WorkspaceProvider } from '@/lib/workspace/provider';
@@ -60,32 +61,34 @@ export function DashboardShell({
 
   return (
     <WorkspaceProvider data={data} dropped={dropped} degraded={degraded} failed={failed} loadedAt={loadedAt}>
-      {/* one curve for every animation in the tree, set once */}
-      <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
-        <ScrollProgress />
+      <RoleProvider role={role}>
+        {/* one curve for every animation in the tree, set once */}
+        <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
+          <ScrollProgress />
 
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
-        >
-          {t('a11y.skip')}
-        </a>
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
+          >
+            {t('a11y.skip')}
+          </a>
 
-        <div className="mx-auto flex min-h-dvh max-w-shell">
-          <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
+          <div className="mx-auto flex min-h-dvh max-w-shell">
+            <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
-            <main id="main" className="flex flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
-              {children}
-            </main>
-            <MobileNav />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
+              <main id="main" className="flex flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
+                {children}
+              </main>
+              <MobileNav />
+            </div>
           </div>
-        </div>
 
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-        <Overlays role={role} />
-      </MotionConfig>
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+          <Overlays role={role} />
+        </MotionConfig>
+      </RoleProvider>
     </WorkspaceProvider>
   );
 }

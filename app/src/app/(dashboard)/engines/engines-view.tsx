@@ -6,6 +6,8 @@ import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY, isBuiltEngine, type BuiltEngineId } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
+import { useRole } from '@/lib/org/role-context';
+import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import type { EngineView } from '@/lib/workspace/derive';
 import { useWorkspace } from '@/lib/workspace/provider';
@@ -22,6 +24,7 @@ import { SoonBadge } from '@/components/ui/SoonBadge';
 
 import { removeEngineConnection, syncEngineRuns, testEngineConnection } from './actions';
 import { CONNECTABLE, ConnectEngineForm } from './connect-form';
+import { EngineWorkflows } from './engine-workflows';
 
 const STATUS_TONE = { untested: 'muted', connected: 'ok', error: 'bad' } as const satisfies Record<EngineConnection['status'], Tone>;
 
@@ -39,6 +42,7 @@ type Connecting = { engine: BuiltEngineId; choosable: boolean };
 export function EnginesView() {
   const t = useT();
   const { view } = useWorkspace();
+  const mayConnect = can(useRole(), 'engines.manage');
   const [connecting, setConnecting] = useState<Connecting | null>(null);
   const built = view.engines.flatMap((e) => (isBuiltEngine(e.entry.id) ? [{ id: e.entry.id, engine: e }] : []));
   const locked = view.engines.filter((e) => !isBuiltEngine(e.entry.id));
@@ -52,7 +56,7 @@ export function EnginesView() {
           lede={t('eng.lede')}
           eyebrow={t('cap.builtOf', { built: built.length, total: view.engines.length })}
           actions={
-            first ? (
+            first && mayConnect ? (
               <Button variant="solid" icon="plus" onClick={() => setConnecting({ engine: first, choosable: true })}>
                 {t('action.connectEngine')}
               </Button>
@@ -67,7 +71,7 @@ export function EnginesView() {
           the locked ones sit in one row below, at their natural height */}
       {built.map(({ id, engine }) => (
         <RevealItem key={id}>
-          <EngineContainer engine={engine} onConnect={() => setConnecting({ engine: id, choosable: false })} />
+          <EngineContainer engine={engine} onConnect={mayConnect ? () => setConnecting({ engine: id, choosable: false }) : null} />
         </RevealItem>
       ))}
       {locked.length > 0 ? (
@@ -87,7 +91,8 @@ export function EnginesView() {
   );
 }
 
-function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect: () => void }) {
+/** `onConnect` is null for a role that may not connect an engine — the offer is not made, rather than refused. */
+function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect: (() => void) | null }) {
   const t = useT();
   const name = ENGINE_REGISTRY[engine.entry.id].name;
   const n = engine.connections.length;
@@ -112,20 +117,24 @@ function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect:
       {n === 0 ? (
         <div className="mt-4 flex flex-col items-start gap-3 rounded-card border border-dashed border-ink-300 bg-white/40 p-4">
           <p className="text-body text-ink-600">{t('eng.noConnections')}</p>
-          <Button size="sm" variant="solid" icon="plus" onClick={onConnect}>
-            {t('eng.form.title', { name })}
-          </Button>
+          {onConnect ? (
+            <Button size="sm" variant="solid" icon="plus" onClick={onConnect}>
+              {t('eng.form.title', { name })}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <ul className="mt-4 grid gap-3 lg:grid-cols-2">
           {engine.connections.map((c) => (
             <ConnectionRow key={c.id} connection={c} />
           ))}
-          <li className="flex items-center">
-            <Button size="sm" variant="ghost" icon="plus" onClick={onConnect}>
-              {t('action.connectEngine')}
-            </Button>
-          </li>
+          {onConnect ? (
+            <li className="flex items-center">
+              <Button size="sm" variant="ghost" icon="plus" onClick={onConnect}>
+                {t('action.connectEngine')}
+              </Button>
+            </li>
+          ) : null}
         </ul>
       )}
     </Card>
@@ -135,9 +144,12 @@ function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect:
 function ConnectionRow({ connection }: { connection: EngineConnection }) {
   const t = useT();
   const locale = useLocale();
+  const role = useRole();
   const { toast, retry, openOverlay } = useWorkspace();
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<'test' | 'sync' | null>(null);
+  const mayManage = can(role, 'engines.manage');
+  const maySync = can(role, 'runs.sync');
 
   const run = (kind: 'test' | 'sync', fn: () => Promise<ActionResult>) => {
     setBusy(kind);
@@ -201,12 +213,16 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" icon="refresh" disabled={pending} onClick={() => run('test', () => testEngineConnection(connection.id))}>
-          {busy === 'test' ? t('action.working') : t('action.test')}
-        </Button>
-        <Button size="sm" icon="history" disabled={pending} onClick={() => run('sync', () => syncEngineRuns(connection.id))}>
-          {busy === 'sync' ? t('action.syncing') : t('action.sync')}
-        </Button>
+        {mayManage ? (
+          <Button size="sm" icon="refresh" disabled={pending} onClick={() => run('test', () => testEngineConnection(connection.id))}>
+            {busy === 'test' ? t('action.working') : t('action.test')}
+          </Button>
+        ) : null}
+        {maySync ? (
+          <Button size="sm" icon="history" disabled={pending} onClick={() => run('sync', () => syncEngineRuns(connection.id))}>
+            {busy === 'sync' ? t('action.syncing') : t('action.sync')}
+          </Button>
+        ) : null}
         <a
           href={connection.baseUrl}
           target="_blank"
@@ -216,10 +232,14 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
           <Icon name="external" size={13} />
           {t('action.openEngine', { name: ENGINE_REGISTRY[connection.engine].name })}
         </a>
-        <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-critical-ink hover:text-critical-ink" disabled={pending} onClick={confirmRemove}>
-          {t('action.remove')}
-        </Button>
+        {mayManage ? (
+          <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-critical-ink hover:text-critical-ink" disabled={pending} onClick={confirmRemove}>
+            {t('action.remove')}
+          </Button>
+        ) : null}
       </div>
+
+      <EngineWorkflows connection={connection} />
     </li>
   );
 }
