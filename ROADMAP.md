@@ -40,7 +40,9 @@ interface without touching the core.
 
 **NOW (2026-10-23, late evening): 🛡️ hardening and honesty, waiting on one deploy.**
 - **Built since the last deploy (`d75c625`), green in CI, not live yet:** the axe audit to zero (`9ef84c4`), every public page in the visitor's language from the first byte (`b820b37`, `CL-61`), the mascot rewritten honest with its five-second error loop gone (`78db5be`, `CL-62`), and a nonce-based CSP (`CL-63`, ADR-073). Deploy needs the owner's word (asked).
-- **Next, in order:** the owner's three decisions for the reseller path (`PRD-11`: the n8n e-mail, Activepieces on resold servers, Hetzner or Hostinger) → migrations `0016`–`0018` (د-٧) → `SEC-6` on Cloudflare's rate-limit binding → `INF-8` (old assets survive a deploy).
+- **Done by the owner tonight:** migrations `0016`–`0018` in production (five `true`) and Supabase's redirect URLs — nine register rows closed.
+- **The reseller path, n8n only (owner, 23:34):** ADR-074 proposes n8n behind the broker on servers we operate, one per customer, with no n8n access for the customer — the shape n8n's licence FAQ allows for managed services. Waiting on: the owner's yes, the e-mail to `license@n8n.io`, a Hetzner account and a test server; then the provisioning button.
+- **Next, in order:** deploy the five green commits → Make on the owner's account (د-١١) → the provisioning button (after ADR-074) → `INF-8` (old assets survive a deploy).
 
 **NOW (2026-10-23, LATEST): 🎛️ The broker's first control over a customer's own automations (ADR-069).**
 - **Built:** under every engine connection, the engine's own workflows — read live through the port (never stored; the panel says at what time it read them and reads again on request), switched on or off from the dashboard after a confirmation that names the workflow, then re-read. Viewers look, members and up switch; engine controls are now offered by role instead of offered and refused.
