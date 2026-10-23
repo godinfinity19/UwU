@@ -10,6 +10,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **The public site, rebuilt for the broker on Liquid Glass (2026-10-23, ADR-063, closes `PRD-8` · `W-17` · `W-20` as `CL-42`):** `_site/content.ts` 1,212 → 439 lines and holds only site copy; new `_site/Section.tsx` (one rhythm, `SectionHead level`) and `_site/sections/{Engines,Steps,Capabilities,Templates,Servers,Pricing,Faq,CallToAction}.tsx`; `SiteHero` draws the product console from `EngineMark` + the message table; `SiteNav` (glass capsule, phone sheet, `عربي/EN`), `SiteFooter` (engine count derived from the registry), `SitePageShell` (`prose` | `sections`, skip link). `/pricing`, `/faq` (four topics, 17 questions) and `/features` compose the sections; `/about`, `/partners`, `/careers`, `/contact` rewritten with owner-stated facts only; root and site metadata describe the broker. Product nouns read from `lib/messages.ts`; `TemplateSoonBadge` added (the dashboard's Workflows page uses it too); `EngineMark` moved to `components/ui`. `.spotlight` moved into `globals.css` as white light under the text.
+- **The `Logomark` stops sending the 777 KB logo master to every page:** `public/brand/logo-96.png` (9 KB) + `unoptimized`, because `/_next/image` on Workers returns the original without an `IMAGES` binding (ISSUES §3).
+
+### Removed
+- `_site/{Environments,FeatureDemos,Features,GlassSlider,Mechanics,PlatformMarks,Steps}.tsx`, `_site/legacy-site.css`, `public/site/*` (8 slide images, 4 MB), `public/bg.jpg`, and two byte-identical copies of the logo master (`public/uwu/logo.png`, `public/brand/wordmark.png`).
+
+### Added
+- `_site/content.test.ts` (6): both voices list the same number of things, engine names are composed from the registry, and no currency amount appears anywhere on the site. 96 tests in 11 files.
+
 ### Removed
 - **The clip-era storage client and env templates (2026-10-23):** `lib/storage/{object-store,r2-store,sigv4,supabase-store}.ts` had no caller since ADR-061; `lib/env.ts` drops `getStorageBucket()` / `getR2Config()`; the registry's `storage` surface is now `soon` (the broker's file store is not written — `registry.test.ts` checks the folder is gone). The root `.env.example` / `.env.dev.example` described docker-compose, R2, AI providers and platform OAuth — all gone; `app/.env.example` now lists exactly the eleven variables `app/` reads.
 

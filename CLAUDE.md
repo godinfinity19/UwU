@@ -259,6 +259,14 @@ No half-features. No dead buttons. No silent skips.
   { n })` picks `runs.count.one` / `.two` / `.many` when the table has them.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
   the organisation group + help + account are behind the top-bar menu, search is a button.
+- **The public site (ADR-063) is built from the same parts.** `_site/content.ts` holds only what
+  the site alone says, behind one `SiteCopy` type both voices satisfy; every product noun
+  (templates, plans, statuses, engine blurbs, "Soon") comes from `lib/messages.ts` via `useT()`;
+  state only from the two registries (`SoonBadge` · `TemplateSoonBadge` · `BuildChip`); sections
+  live in `_site/sections/*` and pages compose them; there is no site stylesheet. `Spotlight` is a
+  white light under the text — give it the pane's own class (`className="card …"`), never wrap a
+  `Card`. No price is printed while nothing is sold (`content.test.ts`). The `Logomark` is
+  `public/brand/logo-96.png` + `unoptimized`: on Workers `/_next/image` returns the original file.
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
   (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px.

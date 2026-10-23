@@ -306,6 +306,35 @@
     background-image: var(--hatch-lt);
   }
 
+  /* the pointer's light on a pane (components/motion/Spotlight). White, because
+     glass reflects light rather than glowing — a tinted light here reads as the
+     orange bloom ADR-036 already hunted down once. Painted at z-index -1 inside
+     the pane's own stacking context (`isolate`): above its fill, under its text,
+     so the words never wash out where the light lands. */
+  .spotlight::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: var(--sl, 0);
+    transition: opacity var(--dur-med) var(--ease);
+    background: radial-gradient(
+      260px circle at var(--sx, 50%) var(--sy, 50%),
+      rgba(255, 255, 255, 0.8) 0%,
+      rgba(255, 255, 255, 0.24) 42%,
+      transparent 70%
+    );
+  }
+  .spotlight-ink::after {
+    background: radial-gradient(
+      260px circle at var(--sx, 50%) var(--sy, 50%),
+      rgba(255, 255, 255, 0.1) 0%,
+      transparent 70%
+    );
+  }
+
   .ocean-bg {
     background: transparent;
   }

@@ -1,49 +1,59 @@
-/**
- * Every string on the public site, in one file — bilingual (`en` default + `ar`).
- *
- * Whether an engine or a broker surface is built is NOT decided here. It is read
- * from `lib/engines/registry` (ADR-058): copy says what a thing does or will do,
- * the registry says whether it exists, and any sentence that has to name engines
- * is composed from the registry below rather than typed.
- */
-
 import {
   ENGINE_ORDER,
   ENGINE_REGISTRY,
+  SURFACE_ORDER,
   enginesIn,
   isEngineId,
   stateOf,
-  tally,
   type BrokerItemId,
   type BuildState,
-  type EngineId,
   type SurfaceId,
 } from '@/lib/engines/registry';
-import { translatorFor, type Locale } from '@/lib/i18n';
-import type { IconName } from '@/components/ui/Icon';
-
-export const siteNumEn = new Intl.NumberFormat('en-US');
-export const siteNumAr = new Intl.NumberFormat('ar-EG', { numberingSystem: 'arab' });
-export const siteNum = siteNumEn;
-
-/* ── built-or-soon in prose ─────────────────────────────────────────────────
-   Every sentence on this page that names engines is built from the registry.
-   When Make ships, flipping its entry rewrites each of them in the same commit;
-   none of them can go on claiming an engine the code does not have. */
-
-/** The badge word itself, from the one table the badge reads. */
-const SOON_EN = translatorFor('en')('cap.soon');
-const SOON_AR = translatorFor('ar')('cap.soon');
+import type { Locale } from '@/lib/i18n';
+import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, type TemplateEntry, type TemplateId } from '@/lib/templates/catalog';
+import type { RunStatus } from '@/lib/workspace/types';
 
 /**
- * "A", "A and B", "A, B and C" (Arabic: "A وB وC"). Hand-rolled on purpose:
+ * ── The public site's own copy ───────────────────────────────────────────────
+ *
+ * What lives here is what only the site says: the pitch, section heads, the FAQ,
+ * the footer. What the PRODUCT calls things — template names, engine blurbs, run
+ * statuses, plan names, the "Soon" word — is read from `lib/messages.ts` through
+ * `useT()`, so a customer never meets one name on the site and another in the
+ * dashboard. Whether anything exists is read from `lib/engines/registry` and
+ * `lib/templates/catalog` (ADR-058); every sentence that names engines is
+ * composed from the registry, so flipping Make to built rewrites the prose in
+ * the same commit.
+ *
+ * Two complete voices (ADR-057) behind one type — `SiteCopy` — so a sentence
+ * that exists in English exists in Arabic, by the compiler.
+ */
+
+export const SITE_URLS = {
+  signup: 'https://dashboard.uwumat9.com/signup',
+  login: 'https://dashboard.uwumat9.com/login',
+  contact: '/contact',
+  email: 'Support@UwUMat9.com',
+} as const;
+
+/* ── composing engine names ─────────────────────────────────────────────── */
+
+const JOIN: Record<Locale, { two: string; last: string; sep: string }> = {
+  en: { two: ' and ', last: ', and ', sep: ', ' },
+  ar: { two: ' و', last: ' و', sep: ' و' },
+};
+
+/**
+ * "n8n" · "n8n and Make" · "Make, Zapier, and Albato". Hand-rolled on purpose:
  * `Intl.ListFormat` reads ICU data that differs between Node, workerd and the
- * browser, and a difference here would be a hydration mismatch on every load.
+ * browser, and a difference here is a hydration mismatch on every load.
  */
 export function joinNames(names: readonly string[], locale: Locale): string {
-  if (locale === 'ar') return names.join(' و');
-  if (names.length <= 2) return names.join(' and ');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+  const j = JOIN[locale];
+  const last = names[names.length - 1];
+  if (names.length <= 1 || last === undefined) return names[0] ?? '';
+  if (names.length === 2) return `${names[0]}${j.two}${last}`;
+  return `${names.slice(0, -1).join(j.sep)}${j.last}${last}`;
 }
 
 /** Engine brand names in one state, in registry order. */
@@ -51,1162 +61,379 @@ export function engineNamesIn(state: BuildState): string[] {
   return enginesIn(state).map((engine) => engine.name);
 }
 
-function reach(built: readonly string[], soon: readonly string[], locale: Locale): string {
-  const now = joinNames(built, locale);
-  const next = joinNames(soon, locale);
-  if (locale === 'ar') {
-    if (soon.length === 0) return now;
-    if (built.length === 0) return `${next} قريبًا`;
-    return `${now} اليوم، و${next} قريبًا`;
-  }
-  if (soon.length === 0) return now;
-  if (built.length === 0) return `${next}, soon`;
-  return `${now} today, with ${next} soon`;
+const builtNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale);
+const soonNames = (locale: Locale): string => joinNames(engineNamesIn('soon'), locale);
+
+/* ── names of registry items ────────────────────────────────────────────── */
+
+/** An engine's name is a brand and lives in the registry; a surface's is copy. */
+const SURFACE_NAMES: Record<Locale, Record<SurfaceId, string>> = {
+  en: {
+    managedServers: 'Managed servers',
+    storage: 'Workflow file storage',
+    cloudSlots: 'Capability slots',
+    webhookApi: 'Webhook API',
+    aiBuilder: 'AI workflow builder',
+    selfHealing: 'Self-healing runs',
+  },
+  ar: {
+    managedServers: 'خوادم مُدارة',
+    storage: 'تخزين ملفات المسارات',
+    cloudSlots: 'فتحات القدرات',
+    webhookApi: 'واجهة Webhook',
+    aiBuilder: 'بناء المسارات بالذكاء الاصطناعي',
+    selfHealing: 'تشغيلات ذاتية الإصلاح',
+  },
+};
+
+export function brokerName(id: BrokerItemId, locale: Locale): string {
+  return isEngineId(id) ? ENGINE_REGISTRY[id].name : SURFACE_NAMES[locale][id];
 }
 
-/** "n8n today, with Make, Zapier and Albato soon" — or a plain list once all are built. */
-export function engineReach(locale: Locale): string {
-  return reach(engineNamesIn('built'), engineNamesIn('soon'), locale);
-}
-
-/** "1 live · 3 soon" for any set of registry ids. */
-function tallyLine(ids: readonly BrokerItemId[], locale: Locale): string {
-  const { built, soon } = tally(ids);
-  if (locale === 'ar') {
-    const live = `${siteNumAr.format(built)} يعمل`;
-    return soon ? `${live} · ${siteNumAr.format(soon)} ${SOON_AR}` : live;
-  }
-  const live = `${siteNumEn.format(built)} live`;
-  return soon ? `${live} · ${siteNumEn.format(soon)} soon` : live;
-}
-
-/* ── names ──────────────────────────────────────────────────────────────────
-   An engine's name is a brand and lives in the registry. A surface's name is
-   copy, so it lives here in both languages. */
-
-const SURFACE_NAMES: Record<SurfaceId, string> = {
-  managedServers: 'Managed n8n server',
-  storage: 'Cloudflare R2',
-  cloudSlots: 'AWS · Google Cloud · Azure',
-  webhookApi: 'Webhooks & API',
-  aiBuilder: 'AI workflow builder',
-  selfHealing: 'Self-healing runs',
-};
-
-const SURFACE_NAMES_AR: Record<SurfaceId, string> = {
-  managedServers: 'سيرفر n8n مُدار',
-  storage: 'Cloudflare R2',
-  cloudSlots: 'AWS · Google Cloud · Azure',
-  webhookApi: 'Webhooks وواجهة API',
-  aiBuilder: 'باني المسارات بالذكاء الاصطناعي',
-  selfHealing: 'التعافي الذاتي',
-};
-
-function namer(surfaces: Record<SurfaceId, string>): (id: BrokerItemId) => string {
-  return (id) => (isEngineId(id) ? ENGINE_REGISTRY[id].name : surfaces[id]);
-}
-
-const BROKER_NAME = namer(SURFACE_NAMES);
-const BROKER_NAME_AR = namer(SURFACE_NAMES_AR);
-
-export type PlatformMark = {
-  key: 'youtube' | 'facebook' | 'instagram' | 'tiktok' | 'snapchat';
-  label: string;
-  color: string;
-  deep: string;
-  ink?: boolean;
-};
-
-export type Rotator =
-  | { label: string; color: string }
-  | { label: string; gradient: string }
-  | { label: string; chip: { bg: string; fg: string } };
-
-export type SlideScene =
-  | 'broker-matrix'
-  | 'neural-cognition'
-  | 'idea-to-dag'
-  | 'cloud-vault'
-  | 'omni-dispatch'
-  | 'self-healing';
-
-export type Slide = {
-  scene: SlideScene;
-  src: string;
-  badge: string;
-  metric: string;
-  title: string;
-  subtitle: string;
-  accent: string;
-  secondary: string;
-  href: string;
-};
-
-export type WorkflowStageKey =
-  | 'brainstorm'
-  | 'workflow'
-  | 'cognition'
-  | 'mesh'
-  | 'autonomous';
-
-export type WorkflowStage = {
-  key: WorkflowStageKey;
-  label: string;
-  tag: string;
-  color: string;
-  deep: string;
-  copy: string;
-  /** the registry item the whole stage stands on; the stage is Soon while it is */
-  gate?: BrokerItemId;
-  /** the registry items the stage runs on, each shown with its own state */
-  parts?: readonly BrokerItemId[];
-};
-
-/** A stage is live unless the registry item it stands on is still coming. */
-export function stageIsLive(stage: WorkflowStage): boolean {
-  return !stage.gate || stateOf(stage.gate) === 'built';
-}
-
-/** "3 of 5 stages live · 2 soon" */
-function stageTallyLine(stages: readonly WorkflowStage[], locale: Locale): string {
-  const live = stages.filter(stageIsLive).length;
-  const soon = stages.length - live;
-  if (locale === 'ar') {
-    const head = `${siteNumAr.format(live)} من ${siteNumAr.format(stages.length)} مراحل تعمل`;
-    return soon ? `${head} · ${siteNumAr.format(soon)} ${SOON_AR}` : head;
-  }
-  const head = `${siteNumEn.format(live)} of ${siteNumEn.format(stages.length)} stages live`;
-  return soon ? `${head} · ${siteNumEn.format(soon)} soon` : head;
-}
-
-export const PLATFORMS: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
-  { label: 'YouTube', series: 1 },
-  { label: 'TikTok', series: 2 },
-  { label: 'Instagram', series: 3 },
-  { label: 'Facebook', series: 4 },
-  { label: 'Snapchat', series: 5 },
-];
-
-export const PLATFORMS_AR: { label: string; series: 1 | 2 | 3 | 4 | 5 }[] = [
-  { label: 'يوتيوب', series: 1 },
-  { label: 'تيك توك', series: 2 },
-  { label: 'إنستجرام', series: 3 },
-  { label: 'فيسبوك', series: 4 },
-  { label: 'سناب شات', series: 5 },
-];
-
-export const PLATFORM_MARKS: PlatformMark[] = [
-  { key: 'facebook', label: 'Facebook', color: '#3B86FF', deep: '#0A3F99' },
-  { key: 'youtube', label: 'YouTube', color: '#FF3B30', deep: '#8E0F0B' },
-  { key: 'instagram', label: 'Instagram', color: '#E1467F', deep: '#5B2AB8' },
-  { key: 'tiktok', label: 'TikTok', color: '#F5305F', deep: '#141418' },
-  { key: 'snapchat', label: 'Snapchat', color: '#FFE73A', deep: '#C9A400', ink: true },
-];
-
-export const PLATFORM_MARKS_AR: PlatformMark[] = [
-  { key: 'facebook', label: 'فيسبوك', color: '#3B86FF', deep: '#0A3F99' },
-  { key: 'youtube', label: 'يوتيوب', color: '#FF3B30', deep: '#8E0F0B' },
-  { key: 'instagram', label: 'إنستجرام', color: '#E1467F', deep: '#5B2AB8' },
-  { key: 'tiktok', label: 'تيك توك', color: '#F5305F', deep: '#141418' },
-  { key: 'snapchat', label: 'سناب شات', color: '#FFE73A', deep: '#C9A400', ink: true },
-];
-
-export const HERO = {
-  title: 'One Automation Broker,',
-  description: `UwUMat9 is the automation broker that turns an idea, a business process or a content pipeline into a workflow that runs by itself — on ${engineReach('en')} — managed from one command center.`,
-  placeholder: 'Describe any workflow idea, webhook, or system you want to automate...',
-  cta: 'Start Automating',
-  micro: '',
-  invalid: '',
-  scenariosLabel: 'SCENARIOS:',
-  runsOn: 'Runs on',
-  startFree: 'Start free →',
-} as const;
-
-export const HERO_AR = {
-  title: 'سمسار أتمتة واحد،',
-  description: `UwUMat9 هو سمسار الأتمتة الذي يحوّل فكرة أو عملية عمل أو خط إنتاج محتوى إلى مسار يعمل وحده — على ${engineReach('ar')} — وتديره من مركز قيادة واحد.`,
-  placeholder: 'اكتب أي فكرة أتمتة، أو رابط نظام، أو عملية تريد تشغيلها تلقائيًا...',
-  cta: 'ابدأ الأتمتة',
-  micro: '',
-  invalid: '',
-  scenariosLabel: 'سيناريوهات:',
-  runsOn: 'يعمل على',
-  startFree: 'ابدأ مجانًا ←',
-} as const;
-
-export const HEADLINE_ROTATE: Rotator[] = [
-  {
-    label: 'Any Idea You Imagine',
-    gradient: 'linear-gradient(90deg, #D9542B 0%, #FF7A45 50%, #E5A83B 100%)',
-  },
-  {
-    label: 'Autonomous AI Cognition',
-    gradient: 'linear-gradient(90deg, #7C3AED 0%, #C026D3 52%, #F43F5E 100%)',
-  },
-  {
-    label: 'Infinite Workflow Depth',
-    gradient: 'linear-gradient(90deg, #2563EB 0%, #0EA5E9 52%, #10B981 100%)',
-  },
-  {
-    label: `Built on ${joinNames(engineNamesIn('built'), 'en')}`,
-    gradient: 'linear-gradient(90deg, #0D9488 0%, #2563EB 52%, #7C3AED 100%)',
-  },
-  {
-    label: 'Zero-Touch Execution',
-    gradient: 'linear-gradient(90deg, #18171A 0%, #D9542B 55%, #FF8A5C 100%)',
-  },
-];
-
-export const HEADLINE_ROTATE_AR: Rotator[] = [
-  {
-    label: 'يؤتمت أي فكرة تتخيلها',
-    gradient: 'linear-gradient(90deg, #D9542B 0%, #FF7A45 50%, #E5A83B 100%)',
-  },
-  {
-    label: 'بذكاء إدراكي مستقل',
-    gradient: 'linear-gradient(90deg, #7C3AED 0%, #C026D3 52%, #F43F5E 100%)',
-  },
-  {
-    label: 'لتدفقات بلا حدود',
-    gradient: 'linear-gradient(90deg, #2563EB 0%, #0EA5E9 52%, #10B981 100%)',
-  },
-  {
-    label: `مبني على ${joinNames(engineNamesIn('built'), 'ar')}`,
-    gradient: 'linear-gradient(90deg, #0D9488 0%, #2563EB 52%, #7C3AED 100%)',
-  },
-  {
-    label: 'بتنفيذ ذاتي كامل',
-    gradient: 'linear-gradient(90deg, #18171A 0%, #D9542B 55%, #FF8A5C 100%)',
-  },
-];
-
-/** A slide's metric chip — or the badge word, while what the slide shows is still coming. */
-function gated(id: BrokerItemId, metric: string, locale: Locale): string {
-  if (stateOf(id) === 'built') return metric;
-  return locale === 'ar' ? SOON_AR : SOON_EN;
-}
-
-export const SLIDES: Slide[] = [
-  {
-    scene: 'broker-matrix',
-    src: '/site/broker-core.jpg',
-    badge: 'BROKER CORE',
-    metric: tallyLine(ENGINE_ORDER, 'en'),
-    title: 'Automation Engine Broker',
-    subtitle: 'One dashboard over your automation engine',
-    accent: '#FF7A45',
-    secondary: '#D9542B',
-    href: '#broker',
-  },
-  {
-    scene: 'neural-cognition',
-    src: '/site/cognitive-ai.jpg',
-    badge: 'COGNITIVE AI',
-    metric: gated('aiBuilder', 'Autonomous Agents', 'en'),
-    title: 'Human-Grade AI Reasoning',
-    subtitle: 'Context-aware agents that plan, decide, and adapt in real time',
-    accent: '#A855F7',
-    secondary: '#6366F1',
-    href: '#how',
-  },
-  {
-    scene: 'idea-to-dag',
-    src: '/site/workflow-dag.jpg',
-    badge: 'INTENT → DAG',
-    metric: gated('aiBuilder', 'Zero-Code Blueprint', 'en'),
-    title: 'Automate Any Idea Instantly',
-    subtitle: 'Turn a raw concept or a webhook into a multi-branch workflow',
-    accent: '#38BDF8',
-    secondary: '#2563EB',
-    href: '#how',
-  },
-  {
-    scene: 'cloud-vault',
-    src: '/site/cloud-vault.jpg',
-    badge: 'TOKEN VAULT',
-    metric: 'AES-256-GCM',
-    title: 'Encrypted Token Vault',
-    subtitle: 'Every OAuth token sealed with AES-256-GCM, per workspace',
-    accent: '#2DD4BF',
-    secondary: '#0D9488',
-    href: '#broker',
-  },
-  {
-    scene: 'omni-dispatch',
-    src: '/site/omni-dispatch.jpg',
-    badge: 'OMNI-CHANNEL OS',
-    metric: '5 Networks Live',
-    title: 'Autonomous Studio & Dispatch',
-    subtitle: 'AI clipping, native copy, and peak-velocity social publishing',
-    accent: '#F43F5E',
-    secondary: '#E11D48',
-    href: '#what',
-  },
-  {
-    scene: 'self-healing',
-    src: '/site/self-healing.jpg',
-    badge: 'TELEMETRY GUARD',
-    metric: gated('selfHealing', 'Retries & named causes', 'en'),
-    title: 'Self-Healing Fault Isolation',
-    subtitle: 'Root-cause diagnostics and automatic retries',
-    accent: '#FBBF24',
-    secondary: '#D97706',
-    href: '#what',
-  },
-];
-
-export const SLIDES_AR: Slide[] = [
-  {
-    scene: 'broker-matrix',
-    src: '/site/broker-core.jpg',
-    badge: 'نواة السمسار',
-    metric: tallyLine(ENGINE_ORDER, 'ar'),
-    title: 'سمسار محركات الأتمتة',
-    subtitle: 'لوحة واحدة فوق محرك الأتمتة الخاص بك',
-    accent: '#FF7A45',
-    secondary: '#D9542B',
-    href: '#broker',
-  },
-  {
-    scene: 'neural-cognition',
-    src: '/site/cognitive-ai.jpg',
-    badge: 'ذكاء إدراكي',
-    metric: gated('aiBuilder', 'وكلاء مستقلون', 'ar'),
-    title: 'تفكير وقرار بمستوى بشري',
-    subtitle: 'وكلاء ذكاء اصطناعي يحللون السياق ويتخذون القرار لحظيًا',
-    accent: '#A855F7',
-    secondary: '#6366F1',
-    href: '#how',
-  },
-  {
-    scene: 'idea-to-dag',
-    src: '/site/workflow-dag.jpg',
-    badge: 'من الفكرة للتنفيذ',
-    metric: gated('aiBuilder', 'مخطط هندسي فوري', 'ar'),
-    title: 'أتمت أي فكرة تخطر ببالك',
-    subtitle: 'حوّل فكرة أو Webhook إلى مسار أتمتة متعدد الفروع',
-    accent: '#38BDF8',
-    secondary: '#2563EB',
-    href: '#how',
-  },
-  {
-    scene: 'cloud-vault',
-    src: '/site/cloud-vault.jpg',
-    badge: 'خزنة المفاتيح',
-    metric: 'AES-256-GCM',
-    title: 'خزنة مفاتيح مشفّرة',
-    subtitle: 'كل مفتاح OAuth مختوم بـAES-256-GCM لكل مساحة عمل',
-    accent: '#2DD4BF',
-    secondary: '#0D9488',
-    href: '#broker',
-  },
-  {
-    scene: 'omni-dispatch',
-    src: '/site/omni-dispatch.jpg',
-    badge: 'استوديو ونشر ذكي',
-    metric: '٥ منصات متزامنة',
-    title: 'إنتاج ونشر ذاتي متزامن',
-    subtitle: 'قص ذكي، صياغة سياقية، وجدولة في ذروة تفاعل الجمهور',
-    accent: '#F43F5E',
-    secondary: '#E11D48',
-    href: '#what',
-  },
-  {
-    scene: 'self-healing',
-    src: '/site/self-healing.jpg',
-    badge: 'حارس الاعتمادية',
-    metric: gated('selfHealing', 'إعادة محاولة وسبب واضح', 'ar'),
-    title: 'عزل الأعطال والتعافي الذاتي',
-    subtitle: 'تشخيص سبب الخطأ وإعادة المحاولة تلقائيًا',
-    accent: '#FBBF24',
-    secondary: '#D97706',
-    href: '#what',
-  },
-];
-
-export const NAV_LINKS = [
-  { href: '/#how', label: 'How It Works' },
-  { href: '/#broker', label: 'Automation Broker' },
-  { href: '/#what', label: 'Capabilities' },
-  { href: '/#price', label: 'Pricing' },
-  { href: '/features', label: 'Architecture' },
-  { href: '/about', label: 'About' },
-];
-
-export const NAV_LINKS_AR = [
-  { href: '/#how', label: 'كيف يعمل' },
-  { href: '/#broker', label: 'سمسار الأتمتة' },
-  { href: '/#what', label: 'القدرات' },
-  { href: '/#price', label: 'الباقات' },
-  { href: '/features', label: 'المعمارية' },
-  { href: '/about', label: 'عن الشركة' },
-];
-
-/* The engine and storage counts are derived: `value` is what is built today and
-   the note names the rest as coming — both read from the registry. */
-const STORAGE_IDS = ['storage', 'cloudSlots'] as const satisfies readonly BrokerItemId[];
-
-function storageReach(locale: Locale): string {
-  const names = locale === 'ar' ? BROKER_NAME_AR : BROKER_NAME;
-  const pick = (state: BuildState) => STORAGE_IDS.filter((id) => stateOf(id) === state).map(names);
-  return reach(pick('built'), pick('soon'), locale);
-}
-
-export const FACTS: { label: string; value: number; suffix?: string; note: string }[] = [
-  { label: 'Cognitive workflow stages', value: 5, note: 'Intent · DAG Routing · AI Cognition · Cloud Mesh · Execution' },
-  { label: 'Automation engines live', value: tally(ENGINE_ORDER).built, note: engineReach('en') },
-  { label: 'Cloud storage live', value: tally(STORAGE_IDS).built, note: storageReach('en') },
-  { label: 'Human step required', value: 1, note: 'Approve & command — everything else runs autonomously' },
-];
-
-export const FACTS_AR: { label: string; value: number; suffix?: string; note: string }[] = [
-  { label: 'مراحل هندسية للأتمتة', value: 5, note: 'تفكيك الفكرة · توجيه المسارات · ذكاء إدراكي · ربط سحابي · تنفيذ' },
-  { label: 'محركات أتمتة تعمل', value: tally(ENGINE_ORDER).built, note: engineReach('ar') },
-  { label: 'تخزين سحابي يعمل', value: tally(STORAGE_IDS).built, note: storageReach('ar') },
-  { label: 'خطوات تقع عليك', value: 1, note: 'التوجيه والاعتماد — والباقي يعمل تلقائيًا' },
-];
-
-/* `gate` and `parts` are registry ids, so each stage shows the state of what it
-   stands on instead of claiming it. The copy says what a stage does; while its
-   gate is Soon, that is what it will do. */
-export const WORKFLOW_STAGES: WorkflowStage[] = [
-  {
-    key: 'brainstorm',
-    label: 'Cognitive Brainstorming',
-    tag: 'STAGE 01 · INTENT PARSING',
-    color: '#D9542B',
-    deep: '#7A240E',
-    copy: 'Decomposes raw human ideas, natural-language prompts, or incoming webhooks into a structured architectural blueprint with clear parameters and branching logic.',
-    gate: 'aiBuilder',
-  },
-  {
-    key: 'workflow',
-    label: 'Workflow Engine',
-    tag: 'STAGE 02 · BROKER ROUTING',
-    color: '#2563EB',
-    deep: '#0F296B',
-    copy: 'Runs each workflow on your automation engine through its official API, so nobody wires nodes by hand.',
-    parts: ENGINE_ORDER,
-  },
-  {
-    key: 'cognition',
-    label: 'Human-Grade AI Cognition',
-    tag: 'STAGE 03 · NEURAL AGENTS',
-    color: '#8B5CF6',
-    deep: '#3B1A78',
-    copy: 'AI reads the source and your rules, then drafts the result — the moments worth clipping and a caption for each platform. Nothing leaves without your approval.',
-  },
-  {
-    key: 'mesh',
-    label: 'Vault & Cloud Storage',
-    tag: 'STAGE 04 · DATA FABRIC',
-    color: '#0D9488',
-    deep: '#084C46',
-    copy: 'Keeps every connected account’s token in an AES-256-GCM vault and every file in cloud storage, so a workflow acts for you without ever seeing a password.',
-    parts: ['storage', 'cloudSlots', 'webhookApi'],
-  },
-  {
-    key: 'autonomous',
-    label: 'Self-Healing Execution',
-    tag: 'STAGE 05 · TELEMETRY',
-    color: '#E5A83B',
-    deep: '#784F08',
-    copy: 'Watches every step of a run, retries the failures that are temporary and names the cause of the ones that are not.',
-    gate: 'selfHealing',
-  },
-];
-
-export const WORKFLOW_STAGES_AR: WorkflowStage[] = [
-  {
-    key: 'brainstorm',
-    label: 'العصف الذهني وتفكيك الفكرة',
-    tag: 'المرحلة ٠١ · هندسة الهدف',
-    color: '#D9542B',
-    deep: '#7A240E',
-    copy: 'يفكّك الأفكار الخام أو الأوامر النصية أو أحداث الـ Webhook إلى مخطط هندسي مهيكل بمعايير واضحة ومسارات منطقية متفرعة.',
-    gate: 'aiBuilder',
-  },
-  {
-    key: 'workflow',
-    label: 'محرك المسارات',
-    tag: 'المرحلة ٠٢ · وساطة المحركات',
-    color: '#2563EB',
-    deep: '#0F296B',
-    copy: 'يشغّل كل مسار على محرك الأتمتة الخاص بك عبر واجهته الرسمية، فلا يربط أحد العُقد يدويًا.',
-    parts: ENGINE_ORDER,
-  },
-  {
-    key: 'cognition',
-    label: 'الذكاء الإدراكي البشري',
-    tag: 'المرحلة ٠٣ · وكلاء مستقلون',
-    color: '#8B5CF6',
-    deep: '#3B1A78',
-    copy: 'يقرأ الذكاء الاصطناعي المصدر وقواعدك، ثم يصوغ النتيجة — اللحظات التي تستحق القص ووصفًا لكل منصة. ولا يخرج شيء دون موافقتك.',
-  },
-  {
-    key: 'mesh',
-    label: 'الخزنة والتخزين السحابي',
-    tag: 'المرحلة ٠٤ · تكامل البيانات',
-    color: '#0D9488',
-    deep: '#084C46',
-    copy: 'يحفظ مفتاح كل حساب مربوط في خزنة مشفّرة بمعيار AES-256-GCM وكل ملف في تخزين سحابي، فيعمل المسار نيابةً عنك دون أن يرى كلمة مرور.',
-    parts: ['storage', 'cloudSlots', 'webhookApi'],
-  },
-  {
-    key: 'autonomous',
-    label: 'التنفيذ الذاتي والتعافي التلقائي',
-    tag: 'المرحلة ٠٥ · استدامة التشغيل',
-    color: '#E5A83B',
-    deep: '#784F08',
-    copy: 'يراقب كل خطوة في التشغيل، ويعيد المحاولة حين يكون الفشل عابرًا، ويسمّي السبب حين لا يكون كذلك.',
-    gate: 'selfHealing',
-  },
-];
-
-export const MECHANICS = {
-  eyebrow: 'Cognitive Workflow Engine',
-  title: 'One Signal. Total Autonomous Execution.',
-  lede: 'From a signal to a finished run in five stages — each one shows what it runs on today and what is still to come.',
-  cardKicker: 'AUTONOMOUS BROKER CORE',
-  cardTitle: 'One Intent',
-  cardFoot: stageTallyLine(WORKFLOW_STAGES, 'en'),
-  walk: 'Walk Through 5 Stages',
-  walking: 'Walking 01 → 05...',
-} as const;
-
-export const MECHANICS_AR = {
-  eyebrow: 'محرك التدفقات والذكاء الإدراكي',
-  title: 'إشارة واحدة.. وتنفيذ ذاتي متكامل.',
-  lede: 'من الإشارة إلى تشغيل مكتمل في خمس مراحل — كل مرحلة تُظهر ما تعمل عليه اليوم وما لم يُبنَ بعد.',
-  cardKicker: 'نواة السمسار الذاتي',
-  cardTitle: 'فكرة واحدة',
-  cardFoot: stageTallyLine(WORKFLOW_STAGES_AR, 'ar'),
-  walk: 'استعرض المراحل الخمس',
-  walking: 'جاري الاستعراض...',
-} as const;
-
-export const SOURCE_COPY: Record<PlatformMark['key'], string> = {
-  youtube: 'Vertical 9:16 Shorts. Punchy headline engineered so it never truncates in shelf recommendations, with links routed to the description.',
-  facebook: 'Vertical Reels. The opening line carries the hook before the "See more" fold, rewritten automatically for feed retention.',
-  instagram: '9:16 Reels paired with a high-contrast frame cover and context-aware tags woven naturally instead of dumped at the bottom.',
-  tiktok: '9:16 framed with lower-third UI safe zones. Captions and tags share one character budget and are balanced together.',
-  snapchat: 'Vertical Spotlight cut with edge-clean framing and zero dead air — audio hooks land in the very first second.',
-};
-
-export const SOURCE_COPY_AR: Record<PlatformMark['key'], string> = {
-  youtube: 'Shorts رأسي ٩:١٦. يُكتب العنوان قصيرًا كي لا يُقتطع في التوصيات، وتُحال الروابط إلى الوصف.',
-  facebook: 'Reels رأسي. السطر الأول من الوصف هو الخُطّاف — وما بعده ينطوي تحت «المزيد»، فيُعاد كتابته.',
-  instagram: 'Reels ٩:١٦ بغلاف مقتطع من أفضل لقطة، وتُوزَّع الوسوم على السياق بدل رصّها في النهاية.',
-  tiktok: '٩:١٦ بمساحة آمنة أسفل الشاشة لواجهة التطبيق. الوصف والوسوم في الحقل نفسه، فيُحسب طولهما معًا.',
-  snapchat: 'Spotlight رأسي، بلا حروف على حافة الشاشة، ويبدأ الصوت من الثانية الأولى لا بعد مقدمة.',
-};
-
-/* ── the engines & infrastructure section ──────────────────────────────────
-   One card per registry item. A card carries no state of its own — the
-   section asks the registry, so a Soon card can never be typed as live again
-   (it was: every entry here used to say `state: 'live'`). `protocol` and
-   `call` describe the real call shape and are only shown while the item is
-   built; they are the same in both languages because they are code. */
-
-export type EnvironmentNodeId = EngineId | 'managedServers' | 'storage' | 'cloudSlots' | 'webhookApi';
-
-export type EnvironmentNode = {
-  id: EnvironmentNodeId;
-  /** what it does — or, while its badge says Soon, what it will do */
-  role: string;
-  specs: readonly [string, string, string];
-  protocol?: string;
-  call?: string;
-};
-
-export type EnvironmentGroup = { title: string; nodes: readonly EnvironmentNode[] };
-
-const N8N_CALL = 'POST <your-n8n>/webhook/clip-job · latest · publish';
-const R2_CALL = 'S3 SigV4 · presigned GET · signed DELETE';
-
-export const ENVIRONMENTS: readonly EnvironmentGroup[] = [
-  {
-    title: 'Automation engines',
-    nodes: [
-      {
-        id: 'n8n',
-        role: 'Your own n8n instance, connected with its URL and an API key',
-        specs: ['Connection test', 'Webhook triggers', 'Run tracking'],
-        protocol: 'REST API · WEBHOOKS',
-        call: N8N_CALL,
-      },
-      {
-        id: 'make',
-        role: 'Visual scenarios with routers, iterators and error routes',
-        specs: ['Scenario install', 'Webhook triggers', 'Run status'],
-      },
-      {
-        id: 'zapier',
-        role: 'Triggers and actions across thousands of apps',
-        specs: ['Zap install', 'Catch hooks', 'Run status'],
-      },
-      {
-        id: 'albato',
-        role: 'No-code integrations with field mapping between apps',
-        specs: ['Automation install', 'Field mapping', 'Run status'],
-      },
-    ],
-  },
-  {
-    title: 'Servers, storage & APIs',
-    nodes: [
-      {
-        id: 'managedServers',
-        role: 'A server with n8n installed, set up for you — yours to own, run by our platform',
-        specs: ['Your own server', 'n8n preinstalled', 'Kept running'],
-      },
-      {
-        id: 'storage',
-        role: 'Rendered files, read through short-lived signed links',
-        specs: ['Private objects', 'Signed links', 'S3-compatible API'],
-        protocol: 'S3 API · SIGNED URLS',
-        call: R2_CALL,
-      },
-      {
-        id: 'cloudSlots',
-        role: 'Your own cloud storage — a workflow asks for the slot, you pick the provider',
-        specs: ['Amazon S3', 'Google Cloud Storage', 'Azure Blob'],
-      },
-      {
-        id: 'webhookApi',
-        role: 'Send events in and read results out of any system you run',
-        specs: ['Signed payloads', 'Idempotency keys', 'Replay protection'],
-      },
-    ],
-  },
-];
-
-export const ENVIRONMENTS_AR: readonly EnvironmentGroup[] = [
-  {
-    title: 'محركات الأتمتة',
-    nodes: [
-      {
-        id: 'n8n',
-        role: 'نسختك الخاصة من n8n، تُربط بعنوانها ومفتاح API',
-        specs: ['اختبار الاتصال', 'تشغيل عبر Webhook', 'متابعة التشغيلات'],
-        protocol: 'REST API · WEBHOOKS',
-        call: N8N_CALL,
-      },
-      {
-        id: 'make',
-        role: 'سيناريوهات مرئية بموجّهات وتكرار ومسارات للأخطاء',
-        specs: ['تثبيت السيناريو', 'تشغيل عبر Webhook', 'حالة التشغيل'],
-      },
-      {
-        id: 'zapier',
-        role: 'مشغّلات وإجراءات عبر آلاف التطبيقات',
-        specs: ['تثبيت الـZap', 'استقبال Webhook', 'حالة التشغيل'],
-      },
-      {
-        id: 'albato',
-        role: 'تكاملات بلا كود مع ربط الحقول بين التطبيقات',
-        specs: ['تثبيت الأتمتة', 'ربط الحقول', 'حالة التشغيل'],
-      },
-    ],
-  },
-  {
-    title: 'السيرفرات والتخزين والواجهات',
-    nodes: [
-      {
-        id: 'managedServers',
-        role: 'سيرفر عليه n8n نجهّزه لك — ملكك أنت، وتديره منصّتنا',
-        specs: ['سيرفر ملكك', 'n8n مثبّت مسبقًا', 'يبقى شغّالًا'],
-      },
-      {
-        id: 'storage',
-        role: 'الملفات الناتجة، تُقرأ بروابط موقّعة قصيرة العمر',
-        specs: ['ملفات خاصة', 'روابط موقّعة', 'واجهة متوافقة مع S3'],
-        protocol: 'S3 API · SIGNED URLS',
-        call: R2_CALL,
-      },
-      {
-        id: 'cloudSlots',
-        role: 'تخزينك السحابي أنت — المسار يطلب الخانة وأنت تختار المزوّد',
-        specs: ['Amazon S3', 'Google Cloud Storage', 'Azure Blob'],
-      },
-      {
-        id: 'webhookApi',
-        role: 'أرسل الأحداث من أي نظام لديك واقرأ النتائج منه',
-        specs: ['حمولات موقّعة', 'مفاتيح منع التكرار', 'حماية من الإعادة'],
-      },
-    ],
-  },
-];
-
-export const ENV_SECTION = {
-  eyebrow: '3D WORKFLOW & ENGINE INTEGRATIONS',
-  title: 'One Broker Over Every Engine — One Engine at a Time.',
-  lede: `Workflows run on ${engineReach('en')}. Anything marked ${SOON_EN} is planned and locked: it shows what it will do, and nothing on it runs yet.`,
-  hint: 'ENGINES & INFRASTRUCTURE · SELECT A CARD FOR DETAILS',
-  engineTally: `ENGINES · ${tallyLine(ENGINE_ORDER, 'en').toUpperCase()}`,
-  coreKicker: 'UWUMAT9 BROKER CORE',
-  coreTitle: 'One dashboard over your automation engine',
-  notBuilt: 'Not built yet — nothing here runs.',
-} as const;
-
-export const ENV_SECTION_AR = {
-  eyebrow: 'تكاملات الوورك فلو ثلاثية الأبعاد · 3D Workflow Mesh',
-  title: 'سمسار واحد فوق كل المحركات — محركًا بعد محرك.',
-  lede: `المسارات تعمل على ${engineReach('ar')}. كل ما عليه شارة «${SOON_AR}» مخطّط ومقفول: يعرض ما سيفعله، ولا شيء فيه يعمل بعد.`,
-  hint: 'المحركات والبنية التحتية · اختر بطاقة لعرض تفاصيلها',
-  engineTally: `المحركات · ${tallyLine(ENGINE_ORDER, 'ar')}`,
-  coreKicker: 'نواة سمسار UwUMat9',
-  coreTitle: 'لوحة واحدة فوق محرك الأتمتة الخاص بك',
-  notBuilt: 'لم يُبنَ بعد — لا شيء هنا يعمل.',
-} as const;
-
-export const FEATURES: {
-  icon: IconName;
-  eyebrow: string;
-  title: string;
-  body: string;
-  span: 5 | 7;
-  ink?: boolean;
-  pattern?: 'cut' | 'grid';
-  demo?: 'clip' | 'caption' | 'gate' | 'feed';
-}[] = [
-  {
-    icon: 'sparkles',
-    eyebrow: 'AI Copilot & Broker Guard',
-    title: 'Cognitive Agents with Guarded Execution',
-    body: 'Read-only checks run straight away, while every action that changes something — publishing, scheduling, settings — passes one permission gate.',
-    span: 7,
-    ink: true,
-    pattern: 'cut',
-    demo: 'gate',
-  },
-  {
-    icon: 'captions',
-    eyebrow: 'Context-Aware Synthesis',
-    title: 'Native Payloads Tailored per Destination',
-    body: 'Whether formatting structured API schemas or crafting platform-native hooks and tags, the broker adapts every output to its target system.',
-    span: 5,
-    demo: 'caption',
-  },
-  {
-    icon: 'scissors',
-    eyebrow: 'Autonomous Media Pipeline',
-    title: 'Semantic Clipping & 5-Network Dispatch',
-    body: 'Ingests long-form recordings, isolates complete thoughts on sentence boundaries, and schedules across all 5 social networks automatically.',
-    span: 7,
-    pattern: 'grid',
-    demo: 'clip',
-  },
-  {
-    icon: 'team',
-    eyebrow: 'Multi-Tenant Governance',
-    title: 'Isolated Workspaces & Role Approvals',
-    body: 'Enterprise governance supporting multi-brand organizations with granular Owner, Editor, and Reviewer permissions across every workflow.',
-    span: 5,
-    demo: 'feed',
-  },
-];
-
-export const FEATURES_AR: typeof FEATURES = [
-  {
-    icon: 'sparkles',
-    eyebrow: 'المساعد الذكي وحارس السمسار',
-    title: 'وكلاء ذكاء اصطناعي بحوكمة فورية',
-    body: 'أدوات الفحص تعمل فورًا، وكل إجراء يغيّر شيئًا — النشر والجدولة والإعدادات — يمرّ عبر بوابة صلاحيات واحدة.',
-    span: 7,
-    ink: true,
-    pattern: 'cut',
-    demo: 'gate',
-  },
-  {
-    icon: 'captions',
-    eyebrow: 'توليد وتكييف المخرجات',
-    title: 'صياغة ذكية مخصّصة لكل وجهة',
-    body: 'سواء كنت تمرّر بيانات مهيكلة بين الأنظمة أو تصيغ محتوى مخصّصًا لكل منصة، يكيّف السمسار المخرجات تلقائيًا.',
-    span: 5,
-    demo: 'caption',
-  },
-  {
-    icon: 'scissors',
-    eyebrow: 'خط إنتاج الوسائط الذاتي',
-    title: 'قص دلالي ذكي ونشر عبر ٥ منصات',
-    body: 'يستخرج المقاطع المكتملة المعنى من الفيديوهات الطويلة ويجدول نشرها عبر المنصات الخمس تلقائيًا.',
-    span: 7,
-    pattern: 'grid',
-    demo: 'clip',
-  },
-  {
-    icon: 'team',
-    eyebrow: 'حوكمة الفرق والمؤسسات',
-    title: 'مساحات عمل معزولة وصلاحيات دقيقة',
-    body: 'حوكمة مؤسسية تدعم تعدد المساحات والوكالات مع صلاحيات دقيقة للمالك والمحرر والمراجع.',
-    span: 5,
-    demo: 'feed',
-  },
-];
-
-export const TEAM_FEED: { name: string; status: string }[] = [
-  { name: 'Mahmoud', status: 'Reviewing' },
-  { name: 'Sara', status: 'Orchestrating' },
-  { name: 'Karim', status: 'Deploying' },
-];
-
-export const TEAM_FEED_AR: { name: string; status: string }[] = [
-  { name: 'محمود', status: 'يراجع' },
-  { name: 'سارة', status: 'تؤتمت' },
-  { name: 'كريم', status: 'ينفّذ' },
-];
-
-type Step = {
-  icon: IconName;
-  n: string;
-  title: string;
-  body: string;
-  /** registry items the step depends on, each shown with its own state */
-  parts?: readonly BrokerItemId[];
-};
-
-export const STEPS: Step[] = [
-  {
-    icon: 'upload',
-    n: '01',
-    title: 'Define Intent or Trigger',
-    body: 'Start from a source: a long-form video, an incoming webhook, or an idea described in your own words.',
-    parts: ['aiBuilder', 'webhookApi'],
-  },
-  {
-    icon: 'check-circle',
-    n: '02',
-    title: 'Approve the Blueprint',
-    body: 'Every workflow run, AI decision, or generated asset arrives with clear diagnostics and confidence scores. Approve or refine in one click.',
-  },
-  {
-    icon: 'send',
-    n: '03',
-    title: 'Run on Your Engine',
-    body: 'Approved work runs on your automation engine and is published to the networks you connected.',
-    parts: ENGINE_ORDER,
-  },
-];
-
-export const STEPS_AR: Step[] = [
-  {
-    icon: 'upload',
-    n: '٠١',
-    title: 'أدخل الفكرة أو الحدث المبدئي',
-    body: 'ابدأ من مصدر: فيديو طويل، أو Webhook وارد، أو فكرة تكتبها بكلماتك.',
-    parts: ['aiBuilder', 'webhookApi'],
-  },
-  {
-    icon: 'check-circle',
-    n: '٠٢',
-    title: 'راجع واعتمد المسار',
-    body: 'تظهر كل مخرجات الذكاء الاصطناعي وخطوات التنفيذ مع تشخيص دقيق وتقييم واضح. اعتمد أو عدّل بضغطة واحدة.',
-  },
-  {
-    icon: 'send',
-    n: '٠٣',
-    title: 'التشغيل على محركك',
-    body: 'يعمل ما اعتمدته على محرك الأتمتة الخاص بك ويُنشر على المنصات التي ربطتها.',
-    parts: ENGINE_ORDER,
-  },
-];
-
-export const CLOSING = {
-  title: 'Ready to automate any idea with the UwUMat9 Broker?',
-  lede: 'Start free on the dashboard today, or talk to our team about a workflow built for your business.',
-  primary: 'Start Free Now',
-  secondary: 'Talk to Engineering',
-} as const;
-
-export const CLOSING_AR = {
-  title: 'جاهز لأتمتة أي فكرة عبر سمسار UwUMat9 الذكي؟',
-  lede: 'ابدأ مجانًا الآن على لوحة التحكم، أو تواصل مع فريقنا بشأن مسار أتمتة مبني لعملك.',
-  primary: 'ابدأ مجانًا الآن',
-  secondary: 'تواصل مع الفريق',
-} as const;
-
-type Tier = {
-  name: string;
-  amount: number;
-  per: string;
-  note: string;
-  featured: boolean;
-  cta: string;
-  href: string;
-  rows: string[];
-};
-
-/* Plans are not sold yet (ADR-058): three planned tiers, every one marked by
-   its own copy as not live, with the only real action — talk to us — as the CTA. */
-export const TIERS: Tier[] = [
-  {
-    name: 'Starter',
-    amount: 0,
-    per: 'Free during launch',
-    note: 'Your own engine, the catalogue, run history.',
-    featured: false,
-    cta: 'Start free',
-    href: 'https://dashboard.uwumat9.com/signup',
-    rows: ['Connect your own n8n', 'Workflow catalogue as it ships', 'Run history synced from your engine', 'Email support'],
-  },
-  {
-    name: 'Business',
-    amount: 0,
-    per: 'Not live yet — talk to us',
-    note: 'A managed server, priority templates, custom workflows.',
-    featured: true,
-    cta: 'Talk to us',
-    href: '/contact',
-    rows: ['A server you own, run by us', 'n8n installed, updated, backed up', 'Custom workflows built with you', 'Priority support'],
-  },
-  {
-    name: 'Scale',
-    amount: 0,
-    per: 'Not live yet — talk to us',
-    note: 'Several servers, several teams, a named engineer.',
-    featured: false,
-    cta: 'Talk to us',
-    href: '/contact',
-    rows: ['Several managed servers', 'Several workspaces and teams', 'A named automation engineer', 'Custom agreements'],
-  },
-];
-
-export const TIERS_AR: Tier[] = [
-  {
-    name: 'البداية',
-    amount: 0,
-    per: 'مجاني خلال فترة الإطلاق',
-    note: 'محرّكك الخاص، والكتالوج، وسجل التشغيلات.',
-    featured: false,
-    cta: 'ابدأ مجانًا',
-    href: 'https://dashboard.uwumat9.com/signup',
-    rows: ['اربط n8n الخاص بك', 'كتالوج مسارات العمل كلما صدر', 'سجل تشغيلات مزامَن من محرّكك', 'دعم عبر البريد'],
-  },
-  {
-    name: 'الأعمال',
-    amount: 0,
-    per: 'غير متاح بعد — تواصل معنا',
-    note: 'خادم مُدار، وقوالب ذات أولوية، ومسارات مخصّصة.',
-    featured: true,
-    cta: 'تواصل معنا',
-    href: '/contact',
-    rows: ['خادم تملكه أنت وندير نحن تشغيله', 'n8n مثبَّت ومحدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
-  },
-  {
-    name: 'التوسّع',
-    amount: 0,
-    per: 'غير متاح بعد — تواصل معنا',
-    note: 'عدة خوادم، وعدة فرق، ومهندس مخصّص.',
-    featured: false,
-    cta: 'تواصل معنا',
-    href: '/contact',
-    rows: ['عدة خوادم مُدارة', 'عدة مساحات عمل وفرق', 'مهندس أتمتة مخصّص', 'اتفاقيات مخصّصة'],
-  },
-];
-
-export const FAQ: { q: string; a: string }[] = [
-  {
-    q: 'What is the "Unified Automation Broker" in UwUMat9?',
-    a: `It is the control plane between you and your automation engine — ${engineReach('en')}. Instead of hand-wiring webhook graphs, the broker triggers the runs, tracks their status and keeps the credentials AES-256-GCM encrypted in one place.`,
-  },
-  {
-    q: 'How does the AI studio decide which moments to clip from a long video?',
-    a: 'The pipeline transcribes the audio track first, then scores semantic blocks that contain a complete, self-contained hook and payoff. Every candidate clip is presented with a virality score and exact source timestamp so you can review and approve with confidence.',
-  },
-  {
-    q: 'Will UwUMat9 ever publish anything without my permission?',
-    a: 'No. By default, no clip leaves the review queue without your explicit sign-off. Full autonomous publishing is an opt-in workspace toggle that you can enable or pause at any time from Settings.',
-  },
-  {
-    q: 'What happens if one social platform fails or a workflow engine hiccups?',
-    a: 'The Broker isolates the fault to the affected destination while completing delivery on the remaining platforms. It immediately surfaces a root-cause diagnostic (such as an expired OAuth token or a failed run on your automation engine) alongside a one-click reconnect action.',
-  },
-  {
-    q: 'How are my OAuth tokens and cloud credentials secured?',
-    a: 'All OAuth tokens and webhook secrets are encrypted at rest using AES-256-GCM with strict multi-tenant workspace isolation. Raw credentials are never exposed to the browser after saving.',
-  },
-  {
-    q: 'How do I get started or upgrade my workspace tier?',
-    a: 'The Starter tier is available immediately upon signup with no credit card required. Creator, Pro Studio, and Enterprise tiers can be activated directly through our team or from the Billing tab inside the dashboard.',
-  },
-];
-
-export const FAQ_AR: { q: string; a: string }[] = [
-  {
-    q: 'ما هو «السمسار الموحّد للأتمتة» (Automation Broker) في UwUMat9؟',
-    a: `هو طبقة القيادة بينك وبين محرك الأتمتة — ${engineReach('ar')}. بدل ربط تدفقات الـWebhook يدويًا، يطلق السمسار التشغيلات ويتابع حالتها ويحفظ المفاتيح مشفّرة بمعيار AES-256-GCM في مكان واحد.`,
-  },
-  {
-    q: 'كيف يختار الاستوديو اللحظات التي يقصّها من الفيديو الطويل؟',
-    a: 'يفرّغ الصوت أولًا بالذكاء الاصطناعي، ثم يبحث عن المواضع التي تحوي فكرة مكتملة البداية والنهاية. يخرج كل مقطع بدرجة تقييم واضحة مع إشارته الزمنية في الفيديو الأصلي لتراجعه وتعتمد نشره بثقة.',
-  },
-  {
-    q: 'هل ينشر النظام أي محتوى دون موافقتي؟',
-    a: 'لا. لا يغادر أي مقطع إلى أي منصة قبل موافقتك الصريحة، وتبقى صلاحية النشر التلقائي الكامل خيارًا إضافيًا تتحكم في تفعيله أو إيقافه من الإعدادات.',
-  },
-  {
-    q: 'ماذا يحدث إن تعذّر النشر على إحدى المنصات أو توقّف محرك الأتمتة؟',
-    a: 'يعزل السمسار الخطأ في المنصة المتأثرة فقط ويكمل النشر على بقية المنصات، ثم يعرض تشخيصًا فوريًا للسبب (مثل انتهاء صلاحية رمز OAuth أو فشل تشغيلة على محرك الأتمتة) مع زر إصلاح مباشر.',
-  },
-  {
-    q: 'كيف تُحمى بياناتي ومفاتيح الربط السحابية؟',
-    a: 'تُشفَّر جميع رموز OAuth ومفاتيح الويبهوك بمعيار AES-256-GCM على الخادم مع عزل كامل لكل مؤسسة (Multi-Tenant Isolation)، ولا تُرسل المفاتيح السرية إلى المتصفح أبدًا.',
-  },
-  {
-    q: 'كيف يتم الاشتراك أو الترقية بين الباقات؟',
-    a: 'الباقة المجانية متاحة فورًا بالتسجيل دون بطاقة ائتمان. أمّا باقات صناع المحتوى والمؤسسات فتُفعَّل عبر التواصل المباشر مع فريقنا أو من قسم الفوترة في لوحة التحكم.',
-  },
-];
-
-export const FOOT_COLS: { title: string; links: { label: string; href: string }[] }[] = [
-  {
-    title: 'Platform',
-    links: [
-      { label: 'How It Works', href: '/#how' },
-      { label: 'Automation Broker', href: '/#broker' },
-      { label: 'Features & Architecture', href: '/features' },
-      { label: 'Pricing & Plans', href: '/pricing' },
-      { label: 'FAQ', href: '/faq' },
-    ],
-  },
-  {
-    title: 'Company',
-    links: [
-      { label: 'About UwUMat9', href: '/about' },
-      { label: 'Partners & Integrations', href: '/partners' },
-      { label: 'Careers', href: '/careers' },
-      { label: 'Contact Us', href: '/contact' },
-    ],
-  },
-  {
-    title: 'Dashboard',
-    links: [
-      { label: 'Sign In', href: 'https://dashboard.uwumat9.com/login' },
-      { label: 'Create Free Account', href: 'https://dashboard.uwumat9.com/signup' },
-      { label: 'Reset Password', href: 'https://dashboard.uwumat9.com/forgot' },
-      { label: 'Open Studio', href: 'https://dashboard.uwumat9.com/overview' },
-    ],
-  },
-  {
-    title: 'Legal & Security',
-    links: [
-      { label: 'Terms of Service', href: '/terms' },
-      { label: 'Privacy Policy', href: '/privacy' },
-      { label: 'Acceptable Use Policy', href: '/aup' },
-      { label: 'Data Deletion (Meta)', href: '/data-deletion' },
-    ],
-  },
-];
-
-export const FOOT_COLS_AR: { title: string; links: { label: string; href: string }[] }[] = [
-  {
-    title: 'المنصة',
-    links: [
-      { label: 'كيف يعمل', href: '/#how' },
-      { label: 'سمسار الأتمتة', href: '/#broker' },
-      { label: 'المميزات والمعمارية', href: '/features' },
-      { label: 'الباقات والأسعار', href: '/pricing' },
-      { label: 'الأسئلة الشائعة', href: '/faq' },
-    ],
-  },
-  {
-    title: 'الشركة',
-    links: [
-      { label: 'عن UwUMat9', href: '/about' },
-      { label: 'الشركاء والتكاملات', href: '/partners' },
-      { label: 'الوظائف', href: '/careers' },
-      { label: 'تواصل معنا', href: '/contact' },
-    ],
-  },
-  {
-    title: 'لوحة التحكم',
-    links: [
-      { label: 'تسجيل الدخول', href: 'https://dashboard.uwumat9.com/login' },
-      { label: 'إنشاء حساب مجاني', href: 'https://dashboard.uwumat9.com/signup' },
-      { label: 'استعادة كلمة السر', href: 'https://dashboard.uwumat9.com/forgot' },
-      { label: 'دخول الاستوديو', href: 'https://dashboard.uwumat9.com/overview' },
-    ],
-  },
-  {
-    title: 'القانونية والأمان',
-    links: [
-      { label: 'شروط الخدمة', href: '/terms' },
-      { label: 'سياسة الخصوصية', href: '/privacy' },
-      { label: 'سياسة الاستخدام المقبول', href: '/aup' },
-      { label: 'حذف البيانات (Meta)', href: '/data-deletion' },
-    ],
-  },
-];
-
-/* ── the hero's dashboard preview ───────────────────────────────────────────
-   It runs on demo rows (`lib/_demo`), so what it says has to say so: a button
-   there adds sample data, it does not dispatch anything. */
-export const FRAME = {
-  sampleBatch: 'Add Sample Batch',
-  sampleTitle: 'Sample batch added',
-  sampleMessage: 'Preview data only — nothing was sent.',
-  trendSub: (total: number) => `${siteNumEn.format(total)} events · sample data`,
-} as const;
-
-export const FRAME_AR = {
-  sampleBatch: 'أضف دفعة تجريبية',
-  sampleTitle: 'أُضيفت دفعة تجريبية',
-  sampleMessage: 'بيانات للعرض فقط — لم يُرسَل شيء.',
-  trendSub: (total: number) => `الأحداث: ${siteNumAr.format(total)} · بيانات تجريبية`,
-} as const;
-
-export const STEPS_HEAD = { label: 'HOW A RUN MOVES · 3 PHASES' } as const;
-export const STEPS_HEAD_AR = { label: 'كيف يمضي التشغيل · ٣ مراحل' } as const;
-
-/** The footer's chips: one plain fact, then registry items that carry their own state. */
-const FOOTER_CHIP_IDS = ['storage', 'cloudSlots'] as const satisfies readonly BrokerItemId[];
-
-export const FOOTER = {
-  tagline: 'The Intelligent Automation Broker',
-  blurb: `An automation broker over your workflow engine — ${engineReach('en')} — with publishing to five social networks.`,
-  chipIds: FOOTER_CHIP_IDS,
-} as const;
-
-export const FOOTER_AR = {
-  tagline: 'سمسار الأتمتة الإدراكي الموحّد',
-  blurb: `سمسار أتمتة فوق محرك المسارات الخاص بك — ${engineReach('ar')} — مع النشر على خمس منصات اجتماعية.`,
-  chipIds: FOOTER_CHIP_IDS,
-} as const;
-
-/** `app/page.tsx` metadata — English, like every other `<meta>` on the site. */
-export const SITE_META = {
-  description: `Run workflows, AI steps and media pipelines from one command center — on ${engineReach('en')}.`,
-  ogDescription: `Turn an idea into a workflow that runs by itself — on ${engineReach('en')}.`,
-} as const;
-
-export function getSiteContent(locale: Locale = 'en') {
-  const isAr = locale === 'ar';
-  return {
-    BROKER_NAME: isAr ? BROKER_NAME_AR : BROKER_NAME,
-    FRAME: isAr ? FRAME_AR : FRAME,
-    STEPS_HEAD: isAr ? STEPS_HEAD_AR : STEPS_HEAD,
-    FOOTER: isAr ? FOOTER_AR : FOOTER,
-    siteNum: isAr ? siteNumAr : siteNumEn,
-    PLATFORMS: isAr ? PLATFORMS_AR : PLATFORMS,
-    PLATFORM_MARKS: isAr ? PLATFORM_MARKS_AR : PLATFORM_MARKS,
-    WORKFLOW_STAGES: isAr ? WORKFLOW_STAGES_AR : WORKFLOW_STAGES,
-    HERO: isAr ? HERO_AR : HERO,
-    HEADLINE_ROTATE: isAr ? HEADLINE_ROTATE_AR : HEADLINE_ROTATE,
-    SLIDES: isAr ? SLIDES_AR : SLIDES,
-    NAV_LINKS: isAr ? NAV_LINKS_AR : NAV_LINKS,
-    FACTS: isAr ? FACTS_AR : FACTS,
-    MECHANICS: isAr ? MECHANICS_AR : MECHANICS,
-    SOURCE_COPY: isAr ? SOURCE_COPY_AR : SOURCE_COPY,
-    ENVIRONMENTS: isAr ? ENVIRONMENTS_AR : ENVIRONMENTS,
-    ENV_SECTION: isAr ? ENV_SECTION_AR : ENV_SECTION,
-    FEATURES: isAr ? FEATURES_AR : FEATURES,
-    TEAM_FEED: isAr ? TEAM_FEED_AR : TEAM_FEED,
-    STEPS: isAr ? STEPS_AR : STEPS,
-    CLOSING: isAr ? CLOSING_AR : CLOSING,
-    TIERS: isAr ? TIERS_AR : TIERS,
-    FAQ: isAr ? FAQ_AR : FAQ,
-    FOOT_COLS: isAr ? FOOT_COLS_AR : FOOT_COLS,
+/* ── the shape ──────────────────────────────────────────────────────────── */
+
+/**
+ * What a capability tile stands on. A registry item carries its own built/soon
+ * state; a `fact` is something the code does today that has no registry row
+ * (encryption, roles) — it can only ever render as built, so there is no field
+ * a copywriter could set to `built` by hand.
+ */
+export type CapabilityRef = { kind: 'registry'; id: BrokerItemId } | { kind: 'fact' };
+
+export const CAPABILITY_IDS = ['honesty', 'sealed', 'payloads', 'roles', 'servers', 'slots'] as const;
+export type CapabilityId = (typeof CAPABILITY_IDS)[number];
+
+/** The console in the hero is a fixture: product atoms, invented rows, nothing live. */
+export type ConsoleRow = { template: TemplateId; status: Extract<RunStatus, 'succeeded' | 'running' | 'failed'>; when: string };
+
+export type Faq = { q: string; a: string };
+
+/** The FAQ page's topics beyond the landing's five (which open the page as "Getting started"). */
+export const FAQ_GROUPS = ['security', 'engines', 'billing'] as const;
+export type FaqGroup = (typeof FAQ_GROUPS)[number];
+
+export type SiteCopy = {
+  nav: readonly { label: string; href: string }[];
+  signIn: string;
+  startFree: string;
+  seeHow: string;
+  built: string;
+  hero: { eyebrow: string; title: readonly [string, string]; lede: string; proof: readonly string[] };
+  console: { org: string; setup: string; rows: readonly ConsoleRow[]; sealed: string; synced: string };
+  engines: { eyebrow: string; title: string; lede: string; surfaces: string };
+  steps: { eyebrow: string; title: string; bodies: readonly [string, string, string] };
+  capabilities: { eyebrow: string; title: string; lede: string; items: Record<CapabilityId, { ref: CapabilityRef; title: string; body: string }> };
+  templates: { eyebrow: string; title: string; lede: string; custom: readonly [string, string, string] };
+  servers: { eyebrow: string; title: string; card: readonly string[] };
+  pricing: { eyebrow: string; title: string; lede: string; notLive: string; announced: string; rows: Record<PlanId, readonly string[]> };
+  faq: {
+    eyebrow: string;
+    title: string;
+    more: string;
+    /** the landing's five — and the FAQ page's first group */
+    start: string;
+    items: readonly Faq[];
+    groups: Record<FaqGroup, { title: string; items: readonly Faq[] }>;
   };
+  cta: { title: string; lede: string };
+  footer: { blurb: string; cols: readonly { title: string; links: readonly { label: string; href: string }[] }[]; rights: string };
+};
+
+/** The planned ladder — names and one-liners come from `bill.plan.*` in the message table. */
+export const PLAN_ORDER = ['starter', 'business', 'scale'] as const;
+export type PlanId = (typeof PLAN_ORDER)[number];
+/** Only the free tier is live. Everything else is a plan, and is labelled one. */
+export const LIVE_PLAN: PlanId = 'starter';
+
+const HREF = { engines: '/#engines', how: '/#how', workflows: '/#workflows', servers: '/#servers', pricing: '/pricing', faq: '/faq' } as const;
+
+const EN: SiteCopy = {
+  nav: [
+    { label: 'Engines', href: HREF.engines },
+    { label: 'How it works', href: HREF.how },
+    { label: 'Workflows', href: HREF.workflows },
+    { label: 'Servers', href: HREF.servers },
+    { label: 'Pricing', href: HREF.pricing },
+  ],
+  signIn: 'Sign in',
+  startFree: 'Start free',
+  seeHow: 'See how it works',
+  built: 'Built',
+  hero: {
+    eyebrow: 'The automation broker',
+    title: ['Connect an engine.', 'Install a workflow. Watch it run.'],
+    lede: `UwUMat9 connects the automation engine you already run — ${builtNames('en')} today, ${soonNames('en')} as their adapters land — installs the workflow your business needs, asks for exactly the permissions it takes, and shows you a simple panel while it runs. No nodes. No HTTP. No APIs to learn.`,
+    proof: ['Keys sealed with AES-256-GCM', 'Runs synced without their data', 'An honest “Soon” on everything unbuilt'],
+  },
+  console: {
+    org: 'Nile Street Bakery',
+    setup: 'Setup',
+    rows: [
+      { template: 'order-confirmation', status: 'succeeded', when: '2 min ago' },
+      { template: 'lead-capture', status: 'running', when: 'now' },
+      { template: 'daily-report', status: 'succeeded', when: '06:00' },
+      { template: 'appointment-reminders', status: 'failed', when: 'yesterday' },
+    ],
+    sealed: 'Key sealed · AES-256-GCM',
+    synced: 'Synced · no payloads',
+  },
+  engines: {
+    eyebrow: 'Engines',
+    title: 'Your engine, not ours.',
+    lede: 'Workflows run on an engine you own or rent — we install, configure and watch them there. One adapter per engine behind one port, so your workspace never changes when the engine does.',
+    surfaces: 'Broker surfaces',
+  },
+  steps: {
+    eyebrow: 'How it works',
+    title: 'Three steps, in the order you would guess.',
+    bodies: [
+      'Paste the address and an API key. We test it on the spot, seal the key, and never send it anywhere else.',
+      'Pick a template from the catalogue, or describe what you need and we build it with you. You grant only the permissions it takes.',
+      'Every run syncs with its status and timing. What flowed through it stays on your engine — we never copy the data.',
+    ],
+  },
+  capabilities: {
+    eyebrow: 'What you get',
+    title: 'Built for people who run a business, not a server.',
+    lede: 'Every tile says whether it is built today. The product and this page read the same registry, so they cannot disagree.',
+    items: {
+      honesty: { ref: { kind: 'fact' }, title: 'Honest status, everywhere', body: 'Anything not built is shown, locked and labelled Soon — on this page and inside the product.' },
+      sealed: { ref: { kind: 'fact' }, title: 'Sealed credentials', body: 'Engine keys are encrypted with AES-256-GCM before they are stored, and rotated without downtime.' },
+      payloads: { ref: { kind: 'fact' }, title: 'Runs without the data', body: 'We sync status, timing and names. Payloads — and whatever secrets they carry — never leave your engine.' },
+      roles: { ref: { kind: 'fact' }, title: 'Workspaces and roles', body: 'Owner, admin, member, viewer. Every action is checked on the server, never only hidden in the interface.' },
+      servers: { ref: { kind: 'registry', id: 'managedServers' }, title: 'Managed servers', body: 'A server you own, bought through us, with the engine installed and kept healthy by our platform.' },
+      slots: { ref: { kind: 'registry', id: 'cloudSlots' }, title: 'Capability slots', body: 'Connect Google, Microsoft, Meta or your store once; every workflow that needs them asks for the exact scope.' },
+    },
+  },
+  templates: {
+    eyebrow: 'Workflows',
+    title: 'A catalogue that says what is ready.',
+    lede: 'The first templates are being built. Until a card loses its lock, tell us what you need — we design it, install it on your engine and hand you a simple panel for it.',
+    custom: ['Describe the job', 'We build it with you', 'Installed on your engine'],
+  },
+  servers: {
+    eyebrow: 'Managed servers',
+    title: 'Your own server, run by us.',
+    card: ['Owned by you', 'n8n installed', 'Nightly backups', 'Updates applied'],
+  },
+  pricing: {
+    eyebrow: 'Pricing',
+    title: 'Free while we launch. Plans when they are real.',
+    lede: 'No card is taken anywhere on this site. The tiers below are the plan — the only live one is free.',
+    notLive: 'Not live yet',
+    announced: 'Price to be announced',
+    rows: {
+      starter: ['Connect your own n8n', 'The workflow catalogue as it ships', 'Run history synced from your engine', 'Email support'],
+      business: ['A server you own, run by us', 'n8n installed, updated, backed up', 'Custom workflows built with you', 'Priority support'],
+      scale: ['Several managed servers', 'Several workspaces and teams', 'A named automation engineer', 'Custom agreements'],
+    },
+  },
+  faq: {
+    eyebrow: 'FAQ',
+    title: 'Direct answers before you sign up.',
+    more: 'All questions',
+    start: 'Getting started',
+    items: [
+      { q: 'Do I need to understand n8n?', a: 'No. You paste an address and a key once; after that you pick workflows and read a status. If you do know n8n, nothing is hidden from you — the engine stays yours.' },
+      { q: 'What do you store?', a: 'Your engine’s address and a sealed API key, the workflows we installed, and run metadata: status, start, end, name. Not the data that flowed through a run.' },
+      { q: 'Which engines work today?', a: `${builtNames('en')} is built. ${soonNames('en')} are on the roadmap and are shown locked with a Soon badge until their adapters ship.` },
+      { q: 'Can you run the engine for me?', a: 'That is the managed server: bought through us, owned by you, administered by our platform. Provisioning is not automated yet — talk to us and we set it up together.' },
+      { q: 'What does it cost?', a: 'Nothing during launch. Paid plans are shown so you can plan around them, and are marked not live until they are.' },
+    ],
+    groups: {
+      security: {
+        title: 'Security and your data',
+        items: [
+          { q: 'How is my engine’s API key protected?', a: 'It is encrypted with AES-256-GCM before it is stored, decrypted only on our server at the moment a request is made, and sent only to the host you entered. The key that seals it can be rotated from Settings without downtime.' },
+          { q: 'Can someone point UwUMat9 at a private address?', a: 'No. Before an engine address is saved or called, the server resolves it and refuses anything private, internal or local, and it never follows a redirect to another host.' },
+          { q: 'Do you see the data my workflows process?', a: 'No. We read run status, timing and the workflow’s name. The execution data — the orders, messages and records that flowed through a run — is never requested, so it never leaves your engine.' },
+          { q: 'Who in my team can do what?', a: 'Four roles: owner, admin, member and viewer. Connecting or removing an engine is an owner or admin action, syncing runs is open to members, and viewers read. Every rule is checked on the server, not only hidden in the interface.' },
+          { q: 'How do I delete my data?', a: 'Removing a connection deletes its sealed key, its installed workflows and its synced runs from UwUMat9 at once — nothing on the engine is touched. To delete your whole account, write to Support@UwUMat9.com or follow the data deletion page.' },
+        ],
+      },
+      engines: {
+        title: 'Engines and workflows',
+        items: [
+          { q: 'What happens to workflows I built myself?', a: 'Nothing — they keep running on your engine. Their runs sync next to the ones we installed, marked as yours, so the run history shows everything the engine did.' },
+          { q: 'What if my engine is unreachable?', a: 'The connection shows the engine’s own answer — unreachable, key rejected, or an error status — and the run history keeps what it already had. Fix the cause and test the connection again from the Engines page.' },
+          { q: 'When will Make, Zapier and Albato work?', a: 'They are on the roadmap and shown locked until their adapters ship. We do not publish dates for them; the badge flips the day the code exists.' },
+          { q: 'Can you build a workflow that is not in the catalogue?', a: 'Yes. Describe the job in plain words and we design the workflow with you, install it on your engine, and you watch it run from the same workspace.' },
+        ],
+      },
+      billing: {
+        title: 'Plans and billing',
+        items: [
+          { q: 'Do you take a card to start?', a: 'No. No card is taken anywhere on the site or in the workspace. Everything is free during the launch period.' },
+          { q: 'When will paid plans start?', a: 'Prices will be published on this site before any plan is sold. Until then the Business and Scale tiers are marked not live.' },
+          { q: 'How is a managed server paid for?', a: 'A server is sold through us and billed in your name, and you own it. Provisioning is not automated yet, so today it is arranged with you directly — talk to us.' },
+        ],
+      },
+    },
+  },
+  cta: { title: 'Ready to hand the plumbing to someone?', lede: 'Start free with your own engine, or talk to us about a server we run for you.' },
+  footer: {
+    blurb: 'Engines connected, workflows installed, runs watched — with honest status on everything that is not built yet.',
+    cols: [
+      { title: 'Product', links: [{ label: 'Engines', href: HREF.engines }, { label: 'Workflows', href: HREF.workflows }, { label: 'Managed servers', href: HREF.servers }, { label: 'Pricing', href: HREF.pricing }, { label: 'Features', href: '/features' }] },
+      { title: 'Company', links: [{ label: 'About', href: '/about' }, { label: 'Partners', href: '/partners' }, { label: 'Careers', href: '/careers' }, { label: 'Contact', href: '/contact' }, { label: 'FAQ', href: HREF.faq }] },
+      { title: 'Legal', links: [{ label: 'Terms', href: '/terms' }, { label: 'Privacy', href: '/privacy' }, { label: 'Acceptable use', href: '/aup' }, { label: 'Data deletion', href: '/data-deletion' }] },
+    ],
+    rights: '© 2026 UwU Technologies LLC',
+  },
+};
+
+const AR: SiteCopy = {
+  nav: [
+    { label: 'المحرّكات', href: HREF.engines },
+    { label: 'كيف يعمل', href: HREF.how },
+    { label: 'مسارات العمل', href: HREF.workflows },
+    { label: 'الخوادم', href: HREF.servers },
+    { label: 'الأسعار', href: HREF.pricing },
+  ],
+  signIn: 'تسجيل الدخول',
+  startFree: 'ابدأ مجانًا',
+  seeHow: 'شاهد كيف يعمل',
+  built: 'مبنيّ',
+  hero: {
+    eyebrow: 'سمسار الأتمتة',
+    title: ['اربط محرّكًا.', 'ثبّت مسار عمل. وراقبه يعمل.'],
+    lede: `UwUMat9 يربط محرّك الأتمتة الذي تشغّله بالفعل — ${builtNames('ar')} اليوم، و${soonNames('ar')} حين تصل موصّلاتها — ويثبّت مسار العمل الذي يحتاجه عملك، ويطلب الصلاحيات التي يتطلّبها بالضبط، ويعرض لك لوحة بسيطة وهو يعمل. بلا nodes. بلا HTTP. بلا APIs تتعلّمها.`,
+    proof: ['مفاتيح مختومة بـ AES-256-GCM', 'تشغيلات تُزامَن بلا بياناتها', 'شارة «قريبًا» صادقة على كل ما لم يُبنَ'],
+  },
+  console: {
+    org: 'مخبز شارع النيل',
+    setup: 'الإعداد',
+    rows: [
+      { template: 'order-confirmation', status: 'succeeded', when: 'قبل دقيقتين' },
+      { template: 'lead-capture', status: 'running', when: 'الآن' },
+      { template: 'daily-report', status: 'succeeded', when: '06:00' },
+      { template: 'appointment-reminders', status: 'failed', when: 'أمس' },
+    ],
+    sealed: 'المفتاح مختوم · AES-256-GCM',
+    synced: 'مُزامَن · بلا حمولات',
+  },
+  engines: {
+    eyebrow: 'المحرّكات',
+    title: 'محرّكك أنت، لا محرّكنا.',
+    lede: 'مسارات العمل تعمل على محرّك تملكه أو تستأجره — نحن نثبّتها ونضبطها ونراقبها هناك. موصّل لكل محرّك خلف منفذ واحد، فمساحة عملك لا تتغيّر حين يتغيّر المحرّك.',
+    surfaces: 'أسطح السمسار',
+  },
+  steps: {
+    eyebrow: 'كيف يعمل',
+    title: 'ثلاث خطوات، بالترتيب الذي تتوقّعه.',
+    bodies: [
+      'الصق العنوان ومفتاح API. نختبره فورًا، ونختم المفتاح، ولا نرسله لأي مكان آخر.',
+      'اختر قالبًا من الكتالوج، أو اشرح ما تحتاجه ونبنيه معك. تمنح فقط الصلاحيات التي يتطلّبها.',
+      'كل تشغيل يُزامَن بحالته وتوقيته. ما مرّ من خلاله يبقى على محرّكك — لا ننسخ البيانات أبدًا.',
+    ],
+  },
+  capabilities: {
+    eyebrow: 'ماذا تحصل عليه',
+    title: 'مبنيّ لمن يدير عملًا، لا خادمًا.',
+    lede: 'كل بطاقة تقول إن كانت مبنيّة اليوم. المنتج وهذه الصفحة يقرآن السجل نفسه، فلا يمكن أن يختلفا.',
+    items: {
+      honesty: { ref: { kind: 'fact' }, title: 'حالة صادقة في كل مكان', body: 'كل ما لم يُبنَ يُعرض مقفلًا بشارة «قريبًا» — في هذه الصفحة وداخل المنتج.' },
+      sealed: { ref: { kind: 'fact' }, title: 'اعتمادات مختومة', body: 'مفاتيح المحرّكات تُشفَّر بـ AES-256-GCM قبل حفظها، وتُدوَّر بلا توقّف.' },
+      payloads: { ref: { kind: 'fact' }, title: 'تشغيلات بلا بيانات', body: 'نزامن الحالة والتوقيت والأسماء. الحمولات — وما تحمله من أسرار — لا تغادر محرّكك.' },
+      roles: { ref: { kind: 'fact' }, title: 'مساحات عمل وأدوار', body: 'مالك، مدير، عضو، مشاهد. كل فعل يُفحص على الخادم، لا يُخفى في الواجهة فحسب.' },
+      servers: { ref: { kind: 'registry', id: 'managedServers' }, title: 'خوادم مُدارة', body: 'خادم تملكه أنت، يُشترى عبرنا، عليه المحرّك مثبَّت وتحافظ منصّتنا على صحته.' },
+      slots: { ref: { kind: 'registry', id: 'cloudSlots' }, title: 'فتحات القدرات', body: 'اربط Google أو Microsoft أو Meta أو متجرك مرة واحدة؛ وكل مسار يحتاجها يطلب النطاق بالضبط.' },
+    },
+  },
+  templates: {
+    eyebrow: 'مسارات العمل',
+    title: 'كتالوج يقول ما هو جاهز.',
+    lede: 'القوالب الأولى قيد البناء. حتى تفقد بطاقة قفلها، أخبرنا بما تحتاجه — نصمّمه، ونثبّته على محرّكك، ونسلّمك لوحة بسيطة له.',
+    custom: ['اشرح المهمة', 'نبنيه معك', 'يُثبَّت على محرّكك'],
+  },
+  servers: {
+    eyebrow: 'الخوادم المُدارة',
+    title: 'خادمك أنت، وندير نحن تشغيله.',
+    card: ['ملكك أنت', 'n8n مثبَّت', 'نسخ احتياطي ليلي', 'التحديثات مطبَّقة'],
+  },
+  pricing: {
+    eyebrow: 'الأسعار',
+    title: 'مجاني ونحن نُطلق. والخطط حين تصبح حقيقية.',
+    lede: 'لا تُؤخذ بطاقة في أي مكان من هذا الموقع. المستويات أدناه هي الخطة — والمفعّل منها المجاني فقط.',
+    notLive: 'غير متاح بعد',
+    announced: 'السعر يُعلن لاحقًا',
+    rows: {
+      starter: ['اربط n8n الخاص بك', 'كتالوج مسارات العمل كلما صدر', 'سجل تشغيلات مزامَن من محرّكك', 'دعم عبر البريد'],
+      business: ['خادم تملكه أنت وندير نحن تشغيله', 'n8n مثبَّت ومحدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
+      scale: ['عدة خوادم مُدارة', 'عدة مساحات عمل وفرق', 'مهندس أتمتة مخصّص', 'اتفاقيات مخصّصة'],
+    },
+  },
+  faq: {
+    eyebrow: 'الأسئلة الشائعة',
+    title: 'إجابات مباشرة قبل أن تسجّل.',
+    more: 'كل الأسئلة',
+    start: 'البداية',
+    items: [
+      { q: 'هل أحتاج أن أفهم n8n؟', a: 'لا. تلصق عنوانًا ومفتاحًا مرة واحدة؛ بعدها تختار مسارات وتقرأ حالة. وإن كنت تعرف n8n فلا شيء مخفيّ عنك — المحرّك يبقى ملكك.' },
+      { q: 'ماذا تخزّنون؟', a: 'عنوان محرّكك ومفتاح API مختومًا، ومسارات العمل التي ثبّتناها، وبيانات التشغيل الوصفية: الحالة والبداية والنهاية والاسم. لا البيانات التي مرّت في التشغيل.' },
+      { q: 'أي المحرّكات يعمل اليوم؟', a: `${builtNames('ar')} مبنيّ. ${soonNames('ar')} على خارطة الطريق وتُعرض مقفلة بشارة «قريبًا» حتى تصدر موصّلاتها.` },
+      { q: 'هل تشغّلون المحرّك بدلًا مني؟', a: 'هذا هو الخادم المُدار: يُشترى عبرنا، تملكه أنت، وتديره منصّتنا. التجهيز غير مؤتمت بعد — تواصل معنا ونجهّزه معًا.' },
+      { q: 'كم التكلفة؟', a: 'لا شيء خلال الإطلاق. الخطط المدفوعة معروضة لتخطّط حولها، وموسومة «غير متاح بعد» حتى تصبح كذلك.' },
+    ],
+    groups: {
+      security: {
+        title: 'الأمان وبياناتك',
+        items: [
+          { q: 'كيف يُحمى مفتاح API الخاص بمحرّكي؟', a: 'يُشفَّر بـ AES-256-GCM قبل حفظه، ولا يُفكّ إلا على خادمنا لحظة إرسال الطلب، ولا يُرسل إلا إلى المضيف الذي أدخلته. ومفتاح الختم نفسه يمكن تدويره من الإعدادات بلا توقّف.' },
+          { q: 'هل يمكن توجيه UwUMat9 إلى عنوان داخلي؟', a: 'لا. قبل حفظ عنوان المحرّك أو الاتصال به، يحلّ الخادم العنوان ويرفض أي عنوان خاص أو داخلي أو محلي، ولا يتبع أبدًا تحويلًا إلى مضيف آخر.' },
+          { q: 'هل ترون البيانات التي تعالجها مساراتي؟', a: 'لا. نقرأ حالة التشغيل وتوقيته واسم المسار. بيانات التنفيذ — الطلبات والرسائل والسجلات التي مرّت في التشغيل — لا نطلبها أبدًا، فلا تغادر محرّكك.' },
+          { q: 'من في فريقي يستطيع فعل ماذا؟', a: 'أربعة أدوار: مالك، ومدير، وعضو، ومشاهد. ربط محرّك أو إزالته من صلاحيات المالك أو المدير، ومزامنة التشغيلات متاحة للأعضاء، والمشاهد يقرأ فقط. وكل قاعدة تُفحص على الخادم، لا تُخفى في الواجهة فحسب.' },
+          { q: 'كيف أحذف بياناتي؟', a: 'إزالة اتصال تحذف مفتاحه المختوم ومساراته المثبّتة وتشغيلاته المزامَنة من UwUMat9 فورًا — دون المساس بأي شيء على المحرّك. ولحذف حسابك بالكامل راسل Support@UwUMat9.com أو اتّبع صفحة حذف البيانات.' },
+        ],
+      },
+      engines: {
+        title: 'المحرّكات ومسارات العمل',
+        items: [
+          { q: 'ماذا يحدث للمسارات التي بنيتها بنفسي؟', a: 'لا شيء — تستمر في العمل على محرّكك. وتُزامَن تشغيلاتها بجوار ما ثبّتناه نحن، موسومة بأنها لك، فيعرض سجل التشغيلات كل ما فعله المحرّك.' },
+          { q: 'ماذا لو تعذّر الوصول إلى محرّكي؟', a: 'يعرض الاتصال إجابة المحرّك نفسه — تعذّر الوصول، أو رُفض المفتاح، أو حالة خطأ — ويحتفظ سجل التشغيلات بما لديه. أصلح السبب ثم اختبر الاتصال مجددًا من صفحة المحرّكات.' },
+          { q: 'متى يعمل Make وZapier وAlbato؟', a: 'هي على خارطة الطريق وتُعرض مقفلة حتى تصدر موصّلاتها. لا ننشر لها مواعيد؛ تنقلب الشارة يوم يوجد الكود.' },
+          { q: 'هل تبنون مسارًا غير موجود في الكتالوج؟', a: 'نعم. اشرح المهمة بكلمات بسيطة ونصمّم المسار معك، ونثبّته على محرّكك، وتراقبه يعمل من مساحة العمل نفسها.' },
+        ],
+      },
+      billing: {
+        title: 'الخطط والفوترة',
+        items: [
+          { q: 'هل تأخذون بطاقة للبدء؟', a: 'لا. لا تُؤخذ بطاقة في أي مكان من الموقع أو مساحة العمل. كل شيء مجاني خلال فترة الإطلاق.' },
+          { q: 'متى تبدأ الخطط المدفوعة؟', a: 'ستُنشر الأسعار على هذا الموقع قبل بيع أي خطة. وحتى ذلك الحين تبقى مستويات الأعمال والتوسّع موسومة «غير متاح بعد».' },
+          { q: 'كيف يُدفع ثمن الخادم المُدار؟', a: 'الخادم يُباع عبرنا ويُفوتَر باسمك، وتملكه أنت. التجهيز غير مؤتمت بعد، لذلك يُرتَّب اليوم معك مباشرة — تواصل معنا.' },
+        ],
+      },
+    },
+  },
+  cta: { title: 'جاهز تسلّم السباكة لأحد؟', lede: 'ابدأ مجانًا بمحرّكك الخاص، أو تواصل معنا بشأن خادم نديره لك.' },
+  footer: {
+    blurb: 'محرّكات مربوطة، ومسارات مثبّتة، وتشغيلات مُراقَبة — بحالة صادقة لكل ما لم يُبنَ بعد.',
+    cols: [
+      { title: 'المنتج', links: [{ label: 'المحرّكات', href: HREF.engines }, { label: 'مسارات العمل', href: HREF.workflows }, { label: 'الخوادم المُدارة', href: HREF.servers }, { label: 'الأسعار', href: HREF.pricing }, { label: 'المزايا', href: '/features' }] },
+      { title: 'الشركة', links: [{ label: 'من نحن', href: '/about' }, { label: 'الشركاء', href: '/partners' }, { label: 'الوظائف', href: '/careers' }, { label: 'تواصل', href: '/contact' }, { label: 'الأسئلة', href: HREF.faq }] },
+      { title: 'قانوني', links: [{ label: 'الشروط', href: '/terms' }, { label: 'الخصوصية', href: '/privacy' }, { label: 'الاستخدام المقبول', href: '/aup' }, { label: 'حذف البيانات', href: '/data-deletion' }] },
+    ],
+    rights: '© ٢٠٢٦ UwU Technologies LLC',
+  },
+};
+
+const COPY: Record<Locale, SiteCopy> = { en: EN, ar: AR };
+
+export function siteCopy(locale: Locale): SiteCopy {
+  return COPY[locale];
 }
+
+/* ── metadata (English: the apex is indexed in its primary language) ───── */
+
+export const SITE_META = {
+  title: 'UwUMat9 — The automation broker',
+  description: `Connect the automation engine you run (${builtNames('en')} today; ${soonNames('en')} soon), install a workflow, and watch it run — with honest status on everything that is not built yet.`,
+  ogDescription: 'Connect an engine. Install a workflow. Watch it run.',
+} as const;
+
+/* ── the registry views the landing walks, in order ─────────────────────── */
+
+export const SITE_ENGINES = ENGINE_ORDER.map((id) => ({ id, name: ENGINE_REGISTRY[id].name, state: stateOf(id) }));
+export const SITE_SURFACES = SURFACE_ORDER.map((id) => ({ id, state: stateOf(id) }));
+/** widened to the contract type, so a literal `'soon'` can still be compared with `'built'` */
+export const SITE_TEMPLATES: readonly TemplateEntry[] = TEMPLATE_ORDER.map((id) => TEMPLATE_REGISTRY[id]);

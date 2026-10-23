@@ -9,7 +9,9 @@
 ```
 app/                       Next.js 14 (App Router) · React 18 · TS strict · Tailwind · Supabase
   src/app/                 routes
-    page.tsx + _site/      the public site (uwumat9.com)
+    page.tsx + _site/      the public site (uwumat9.com) — ADR-063: content.ts (site-only copy, both
+                           voices behind one type) · sections/* (one component per section, composed
+                           by /, /pricing, /faq, /features) · SiteNav · SiteFooter · SitePageShell
     (auth)/                login · signup · forgot — Server Actions, Supabase Auth
     (dashboard)/           the workspace (dashboard.uwumat9.com), one layout = one read
       overview engines workflows runs servers team billing settings account help

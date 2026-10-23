@@ -3,6 +3,7 @@
 import { cn } from '@/lib/cn';
 import { stateOf, type BrokerItemId } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
+import { templateState, type TemplateId } from '@/lib/templates/catalog';
 import { Icon } from '@/components/ui/Icon';
 
 /**
@@ -21,9 +22,18 @@ const SOON_LOOK = 'border-dashed border-ink-300 bg-ink-50 text-ink-500';
 
 /** The badge on its own. Renders nothing for a built item — built needs no label. */
 export function SoonBadge({ id, className }: { id: BrokerItemId; className?: string }) {
-  const t = useT();
   if (stateOf(id) === 'built') return null;
+  return <SoonMark className={className} />;
+}
 
+/** The same badge for a catalogue template: `lib/templates/catalog` answers, the call site cannot. */
+export function TemplateSoonBadge({ id, className }: { id: TemplateId; className?: string }) {
+  if (templateState(id) === 'built') return null;
+  return <SoonMark className={className} />;
+}
+
+function SoonMark({ className }: { className?: string }) {
+  const t = useT();
   return (
     <span
       className={cn(

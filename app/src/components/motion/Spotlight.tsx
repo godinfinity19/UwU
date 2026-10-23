@@ -25,9 +25,14 @@ import { cn } from '@/lib/cn';
  * motion. The 240ms fade is a CSS transition, which `globals.css` clamps to 0.001ms
  * under the preference — so it appears instantly there instead of easing in.
  *
- * The paint itself lives in `.spotlight::after` (and `.spotlight-ink::after` for ink
- * surfaces, where the light has to be white). A pseudo-element rather than a real
- * child so it cannot become a flex or grid item in whatever card it is dropped into.
+ * The paint itself lives in `.spotlight::after` in `globals.css` (white on glass,
+ * fainter white on ink). A pseudo-element rather than a real child so it cannot
+ * become a flex or grid item in whatever card it is dropped into.
+ *
+ * Give this element the pane's own material (`className="card …"`) rather than
+ * wrapping a `<Card>` in it: the light sits at `z-index: -1` inside this element's
+ * stacking context, so it only lands between fill and text when this element IS
+ * the pane.
  */
 export function Spotlight({
   children,
@@ -36,7 +41,7 @@ export function Spotlight({
 }: {
   children: ReactNode;
   className?: string;
-  /** ink surfaces need a white light; brand orange at 9% over ink-900 is invisible */
+  /** ink surfaces get a fainter light — full-strength white over ink-900 reads as a hole in the pane */
   tone?: 'paper' | 'ink';
 }) {
   const ref = useRef<HTMLDivElement>(null);

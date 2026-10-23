@@ -11,8 +11,8 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { ButtonLink } from '@/components/ui/Button';
 import { Card, CardHead } from '@/components/ui/Card';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
-import { Icon } from '@/components/ui/Icon';
 import { StatusPill, Tag, type Tone } from '@/components/ui/Pill';
+import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
 import { Empty } from '@/components/ui/States';
 
 const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', error: 'bad', removed: 'neutral' } as const satisfies Record<WorkflowInstall['status'], Tone>;
@@ -101,12 +101,7 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
     >
       <div className="flex items-start justify-between gap-2">
         <Tag>{t(`wf.cat.${entry.category}`)}</Tag>
-        {soon ? (
-          <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-500 ltr:tracking-wide">
-            <Icon name="lock" size={10} strokeWidth={2} />
-            {t('cap.soon')}
-          </span>
-        ) : null}
+        <TemplateSoonBadge id={entry.id} />
       </div>
       <div>
         <h3 className="text-card font-semibold text-ink-900">{t(`tpl.${entry.id}.name`)}</h3>

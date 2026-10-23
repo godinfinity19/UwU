@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { IBM_Plex_Sans_Arabic } from 'next/font/google'
 import Script from 'next/script'
+import { SITE_META } from '@/app/_site/content'
 import { MascotProvider } from '@/components/uwu/useMascot'
 import { DEFAULT_LOCALE } from '@/lib/i18n'
 import { PrefsProvider } from '@/lib/prefs'
@@ -32,34 +33,24 @@ const arabic = IBM_Plex_Sans_Arabic({
 })
 
 export const metadata: Metadata = {
-  title: 'UwUMat9 — Unified Automation Broker & AI Content Factory',
-  description:
-    'Enterprise Automation Broker OS orchestrating n8n, Zapier, Albato, and Make workflows alongside an autonomous AI Reels & Shorts production and multi-platform publishing studio.',
+  metadataBase: new URL('https://uwumat9.com'),
+  title: { default: SITE_META.title, template: '%s' },
+  description: SITE_META.description,
   applicationName: 'UwUMat9',
-  keywords: [
-    'UwUMat9',
-    'Automation Broker',
-    'AI Content Factory',
-    'Reels Automation',
-    'Shorts Studio',
-    'n8n',
-    'Zapier',
-    'Albato',
-    'Make',
-    'AWS',
-  ],
+  keywords: ['UwUMat9', 'automation broker', 'n8n', 'workflow automation', 'managed n8n server', 'no-code automation', 'Arabic automation'],
   openGraph: {
-    title: 'UwUMat9 — Unified Automation Broker & AI Content Factory',
-    description:
-      'One unified control plane orchestrating global automation engines and autonomous short-form video production.',
+    title: SITE_META.title,
+    description: SITE_META.ogDescription,
     type: 'website',
     locale: 'en_US',
+    alternateLocale: ['ar_EG'],
     siteName: 'UwUMat9',
   },
+  twitter: { card: 'summary', title: SITE_META.title, description: SITE_META.ogDescription },
 }
 
 export const viewport: Viewport = {
-  themeColor: '#FBFAF7',
+  themeColor: '#F7F8FC',
   width: 'device-width',
   initialScale: 1,
 }

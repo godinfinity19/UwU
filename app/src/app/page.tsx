@@ -8,20 +8,20 @@ import { Landing } from './_site/Landing';
 export const dynamic = 'force-dynamic';
 
 /**
- * The root domain — uwumat9.com — is the public company & broker platform site.
+ * The root domain — uwumat9.com — is the public broker site.
  *
  * `dashboard.uwumat9.com` never renders `<Landing />`: both `middleware.ts` and
- * this server component guard `/` by host so even a client-side RSC prefetch on
+ * this server component guard `/` by host, so even a client-side RSC prefetch on
  * the dashboard host redirects straight to `/overview`.
  *
- * The descriptions name engines, so they are composed from the engine registry
- * in `content.ts` — a search snippet is the page too (ADR-058).
+ * The description names engines, so it is composed from the registry in
+ * `content.ts` — a search snippet is the page too (ADR-058).
  */
 export const metadata: Metadata = {
-  title: 'UwUMat9 — The Intelligent Automation Broker',
+  title: SITE_META.title,
   description: SITE_META.description,
   openGraph: {
-    title: 'UwUMat9 — The Intelligent Automation Broker',
+    title: SITE_META.title,
     description: SITE_META.ogDescription,
     type: 'website',
   },

@@ -545,16 +545,19 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...rest }: IconProps)
 /**
  * The brand mark — the real logo, in one place.
  *
- * This used to be a hand-drawn SVG standing in for a mark that did not exist yet.
- * It does exist, so this is it: `public/brand/logo.png`, the 1024px master.
- *
  * It stays a single component rather than an `<Image>` at each call site for the
  * ordinary reason — the rail, the site header, the footer, the auth screen and the
  * preview frame all show the same mark, and five copies of a path is five places
  * to forget when it changes.
  *
- * `next/image` and not `<img>`: the master is 1 MB and this renders at 24–30px.
- * Unoptimised, every one of those five slots would ship the full megabyte.
+ * It points at `logo-96.png` (9 KB), not the 1254px master (777 KB), and it is
+ * `unoptimized` on purpose. The mark is drawn at 18–30px, so 96px covers a 3×
+ * screen. And on Cloudflare Workers `/_next/image` is a pass-through unless an
+ * `IMAGES` binding exists (OpenNext: "the original image is returned if
+ * `env.IMAGES` is undefined") — there is none, so the optimiser this used to
+ * rely on was handing every page the full master. Regenerate the small file
+ * from `public/brand/logo.png` whenever the master changes.
+ *
  * `aria-hidden` because every call site already has its own label — the mark is
  * never the accessible name of anything.
  */
@@ -567,10 +570,11 @@ export function Logomark({ size = 30 }: { size?: number }) {
       className="inline-flex shrink-0 select-none items-center justify-center rounded-in bg-ink-900 shadow-hair ring-1 ring-white/15"
     >
       <Image
-        src="/brand/logo.png"
+        src="/brand/logo-96.png"
         alt=""
         width={innerSize}
         height={innerSize}
+        unoptimized
         draggable={false}
         aria-hidden
         className="shrink-0 select-none object-contain"

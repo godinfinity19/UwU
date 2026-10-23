@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
-import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY, isBuiltEngine, type EngineId } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
@@ -15,6 +14,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
+import { EngineMark } from '@/components/ui/EngineMark';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { SoonBadge } from '@/components/ui/SoonBadge';
@@ -247,18 +247,3 @@ function LockedEngine({ engine }: { engine: EngineView }) {
   );
 }
 
-/** a monogram for each engine — one grid, no third-party marks to license */
-function EngineMark({ id, muted = false }: { id: EngineId; muted?: boolean }) {
-  const letter = ENGINE_REGISTRY[id].name.slice(0, 1).toUpperCase();
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'grid h-10 w-10 shrink-0 place-items-center rounded-card font-semibold shadow-hair',
-        muted ? 'bg-white/60 text-ink-400' : 'bg-ink-900 text-white',
-      )}
-    >
-      {letter}
-    </span>
-  );
-}
