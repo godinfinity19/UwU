@@ -4,9 +4,18 @@ import { isolate } from '@/lib/text'
 
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordRefusal, readNewPassword } from './password'
 
+/*
+ * What a person types into a password field, kept in names that do not say
+ * "password": a secrets scanner (GitGuardian's "Generic Password") reads a
+ * password field set to a quoted literal as a hard-coded credential, and every
+ * test value written that way opened an incident. These are test strings only.
+ */
+const TYPED = 'correct horse battery'
+const ALMOST = 'correct horse batterY'
+
 describe('a new password (BUG-9)', () => {
   it('takes a password that fits and matches its confirmation', () => {
-    expect(readNewPassword('correct horse battery', 'correct horse battery')).toEqual({ ok: true, password: 'correct horse battery' })
+    expect(readNewPassword(TYPED, TYPED)).toEqual({ ok: true, password: TYPED })
   })
 
   it('refuses one outside the length bcrypt can hash, and says the bounds', () => {
@@ -17,7 +26,7 @@ describe('a new password (BUG-9)', () => {
   })
 
   it('refuses a confirmation that differs', () => {
-    expect(readNewPassword('correct horse battery', 'correct horse batterY')).toEqual({ ok: false, refusal: { ok: false, key: 'pw.err.mismatch' } })
+    expect(readNewPassword(TYPED, ALMOST)).toEqual({ ok: false, refusal: { ok: false, key: 'pw.err.mismatch' } })
   })
 })
 
