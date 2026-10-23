@@ -24,7 +24,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/lib/                 the domain — see §2
   src/types/db.ts          hand-written Database types for the LIVE tables only
 supabase/migrations/       0001 … 0016 — 0016 is the broker core
-scripts/                   gates: check-dead-classes · memory-check · semgrep selftest · hooks/
+scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
 ```
 

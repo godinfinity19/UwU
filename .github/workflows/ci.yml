@@ -138,6 +138,11 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # The session log's lint is part of the gate below; its own tests run first
+      # so a broken rule cannot pass a broken block (W-26).
+      - name: Session log lint tests
+        run: npm run memory:test
+
       - name: Memory freshness
         run: npm run memory:strict
 

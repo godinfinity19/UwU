@@ -65,7 +65,10 @@ Every non-trivial judgement gets an entry *including the ones that went nowhere*
 rejected option with its reason is worth as much as an accepted one — `kind: mistake` is
 mandatory whenever you got something wrong (alongside its `ME-*` row: the journal keeps the
 story, `ISSUES.md` keeps the lesson), **`why` may never be empty**, and it is written in
-**English** because it is translated on the way out.
+**English** because it is translated on the way out. **`memory-check` fails a block it cannot read**
+(`scripts/session-log-lint.mjs`, `W-26`): a one-line value may not hold `": "` or open with a backtick, a
+bracket or a quote it does not close — put such text in a folded value (`why: >-`, the text on the lines
+below). The first seven blocks are frozen as written; four of them are not valid YAML.
 
 If you are ever unsure whether a rule applies — **it applies.** When these files and
 your instinct disagree, the files win. When the files are silent, follow the

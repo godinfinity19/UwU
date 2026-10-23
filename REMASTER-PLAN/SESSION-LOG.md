@@ -735,3 +735,320 @@ entries:
     why: Stated rather than implied; the files touched were found by grep and by reading the modules named in the register.
     evidence: memory-check WARN "Graphify — لا يوجد رسم".
 ```
+
+## 2026-10-23 · main · ADR-069…072 — the engine's own workflows, honest errors, keys replaced in place, tests at every door, accessibility, and the reseller decision
+
+```yaml
+entries:
+  - kind: decision
+    what: An engine's own workflows are read live through the port when someone opens them, never stored; switching one is confirmed in both directions; controls are rendered by role (ADR-069, 4d71ecd).
+    why: >-
+      The engine is the truth and a stored copy goes stale the moment someone
+      edits there, and workflow names are more customer data to protect and
+      delete. listWorkflows and setWorkflowActive existed in both adapters and
+      nothing called them. Viewers were being offered Test and Remove only to be
+      refused by the server.
+    evidence: ADR-069; (dashboard)/engines/engine-workflows.tsx; lib/org/role-context.tsx.
+
+  - kind: rejected
+    what: Storing the workflow list and refreshing it on sync; loading it with the page; confirming only "off"; asking every Make customer for scenarios:write.
+    why: >-
+      A second copy to keep honest; every page view would call every engine
+      with its key; "on" acts outside the page too (a workflow that messages
+      customers starts doing it); a write token held for the many who only
+      watch.
+    evidence: ADR-069 alternatives.
+
+  - kind: mistake
+    what: Put ltr-num (direction ltr) on a sentence that comes from t() in the workflows panel and the connection card; Arabic sentences were laid out left-to-right with the full stop misplaced.
+    why: >-
+      ltr-num is for values, not sentences; the className was copied from an
+      element that displays a value. Caught in the next screenshot, before any
+      deploy. Filed as ME-22.
+    evidence: 4d71ecd → 361ece9; ISSUES ME-22.
+
+  - kind: decision
+    what: A stored engine error is the port's EngineError as JSON, decoded by the loader and worded when read; 401 is unauthorized and 403 is forbidden with the engine's own line (ADR-070, 361ece9).
+    why: >-
+      The card printed an English technical line in both languages while the
+      toast for the same test spoke from the message table; and a Make token
+      without scenarios:write, or a plan without API access (SC403), was told
+      to check a key that works, with Make's reason dropped.
+    evidence: lib/engines/errors.ts, lib/engines/error-codec.ts, lib/engines/http.ts; CL-56, CL-57.
+
+  - kind: rejected
+    what: Storing a message key and params; a last_error_kind column; parsing old describe() lines back into kinds.
+    why: >-
+      A stored key ties rows to the interface's vocabulary; a column is one more
+      migration for the owner to paste for what one JSON text holds; no
+      production row has an old line (0016 is not applied) and a guessed kind is
+      the misdirection being fixed.
+    evidence: ADR-070 alternatives.
+
+  - kind: mistake
+    what: The first version of the error codec put the zod schema in the module the connection card imports, adding about 14 kB to /engines' client bundle.
+    why: >-
+      A client component that imports a zod schema ships zod. Split into a
+      zod-free wording module and a server-side decoder after reading the route
+      table. Not filed as ME — the route table caught it before commit; recorded
+      as a rule in CLAUDE.md's engines notes.
+    evidence: CHANGELOG ("kept apart after the first version put zod into /engines' client bundle, +14 kB"); /engines stays at 195 kB.
+
+  - kind: decision
+    what: A connection takes a new key in place — tried on its own stored address, written only if the engine accepts it (ADR-071, b850c8a).
+    why: >-
+      Since ADR-069 a Make connection needs scenarios:write to switch, and the
+      only way to give a working connection another key was to remove it, which
+      cascades its installs and run history (PRD-12).
+    evidence: replaceEngineKey in (dashboard)/engines/actions.ts; engines/access.ts; CL-58.
+
+  - kind: rejected
+    what: Letting the connect form overwrite a working key; storing the new key even when the probe fails; letting the address change along with the key.
+    why: >-
+      The "already connected" refusal exists so connecting twice by mistake
+      cannot swap a working key; storing a refused key can only make a working
+      connection worse; changing where a connection points is the move SEC-41
+      showed to be dangerous.
+    evidence: ADR-071 alternatives.
+
+  - kind: decision
+    what: Server code is tested at its boundary with an in-memory Supabase that records every query, its client and its filters; each guard is removed once to watch its test fail.
+    why: >-
+      A test that checks only the result cannot see a dropped org_id filter —
+      the result looks the same with one tenant seeded. Seeding a second
+      organization's rows and asserting the filters makes the isolation itself
+      the thing under test.
+    evidence: src/test/fake-supabase.ts; 3a8b2b1, 53b0e96; eleven guards removed in turn, eleven tests failed.
+
+  - kind: measurement
+    what: The SSRF guard accepted https://[::ffff:7f00:1] and https://[::ffff:a9fe:a9fe] (169.254.169.254) as public addresses.
+    why: >-
+      The URL parser rewrites [::ffff:127.0.0.1] into hexadecimal groups and
+      isPrivateIPv6 matched only the dotted spelling; it also missed fe90::/10,
+      fec0::, ::a.b.c.d, NAT64, 6to4 and Teredo. Fixed by reading the literal
+      into eight groups and judging the value (SEC-44). Impact on Workers is
+      near nil, since a Worker cannot reach private networks, but the guard is
+      meant to be right anywhere.
+    evidence: 132046d; lib/net/safe-url.test.ts — 12 new cases, the old code failed two.
+
+  - kind: measurement
+    what: /workflows measured 572px wide on a 390px phone after "In your engines" was added.
+    why: >-
+      A sentence had been placed in CardHead's sub, a nowrap count label. Only
+      measuring document scrollWidth showed it; a screenshot just looked wider.
+      Moved to its own line, then all 22 preview page/state pairs re-measured at
+      390px in both languages.
+    evidence: 53398b2; scrollWidth == viewport on every pair.
+
+  - kind: decision
+    what: The overview's "needs attention" alert follows the kind of the last test's stored error instead of calling every failure "not responding".
+    why: An engine that answered and refused the key was being reported as unreachable, which sends the owner to check the wrong thing.
+    evidence: lib/workspace/derive.ts; derive.test.ts, one case per kind; 53398b2.
+
+  - kind: measurement
+    what: Loading framer-motion after the page (async LazyMotion, m.* components) took about 29 kB off every route, and left the scroll entrances at opacity 0 in three of five fresh loads.
+    why: >-
+      On 11.15 a motion element's state is created during render with that
+      render's props, and the insertion effect forwards new props only after the
+      first layout effect; an element created after the page mounted can keep a
+      discarded render's props. framer-motion's visualElementStore showed
+      animate 'hidden' while React's state said 'shown'. The same probe on the
+      previous code showed every entrance in every load.
+    evidence: next build route sizes (/ 198 → 169 kB, /overview 194 → 165 kB); frame-by-frame opacity trace of [data-reveal]; ADR-072.
+
+  - kind: decision
+    what: The animation engine stays synchronous; revisit on a framer-motion release that compares props in the insertion effect (14.6.0 or later) once it is old enough to adopt (ADR-072, 4ffe0d0).
+    why: The saving is real but invisible content is a broken page; the upstream fix was published the day before.
+    evidence: ADR-072; framer-motion 12.43.0 and 14.6.0 published sources read.
+
+  - kind: rejected
+    what: A workaround on 11.15 (forcing one more render after the commit through a hidden watcher element); upgrading to 14.6.0 now; synchronous LazyMotion with domAnimation.
+    why: >-
+      The workaround depends on the internals it works around and covers one of
+      the two upstream fixes; 14.6.0 was one day old and three majors away
+      against a two-week adoption rule; layoutId (rail, dock, segmented control)
+      needs domMax, and domMax loaded synchronously saves nothing.
+    evidence: ADR-072 alternatives.
+
+  - kind: mistake
+    what: Checked the lazy-loading change once, saw the content, called it done and moved on to the failure path; a later check with a different wait found it hidden.
+    why: >-
+      A timing race does not show in one run, and the probe's own request
+      interception changed the timing. Caught before commit and reverted. Filed
+      as ME-23 with a §3 trap: load several times, trace over time, and run the
+      same probe on the code before the change. The mechanical motion. → m.
+      rename had also rewritten a comment (lib/motion.ts → lib/m.ts).
+    evidence: ISSUES ME-23; ADR-072.
+
+  - kind: decision
+    what: Deleted RevealRow and every motion variant nobody imported, and stopped exporting STAGGER and HERO_BEAT.
+    why: Prefer deletion (A4); left from the clip-era hero. Route sizes did not move because the bundler had already dropped them — the gain is for the reader.
+    evidence: 4ffe0d0; grep import counts 0.
+
+  - kind: measurement
+    what: A Supabase "Database error saving password hash" would have been shown as "that password is too easy to guess".
+    why: >-
+      Sign-up matched refusals on words, and the word "password" appears in
+      unrelated database errors. The forms now map Supabase's error codes first
+      (the codes @supabase/auth-js 2.118 declares) and pass an unknown coded
+      error on as Supabase's own isolated line instead of guessing.
+    evidence: 84a4665; (auth)/login/actions.test.ts (51), account (12), password (6) — 69 new tests.
+
+  - kind: measurement
+    what: With the CPU throttled ×4, the landing showed English for about 0.9 s and /login for about 1 s before switching to Arabic; /about and /pricing about 0.8 s.
+    why: Measured from the first frame, not from a screenshot after load, because a screenshot only ever shows the end state.
+    evidence: locale-flash probe; 3d4d7b9; PRD-13.
+
+  - kind: decision
+    what: Pages already rendered per request (landing, sign-in, sign-up, recovery) read the locale cookie on the server and nest PrefsProvider; a switch made in a nested provider is passed to the enclosing one.
+    why: Those pages were dynamic anyway, so reading the cookie costs nothing more; without the hand-off the mascot under the root provider kept the old language.
+    evidence: app/page.tsx; (auth)/layout.tsx; lib/prefs.tsx setEnclosingLocale.
+
+  - kind: rejected
+    what: Making the static public pages dynamic to fix their first paint now (PRD-13 option a).
+    why: >-
+      Every visit would spend Worker CPU, and the free plan allows 10 ms a
+      request — the same owner decision as W-21. The right fix is a [lang]
+      route segment with both versions prebuilt, which is a restructure of the
+      public routes; registered with three options instead.
+    evidence: ISSUES PRD-13.
+
+  - kind: decision
+    what: Pinned every action in CI and Deploy to a commit (the commits v4 pointed to that day) and gave Dependabot a seven-day cooldown (SEC-32 → CL-59, d75c625).
+    why: A tag can be moved to other code and a commit cannot; pinning the same commits means nothing runs differently today. Security updates are not delayed by the cooldown.
+    evidence: .github/workflows/ci.yml, deploy.yml; git ls-remote for the tag SHAs (gh api to actions/checkout was blocked in the sandbox).
+
+  - kind: measurement
+    what: Deploy run 40007119644 shipped d75c625; every gate re-ran and the smoke step matched /api/health's commit on both hosts.
+    why: >-
+      The deploy is only "done" when the live site reports the commit. It also
+      warned that the pinned actions target Node 20 and were forced onto Node 24,
+      and that ubuntu-latest moves to Ubuntu 26 — registered as W-25 rather than
+      fixed blind.
+    evidence: Actions run 40007119644; ISSUES W-25.
+
+  - kind: measurement
+    what: GitGuardian's three "Generic Password" incidents on 56a02f7 and 68124c2 were UI labels and a test passphrase, not credentials.
+    why: >-
+      GitGuardian reads any password-named field set to a quoted literal as a
+      hard-coded credential; gitleaks does not flag these. Answered with code,
+      not only with "ignore": tests now keep typed values in neutral constants,
+      and the owner closes the three as false positives.
+    evidence: f91208a; CHANGELOG Security; ISSUES §3 GitGuardian trap.
+
+  - kind: decision
+    what: The owner's migration check is one query returning one row of five named true/false columns, proven on PGlite after every migration, and naming what is missing.
+    why: >-
+      The owner is not a developer; reading policy SQL is not a check he can do,
+      but "all five say true" is. Running it on a real Postgres in a test means
+      the check cannot drift from the migrations it describes.
+    evidence: supabase/checks/after-0018.sql; src/test/sql/owner-check.test.ts (4); OWNER_TASKS د-٧.
+
+  - kind: mistake
+    what: The owner-check test selected migrations with a string comparison (file > '0014'), which re-applied 0014.
+    why: >-
+      '0014_x.sql' sorts after '0014'. Fixed by comparing the numeric prefix.
+      Not filed as ME — the first run caught it.
+    evidence: owner-check.test.ts filter Number(file.slice(0, 4)) > 14.
+
+  - kind: decision
+    what: The owner decided UwUMat9 stays the reseller of servers; the customer-account model is rejected outright.
+    why: >-
+      In his words, not being the reseller and asking the customer for
+      permissions is forbidden — the whole business stops on it. Recorded on
+      ADR-056 and PRD-11 as his decision.
+    evidence: owner message 2026-10-23 21:58; DECISIONS ADR-056 status note; ISSUES PRD-11.
+
+  - kind: rejected
+    what: The model this session had proposed for PRD-11 — the server sits in the customer's own provider account and we administer it.
+    why: Rejected by the owner; it is the model he named as forbidden.
+    evidence: ISSUES PRD-11 (struck through, with the owner's words).
+
+  - kind: measurement
+    what: n8n's LICENSE.md permits distributing or providing the software to others only free of charge for non-commercial purposes; Hostinger's n8n page names no partnership with n8n; n8n's FAQ is silent on provider templates; Activepieces' core is MIT with commercial ee folders.
+    why: >-
+      The owner asked why Hostinger can install n8n if we cannot. The public
+      record shows either an unpublished agreement or a zone n8n is silent on —
+      neither is permission for us.
+    evidence: claude.ai Project doc claude/reseller-servers-research.ar.md (addendum with sources).
+
+  - kind: decision
+    what: Kept PRD-11 open at high severity with three paths that keep us the reseller — a commercial agreement with n8n, resold servers running an engine whose licence allows it (Activepieces core), and n8n as "connect your own engine" — and chose none of them.
+    why: A licence agreement, a new engine and a provider are cost and legal decisions that are the owner's; an e-mail draft to sales@n8n.io and license@n8n.io was prepared for him to send.
+    evidence: ISSUES PRD-11; Project doc addendum.
+
+  - kind: measurement
+    what: axe-core 4.14 over 19 pages in both languages found 126 nodes across five rules; after the fixes it finds none at 1440px and at 390px.
+    why: >-
+      The overview's link cards were announced as "Engines" without the figure
+      or the line under it. This is an automated audit — no keyboard or
+      screen-reader pass was made — so it is not a WCAG conformance claim.
+    evidence: 9ef84c4; scratchpad axe reports per width; CI run 40011059997 green.
+
+  - kind: decision
+    what: A control is named by what it shows — no aria-label over visible words, sr-only words for context, decorative initials painted with a pseudo-element, card heads as h2, locked cards in lists as li › div[role=group].
+    why: >-
+      An aria-label replaces the visible text, hiding figures from screen
+      readers and breaking voice control (WCAG 2.5.3); initials written as
+      aria-hidden text still count as visible text for that rule, while
+      pseudo-element content does not.
+    evidence: components/ui/Card.tsx; shell/UserCard.tsx; CLAUDE.md design contract.
+
+  - kind: mistake
+    what: Measured "Arabic on the first paint" against a stale build — the old next-server still held port 3100 and the new server had died with EADDRINUSE in a log that was not read.
+    why: >-
+      next start renames its process to next-server, so the stop command that
+      looked for "next start" found nothing; then pkill -f with that word in its
+      own command line killed the shell. The previous session had hit the same
+      pkill -f trap and recorded it only here, "not filed as ME — no product
+      effect", so it repeated. Filed as ME-24 with a §3 trap: a tooling trap
+      belongs in the register even when its effect is nil.
+    evidence: The page itself said "This page is from an earlier build"; ISSUES ME-24 and §3.
+
+  - kind: deviation
+    what: 9ef84c4 (the accessibility fixes) is pushed and green but not deployed; production is d75c625.
+    why: The owner's deploy approval covered the deploy he asked for; a new deploy of new code is asked for again.
+    evidence: CI run 40011059997; Deploy run 40007119644 was for d75c625.
+
+  - kind: measurement
+    what: graphify is not installed in this sandbox, so no graph was consulted.
+    why: Stated rather than implied; the files touched were found by grep, by the register, and by reading the modules the ADRs name.
+    evidence: memory-check WARN "Graphify — لا يوجد رسم".
+
+  - kind: measurement
+    what: Four of the first seven blocks in this file are not valid YAML, and nothing had ever parsed them.
+    why: >-
+      A plain value holding ": " (rows: 1, ssl: { ... }) or starting with a
+      backtick is a syntax error to a YAML parser, so a journal that parses
+      these blocks would drop or choke on half the sessions. Found because this
+      session's own block was validated before commit and one of its lines
+      failed the same way. Two of the four were written earlier today.
+    evidence: PyYAML over every fenced block — blocks 3, 4, 6 and 7 fail at block lines 41, 44, 10 and 103; ISSUES W-26.
+
+  - kind: mistake
+    what: This block's first draft had an evidence value that opened with a quoted phrase and continued after the closing quote.
+    why: >-
+      The same class of error as the four frozen blocks. Caught by parsing the
+      block before commit and fixed in place, since the block was not yet
+      committed. Not filed as ME — the gate added below now catches it.
+    evidence: yaml.parser.ParserError at the ME-24 entry's evidence line, before commit.
+
+  - kind: decision
+    what: Added scripts/session-log-lint.mjs, a no-dependency check of the header's fixed shape and of the one-line values that broke, run by memory-check as a FAIL and tested with node:test in the memory CI job.
+    why: >-
+      The memory job deliberately runs without npm install, and the fixed shape
+      leaves room for only a few failure modes, all known. The lint agrees with
+      a YAML parser on all eight blocks, line for line; each of its five rules
+      was removed once and a test failed.
+    evidence: scripts/session-log-lint.test.mjs (13); memory-check exit 1 on a probe block, exit 0 on the real file; .github/workflows/ci.yml memory job.
+
+  - kind: rejected
+    what: Repairing the four unreadable blocks; adding a YAML parser as a dependency of the gate; reporting the problem as a WARN.
+    why: >-
+      The file is append-only — a repaired block is a rewritten record; the
+      memory job needs no install by design and a parser would be the only
+      dependency of scripts/; and an advisory warning is the kind of rule this
+      repository has already seen decay (ME-5). The first seven blocks are
+      frozen by count, which append-only keeps stable.
+    evidence: scripts/session-log-lint.mjs FROZEN_BLOCKS = 7; ISSUES W-26.
+```

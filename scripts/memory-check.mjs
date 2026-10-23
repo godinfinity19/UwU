@@ -13,11 +13,14 @@
  *
  *     Do the memory files still describe the code that exists right now?
  *
- * It checks four kinds of lie:
- *   1. SILENCE   — code moved, the memory files did not.
- *   2. BAD MATH  — the header claims counts that do not match the rows below it.
- *   3. STALE MAP — the Graphify graph was built from an older commit.
- *   4. FAKE DATE — "last updated" says today but nothing was actually edited.
+ * It checks six kinds of lie:
+ *   1. SILENCE    — code moved, the memory files did not.
+ *   2. BAD MATH   — the header claims counts that do not match the rows below it.
+ *   3. STALE MAP  — the Graphify graph was built from an older commit.
+ *   4. FAKE DATE  — "last updated" says today but nothing was actually edited.
+ *   5. DIRTY TREE — code edited with no memory file touched (advisory).
+ *   6. UNREADABLE — a session block the outside journal could not parse
+ *                   (scripts/session-log-lint.mjs, ISSUES W-26).
  *
  * USAGE
  *   node scripts/memory-check.mjs            report only, always exit 0
@@ -30,6 +33,8 @@ import { execSync } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { lintSessionLog } from './session-log-lint.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const STRICT = process.argv.includes('--strict')
@@ -200,6 +205,23 @@ function checkWorkingTree() {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 6. UNREADABLE — a session block the journal cannot parse
+// ─────────────────────────────────────────────────────────────
+function checkSessionLog() {
+  const src = read('REMASTER-PLAN/SESSION-LOG.md')
+  if (!src) return
+  for (const { heading, problems } of lintSessionLog(src)) {
+    const more = problems.length > 5 ? `\n… و${problems.length - 5} غيرها` : ''
+    add(
+      'FAIL',
+      `SESSION-LOG — كتلة لا تقرؤها اليومية: ${heading.replace(/^## /, '').slice(0, 60)}`,
+      `${problems.slice(0, 5).join('\n')}${more}`,
+      'اطوِ القيمة (>-) أو ضعها بين علامتي تنصيص — في كتلتك التي لم تُدفع بعد فقط؛ الكتلة المدفوعة لا تُعدَّل أبدًا (W-26).',
+    )
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
 // run
 // ─────────────────────────────────────────────────────────────
 const counts = checkIssueCounts()
@@ -208,6 +230,7 @@ checkSilence('CHANGELOG.md', THRESHOLD.CHANGELOG)
 checkGraph()
 checkDate()
 checkWorkingTree()
+checkSessionLog()
 
 const fails = findings.filter((f) => f.level === 'FAIL')
 const warns = findings.filter((f) => f.level === 'WARN')
