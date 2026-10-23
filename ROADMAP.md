@@ -44,7 +44,8 @@ interface without touching the core.
 - **Fixed on the way:** `BUG-5` (a corrected key after a failed test answered "already connected") · `BUG-6` (the n8n status map read the prototype).
 - **What it unblocks:** customer zero without a server. Make is hosted by Make, so a free Make account can be connected and synced as soon as migration 0016 is applied (`INF-11`, `OWNER_TASKS` د-١١).
 - **Known limits:** `W-21` (10 scenarios read per sync) · `W-22` (shapes from Make's reference and SDK, not yet a live account).
-- **Next, in order:** owner applies 0016 and connects a Make account (د-١١) → the first template builder and the first real install → periodic run sync on a Cron Trigger (also closes `W-21`) → the managed-server provider (`INF-9`).
+- **Found while researching the reseller path (`PRD-11` 🔴):** n8n's licence FAQ allows installing and managing n8n on a client's server only "as long as you aren't also hosting for them" — ADR-056's "a server we sell, with n8n on it" is hosting. Proposed (owner's call, د-١٢): the server lives in the customer's own provider account and our platform administers it through delegated access — no upfront payment, the customer owns it, licence-clean. Providers, prices, referral programmes and a draft e-mail to n8n are in the claude.ai Project doc `claude/reseller-servers-research.ar.md`.
+- **Next, in order:** owner applies 0016 and connects a Make account (د-١١) → owner settles the server model (د-١٢) → the first template builder and the first real install → periodic run sync on a Cron Trigger (also closes `W-21`) → provisioning in the customer's account on the chosen provider (`INF-9`).
 
 **Earlier (2026-10-23): 🪟 The public site is the broker's, on glass, built from the product's own parts (ADR-063).** *(Its "next" list — legal facts, CSP, unused dependencies, deploy, Next 15 — is done: Done log.)*
 - **Rebuilt:** the landing (hero with a console drawn from product atoms · engines · how it works · what you get · the template catalogue · managed servers · pricing · FAQ · the ask), `/pricing`, `/faq` (four topics), `/features`, and the company pages (about · partners · careers · contact) — English and complete Arabic. Product nouns come from `lib/messages.ts`, built-or-soon from the two registries, materials from `globals.css`; `_site` fell from ~5,800 lines to ~1,630, `legacy-site.css` is gone, and no price is printed (`content.test.ts` enforces it). `PRD-8`, `W-17`, `W-20` closed (`CL-42`).
@@ -270,7 +271,7 @@ interface without touching the core.
 
 ## Backlog (prioritized — 2026-10-22)
 - [x] ~~**Owner:** choose where `n8n` runs~~ — ADR-056: a resold server per customer, administered by us
-- [ ] **Owner:** pick the server provider to resell, and the first server (customer zero = the owner's channel) — unblocks `INF-9` — decision
+- [ ] **Owner:** settle the server model first (`PRD-11`, د-١٢ — n8n's licence vs reselling hosting), then pick the provider and the first server — unblocks `INF-9` — decision
 - [ ] `BUG-3`: fix committed 2026-10-22 (`lib/oauth/origin.ts`); **owner** confirms with one real platform connect after the next deploy — S
 - [x] ~~**Owner:** language and landing-page claims~~ — ADR-057 (English primary, Arabic complete), ADR-058 (locked "Soon")
 - [x] ~~"Soon" badges from one built-or-soon source on the landing page and Connections~~ — `b733d0d`

@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Documentation
+- **`PRD-11` registered; ADR-056 marked under review (2026-10-23):** n8n's licence FAQ allows installing and managing n8n on a client's server only when we are not also hosting it, so "a server we sell, with n8n on it" needs a commercial licence or a different shape. Proposed: the server in the customer's own provider account, administered by us (owner decision د-١٢). Research — licence, providers, referral programmes, a draft e-mail to n8n — is the claude.ai Project doc `claude/reseller-servers-research.ar.md`.
+
 ### Added
 - **Make is the second built engine (2026-10-23, ADR-065):** `lib/make/{adapter,zones,index}.ts` implement `AutomationEnginePort` over Make's REST API v2 with a personal API token — connection test (organizations in the chosen zone → their scenarios), run sync (per-scenario logs, metadata only, at most 10 scenarios a sync — `W-21`), scenario list, install into the account's one team, start/stop, delete. The token goes only to the six published zone hosts, re-checked on every call; a token whose organizations live in another zone answers `engine.err.elsewhere`, naming the zones. `lib/engines/registry.ts`: `make` → `built`; `lib/engines/index.ts` wires `makeEngine`. Verified against Make's reference and `@makehq/sdk` 1.7.1, not a live account (`W-22`, `OWNER_TASKS` د-١١).
 - **`resolveBaseUrl` on the engine port:** each adapter decides where its key may go before anything is stored — n8n any http(s) address (query, fragment and credentials dropped), Make one of its zones (a dashboard URL pasted whole is stored as its zone). New port error `elsewhere`; form keys `engine.form.notHttp` / `engine.form.notEngineHost`.
