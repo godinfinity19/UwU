@@ -272,8 +272,8 @@ No half-features. No dead buttons. No silent skips.
   verify any change to how motion loads with several fresh loads, not one (`ME-23`).
 - **Copy is keys** (`lib/messages.ts`, ADR-057) and counts are plural-aware: `t('runs.count',
   { n })` picks `runs.count.one` / `.two` / `.many` when the table has them. **Every page is
-  rendered in the visitor's language on the first byte:** the dashboard layout, `(auth)/layout.tsx`
-  and `(site)/layout.tsx` read `readLocale()` and nest `PrefsProvider`. A new public page goes in
+  rendered in the visitor's language on the first byte:** the dashboard layout, `(auth)/layout.tsx`,
+  `(site)/layout.tsx` and `not-found.tsx` read `readLocale()` and nest `PrefsProvider`. A new public page goes in
   `app/(site)/` and its path in `lib/site-paths.ts` (`site-paths.test.ts` holds the two together) —
   check the other language from the first frame with the CPU throttled, not from a screenshot.
 - **The mascot** (`components/uwu/`): its words are keys (`mascot.*`) chosen in `mascot-popup.ts`, only for the poses something
