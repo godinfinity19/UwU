@@ -87,7 +87,7 @@ export function RunsView() {
 
       <RevealItem>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Metric label={t('runs.count')} value={String(view.data.runs.length)} />
+          <Metric label={t('runs.total')} value={String(view.data.runs.length)} />
           <Metric label={t('runs.rate')} value={view.runs.successRate === null ? '—' : `${Math.round(view.runs.successRate * 100)}%`} />
           <Metric label={t('runs.status.running')} value={String(view.runs.running.length)} />
         </div>

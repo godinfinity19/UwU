@@ -1,0 +1,55 @@
+import { notFound } from 'next/navigation';
+
+import { isDesignPreviewEnabled } from '@/lib/env';
+import { isLocale, type Locale } from '@/lib/i18n';
+import { PrefsProvider } from '@/lib/prefs';
+import { ACTIVE_FIXTURE, EMPTY_FIXTURE } from '@/lib/workspace/fixtures';
+import { DashboardShell } from '@/components/shell/DashboardShell';
+
+import { isPreviewPage } from './pages';
+import { PreviewPageBody } from './preview-pages';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * The design preview — the dashboard shell on fixture data, with no session
+ * and no database, so a page can be looked at (and screenshotted) in every
+ * state. It exists only when `UWU_DESIGN_PREVIEW=1` is set at runtime; the
+ * production Worker never sets it, so there it is a 404.
+ *
+ *   /design-preview/overview?state=empty|active&locale=en|ar
+ */
+export default function DesignPreviewPage({
+  params,
+  searchParams,
+}: {
+  params: { page: string };
+  searchParams: { state?: string; locale?: string };
+}) {
+  if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
+
+  const data = searchParams.state === 'empty' ? EMPTY_FIXTURE : ACTIVE_FIXTURE;
+  const locale: Locale = isLocale(searchParams.locale) ? searchParams.locale : 'en';
+  const org = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme Trading', slug: 'acme', avatarUrl: null, role: 'owner' as const, memberCount: data.memberCount };
+
+  return (
+    <PrefsProvider initialLocale={locale}>
+      <DashboardShell
+        data={data}
+        dropped={0}
+        degraded={[]}
+        failed={[]}
+        loadedAt="2026-10-23T08:15:00.000Z"
+        userName="Zac"
+        email="zac@example.com"
+        handle="zac"
+        avatarUrl={null}
+        activeOrg={org}
+        orgs={[org]}
+        role="owner"
+      >
+        <PreviewPageBody page={params.page} />
+      </DashboardShell>
+    </PrefsProvider>
+  );
+}

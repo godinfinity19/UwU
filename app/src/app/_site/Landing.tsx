@@ -23,6 +23,7 @@ import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Tag } from '@/components/ui/Pill';
 import { emitMascotEvent } from '@/components/uwu/useMascot';
+import './legacy-site.css';
 
 /**
  * The public site, built out of the product's own components.

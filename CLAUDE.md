@@ -221,41 +221,47 @@ No half-features. No dead buttons. No silent skips.
 - **Secrets never enter git.** Two different gates: `scripts/hooks/pre-commit` scans the **index** (`gitleaks git --staged`) and **fails closed** when gitleaks is missing; CI's `secrets` job scans the **pushed history** with `fetch-depth: 0` and cannot be skipped. Neither is sufficient alone — a history scan cannot see the secret you are adding now, and a hook cannot bind a clone that never ran `npm run setup`. `.gitleaksignore` holds **fingerprints only**; a bare path there would blind the hook permanently.
 - Tech debt: CSP still allows `unsafe-inline`/`unsafe-eval` (→ nonce-based); in-memory rate limiter (→ Redis or a Durable Object; on Workers it is also per isolate, never global). **Pending credential rotations are 12, not 5, and they are the one thing here nobody but the owner can do** — the canonical register with provenance is `docs/OWNER_TASKS.md` §د-١. The VPS ran every container on one flat `n8n_default` network with zero segmentation (ISSUES `SEC-10`); that VPS is gone, but the rule it teaches applies to every server we provision next.
 
-### ⚡ CURRENT design contract — Liquid Glass on paper (ADR-060, 2026-10-23)
-> **Binding for materials, motion and controls. Everything else in the persimmon-on-paper
-> section below (tokens, type, the token bridge, the data spine, "no fake actions", the
-> iron rules) still binds — read both.** Owner decision: "a completely glass design,
-> professional liquid Glassmorphism, Apple's design system, with a slightly transparent
-> cloudy gradient."
-- **The material is decided in three files:** `app/src/app/globals.css` (tokens `--glass-*`,
-  `--blur-*`, `--cloud-*`; materials `.surface-card` `.card` `.glass` `.surface-chrome`
-  `.surface-sidenav` `.sheet` `.btn-*` `.input-base` `.chip`), `app/tailwind.config.ts`
-  (radii, shadows, `backdropBlur`, `ease-brand`) and `components/ui/{Card,Button}.tsx`.
-  Restyle there; never hand-paint a surface at a call site.
-- **The cloud field** is `body::before` — fixed, five tinted radial bodies (persimmon warmth,
-  sky, lilac) under white clouds on paper, a 70s `transform` drift. It is the refraction
-  source: **nothing between it and a card may be opaque** (`bg-paper`/`bg-white` on a layout
-  wrapper hides it — the dashboard `main`, the sidebar, the auth grid and the 404 page lost
-  theirs). Sky and lilac are atmosphere only — **never a fill, border or text colour**;
-  persimmon stays the one accent.
-- **Three weights:** regular (62% white, blur 24 — cards), chrome (66% paper, blur 40 — bars,
-  rail), thick (82%, blur 44 — `.sheet` for modal/drawer/palette). Each pane = light hairline
-  `--glass-line-lt` + specular inset + the call site's `shadow-hair` for the dark outer line.
-  **Max two blurred layers stacked**; a tile inside a card is `.glass-tile` (no blur of its
-  own). Fields are 70% with an **ink** hairline.
-- **Every material has two fallbacks in ONE block** (`@supports not (backdrop-filter)` and
-  `prefers-reduced-transparency` → solid white, no blur). Add a material → add it to both.
-- **Controls are capsules.** Primary = `bg-brand-600` (white on brand-500 is 3.9:1 — fails AA at
-  button size), hover `brand-700`, inset highlight; secondary = glass capsule (`Button`
-  `outline`); press = `active:scale-[0.97]`, never a translate.
+### ⚡ CURRENT design contract — Liquid Glass v2 (ADR-060 + ADR-062, 2026-10-23)
+> **Binding for materials, field, type, radii, motion and controls. The token bridge, the
+> data-spine idea, "no fake actions" and the iron rules from persimmon-on-paper below still
+> bind — read both.** Owner decision: "a completely glass design, professional liquid
+> Glassmorphism, Apple's design system, with a slightly transparent cloudy gradient."
+- **The material is decided in three files:** `app/src/app/globals.css` (~430 lines: tokens
+  `--glass-*` `--blur-*` `--cloud-*` `--shadow-*`; materials `.surface-card` `.card` `.glass`
+  (regular) · `.surface-chrome` `.surface-sidenav` (chrome) · `.sheet` (thick) · `.glass-tile`
+  (fill + hairline, **no blur**) · `.scrim-dialog`; small parts `.eyebrow` `.rule-dotted` `.chip`
+  `.on-ink` `.skeleton` `.legal-prose`), `app/tailwind.config.ts` (scales) and
+  `components/ui/{Card,Button}.tsx`. Restyle there; never hand-paint a surface at a call site.
+- **The field is a sky** — `body::before` holds four tinted radial bodies (`--cloud-sky` ·
+  `--cloud-lilac` · `--cloud-peach` · `--cloud-mint`) with one 80 s `transform` drift;
+  `body::after` holds the white clouds. **Nothing between it and a card may be opaque.** The
+  tints are atmosphere only — never a fill, border or text colour; **persimmon is the one
+  accent** (`brand-600` for text and the primary, `brand-500` for marks).
+- **Neutrals are cool now:** `paper #F7F8FC` · `canvas #EEF1F8` · `ink-200 #D9DBE3` · `ink-150
+  #E4E6EE` · `ink-100 #ECEEF4` · `ink-50 #F4F5F9`; the ink text ladder is unchanged.
+- **Three weights:** regular 58% white / blur 22 (cards) · chrome 62% / blur 32 (bars, rail) ·
+  thick 82% / blur 44 (sheets, menus, palette, dock). **Max two blurred layers stacked** — a pane
+  inside a pane is `.glass-tile`. Every pane: light hairline `--glass-line-lt` + specular inset
+  (`--glass-specular`) + `shadow-hair`; floating ones `shadow-pop`.
+- **Every material has two fallbacks in ONE block each** (bottom of `globals.css`):
+  `@supports not (backdrop-filter)` → solid white; `prefers-reduced-transparency` → solid white,
+  no blur, no field. Add a material → add it to both lists.
+- **Type ladder (named steps, not Tailwind's):** `xs` 11.5 · `sm` 12.5 · `body` 13.5 · `card`
+  14.5 · `sub` 15.5 · `lead` 16.5 · `stat` 18 · `tile` 20 · `page` 24 · `hero` 26 · `kpi` 32 ·
+  `display` 38; mono `mono-xs|sm|lg`; `.eyebrow` for label caps (no tracking in Arabic).
+  **Radii:** `in` 12 · `lg` 14 · `xl` 16 · `card` 20 · `shell` 24 · `canvas` 28 · `full`.
+- **Controls are capsules.** Primary = `bg-brand-600` (white on brand-500 fails AA at button
+  size), hover `brand-700`; secondary = glass capsule (`Button` `outline`); press =
+  `active:scale-[0.97]`, never a translate. Fields: `inputClass` (white 70%, ink hairline).
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
-  same numbers. No inline bezier arrays in components (import `EASE`). Durations from
-  `lib/motion.ts` `DUR` only. `prefers-reduced-motion` = no movement, fades allowed.
-- **Radii:** `in` 12 · `lg` 14 · `xl` 16 · `card` 18 · `shell` 22 · `canvas` 26 · `full`.
-  Shadows stay short and low-alpha (the peach-haze trap in the config is still real).
-- **Visual QA is a screenshot, not a build:** `node shot.mjs <url> <png>` (playwright-core +
-  the preinstalled Chromium) against `next start` with placeholder env and **no**
-  `DASHBOARD_URL` (set to localhost it redirects `/login` to itself).
+  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement.
+- **Copy is keys** (`lib/messages.ts`, ADR-057) and counts are plural-aware: `t('runs.count',
+  { n })` picks `runs.count.one` / `.two` / `.many` when the table has them.
+- **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
+  the organisation group + help + account are behind the top-bar menu, search is a button.
+- **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
+  `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
+  (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px.
 
 ### persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30) — tokens, type, bridge, data spine: STILL BINDING; materials SUPERSEDED by Liquid Glass above
 > **Binding except where the Liquid Glass section above says otherwise. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier

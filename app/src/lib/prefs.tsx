@@ -63,6 +63,11 @@ export function PrefsProvider({
     if (saved && saved !== locale) {
       setLocaleState(saved);
     }
+    // Effects run child-first, so a nested provider (the dashboard, the design
+    // preview) stamps the document before the root one does. The root must not
+    // undo that: it only writes when it has something of its own to say — a
+    // cookie, or an initial locale that is not the default.
+    if (!saved && initialLocale === DEFAULT_LOCALE) return;
     if (typeof document !== 'undefined') {
       document.documentElement.lang = active;
       document.documentElement.dir = dirOf(active);

@@ -69,26 +69,42 @@ export const NUMERALS: 'latn' = 'latn';
 
 export type Translator = (key: MessageKey, params?: Params) => string;
 
+/**
+ * Plural variants live beside their key: `runs.count` is the general form and
+ * `runs.count.one` / `.two` / `.few` / `.many` / `.zero` override it when the
+ * `n` param falls in that CLDR category for the locale. Arabic has six
+ * categories and English two, so each table declares only the forms that
+ * read differently — the general form is the fallback for the rest.
+ */
+function pluralVariant(table: Record<string, string>, key: string, locale: Locale, params?: Params): string | undefined {
+  const n = params?.n;
+  if (typeof n !== 'number') return table[key];
+  const category = new Intl.PluralRules(tagOf(locale)).select(n);
+  return table[`${key}.${category}`] ?? table[key];
+}
+
 export function translatorFor(locale: Locale): Translator {
-  const table = MESSAGES[locale];
+  const table: Record<string, string> = MESSAGES[locale];
   return (key, params) => {
     /**
      * A parameter whose value is itself a message key is resolved first, so the
-     * derivation layer can pass `{ name: 'platform.tiktok' }` without knowing
-     * what language it will be read in. That is what lets a pure function build
-     * "TikTok — token expired" in either direction without ever holding a word.
+     * derivation layer can pass `{ name: 'eng.status.error' }` without knowing
+     * what language it will be read in.
      */
-    const resolved = params
+    const resolved: Params | undefined = params
       ? Object.fromEntries(
-          Object.entries(params).map(([k, v]) => [k, typeof v === 'string' && v in table ? table[v as MessageKey] : v]),
+          Object.entries(params).map(([k, v]): [string, string | number] => [
+            k,
+            typeof v === 'string' ? (table[v] ?? v) : v,
+          ]),
         )
       : undefined;
-    return interpolate(table[key], resolved);
+    return interpolate(pluralVariant(table, key, locale, resolved), resolved);
   };
 }
 
 export function translate(locale: Locale, key: MessageKey, params?: Params): string {
-  return interpolate(MESSAGES[locale][key], params);
+  return translatorFor(locale)(key, params);
 }
 
 /**

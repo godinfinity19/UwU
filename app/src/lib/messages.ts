@@ -104,6 +104,7 @@ const en = {
   'ov.alerts.title': 'Needs attention',
   'ov.alerts.none': 'Nothing needs your attention.',
   'ov.team': '{n} members',
+  'ov.team.one': '1 member',
 
   /* ── engines ──────────────────────────────────────────────────────────── */
   'eng.title': 'Engines',
@@ -115,9 +116,10 @@ const en = {
   'eng.zapier.desc': 'Triggers and actions across thousands of apps.',
   'eng.albato.desc': 'No-code integrations with field mapping between apps.',
   'eng.connections': '{n} connections',
-  'eng.connection': '1 connection',
+  'eng.connections.one': '1 connection',
   'eng.noConnections': 'Not connected yet',
   'eng.workflows': '{n} workflows on the engine',
+  'eng.workflows.one': '1 workflow on the engine',
   'eng.lastTested': 'Tested {when}',
   'eng.neverTested': 'Never tested',
   'eng.status.untested': 'Untested',
@@ -196,6 +198,7 @@ const en = {
   'runs.none.body': 'Connect an engine, then sync. Runs of your own workflows show up too.',
   'runs.none.noEngine': 'Connect an engine first — there is nothing to sync from.',
   'runs.synced': 'Synced {n} runs.',
+  'runs.synced.one': 'Synced 1 run.',
   'runs.syncFrom': 'Sync from {label}',
   'runs.col.workflow': 'Workflow',
   'runs.col.status': 'Status',
@@ -211,6 +214,8 @@ const en = {
   'runs.unnamed': 'Untitled workflow',
   'runs.ours': 'Installed by UwUMat9',
   'runs.count': '{n} runs',
+  'runs.count.one': '1 run',
+  'runs.total': 'Runs',
   'runs.rate': 'Success rate',
   'runs.running': '{n} running',
 
@@ -279,13 +284,16 @@ const en = {
   'alert.engineError': '{label} is not responding',
   'alert.installError': 'Workflow {id} failed to install',
   'alert.runsFailed': '{n} runs failed in the last 24 hours',
+  'alert.runsFailed.one': '1 run failed in the last 24 hours',
   'alert.serverPending': '{n} server requests in progress',
+  'alert.serverPending.one': '1 server request in progress',
 
   /* ── activity island ──────────────────────────────────────────────────── */
   'act.title': 'Activity',
   'act.quiet': 'All quiet',
   'act.running': '{n} running',
   'act.attention': '{n} need attention',
+  'act.attention.one': '1 needs attention',
   'act.empty': 'No active runs and nothing waiting on you.',
 
   /* ── command palette ──────────────────────────────────────────────────── */
@@ -307,6 +315,7 @@ const en = {
 
   /* ── rail ─────────────────────────────────────────────────────────────── */
   'rail.engines.on': '{n} engines online',
+  'rail.engines.on.one': '1 engine online',
   'rail.engines.off': 'No engine online',
   'rail.engines.cta': 'Manage engines',
 
@@ -408,6 +417,9 @@ const ar = {
   'ov.alerts.title': 'يحتاج انتباهك',
   'ov.alerts.none': 'لا شيء يحتاج انتباهك.',
   'ov.team': '{n} أعضاء',
+  'ov.team.one': 'عضو واحد',
+  'ov.team.two': 'عضوان',
+  'ov.team.many': '{n} عضوًا',
 
   'eng.title': 'المحرّكات',
   'eng.lede': 'محرّكات الأتمتة التي تعمل عليها مساراتك. اربط نسختك الخاصة، أو دعنا نشغّل واحدة لك.',
@@ -418,9 +430,14 @@ const ar = {
   'eng.zapier.desc': 'مشغّلات وإجراءات عبر آلاف التطبيقات.',
   'eng.albato.desc': 'تكاملات بلا كود مع مطابقة الحقول بين التطبيقات.',
   'eng.connections': '{n} اتصالات',
-  'eng.connection': 'اتصال واحد',
+  'eng.connections.one': 'اتصال واحد',
+  'eng.connections.two': 'اتصالان',
+  'eng.connections.many': '{n} اتصالًا',
   'eng.noConnections': 'غير مربوط بعد',
   'eng.workflows': '{n} مسار عمل على المحرّك',
+  'eng.workflows.one': 'مسار عمل واحد على المحرّك',
+  'eng.workflows.two': 'مسارا عمل على المحرّك',
+  'eng.workflows.few': '{n} مسارات عمل على المحرّك',
   'eng.lastTested': 'اختُبر {when}',
   'eng.neverTested': 'لم يُختبر بعد',
   'eng.status.untested': 'غير مختبَر',
@@ -497,6 +514,9 @@ const ar = {
   'runs.none.body': 'اربط محرّكًا ثم زامِن. تشغيلات مساراتك الخاصة تظهر أيضًا.',
   'runs.none.noEngine': 'اربط محرّكًا أولًا — لا يوجد ما يُزامَن منه.',
   'runs.synced': 'تمت مزامنة {n} تشغيلات.',
+  'runs.synced.one': 'تمت مزامنة تشغيل واحد.',
+  'runs.synced.two': 'تمت مزامنة تشغيلين.',
+  'runs.synced.many': 'تمت مزامنة {n} تشغيلًا.',
   'runs.syncFrom': 'زامِن من {label}',
   'runs.col.workflow': 'مسار العمل',
   'runs.col.status': 'الحالة',
@@ -512,6 +532,10 @@ const ar = {
   'runs.unnamed': 'مسار بلا اسم',
   'runs.ours': 'مثبَّت عبر UwUMat9',
   'runs.count': '{n} تشغيلات',
+  'runs.count.one': 'تشغيل واحد',
+  'runs.count.two': 'تشغيلان',
+  'runs.count.many': '{n} تشغيلًا',
+  'runs.total': 'التشغيلات',
   'runs.rate': 'نسبة النجاح',
   'runs.running': '{n} يعمل الآن',
 
@@ -574,12 +598,19 @@ const ar = {
   'alert.engineError': '{label} لا يستجيب',
   'alert.installError': 'فشل تثبيت مسار العمل {id}',
   'alert.runsFailed': '{n} تشغيلات فشلت خلال آخر ٢٤ ساعة',
+  'alert.runsFailed.one': 'تشغيل واحد فشل خلال آخر ٢٤ ساعة',
+  'alert.runsFailed.two': 'تشغيلان فشلا خلال آخر ٢٤ ساعة',
+  'alert.runsFailed.many': '{n} تشغيلًا فشل خلال آخر ٢٤ ساعة',
   'alert.serverPending': '{n} طلبات خوادم قيد التنفيذ',
+  'alert.serverPending.one': 'طلب خادم واحد قيد التنفيذ',
+  'alert.serverPending.two': 'طلبا خادمين قيد التنفيذ',
+  'alert.serverPending.many': '{n} طلب خادم قيد التنفيذ',
 
   'act.title': 'النشاط',
   'act.quiet': 'كل شيء هادئ',
   'act.running': '{n} يعمل الآن',
   'act.attention': '{n} يحتاج انتباهك',
+  'act.attention.one': 'بند واحد يحتاج انتباهك',
   'act.empty': 'لا تشغيلات نشطة ولا شيء بانتظارك.',
 
   'cmd.placeholder': 'اكتب صفحة أو محرّكًا أو تشغيلًا…',
@@ -598,6 +629,9 @@ const ar = {
   'err.unexpected': 'حدث خطأ ما. لم يتغيّر شيء.',
 
   'rail.engines.on': '{n} محرّكات متصلة',
+  'rail.engines.on.one': 'محرّك واحد متصل',
+  'rail.engines.on.two': 'محرّكان متصلان',
+  'rail.engines.on.many': '{n} محرّكًا متصلًا',
   'rail.engines.off': 'لا محرّك متصل',
   'rail.engines.cta': 'إدارة المحرّكات',
 
@@ -611,7 +645,11 @@ const ar = {
   'time.justNow': 'الآن',
   'time.never': 'أبدًا',
   'time.unknown': '—',
-} as const satisfies Record<keyof typeof en, string>;
+} as const;
+
+/* Arabic must cover every English key (extra plural variants are allowed). */
+const _parity: Record<keyof typeof en, string> = ar;
+void _parity;
 
 export const MESSAGES = { ar, en } as const;
 export type MessageKey = keyof typeof en;

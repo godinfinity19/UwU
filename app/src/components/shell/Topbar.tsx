@@ -2,18 +2,21 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import Link from 'next/link';
 
 import { cn } from '@/lib/cn';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
-import { T } from '@/lib/motion';
-import { titleKeyFor } from '@/lib/nav';
+import { EASE, T } from '@/lib/motion';
+import { ACCOUNT, HELP, NAV, isActive, titleKeyFor } from '@/lib/nav';
 import type { OrgSummary } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { ActivityIsland } from '@/components/shell/ActivityIsland';
 import { OrgSwitcher } from '@/components/shell/OrgSwitcher';
-import { Icon } from '@/components/ui/Icon';
+import { IconButton } from '@/components/ui/Button';
+import { Icon, Logomark } from '@/components/ui/Icon';
 
 /**
  * The chrome. A frosted bar that condenses past eighteen pixels of scroll and
@@ -74,14 +77,87 @@ export function Topbar({
         ) : null}
       </AnimatePresence>
 
+      {/* on phones the rail is gone: the mark stands in for it */}
+      <Link href="/overview" aria-label={t('app.name')} className="shrink-0 lg:hidden">
+        <Logomark size={30} />
+      </Link>
+
       <SearchField onOpen={onOpenPalette} label={t('action.search')} />
 
       <div className="ms-auto flex shrink-0 items-center gap-2">
+        <IconButton name="search" label={t('action.search')} onClick={onOpenPalette} className="sm:hidden" />
         <ActivityIsland />
         <LocaleSwitch />
         <OrgSwitcher active={activeOrg} orgs={orgs} />
+        <MobileMenu />
       </div>
     </header>
+  );
+}
+
+/**
+ * The organisation group, help and the account, for screens without the rail.
+ * The workspace group lives in the floating dock; everything else is here.
+ */
+function MobileMenu() {
+  const t = useT();
+  const pathname = usePathname();
+  const reduce = useReduce();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const items = [...(NAV[1]?.items ?? []), HELP, ACCOUNT];
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="relative lg:hidden">
+      <IconButton name={open ? 'close' : 'rows'} label={t('a11y.menu')} aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      <AnimatePresence>
+        {open ? (
+          <motion.nav
+            aria-label={t('a11y.menu')}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className="sheet absolute end-0 top-full z-50 mt-2 w-[240px] rounded-card p-2 shadow-pop"
+          >
+            {items.map((item) => {
+              const on = isActive(pathname, item);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={on ? 'page' : undefined}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    'flex items-center gap-3 rounded-in px-3 py-[9px] text-body transition-colors duration-150 ease-brand',
+                    on ? 'bg-white/85 font-semibold text-ink-900 shadow-hair' : 'text-ink-700 hover:bg-white/60 hover:text-ink-900',
+                  )}
+                >
+                  <Icon name={item.icon} size={15} className={on ? 'text-brand-600' : 'text-ink-400'} />
+                  {t(item.labelKey)}
+                </Link>
+              );
+            })}
+          </motion.nav>
+        ) : null}
+      </AnimatePresence>
+    </div>
   );
 }
 

@@ -15,6 +15,8 @@ describe('message tables', () => {
     const en: Record<string, string> = MESSAGES.en
     const ar: Record<string, string> = MESSAGES.ar
     for (const key of Object.keys(en)) {
+      // a plural variant may drop `{n}` ("1 run"); the general form must agree
+      if (/\.(zero|one|two|few|many|other)$/.test(key)) continue
       expect(placeholders(ar[key] ?? ''), key).toEqual(placeholders(en[key] ?? ''))
     }
   })
@@ -31,6 +33,19 @@ describe('message tables', () => {
     const en: Record<string, string> = MESSAGES.en
     for (const item of ALL_NAV) expect(en[item.labelKey], item.href).toBeTruthy()
     for (const group of NAV) expect(en[group.labelKey]).toBeTruthy()
+  })
+})
+
+describe('plural variants', () => {
+  it('pick the CLDR category form when it exists and fall back to the general form', async () => {
+    const { translatorFor } = await import('./i18n')
+    const en = translatorFor('en')
+    const ar = translatorFor('ar')
+    expect(en('runs.count', { n: 1 })).toBe('1 run')
+    expect(en('runs.count', { n: 4 })).toBe('4 runs')
+    expect(ar('runs.count', { n: 2 })).toBe('تشغيلان')
+    expect(ar('runs.count', { n: 5 })).toBe('5 تشغيلات')
+    expect(ar('runs.count', { n: 11 })).toBe('11 تشغيلًا')
   })
 })
 

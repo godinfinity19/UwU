@@ -56,11 +56,12 @@ export function StatusPill({
 }
 
 /** neutral metadata chip — counts, formats, kinds */
-export function Tag({ children, className }: { children: ReactNode; className?: string }) {
+export function Tag({ children, className, caps = true }: { children: ReactNode; className?: string; /** brand names keep their own case */ caps?: boolean }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center rounded-sm border border-ink-150 bg-ink-50 px-[6px] py-[2px] font-mono text-mono-xs uppercase tracking-wide text-ink-500',
+        'inline-flex shrink-0 items-center rounded-sm border border-ink-150 bg-white/70 px-[6px] py-[2px] font-mono text-ink-500',
+        caps ? 'text-mono-xs uppercase tracking-wide' : 'text-mono-lg',
         className,
       )}
     >

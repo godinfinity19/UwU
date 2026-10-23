@@ -3,94 +3,82 @@
 @tailwind utilities;
 
 /* ══════════════════════════════════════════════════════════════════════════
-   TOKENS — mirrors tailwind.config.ts for the values CSS needs at runtime
-   (gradients, glass, hatch, chart surfaces, motion curve).
+   LIQUID GLASS v2 (ADR-060 · ADR-062)
+   ──────────────────────────────────────────────────────────────────────────
+   One material language for the whole product, decided in three files:
+     · this file      — tokens, the cloud field, the materials, the few
+                        component classes the atoms share;
+     · tailwind.config.ts — the scales (type, radii, shadows, blur, easing);
+     · components/ui/{Card,Button} — the canonical surfaces.
+   Restyle here; never hand-paint a surface at a call site.
+
+   The model, bottom to top: the cloud field → a translucent white fill →
+   backdrop blur + saturation → a light hairline → a specular inset along the
+   top edge → a short, low-alpha shadow. Three weights (regular / chrome /
+   thick) by how much sits behind them. Every material has the same two
+   fallbacks, declared ONCE at the bottom of this file: no `backdrop-filter`
+   support → solid white; `prefers-reduced-transparency` → solid white, no blur.
    ══════════════════════════════════════════════════════════════════════════ */
 :root {
   color-scheme: light;
 
-  /* Apple's standard curve — a fast start that settles without a bounce. One
-     curve for the whole product; `lib/motion.ts` `EASE` and the config's
-     `ease-brand` carry the same four numbers (ADR-060). */
+  /* motion — Apple's standard curve; `EASE` in lib/motion.ts and `ease-brand`
+     in the config carry the same four numbers */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 150ms;
   --dur-med: 240ms;
   --dur-swap: 300ms;
   --dur-enter: 420ms;
-  --dur-ring: 620ms;
 
-  --paper: #f8f7f4;
-  --canvas: #efece6;
+  /* ink ladder — cool neutrals so they sit on a sky without turning muddy */
+  --paper: #f7f8fc;
+  --canvas: #eef1f8;
   --ink-900: #121115;
   --ink-850: #19181d;
+  --ink-800: #232128;
   --ink-700: #424049;
+  --ink-600: #55535c;
   --ink-500: #6b6972;
   --ink-400: #8d8b95;
   --ink-300: #b5b3bc;
-  --ink-200: #d8d5cf;
-  --ink-150: #e4e1db;
-  --ink-100: #eceae4;
+  --ink-200: #d9dbe3;
+  --ink-150: #e4e6ee;
+  --ink-100: #eceef4;
+  --ink-50: #f4f5f9;
 
+  /* the one accent */
   --brand-500: #e04f26;
   --brand-600: #be3d18;
+  --brand-700: #982e11;
   --brand-lift: #ff8454;
 
-  --aurora: 1.55;
+  /* the cloud field — atmosphere only; never a fill, border or text colour */
+  --cloud-sky: 120 168 240;
+  --cloud-lilac: 182 150 240;
+  --cloud-peach: 255 170 130;
+  --cloud-mint: 140 214 206;
 
-  /* ── LIQUID GLASS (ADR-060) ──────────────────────────────────────────────
-     The material model, bottom to top: the cloud field (below) → a translucent
-     white fill → `backdrop-filter` blur + saturation → a 1px light hairline →
-     a specular inset along the top edge → a short, low-alpha shadow. Three
-     weights, by how much sits behind them:
-       · regular — cards, the content surface. Enough fill that ink text clears
-         AA on the busiest backdrop (worst case ≈ #c9c7c4 under #121115 → 9.6:1).
-       · chrome  — bars and the sidebar, which overlay scrolling content and so
-         carry the most blur.
-       · thick   — sheets, menus, the palette: floating, nearly opaque, because
-         a dialog must separate from the page it covers.
-     Every alpha here is the LIGHT theme's — this system has one theme. */
-  --glass-regular: rgba(255, 255, 255, 0.62);
-  --glass-regular-hover: rgba(255, 255, 255, 0.74);
-  --glass-chrome: rgba(248, 247, 244, 0.66);
+  /* glass */
+  --glass-regular: rgba(255, 255, 255, 0.58);
+  --glass-regular-hover: rgba(255, 255, 255, 0.72);
+  --glass-chrome: rgba(255, 255, 255, 0.62);
   --glass-thick: rgba(255, 255, 255, 0.82);
   --glass-control: rgba(255, 255, 255, 0.56);
-  --glass-line-lt: rgba(255, 255, 255, 0.72);
+  --glass-tile: rgba(255, 255, 255, 0.46);
+  --glass-line-lt: rgba(255, 255, 255, 0.78);
   --glass-line-ink: rgba(18, 17, 21, 0.07);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --blur-regular: 24px;
-  --blur-chrome: 40px;
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  --blur-regular: 22px;
+  --blur-chrome: 32px;
   --blur-thick: 44px;
+  --saturate: 1.6;
 
-  /* The cloud field — what the glass refracts. Three tinted bodies (persimmon
-     warmth, sky, lilac) under translucent white clouds on paper. Tints peak
-     near 30% alpha at a blob's core and are under 12% across most of the
-     field, so the page still reads as paper, not as a gradient. The
-     two cool hues exist ONLY here: they are atmosphere behind the glass and
-     never a fill, a border or a text colour — persimmon remains the one
-     accent. */
-  --cloud-warm: 224 79 38;
-  --cloud-sky: 96 150 230;
-  --cloud-lilac: 176 132 232;
+  /* shadows — short throw, low alpha; elevation reads as an edge, never a bloom */
+  --shadow-hair: 0 0 0 1px rgba(18, 17, 21, 0.06);
+  --shadow-card: 0 1px 2px rgba(18, 17, 21, 0.04), 0 10px 28px -10px rgba(18, 17, 21, 0.14);
+  --shadow-pop: 0 4px 10px rgba(18, 17, 21, 0.06), 0 26px 52px -18px rgba(18, 17, 21, 0.26);
 
-  /* surfaces */
-  --card-bg: var(--glass-regular);
-  --card-bg-solid: #ffffff;
-  --glass-bg: rgba(255, 255, 255, 0.1);
-  --glass-line: rgba(255, 255, 255, 0.18);
-  --glass-bg-hi: rgba(255, 255, 255, 0.18);
-
-  /* the wireframe's hatch → "content placeholder" texture, kept for
-     empty media slots so a missing thumbnail never reads as a broken image */
-  --hatch: repeating-linear-gradient(
-    135deg,
-    rgba(24, 23, 26, 0.07) 0 3px,
-    transparent 3px 8px
-  );
-  --hatch-lt: repeating-linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.14) 0 3px,
-    transparent 3px 9px
-  );
+  --hatch-lt: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 9px);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -103,13 +91,6 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
-    /* Smooth scrolling, and the two things that make it feel finished rather
-       than merely enabled: `scroll-padding-top` so an anchored jump does not
-       land under the sticky topbar, and `overscroll-behavior-y: none` so the
-       page stops at its ends instead of rubber-banding the whole document under
-       a fixed shell. The reduced-motion block below forces this back to `auto`
-       — a smooth scroll is exactly the kind of movement that setting exists to
-       refuse. */
     scroll-behavior: smooth;
     scroll-padding-top: 88px;
     overscroll-behavior-y: none;
@@ -118,728 +99,402 @@
   body {
     background-color: var(--paper);
     color: var(--ink-900);
-    /* `isolation` so the cloud layer below can sit at z-index -1 BEHIND the
-       page's content and still ABOVE the body's own paper — without it a
-       negative z-index child drops behind the root background and vanishes. */
+    /* lets the fixed cloud layer sit at z-index -1 behind content and above
+       the body's own paint */
     isolation: isolate;
-    /* No `font-feature-settings` here. The three that used to sit on this line
-       were Inter character variants (cv05, cv09, ss03), and Inter is gone. An
-       OpenType feature tag is only meaningful per font: the same `ss03` in a
-       different family is a different substitution, so carrying them over would
-       be asking Plex for glyph swaps nobody chose. */
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
-  /* ── the cloud field ──────────────────────────────────────────────────────
-     Glass needs something behind it; a translucent pane over a flat colour is a
-     grey rectangle. This is the refraction source for every surface in the
-     product: one fixed layer, five gradients, no image to download and no
-     `filter` to re-rasterise. Overscanned 12% on every side so the drift never
-     exposes an edge. The drift is a `transform` on a background-image element —
-     the single cheapest thing a browser animates — and it stops under
-     `prefers-reduced-motion` (a 70-second drift is not vestibular, but a
-     setting that says "no movement" means no movement). */
-  body::before {
+  /* ── the cloud field ───────────────────────────────────────────────────────
+     What every pane refracts: a soft sky — azure, lilac, peach, a touch of
+     mint — under translucent white clouds, on paper. No image, no filter; a
+     slow transform drift on the tinted layer only, so it costs a composite
+     and nothing else. `nothing between it and a card may be opaque`. */
+  body::before,
+  body::after {
     content: '';
     position: fixed;
-    inset: -12%;
+    inset: -20%;
     z-index: -1;
     pointer-events: none;
-    background-color: var(--paper);
-    background-image:
-      radial-gradient(38% 34% at 14% 10%, rgb(255 255 255 / 0.95) 0%, transparent 68%),
-      radial-gradient(40% 38% at 86% 14%, rgb(var(--cloud-warm) / 0.3) 0%, rgb(var(--cloud-warm) / 0.1) 45%, transparent 72%),
-      radial-gradient(48% 44% at 76% 82%, rgb(var(--cloud-sky) / 0.32) 0%, rgb(var(--cloud-sky) / 0.11) 46%, transparent 74%),
-      radial-gradient(40% 36% at 18% 88%, rgb(var(--cloud-lilac) / 0.28) 0%, rgb(var(--cloud-lilac) / 0.09) 46%, transparent 72%),
-      radial-gradient(30% 28% at 46% 30%, rgb(var(--cloud-sky) / 0.14) 0%, transparent 70%),
-      radial-gradient(34% 30% at 58% 64%, rgb(255 255 255 / 0.7) 0%, transparent 70%),
-      radial-gradient(70% 58% at 50% 50%, rgb(255 255 255 / 0.22) 0%, transparent 78%);
-    will-change: transform;
-    animation: cloud-drift 70s ease-in-out infinite alternate;
   }
+  body::before {
+    background:
+      radial-gradient(42% 36% at 12% 18%, rgb(var(--cloud-sky) / 0.44), transparent 70%),
+      radial-gradient(38% 34% at 86% 12%, rgb(var(--cloud-lilac) / 0.38), transparent 70%),
+      radial-gradient(44% 40% at 78% 82%, rgb(var(--cloud-peach) / 0.34), transparent 72%),
+      radial-gradient(34% 30% at 18% 84%, rgb(var(--cloud-mint) / 0.28), transparent 70%),
+      radial-gradient(60% 50% at 50% 50%, rgb(var(--cloud-sky) / 0.14), transparent 75%);
+    animation: cloud-drift 80s var(--ease) infinite alternate;
+    will-change: transform;
+  }
+  body::after {
+    /* the clouds: large soft white bodies that keep the page reading as paper */
+    background:
+      radial-gradient(30% 24% at 28% 30%, rgba(255, 255, 255, 0.78), transparent 70%),
+      radial-gradient(36% 26% at 70% 60%, rgba(255, 255, 255, 0.66), transparent 72%),
+      radial-gradient(22% 18% at 50% 92%, rgba(255, 255, 255, 0.6), transparent 70%);
+  }
+
   @keyframes cloud-drift {
     from {
-      transform: translate3d(-2.5%, -1.5%, 0) scale(1);
+      transform: translate3d(-2%, -1.5%, 0) scale(1);
     }
     to {
-      transform: translate3d(2.5%, 2%, 0) scale(1.06);
+      transform: translate3d(2%, 1.5%, 0) scale(1.06);
     }
-  }
-  /* The setting is about transparency, not about colour: the clouds stay (they
-     are a background, not a see-through), and every glass surface goes solid
-     via the `prefers-reduced-transparency` blocks beside each material. */
-
-  /* one focus treatment, everywhere */
-  :focus-visible {
-    outline: 2px solid var(--brand-600);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
-  /* dark surfaces get the lifted brand step so the ring stays visible */
-  .on-ink :focus-visible,
-  .on-ink:focus-visible {
-    outline-color: var(--brand-lift);
   }
 
   ::selection {
     background: rgba(224, 79, 38, 0.18);
+    color: var(--ink-900);
   }
 
-  /* tabular figures wherever numbers must align in a column */
-  th,
-  td,
+  :focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  .on-ink :focus-visible,
+  .on-ink:focus-visible {
+    outline-color: #fff;
+  }
+
+  /* data never wobbles: tabular figures everywhere a number is a value */
   .tnum {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: tabular-nums lining-nums;
   }
 
-  /* Scrollbars — quiet, not invisible */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--ink-300) transparent;
+  /* Latin / numeric runs inside Arabic: isolate so they do not drag neighbours */
+  .ltr,
+  .ltr-num {
+    direction: ltr;
+    unicode-bidi: isolate;
   }
-  *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+  .ltr-num {
+    font-variant-numeric: tabular-nums lining-nums;
   }
-  *::-webkit-scrollbar-track {
-    background: transparent;
+  .bidi-isolate {
+    unicode-bidi: isolate;
   }
-  *::-webkit-scrollbar-thumb {
-    background: var(--ink-200);
-    border: 3px solid transparent;
-    background-clip: content-box;
-    border-radius: 999px;
-  }
-  *::-webkit-scrollbar-thumb:hover {
-    background: var(--ink-300);
-    background-clip: content-box;
+
+  @media print {
+    .no-print {
+      display: none !important;
+    }
+    body::before,
+    body::after {
+      display: none;
+    }
   }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   COMPONENT PRIMITIVES — only things Tailwind can't express cleanly
+   MATERIALS
    ══════════════════════════════════════════════════════════════════════════ */
 @layer components {
-  /* REGULAR glass — the content surface (`components/ui/Card`). The specular
-     inset is the thickness of the pane; the light hairline is its edge. Call
-     sites add `shadow-hair` for the dark outer hairline, so the edge reads on
-     both a bright cloud and a tinted one. */
-  .surface-card {
-    background: var(--card-bg);
+  /* regular — cards, the content surface */
+  .surface-card,
+  .card,
+  .glass {
+    background-color: var(--glass-regular);
+    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-regular)) saturate(var(--saturate));
     border-color: var(--glass-line-lt);
-    backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
-    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
-    box-shadow: var(--glass-specular);
+    box-shadow: var(--glass-specular), var(--shadow-hair);
+  }
+  .card {
+    border-width: 1px;
+    border-radius: 20px;
   }
 
-  .surface-glass {
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-line);
-    backdrop-filter: blur(14px) saturate(1.3);
-    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  /* chrome — bars and the rail: they overlay scrolling content, so more blur */
+  .surface-chrome,
+  .surface-sidenav {
+    background-color: var(--glass-chrome);
+    -webkit-backdrop-filter: blur(var(--blur-chrome)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-chrome)) saturate(var(--saturate));
+  }
+  .surface-chrome {
+    border-bottom: 1px solid var(--glass-line-ink);
+  }
+  .surface-sidenav {
+    border-inline-end: 1px solid var(--glass-line-ink);
   }
 
-  /* No blur, no translucency: a 62% fill over an unblurred page is a
-     legibility bug, not a lighter look. Same answer for the user who asked for
-     it in their OS settings. */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .surface-card {
-      background: var(--card-bg-solid);
-      border-color: var(--ink-150);
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .surface-card {
-      background: var(--card-bg-solid);
-      border-color: var(--ink-150);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
+  /* thick — sheets, menus, the palette: floating, nearly opaque */
+  .sheet {
+    background-color: var(--glass-thick);
+    -webkit-backdrop-filter: blur(var(--blur-thick)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-thick)) saturate(var(--saturate));
+    border: 1px solid var(--glass-line-lt);
+    box-shadow: var(--glass-specular), var(--shadow-pop);
   }
 
-  .hatch {
-    background-image: var(--hatch);
+  /* tile — a pane INSIDE a pane: fill and hairline, no blur of its own
+     (two blurred layers stacked is the ceiling; a third costs more than it shows) */
+  .glass-tile {
+    background-color: var(--glass-tile);
+    border: 1px solid var(--glass-line-lt);
+    box-shadow: var(--glass-specular), var(--shadow-hair);
   }
-  .hatch-lt {
-    background-image: var(--hatch-lt);
+  .glass-tile-hover:hover {
+    background-color: var(--glass-regular-hover);
+    box-shadow: var(--glass-specular), var(--shadow-card);
   }
 
-  /* Label style used for every mono micro-label in the product.
-     ink-500 rather than ink-400: at 9.5px this is still text, and ink-400 is
-     3.07:1 on paper — below the 4.5:1 the spec requires. ink-500 is 4.62:1. */
+  /* the ink surface — the one dark pane (hero cards, the custom-workflow card) */
+  .on-ink {
+    color: #fff;
+    background-image: linear-gradient(152deg, #16151a 0%, #1d1c22 58%, #26242c 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 18px 40px -18px rgba(18, 17, 21, 0.45);
+  }
+
+  /* the dialog scrim: dims and blurs the page, so a sheet separates from it */
+  .scrim-dialog {
+    background-color: rgba(18, 17, 21, 0.28);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  /* ── small parts ───────────────────────────────────────────────────────── */
   .eyebrow {
     font-family: var(--font-ar), system-ui, sans-serif;
-    font-size: 9.5px;
+    font-size: 10.5px;
     line-height: 1.4;
-    letter-spacing: 0.12em;
+    font-weight: 600;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-500);
   }
-
-  /* skeleton shimmer — same geometry as the real content */
-  .skeleton {
-    position: relative;
-    overflow: hidden;
-    background: var(--ink-100);
-  }
-  .skeleton::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.72),
-      transparent
-    );
-    animation: shimmer 1.6s var(--ease) infinite;
+  /* Arabic has no case; tracking belongs to Latin caps only */
+  .eyebrow:lang(ar),
+  .eyebrow-latin:lang(ar) {
+    letter-spacing: 0;
+    text-transform: none;
   }
 
-  /* dotted rule used between list rows (quieter than a solid hairline) */
+  /* row separator inside a card — a card is already a box */
   .rule-dotted {
-    border-bottom: 1px dashed var(--ink-150);
+    border-bottom: 1px dotted var(--ink-200);
   }
   .rule-dotted:last-child {
     border-bottom: 0;
   }
   .on-ink .rule-dotted {
-    border-color: rgba(255, 255, 255, 0.14);
+    border-bottom-color: rgba(255, 255, 255, 0.16);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-line-lt);
+    background-color: var(--glass-control);
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-700);
+  }
+
+  .hatch-lt {
+    background-image: var(--hatch-lt);
+  }
+
+  .ocean-bg {
+    background: transparent;
+  }
+
+  /* the ten static pages share one reading column */
+  .legal-prose {
+    max-width: 68ch;
+    color: var(--ink-700);
+    font-size: 14.5px;
+    line-height: 1.7;
+  }
+  .legal-prose h1 {
+    font-size: 30px;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    font-weight: 600;
+    color: var(--ink-900);
+    margin-bottom: 20px;
+  }
+  .legal-prose h2 {
+    font-size: 19px;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    font-weight: 600;
+    color: var(--ink-900);
+    margin-top: 36px;
+    margin-bottom: 10px;
+  }
+  .legal-prose h3 {
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--ink-900);
+    margin-top: 24px;
+    margin-bottom: 6px;
+  }
+  .legal-prose p,
+  .legal-prose li {
+    margin-bottom: 10px;
+  }
+  .legal-prose ul,
+  .legal-prose ol {
+    padding-inline-start: 1.4em;
+    margin-bottom: 14px;
+  }
+  .legal-prose ul {
+    list-style: disc;
+  }
+  .legal-prose ol {
+    list-style: decimal;
+  }
+  .legal-prose a {
+    color: var(--brand-600);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .legal-prose strong {
+    color: var(--ink-900);
+    font-weight: 600;
+  }
+  .legal-prose code {
+    font-size: 0.92em;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: var(--ink-100);
+  }
+  .legal-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 20px;
+    font-size: 13.5px;
+  }
+  .legal-prose th,
+  .legal-prose td {
+    text-align: start;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ink-150);
+    vertical-align: top;
+  }
+  .legal-prose th {
+    color: var(--ink-900);
+    font-weight: 600;
+  }
+
+  /* ── skeletons: a glass shimmer, not a grey bar ─────────────────────────── */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    background-color: rgba(18, 17, 21, 0.06);
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+    animation: shimmer 1.6s var(--ease) infinite;
+  }
+  @keyframes shimmer {
+    100% {
+      transform: translateX(100%);
+    }
   }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   UTILITIES
+   FALLBACKS — one block each, every material at once.
+   Add a material above → add it to both lists below.
    ══════════════════════════════════════════════════════════════════════════ */
-@layer utilities {
-  .scrim-hero {
-    background: linear-gradient(
-      104deg,
-      rgba(20, 19, 22, 0.95) 0%,
-      rgba(20, 19, 22, 0.84) 34%,
-      rgba(20, 19, 22, 0.52) 72%,
-      rgba(20, 19, 22, 0.34) 100%
-    );
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .surface-card,
+  .card,
+  .glass,
+  .surface-chrome,
+  .surface-sidenav,
+  .sheet {
+    background-color: #ffffff;
   }
-  .scrim-poster {
-    background: linear-gradient(
-      0deg,
-      rgba(20, 19, 22, 0.82) 0%,
-      rgba(20, 19, 22, 0.32) 46%,
-      rgba(20, 19, 22, 0.04) 100%
-    );
+  .glass-tile {
+    background-color: rgba(255, 255, 255, 0.92);
   }
-  .scrim-top {
-    background: linear-gradient(
-      180deg,
-      rgba(20, 19, 22, 0.5) 0%,
-      transparent 60%
-    );
+  .scrim-dialog {
+    background-color: rgba(18, 17, 21, 0.45);
   }
+}
 
-  /* ── the public hero's background field ──────────────────────────────────
-     Three layers behind the marketing headline, and they live here for the
-     same reason `.scrim-hero` does: they are raw colour, and a raw `rgba()`
-     typed into a component is a colour no token change can ever reach.
-
-     They are deliberately faint. On ink a glow can be 28% and read as depth;
-     on paper the same value reads as a stain, and the headline sitting on it
-     loses contrast. Everything here is under 20%. */
-  .site-dots {
-    background-image: radial-gradient(
-      circle,
-      rgba(24, 23, 26, 0.055) 1px,
-      transparent 1px
-    );
-    background-size: 26px 26px;
+@media (prefers-reduced-transparency: reduce) {
+  .surface-card,
+  .card,
+  .glass,
+  .surface-chrome,
+  .surface-sidenav,
+  .sheet,
+  .scrim-dialog {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
-  /* ── the hero's aurora: a second temperature ────────────────────────────
-     Two pools, and the important thing about them is that **neither is a new
-     colour**. The cool pole is `info.lift` #6BA6E8 deepening into `info.ink`
-     #1F5FA8 — the palette's own blue family, already machine-validated for
-     contrast in both modes. The warm pole is `brand-500` into `brand-lift`. So
-     the page gains a temperature without the design system gaining a hue, which
-     is the only version of this that cannot quietly break something.
-
-     They are **two spans anchored to logical corners**, not one gradient with
-     percentage stops, and that is a correctness requirement rather than a
-     preference: `start`/`end` mirror with the reading direction and a
-     gradient's `at 12% 18%` does not. One gradient would have put the cool pool
-     on the left in Arabic and on the right in English — the same file describing
-     two different compositions.
-
-     Alpha is `calc()`ed off `--aurora` (see :root). Nothing else scales.
-
-     The `.site-bloom` this replaces was a warm pool at the *top centre* — which
-     both fought the cool pole for the same space and duplicated the glow the
-     mark now casts for itself. */
-  .site-aurora-cool {
-    background: radial-gradient(
-      52% 52% at 50% 46%,
-      rgb(107 166 232 / calc(0.18 * var(--aurora))) 0%,
-      rgb(31 95 168 / calc(0.06 * var(--aurora))) 52%,
-      transparent 78%
-    );
+  .surface-card,
+  .card,
+  .glass,
+  .surface-chrome,
+  .surface-sidenav,
+  .sheet {
+    background-color: #ffffff;
   }
-  .site-aurora-warm {
-    background: radial-gradient(
-      54% 54% at 50% 54%,
-      rgb(217 84 43 / calc(0.12 * var(--aurora))) 0%,
-      rgb(255 138 92 / calc(0.05 * var(--aurora))) 50%,
-      transparent 78%
-    );
+  .glass-tile {
+    background-color: #ffffff;
   }
-  /* ── the hero's stage ───────────────────────────────────────────────────
-     A light pool at the centre and a darkening at the edges, and the pair is
-     one idea: focus. They also **buy** contrast rather than spending it, which
-     is why they are here and not a stronger aurora — the pool lifts the paper
-     directly under the wordmark and the headline, so the type it sits on gets
-     lighter while the composition gets more depth. Raising `--aurora` instead
-     would have done the opposite.
-
-     The pool is anchored at 34% rather than 50%: the cluster and the headline
-     occupy the hero's top half, and a pool centred on the section would light
-     the empty band under the slider. */
-  .hero-pool {
-    background: radial-gradient(
-      46% 40% at 50% 34%,
-      rgb(255 255 255 / 0.92) 0%,
-      rgb(255 255 255 / 0.5) 44%,
-      transparent 72%
-    );
-  }
-  /* the vignette. 5% at the extreme corner and nothing before 58% — a vignette
-     you can point at is a vignette that has become a border. */
-  .hero-vignette {
-    background: radial-gradient(
-      118% 96% at 50% 38%,
-      transparent 58%,
-      rgb(24 23 26 / 0.028) 84%,
-      rgb(24 23 26 / 0.055) 100%
-    );
-  }
-
-  /* ── the orbit rings ────────────────────────────────────────────────────
-     Two circles centred on the wordmark, at the radii the five diamonds
-     actually sit on — 158px and 214px in the 560×380 design box, measured from
-     `CLUSTER`'s own percentages rather than picked. So the rings are not
-     decoration behind the marks; they are the geometry the marks are placed on,
-     drawn. Five things orbiting one thing is the hero's whole claim, and this is
-     that claim stated instead of implied.
-
-     `circle` explicitly, because the box is 560×380 — an `ellipse` (the default)
-     would follow the box and stop being an orbit. Each ring is 1px of ink at
-     ~6%, which is the dot field's own weight: same surface, same voice.
-
-     The two radii are the **means of the two natural groups**, not round numbers:
-     the five distances are 155.8 / 160.9 / 167.2 / 207.8 / 224.7, which is a tight
-     trio and a far pair. mean(trio) = 161.3 and mean(pair) = 216.3, so the rings
-     land 28.80% and 38.62% of the 560px box. First pass used 28.0/38.0 and put a
-     ring 11.9px off YouTube; this is 8.4px at worst, on a 96px diamond — under a
-     tenth of its width, which is the point at which "on the ring" stops being a
-     claim the eye can dispute.
-
-     Percentages, not pixels, so they scale with the box down to `sm`. */
-  .hero-rings {
-    background-image:
-      radial-gradient(
-        circle at 50% 50%,
-        transparent 0 28.8%,
-        rgb(24 23 26 / 0.07) 28.8% 29.15%,
-        transparent 29.15%
-      ),
-      radial-gradient(
-        circle at 50% 50%,
-        transparent 0 38.62%,
-        rgb(24 23 26 / 0.045) 38.62% 38.97%,
-        transparent 38.97%
-      );
-  }
-
-  /* ── the hero's registration marks ──────────────────────────────────────
-     Corner marks, like a print proof. The hero is the one place on the site
-     that is a *composition* rather than a list of rows, so marking its frame
-     says a decision was made about where its edges are. It is also the same
-     voice as `.pat-cut`'s cutting mat and `.pat-grid`'s plotting grid, which is
-     the only reason it earns a place: the page already speaks this language. */
-  .hero-mark {
-    border-color: rgb(24 23 26 / 0.16);
-  }
-
-  /* the horizon under the product frame: two stops, so the glow has a core */
-  .site-horizon {
-    background:
-      radial-gradient(
-        62% 100% at 50% 100%,
-        rgba(217, 84, 43, 0.16) 0%,
-        transparent 70%
-      ),
-      radial-gradient(
-        26% 66% at 50% 100%,
-        rgba(255, 138, 92, 0.22) 0%,
-        transparent 74%
-      );
-  }
-  /* ── glass, on paper ────────────────────────────────────────────────────
-     `.surface-glass` above is for ink surfaces: 9% white over a dark panel. On
-     paper that is invisible, so the site's slider needs its own pair.
-
-     Both carry a 1px inset highlight along the top edge, which is the whole
-     trick — it is what makes a translucent panel read as a pane of glass with a
-     lit edge rather than as a semi-transparent rectangle. And both blur *and*
-     saturate: blur alone greys out whatever is behind it. */
-  .glass-lite {
-    background: rgba(255, 255, 255, 0.58);
-    border: 1px solid rgba(255, 255, 255, 0.8);
-    backdrop-filter: blur(18px) saturate(1.6);
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.9),
-      0 8px 30px -14px rgba(24, 23, 26, 0.2);
-  }
-  .glass-ink {
-    background: rgba(32, 31, 36, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    backdrop-filter: blur(18px) saturate(1.4);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 10px 34px -16px rgba(24, 23, 26, 0.45);
-  }
-
-  /* ── card watermarks ────────────────────────────────────────────────────
-     Both are pure CSS, next to `--hatch` for the same reason it is here: a
-     decorative texture that costs a network request is a decorative texture
-     that shows up in the waterfall.
-
-     `.pat-cut` is a cutting mat — two crossing sets of thin diagonals, on the
-     ink card only, so the values are white. `.pat-grid` is a plotting grid on
-     paper, so they are ink. Neither exceeds 10% alpha: a watermark that competes
-     with the sentence in front of it is not a watermark. */
-  .pat-cut {
-    background-image:
-      repeating-linear-gradient(45deg, rgba(217, 84, 43, 0.04) 0 1.5px, transparent 1.5px 15px),
-      repeating-linear-gradient(-45deg, rgba(217, 84, 43, 0.025) 0 1.5px, transparent 1.5px 15px);
-  }
-  .pat-grid {
-    background-image:
-      linear-gradient(rgba(24, 23, 26, 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(24, 23, 26, 0.05) 1px, transparent 1px);
-    background-size: 19px 19px;
-  }
-
-  /* ── the section grain ──────────────────────────────────────────────────
-     The canvas-toned sections get a texture, reusing `--hatch` so the site and
-     the dashboard are grained by the same declaration rather than by two values
-     that can drift.
-
-     **`--hatch`, not `--hatch-lt`.** The first version used `-lt` on the
-     assumption that "lt" meant light-weight. It does not — it means *for light
-     text on dark ground*: `rgba(255,255,255,0.14)`, which is what the mechanics
-     card wears over its ink gradient. A white hatch on `#F4F2ED` is invisible,
-     so the texture layer was shipping and painting nothing at all.
-
-     `--hatch` is `rgba(24,23,26,0.07)` in 3px stripes every 8px. The scale factor
-     is 0.18, and it was arrived at by measurement rather than by eye: the metric
-     that matters for a texture is the **luminance step between a stripe and the
-     gap beside it**, because that step is the texture. At 0.42 it was 5.26 (in
-     0–100 units), which is card-watermark strength — right for one card, a
-     printing fault across a whole band. At 0.18 it is ~2.3: still clearly a
-     grain, an order of magnitude below the type it sits behind.
-
-     The floor matters as much as the ceiling. The first version used `--hatch-lt`
-     and scored ~0, i.e. it passed every contrast check by not existing. */
-  .sec-grain {
-    background-image: var(--hatch);
-    opacity: 0.18;
-  }
-
-  /* ── the thread ─────────────────────────────────────────────────────────
-     One hairline down the page's inline-start gutter, with a node where each
-     section starts. §1 already spends its whole composition on ropes running
-     into a junction, so the page's own connective tissue is the same idea at
-     the next scale up — which is the only reason to add a page-wide ornament
-     at all: it has to be something the page already says.
-
-     `currentColor` is deliberately avoided; these are the ink hairline tokens
-     as literals because the thread sits on both `paper` and `canvas` and must
-     read identically on each. And the gradient fade at both ends is what keeps
-     it from looking like a table border: a rule that stops dead at a section
-     boundary announces the boundary, and the whole point is continuity. */
-  .thread-rail {
-    background-image: linear-gradient(
-      to bottom,
-      transparent 0%,
-      rgba(24, 23, 26, 0.1) 7%,
-      rgba(24, 23, 26, 0.1) 93%,
-      transparent 100%
-    );
-  }
-  /* the node: a filled ring, so it reads as a fixing point rather than a bullet */
-  .thread-node {
-    background: #fbfaf7;
-    box-shadow: 0 0 0 1px rgba(24, 23, 26, 0.16);
-  }
-  /* The last coloured halo in the system, and it is gone too. The 5px pool at
-     9% was a bloom by any other name; the node is already SOLID persimmon, so
-     the state was never being carried by the glow. One crisp ring, no spread. */
-  .thread-node-on {
-    background: #d9542b;
-    box-shadow: 0 0 0 3px rgba(251, 250, 247, 1);
-  }
-
-  /* ── the card spotlight ─────────────────────────────────────────────────
-     A radial highlight under the pointer, driven by two custom properties the
-     component writes on `pointermove`. Two properties and one paint — no React
-     state, so a card that is being swept does not re-render sixty times a
-     second, and nothing in the tree above it re-renders at all.
-
-     `--sx`/`--sy` fall back to 50% so a card that has never been touched (and
-     every card on a touch device) is simply unlit rather than lit in a corner.
-     The layer sits at `opacity: 0` until `--sl` is raised, which is what keeps
-     the highlight from appearing where the pointer entered before it moved. */
-  .spotlight::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    border-radius: inherit;
-    opacity: var(--sl, 0);
-    transition: opacity 240ms var(--ease);
-    background: radial-gradient(
-      210px circle at var(--sx, 50%) var(--sy, 50%),
-      rgba(217, 84, 43, 0.09) 0%,
-      rgba(217, 84, 43, 0.04) 38%,
-      transparent 68%
-    );
-  }
-  /* on ink use warm brand accent only — never white fading */
-  .spotlight-ink::after {
-    background: radial-gradient(
-      210px circle at var(--sx, 50%) var(--sy, 50%),
-      rgba(217, 84, 43, 0.12) 0%,
-      rgba(217, 84, 43, 0.05) 38%,
-      transparent 68%
-    );
-  }
-
-  /* The mechanics card's glow.
-     A CSS gradient cannot be interpolated, so the colour lives on a flat
-     `background-color` that framer-motion can tween, and the *shape* of the
-     light comes from this static mask. Animating the fill of a masked layer is
-     what makes a colour change read as light moving instead of as a panel
-     being repainted. */
-  .glow-mask {
-    -webkit-mask-image: radial-gradient(78% 96% at 18% 6%, #000 0%, transparent 74%);
-    mask-image: radial-gradient(78% 96% at 18% 6%, #000 0%, transparent 74%);
-  }
-  [dir='rtl'] .glow-mask {
-    -webkit-mask-image: radial-gradient(78% 96% at 82% 6%, #000 0%, transparent 74%);
-    mask-image: radial-gradient(78% 96% at 82% 6%, #000 0%, transparent 74%);
-  }
-
-  /* the frame dissolving into the page instead of ending on a hard edge */
-  .site-cut {
-    background: linear-gradient(
-      180deg,
-      rgba(251, 250, 247, 0) 0%,
-      rgba(251, 250, 247, 0.72) 58%,
-      #fbfaf7 100%
-    );
-  }
-
-  /* grain — 1 inline SVG, no network request, kills the flat-gradient look */
-  .grain::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.32;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-  }
-
-  .mask-fade-r {
-    mask-image: linear-gradient(90deg, #000 0 86%, transparent 100%);
-    -webkit-mask-image: linear-gradient(90deg, #000 0 86%, transparent 100%);
-  }
-  .mask-fade-b {
-    mask-image: linear-gradient(180deg, #000 0 84%, transparent 100%);
-    -webkit-mask-image: linear-gradient(180deg, #000 0 84%, transparent 100%);
-  }
-  /* Both edges, for a strip that keeps moving.
-     `overflow: hidden` alone cuts a card off mid-word, and a hard edge reads as a
-     bug — the eye is told the card is broken rather than that it is leaving. Fading
-     the same pixels says "this continues past here", which is the truth. It is
-     symmetric, so it needs no direction branch: the mask is identical either way
-     round and the fade lands on whichever card is at each end. */
-  .mask-fade-x {
-    mask-image: linear-gradient(
-      90deg,
-      transparent 0,
-      #000 9%,
-      #000 91%,
-      transparent 100%
-    );
-    -webkit-mask-image: linear-gradient(
-      90deg,
-      transparent 0,
-      #000 9%,
-      #000 91%,
-      transparent 100%
-    );
-  }
-
-  .no-scrollbar::-webkit-scrollbar {
+  body::before,
+  body::after {
     display: none;
   }
-  .no-scrollbar {
-    scrollbar-width: none;
-  }
-
-  /* ── bidi ──────────────────────────────────────────────────────────────────
-     Things that must stay left-to-right inside a right-to-left page. This is
-     the difference between real RTL and a mirrored mess: a timecode, an ID, a
-     URL or a version string is a fixed LTR notation, and the bidi algorithm
-     will happily rearrange it around the surrounding Arabic unless it is
-     isolated. `isolate` (not `embed`) so the run cannot leak either way. */
-  .ltr-num {
-    direction: ltr;
-    unicode-bidi: isolate;
-  }
-  /* for a whole inline run of mixed content — hashtags are the classic trap,
-     where the `#` jumps to the wrong end of the word */
-  .bidi-isolate {
-    unicode-bidi: isolate;
-  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   DIRECTION & SCRIPT
-   Layout direction is handled structurally — every component uses logical
-   properties, so nothing here flips a layout. What is left are the handful of
-   things CSS logical properties cannot express: gradients and transforms,
-   which are geometric, not logical.
-   ══════════════════════════════════════════════════════════════════════════ */
-[dir='rtl'] .mask-fade-r {
-  mask-image: linear-gradient(270deg, #000 0 86%, transparent 100%);
-  -webkit-mask-image: linear-gradient(270deg, #000 0 86%, transparent 100%);
-}
-[dir='rtl'] .scrim-hero {
-  background: linear-gradient(
-    256deg,
-    rgba(20, 19, 22, 0.95) 0%,
-    rgba(20, 19, 22, 0.84) 34%,
-    rgba(20, 19, 22, 0.52) 72%,
-    rgba(20, 19, 22, 0.34) 100%
-  );
-}
-/* the shimmer sweeps in the reading direction */
-[dir='rtl'] .skeleton::after {
-  transform: translateX(100%);
-  animation-name: shimmer-rtl;
-}
-@keyframes shimmer-rtl {
-  100% {
-    transform: translateX(-100%);
-  }
-}
-
-/* Arabic sits taller on the same em: larger x-height, longer descenders. The
-   Latin-tuned scale therefore reads a step small and a step tight in Arabic, so
-   each step below is the Latin size plus 0.75px, written out absolutely. There
-   is deliberately no `--ar-bump` variable any more: expressing the correction as
-   a variable invited `calc(1em + …)`, and that is exactly the bug it caused. */
-/* No font-family override here. The `sans` stack already carries both scripts
-   in the right order (see tailwind.config.ts), so Arabic resolves per character
-   without a rule. Re-declaring the family for Arabic is what put Plex Arabic in
-   front of Inter and quietly restyled every Latin word and digit on the page. */
-[lang='ar'] body {
-  letter-spacing: 0;
-}
-/* Absolute values, one per step — NOT `calc(1em + bump)`.
-   `1em` is the *parent's* computed size, not the utility's, and `body` sets no
-   font-size, so every one of these resolved to 16px + 0.75px: a 26% jump on all
-   Arabic body text, all four steps collapsed onto the same 16.75px, and the
-   bump compounding on each nesting level. The type scale simply stopped
-   existing in Arabic. These are the four utility sizes plus the intended
-   0.75px, written out so neither the parent nor the nesting can move them. */
-[lang='ar'] .text-xs {
-  font-size: 11.75px;
-  line-height: 1.7;
-}
-[lang='ar'] .text-sm {
-  font-size: 12.25px;
-  line-height: 1.7;
-}
-[lang='ar'] .text-body {
-  font-size: 13.25px;
-  line-height: 1.7;
-}
-[lang='ar'] .text-card {
-  font-size: 14.25px;
-  line-height: 1.45;
-}
-/* Arabic has no case, so uppercase tracking on a label does nothing but damage
-   the joins — the eyebrow keeps its size and loses the transform. There is no
-   family override any more: one face means the only thing left to vary is the
-   size, the tracking and the casing, which is all this rule ever needed. */
-[lang='ar'] .eyebrow {
-  font-size: 10.5px;
-  letter-spacing: 0;
-  text-transform: none;
-}
-/* …except where the label is genuinely Latin data (a platform name, a code),
-   which still wants the caps and the wide tracking. */
-[lang='ar'] .eyebrow-latin {
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   REDUCED MOTION — hard stop, not a softening
+   MOTION CLAMPS
    ══════════════════════════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  body::before {
+    animation: none;
+  }
+  .skeleton::after {
+    animation: none;
+    transform: none;
+    opacity: 0.4;
+  }
   *,
   *::before,
   *::after {
-    animation-duration: 0.001ms !important;
+    animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-  .skeleton::after {
-    display: none;
+    transition-duration: 0.01ms !important;
   }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   THE REVEAL FAILSAFE — no page may be blank because JavaScript failed
-   ══════════════════════════════════════════════════════════════════════════
-   Scroll entrances are the one thing here that makes content start invisible,
-   and the `opacity: 0` is server-rendered — it is in the HTML before any script
-   runs. That turns "the page is readable" into a thing that depends on React
-   mounting successfully, and when it doesn't, the failure is a blank page with
-   nothing in any console.
-
-   An inline script in the root layout starts a timer that only a successful
-   mount cancels. If it fires, this rule reveals everything. It works because a
-   CSS animation outranks a normal inline declaration in the cascade — which is
-   exactly what is needed to beat framer-motion's own inline `opacity: 0`.
-
-   `1ms` rather than `0s` so the reduced-motion override above (which clamps
-   animation-duration, not fill-mode) cannot turn it into a no-op. */
+   THE REVEAL NET — scroll-revealed blocks render at opacity 0 on the server;
+   if React never mounts, the inline timer in layout.tsx adds `rv-off` and
+   everything becomes readable. `[data-reveal]` is what Reveal.tsx marks.
+   ══════════════════════════════════════════════════════════════════════════ */
 html.rv-off [data-reveal] {
+  /* an animation, not static properties: framer-motion writes inline styles
+     and `!important` on opacity alone would still lose to a later `filter`.
+     1ms rather than 0s so the reduced-motion clamp above cannot zero it. */
   animation: rv-failsafe 1ms linear both !important;
 }
-/* `filter` alongside the other two: the hero mark's entrance blurs into focus, so
-   restoring its opacity and dropping its transform without also clearing the filter
-   would have left the logo readable-but-smeared — which is not a rescue. Anything
-   that starts hidden may start hidden in more than one property, and the failsafe has
-   to undo all of them. */
 @keyframes rv-failsafe {
   to {
     opacity: 1;
@@ -847,979 +502,3 @@ html.rv-off [data-reveal] {
     filter: none;
   }
 }
-
-/* ══════════════════════════════════════════════════════════════════════════
-   PRINT — the dashboard should be handable as a status report
-   ══════════════════════════════════════════════════════════════════════════ */
-@media print {
-  .no-print {
-    display: none !important;
-  }
-  /* Printing does not scroll, so nothing would ever enter the viewport and a
-     printed dashboard would be one hero and twelve blank rectangles. */
-  [data-reveal] {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-  body {
-    background: #fff;
-  }
-  .surface-card {
-    background: #fff !important;
-    backdrop-filter: none !important;
-    box-shadow: none !important;
-    border: 1px solid var(--ink-200) !important;
-  }
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   APPEND THIS TO THE END OF  app/src/app/globals.css
-   ══════════════════════════════════════════════════════════════════════════
-
-   The legacy component layer.
-
-   The old project defines 28 classes in `@layer components` — `.card`, `.btn-pop`,
-   `.chip`, `.input-base`, `.surface-chrome`, `.ring-gradient` … — and they are
-   consumed all over the dashboard. They are **invisible to any Tailwind class-scale
-   analysis**, because they are not utilities: the dead-class detector will not
-   report them, `tsc` will not, `lint` will not. Replace `globals.css` without them
-   and every card, button, chip and input in the app loses its surface silently.
-
-   So all 28 are redefined here — in the NEW design language, not the old one. Each
-   one keeps its role and loses its look. That is the whole strategy: the class name
-   is plumbing, the value is the design.
-
-   ── retirement ──────────────────────────────────────────────────────────────
-   This block is a migration aid. New code uses the canonical components
-   (`components/ui/Button`, `Card`, `Pill`) and the canonical utilities. Every class
-   below is a candidate for deletion once its call sites are converted. Do not add
-   to it.
-
-   ── four are ROLE-INFERRED ──────────────────────────────────────────────────
-   The survey truncated the old `globals.css` at 120 of 505 lines, so `.notch-start`,
-   `.notch-end`, `.glow-focal` and `.ocean-bg` were reconstructed from their names,
-   their `--notch` variable, and where they are used. They are marked. Look at each
-   on screen at the Phase 6 gate and report if the role is wrong — a wrong role here
-   renders *something*, which is harder to spot than rendering nothing.
-   ══════════════════════════════════════════════════════════════════════════ */
-
-:root {
-  /* Read by `.glass` and `.notch-*`. `--glass` is also overwritten at runtime by
-     the appearance pre-paint script, so the name must not change (survey §10.6.7). */
-  --glass: 1;
-  --notch: 46px;
-}
-
-@layer components {
-  /* ── surfaces ─────────────────────────────────────────────────────────── */
-
-  /* The workhorse. Was a 126.97deg gradient with backdrop-blur and a glowing
-     radial hairline; now the canonical card — one flat white surface, one ink
-     hairline, one soft shadow. `rounded-card` is 16px here, not the old 20px. */
-  .card {
-    @apply relative rounded-card border shadow-card;
-    background-color: var(--glass-regular);
-    border-color: var(--glass-line-lt);
-    backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
-    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(1.6);
-  }
-
-  /* CHROME glass — the top bar, the sidebar, the mobile tab bar. These overlay
-     scrolling content, so they carry the most blur; the fill is paper-tinted
-     rather than white so the chrome reads as part of the page, not a plate laid
-     on it. Borders are the call site's: a bar wants a bottom hairline, the rail
-     wants an end one. */
-  .surface-chrome,
-  .surface-sidenav {
-    background-color: var(--glass-chrome);
-    backdrop-filter: blur(var(--blur-chrome)) saturate(1.8);
-    -webkit-backdrop-filter: blur(var(--blur-chrome)) saturate(1.8);
-  }
-  .surface-sidenav {
-    border-inline-end: 1px solid var(--glass-line-ink);
-  }
-
-  /* Translucent white over the page. `--glass` scales the alpha so the appearance
-     panel's existing control still does something. */
-  .glass {
-    background-color: rgb(255 255 255 / calc(0.62 * var(--glass, 1)));
-    border-color: var(--glass-line-lt);
-    @apply border backdrop-blur-glass;
-    box-shadow: var(--glass-specular);
-  }
-
-  /* The same idea on an ink surface — used inside the dark panels. */
-  .glass-dark {
-    background-color: rgb(24 23 26 / calc(0.55 * var(--glass, 1)));
-    /* `/[0.12]` and not `/12` — 12 is not a step in Tailwind's opacity scale, so
-       `border-white/12` emits nothing. Bracket it or pick 10 / 15. */
-    @apply border border-white/[0.12] backdrop-blur-glass;
-  }
-
-  /* Modal backdrop. Ink, not black: a neutral black scrim over a warm paper page
-     reads as a colour cast.
-     ⚠️ This is the SCRIM BEHIND a dialog, never the dialog's own surface — the
-     platform drawer used it as its panel background and spent weeks rendering
-     card-coloured text on a 40%-ink ground. A dialog's surface is `.sheet`. */
-  .overlay-glass {
-    @apply bg-ink-900/40 backdrop-blur-[3px];
-  }
-
-  /* THICK glass — the surface a dialog, drawer, menu or the palette sits on.
-     Nearly opaque: a floating layer has to separate from the page it covers,
-     and the blurred page showing faintly through its edges is what says
-     "floating" rather than "pasted". */
-  .sheet {
-    @apply border shadow-pop;
-    background-color: var(--glass-thick);
-    border-color: var(--glass-line-lt);
-    backdrop-filter: blur(var(--blur-thick)) saturate(1.6);
-    -webkit-backdrop-filter: blur(var(--blur-thick)) saturate(1.6);
-    box-shadow:
-      var(--glass-specular),
-      0 6px 14px rgb(18 17 21 / 0.08),
-      0 24px 48px -16px rgb(18 17 21 / 0.24);
-  }
-
-  /* Solid fallbacks for every material above — one block, so a new material
-     cannot be added without being asked where its solid form is. */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .card,
-    .glass,
-    .sheet {
-      background-color: var(--card-bg-solid);
-      border-color: var(--ink-150);
-    }
-    .surface-chrome,
-    .surface-sidenav {
-      background-color: var(--paper);
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .card,
-    .glass,
-    .sheet {
-      background-color: var(--card-bg-solid);
-      border-color: var(--ink-150);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-    .surface-chrome,
-    .surface-sidenav {
-      background-color: var(--paper);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-  }
-
-  /* ── the dialog scrim ─────────────────────────────────────────────────────
-     The "irregular orange light behind the dialog" was never a shadow and never
-     a glow. It was the page showing THROUGH: `.overlay-glass` is 40% ink over a
-     3px blur, and behind this particular dialog sit six dark cards with a moving
-     colour tide — so the tide bled around the sheet and pooled at its edges in
-     soft orange blobs. Nothing could be *removed* to fix it. The scrim had to
-     start covering.
-
-     ⚠️ `saturate(0.22)` is the load-bearing part, not the opacity.
-     A glass dialog NEEDS something behind it — a surface that refracts a flat
-     void is just a grey rectangle — so the answer was never to black the page
-     out. Draining the colour instead keeps the luminance shapes that make the
-     glass read as glass, and leaves nothing chromatic to leak. What is behind
-     becomes weather, not a light source. */
-  /* Dark, by instruction. A frosted-to-PAPER scrim was tried and read as washed
-     out: the panel and the page ended up the same brightness, so nothing
-     separated them and the dialog stopped looking like it was floating. Ink at
-     58% puts real distance between the two.
-     `saturate(0.25)` is the part that must never leave — it is what stops the
-     tide's colour leaking out around the panel as a halo, which is the defect
-     this class was written for. The panel's own opacity carries the contrast
-     (see `.glass-panel`), so transparency is not what pays for it. */
-  .scrim-dialog {
-    background-color: rgb(14 13 16 / 0.58);
-    backdrop-filter: blur(16px) saturate(0.25);
-    -webkit-backdrop-filter: blur(16px) saturate(0.25);
-  }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .scrim-dialog {
-      background-color: rgb(14 13 16 / 0.82);
-    }
-  }
-
-  /* ── glass, as a dialog surface ───────────────────────────────────────────
-     The frosted panel the owner asked to have back. Not a white card with a
-     shadow: a translucent pane that takes the blurred page behind it, lifts its
-     saturation so the light through it stays warm rather than grey, and carries
-     a bright inner hairline along the top edge — the specular line that reads as
-     the thickness of the glass. Without that line a translucent box reads as a
-     rendering artefact; with it, it reads as a physical object.
-
-     ⚠️ 0.82 was TOO OPAQUE and the panel read as plain white — which is the
-     whole thing this class exists not to do. Combined with a scrim that both
-     darkened hard and drained all colour, there was simply nothing left to see
-     through it. 0.62 over a lighter scrim shows the blurred shapes moving
-     behind, and still lands near #b9b7b4 in the worst case — ink text at 8:1,
-     well clear of AA. Below ~0.55 the shapes start competing with the text; that
-     is the floor, and this is not it. */
-  .glass-panel {
-    background-color: rgb(255 255 255 / 0.58);
-    backdrop-filter: blur(44px) saturate(150%);
-    -webkit-backdrop-filter: blur(44px) saturate(150%);
-    border: 1px solid rgb(255 255 255 / 0.6);
-    /* Short throw here too — an 80px spread was the same big soft bloom the
-       shadow scale just lost, and consistency about that is the point. */
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.75),
-      0 14px 36px -18px rgb(20 19 22 / 0.5);
-  }
-
-  /* A tile ON the glass. Deliberately NO second `backdrop-filter`: the parent
-     already blurred that backdrop, so a nested one costs a second full-surface
-     composite and buys nothing — the material model allows two layers, and the
-     panel is the first. Depth here comes from a lighter fill and a brighter
-     specular edge, which is how it works on real glass too. */
-  .glass-tile {
-    background-color: rgb(255 255 255 / 0.4);
-    border: 1px solid rgb(255 255 255 / 0.55);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
-    border-radius: theme(borderRadius.card);
-  }
-  .glass-tile-hover:hover {
-    background-color: rgb(255 255 255 / 0.62);
-  }
-
-  /* Both fall back to solid, and they must: a 55% fill with no blur behind it is
-     a legibility bug, not a lighter look. */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .glass-panel {
-      background-color: rgb(252 251 249 / 0.98);
-    }
-    .glass-tile {
-      background-color: rgb(255 255 255 / 0.94);
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .glass-panel {
-      background-color: rgb(252 251 249 / 0.98);
-    }
-    .glass-tile {
-      background-color: rgb(255 255 255 / 0.94);
-    }
-  }
-
-  /* ── the ink tile ──────────────────────────────────────────────────────────
-     The owner's reference for the platform containers was a dark glass card with
-     a WebGL shader painting a liquid gradient behind it, plus a rim that travels
-     around the border.
-
-     The shader itself is not here, and that is a decision rather than a
-     shortcut: six cards means six <canvas> elements each running a fragment
-     shader every frame, which is a real GPU cost on a list that is mostly read
-     at a glance — and a WebGL context that fails (older machines, some remote
-     desktops, a browser at its context limit) leaves a blank rectangle where a
-     card should be. What the shader was FOR is here: three soft colour bodies
-     drifting under the surface, which two pseudo-elements and one keyframe do
-     with nothing to lose.
-
-     Dark, in a light-only system, on purpose: these six cards are the one place
-     in the product where the CONTENT is other people's brands, and an ink ground
-     lets Facebook blue, YouTube red and TikTok black sit beside each other
-     without the page picking a side.
-
-     ⚠️ LAYER ORDER, and it is load-bearing. `.tile-ink` is a stacking context;
-     both pseudo-elements are the tide at z-index 0, `.tile-veil` sits with them,
-     the card's own click target is z-10 and the face content is z-20. Content
-     that forgets its layer lands under the veil and reads ~40% dimmer. */
-  .tile-ink {
-    position: relative;
-    isolation: isolate;
-    background-color: #08080a;
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.06),
-      0 1px 2px rgb(24 23 26 / 0.4);
-    transition:
-      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .tile-ink:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.14),
-      0 18px 44px -18px rgb(24 23 26 / 0.55);
-  }
-
-  /* ── the tide ──
-     TWO layers, not one, and that is the whole trick. A single drifting gradient
-     reads as a gradient that is moving; two of them at 19s and 27s, travelling in
-     opposite directions, produce a combined pattern whose period is their lowest
-     common multiple — long enough that nobody watching a dashboard ever sees it
-     repeat. Soft orange bodies over dense black, blurred into one another and
-     inset 45% past every edge so no blob boundary can reach the border and give
-     the effect away as a handful of circles. */
-  /* ⚠️⚠️ NO `filter` AND NO `mix-blend-mode` ANYWHERE IN THIS CARD.
-     ───────────────────────────────────────────────────────────────────────────
-     THE SIXTH ATTEMPT, and the first one that addresses why it was standing
-     still. The CSS was correct every previous time — I checked the emitted
-     stylesheet and the keyframes, the durations and the transforms were all
-     there. It was not a declaration problem. It was a COMPOSITING problem.
-
-     Two things were making the browser animate on the CPU instead of the GPU:
-
-       · `filter: blur(26px)` on the moving layer. A transform on a filtered
-         element cannot be handed to the compositor as a matrix — the blur has
-         to be re-rendered for the new position, every frame, over an area 190%
-         the size of the card, six cards at once.
-       · `mix-blend-mode: overlay` on the grain. A blend mode forces its whole
-         stacking context to be composited together, which drags the two tide
-         layers back into the same software raster pass.
-
-     Combined, that is six large blurred surfaces re-rasterised per frame. It
-     does not fail — it just runs at a handful of frames per second, which to a
-     person looking at the page is indistinguishable from a still image. Faster
-     durations and bigger amplitudes could never fix it; they only made each of
-     the few frames further apart.
-
-     So the blur is gone and the softness comes from the gradients themselves —
-     a radial that fades to transparent over 70% of its box has no edge to blur
-     — and the grain is plain low-opacity noise. What is left is a `transform`
-     on an element with a background image, which is the single cheapest thing a
-     browser can animate and runs entirely on the compositor.
-
-     DO NOT reintroduce either property here to "soften" it. Widen the gradient
-     stops instead. */
-  .tide {
-    position: absolute;
-    inset: -45%;
-    z-index: 0;
-    pointer-events: none;
-    will-change: transform;
-    transform: translateZ(0);
-  }
-  .tide-a {
-    background-image:
-      radial-gradient(46% 52% at 26% 28%, rgb(255 106 149 / 0.55) 0%, rgb(255 106 149 / 0.22) 42%, transparent 72%),
-      radial-gradient(40% 46% at 74% 72%, rgb(206 44 104 / 0.5) 0%, rgb(206 44 104 / 0.2) 44%, transparent 74%);
-    animation: rf-tide-a 16s linear infinite;
-  }
-  .tide-b {
-    background-image:
-      radial-gradient(42% 48% at 78% 24%, rgb(255 158 196 / 0.4) 0%, rgb(255 158 196 / 0.16) 44%, transparent 74%),
-      radial-gradient(36% 42% at 28% 82%, rgb(168 32 92 / 0.46) 0%, rgb(168 32 92 / 0.18) 42%, transparent 72%);
-    animation: rf-tide-b 23s linear infinite;
-  }
-
-  /* ── the veil ──
-     Black stays the majority owner of the card. A diagonal scrim over the tide,
-     lightest at the top-start corner where colour is allowed to show and heaviest
-     at the bottom-end where the status line has to be read. It carries the
-     breathing rim too, so the card's own shadow is never fought over by a second
-     animation. */
-  .tile-veil {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    border-radius: inherit;
-    pointer-events: none;
-    background-image: linear-gradient(
-      168deg,
-      rgb(8 8 10 / 0.28) 0%,
-      rgb(8 8 10 / 0.58) 46%,
-      rgb(8 8 10 / 0.86) 100%
-    );
-    /* The travelling rim is GONE. It was a 1px inset ring pulsing between 4% and
-       14%, and on a rounded rectangle an inset ring shows up hardest at the
-       corners — so what it actually produced was a hairline flickering in the
-       four corners of every card. Depth on this surface comes from the tide and
-       the veil; it does not need a second thing breathing. */
-  }
-
-  /* The grain. It sits on its own pseudo-element rather than as another
-     background layer on `.tile-veil`, because `mix-blend-mode` applies to the
-     whole element — blending the scrim as well as the noise would wash the black
-     back out. Inline `feTurbulence` as a data URI: `img-src data:` is allowed by
-     the CSP, and a self-contained 140px tile beats shipping a PNG. */
-  .tile-veil::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    /* Plain opacity, NOT `mix-blend-mode`. A blend mode here forces the card's
-       whole stacking context — including both moving tide layers — into one
-       software composite pass, which is half of why the tide read as a still
-       image. Noise at 6% over a dark ground looks the same either way. */
-    opacity: 0.06;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 140px 140px;
-  }
-
-  /* ⚠️ These numbers were TOO SMALL and the tide read as a still image.
-     A ±6% translate on a layer that is already 190% of the card and blurred 26px
-     moves the visible colour by almost nothing, and `ease-in-out ... alternate`
-     spends most of its cycle decelerating into a stop at each end — so the two
-     moments you are most likely to catch are the two where it is motionless.
-     Now: a full 360° rotation on a `linear` loop with translations three times
-     larger, which churns continuously and never rests. If this ever needs
-     tuning, change the AMPLITUDE before the duration. */
-  @keyframes rf-tide-a {
-    0% {
-      transform: translate3d(-18%, -12%, 0) scale(1.16) rotate(0deg);
-    }
-    25% {
-      transform: translate3d(14%, -6%, 0) scale(1.34) rotate(90deg);
-    }
-    50% {
-      transform: translate3d(18%, 14%, 0) scale(1.12) rotate(180deg);
-    }
-    75% {
-      transform: translate3d(-10%, 12%, 0) scale(1.32) rotate(270deg);
-    }
-    100% {
-      transform: translate3d(-18%, -12%, 0) scale(1.16) rotate(360deg);
-    }
-  }
-
-  @keyframes rf-tide-b {
-    0% {
-      transform: translate3d(16%, 12%, 0) scale(1.26) rotate(360deg);
-    }
-    33% {
-      transform: translate3d(-14%, 16%, 0) scale(1.1) rotate(240deg);
-    }
-    66% {
-      transform: translate3d(-16%, -12%, 0) scale(1.36) rotate(120deg);
-    }
-    100% {
-      transform: translate3d(16%, 12%, 0) scale(1.26) rotate(0deg);
-    }
-  }
-
-  /* ── the mark's own glow ──
-     A connection that needs renewing: the glyph goes grey and pulses a halo in
-     its OWN brand colour, so red still means YouTube and blue still means
-     Facebook when the mark itself has lost its hue. `drop-shadow` follows the
-     glyph's alpha, which is the whole point — it traces the logo's actual
-     silhouette rather than putting a box around it. */
-  .mark-pulse {
-    animation: rf-mark-pulse 2.4s ease-in-out infinite;
-  }
-  @keyframes rf-mark-pulse {
-    0%,
-    100% {
-      filter: drop-shadow(0 0 2px var(--mark, #fff));
-    }
-    50% {
-      filter: drop-shadow(0 0 9px var(--mark, #fff));
-    }
-  }
-
-  /* ── the mark's orbit ──
-     What a connection that needs renewing looks like: the mark goes to grey and
-     one arc of its own brand colour travels the rim. Colour is the ONLY thing
-     that says which platform is ailing when the glyph itself has lost its hue,
-     which is why the arc reads `--mark` from the call site rather than a token.
-     The conic sweep sits BEHIND an opaque well inset by 2px, so only the rim
-     shows — a mask would fight the rounded square. */
-  .mark-orbit::before {
-    content: '';
-    position: absolute;
-    inset: -2px;
-    z-index: -1;
-    border-radius: inherit;
-    background: conic-gradient(
-      from 0deg,
-      transparent 0deg,
-      var(--mark, #fff) 55deg,
-      transparent 135deg
-    );
-    animation: rf-orbit 2.8s linear infinite;
-  }
-
-  @keyframes rf-orbit {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  /* ── glass, with nothing drawn around it ──
-     The action on a tile: a pane of the card's own light, blurred, carrying no
-     border and no ring. The label is a WARM white rather than a pure one,
-     because the light coming through this pane has passed the orange behind it
-     and a neutral white reads as a sticker laid on top.
-     Focus is the one exception to "no outline": a keyboard user who cannot see
-     where they are has no control at all, so `:focus-visible` — and only
-     `:focus-visible` — draws one. */
-  .btn-glass {
-    position: relative;
-    border: 0;
-    color: #ffefe4;
-    background-color: rgb(255 255 255 / 0.1);
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    transition:
-      background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .btn-glass:hover {
-    background-color: rgb(255 255 255 / 0.17);
-  }
-  .btn-glass:active {
-    transform: scale(0.985);
-  }
-  .btn-glass:focus-visible {
-    outline: 2px solid rgb(255 255 255 / 0.75);
-    outline-offset: 2px;
-  }
-  /* Backdrop blur is not universal (Firefox before 103, every browser with the
-     feature disabled). Without it the 10% white is nearly invisible, so the
-     fallback is a solid pane rather than a ghost. */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .btn-glass {
-      background-color: rgb(255 255 255 / 0.16);
-    }
-  }
-
-  /* ⚠️ The tide SLOWS here; it does not stop. A deliberate, bounded deviation.
-     `prefers-reduced-motion` exists to suppress motion that can cause vestibular
-     discomfort or steal attention: parallax, autoplaying video, content sliding
-     under the reading position. A blurred colour field behind an opaque veil,
-     with no edges and no relationship to where the eye is reading, is not that —
-     and freezing it made the card look like a failed render, which is its own
-     accessibility problem. Three times slower is the compromise: gentler than
-     the default by a wide margin, never a still image.
-     Everything with an EDGE still stops dead — the travelling rim, the orbiting
-     arc, the hover lift. Those are the ones the setting is actually about. */
-  @media (prefers-reduced-motion: reduce) {
-    .tide-a {
-      animation-duration: 66s;
-    }
-    .tide-b {
-      animation-duration: 93s;
-    }
-    .mark-pulse {
-      animation: none;
-      filter: drop-shadow(0 0 5px var(--mark, #fff));
-    }
-    .tile-ink:hover {
-      transform: none;
-    }
-  }
-
-  /* Hide the scrollbar and let a gradient say "there is more".
-     A visible scrollbar inside a 760px dialog is a piece of OS chrome cutting
-     through a composed surface; the fade carries the same information without
-     drawing a line. Keyboard and wheel scrolling are untouched. */
-  .no-scrollbar {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* THE old signature — a radial hairline brightest at each edge's midpoint,
-     fading out at the corners. The new system has no gradient borders anywhere,
-     so this becomes a plain hairline. Deliberate loss, not an oversight: keeping
-     a glowing border would be keeping the old identity. */
-  .ring-gradient {
-    @apply ring-1 ring-ink-150;
-  }
-
-  /* ROLE-INFERRED · the page canvas behind everything. Was a fixed navy "space"
-     cover gradient; now warm paper plus the site's dot field, so the surface has
-     a texture instead of a colour. */
-  .ocean-bg {
-    /* Transparent since ADR-060: the cloud field on `body::before` is the page
-       canvas now, and a paper fill here would hide it. The dot field stays as
-       texture over the clouds. */
-    background-color: transparent;
-    background-image: radial-gradient(circle, rgb(24 23 26 / 0.05) 1px, transparent 1px);
-    background-size: 26px 26px;
-  }
-
-  /* ⛔ `.glow-focal` — a persimmon radial pool — is DELETED, not neutralised.
-     It had zero call sites and was one `className` away from putting an orange
-     bloom back on a surface, which is the exact defect this system has now been
-     asked to remove three times. A class that only exists to be misused is
-     surface area, not a feature. */
-
-  /* ROLE-INFERRED · a notched card edge, sized by `--notch`. Implemented as an
-     asymmetric radius on the inline start / end, which is the reading that
-     survives RTL — a physical corner cut would flip to the wrong side in Arabic.
-     If the original was a diagonal cut or an inset tab, say so and this changes. */
-  .notch-start {
-    border-start-start-radius: var(--notch);
-  }
-  .notch-end {
-    border-start-end-radius: var(--notch);
-  }
-
-  /* ── buttons ──────────────────────────────────────────────────────────── */
-  /* The old system had NO Button component — buttons were these four classes,
-     applied by hand at every call site. The canonical system ships
-     `components/ui/Button`; these stay so the existing call sites keep working,
-     and they are the first thing to retire.
-
-     `min-h-11` (44px) is the WCAG 2.5.5 touch target and was already deliberate
-     in the old code. It is preserved, not rounded to the new scale. */
-
-  /* Capsules, all four (ADR-060). The primary is the one filled control on the
-     page — brand-600, not brand-500, because white on #E04F26 is 3.9:1 and
-     fails AA for text at this size; #BE3D18 is 5.3:1. The press is a scale,
-     not a translate: a control that sinks under the finger is the one motion
-     Apple's system keeps when everything else is still. */
-  .btn-pop {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-transparent
-      bg-brand-600 px-5 text-card font-semibold text-white
-      transition-[background-color,box-shadow,transform] duration-150 ease-brand
-      hover:bg-brand-700 active:scale-[0.97] focus-visible:outline focus-visible:outline-2
-      focus-visible:outline-offset-2 focus-visible:outline-brand-600
-      disabled:cursor-not-allowed disabled:opacity-50;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
-  }
-
-  .btn-info {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand-200
-      bg-brand-50/80 px-5 text-card font-semibold text-brand-600
-      transition-[background-color,border-color,transform] duration-150 ease-brand
-      hover:border-brand-300 hover:bg-brand-100 active:scale-[0.97] focus-visible:outline focus-visible:outline-2
-      focus-visible:outline-offset-2 focus-visible:outline-brand-600
-      disabled:cursor-not-allowed disabled:opacity-50;
-  }
-
-  .btn-ghost {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-transparent
-      bg-transparent px-4 text-card font-medium text-ink-600
-      transition-[background-color,color,transform] duration-150 ease-brand
-      hover:bg-white/60 hover:text-ink-900 active:scale-[0.97] focus-visible:outline focus-visible:outline-2
-      focus-visible:outline-offset-2 focus-visible:outline-brand-600
-      disabled:cursor-not-allowed disabled:opacity-50;
-  }
-
-  /* The glass control: a pane of the page's own light. */
-  .btn-utility {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border
-      px-4 text-body font-medium text-ink-700 shadow-hair
-      transition-[background-color,border-color,transform] duration-150 ease-brand
-      active:scale-[0.97] focus-visible:outline focus-visible:outline-2
-      focus-visible:outline-offset-2 focus-visible:outline-brand-600
-      disabled:cursor-not-allowed disabled:opacity-50;
-    background-color: var(--glass-control);
-    border-color: var(--glass-line-lt);
-    backdrop-filter: blur(16px) saturate(1.5);
-    -webkit-backdrop-filter: blur(16px) saturate(1.5);
-  }
-  .btn-utility:hover {
-    background-color: var(--glass-regular-hover);
-  }
-
-  /* ── forms ────────────────────────────────────────────────────────────── */
-
-  /* Fields are glass too, but a shade MORE opaque than a card: what is typed
-     has to be read against the field, not against the clouds behind it. The
-     ink hairline (not the light one) is what makes an empty field findable on
-     a bright backdrop. */
-  .input-base {
-    @apply block w-full min-h-11 rounded-in border px-3.5 text-card text-ink-900
-      transition-[border-color,box-shadow,background-color] duration-150 ease-brand
-      placeholder:text-ink-400
-      focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20
-      disabled:cursor-not-allowed disabled:text-ink-400;
-    background-color: rgb(255 255 255 / 0.7);
-    border-color: var(--glass-line-ink);
-    backdrop-filter: blur(12px) saturate(1.4);
-    -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  }
-  .input-base:focus {
-    background-color: rgb(255 255 255 / 0.92);
-  }
-  .input-base:disabled {
-    background-color: rgb(236 234 228 / 0.6);
-  }
-
-  /* Same control on a translucent surface. */
-  .input-glass {
-    background-color: rgb(255 255 255 / calc(0.7 * var(--glass, 1)));
-    @apply block w-full min-h-11 rounded-in border border-ink-150 px-3 text-card text-ink-900
-      backdrop-blur-card transition-[border-color,box-shadow] duration-150 ease-brand
-      placeholder:text-ink-400
-      focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
-  }
-
-  .label-base {
-    @apply mb-2 block text-body font-medium text-ink-600;
-  }
-
-  /* ── small parts ──────────────────────────────────────────────────────── */
-
-  .chip {
-    @apply inline-flex items-center gap-1 rounded-full border
-      px-2 py-px text-xs font-medium text-ink-600;
-    background-color: var(--glass-control);
-    border-color: var(--glass-line-lt);
-    box-shadow: 0 0 0 1px var(--glass-line-ink);
-  }
-
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .btn-utility,
-    .input-base {
-      background-color: var(--card-bg-solid);
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .btn-utility,
-    .input-base,
-    .chip {
-      background-color: var(--card-bg-solid);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-  }
-
-  /* A lift on hover. Guarded, because a transform is exactly what
-     `prefers-reduced-motion` is about — and `globals.css` already clamps CSS
-     transition durations under the preference, but not the transform itself. */
-  .hover-lift {
-    @apply transition-[transform,box-shadow] duration-240 ease-brand;
-  }
-  .hover-lift:hover {
-    @apply -translate-y-px shadow-lift;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hover-lift:hover {
-      @apply translate-y-0 shadow-lift;
-    }
-  }
-
-  /* ── gradients as classes ─────────────────────────────────────────────── */
-  /* The utility forms (`bg-gradient-brand`, `bg-gradient-info`) come from the
-     config's `backgroundImage`. These are the bare class forms the old code also
-     used. Both collapse onto persimmon — see the config's note on the one-hue rule. */
-
-  .gradient-brand {
-    background-image: linear-gradient(97.89deg, #d9542b 0%, #ff8a5c 100%);
-  }
-  .gradient-info {
-    background-image: linear-gradient(97.89deg, #b8421f 0%, #d9542b 100%);
-  }
-
-  /**
-   * Gradient-filled text.
-   *
-   * Written as an explicit `linear-gradient` rather than
-   * `bg-gradient-to-* from-* to-*`, for two reasons. Tailwind's gradient direction
-   * utilities are **physical** — there is no `bg-gradient-to-e` — so in an RTL app
-   * the `-to-r` form runs the gradient against the reading direction. And the angle
-   * here matches `.gradient-brand` exactly, so a heading and its background agree.
-   *
-   * `inline-block` is load-bearing: `background-clip: text` on an inline element
-   * clips per line-box and drops the fill on every wrapped line but the first.
-   */
-  .text-gradient-brand {
-    background-image: linear-gradient(97.89deg, #b8421f 0%, #d9542b 100%);
-    @apply inline-block bg-clip-text text-transparent;
-  }
-
-  /* ── typography helpers ───────────────────────────────────────────────── */
-
-  /* The old system had a separate display face; this one has one face. The class
-     survives so its ~call sites keep working, and it now carries the tighter
-     tracking a display size wants rather than a different family. */
-  .font-display {
-    @apply font-sans tracking-tight;
-  }
-
-  /* Tabular figures — for anything that changes in place without reflowing. */
-  .tnum {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: 'tnum' 1;
-  }
-
-  /**
-   * Isolates an inline Latin or numeric run inside Arabic text.
-   *
-   * ⚠️ INLINE ONLY. Applying this to a block element flips that block's text
-   * alignment — the survey records four instances of exactly that bug being fixed
-   * in the previous reskin. `unicode-bidi: isolate` is what makes it safe inside a
-   * sentence; `direction: ltr` alone is not.
-   */
-  .ltr {
-    direction: ltr;
-    unicode-bidi: isolate;
-  }
-
-  /* ── skeletons ────────────────────────────────────────────────────────── */
-  /* The config supplies the `shimmer` keyframe. This is the bare class form.
-     Under reduced motion it becomes a flat surface rather than a still gradient —
-     a frozen sheen reads as a rendering fault. */
-
-  .animate-shimmer {
-    @apply relative overflow-hidden bg-ink-100;
-  }
-  .animate-shimmer::after {
-    content: '';
-    @apply absolute inset-0 -translate-x-full;
-    background-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgb(255 255 255 / 0.55) 50%,
-      transparent 100%
-    );
-    animation: shimmer 1.6s var(--ease) infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .animate-shimmer::after {
-      display: none;
-    }
-  }
-
-  /* The utility form comes from the config's `boxShadow`; this is the bare class. */
-  .shadow-product {
-    box-shadow: 0 20px 27px 0 rgb(24 23 26 / 0.14);
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   Legal / marketing prose — the ten pages ported out of uwumat9-site (D4).
-   Their markup arrived as plain semantic HTML with its class attributes
-   stripped, so the elements are styled here instead of at each call site. Every
-   value is a token from the system above; nothing new is introduced.
-   ═══════════════════════════════════════════════════════════════════════════ */
-@layer components {
-  .legal-prose {
-    @apply text-body leading-relaxed text-ink-700;
-  }
-  .legal-prose h1 {
-    @apply mb-6 font-display text-hero font-semibold leading-tight text-ink-900;
-  }
-  .legal-prose h2 {
-    @apply mb-3 mt-10 font-display text-sub font-semibold text-ink-900;
-  }
-  .legal-prose h3 {
-    @apply mb-2 mt-6 font-display text-lead font-semibold text-ink-900;
-  }
-  .legal-prose p {
-    @apply mb-4;
-  }
-  .legal-prose ul,
-  .legal-prose ol {
-    @apply mb-4 space-y-2 ps-6;
-  }
-  .legal-prose ul {
-    @apply list-disc;
-  }
-  .legal-prose ol {
-    @apply list-decimal;
-  }
-  .legal-prose a {
-    @apply font-medium text-brand-600 underline decoration-brand-200 underline-offset-2;
-  }
-  .legal-prose a:hover {
-    @apply text-brand-700 decoration-brand-500;
-  }
-  .legal-prose strong {
-    @apply font-semibold text-ink-900;
-  }
-  .legal-prose hr {
-    @apply my-10 border-ink-150;
-  }
-  .legal-prose table {
-    @apply my-6 w-full border-collapse text-card;
-  }
-  .legal-prose th,
-  .legal-prose td {
-    @apply border border-ink-150 p-3 text-start align-top;
-  }
-  .legal-prose th {
-    @apply bg-ink-50 font-semibold text-ink-900;
-  }
-  /* The ported pages carry a section wrapper per clause. */
-  .legal-prose section + section {
-    @apply mt-10;
-  }
-}
-
-
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   The notification island — white, borderless, and on the product's own radii.
-
-   The design contract is paper + ink and has no dark theme. This is not a theme;
-   it is an OBJECT, the same way `.on-ink` and the tier plate are: a near-black
-   element sitting on paper, which the ink ladder already provides for.
-
-   The material is measured from the Framer community component the owner chose
-   («Notification Center», Ali Çorak): a near-black panel, rows one step lighter,
-   and a three-layer shadow rather than one blur. Its `#141414` / `#1E1E1E` land
-   on our `ink-900` (#18171A) and `ink-850` (#201F24) — close enough that the
-   look is reproduced with ZERO new colours.
-
-   ── one deliberate deviation ──────────────────────────────────────────────
-   The source's inner ring is `inset 0 0 0 1px #000`, which is invisible on its
-   own dark panel — it was there to bite against a white page. On a warm paper
-   canvas a black-on-black edge does nothing, so ours is white at 7%: it draws
-   the glass edge the source was reaching for and keeps the panel from reading
-   as a flat cut-out hole in the page.
-   ═══════════════════════════════════════════════════════════════════════════ */
-@layer components {
-  .island {
-    background-color: rgb(255 255 255 / 0.94);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
-    /*
-      FOUR layers and NO border, by instruction.
-
-      Removing the border removes the only thing that normally states a white
-      panel's edge against warm paper, so the shadow has to do both jobs at once:
-      the first two layers are tight and comparatively dark — that is the EDGE,
-      standing in for the hairline the panel no longer has — and the last two are
-      wide and soft, which is the LIFT. Collapse them into one blur and the panel
-      either floats with no boundary or gains a grey rim.
-
-      Ink rather than pure black: a neutral shadow over a warm canvas reads cold,
-      and #18171A is the ink every other shadow in this system is mixed from.
-    */
-    box-shadow:
-      0 0.6px 1.6px -1.5px rgb(24 23 26 / 0.2),
-      0 2.3px 6px -3px rgb(24 23 26 / 0.17),
-      0 10px 26px -4.5px rgb(24 23 26 / 0.1),
-      0 22px 48px -18px rgb(24 23 26 / 0.14);
-    /* The morph animates width and radius; telling the compositor up front is
-       the difference between a spring and a stutter on a mid-range laptop. */
-    will-change: width, border-radius;
-  }
-
-  /* Without backdrop-filter the 90% fill lets the page show through as noise
-     rather than as blur — so it goes fully opaque instead. */
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    .island {
-      background-color: #ffffff;
-    }
-  }
-
-  /* Transparency is its own accessibility preference, separate from motion. */
-  @media (prefers-reduced-transparency: reduce) {
-    .island {
-      background-color: #ffffff;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .island {
-      will-change: auto;
-    }
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   UwU Mascot Web Component (<uwu-status>) — Zero-CLS reservation before upgrade
-   ═══════════════════════════════════════════════════════════════════════════ */
-uwu-status {
-  display: inline-block;
-  width: var(--uwu-size, 160px);
-  height: var(--uwu-size, 160px);
-  aspect-ratio: 1 / 1;
-  vertical-align: middle;
-  contain: layout style paint;
-}
-

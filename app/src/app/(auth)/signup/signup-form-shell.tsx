@@ -56,8 +56,8 @@ export function SignupFormShell({ mainSiteUrl }: { mainSiteUrl: string }) {
         </h1>
         <p className="mx-auto mt-1 max-w-[38ch] text-body leading-relaxed text-ink-600">
           {isAr
-            ? 'أتمت أفكارك ووكلاء الذكاء الاصطناعي وأنظمتك المتصلة ذاتيًا عبر سمسار واحد.'
-            : 'Orchestrate any idea, AI agent, or multi-engine workflow autonomously.'}
+            ? 'اربط محرّكك، ثبّت مسار عمل، وراقبه يعمل — مجانًا خلال فترة الإطلاق.'
+            : 'Connect your engine, install a workflow, watch it run — free during launch.'}
         </p>
       </div>
 

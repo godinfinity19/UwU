@@ -185,3 +185,12 @@ export function zoneCookieOptions(): {
 export function buildSha(): string | null {
   return process.env.NEXT_PUBLIC_BUILD_SHA?.trim() || null
 }
+
+/**
+ * The design preview route (`/design-preview/*`) renders the dashboard on
+ * fixture data with no session. It is a development tool and exists only
+ * where this is set at runtime; the production Worker never sets it.
+ */
+export function isDesignPreviewEnabled(): boolean {
+  return process.env.UWU_DESIGN_PREVIEW === '1'
+}

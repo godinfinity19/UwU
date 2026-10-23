@@ -53,17 +53,24 @@ export function EnginesView() {
 
       <DegradedNotice />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {view.engines.map((e) => (
+      {/* built engines take the full width — they hold real rows and real controls;
+          the locked ones sit in one row below, at their natural height */}
+      {view.engines
+        .filter((e) => isBuiltEngine(e.entry.id))
+        .map((e) => (
           <RevealItem key={e.entry.id}>
-            {isBuiltEngine(e.entry.id) ? (
-              <EngineContainer engine={e} onConnect={() => setConnecting(e.entry.id)} />
-            ) : (
-              <LockedEngine engine={e} />
-            )}
+            <EngineContainer engine={e} onConnect={() => setConnecting(e.entry.id)} />
           </RevealItem>
         ))}
-      </div>
+      <RevealItem>
+        <div className="grid gap-4 md:grid-cols-3">
+          {view.engines
+            .filter((e) => !isBuiltEngine(e.entry.id))
+            .map((e) => (
+              <LockedEngine key={e.entry.id} engine={e} />
+            ))}
+        </div>
+      </RevealItem>
 
       {connecting ? <ConnectEngineForm engine={connecting} open onClose={() => setConnecting(null)} /> : null}
     </RevealGroup>
@@ -88,7 +95,7 @@ function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect:
           </div>
         </div>
         <StatusPill tone={engine.connectedCount > 0 ? 'ok' : engine.errorCount > 0 ? 'bad' : 'muted'} icon={false}>
-          {n === 0 ? t('eng.noConnections') : n === 1 ? t('eng.connection') : t('eng.connections', { n })}
+          {n === 0 ? t('eng.noConnections') : t('eng.connections', { n })}
         </StatusPill>
       </header>
 
@@ -100,11 +107,11 @@ function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect:
           </Button>
         </div>
       ) : (
-        <ul className="mt-4 flex flex-col gap-2">
+        <ul className="mt-4 grid gap-3 lg:grid-cols-2">
           {engine.connections.map((c) => (
             <ConnectionRow key={c.id} connection={c} />
           ))}
-          <li>
+          <li className="flex items-center">
             <Button size="sm" variant="ghost" icon="plus" onClick={onConnect}>
               {t('action.connectEngine')}
             </Button>

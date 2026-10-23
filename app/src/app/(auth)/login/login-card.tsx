@@ -43,14 +43,14 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
   return (
     <div>
       <div className="text-center">
-        <p className="eyebrow">{isAr ? 'بوابة الدخول الموحّدة' : 'Unified Sign-In Portal'}</p>
+        <p className="eyebrow">{isAr ? 'سمسار الأتمتة' : 'The automation broker'}</p>
         <h1 className="mt-1 text-page font-bold tracking-tight text-ink-900">
           {isAr ? 'سجّل دخولك إلى لوحة التحكم' : 'Sign in to your dashboard'}
         </h1>
         <p className="mx-auto mt-1 max-w-[38ch] text-body leading-relaxed text-ink-600">
           {isAr
-            ? 'تحكّم في سمسار الأتمتة ووكلاء الذكاء الاصطناعي وأنظمتك المتصلة من مكان واحد.'
-            : 'Command your automation broker, AI workflows, and connected systems in one place.'}
+            ? 'محرّكاتك ومسارات عملك وتشغيلاتك — في مكان واحد.'
+            : 'Your engines, workflows and runs — in one place.'}
         </p>
       </div>
 

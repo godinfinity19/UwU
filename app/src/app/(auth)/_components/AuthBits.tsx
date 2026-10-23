@@ -1,13 +1,10 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import Image from 'next/image';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 
 import { googleOAuthAction } from '../login/actions';
-import { PLATFORM_MARKS } from '@/app/_site/content';
-import { PlatformGlyph } from '@/app/_site/PlatformMarks';
 import { Icon, Logomark } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 import { useMascot } from '@/components/uwu/useMascot';
@@ -39,7 +36,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
             UwUMat9
           </span>
           <span className="mt-1 text-xs leading-none text-ink-500">
-            {isAr ? 'استوديو الأتمتة والمحتوى الذكي' : 'AI Content & Automation Studio'}
+            {isAr ? 'سمسار الأتمتة' : 'The automation broker'}
           </span>
         </div>
       </a>
@@ -96,9 +93,7 @@ export function AuthFooterBar({ mainSiteUrl }: { mainSiteUrl: string }) {
       <div className="flex items-center gap-1.5">
         <Icon name="shield" size={14} className="text-success-ink" />
         <span>
-          {isAr
-            ? 'محمي بتشفير AES-256-GCM وبروتوكول OAuth 2.0 PKCE'
-            : 'AES-256-GCM Vault & OAuth 2.0 PKCE Security'}
+          {isAr ? 'اعتماداتك مشفّرة بـ AES-256-GCM وجلساتك آمنة' : 'Credentials encrypted with AES-256-GCM · secure sessions'}
         </span>
       </div>
       <div className="flex items-center gap-4">
@@ -114,241 +109,64 @@ export function AuthFooterBar({ mainSiteUrl }: { mainSiteUrl: string }) {
 }
 
 /**
- * The dark showcase side panel (`lg:`) featuring the monumental animated UwUMat9
- * brand logo centerpiece with orbital rings, levitation, and 4-point starlight.
+ * The side panel (`lg:`): a glass pane on the cloud field that says what the
+ * product does in three honest lines. No channel logos, no claims the
+ * dashboard behind it cannot keep.
  */
 export function AuthAsidePanel() {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
+  const points = isAr
+    ? [
+        ['engine', 'اربط محرّكك', 'n8n الخاص بك اليوم — وMake وZapier وAlbato حين تصل'],
+        ['branch', 'ثبّت مسار عمل', 'من الكتالوج، أو نبنيه معك'],
+        ['history', 'راقبه يعمل', 'التشغيلات تُزامَن بحالتها وتوقيتها — لا بياناتها'],
+      ]
+    : [
+        ['engine', 'Connect your engine', 'Your own n8n today — Make, Zapier and Albato when they land'],
+        ['branch', 'Install a workflow', 'From the catalogue, or built with you'],
+        ['history', 'Watch it run', 'Runs sync with status and timing — never the data inside'],
+      ];
 
   return (
-    <aside
-      aria-hidden
-      className="on-ink relative hidden overflow-hidden bg-ink-900 lg:flex lg:flex-col lg:justify-between lg:p-10"
-      style={{ backgroundColor: '#0E0D10' }}
-    >
-      {/* Ambient warm persimmon + subtle gold/cobalt radial aura (no white fade) */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(65% 55% at 50% 42%, rgba(217,84,43,0.22), transparent 70%), radial-gradient(55% 45% at 80% 10%, rgba(255,138,92,0.14), transparent 65%), radial-gradient(55% 45% at 15% 90%, rgba(107,166,232,0.12), transparent 68%)',
-        }}
-      />
-      <span aria-hidden className="pat-cut pointer-events-none absolute inset-0 opacity-30" />
-
-      {/* Monumental Animated Brand Logo Centerpiece */}
-      <div className="relative z-10 my-auto flex flex-col items-center justify-center py-6 text-center">
-        <div
-          className="relative flex items-center justify-center"
-          style={{ width: 300, height: 300 }}
-        >
-          {/* Breathing warm radial core aura */}
-          <motion.span
-            aria-hidden
-            animate={{
-              scale: [0.9, 1.08, 0.9],
-              opacity: [0.55, 0.9, 0.55],
-            }}
-            transition={{
-              duration: 5.2,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-            className="pointer-events-none absolute rounded-full"
-            style={{
-              width: 240,
-              height: 240,
-              background:
-                'radial-gradient(circle, rgba(255,138,92,0.34) 0%, rgba(217,84,43,0.16) 48%, transparent 74%)',
-              filter: 'blur(18px)',
-            }}
-          />
-
-          {/* Outer rotating orbital ring (284px) with satellite light nodes */}
-          <motion.div
-            aria-hidden
-            animate={{ rotate: 360 }}
-            transition={{ duration: 24, repeat: Infinity, ease: 'linear' }}
-            className="pointer-events-none absolute rounded-full border border-white/10"
-            style={{ width: 284, height: 284 }}
-          >
-            {/* Top-right glowing persimmon satellite */}
-            <span
-              className="absolute rounded-full bg-brand-lift"
-              style={{
-                width: 9,
-                height: 9,
-                top: 34,
-                right: 34,
-                boxShadow: '0 0 16px 4px rgba(255, 138, 92, 0.85)',
-              }}
-            />
-            {/* Bottom-left soft gold satellite */}
-            <span
-              className="absolute rounded-full"
-              style={{
-                width: 7,
-                height: 7,
-                bottom: 36,
-                left: 36,
-                backgroundColor: '#FFE0C2',
-                boxShadow: '0 0 14px 3px rgba(255, 224, 194, 0.7)',
-              }}
-            />
-          </motion.div>
-
-          {/* Middle counter-rotating etched ring (232px) */}
-          <motion.div
-            aria-hidden
-            animate={{ rotate: -360 }}
-            transition={{ duration: 32, repeat: Infinity, ease: 'linear' }}
-            className="pointer-events-none absolute rounded-full border border-dashed border-white/15"
-            style={{ width: 232, height: 232 }}
-          />
-
-          {/* Floating 4-point star sparkles echoing the logo's star cutout */}
-          <motion.svg
-            viewBox="0 0 24 24"
-            width={22}
-            height={22}
-            aria-hidden
-            animate={{
-              y: [0, -8, 0],
-              scale: [0.85, 1.18, 0.85],
-              opacity: [0.6, 1, 0.6],
-            }}
-            transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
-            className="pointer-events-none absolute text-brand-lift"
-            style={{ top: 22, right: 48 }}
-          >
-            <path
-              fill="currentColor"
-              d="M12 1.5C13.1 7.6 16.4 10.9 22.5 12C16.4 13.1 13.1 16.4 12 22.5C10.9 16.4 7.6 13.1 1.5 12C7.6 10.9 10.9 7.6 12 1.5Z"
-            />
-          </motion.svg>
-
-          <motion.svg
-            viewBox="0 0 24 24"
-            width={16}
-            height={16}
-            aria-hidden
-            animate={{
-              y: [0, 7, 0],
-              scale: [1, 0.8, 1],
-              opacity: [0.45, 0.95, 0.45],
-            }}
-            transition={{ duration: 4.1, repeat: Infinity, ease: 'easeInOut', delay: 1.1 }}
-            className="pointer-events-none absolute"
-            style={{ bottom: 28, left: 42, color: '#FFE0C2' }}
-          >
-            <path
-              fill="currentColor"
-              d="M12 1.5C13.1 7.6 16.4 10.9 22.5 12C16.4 13.1 13.1 16.4 12 22.5C10.9 16.4 7.6 13.1 1.5 12C7.6 10.9 10.9 7.6 12 1.5Z"
-            />
-          </motion.svg>
-
-          {/* Sculpted 3D Squircle Emblem Pedestal (188px) with entrance + levitation */}
-          <motion.div
-            initial={{ scale: 0.76, opacity: 0, y: 18 }}
-            animate={{
-              scale: 1,
-              opacity: 1,
-              y: [0, -10, 0],
-              rotateZ: [0, 1.4, -1.4, 0],
-            }}
-            transition={{
-              scale: { duration: 0.7, ease: [0.22, 1, 0.36, 1] },
-              opacity: { duration: 0.55 },
-              y: { duration: 5.6, repeat: Infinity, ease: 'easeInOut' },
-              rotateZ: { duration: 7.2, repeat: Infinity, ease: 'easeInOut' },
-            }}
-            className="relative flex items-center justify-center border border-white/15 bg-ink-850"
-            style={{
-              width: 188,
-              height: 188,
-              borderRadius: 44,
-              background:
-                'radial-gradient(120% 120% at 30% 18%, #231F26 0%, #141318 58%, #0E0D10 100%)',
-              boxShadow:
-                '0 28px 60px -12px rgba(0, 0, 0, 0.75), 0 0 44px -8px rgba(217, 84, 43, 0.32), inset 0 1.5px 1px rgba(255, 255, 255, 0.22), inset 0 -4px 12px rgba(0, 0, 0, 0.65)',
-            }}
-          >
-            {/* Top specular dome highlight */}
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-x-4 top-2 h-12 rounded-t-card"
-              style={{
-                borderRadius: 32,
-                background:
-                  'linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 100%)',
-              }}
-            />
-
-            {/* The Giant UwUMat9 Master Logo */}
-            <motion.div
-              animate={{ scale: [1, 1.045, 1] }}
-              transition={{ duration: 5.6, repeat: Infinity, ease: 'easeInOut' }}
-              className="relative flex items-center justify-center"
-            >
-              <Image
-                src="/brand/logo.png"
-                alt="UwUMat9"
-                width={138}
-                height={138}
-                priority
-                draggable={false}
-                className="select-none object-contain"
-                style={{
-                  filter: 'drop-shadow(0 12px 24px rgba(217, 84, 43, 0.38))',
-                }}
-              />
-            </motion.div>
-          </motion.div>
+    <aside aria-hidden className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-center lg:p-10">
+      <div className="sheet relative mx-auto w-full max-w-[460px] rounded-canvas p-8">
+        <div className="flex items-center gap-3">
+          <Logomark size={40} />
+          <div>
+            <p className="text-card font-semibold text-ink-900">UwUMat9</p>
+            <p className="eyebrow">{isAr ? 'سمسار الأتمتة' : 'The automation broker'}</p>
+          </div>
         </div>
 
-        {/* Centered Brand Headline & Universal Automation Broker Positioning */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.15 }}
-          className="mt-4 max-w-[44ch]"
-        >
-          <span className="inline-block font-mono text-xs font-semibold uppercase tracking-widest text-brand-lift">
-            UwUMat9
-          </span>
-          <h2 className="mt-2 text-hero font-bold leading-tight tracking-tight text-white">
-            {isAr
-              ? 'سمسار الأتمتة الذكي لكل فكرة تخطر ببالك'
-              : 'The Intelligent Broker for Every Automation You Imagine'}
-          </h2>
-          <p className="mt-3 text-body leading-relaxed text-white/70">
-            {isAr
-              ? 'قُد وكلاء الذكاء الاصطناعي ومحركات الأتمتة العالمية والأنظمة السحابية من مركز قيادة واحد — وحوّل أي فكرة أو عملية معقدة إلى منظومة تعمل ذاتيًا بلا حدود.'
-              : 'Orchestrate autonomous AI agents, multi-engine workflows, cloud APIs, and cross-network pipelines from one cognitive command center — turning any idea into self-running reality.'}
-          </p>
-        </motion.div>
-      </div>
-
-      {/* Bottom Connected Ecosystem & Channels Bar */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-card border border-white/10 bg-ink-850 px-5 py-3.5">
-        <span className="text-xs font-medium text-white/70">
+        <h2 className="mt-7 text-hero font-semibold tracking-tight text-ink-900">
+          {isAr ? 'اربط محرّكًا. ثبّت مسارًا. راقبه يعمل.' : 'Connect an engine. Install a workflow. Watch it run.'}
+        </h2>
+        <p className="mt-2 text-body leading-relaxed text-ink-500">
           {isAr
-            ? 'أتمتة شاملة للأنظمة والوكلاء وقنوات النشر:'
-            : 'Universal orchestration across AI, APIs & channels:'}
-        </span>
-        <div className="flex items-center gap-2">
-          {PLATFORM_MARKS.map((mark) => (
-            <span
-              key={mark.key}
-              title={mark.label}
-              className="grid h-8 w-8 place-items-center rounded-in border border-white/15 bg-ink-900 text-white"
+            ? 'من غير ما تفهم nodes ولا HTTP ولا APIs — لوحة تحكّم بسيطة لكل مسار وهو شغّال.'
+            : 'Without nodes, HTTP or APIs — a simple control panel for every workflow while it runs.'}
+        </p>
+
+        <ol className="mt-6 flex flex-col gap-3">
+          {points.map(([icon, title, sub], i) => (
+            <motion.li
+              key={title}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.12 + i * 0.08, duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
+              className="glass-tile flex items-start gap-3 rounded-card p-3.5"
             >
-              <PlatformGlyph mark={mark} size={15} />
-            </span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-brand-600 shadow-hair">
+                <Icon name={icon === 'engine' ? 'engine' : icon === 'branch' ? 'branch' : 'history'} size={16} />
+              </span>
+              <span>
+                <span className="block text-body font-semibold text-ink-900">{title}</span>
+                <span className="mt-[2px] block text-xs leading-relaxed text-ink-500">{sub}</span>
+              </span>
+            </motion.li>
           ))}
-        </div>
+        </ol>
       </div>
     </aside>
   );
@@ -366,7 +184,7 @@ export function AuthMascotBadge({
   const isAr = locale === 'ar';
 
   const defaultCopy = {
-    label: isAr ? 'جاهز لتسجيل الدخول الآمن' : 'Ready for secure sign-in',
+    label: isAr ? 'جاهز للدخول' : 'Ready to sign in',
     dot: 'bg-success-lift',
   };
   const statusCopy: Record<string, { label: string; dot: string }> = {

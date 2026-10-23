@@ -575,3 +575,43 @@ entries:
     why: Stated explicitly because "I ran it" and "it told me nothing" are different claims.
     evidence: memory-check WARN "Graphify — لا يوجد رسم".
 ```
+
+## 2026-10-23 · main · ADR-062 — Liquid Glass v2 on the broker dashboard
+
+```yaml
+entries:
+  - kind: decision
+    what: Added a gated /design-preview route that renders the dashboard shell on fixtures with no session.
+    why: Every dashboard screenshot before this was impossible without a Supabase login; design judgements were being made on /login alone.
+    evidence: app/src/app/design-preview/[page]; UWU_DESIGN_PREVIEW=1; shot.mjs screenshots in both languages and states.
+
+  - kind: mistake
+    what: Calling a function exported from a 'use client' module inside a Server Component ("f is not a function" in production).
+    why: Client-module exports become client references on the server; the page list moved to a plain module (pages.ts). Not filed as ME — caught in the preview before commit, lesson recorded here.
+    evidence: next start log TypeError: f is not a function at design-preview/[page]/page.js.
+
+  - kind: measurement
+    what: The Arabic preview rendered LTR — the root PrefsProvider's effect was undoing the nested provider's dir because React runs effects child-first.
+    why: Production was unaffected (the cookie made both agree) but the invariant was wrong; the root now writes only when it has a cookie or a non-default locale. Filed as a §3 trap.
+    evidence: overview-ar screenshot before/after; lib/prefs.tsx.
+
+  - kind: decision
+    what: Rewrote globals.css from 1,825 to ~430 lines and moved the landing-only rules verbatim into _site/legacy-site.css.
+    why: The file carried four retired design systems; the landing keeps rendering until its rebuild and the temporary file is registered (W-20) so it cannot quietly become permanent.
+    evidence: postcss extraction script; build green; dead-class gate 0.
+
+  - kind: decision
+    what: Cool neutrals and a sky field instead of warm paper with persimmon clouds; type and radii one step up.
+    why: Screenshots of many-pane pages showed muddy pane edges on the warm field and 12.5px body losing contrast on translucent fills.
+    evidence: overview-active.png before/after; tailwind.config.ts fontSize/borderRadius.
+
+  - kind: decision
+    what: Plural categories resolved in the translator from params.n, with per-language variant keys.
+    why: "1 runs failed" and Arabic dual/plural forms cannot be expressed by a single template; a CLDR lookup with a general-form fallback keeps the tables small.
+    evidence: lib/i18n.ts pluralVariant; messages.test.ts plural cases.
+
+  - kind: rejected
+    what: Reading the locale cookie in the root layout so <html dir> is right on the first byte everywhere.
+    why: cookies() would make every static marketing page dynamic; the dashboard already renders server-side in the right language through its nested provider.
+    evidence: ADR-062 alternatives.
+```

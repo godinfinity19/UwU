@@ -121,7 +121,7 @@ export function OverviewView() {
             href="/servers"
             label={t('ov.servers.title')}
             value={String(view.servers.ready)}
-            sub={firstServer ? t(`srv.status.${firstServer.status}`) : t('ov.servers.none')}
+            sub={view.servers.pending > 0 ? t('alert.serverPending', { n: view.servers.pending }) : firstServer ? t(`srv.status.${firstServer.status}`) : t('ov.servers.none')}
             icon="server"
             tone={view.servers.pending > 0 ? 'info' : 'muted'}
             badge={<SoonBadge id="managedServers" />}

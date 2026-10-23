@@ -1,6 +1,7 @@
 'use client';
 
-import { motion, useScroll, useSpring } from 'framer-motion';
+import { motion, useMotionValueEvent, useScroll, useSpring } from 'framer-motion';
+import { useState } from 'react';
 
 import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
@@ -20,12 +21,17 @@ export function ScrollProgress() {
   const reduce = useReduce();
   const { dir } = usePrefs();
   const smooth = useSpring(scrollYProgress, { stiffness: 220, damping: 40, restDelta: 0.0008 });
+  // A page shorter than the viewport reports progress 1 before anyone scrolled;
+  // the bar shows only once there is something to measure.
+  const [scrolled, setScrolled] = useState(false);
+  useMotionValueEvent(scrollYProgress, 'change', (v) => setScrolled(v > 0 && v < 1));
 
   return (
     <motion.div
       aria-hidden
       className="no-print pointer-events-none fixed inset-x-0 top-0 z-50 h-hair bg-brand-500"
       style={{
+        opacity: scrolled ? 1 : 0,
         scaleX: reduce ? scrollYProgress : smooth,
         transformOrigin: dir === 'rtl' ? 'right center' : 'left center',
       }}

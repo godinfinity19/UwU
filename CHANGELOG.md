@@ -10,6 +10,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **Liquid Glass v2 (2026-10-23, ADR-062):** `globals.css` rewritten (sky cloud field, cool neutrals, three materials + tile + scrim, one fallback block per concern, reveal net); `tailwind.config.ts` type ladder and radii one step up, cool `paper`/`canvas`/`ink-*`; `Tag` keeps brand casing (`caps={false}`); `ScrollProgress` hidden on pages that do not scroll; `Topbar` gains a phone menu (organisation group · help · account) and a search button, the mark on phones; `MobileNav` is a floating glass dock; the Engines page lays built engines full-width with connections in two columns and the locked engines in one row; the auth layout's aside is a glass pane with the three honest steps (no channel logos), auth copy says what the product is now.
+- **Plural-aware messages:** `translatorFor` resolves `<key>.<CLDR category>` from `params.n`; `.one`/`.two`/`.many` variants added for counts (runs, connections, engines online, members, alerts). `lib/prefs.tsx`: the root provider no longer overrides a nested provider's `<html dir>`.
+
+### Added
+- **`/design-preview/<page>`** (`?state=empty|active&locale=en|ar`): the dashboard shell on `lib/workspace/fixtures.ts`, gated by `UWU_DESIGN_PREVIEW=1`; `app/src/app/_site/legacy-site.css` holds the old landing's rules until the landing is rebuilt.
+
 ### Removed
 - **The clip-factory product surface (2026-10-23, ADR-061):** the pipeline, studio, content, calendar, analytics, ideas, opportunities, goals, tools, content-profile and assistant pages; `lib/{studio,publishing,oauth,platforms,data,pipeline-status,plans,capability,series,types,_demo}`; `components/{clips,publish,platforms,overview,charts,media}` and `ui/{Calendar,Capability,GuardRefusal,SourceMap,VerticalPreview,charts}`; the platform OAuth routes (`api/connections/*`, `auth/[platform]/callback`, `auth/done`), `api/cron/publish-due`, `api/data-deletion/meta`; `media-worker/`, `n8n/`, `uwumat9-site/`, both Compose files, the `Makefile`, the VPS/dev scripts and the TikTok seeders; `docs/agent.md`. Everything lives on branch `archive/reels-factory` (head `c4dd9aa`) — see `docs/LEGACY_REELS_FACTORY.md`. Root `npm test` now runs the app suite.
 

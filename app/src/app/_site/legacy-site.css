@@ -1,0 +1,375 @@
+/* Landing-page styles carried over verbatim from globals.css on 2026-10-23 so the
+   old landing keeps rendering until it is rebuilt on Liquid Glass. Deleted with
+   that rebuild — do not add to it. */
+
+  .site-dots {
+    background-image: radial-gradient(
+      circle,
+      rgba(24, 23, 26, 0.055) 1px,
+      transparent 1px
+    );
+    background-size: 26px 26px;
+  }
+  .site-aurora-cool {
+    background: radial-gradient(
+      52% 52% at 50% 46%,
+      rgb(107 166 232 / calc(0.18 * var(--aurora))) 0%,
+      rgb(31 95 168 / calc(0.06 * var(--aurora))) 52%,
+      transparent 78%
+    );
+  }
+  .site-aurora-warm {
+    background: radial-gradient(
+      54% 54% at 50% 54%,
+      rgb(217 84 43 / calc(0.12 * var(--aurora))) 0%,
+      rgb(255 138 92 / calc(0.05 * var(--aurora))) 50%,
+      transparent 78%
+    );
+  }
+  .hero-pool {
+    background: radial-gradient(
+      46% 40% at 50% 34%,
+      rgb(255 255 255 / 0.92) 0%,
+      rgb(255 255 255 / 0.5) 44%,
+      transparent 72%
+    );
+  }
+  .hero-vignette {
+    background: radial-gradient(
+      118% 96% at 50% 38%,
+      transparent 58%,
+      rgb(24 23 26 / 0.028) 84%,
+      rgb(24 23 26 / 0.055) 100%
+    );
+  }
+  .hero-rings {
+    background-image:
+      radial-gradient(
+        circle at 50% 50%,
+        transparent 0 28.8%,
+        rgb(24 23 26 / 0.07) 28.8% 29.15%,
+        transparent 29.15%
+      ),
+      radial-gradient(
+        circle at 50% 50%,
+        transparent 0 38.62%,
+        rgb(24 23 26 / 0.045) 38.62% 38.97%,
+        transparent 38.97%
+      );
+  }
+  .hero-mark {
+    border-color: rgb(24 23 26 / 0.16);
+  }
+  .site-horizon {
+    background:
+      radial-gradient(
+        62% 100% at 50% 100%,
+        rgba(217, 84, 43, 0.16) 0%,
+        transparent 70%
+      ),
+      radial-gradient(
+        26% 66% at 50% 100%,
+        rgba(255, 138, 92, 0.22) 0%,
+        transparent 74%
+      );
+  }
+  .pat-cut {
+    background-image:
+      repeating-linear-gradient(45deg, rgba(217, 84, 43, 0.04) 0 1.5px, transparent 1.5px 15px),
+      repeating-linear-gradient(-45deg, rgba(217, 84, 43, 0.025) 0 1.5px, transparent 1.5px 15px);
+  }
+  .pat-grid {
+    background-image:
+      linear-gradient(rgba(24, 23, 26, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(24, 23, 26, 0.05) 1px, transparent 1px);
+    background-size: 19px 19px;
+  }
+  .sec-grain {
+    background-image: var(--hatch);
+    opacity: 0.18;
+  }
+  .thread-rail {
+    background-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgba(24, 23, 26, 0.1) 7%,
+      rgba(24, 23, 26, 0.1) 93%,
+      transparent 100%
+    );
+  }
+  .thread-node {
+    background: #fbfaf7;
+    box-shadow: 0 0 0 1px rgba(24, 23, 26, 0.16);
+  }
+  .thread-node-on {
+    background: #d9542b;
+    box-shadow: 0 0 0 3px rgba(251, 250, 247, 1);
+  }
+  .spotlight::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: var(--sl, 0);
+    transition: opacity 240ms var(--ease);
+    background: radial-gradient(
+      210px circle at var(--sx, 50%) var(--sy, 50%),
+      rgba(217, 84, 43, 0.09) 0%,
+      rgba(217, 84, 43, 0.04) 38%,
+      transparent 68%
+    );
+  }
+  .spotlight-ink::after {
+    background: radial-gradient(
+      210px circle at var(--sx, 50%) var(--sy, 50%),
+      rgba(217, 84, 43, 0.12) 0%,
+      rgba(217, 84, 43, 0.05) 38%,
+      transparent 68%
+    );
+  }
+  .glow-mask {
+    -webkit-mask-image: radial-gradient(78% 96% at 18% 6%, #000 0%, transparent 74%);
+    mask-image: radial-gradient(78% 96% at 18% 6%, #000 0%, transparent 74%);
+  }
+  [dir='rtl'] .glow-mask {
+    -webkit-mask-image: radial-gradient(78% 96% at 82% 6%, #000 0%, transparent 74%);
+    mask-image: radial-gradient(78% 96% at 82% 6%, #000 0%, transparent 74%);
+  }
+  .site-cut {
+    background: linear-gradient(
+      180deg,
+      rgba(251, 250, 247, 0) 0%,
+      rgba(251, 250, 247, 0.72) 58%,
+      #fbfaf7 100%
+    );
+  }
+
+  .mask-fade-r {
+    mask-image: linear-gradient(90deg, #000 0 86%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0 86%, transparent 100%);
+  }
+  .mask-fade-b {
+    mask-image: linear-gradient(180deg, #000 0 84%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0 84%, transparent 100%);
+  }
+  .mask-fade-x {
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      #000 9%,
+      #000 91%,
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent 0,
+      #000 9%,
+      #000 91%,
+      transparent 100%
+    );
+  }
+  .bidi-isolate {
+    unicode-bidi: isolate;
+  }
+[dir='rtl'] .mask-fade-r {
+  mask-image: linear-gradient(270deg, #000 0 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(270deg, #000 0 86%, transparent 100%);
+}
+[lang='ar'] .eyebrow-latin {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+  .tile-ink {
+    position: relative;
+    isolation: isolate;
+    background-color: #08080a;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.06),
+      0 1px 2px rgb(24 23 26 / 0.4);
+    transition:
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tile-ink:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      0 18px 44px -18px rgb(24 23 26 / 0.55);
+  }
+  .tide {
+    position: absolute;
+    inset: -45%;
+    z-index: 0;
+    pointer-events: none;
+    will-change: transform;
+    transform: translateZ(0);
+  }
+  .tide-a {
+    background-image:
+      radial-gradient(46% 52% at 26% 28%, rgb(255 106 149 / 0.55) 0%, rgb(255 106 149 / 0.22) 42%, transparent 72%),
+      radial-gradient(40% 46% at 74% 72%, rgb(206 44 104 / 0.5) 0%, rgb(206 44 104 / 0.2) 44%, transparent 74%);
+    animation: rf-tide-a 16s linear infinite;
+  }
+  .tide-b {
+    background-image:
+      radial-gradient(42% 48% at 78% 24%, rgb(255 158 196 / 0.4) 0%, rgb(255 158 196 / 0.16) 44%, transparent 74%),
+      radial-gradient(36% 42% at 28% 82%, rgb(168 32 92 / 0.46) 0%, rgb(168 32 92 / 0.18) 42%, transparent 72%);
+    animation: rf-tide-b 23s linear infinite;
+  }
+  .tile-veil {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: linear-gradient(
+      168deg,
+      rgb(8 8 10 / 0.28) 0%,
+      rgb(8 8 10 / 0.58) 46%,
+      rgb(8 8 10 / 0.86) 100%
+    );
+    /* The travelling rim is GONE. It was a 1px inset ring pulsing between 4% and
+       14%, and on a rounded rectangle an inset ring shows up hardest at the
+       corners — so what it actually produced was a hairline flickering in the
+       four corners of every card. Depth on this surface comes from the tide and
+       the veil; it does not need a second thing breathing. */
+  }
+  .tile-veil::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    /* Plain opacity, NOT `mix-blend-mode`. A blend mode here forces the card's
+       whole stacking context — including both moving tide layers — into one
+       software composite pass, which is half of why the tide read as a still
+       image. Noise at 6% over a dark ground looks the same either way. */
+    opacity: 0.06;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 140px 140px;
+  }
+  .mark-pulse {
+    animation: rf-mark-pulse 2.4s ease-in-out infinite;
+  }
+  .mark-orbit::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    z-index: -1;
+    border-radius: inherit;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      var(--mark, #fff) 55deg,
+      transparent 135deg
+    );
+    animation: rf-orbit 2.8s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tide-a {
+      animation-duration: 66s;
+    }
+    .tide-b {
+      animation-duration: 93s;
+    }
+    .mark-pulse {
+      animation: none;
+      filter: drop-shadow(0 0 5px var(--mark, #fff));
+    }
+    .tile-ink:hover {
+      transform: none;
+    }
+    .island {
+      will-change: auto;
+    }
+  }
+  .notch-start {
+    border-start-start-radius: var(--notch);
+  }
+  .notch-end {
+    border-start-end-radius: var(--notch);
+  }
+  .island {
+    background-color: rgb(255 255 255 / 0.94);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    /*
+      FOUR layers and NO border, by instruction.
+
+      Removing the border removes the only thing that normally states a white
+      panel's edge against warm paper, so the shadow has to do both jobs at once:
+      the first two layers are tight and comparatively dark — that is the EDGE,
+      standing in for the hairline the panel no longer has — and the last two are
+      wide and soft, which is the LIFT. Collapse them into one blur and the panel
+      either floats with no boundary or gains a grey rim.
+
+      Ink rather than pure black: a neutral shadow over a warm canvas reads cold,
+      and #18171A is the ink every other shadow in this system is mixed from.
+    */
+    box-shadow:
+      0 0.6px 1.6px -1.5px rgb(24 23 26 / 0.2),
+      0 2.3px 6px -3px rgb(24 23 26 / 0.17),
+      0 10px 26px -4.5px rgb(24 23 26 / 0.1),
+      0 22px 48px -18px rgb(24 23 26 / 0.14);
+    /* The morph animates width and radius; telling the compositor up front is
+       the difference between a spring and a stutter on a mid-range laptop. */
+    will-change: width, border-radius;
+  }
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .island {
+      background-color: #ffffff;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .island {
+      background-color: #ffffff;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+@keyframes rf-tide-a {
+    0% {
+      transform: translate3d(-18%, -12%, 0) scale(1.16) rotate(0deg);
+    }
+    25% {
+      transform: translate3d(14%, -6%, 0) scale(1.34) rotate(90deg);
+    }
+    50% {
+      transform: translate3d(18%, 14%, 0) scale(1.12) rotate(180deg);
+    }
+    75% {
+      transform: translate3d(-10%, 12%, 0) scale(1.32) rotate(270deg);
+    }
+    100% {
+      transform: translate3d(-18%, -12%, 0) scale(1.16) rotate(360deg);
+    }
+  }
+@keyframes rf-tide-b {
+    0% {
+      transform: translate3d(16%, 12%, 0) scale(1.26) rotate(360deg);
+    }
+    33% {
+      transform: translate3d(-14%, 16%, 0) scale(1.1) rotate(240deg);
+    }
+    66% {
+      transform: translate3d(-16%, -12%, 0) scale(1.36) rotate(120deg);
+    }
+    100% {
+      transform: translate3d(16%, 12%, 0) scale(1.26) rotate(0deg);
+    }
+  }
+@keyframes rf-mark-pulse {
+    0%,
+    100% {
+      filter: drop-shadow(0 0 2px var(--mark, #fff));
+    }
+    50% {
+      filter: drop-shadow(0 0 9px var(--mark, #fff));
+    }
+  }
+@keyframes rf-orbit {
+    to {
+      transform: rotate(360deg);
+    }
+  }

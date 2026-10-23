@@ -3,7 +3,7 @@
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { shortDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
-import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, templatesIn, type TemplateEntry } from '@/lib/templates/catalog';
+import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, isTemplateId, templatesIn, type TemplateEntry } from '@/lib/templates/catalog';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { WorkflowInstall } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
@@ -48,9 +48,11 @@ export function WorkflowsView() {
                 return (
                   <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-3 py-[10px]">
                     <StatusPill tone={INSTALL_TONE[i.status]}>{t(`wf.status.${i.status}`)}</StatusPill>
-                    <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">{i.templateId}</span>
+                    <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">
+                      {isTemplateId(i.templateId) ? t(`tpl.${i.templateId}.name`) : i.templateId}
+                    </span>
                     <Tag>{t('wf.version', { n: i.templateVersion })}</Tag>
-                    {connection ? <Tag>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
+                    {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
                     <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(i.installedAt, locale)}</span>
                   </li>
                 );
@@ -115,7 +117,7 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
           <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-400">{t('wf.engines')}</dt>
           {entry.engines.map((e) => (
             <dd key={e}>
-              <Tag>
+              <Tag caps={false}>
                 <bdi>{ENGINE_REGISTRY[e].name}</bdi>
               </Tag>
             </dd>

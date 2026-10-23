@@ -87,18 +87,21 @@ const config: Config = {
       'mono-sm': ['9.5px', { lineHeight: '1.4' }],
       mono: ['10px', { lineHeight: '1.4' }],
       'mono-lg': ['10.5px', { lineHeight: '1.45' }],
-      xs: ['11px', { lineHeight: '1.45' }],
-      sm: ['11.5px', { lineHeight: '1.45' }],
-      body: ['12.5px', { lineHeight: '1.55' }],
-      card: ['13.5px', { lineHeight: '1.35', letterSpacing: '-0.01em' }],
-      sub: ['14px', { lineHeight: '1.35', letterSpacing: '-0.01em' }],
-      lead: ['15px', { lineHeight: '1.5', letterSpacing: '-0.01em' }],
-      stat: ['16.5px', { lineHeight: '1.18', letterSpacing: '-0.02em' }],
-      tile: ['18px', { lineHeight: '1.15', letterSpacing: '-0.022em' }],
-      page: ['20px', { lineHeight: '1.2', letterSpacing: '-0.022em' }],
-      hero: ['21px', { lineHeight: '1.22', letterSpacing: '-0.024em' }],
-      kpi: ['28px', { lineHeight: '1.05', letterSpacing: '-0.032em' }],
-      display: ['32px', { lineHeight: '1.06', letterSpacing: '-0.035em' }],
+      /* Liquid Glass v2 (ADR-062): one step up across the ladder — glass carries
+         less contrast than paper, and 12.5px body on a translucent pane was the
+         first thing every screenshot complained about. */
+      xs: ['11.5px', { lineHeight: '1.45' }],
+      sm: ['12.5px', { lineHeight: '1.45' }],
+      body: ['13.5px', { lineHeight: '1.55' }],
+      card: ['14.5px', { lineHeight: '1.35', letterSpacing: '-0.01em' }],
+      sub: ['15.5px', { lineHeight: '1.35', letterSpacing: '-0.01em' }],
+      lead: ['16.5px', { lineHeight: '1.5', letterSpacing: '-0.012em' }],
+      stat: ['18px', { lineHeight: '1.18', letterSpacing: '-0.02em' }],
+      tile: ['20px', { lineHeight: '1.15', letterSpacing: '-0.022em' }],
+      page: ['24px', { lineHeight: '1.16', letterSpacing: '-0.024em' }],
+      hero: ['26px', { lineHeight: '1.18', letterSpacing: '-0.026em' }],
+      kpi: ['32px', { lineHeight: '1.05', letterSpacing: '-0.032em' }],
+      display: ['38px', { lineHeight: '1.04', letterSpacing: '-0.035em' }],
 
       /* the public site only — two fluid steps plus the hero headline */
       'site-lede': ['clamp(14px, 1.25vw, 17px)', { lineHeight: '1.55', letterSpacing: '-0.01em' }],
@@ -142,18 +145,18 @@ const config: Config = {
       in: '12px',
       lg: '14px',
       xl: '16px',
-      card: '18px',
-      shell: '22px',
-      canvas: '26px',
+      card: '20px',
+      shell: '24px',
+      canvas: '28px',
       full: '999px',
 
       /* ── LEGACY BRIDGE · borderRadius ───────────────────────────────────── */
       DEFAULT: '12px',   // → `in`
       pill: '999px',     // → `full`
       button: '12px',    // → `in`
-      form: '26px',      // → `canvas`
-      '2xl': '26px',     // → `canvas`
-      '3xl': '26px',     // → `canvas`
+      form: '28px',      // → `canvas`
+      '2xl': '28px',     // → `canvas`
+      '3xl': '28px',     // → `canvas`
     },
 
     // ── COLOUR ─────────────────────────────────────────────────────────────
@@ -163,8 +166,10 @@ const config: Config = {
       white: '#FFFFFF',
       black: '#000000',
 
-      paper: '#F8F7F4',
-      canvas: '#EFECE6',
+      /* cool neutrals (ADR-062): the field is a sky, and warm paper on a sky
+         turned muddy at the edges of every pane */
+      paper: '#F7F8FC',
+      canvas: '#EEF1F8',
 
       ink: {
         DEFAULT: '#121115',
@@ -176,10 +181,10 @@ const config: Config = {
         500: '#6B6972',
         400: '#8D8B95',
         300: '#B5B3BC',
-        200: '#D8D5CF',
-        150: '#E4E1DB',
-        100: '#ECEAE4',
-        50: '#F5F3EE',
+        200: '#D9DBE3',
+        150: '#E4E6EE',
+        100: '#ECEEF4',
+        50: '#F4F5F9',
       },
 
       brand: {
@@ -277,11 +282,11 @@ const config: Config = {
 
          `card2` does NOT collide and is bridged normally — which matters,
          because it and its opacity variants are ~43 occurrences. */
-      bg: '#FBFAF7',            // was #030c1d navy void → paper
+      bg: '#F7F8FC',            // was #030c1d navy void → paper
       surface: '#FFFFFF',       // was #0f1535 bars/fields → white
-      card2: '#F4F2ED',         // was #1a1f37 inner tiles → canvas
-      border: '#E7E5E0',        // was #56577a hairline → ink-150
-      divider: '#F0EEE9',       // was #e2e8f0 @0.3 → ink-100
+      card2: '#F4F5F9',         // was #1a1f37 inner tiles → canvas
+      border: '#E4E6EE',        // was #56577a hairline → ink-150
+      divider: '#ECEEF4',       // was #e2e8f0 @0.3 → ink-100
       fg: '#18171A',            // was #ffffff text → ink-900
       muted: {
         DEFAULT: '#716F78',     // was #a0aec0 → ink-500 (4.62:1, the smallest text ink)
@@ -351,9 +356,9 @@ const config: Config = {
       },
       backdropBlur: {
         /* the three glass weights — see `--blur-*` in globals.css */
-        card: '24px',
-        glass: '28px',
-        chrome: '40px',
+        card: '22px',
+        glass: '22px',
+        chrome: '32px',
       },
       boxShadow: {
         /* ⚠️ TIGHT ON PURPOSE — read this before making any of them bigger.
@@ -365,14 +370,14 @@ const config: Config = {
            anywhere in the code to find.
            Short throw, low alpha, and a hairline doing the separating: elevation
            reads as an EDGE, not as a bloom. */
-        hair: '0 0 0 1px rgba(18,17,21,0.065)',
+        hair: '0 0 0 1px rgba(18,17,21,0.06)',
         /* Glass (ADR-060) throws a little longer than paper did — a pane has
            thickness and the shadow is how you see it — but the alpha stays
            under 12% and the throw under 32px, which is where the peach haze
            above began. The inset line is the specular edge of the pane. */
-        card: '0 1px 2px rgba(18,17,21,0.04), 0 8px 24px -8px rgba(18,17,21,0.10), inset 0 1px 0 rgba(255,255,255,0.85)',
-        lift: '0 2px 4px rgba(18,17,21,0.05), 0 16px 32px -12px rgba(18,17,21,0.16), inset 0 1px 0 rgba(255,255,255,0.9)',
-        pop: '0 6px 14px rgba(18,17,21,0.08), 0 24px 48px -16px rgba(18,17,21,0.24), inset 0 1px 0 rgba(255,255,255,0.85)',
+        card: '0 1px 2px rgba(18,17,21,0.04), 0 10px 28px -10px rgba(18,17,21,0.14), inset 0 1px 0 rgba(255,255,255,0.9)',
+        lift: '0 2px 4px rgba(18,17,21,0.05), 0 18px 36px -14px rgba(18,17,21,0.18), inset 0 1px 0 rgba(255,255,255,0.92)',
+        pop: '0 4px 10px rgba(18,17,21,0.06), 0 26px 52px -18px rgba(18,17,21,0.26), inset 0 1px 0 rgba(255,255,255,0.9)',
         inset: 'inset 0 1px 0 rgba(255,255,255,0.7)',
         'glass-inset': 'inset 0 1px 0 rgba(255,255,255,0.16)',
 
@@ -381,9 +386,9 @@ const config: Config = {
       backgroundImage: {
         'gradient-brand': 'linear-gradient(104deg, #E04F26 0%, #FF8454 100%)',
         'gradient-info': 'linear-gradient(104deg, #BE3D18 0%, #E04F26 100%)',
-        'gradient-card': 'linear-gradient(145deg, #FFFFFF 0%, #F9F8F5 100%)',
-        'gradient-menu': 'linear-gradient(145deg, #FFFFFF 0%, #F5F3EE 100%)',
-        'gradient-cover': 'linear-gradient(159deg, #F8F7F4 14%, #F5F3EE 56%, #ECEAE4 88%)',
+        'gradient-card': 'linear-gradient(145deg, #FFFFFF 0%, #F7F8FC 100%)',
+        'gradient-menu': 'linear-gradient(145deg, #FFFFFF 0%, #F4F5F9 100%)',
+        'gradient-cover': 'linear-gradient(159deg, #F7F8FC 14%, #F4F5F9 56%, #ECEEF4 88%)',
       },
       transitionTimingFunction: {
         /* Apple's standard curve; `--ease` in globals.css and `EASE` in
