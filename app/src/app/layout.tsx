@@ -59,11 +59,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" dir="ltr" className={arabic.variable} suppressHydrationWarning>
       <head>
-        {/* Apply the persisted locale (en default) + theme + Appearance before paint */}
+        {/*
+          The persisted language, before the first paint, so an Arabic visitor
+          never sees a left-to-right frame. Only the locale cookie is read: the
+          theme / glass / wallpaper keys this script used to apply have had no
+          reader since ADR-036 and were retired with ADR-063.
+        */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)rf_locale_v2=(ar|en)/);var l=m?m[1]:'en';d.lang=l;d.dir=l==='ar'?'rtl':'ltr';if(localStorage.getItem('rf-theme')==='light')d.setAttribute('data-theme','light');var g=localStorage.getItem('rf-glass');if(g)d.style.setProperty('--glass',g);d.setAttribute('data-bg',localStorage.getItem('rf-bg-mode')||'pillar');var i=localStorage.getItem('rf-bg-image');if(i&&i.indexOf('data:')===0)d.style.setProperty('--app-bg-image','url('+i+')')}catch(e){}",
+              "try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)rf_locale_v2=(ar|en)/);var l=m?m[1]:'en';d.lang=l;d.dir=l==='ar'?'rtl':'ltr'}catch(e){}",
           }}
         />
       </head>

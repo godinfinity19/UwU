@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Removed
+- **Eight unused dependencies (2026-10-23):** `recharts`, `d3-geo`, `topojson-client`, `world-atlas` (the clip-era charts and map), `lucide-react`, `clsx`, `tailwind-merge`, `undici`, and `@types/d3-geo` / `@types/topojson-client` — nothing in the repository imports them (`package-lock.json` −470 lines). The pre-paint script in `app/layout.tsx` reads only the locale cookie; the `rf-theme` / `rf-glass` / `rf-bg-*` keys it applied have had no reader since ADR-036.
+
 ### Security
 - **`SEC-35` closed (2026-10-23):** the CSP names only what the broker loads — `img-src 'self' data: blob: https:`, `media-src 'self'`, `font-src 'self'`, `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`; `'unsafe-eval'` only in development; `upgrade-insecure-requests` in production. The YouTube/Meta CDNs, R2, Supabase media and Google Fonts origins are gone. Avatar URLs must be `https://` (`account/actions.ts`).
 
