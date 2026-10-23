@@ -38,6 +38,10 @@ interface without touching the core.
 
 ## Current focus
 
+**NOW (2026-10-23, late evening): 🛡️ hardening and honesty, waiting on one deploy.**
+- **Built since the last deploy (`d75c625`), green in CI, not live yet:** the axe audit to zero (`9ef84c4`), every public page in the visitor's language from the first byte (`b820b37`, `CL-61`), the mascot rewritten honest with its five-second error loop gone (`78db5be`, `CL-62`), and a nonce-based CSP (`CL-63`, ADR-073). Deploy needs the owner's word (asked).
+- **Next, in order:** the owner's three decisions for the reseller path (`PRD-11`: the n8n e-mail, Activepieces on resold servers, Hetzner or Hostinger) → migrations `0016`–`0018` (د-٧) → `SEC-6` on Cloudflare's rate-limit binding → `INF-8` (old assets survive a deploy).
+
 **NOW (2026-10-23, LATEST): 🎛️ The broker's first control over a customer's own automations (ADR-069).**
 - **Built:** under every engine connection, the engine's own workflows — read live through the port (never stored; the panel says at what time it read them and reads again on request), switched on or off from the dashboard after a confirmation that names the workflow, then re-read. Viewers look, members and up switch; engine controls are now offered by role instead of offered and refused.
 - **Found on the way:** `W-24` (a 403 reads as a refused key — a Make token without `scenarios:write` is told to check a key that works) · `BUG-11` (the connection card prints the last error as raw English in both languages) · `PRD-12` (a working connection cannot be given a new key; adding `scenarios:write` means removing it, which deletes its run history) · `ME-21` (`SEC-40` had been filed while `SEC-9` described the same defect — merged, `CL-55`).
@@ -313,6 +317,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-23 — `SEC-7` → `CL-63` (ADR-073): a nonce per request; 'unsafe-inline' leaves script-src.** Verified on the built Worker under workerd, not only on `next start`.
 - **2026-10-23 — `W-16` + `W-19` → `CL-62`: the mascot rewritten small and honest.** 744 → 206 lines + a pure `mascot-popup.ts` with 8 tests; words are keys in both languages; the popup is glass and a landmark. Found and fixed: the failed-sign-in popup looped every 5 s (14 popups in 30 s → 2).
 - **2026-10-23 — `PRD-13` → `CL-61`: the whole public site paints in the visitor's language.** `app/(site)/` + one layout reading the cookie; `lib/site-paths.ts` with a test against the folder. Free on the Worker because OpenNext's default cache already rendered every page per request (ISSUES §3).
 - **2026-10-23 — the session log can be read again, from here on (`W-26`).** Four of seven blocks were not YAML; append-only keeps them, `scripts/session-log-lint.mjs` keeps the next ones readable (a `memory-check` FAIL, 13 `node:test` tests in the memory job). Records for the day: WORKLOG items ١٦–٢٣, a 39-entry session block.
@@ -380,6 +385,7 @@ interface without touching the core.
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **The Worker runs in the sandbox.** `npm run cf:build` (with the font mock) and `wrangler dev --local` start the real OpenNext bundle under workerd — enough to prove that middleware request headers reach the page. A change that leans on the adapter (headers, caching, middleware) is checked there before it ships, not inferred from `next start`.
 - **Measure the old build before naming a bug.** The effect dependency `[state, mascot]` looked like it might flash twice; building the previous commit beside the new one showed the error popup returning every five seconds forever. The claim in the changelog is the measurement, not the guess.
 - **"Static" is a build-time label; the runtime decides.** `next build` listed the public pages as `○`, and the earlier analysis of `PRD-13` priced a fix in Worker CPU per visit. Reading the installed adapter showed OpenNext on its default "dummy" incremental cache, which cannot return a prerendered page — every page was already rendered per request. Check what the deployed adapter does with a build artifact before reasoning from the build table.
 - **A format nobody parses is not known to be valid.** The session log's header fixes a YAML shape, and four of its first seven blocks broke it — written by sessions that never ran a parser over what they appended. The only check that ever found it was parsing a new block before committing it. A file meant for a machine gets a machine reading it in the gate, not a careful writer.

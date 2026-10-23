@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
-import { NextResponse, type NextRequest } from 'next/server'
+import type { NextRequest, NextResponse } from 'next/server'
 import { getClientEnv, zoneCookieOptions } from '@/lib/env'
+import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
 import type { Database } from '@/types/db'
 
 /**
@@ -12,8 +13,10 @@ import type { Database } from '@/types/db'
  * here from a possibly-flaky `getUser()` caused redirect loops under intermittent
  * DNS, so the middleware is refresh-only and loop-proof.
  */
-export async function updateSession(request: NextRequest): Promise<NextResponse> {
-  let response = NextResponse.next({ request })
+export async function updateSession(request: NextRequest, forwarded: ForwardedHeaders = {}): Promise<NextResponse> {
+  /* The page reads the request's headers, so a refreshed cookie has to be on
+     them — and so do the headers the caller forwards (the CSP nonce). */
+  let response = continueWith(request, forwarded)
 
   const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = getClientEnv()
 
@@ -40,7 +43,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         },
         setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
-          response = NextResponse.next({ request })
+          response = continueWith(request, forwarded)
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options),
           )

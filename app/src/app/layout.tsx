@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next'
 import { IBM_Plex_Sans_Arabic } from 'next/font/google'
+import { headers } from 'next/headers'
 import Script from 'next/script'
 import { SITE_META } from '@/app/_site/content'
 import { MascotProvider } from '@/components/uwu/useMascot'
 import { DEFAULT_LOCALE } from '@/lib/i18n'
+import { NONCE_HEADER } from '@/lib/net/csp'
 import { PrefsProvider } from '@/lib/prefs'
 import './globals.css'
 
@@ -55,7 +57,17 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/**
+ * The three scripts written here carry this request's nonce (`middleware.ts`,
+ * `lib/net/csp.ts`): the policy runs no inline script without it. Next stamps
+ * its own. Reading the header renders every page per request, which on the
+ * Worker they already were (ISSUES §3). The browser hides a nonce from the DOM
+ * once a script has run, so React would report every one as a mismatch —
+ * hence `suppressHydrationWarning` on the two inline scripts.
+ */
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined
+
   return (
     <html lang="en" dir="ltr" className={arabic.variable} suppressHydrationWarning>
       <head>
@@ -66,6 +78,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           reader since ADR-036 and were retired with ADR-063.
         */}
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
               "try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)rf_locale_v2=(ar|en)/);var l=m?m[1]:'en';d.lang=l;d.dir=l==='ar'?'rtl':'ltr'}catch(e){}",
@@ -86,6 +100,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           with the thing it is catching is not a net.
         */}
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
               "window.__rv=setTimeout(function(){document.documentElement.classList.add('rv-off')},2500)",
@@ -94,7 +110,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <PrefsProvider initialLocale={DEFAULT_LOCALE}>
           <MascotProvider>{children}</MascotProvider>
         </PrefsProvider>
-        <Script src="/uwu/uwu-status.js" strategy="lazyOnload" />
+        <Script src="/uwu/uwu-status.js" strategy="lazyOnload" nonce={nonce} />
       </body>
     </html>
   )

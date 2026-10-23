@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { isSupabaseConfigured } from '@/lib/env'
+import { isProduction, isSupabaseConfigured } from '@/lib/env'
+import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/net/csp'
+import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
 import { APEX_ALLOWED, MARKETING_ONLY_PATHS } from '@/lib/site-paths'
 import { appUrl, dashboardUrl } from '@/lib/urls'
 import { updateSession } from '@/lib/supabase/middleware'
@@ -46,23 +48,36 @@ function isInvite(pathname: string): boolean {
   return pathname.startsWith('/invite/')
 }
 
-async function refresh(request: NextRequest): Promise<NextResponse> {
+async function refresh(request: NextRequest, forwarded: ForwardedHeaders): Promise<NextResponse> {
   // Degrade gracefully: if Supabase isn't configured yet, let pages render so the
   // owner sees a clear setup message instead of a hard crash.
   if (!isSupabaseConfigured()) {
-    return NextResponse.next()
+    return continueWith(request, forwarded)
   }
   try {
-    return await updateSession(request)
+    return await updateSession(request, forwarded)
   } catch {
     // Transient network/DNS blip talking to Supabase from the edge runtime.
     // Fail open — the (server-rendered) dashboard layout re-checks auth with the
     // resilient client, so unauthenticated users are still redirected there.
-    return NextResponse.next()
+    return continueWith(request, forwarded)
   }
 }
 
-export async function middleware(request: NextRequest) {
+/**
+ * Every response leaves with this request's Content Security Policy; the page
+ * behind it learns the nonce from the same policy on its request (ISSUES
+ * `SEC-7`, `lib/net/csp.ts`).
+ */
+export async function middleware(request: NextRequest): Promise<NextResponse> {
+  const nonce = createNonce()
+  const policy = contentSecurityPolicy({ nonce, isDev: !isProduction() })
+  const response = await route(request, { [NONCE_HEADER]: nonce, 'content-security-policy': policy })
+  response.headers.set('Content-Security-Policy', policy)
+  return response
+}
+
+async function route(request: NextRequest, forwarded: ForwardedHeaders): Promise<NextResponse> {
   const { pathname } = request.nextUrl
   const host = request.headers.get('host')?.toLowerCase() ?? ''
 
@@ -74,7 +89,7 @@ export async function middleware(request: NextRequest) {
     )
   }
 
-  if (isPlatformCallback(pathname)) return refresh(request)
+  if (isPlatformCallback(pathname)) return refresh(request, forwarded)
 
   const onDashboard = isDashboardHost(request)
 
@@ -93,7 +108,7 @@ export async function middleware(request: NextRequest) {
         302,
       )
     }
-    return refresh(request)
+    return refresh(request, forwarded)
   }
 
   /**
@@ -112,7 +127,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return refresh(request)
+  return refresh(request, forwarded)
 }
 
 export const config = {

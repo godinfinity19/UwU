@@ -57,7 +57,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `crypto/encryption.ts` + `crypto/rotate.ts` | envelopes `v2.<keyId>.…`, key rotation over `ROTATION_TARGETS` | `rotate.test.ts` reads the migrations |
 | `auth/landing.ts` + `auth/password.ts` | `landingPath` / `callbackUrl` — where a sign-in returns (dashboard pages and `/invite`, via `net/safe-redirect.ts`); the password rules (8–72), `readNewPassword`, `passwordRefusal` | client-safe and pure; both tested (`BUG-9`, `BUG-10`) |
 | `platform/admins.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
-| `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
+| `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/csp.ts` · `net/forward.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |
 | `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, formatting, the pinned instant | |
@@ -65,7 +65,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 
 ## 3. Request flow — the dashboard
 
-1. `middleware.ts` refreshes the Supabase session and routes by host.
+1. `middleware.ts` writes this request's CSP (a nonce, ADR-073) on the response and on the request the page reads, refreshes the Supabase session and routes by host.
 2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`. The public site (`(site)/layout.tsx`) and the sign-in frame (`(auth)/layout.tsx`) do the same with the language: rendered per request, they read `readLocale()` and nest a `PrefsProvider`, so the first byte is in the visitor's language; a switch made inside a nested provider is passed to the enclosing one (the mascot reads the root's). The static public pages still switch on the client (`PRD-13`).
 3. `DashboardShell` (client): `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
 4. A page action (`engines/actions.ts`, `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
