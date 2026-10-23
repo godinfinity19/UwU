@@ -5,6 +5,7 @@ import { useId, useRef, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
+import { useT } from '@/lib/prefs';
 import { useDialog } from '@/lib/useDialog';
 import { useReduce } from '@/components/motion/reduce';
 import { IconButton } from '@/components/ui/Button';
@@ -38,6 +39,7 @@ export function Modal({
   footer?: ReactNode;
   width?: number;
 }) {
+  const t = useT();
   const titleId = useId();
   const panel = useRef<HTMLDivElement | null>(null);
   const reduce = useReduce();
@@ -54,7 +56,7 @@ export function Modal({
           <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 pt-10 sm:pt-20 no-print">
           <motion.button
             type="button"
-            aria-label="Close dialog"
+            aria-label={t('action.close')}
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -81,7 +83,7 @@ export function Modal({
                 </h2>
                 {sub ? <p className="mt-1 text-body text-ink-500">{sub}</p> : null}
               </div>
-              <IconButton name="close" label="Close" size={30} onClick={onClose} />
+              <IconButton name="close" label={t('action.close')} size={30} onClick={onClose} />
             </header>
             <div className="px-5 py-5">{children}</div>
             {footer ? (

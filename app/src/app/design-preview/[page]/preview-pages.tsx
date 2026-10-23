@@ -2,6 +2,7 @@
 
 import type { JSX } from 'react';
 
+import { AccountForm } from '@/app/(dashboard)/account/account-form';
 import { BillingView } from '@/app/(dashboard)/billing/billing-view';
 import { EnginesView } from '@/app/(dashboard)/engines/engines-view';
 import { HelpView } from '@/app/(dashboard)/help/help-view';
@@ -48,6 +49,17 @@ function SettingsPreview(): JSX.Element {
   );
 }
 
+/** The person's own page: a profile with a handle and no picture, and the id support asks for. */
+function AccountPreview(): JSX.Element {
+  const t = useT();
+  return (
+    <>
+      <PageHeader title={t('acct.title')} lede={t('acct.lede')} />
+      <AccountForm fullName="Zac" handle="zac" avatarUrl="" email="zac@example.com" userId="2b6f0cfa-6a3e-4a8e-9a57-3f1b2c4d5e6f" />
+    </>
+  );
+}
+
 const VIEWS: Record<PreviewPage, () => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
@@ -57,6 +69,7 @@ const VIEWS: Record<PreviewPage, () => JSX.Element> = {
   billing: BillingView,
   team: TeamPreview,
   settings: SettingsPreview,
+  account: AccountPreview,
   help: HelpView,
 };
 

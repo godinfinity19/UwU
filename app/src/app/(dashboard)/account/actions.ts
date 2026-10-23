@@ -3,22 +3,33 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
+import { fail, saveFailed, succeed, type ActionResult } from '@/lib/action-result'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate'
 import type { Profile } from '@/types/db'
 
-export type ActionResult = { ok: boolean; message: string }
-
-const issue = (e: z.ZodError): string => e.issues[0]?.message ?? 'Invalid value.'
-
+const nameSchema = z.string().trim().min(2).max(80)
 const handleSchema = z
   .string()
-  .trim()
   .toLowerCase()
-  .regex(
-    /^[a-z0-9][a-z0-9_]{1,28}[a-z0-9]$/,
-    'Handle may only contain lowercase letters, numbers, and underscores (3 to 30 characters).',
-  )
+  .regex(/^[a-z0-9][a-z0-9_]{1,28}[a-z0-9]$/)
+/* https only: the CSP admits images from any https origin (SEC-35), and a
+   `javascript:`/`data:`/`http:` value is never a picture we want to render. */
+const avatarSchema = z
+  .string()
+  .url()
+  .refine((value) => /^https:\/\//i.test(value))
+
+type Optional = { readonly ok: true; readonly value: string | null } | { readonly ok: false }
+
+/** A field that may be left blank: blank clears it (`null`), anything else must parse. */
+function optionalField(value: FormDataEntryValue | null, schema: z.ZodType<string>): Optional {
+  const raw = String(value ?? '').trim()
+  if (!raw) return { ok: true, value: null }
+  const parsed = schema.safeParse(raw)
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false }
+}
 
 /**
  * Save the signed-in person's own identity.
@@ -37,59 +48,30 @@ export async function saveAccount(formData: FormData): Promise<ActionResult> {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { ok: false, message: 'Session expired. Please sign in again.' }
+  if (!user) return fail('err.signIn')
 
-  const fullName = z
-    .string()
-    .trim()
-    .min(2, 'Name is too short.')
-    .max(80, 'Name is too long.')
-    .safeParse(formData.get('fullName'))
-  if (!fullName.success) return { ok: false, message: issue(fullName.error) }
+  const fullName = nameSchema.safeParse(formData.get('fullName'))
+  if (!fullName.success) return fail('acct.err.name')
+
+  const handle = optionalField(formData.get('handle'), handleSchema)
+  if (!handle.ok) return fail('acct.err.handle')
+
+  const avatar = optionalField(formData.get('avatarUrl'), avatarSchema)
+  if (!avatar.ok) return fail('acct.err.avatar')
 
   const patch: Partial<Pick<Profile, 'full_name' | 'display_name' | 'handle' | 'avatar_url'>> = {
     full_name: fullName.data,
     display_name: fullName.data,
-  }
-
-  const rawHandle = String(formData.get('handle') ?? '').trim()
-  if (rawHandle) {
-    const handle = handleSchema.safeParse(rawHandle)
-    if (!handle.success) return { ok: false, message: issue(handle.error) }
-    patch.handle = handle.data
-  } else {
-    // clearing it is legitimate — the column is nullable and unique-when-present
-    patch.handle = null
-  }
-
-  const rawAvatar = String(formData.get('avatarUrl') ?? '').trim()
-  if (rawAvatar) {
-    // https only: the CSP admits images from any https origin (SEC-35), and a
-    // `javascript:`/`data:`/`http:` value is never a picture we want to render.
-    const url = z
-      .string()
-      .url('Invalid avatar URL.')
-      .refine((value) => /^https:\/\//i.test(value), 'Use an https:// image address.')
-      .safeParse(rawAvatar)
-    if (!url.success) return { ok: false, message: issue(url.error) }
-    patch.avatar_url = url.data
-  } else {
-    patch.avatar_url = null
+    // clearing either is legitimate — both columns are nullable, the handle unique-when-present
+    handle: handle.value,
+    avatar_url: avatar.value,
   }
 
   const db = createSupabaseAdminClient()
+  // nosemgrep: no-admin-client-query-without-org-filter — a profile is the person's, not an org's; the id is the session's own
   const { error } = await db.from('profiles').update(patch).eq('user_id', user.id)
-
-  if (error) {
-    return {
-      ok: false,
-      message:
-        error.code === '23505'
-          ? 'This handle is already taken. Please choose another.'
-          : `Could not save profile: ${error.message}`,
-    }
-  }
+  if (error) return error.code === UNIQUE_VIOLATION ? fail('acct.err.handleTaken') : saveFailed(error)
 
   revalidatePath('/', 'layout')
-  return { ok: true, message: 'Profile saved.' }
+  return succeed('acct.saved')
 }

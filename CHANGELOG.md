@@ -23,8 +23,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - `canInviteAs` / `canRemoveMember` in `lib/org/types.ts` with tests; a Team page in `/design-preview`.
 
 ### Changed
+- **`PRD-9` closed (`CL-51`) — the account page, the dashboard error page and the dialog close label speak both languages:** `account/actions.ts` answers with keys (`acct.*`, `err.signIn`, `saveFailed`), the form uses the shared field and capsule styles and shows the user ID (support asks for it; the operator lists it in `PLATFORM_ADMIN_USER_IDS`). Lone cards on the account and settings pages no longer stretch to the bottom of the viewport (`RevealBlock`, as the team page). What is still bilingual inline rather than keyed — the sign-in screens, `not-found`, the mascot — is `W-23`.
 - **One bounded-line helper and one `saveFailed`:** `oneLine` (`lib/text.ts`, with tests) replaces three hand-copied versions in `engines/actions.ts`, `org/actions.ts` and `engines/http.ts` (`firstLine`); `saveFailed(error)` in `lib/action-result.ts` answers every failed write the same way; `UNIQUE_VIOLATION` (`lib/supabase/sqlstate.ts`) names the `23505` the actions compared by hand.
 - **Team, invitation, organization switcher and organization form speak both languages** (`PRD-9` narrowed): every string is a message key; role descriptions now describe the broker's roles; the invitation page shows why an acceptance failed (it redirected with `?e=` and never displayed it), uses the glass sheet, and shows the role being granted. The switcher's menu is a glass sheet. The organization form no longer claims an admin may rename the organization.
+
+### Removed
+- **Six unused state primitives** in `components/ui/States.tsx` (`ErrorState`, `PartialNotice`, `MissingRow`, `SkelLine`, `SkelBlock`, `SkelCircle`): no caller since the broker rewrite, and English-only copy about publishing.
 
 ### Fixed
 - **`BUG-8` (`CL-50`):** `Icon.tsx` typed its paths as `Record<string, ReactNode>`, so any icon name compiled and an unknown one drew nothing; `satisfies` keeps the literal names and `tsc` found the one dead icon (`mail` on the team page).

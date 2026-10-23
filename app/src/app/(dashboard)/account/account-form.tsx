@@ -3,8 +3,13 @@
 import { useState, useTransition } from 'react';
 
 import { saveAccount } from '@/app/(dashboard)/account/actions';
+import type { ActionResult } from '@/lib/action-result';
+import { cn } from '@/lib/cn';
+import { useT } from '@/lib/prefs';
+import { RevealBlock } from '@/components/motion/Reveal';
 import { Avatar } from '@/components/ui/Avatar';
 import { Card } from '@/components/ui/Card';
+import { inputClass } from '@/components/ui/Modal';
 
 /**
  * The person.
@@ -19,19 +24,28 @@ import { Card } from '@/components/ui/Card';
  * A URL field is the honest version of the same feature — it works today, it
  * costs nothing, and it does not pretend. When avatar storage is built this
  * becomes an upload and the column does not change.
+ *
+ * ## Why the user id is shown
+ *
+ * Support asks for it, and the operator of an installation lists it in
+ * `PLATFORM_ADMIN_USER_IDS` (ADR-067). It is an identifier, not a secret: on
+ * its own it opens nothing.
  */
 export function AccountForm({
   fullName,
   handle,
   avatarUrl,
   email,
+  userId,
 }: {
   fullName: string;
   handle: string;
   avatarUrl: string;
   email: string;
+  userId: string;
 }) {
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const t = useT();
+  const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, start] = useTransition();
   const [name, setName] = useState(fullName);
 
@@ -54,105 +68,100 @@ export function AccountForm({
   };
 
   return (
-    <Card>
-      <form
-        className="flex flex-col gap-4"
-        action={(fd) =>
-          start(async () => {
-            setResult(await saveAccount(fd));
-          })
-        }
-      >
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            {avatarUrl ? (
-              // reason: an arbitrary remote URL — next/image needs every host allow-listed.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl} alt="" className="h-[42px] w-[42px] rounded-full object-cover" />
-            ) : (
-              <Avatar name={name || email} size={42} />
-            )}
-            <div className="min-w-0">
-              <h2 className="text-sub font-semibold">Your Profile</h2>
-              <p className="ltr-num truncate font-mono text-mono-lg text-ink-500">{email}</p>
+    <RevealBlock>
+      <Card>
+        <form className="flex flex-col gap-4" action={(fd) => start(async () => setResult(await saveAccount(fd)))}>
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              {avatarUrl ? (
+                // reason: an arbitrary remote URL — next/image needs every host allow-listed.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUrl} alt="" className="h-[42px] w-[42px] rounded-full object-cover" />
+              ) : (
+                <Avatar name={name || email} size={42} />
+              )}
+              <div className="min-w-0">
+                <h2 className="text-sub font-semibold text-ink-900">{t('acct.profile')}</h2>
+                <p className="ltr-num truncate font-mono text-mono-lg text-ink-500">{email}</p>
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            disabled={signingOut}
-            onClick={handleSignOut}
-            className="h-[34px] rounded-in border border-critical-line bg-critical-wash px-3 text-xs font-semibold text-critical-ink transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
-          >
-            {signingOut ? 'Signing out…' : 'Sign Out'}
-          </button>
-        </header>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1">
-            <span className="eyebrow">Full Name</span>
-            <input
-              name="fullName"
-              required
-              minLength={2}
-              maxLength={80}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-[38px] rounded-in border border-ink-200 bg-white px-3 text-body outline-none focus:border-brand-500"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="eyebrow">Personal Handle</span>
-            <input
-              name="handle"
-              dir="ltr"
-              defaultValue={handle}
-              placeholder="mohamed"
-              pattern="[a-z0-9][a-z0-9_]{1,28}[a-z0-9]"
-              className="ltr-num h-[38px] rounded-in border border-ink-200 bg-white px-3 font-mono text-mono-lg outline-none focus:border-brand-500"
-            />
-            <span className="text-xs text-ink-500">Globally unique across the platform; can be left blank.</span>
-          </label>
-
-          <label className="flex flex-col gap-1 sm:col-span-2">
-            <span className="eyebrow">Avatar URL</span>
-            <input
-              name="avatarUrl"
-              type="url"
-              dir="ltr"
-              defaultValue={avatarUrl}
-              placeholder="https://…"
-              className="ltr-num h-[38px] rounded-in border border-ink-200 bg-white px-3 font-mono text-mono-lg outline-none focus:border-brand-500"
-            />
-            <span className="text-xs text-ink-500">
-              Direct file uploads are not yet enabled — provide a public image URL.
-            </span>
-          </label>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={pending}
-            className="h-[38px] rounded-in bg-ink-900 px-5 text-body font-medium text-white transition-opacity duration-150 disabled:opacity-60"
-          >
-            {pending ? 'Saving…' : 'Save'}
-          </button>
-
-          {/* what the server said — never a pre-written success string */}
-          {result ? (
-            <p
-              className={
-                result.ok
-                  ? 'text-body text-success-ink'
-                  : 'text-body text-critical-ink'
-              }
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              className="h-[34px] rounded-full border border-critical-line bg-critical-wash/70 px-4 text-xs font-semibold text-critical-ink transition-colors duration-150 ease-brand hover:bg-critical-wash active:scale-[0.97] disabled:opacity-50"
             >
-              {result.message}
-            </p>
-          ) : null}
-        </div>
-      </form>
-    </Card>
+              {signingOut ? t('acct.signingOut') : t('acct.signOut')}
+            </button>
+          </header>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1">
+              <span className="eyebrow">{t('acct.name')}</span>
+              <input
+                name="fullName"
+                required
+                minLength={2}
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={inputClass}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="eyebrow">{t('acct.handle')}</span>
+              <input
+                name="handle"
+                dir="ltr"
+                defaultValue={handle}
+                placeholder="mohamed"
+                pattern="[a-z0-9][a-z0-9_]{1,28}[a-z0-9]"
+                className={cn(inputClass, 'ltr-num font-mono')}
+              />
+              <span className="text-xs leading-relaxed text-ink-500">{t('acct.handle.hint')}</span>
+            </label>
+
+            <label className="flex flex-col gap-1 sm:col-span-2">
+              <span className="eyebrow">{t('acct.avatar')}</span>
+              <input
+                name="avatarUrl"
+                type="url"
+                dir="ltr"
+                defaultValue={avatarUrl}
+                placeholder="https://…"
+                className={cn(inputClass, 'ltr-num font-mono')}
+              />
+              <span className="text-xs leading-relaxed text-ink-500">{t('acct.avatar.hint')}</span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={pending}
+              className="h-[38px] rounded-full bg-brand-600 px-5 text-body font-medium text-white transition-colors duration-150 ease-brand hover:bg-brand-700 active:scale-[0.97] disabled:opacity-60"
+            >
+              {pending ? t('action.saving') : t('action.save')}
+            </button>
+
+            {/* what the server said — never a pre-written success string */}
+            {result ? (
+              <p role="status" className={result.ok ? 'text-body text-success-ink' : 'text-body text-critical-ink'}>
+                {t(result.key, result.params)}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-1 border-t border-ink-150 pt-3">
+            <span className="eyebrow">{t('acct.userId')}</span>
+            <code dir="ltr" className="self-start break-all rounded-sm bg-ink-50 px-2 py-1 font-mono text-mono-sm text-ink-700 select-all">
+              {userId}
+            </code>
+            <span className="text-xs leading-relaxed text-ink-500">{t('acct.userId.hint')}</span>
+          </div>
+        </form>
+      </Card>
+    </RevealBlock>
   );
 }

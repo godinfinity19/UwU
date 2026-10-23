@@ -33,12 +33,13 @@ export default async function AccountPage() {
 
   return (
     <>
-      <PageHeader title={translate(locale, 'acct.title')} />
+      <PageHeader title={translate(locale, 'acct.title')} lede={translate(locale, 'acct.lede')} />
       <AccountForm
         fullName={profile?.full_name ?? profile?.display_name ?? ''}
         handle={profile?.handle ?? ''}
         avatarUrl={profile?.avatar_url ?? ''}
         email={profile?.email ?? user.email ?? ''}
+        userId={user.id}
       />
     </>
   )
