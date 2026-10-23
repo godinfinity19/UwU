@@ -9,7 +9,7 @@ import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { encodeEngineError } from '@/lib/engines/errors';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
-import { assertPublicHttpUrl } from '@/lib/net/safe-url';
+import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
@@ -149,7 +149,7 @@ export async function connectEngine(_prev: ActionState, formData: FormData): Pro
   const baseUrl = placed.baseUrl;
 
   const target = await assertPublicHttpUrl(baseUrl);
-  if (!target.ok) return fail('engine.form.badHost', { detail: target.reason });
+  if (!target.ok) return fail(urlRefusalKey(target.reason));
 
   // Refuse before the key is sent anywhere: a working connection to this address already exists.
   const existing = await findConnection(s, engine, baseUrl);

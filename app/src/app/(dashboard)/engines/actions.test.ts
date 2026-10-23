@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { UrlRefusal } from '@/lib/net/safe-url'
 import type { MemberRole } from '@/lib/org/types'
 import { isolate } from '@/lib/text'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
@@ -21,7 +22,7 @@ const STORED_HOST = 'https://n8n.shop.example.com'
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'owner' as MemberRole,
-  hostVerdict: { ok: true } as { ok: true } | { ok: false; reason: string },
+  hostVerdict: { ok: true } as { ok: true } | { ok: false; reason: UrlRefusal },
   engine: 'n8n' as 'n8n' | 'make',
   adapter: {
     resolveBaseUrl: vi.fn(),
@@ -35,7 +36,10 @@ vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
-vi.mock('@/lib/net/safe-url', () => ({ assertPublicHttpUrl: async () => state.hostVerdict }))
+vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
+  assertPublicHttpUrl: async () => state.hostVerdict,
+}))
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
   decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
@@ -94,12 +98,8 @@ describe('connectEngine', () => {
   it('lets the adapter refuse an address, and the network check refuse a host, before the key goes anywhere', async () => {
     expect(await connect({ base_url: 'ftp://files.example.com' })).toEqual({ ok: false, key: 'engine.form.notHttp', params: { name: 'n8n' } })
 
-    state.hostVerdict = { ok: false, reason: 'resolves to a private address' }
-    expect(await connect({ base_url: 'http://10.0.0.5' })).toEqual({
-      ok: false,
-      key: 'engine.form.badHost',
-      params: { detail: 'resolves to a private address' },
-    })
+    state.hostVerdict = { ok: false, reason: 'resolvesPrivate' }
+    expect(await connect({ base_url: 'https://inside.example.com' })).toEqual({ ok: false, key: 'url.refused.resolvesPrivate' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
     expect(writes()).toHaveLength(0)
   })

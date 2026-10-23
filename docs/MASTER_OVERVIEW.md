@@ -56,7 +56,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `crypto/encryption.ts` + `crypto/rotate.ts` | envelopes `v2.<keyId>.…`, key rotation over `ROTATION_TARGETS` | `rotate.test.ts` reads the migrations |
 | `auth/landing.ts` + `auth/password.ts` | `landingPath` / `callbackUrl` — where a sign-in returns (dashboard pages and `/invite`, via `net/safe-redirect.ts`); the password rules (8–72), `readNewPassword`, `passwordRefusal` | client-safe and pure; both tested (`BUG-9`, `BUG-10`) |
 | `platform/admins.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
-| `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` | SSRF guard (DoH), internal-redirect allow-list, retrying fetch | |
+| `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |
 | `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, formatting, the pinned instant | |

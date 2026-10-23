@@ -6,7 +6,7 @@ import { fail, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import { engineFor, isEngineId, type AutomationEnginePort, type EngineCredentials, type EngineError } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
-import { assertPublicHttpUrl } from '@/lib/net/safe-url';
+import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
 import { can, type Capability } from '@/lib/org/types';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -76,7 +76,7 @@ export async function locateConnection(s: Session, connectionId: unknown): Promi
   if (!adapter) return fail('engine.err.unsupported', { feature: row.engine });
 
   const target = await assertPublicHttpUrl(row.base_url);
-  if (!target.ok) return fail('engine.form.badHost', { detail: target.reason });
+  if (!target.ok) return fail(urlRefusalKey(target.reason));
 
   return { row, adapter };
 }
