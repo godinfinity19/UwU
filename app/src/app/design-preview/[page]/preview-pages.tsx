@@ -3,6 +3,7 @@
 import type { JSX } from 'react';
 
 import { AccountForm } from '@/app/(dashboard)/account/account-form';
+import { PasswordForm } from '@/app/(dashboard)/account/password/password-form';
 import { BillingView } from '@/app/(dashboard)/billing/billing-view';
 import { EnginesView } from '@/app/(dashboard)/engines/engines-view';
 import { HelpView } from '@/app/(dashboard)/help/help-view';
@@ -60,6 +61,17 @@ function AccountPreview(): JSX.Element {
   );
 }
 
+/** Where a reset e-mail lands, and where "Change password" goes. */
+function PasswordPreview(): JSX.Element {
+  const t = useT();
+  return (
+    <>
+      <PageHeader title={t('pw.title')} lede={t('pw.lede')} />
+      <PasswordForm email="zac@example.com" />
+    </>
+  );
+}
+
 const VIEWS: Record<PreviewPage, () => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
@@ -70,6 +82,7 @@ const VIEWS: Record<PreviewPage, () => JSX.Element> = {
   team: TeamPreview,
   settings: SettingsPreview,
   account: AccountPreview,
+  password: PasswordPreview,
   help: HelpView,
 };
 

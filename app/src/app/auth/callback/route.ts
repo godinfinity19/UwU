@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server'
+
+import { landingPath } from '@/lib/auth/landing'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { dashboardUrl } from '@/lib/urls'
 
-/** Exchanges the magic-link / OAuth code for a session, then lands on the dashboard. */
+/**
+ * Exchanges the magic-link / OAuth / reset code for a session, then lands on
+ * the page the sign-in started from — an invitation, the change-password page
+ * — when `landingPath` accepts it, or the overview.
+ */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const rawNext = searchParams.get('next') ?? '/overview'
-  const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/overview'
+  const safeNext = landingPath(searchParams.get('next'))
   const base = dashboardUrl() || origin
 
   if (code) {

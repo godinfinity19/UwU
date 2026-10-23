@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 
 import { saveAccount } from '@/app/(dashboard)/account/actions';
@@ -151,6 +152,16 @@ export function AccountForm({
                 {t(result.key, result.params)}
               </p>
             ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-150 pt-3">
+            <span className="eyebrow">{t('acct.password')}</span>
+            <Link
+              href="/account/password"
+              className="text-body font-medium text-brand-600 underline decoration-brand-600/30 underline-offset-[3px] hover:text-brand-700"
+            >
+              {t('acct.password.change')}
+            </Link>
           </div>
 
           <div className="flex flex-col gap-1 border-t border-ink-150 pt-3">

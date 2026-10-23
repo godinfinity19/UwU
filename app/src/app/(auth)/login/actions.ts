@@ -3,6 +3,8 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { callbackUrl, landingPath } from '@/lib/auth/landing'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth/password'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/lib/guardrails/rate-limit'
 import { readLocale } from '@/lib/locale-server'
@@ -21,7 +23,8 @@ const SIGNUP_LIMIT = 5
 const SIGNUP_WINDOW_MS = 10 * 60 * 1000
 const RESET_LIMIT = 5
 const RESET_WINDOW_MS = 10 * 60 * 1000
-const PASSWORD_MIN_LENGTH = 8
+/** Where a reset e-mail lands: the page that actually sets the new password (BUG-9). */
+const RESET_LANDING = '/account/password'
 
 async function isArLocale(): Promise<boolean> {
   return (await readLocale()) === 'ar'
@@ -30,15 +33,16 @@ async function isArLocale(): Promise<boolean> {
 /**
  * Initiates Supabase Google OAuth flow on the server and redirects the user
  * to Google's consent screen. Upon completion, Google redirects back to
- * `/auth/callback` which exchanges the PKCE code and lands on `dashboardUrl()/overview`.
+ * `/auth/callback`, which exchanges the PKCE code and lands on the page the
+ * sign-in started from (`next`, checked by `landingPath`) or the overview.
  */
-export async function googleOAuthAction(): Promise<void> {
+export async function googleOAuthAction(formData: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient()
   const origin = dashboardUrl() || (await getOrigin())
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: `${origin}/auth/callback`,
+      redirectTo: callbackUrl(origin, landingPath(formData.get('next'))),
       queryParams: {
         access_type: 'offline',
         prompt: 'select_account',
@@ -64,6 +68,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const mode = String(formData.get('mode') ?? 'password')
   const email = String(formData.get('email') ?? '').trim()
   const password = String(formData.get('password') ?? '')
+  const landing = landingPath(formData.get('next'))
 
   if (!email) {
     return {
@@ -91,7 +96,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (mode === 'magic') {
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${callbackOrigin}/auth/callback` },
+      options: { emailRedirectTo: callbackUrl(callbackOrigin, landing) },
     })
     if (error) {
       return {
@@ -118,7 +123,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     }
   }
 
-  redirect(`${dashboardUrl()}/overview`)
+  redirect(`${dashboardUrl()}${landing}`)
 }
 
 function buildSignupSchema(isAr: boolean) {
@@ -134,6 +139,12 @@ function buildSignupSchema(isAr: boolean) {
         isAr
           ? `يجب أن تكون كلمة السر ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`
           : `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
+      )
+      .max(
+        PASSWORD_MAX_LENGTH,
+        isAr
+          ? `كلمة السر أطول من ${PASSWORD_MAX_LENGTH} حرفًا — اختصرها.`
+          : `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
       ),
     name: z
       .string()
@@ -165,6 +176,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
     }
   }
   const { email, password, name } = parsed.data
+  const landing = landingPath(formData.get('next'))
 
   const limit = rateLimit(await rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
   if (!limit.allowed) {
@@ -183,7 +195,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
     email,
     password,
     options: {
-      emailRedirectTo: `${callbackOrigin}/auth/callback`,
+      emailRedirectTo: callbackUrl(callbackOrigin, landing),
       data: { display_name: name, name, org_name: name },
     },
   })
@@ -207,8 +219,8 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
     }
   }
 
-  // Auto-confirm is on → session is live, go straight to the dashboard.
-  if (data.session) redirect(`${dashboardUrl()}/overview`)
+  // Auto-confirm is on → session is live, go straight to where the sign-up started.
+  if (data.session) redirect(`${dashboardUrl()}${landing}`)
 
   return {
     ok: true,
@@ -250,7 +262,7 @@ export async function forgotPasswordAction(
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${callbackOrigin}/auth/callback?next=/settings`,
+    redirectTo: callbackUrl(callbackOrigin, RESET_LANDING),
   })
 
   if (error) {

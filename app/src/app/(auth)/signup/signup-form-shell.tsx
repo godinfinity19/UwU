@@ -21,7 +21,7 @@ import { usePrefs } from '@/lib/prefs';
  * Wires the signup markup to `signupAction` and drives the `<Uwu />` mascot state
  * (`email` when waiting for inbox confirmation, `problem` on validation/signup errors).
  */
-export function SignupFormShell({ mainSiteUrl }: { mainSiteUrl: string }) {
+export function SignupFormShell({ mainSiteUrl, next }: { mainSiteUrl: string; next?: string }) {
   const [state, formAction] = useActionState<LoginState, FormData>(signupAction, null);
   const mascot = useMascot('welcome');
   const { locale } = usePrefs();
@@ -64,6 +64,7 @@ export function SignupFormShell({ mainSiteUrl }: { mainSiteUrl: string }) {
         <GoogleOAuthButton
           label={isAr ? 'التسجيل السريع باستخدام Google' : 'Sign up with Google'}
           labelEn="Sign up with Google"
+          next={next}
         />
 
         <AuthDivider
@@ -72,6 +73,7 @@ export function SignupFormShell({ mainSiteUrl }: { mainSiteUrl: string }) {
         />
 
         <form action={formAction} className="flex flex-col gap-3.5">
+          {next ? <input type="hidden" name="next" value={next} /> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <AuthField label={isAr ? 'الاسم أو المؤسسة' : 'Full or Workspace Name'}>
               <input
@@ -189,7 +191,7 @@ export function SignupFormShell({ mainSiteUrl }: { mainSiteUrl: string }) {
 
       <div className="mt-5 border-t border-ink-150 pt-4 text-center text-body text-ink-600">
         {isAr ? 'لديك حساب بالفعل؟' : 'Already have an account?'}{' '}
-        <Link href="/login" className="font-semibold text-brand-600 hover:text-brand-700">
+        <Link href={next ? `/login?next=${encodeURIComponent(next)}` : '/login'} className="font-semibold text-brand-600 hover:text-brand-700">
           {isAr ? 'سجّل دخولك الآن' : 'Sign in now'}
         </Link>
       </div>

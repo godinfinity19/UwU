@@ -30,9 +30,10 @@
 | `removeEngineConnection(id)` | same | `engines.manage` | deletes the connection (installs and synced runs cascade) |
 | `syncEngineRuns(id)` | same | `runs.sync` | `listRuns` (≤ 50, no payloads) → upsert `workflow_runs` on `(connection_id, engine_run_id)`; links `install_id` by the engine's workflow id |
 | `rotateEncryptionKeyAction` | `(dashboard)/settings/actions.ts` | platform admin (`isPlatformAdmin`, ADR-067) | re-seals `ROTATION_TARGETS` under the active key, for every organization; answers with keys (`set.rotate.*`) |
-| `saveAccount` | `(dashboard)/account/actions.ts` | self | the person's name / handle / avatar |
+| `saveAccount` | `(dashboard)/account/actions.ts` | self | the person's name / handle / avatar; answers with `acct.*` keys |
+| `setPassword(prev, formData)` | `(dashboard)/account/password/actions.ts` | self (the session) | `readNewPassword` (8–72, confirmed) → `supabase.auth.updateUser` with the person's own session, never the service role; Supabase refusals by code (`passwordRefusal`) |
 | `createOrg` · `switchOrg` · `updateOrg` · `inviteMember` · `revokeInvite` · `acceptInvite` · `removeMember` · `changeRole` | `lib/org/actions.ts` | `org.*` | tenancy, answering `{ ok, key, params }` (ADR-057). The ONLY writers of `organizations`/`memberships`/`invitations` since `0017` (service role, after `can`, `canInviteAs`, `canRemoveMember`); a write that matches no row → `err.notFound`; nobody acts on their own membership (`team.err.self`); `acceptInvite` resolves the token once through `checkInvitation` (`lib/org/invitations.ts`), claims the invitation with one conditional update scoped to the org it found, then joins; a missed claim is a refusal with its reason. `createOrg` reads a taken slug from the unique violation (`23505`), not from a check first; `provision_org()` is executable by the service role only (ADR-066) |
-| login / signup / forgot actions | `(auth)/login/actions.ts` | — | Supabase Auth, rate-limited |
+| login / signup / forgot actions | `(auth)/login/actions.ts` | — | Supabase Auth, rate-limited; every path carries `next` back through `landingPath` (`lib/auth/landing.ts` — dashboard pages and `/invite` only, parsed by `safeRedirectPath`) and adds `?next=` to `/auth/callback` only when it is not the overview; a reset lands on `/account/password` |
 
 ## Engine port (not HTTP, but the contract behind the actions)
 

@@ -227,13 +227,16 @@ export function AuthMascotBadge({
 
 /**
  * Google OAuth button wired to `googleOAuthAction` (Supabase OAuth PKCE).
+ * `next` is the page the sign-in started from; the action re-checks it.
  */
 export function GoogleOAuthButton({
   label,
   labelEn,
+  next,
 }: {
   label?: string;
   labelEn?: string;
+  next?: string;
 }) {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
@@ -243,6 +246,7 @@ export function GoogleOAuthButton({
 
   return (
     <form action={googleOAuthAction} className="w-full">
+      {next ? <input type="hidden" name="next" value={next} /> : null}
       <GoogleOAuthInnerButton label={resolved} isAr={isAr} />
     </form>
   );

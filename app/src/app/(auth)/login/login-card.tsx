@@ -19,7 +19,7 @@ import { usePrefs } from '@/lib/prefs';
 
 type Mode = 'password' | 'magic';
 
-export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: boolean }) {
+export function LoginCard({ supabaseConfigured = true, next }: { supabaseConfigured?: boolean; next?: string }) {
   const [mode, setMode] = useState<Mode>('password');
   const [state, formAction] = useActionState<LoginState, FormData>(loginAction, null);
   const mascot = useMascot('welcome');
@@ -79,6 +79,7 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
         <GoogleOAuthButton
           label="تسجيل الدخول باستخدام Google"
           labelEn="Sign in with Google"
+          next={next}
         />
 
         <AuthDivider text="أو باستخدام البريد الإلكتروني" textEn="or sign in with email" />
@@ -121,6 +122,7 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
 
         <form action={formAction} className="flex flex-col gap-3.5">
           <input type="hidden" name="mode" value={mode} />
+          {next ? <input type="hidden" name="next" value={next} /> : null}
 
           <AuthField label={isAr ? 'البريد الإلكتروني' : 'Email Address'}>
             <input
@@ -196,7 +198,7 @@ export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: 
 
       <div className="mt-5 border-t border-ink-150 pt-4 text-center text-body text-ink-600">
         {isAr ? 'ليس لديك حساب؟' : "Don't have an account?"}{' '}
-        <Link href="/signup" className="font-semibold text-brand-600 hover:text-brand-700">
+        <Link href={next ? `/signup?next=${encodeURIComponent(next)}` : '/signup'} className="font-semibold text-brand-600 hover:text-brand-700">
           {isAr ? 'أنشئ حسابًا جديدًا' : 'Create a new account'}
         </Link>
       </div>
