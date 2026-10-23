@@ -26,6 +26,7 @@ import { SoonBadge } from '@/components/ui/SoonBadge';
 import { removeEngineConnection, syncEngineRuns, testEngineConnection } from './actions';
 import { CONNECTABLE, ConnectEngineForm } from './connect-form';
 import { EngineWorkflows } from './engine-workflows';
+import { ReplaceKeyForm } from './replace-key-form';
 
 const STATUS_TONE = { untested: 'muted', connected: 'ok', error: 'bad' } as const satisfies Record<EngineConnection['status'], Tone>;
 
@@ -149,8 +150,11 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
   const { toast, retry, openOverlay } = useWorkspace();
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<'test' | 'sync' | null>(null);
+  const [replacingKey, setReplacingKey] = useState(false);
   const mayManage = can(role, 'engines.manage');
   const maySync = can(role, 'runs.sync');
+  // every stored connection is of a built engine; the guard is for the type, and hides the control otherwise
+  const builtEngine = isBuiltEngine(connection.engine) ? connection.engine : null;
 
   const run = (kind: 'test' | 'sync', fn: () => Promise<ActionResult>) => {
     setBusy(kind);
@@ -231,6 +235,11 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
           <Icon name="external" size={13} />
           {t('action.openEngine', { name: ENGINE_REGISTRY[connection.engine].name })}
         </a>
+        {mayManage && builtEngine ? (
+          <Button size="sm" variant="ghost" icon="key" disabled={pending} onClick={() => setReplacingKey(true)}>
+            {t('eng.key.replace')}
+          </Button>
+        ) : null}
         {mayManage ? (
           <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-critical-ink hover:text-critical-ink" disabled={pending} onClick={confirmRemove}>
             {t('action.remove')}
@@ -239,6 +248,10 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
       </div>
 
       <EngineWorkflows connection={connection} />
+
+      {replacingKey && builtEngine ? (
+        <ReplaceKeyForm connection={connection} engine={builtEngine} host={host} onClose={() => setReplacingKey(false)} />
+      ) : null}
     </li>
   );
 }

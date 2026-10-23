@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
-import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswer } from './actions';
+import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswer } from './workflow-actions';
 
 /**
  * The engine's own workflows, under the connection they live in — the broker's

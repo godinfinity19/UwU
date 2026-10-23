@@ -67,7 +67,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 1. `middleware.ts` refreshes the Supabase session and routes by host.
 2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`.
 3. `DashboardShell` (client): `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
-4. A page action (`engines/actions.ts`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
+4. A page action (`engines/actions.ts`, `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
 
 ## 4. Data (migration 0016)
 

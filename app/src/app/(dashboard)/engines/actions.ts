@@ -4,40 +4,28 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, saveFailed, succeed, type ActionResult, type ActionState, type Failure } from '@/lib/action-result';
-import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
-import {
-  baseUrlRefusalKey,
-  engineFor,
-  isEngineId,
-  isEngineWorkflowId,
-  type AutomationEnginePort,
-  type EngineCredentials,
-  type EngineError,
-  type EngineProbe,
-  type EngineResult,
-  type EngineWorkflowSummary,
-} from '@/lib/engines';
-import { encodeEngineError, engineErrorMessage } from '@/lib/engines/errors';
+import { fail, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
+import { encryptSecret } from '@/lib/crypto/encryption';
+import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
+import { encodeEngineError } from '@/lib/engines/errors';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { assertPublicHttpUrl } from '@/lib/net/safe-url';
-import { getActiveOrg } from '@/lib/org/active';
-import { can, type Capability } from '@/lib/org/types';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
-import type { Database, EngineConnectionRow } from '@/types/db';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { EngineConnectionRow } from '@/types/db';
+
+import { engineFailure, isFailure, locateConnection, reachConnection, session, type Session } from './access';
 
 /**
  * ── Engine connections ───────────────────────────────────────────────────────
  *
- * Every action here re-derives the org from the cookie against the caller's
- * membership (`getActiveOrg`), checks the capability on the server, scopes
+ * Connect, re-test, give a new key, remove, and pull runs. Every action starts
+ * with `access.ts` — the caller in their org, the capability checked on the
+ * server, the connection found in THIS org with its host re-vetted — scopes
  * every query by `org_id`, and vets a user-supplied URL before the server is
- * ever pointed at it (`assertPublicHttpUrl`). Hiding a button hides nothing
- * (ISSUES §3 — a Server Action is a public HTTP endpoint).
+ * ever pointed at it (`assertPublicHttpUrl`). The engine's own workflows are
+ * `workflow-actions.ts`.
  *
  * Reads go through the person's own client (row-level security). WRITES go
  * through the service role, after the capability check, because since
@@ -59,7 +47,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 const WEBHOOK_SECRET_BYTES = 24;
 const RUN_SYNC_LIMIT = 50;
-const WORKFLOW_LIST_LIMIT = 50;
 
 const connectSchema = z.object({
   engine: z.enum(ENGINE_ORDER),
@@ -72,72 +59,6 @@ const connectSchema = z.object({
     .pipe(z.string().url()),
   apiKey: z.string().trim().min(1).max(4000),
 });
-
-const idSchema = z.string().uuid();
-
-type Session = { supabase: SupabaseClient<Database>; orgId: string; userId: string };
-
-/** The caller in their active org — holding `capability` when one is named; any member otherwise. */
-async function session(capability?: Capability): Promise<Session | Failure> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return fail('err.signIn');
-  try {
-    const { orgId, role } = await getActiveOrg(supabase);
-    if (capability && !can(role, capability)) return fail('err.forbidden');
-    return { supabase, orgId, userId: user.id };
-  } catch {
-    return fail('err.signIn');
-  }
-}
-
-function isSession(value: Session | Failure): value is Session {
-  return 'supabase' in value;
-}
-
-type Reached = { row: EngineConnectionRow; adapter: AutomationEnginePort; creds: EngineCredentials };
-
-/**
- * A stored connection of this org, its adapter, and its credentials — or why it
- * cannot be used. The host is re-vetted, not trusted: a row may predate the
- * destination check. The key is decrypted here, for the one call that follows.
- */
-async function reachConnection(s: Session, connectionId: unknown): Promise<Reached | Failure> {
-  const id = idSchema.safeParse(connectionId);
-  if (!id.success) return fail('err.invalid');
-
-  const row = await loadConnection(s, id.data);
-  if (!row) return fail('err.notFound');
-  if (!isEngineId(row.engine)) return fail('err.invalid');
-  const adapter = engineFor(row.engine);
-  if (!adapter) return fail('engine.err.unsupported', { feature: row.engine });
-
-  const target = await assertPublicHttpUrl(row.base_url);
-  if (!target.ok) return fail('engine.form.badHost', { detail: target.reason });
-
-  return { row, adapter, creds: { baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) } };
-}
-
-function isReached(value: Reached | Failure): value is Reached {
-  return 'adapter' in value;
-}
-
-function engineFailure(error: EngineError): Failure {
-  const { key, params } = engineErrorMessage(error);
-  return fail(key, params);
-}
-
-async function loadConnection(s: Session, id: string): Promise<EngineConnectionRow | null> {
-  const { data } = await s.supabase
-    .from('engine_connections')
-    .select('*')
-    .eq('org_id', s.orgId)
-    .eq('id', id)
-    .maybeSingle();
-  return data ?? null;
-}
 
 /** What a probe wrote down: the columns a connect and a re-test both set. */
 function probeColumns(probe: EngineResult<EngineProbe>, fallbackCount: number | null) {
@@ -208,7 +129,7 @@ async function saveConnection(s: Session, c: NewConnection, failingId: string | 
 /** Connect an engine: validate, let the adapter place the address, vet the host, probe it, store the key encrypted. */
 export async function connectEngine(_prev: ActionState, formData: FormData): Promise<ActionResult> {
   const s = await session('engines.manage');
-  if (!isSession(s)) return s;
+  if (isFailure(s)) return s;
 
   const parsed = connectSchema.safeParse({
     engine: formData.get('engine'),
@@ -246,10 +167,10 @@ export async function connectEngine(_prev: ActionState, formData: FormData): Pro
 /** Re-test a stored connection with its stored key. */
 export async function testEngineConnection(connectionId: string): Promise<ActionResult> {
   const s = await session('engines.manage');
-  if (!isSession(s)) return s;
+  if (isFailure(s)) return s;
 
   const reached = await reachConnection(s, connectionId);
-  if (!isReached(reached)) return reached;
+  if (isFailure(reached)) return reached;
   const { row, adapter, creds } = reached;
 
   const probe = await adapter.probe(creds);
@@ -266,12 +187,55 @@ export async function testEngineConnection(connectionId: string): Promise<Action
   return probe.ok ? succeed('engine.connected', { n: probe.value.workflowCount ?? 0 }) : engineFailure(probe.error);
 }
 
+const replaceKeySchema = z.object({
+  connectionId: z.string().uuid(),
+  apiKey: z.string().trim().min(1).max(4000),
+});
+
+/**
+ * Give a stored connection a new key — to rotate one, or to hand a Make
+ * connection a token with more scopes — without removing it, which would take
+ * its installs and synced runs with it (ISSUES `PRD-12`).
+ *
+ * The new key goes only to the address the connection is saved for (an address
+ * never changes here, so a key never travels to a host it was not given for),
+ * and it replaces the old one only if the engine accepts it: a bad paste cannot
+ * break a working connection. A failing connection is repaired the same way.
+ */
+export async function replaceEngineKey(_prev: ActionState, formData: FormData): Promise<ActionResult> {
+  const s = await session('engines.manage');
+  if (isFailure(s)) return s;
+
+  const parsed = replaceKeySchema.safeParse({ connectionId: formData.get('connection_id'), apiKey: formData.get('api_key') });
+  if (!parsed.success) return fail('engine.form.invalid');
+
+  const located = await locateConnection(s, parsed.data.connectionId);
+  if (isFailure(located)) return located;
+  const { row, adapter } = located;
+
+  const probe = await adapter.probe({ baseUrl: row.base_url, apiKey: parsed.data.apiKey });
+  if (!probe.ok) return engineFailure(probe.error);
+
+  const db = createSupabaseAdminClient();
+  const { error, count } = await db
+    .from('engine_connections')
+    .update({ api_key_ciphertext: encryptSecret(parsed.data.apiKey), ...probeColumns(probe, row.workflow_count) }, { count: 'exact' })
+    .eq('org_id', s.orgId)
+    .eq('id', row.id);
+  if (error) return saveFailed(error);
+  if (!count) return fail('err.notFound');
+
+  revalidatePath('/engines');
+  revalidatePath('/overview');
+  return succeed('engine.keyReplaced', { n: probe.value.workflowCount ?? 0 });
+}
+
 /** Remove a connection and, through the cascade, its installs and synced runs. */
 export async function removeEngineConnection(connectionId: string): Promise<ActionResult> {
   const s = await session('engines.manage');
-  if (!isSession(s)) return s;
+  if (isFailure(s)) return s;
 
-  const id = idSchema.safeParse(connectionId);
+  const id = z.string().uuid().safeParse(connectionId);
   if (!id.success) return fail('err.invalid');
 
   const db = createSupabaseAdminClient();
@@ -299,10 +263,10 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
  */
 export async function syncEngineRuns(connectionId: string): Promise<ActionResult> {
   const s = await session('runs.sync');
-  if (!isSession(s)) return s;
+  if (isFailure(s)) return s;
 
   const reached = await reachConnection(s, connectionId);
-  if (!isReached(reached)) return reached;
+  if (isFailure(reached)) return reached;
   const { row, adapter, creds } = reached;
 
   const runs = await adapter.listRuns(creds, { limit: RUN_SYNC_LIMIT });
@@ -342,44 +306,4 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
   revalidatePath('/runs');
   revalidatePath('/overview');
   return succeed('runs.synced', { n: rows.length });
-}
-
-export type EngineWorkflowsAnswer =
-  | { readonly ok: true; readonly workflows: readonly EngineWorkflowSummary[]; readonly readAt: string }
-  | Failure;
-
-/**
- * The engine's own workflows — read live with the stored key and never stored,
- * so what the page shows is what the engine said at `readAt`. Any member may
- * look: a viewer "reads everything" (`lib/org/types.ts`), and this is a read.
- */
-export async function listEngineWorkflows(connectionId: string): Promise<EngineWorkflowsAnswer> {
-  const s = await session();
-  if (!isSession(s)) return s;
-
-  const reached = await reachConnection(s, connectionId);
-  if (!isReached(reached)) return reached;
-
-  const res = await reached.adapter.listWorkflows(reached.creds, { limit: WORKFLOW_LIST_LIMIT });
-  if (!res.ok) return engineFailure(res.error);
-  return { ok: true, workflows: res.value, readAt: new Date().toISOString() };
-}
-
-/**
- * Switch one of the engine's own workflows on or off. The engine does it; this
- * only asks, and answers with what the engine said. `workflows.manage` — a
- * member may, a viewer may not.
- */
-export async function setEngineWorkflowActive(connectionId: string, workflowId: string, active: boolean): Promise<ActionResult> {
-  const s = await session('workflows.manage');
-  if (!isSession(s)) return s;
-
-  if (!isEngineWorkflowId(workflowId) || typeof active !== 'boolean') return fail('err.invalid');
-
-  const reached = await reachConnection(s, connectionId);
-  if (!isReached(reached)) return reached;
-
-  const res = await reached.adapter.setWorkflowActive(reached.creds, workflowId, active);
-  if (!res.ok) return engineFailure(res.error);
-  return succeed(active ? 'wf.engine.activated' : 'wf.engine.deactivated');
 }
