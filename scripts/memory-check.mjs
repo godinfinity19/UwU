@@ -35,7 +35,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const STRICT = process.argv.includes('--strict')
 
 /** Paths whose movement obliges a memory update. */
-const CODE_PATHS = ['app/', 'n8n/', 'media-worker/', 'supabase/', 'scripts/', 'docker-compose.yml']
+const CODE_PATHS = ['app/', 'supabase/', 'scripts/', '.github/']
 
 /** How many code commits may pass before an un-updated memory file is a failure. */
 const THRESHOLD = { ISSUES: 3, CHANGELOG: 3 }

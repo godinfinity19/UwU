@@ -20,7 +20,6 @@ import {
   type SurfaceId,
 } from '@/lib/engines/registry';
 import { translatorFor, type Locale } from '@/lib/i18n';
-import { PLANS, PLAN_ORDER, monthlyReelAllowance } from '@/lib/plans/catalog';
 import type { IconName } from '@/components/ui/Icon';
 
 export const siteNumEn = new Intl.NumberFormat('en-US');
@@ -928,30 +927,7 @@ export const CLOSING_AR = {
   secondary: 'تواصل مع الفريق',
 } as const;
 
-const EN_PLAN_META: Record<string, { name: string; per: string; note: string }> = {
-  free: {
-    name: 'Starter (Free)',
-    per: 'Free during launch beta',
-    note: 'Full trial of the AI clipping & multi-platform publishing pipeline',
-  },
-  creator: {
-    name: 'Creator',
-    per: 'Contact us to activate',
-    note: 'For daily creators running an always-on content calendar',
-  },
-  pro: {
-    name: 'Pro Studio',
-    per: 'Contact us to activate',
-    note: 'For small teams managing multiple channels simultaneously',
-  },
-  business: {
-    name: 'Enterprise & Agency',
-    per: 'Custom enterprise SLA',
-    note: 'High-volume production, dedicated infrastructure, and multi-seat teams',
-  },
-};
-
-export const TIERS: {
+type Tier = {
   name: string;
   amount: number;
   per: string;
@@ -960,50 +936,75 @@ export const TIERS: {
   cta: string;
   href: string;
   rows: string[];
-}[] = PLAN_ORDER.map((id) => {
-  const plan = PLANS[id];
-  const meta = EN_PLAN_META[id] ?? { name: plan.id, per: '', note: '' };
-  const free = id === 'free';
-  return {
-    name: meta.name,
-    amount: 0,
-    per: meta.per,
-    note: meta.note,
-    featured: id === 'creator',
-    cta: free ? 'Start Free' : 'Contact Sales',
-    href: free ? 'https://dashboard.uwumat9.com/signup' : '/contact',
-    rows: [
-      `${siteNumEn.format(plan.monthlySourceVideos)} source videos / month`,
-      `Up to ${siteNumEn.format(monthlyReelAllowance(plan))} short clips / month`,
-      `${siteNumEn.format(plan.seats)} workspace ${plan.seats === 1 ? 'seat' : 'seats'}`,
-      'All 5 social networks + automation broker & smart scheduling',
-      ...(id === 'free' ? [] : ['Priority engineering support & real-time alerts']),
-      ...(id === 'business' ? ['Custom workflows on request'] : []),
-    ],
-  };
-});
+};
 
-export const TIERS_AR: typeof TIERS = PLAN_ORDER.map((id) => {
-  const plan = PLANS[id];
-  const free = id === 'free';
-  return {
-    name: plan.nameAr,
+/* Plans are not sold yet (ADR-058): three planned tiers, every one marked by
+   its own copy as not live, with the only real action — talk to us — as the CTA. */
+export const TIERS: Tier[] = [
+  {
+    name: 'Starter',
     amount: 0,
-    per: plan.priceNoteAr,
-    note: plan.taglineAr,
-    featured: id === 'creator',
-    cta: free ? 'ابدأ مجانًا' : 'تواصل معنا للترقية',
-    href: free ? 'https://dashboard.uwumat9.com/signup' : '/contact',
-    rows: [
-      `${siteNumAr.format(plan.monthlySourceVideos)} فيديو مصدر شهريًا`,
-      `حتى ${siteNumAr.format(monthlyReelAllowance(plan))} مقطعًا قصيرًا في الشهر`,
-      `${siteNumAr.format(plan.seats)} من المقاعد في مساحة العمل`,
-      'ربط المنصات الخمس + محركات الأتمتة والجدولة',
-      ...(id === 'free' ? [] : ['دعم فني ذو أولوية وتنبيهات فورية']),
-      ...(id === 'business' ? ['مسارات مخصّصة عند الطلب'] : []),
-    ],
-  };
-});
+    per: 'Free during launch',
+    note: 'Your own engine, the catalogue, run history.',
+    featured: false,
+    cta: 'Start free',
+    href: 'https://dashboard.uwumat9.com/signup',
+    rows: ['Connect your own n8n', 'Workflow catalogue as it ships', 'Run history synced from your engine', 'Email support'],
+  },
+  {
+    name: 'Business',
+    amount: 0,
+    per: 'Not live yet — talk to us',
+    note: 'A managed server, priority templates, custom workflows.',
+    featured: true,
+    cta: 'Talk to us',
+    href: '/contact',
+    rows: ['A server you own, run by us', 'n8n installed, updated, backed up', 'Custom workflows built with you', 'Priority support'],
+  },
+  {
+    name: 'Scale',
+    amount: 0,
+    per: 'Not live yet — talk to us',
+    note: 'Several servers, several teams, a named engineer.',
+    featured: false,
+    cta: 'Talk to us',
+    href: '/contact',
+    rows: ['Several managed servers', 'Several workspaces and teams', 'A named automation engineer', 'Custom agreements'],
+  },
+];
+
+export const TIERS_AR: Tier[] = [
+  {
+    name: 'البداية',
+    amount: 0,
+    per: 'مجاني خلال فترة الإطلاق',
+    note: 'محرّكك الخاص، والكتالوج، وسجل التشغيلات.',
+    featured: false,
+    cta: 'ابدأ مجانًا',
+    href: 'https://dashboard.uwumat9.com/signup',
+    rows: ['اربط n8n الخاص بك', 'كتالوج مسارات العمل كلما صدر', 'سجل تشغيلات مزامَن من محرّكك', 'دعم عبر البريد'],
+  },
+  {
+    name: 'الأعمال',
+    amount: 0,
+    per: 'غير متاح بعد — تواصل معنا',
+    note: 'خادم مُدار، وقوالب ذات أولوية، ومسارات مخصّصة.',
+    featured: true,
+    cta: 'تواصل معنا',
+    href: '/contact',
+    rows: ['خادم تملكه أنت وندير نحن تشغيله', 'n8n مثبَّت ومحدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
+  },
+  {
+    name: 'التوسّع',
+    amount: 0,
+    per: 'غير متاح بعد — تواصل معنا',
+    note: 'عدة خوادم، وعدة فرق، ومهندس مخصّص.',
+    featured: false,
+    cta: 'تواصل معنا',
+    href: '/contact',
+    rows: ['عدة خوادم مُدارة', 'عدة مساحات عمل وفرق', 'مهندس أتمتة مخصّص', 'اتفاقيات مخصّصة'],
+  },
+];
 
 export const FAQ: { q: string; a: string }[] = [
   {

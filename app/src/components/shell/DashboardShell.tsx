@@ -1,21 +1,3 @@
-/**
- * The dashboard shell — the reference layout, wired to the real session.
- *
- * Split from `(dashboard)/layout.tsx` because that file must stay a Server
- * Component: it holds the auth gate and the one `loadStudioData()` call. This
- * half is the client tree — the palette's open state, the motion config, and the
- * `StudioProvider` every transplanted component binds to.
- *
- * Two things the design source did NOT have and this does:
- *
- *  · **`StatePlayground` is absent.** In the reference it sat here and could force
- *    every container into a chosen state. It is a review harness; shipping it
- *    would put a control that fabricates outages into production.
- *
- *  · **The identity is the signed-in user's**, passed down from the server, not
- *    the first `owner` row in the members table. Those are the same person in a
- *    single-seat workspace and different people the moment a second one exists.
- */
 'use client';
 
 import { MotionConfig } from 'framer-motion';
@@ -23,8 +5,9 @@ import { useState } from 'react';
 
 import { EASE } from '@/lib/motion';
 import type { MemberRole, OrgSummary } from '@/lib/org/types';
-import { StudioProvider } from '@/lib/studio/provider';
-import type { StudioData } from '@/lib/types';
+import { useT } from '@/lib/prefs';
+import { WorkspaceProvider } from '@/lib/workspace/provider';
+import type { WorkspaceData, WorkspaceTable } from '@/lib/workspace/types';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import { MobileNav } from '@/components/shell/MobileNav';
@@ -32,10 +15,22 @@ import { Overlays } from '@/components/shell/Overlays';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { Topbar } from '@/components/shell/Topbar';
 
+/**
+ * The dashboard shell — the client half of the layout.
+ *
+ * Split from `(dashboard)/layout.tsx` because that file must stay a Server
+ * Component: it holds the auth gate and the one `loadWorkspace()` call. This
+ * half is the client tree — the palette's open state, the motion config, and
+ * the `WorkspaceProvider` every component binds to.
+ *
+ * The identity is the signed-in user's, passed down from the server, and the
+ * role is the user's role INSIDE the active org — never a global role.
+ */
 export function DashboardShell({
   data,
   dropped,
   degraded,
+  failed,
   loadedAt,
   userName,
   email,
@@ -46,25 +41,25 @@ export function DashboardShell({
   role,
   children,
 }: {
-  data: StudioData;
+  data: WorkspaceData;
   dropped: number;
-  degraded: string[];
+  degraded: WorkspaceTable[];
+  failed: { table: WorkspaceTable; message: string }[];
   loadedAt: string;
   userName: string;
   email: string;
   handle: string | null;
   avatarUrl: string | null;
-  /** the tenant this request is acting as — already validated against membership */
   activeOrg: OrgSummary;
   orgs: OrgSummary[];
-  /** the signed-in user's role INSIDE `activeOrg`, never a global role */
   role: MemberRole;
   children: React.ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const t = useT();
 
   return (
-    <StudioProvider data={data} dropped={dropped} degraded={degraded} loadedAt={loadedAt}>
+    <WorkspaceProvider data={data} dropped={dropped} degraded={degraded} failed={failed} loadedAt={loadedAt}>
       {/* one curve for every animation in the tree, set once */}
       <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
         <ScrollProgress />
@@ -73,31 +68,24 @@ export function DashboardShell({
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:z-[95] focus:rounded-in focus:bg-ink-900 focus:px-4 focus:py-2 focus:text-body focus:text-white focus:start-4"
         >
-          Skip to content
+          {t('a11y.skip')}
         </a>
 
         <div className="mx-auto flex min-h-dvh max-w-shell">
           <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
 
-          <div className="flex min-w-0 flex-1 flex-col border-ink-150 lg:border-e">
+          <div className="flex min-w-0 flex-1 flex-col">
             <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
-            <main
-              id="main"
-              className="flex flex-1 flex-col gap-4 px-4 pb-16 pt-4 lg:px-6 lg:pb-20 lg:pt-5"
-            >
+            <main id="main" className="flex flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
               {children}
             </main>
             <MobileNav />
           </div>
         </div>
 
-        {/* The activity capsule that used to float here is gone. It reported the
-            same runs the header island now reports, and a fixed element pinned
-            over the bottom of every page is a permanent tax on the last row of
-            content for news that is usually "nothing is happening". */}
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-        <Overlays />
+        <Overlays role={role} />
       </MotionConfig>
-    </StudioProvider>
+    </WorkspaceProvider>
   );
 }

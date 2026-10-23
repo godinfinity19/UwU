@@ -1,23 +1,17 @@
-# UwUMat9 · Engine-Agnostic Automation Broker OS (UWUMAT3)
+# UwUMat9 · the automation broker
 
-An **Engine-Agnostic Automation Broker & Control Plane**, in English and Arabic — English primary, Arabic complete (ADR-057): business owners (retail, supermarkets, e-commerce, agencies, content creators) subscribe, get a server we resell, install and run for them — theirs, administered by us (ADR-056) — or connect their existing automation account (**n8n**, **Zapier**, **Albato**, **Make**), link their preferred cloud/business providers (**Google Cloud**, **Microsoft Azure/365**, **AWS**, **Meta**, **TikTok**, **Notion**, **ERP/POS**) in one click, and run ready-made or AI-built (RAG) workflows 24/7 through a tailored human interface — without ever touching complex node editors.
+An **engine-agnostic automation broker**, in English and Arabic — English primary, Arabic complete (ADR-057). A business owner connects the automation engine they already run (**n8n** today; **Make**, **Zapier**, **Albato** when their adapters land) or takes a server through us that they own and we administer (ADR-056); we install a workflow from the catalogue — or build one with them — ask for exactly the permissions it needs, and show them a simple control panel while it runs.
 
-> **Core Architectural Law:** Our core platform (`app/`) is **100% independent of `n8n`**. `n8n`, `Zapier`, `Albato`, and `Make` are external target engines controlled via official API adapters. Heavy media binaries (`ffmpeg`, `Chromium`, `media-worker`) are on-demand workflow add-ons installed only on customer servers running the **Reels Factory** media template.
+> **Core architectural law:** the platform (`app/`) is **100% independent of `n8n`**. Engines are external targets behind one port (`lib/engines/port.ts`); heavy media tooling is an on-demand add-on on a customer's server, never part of the base stack.
 
-> **Status (2026-10-22):** the two paragraphs above are the direction (ADR-054). Built today: the
-> control plane on Cloudflare Workers + Supabase and **one** engine adapter (`n8n`). Zapier/Albato/Make
-> adapters, the templates catalog, provisioning and the RAG builder are not built; ADR-058 says they are
-> shown locked with a "Soon" badge, which the landing page does not do yet (`ISSUES.md` `PRD-8`).
-> **No `n8n` host runs anywhere** (the Hostinger VPS stopped; the Oracle testbed was abandoned,
-> ADR-055), so clip jobs, publishing and scheduled posts are offline (`INF-9`). ADR-056 settles where
-> it will run — a server per customer — but no provider is chosen and no server exists yet.
+> **Status (2026-10-23, ADR-061):** the code is the broker. Built: the control plane on Cloudflare Workers + Supabase; the workspace tables (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`, migration 0016); the `AutomationEnginePort` with the n8n adapter; the template catalogue (six entries, all **Soon**); a dashboard of engines, workflows, runs, servers, team, billing, settings. Not built, shown locked (ADR-058): Make/Zapier/Albato adapters, any template builder, capability slots, server provisioning, billing. The clip factory this repository used to be lives on branch `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`. No engine server of our own exists yet (`INF-9`).
 
 | | what | where it runs |
 |---|---|---|
-| `app/` | Next.js 14 Control Plane, Broker Dashboard **and** public site | **Cloudflare Workers** (`uwumat9.com` & `dashboard.uwumat9.com`) |
-| `media-worker/` | On-demand workflow add-on (`ffmpeg` / `yt-dlp` / uploaders) for the Reels Factory template | **Nowhere today** — it ran on the Hostinger VPS, which stopped around 2026-10-16 |
+| `app/` | Next.js 14 — public site **and** dashboard | **Cloudflare Workers** (`uwumat9.com` & `dashboard.uwumat9.com`) |
+| `supabase/` | schema + RLS + the `org_secrets` vault | Supabase project |
 
-Supporting: `REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md` (the Broker master plan), `n8n/` (Reels Factory template builder), `supabase/` (schema + RLS + `org_secrets` vault; the RAG is planned, not built), `scripts/` (seeding, the dead-class gate, and VPS-era deploy scripts).
+Supporting: `REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md` (the master plan), `scripts/` (the gates and git hooks), `docs/` (PRD, overview, API, owner tasks).
 
 ---
 
@@ -35,17 +29,17 @@ npm run dev                    # http://localhost:3000
 The app boots with a setup notice rather than crashing when Supabase is not
 configured, so a fresh clone runs before you have credentials.
 
-Database: apply `supabase/migrations/*.sql` in order, then `supabase/seed.sql`.
+Database: apply `supabase/migrations/*.sql` in order (0016 is the broker core).
 
 ---
 
-## The four gates
+## The five gates
 
 Everything here must pass before a deploy. CI (`.github/workflows/ci.yml`) runs the
-same four on every push and pull request.
+same five on every push and pull request.
 
 ```bash
-cd app && npm run typecheck && npm run lint && npm run build
+cd app && npm test && npm run typecheck && npm run lint && npm run build
 node scripts/check-dead-classes.mjs        # from the repo root
 ```
 

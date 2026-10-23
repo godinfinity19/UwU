@@ -1,0 +1,139 @@
+import 'server-only';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { mapAll, mapConnection, mapInstall, mapRun, mapServer } from '@/lib/workspace/map';
+import { EMPTY_WORKSPACE, type WorkspaceData, type WorkspaceTable } from '@/lib/workspace/types';
+import type { Database } from '@/types/db';
+
+/**
+ * ── The one read ────────────────────────────────────────────────────────────
+ *
+ * `(dashboard)/layout.tsx` calls this once per request and hands the snapshot
+ * to `WorkspaceProvider`; every card derives from it, so two cards can never
+ * disagree because they read two different fetches (ADR-037, kept).
+ *
+ * Runs on the **user's** client, never the service-role one: RLS from
+ * migration 0016 is the isolation, and the explicit `org_id` filter below is
+ * the second lock — a member of two workspaces must see exactly the one the
+ * org cookie selected (`getActiveOrg`), not the union.
+ *
+ * A table that does not exist yet is a degraded read, not a crash: the broker
+ * tables arrive in migration 0016, which the owner applies by hand (ISSUES §3),
+ * so between the deploy and the paste every collection reads empty and the
+ * page says why instead of 500ing.
+ */
+
+const LIMITS = { connections: 50, installs: 200, runs: 200, servers: 20 } as const;
+
+/** Postgres "undefined table/column" and PostgREST's "no such relation" family. */
+const ABSENT_CODES = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205']);
+
+type QueryResult = { data: unknown[] | null; error: { code?: string; message: string } | null };
+
+export type WorkspaceLoad = {
+  data: WorkspaceData;
+  /** rows a mapper refused — a schema drift signal, surfaced to owners */
+  dropped: number;
+  /** tables that are not migrated yet (read as empty) */
+  degraded: WorkspaceTable[];
+  /** errors that were neither absence nor success — surfaced, never swallowed */
+  failed: { table: WorkspaceTable; message: string }[];
+  loadedAt: string;
+};
+
+async function read(
+  table: WorkspaceTable,
+  run: () => PromiseLike<QueryResult>,
+  degraded: WorkspaceTable[],
+  failed: WorkspaceLoad['failed'],
+): Promise<unknown[]> {
+  const { data, error } = await run();
+  if (error) {
+    if (error.code && ABSENT_CODES.has(error.code)) degraded.push(table);
+    else failed.push({ table, message: error.message });
+    return [];
+  }
+  return data ?? [];
+}
+
+export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: string): Promise<WorkspaceLoad> {
+  const degraded: WorkspaceTable[] = [];
+  const failed: WorkspaceLoad['failed'] = [];
+  const loadedAt = new Date().toISOString();
+
+  const [connectionRows, installRows, runRows, serverRows, members] = await Promise.all([
+    read(
+      'engine_connections',
+      () =>
+        supabase
+          .from('engine_connections')
+          .select('*')
+          .eq('org_id', orgId)
+          .order('created_at', { ascending: true })
+          .limit(LIMITS.connections),
+      degraded,
+      failed,
+    ),
+    read(
+      'workflow_installs',
+      () =>
+        supabase
+          .from('workflow_installs')
+          .select('*')
+          .eq('org_id', orgId)
+          .neq('status', 'removed')
+          .order('installed_at', { ascending: false })
+          .limit(LIMITS.installs),
+      degraded,
+      failed,
+    ),
+    read(
+      'workflow_runs',
+      () =>
+        supabase
+          .from('workflow_runs')
+          .select('*')
+          .eq('org_id', orgId)
+          .order('started_at', { ascending: false, nullsFirst: false })
+          .limit(LIMITS.runs),
+      degraded,
+      failed,
+    ),
+    read(
+      'managed_servers',
+      () =>
+        supabase
+          .from('managed_servers')
+          .select('*')
+          .eq('org_id', orgId)
+          .order('requested_at', { ascending: false })
+          .limit(LIMITS.servers),
+      degraded,
+      failed,
+    ),
+    supabase.from('memberships').select('user_id', { count: 'exact', head: true }).eq('org_id', orgId),
+  ]);
+
+  const connections = mapAll(connectionRows, mapConnection);
+  const installs = mapAll(installRows, mapInstall);
+  const runs = mapAll(runRows, mapRun);
+  const servers = mapAll(serverRows, mapServer);
+
+  const data: WorkspaceData = {
+    ...EMPTY_WORKSPACE,
+    connections: connections.items,
+    installs: installs.items,
+    runs: runs.items,
+    servers: servers.items,
+    memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
+  };
+
+  return {
+    data,
+    dropped: connections.dropped + installs.dropped + runs.dropped + servers.dropped,
+    degraded,
+    failed,
+    loadedAt,
+  };
+}

@@ -37,19 +37,25 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
  */
 
 /** One encrypted column, addressed by table and primary key. */
-type Target = { table: 'org_secrets' | 'n8n_connections'; columns: string[] }
+export type RotationTarget = { table: 'org_secrets' | 'engine_connections'; columns: string[] }
 
 /**
- * The complete inventory of encrypted-at-rest columns.
+ * The complete inventory of encrypted-at-rest columns the product reads.
  *
  * If a column is ever added and NOT listed here, rotation silently leaves it
  * behind — it keeps working until the previous key is removed in step 4, and
- * then fails in production with data nobody can read. Adding a `*_ciphertext`
- * column means adding it here in the same commit.
+ * then fails in production with data nobody can read. `rotate.test.ts` reads
+ * the migrations and fails when a `*_ciphertext` column on a live table is
+ * missing from this list (ISSUES `SEC-8`).
+ *
+ * `n8n_connections` is deliberately absent: its rows were copied into
+ * `engine_connections` by migration 0016 and nothing reads the old table any
+ * more (ADR-061). Rotating ciphertext nobody decrypts would only make the
+ * dormant copy look current.
  */
-const TARGETS: Target[] = [
+export const ROTATION_TARGETS: readonly RotationTarget[] = [
   { table: 'org_secrets', columns: ['value_ciphertext'] },
-  { table: 'n8n_connections', columns: ['secret_ciphertext', 'api_key_ciphertext'] },
+  { table: 'engine_connections', columns: ['api_key_ciphertext', 'webhook_secret_ciphertext'] },
 ]
 
 export type RotationFailure = {
@@ -85,7 +91,7 @@ export async function rotateEncryptedColumns(): Promise<RotationReport> {
     failures: [],
   }
 
-  for (const target of TARGETS) {
+  for (const target of ROTATION_TARGETS) {
     const { data, error } = await db.from(target.table).select(['id', ...target.columns].join(','))
     if (error) {
       report.failures.push({

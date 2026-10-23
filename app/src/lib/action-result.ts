@@ -1,0 +1,24 @@
+import type { MessageKey, Params } from '@/lib/messages';
+
+/**
+ * What a Server Action answers with.
+ *
+ * A key, not a sentence: the action runs on the server and does not know which
+ * language the person reading the result has chosen, so it names the message
+ * and the client renders it (ADR-057). `params` carries the facts — a count, a
+ * label, the engine's own one-line reason — never a translated string.
+ */
+export type ActionResult =
+  | { readonly ok: true; readonly key: MessageKey; readonly params?: Params }
+  | { readonly ok: false; readonly key: MessageKey; readonly params?: Params };
+
+/** The initial `useActionState`/`useFormState` value — nothing has happened yet. */
+export type ActionState = ActionResult | null;
+
+export function succeed(key: MessageKey, params?: Params): ActionResult {
+  return params ? { ok: true, key, params } : { ok: true, key };
+}
+
+export function fail(key: MessageKey, params?: Params): ActionResult {
+  return params ? { ok: false, key, params } : { ok: false, key };
+}

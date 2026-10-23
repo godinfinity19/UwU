@@ -504,3 +504,74 @@ entries:
     why: Stated explicitly because "I ran it" and "it told me nothing" are different claims; this is the second one.
     evidence: memory-check WARN "Graphify — لا يوجد رسم"; files located with ripgrep.
 ```
+
+## 2026-10-23 · main · ADR-061 — the clip factory leaves main, the broker workspace lands
+
+```yaml
+entries:
+  - kind: measurement
+    what: The live site was already the new build; WebFetch had served a stale copy of uwumat9.com from its own cache.
+    why: >-
+      A cache-busting query string returned 28 "Soon" badges and zero latency strings, and the
+      owner's own browser (cf-cache-status absent, cache-control no-store) agreed. The bare URL
+      answer was the fetcher's, not Cloudflare's.
+    evidence: WebFetch ?nocache=… vs bare; browser fetch('/') headers; Worker modified_on 22:43:40Z.
+
+  - kind: decision
+    what: Archive the whole Reels Factory surface on a branch at c4dd9aa, then delete it from main, rather than parking it behind Soon locks or in a legacy folder.
+    why: >-
+      ADR-058's locks are for things being built; the clip pages were being retired. A folder of
+      un-type-checked source rots and surfaces in every search; a branch stays buildable at the
+      commit it last worked.
+    evidence: git branch archive/reels-factory c4dd9aa; docs/LEGACY_REELS_FACTORY.md.
+
+  - kind: rejected
+    what: Pushing an annotated tag for the archive from the maintenance session.
+    why: The git proxy drops the tag push mid-sideband and the REST refs endpoint answers 403 for writes; the branch suffices and the owner can tag (OWNER_TASKS د-٩).
+    evidence: send-pack unexpected disconnect; gh api POST git/refs → 403.
+
+  - kind: decision
+    what: A new generic engine_connections table (copying n8n_connections once) instead of generalising the old one-row-per-org table in place.
+    why: One row per org cannot hold several engines or several instances; a rename-with-copy is the same migration with a clearer name and leaves the old rows untouched.
+    evidence: supabase/migrations/0016_broker_core.sql.
+
+  - kind: decision
+    what: The workspace loader runs on the user's Supabase client, not the service-role client the studio loader used.
+    why: RLS becomes the first lock and the org_id filter the second; the old design had one lock and a hand-written filter standing between tenants.
+    evidence: lib/workspace/load.ts; CLAUDE.md "Supabase" trap.
+
+  - kind: decision
+    what: Runs are synced as metadata only — status, timing, names — and the adapter never sends includeData.
+    why: Execution payloads carry the customer's own tokens; SEC-25 was exactly that leak in the previous system.
+    evidence: lib/n8n/adapter.ts listRuns; adapter.test.ts asserts the URL has no includeData.
+
+  - kind: decision
+    what: Server Actions answer with message keys plus params instead of sentences.
+    why: The action does not know the reader's language; a key lets the client render it (ADR-057) and keeps the engine's own one-line reason as a param.
+    evidence: lib/action-result.ts; engines/actions.ts; connect-form.tsx renders t(state.key, state.params).
+
+  - kind: decision
+    what: BUILDERS in the template catalogue is typed over BuiltTemplateId (never today) and the engine composition root over BuiltEngineId.
+    why: Flipping a registry entry to built without shipping its builder/adapter must fail at compile time, not on a customer's click.
+    evidence: lib/templates/catalog.ts; lib/engines/index.ts; catalog.test.ts.
+
+  - kind: measurement
+    what: The removal took app/src from ~53k to ~24k lines; typecheck, lint, 89 Vitest tests, next build and the dead-class gate are green on the result.
+    why: Recorded because "removed" is a claim about the tree and these are the numbers that make it checkable.
+    evidence: wc -l over app/src before/after; tsc exit 0; vitest 10 files; check-dead-classes 0.
+
+  - kind: mistake
+    what: Overwrote app/vitest.config.ts with cat > without reading it first; it carried a rationale comment that git diff then exposed.
+    why: ls showed the name and I treated it as new. Restored the comment before commit; filed as ME-19.
+    evidence: git diff app/vitest.config.ts.
+
+  - kind: decision
+    what: /api/health reports the build commit and the Deploy smoke fails unless the live answer carries the deployed SHA.
+    why: Today's stale-cache scare showed "200 OK" proves nothing about which bundle serves.
+    evidence: app/src/app/api/health/route.ts; deploy.yml Smoke step.
+
+  - kind: measurement
+    what: Graph findings — none; graphify is not installed in this environment and graphify-out/ does not exist.
+    why: Stated explicitly because "I ran it" and "it told me nothing" are different claims.
+    evidence: memory-check WARN "Graphify — لا يوجد رسم".
+```

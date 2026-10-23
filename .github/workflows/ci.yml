@@ -248,13 +248,9 @@ jobs:
         working-directory: app
         run: npm ci
 
-      # The tests that exist are only worth having if something runs them. Two
-      # runners on purpose (ADR-005): the root suites are plain `.mjs` on
-      # `node --test` and need no install; `app/` is TypeScript behind the `@/`
-      # alias and runs on Vitest.
-      - name: Unit tests (media-worker, n8n)
-        run: npm test
-
+      # The tests that exist are only worth having if something runs them.
+      # Everything that is tested lives in `app/` (Vitest, ADR-005) since the
+      # clip-era root suites left with their code (ADR-061).
       - name: Unit tests (app)
         working-directory: app
         run: npm test

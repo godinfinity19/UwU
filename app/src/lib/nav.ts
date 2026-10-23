@@ -1,5 +1,4 @@
 import type { IconName } from '@/components/ui/Icon';
-import type { CapabilityKey } from '@/lib/capability';
 import type { MessageKey } from '@/lib/messages';
 
 /**
@@ -9,9 +8,7 @@ import type { MessageKey } from '@/lib/messages';
  * all read this array. Four places each keeping their own copy of the route list
  * is how a product ends up with a page that exists but cannot be reached.
  *
- * Labels are **message keys**, not strings. A display string sitting in a data
- * module can only ever be one language — which is exactly the mistake that made
- * the first pass untranslatable.
+ * Labels are **message keys**, not strings (ADR-057).
  */
 
 export type NavItem = {
@@ -20,8 +17,6 @@ export type NavItem = {
   icon: IconName;
   /** matched as a prefix so detail pages keep their parent lit */
   owns?: string[];
-  /** when set, the item renders with its state — a nav that admits what is empty */
-  capability?: CapabilityKey;
   /** searched in the palette, in both languages */
   keywords?: string[];
 };
@@ -30,47 +25,32 @@ export type NavGroup = { labelKey: MessageKey; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
   {
-    labelKey: 'nav.group.work',
+    labelKey: 'nav.group.workspace',
     items: [
       { href: '/overview', labelKey: 'nav.overview', icon: 'dashboard', keywords: ['overview', 'home', 'نظرة', 'الرئيسية'] },
-      { href: '/studio', labelKey: 'nav.studio', icon: 'film', owns: ['/studio'], keywords: ['source', 'مصادر', 'فيديو'] },
-      { href: '/pipeline', labelKey: 'nav.pipeline', icon: 'layers', keywords: ['review', 'مراجعة', 'مسوّدات', 'drafts'] },
-      { href: '/content', labelKey: 'nav.content', icon: 'library', keywords: ['archive', 'أرشيف', 'مكتبة', 'library'] },
-      { href: '/calendar', labelKey: 'nav.calendar', icon: 'calendar', keywords: ['schedule', 'جدولة', 'مواعيد'] },
+      { href: '/engines', labelKey: 'nav.engines', icon: 'automations', keywords: ['n8n', 'make', 'zapier', 'albato', 'connect', 'محرك', 'ربط'] },
+      { href: '/workflows', labelKey: 'nav.workflows', icon: 'branch', owns: ['/workflows'], keywords: ['templates', 'catalogue', 'قوالب', 'مسار'] },
+      { href: '/runs', labelKey: 'nav.runs', icon: 'history', keywords: ['executions', 'history', 'تنفيذ', 'سجل'] },
+      { href: '/servers', labelKey: 'nav.servers', icon: 'server', keywords: ['vps', 'managed', 'hosting', 'خادم', 'استضافة'] },
     ],
   },
   {
-    labelKey: 'nav.group.plan',
+    labelKey: 'nav.group.org',
     items: [
-      { href: '/analytics', labelKey: 'nav.analytics', icon: 'gauge', keywords: ['insights', 'أرقام', 'أفضل وقت', 'best time'] },
-      { href: '/goals', labelKey: 'nav.goals', icon: 'goals', keywords: ['targets', 'وتيرة', 'pace'] },
-      { href: '/opportunities', labelKey: 'nav.opportunities', icon: 'sparkles', owns: ['/opportunities'], keywords: ['rules', 'توصيات'] },
-      { href: '/ideas', labelKey: 'nav.ideas', icon: 'ideas', owns: ['/ideas'], keywords: ['content ideas', 'أفكار'] },
-      /* «الخطط» used to point at `/plans` here. That page rendered the `plans`
-         TABLE — an editorial work plan (title, horizon, a steps checklist) with
-         no create, no tick and no writer anywhere in the codebase, whose own
-         empty state sent the reader to Opportunities instead. The word is now
-         reserved for the SUBSCRIPTION package, which lives in Settings and in
-         Usage & Quota. */
-      { href: '/tools', labelKey: 'nav.tools', icon: 'tool', owns: ['/tools'], keywords: ['cost', 'أسعار', 'بدائل', 'price'] },
-    ],
-  },
-  {
-    labelKey: 'nav.group.system',
-    items: [
-      { href: '/connections', labelKey: 'nav.connections', icon: 'link', keywords: ['oauth', 'n8n', 'ربط', 'connect'] },
-      { href: '/profile', labelKey: 'nav.profile', icon: 'user', keywords: ['ai context', 'سياق', 'نبرة', 'tone'] },
-      { href: '/settings', labelKey: 'nav.settings', icon: 'settings', keywords: ['preferences', 'حدود', 'limits'] },
-      { href: '/team', labelKey: 'nav.team', icon: 'team', owns: ['/team'], keywords: ['roles', 'أدوار', 'صلاحيات'] },
-      { href: '/billing/credits', labelKey: 'nav.credits', icon: 'credits', keywords: ['usage', 'فواتير', 'تكلفة', 'cost'] },
-      { href: '/assistant', labelKey: 'nav.assistant', icon: 'bot', capability: 'assistant.chat', keywords: ['chat', 'شات', 'ذكاء'] },
+      { href: '/team', labelKey: 'nav.team', icon: 'team', owns: ['/team'], keywords: ['members', 'roles', 'invite', 'فريق', 'أدوار'] },
+      { href: '/billing', labelKey: 'nav.billing', icon: 'credits', keywords: ['plan', 'invoice', 'price', 'فوترة', 'خطة'] },
+      { href: '/settings', labelKey: 'nav.settings', icon: 'settings', keywords: ['security', 'rotation', 'إعدادات', 'أمان'] },
     ],
   },
 ];
 
-export const HELP: NavItem = { href: '/help', labelKey: 'nav.help', icon: 'help', keywords: ['docs', 'شرح', 'قواعد', 'rules'] };
+export const HELP: NavItem = { href: '/help', labelKey: 'nav.help', icon: 'help', keywords: ['docs', 'faq', 'شرح', 'مساعدة'] };
+export const ACCOUNT: NavItem = { href: '/account', labelKey: 'nav.account', icon: 'user', keywords: ['profile', 'password', 'حساب'] };
 
-export const ALL_NAV: NavItem[] = [...NAV.flatMap((g) => g.items), HELP];
+export const ALL_NAV: NavItem[] = [...NAV.flatMap((g) => g.items), HELP, ACCOUNT];
+
+/** the five the mobile bar shows — the workspace group, no more */
+export const MOBILE_NAV: NavItem[] = NAV[0]?.items ?? [];
 
 export function isActive(pathname: string, item: NavItem): boolean {
   if (pathname === item.href) return true;

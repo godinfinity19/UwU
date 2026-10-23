@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { N8nEngine, _internal } from './adapter'
+
+/**
+ * The adapter is tested at its boundary: a fake `fetch` plays the engine, and
+ * every assertion is about what the port promises — results, never throws;
+ * payloads never requested; the key only ever in the header.
+ */
+
+const creds = { baseUrl: 'https://n8n.example.com', apiKey: 'k-123' }
+const engine = new N8nEngine()
+
+type Call = { url: string; init: RequestInit | undefined }
+let calls: Call[]
+
+function respond(handler: (url: string, init: RequestInit | undefined) => Response | Promise<Response>) {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    calls.push({ url, init })
+    return Promise.resolve(handler(url, init))
+  })
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+beforeEach(() => {
+  calls = []
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('probe', () => {
+  it('reports the workflow count when one page holds them all, and sends the key as a header', async () => {
+    respond(() => json({ data: [{ id: 1, name: 'a', active: true }, { id: '2', name: 'b', active: false }], nextCursor: null }))
+    const res = await engine.probe(creds)
+    expect(res).toEqual({ ok: true, value: { version: null, workflowCount: 2 } })
+    const headers = calls[0]?.init?.headers as Record<string, string>
+    expect(headers['X-N8N-API-KEY']).toBe('k-123')
+    expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/workflows?limit=250')
+  })
+
+  it('answers null for the count when the engine has more pages than it read', async () => {
+    respond(() => json({ data: [{ id: 1, name: 'a', active: true }], nextCursor: 'abc' }))
+    const res = await engine.probe(creds)
+    expect(res.ok && res.value.workflowCount).toBeNull()
+  })
+
+  it('turns 401 into unauthorized, not a throw', async () => {
+    respond(() => json({ message: 'unauthorized' }, 401))
+    expect(await engine.probe(creds)).toEqual({ ok: false, error: { kind: 'unauthorized' } })
+  })
+
+  it('turns a network failure into unreachable with a one-line reason, after the resilient retries', async () => {
+    vi.useFakeTimers()
+    try {
+      respond(() => {
+        throw new TypeError('fetch failed\nsecond line')
+      })
+      const pending = engine.probe(creds)
+      await vi.runAllTimersAsync()
+      const res = await pending
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.error).toEqual({ kind: 'unreachable', detail: 'fetch failed' })
+      expect(calls.length).toBeGreaterThan(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('turns a 200 with the wrong shape into malformed', async () => {
+    respond(() => json({ unexpected: true }))
+    const res = await engine.probe(creds)
+    expect(!res.ok && res.error.kind).toBe('malformed')
+  })
+
+  it('refuses a redirect instead of following it toward another host', async () => {
+    respond(() => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }))
+    const res = await engine.probe(creds)
+    expect(!res.ok && res.error.kind === 'rejected' && res.error.status).toBe(302)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('refuses a base URL that is not http(s) before any request', async () => {
+    respond(() => json({ data: [] }))
+    const res = await engine.probe({ baseUrl: 'ftp://n8n.example.com', apiKey: 'k' })
+    expect(!res.ok && res.error.kind).toBe('malformed')
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('listRuns', () => {
+  it('maps n8n statuses onto the port vocabulary and names workflows, without requesting data', async () => {
+    respond((url) => {
+      if (url.includes('/executions')) {
+        return json({
+          data: [
+            { id: 10, workflowId: 1, status: 'success', startedAt: '2026-10-23T08:00:00.000Z', stoppedAt: '2026-10-23T08:00:05.000Z' },
+            { id: 11, workflowId: 1, status: 'error' },
+            { id: 12, workflowId: 2, status: 'running', finished: false },
+            { id: 13, workflowId: 2, status: 'waiting' },
+            { id: 14, workflowId: 3, status: 'canceled' },
+            { id: 15, workflowId: 3, finished: true },
+          ],
+        })
+      }
+      return json({ data: [{ id: 1, name: 'Lead capture', active: true }, { id: 2, name: 'Orders', active: true }] })
+    })
+    const res = await engine.listRuns(creds, { limit: 10 })
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.value.map((r) => r.status)).toEqual(['succeeded', 'failed', 'running', 'queued', 'cancelled', 'succeeded'])
+    expect(res.value[0]).toMatchObject({ id: '10', workflowId: '1', workflowName: 'Lead capture', finishedAt: '2026-10-23T08:00:05.000Z' })
+    expect(res.value[4]?.workflowName).toBeNull()
+    const executionsCall = calls.find((c) => c.url.includes('/executions'))
+    expect(executionsCall?.url).toContain('limit=10')
+    expect(executionsCall?.url).not.toContain('includeData')
+  })
+
+  it('clamps the limit into the engine’s accepted range', () => {
+    expect(_internal.clampLimit(undefined)).toBe(50)
+    expect(_internal.clampLimit(0)).toBe(1)
+    expect(_internal.clampLimit(9999)).toBe(250)
+    expect(_internal.clampLimit(Number.NaN)).toBe(50)
+  })
+})
+
+describe('installWorkflow / activation / removal', () => {
+  it('posts the document with the given name and returns the new id as a string', async () => {
+    respond(() => json({ id: 77, name: 'x' }))
+    const res = await engine.installWorkflow(creds, { name: 'Lead capture', document: { nodes: [], connections: {} } })
+    expect(res).toEqual({ ok: true, value: { workflowId: '77' } })
+    expect(calls[0]?.init?.method).toBe('POST')
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ nodes: [], connections: {}, name: 'Lead capture' })
+  })
+
+  it('refuses a definition that is not an object without calling the engine', async () => {
+    respond(() => json({}))
+    const res = await engine.installWorkflow(creds, { name: 'x', document: 'nope' })
+    expect(!res.ok && res.error.kind).toBe('malformed')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('activates, deactivates and deletes through the documented endpoints and accepts empty bodies', async () => {
+    respond(() => new Response(null, { status: 204 }))
+    expect(await engine.setWorkflowActive(creds, 'a b', true)).toEqual({ ok: true, value: undefined })
+    expect(await engine.setWorkflowActive(creds, 'a b', false)).toEqual({ ok: true, value: undefined })
+    expect(await engine.removeWorkflow(creds, 'a b')).toEqual({ ok: true, value: undefined })
+    expect(calls.map((c) => `${c.init?.method} ${c.url}`)).toEqual([
+      'POST https://n8n.example.com/api/v1/workflows/a%20b/activate',
+      'POST https://n8n.example.com/api/v1/workflows/a%20b/deactivate',
+      'DELETE https://n8n.example.com/api/v1/workflows/a%20b',
+    ])
+  })
+})
+
+describe('internals', () => {
+  it('maps every n8n status it knows and falls back on finished', () => {
+    expect(_internal.mapRunStatus('crashed', null)).toBe('failed')
+    expect(_internal.mapRunStatus('new', null)).toBe('queued')
+    expect(_internal.mapRunStatus(undefined, true)).toBe('succeeded')
+    expect(_internal.mapRunStatus(undefined, false)).toBe('running')
+    expect(_internal.mapRunStatus(undefined, undefined)).toBe('queued')
+  })
+
+  it('builds the API URL without doubling slashes', () => {
+    expect(_internal.apiUrl('https://n8n.example.com/', '/workflows')).toBe('https://n8n.example.com/api/v1/workflows')
+    expect(_internal.apiUrl('https://host/sub/', '/x')).toBe('https://host/sub/api/v1/x')
+    expect(_internal.apiUrl('not a url', '/x')).toBeNull()
+  })
+
+  it('keeps error lines to one line and a bounded length', () => {
+    expect(_internal.firstLine('a\nb')).toBe('a')
+    expect(_internal.firstLine('x'.repeat(300))).toHaveLength(201)
+  })
+})

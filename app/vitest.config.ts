@@ -3,19 +3,25 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 /**
- * Unit tests for `app/` (ADR-005 chose Vitest). Plain `.mjs` code at the repo root
- * keeps `node --test`, which needs no install; TypeScript with the `@/` alias needs a
- * transformer, which is what this runner brings.
+ * Unit tests for `app/` (ADR-005 chose Vitest). TypeScript with the `@/` alias
+ * needs a transformer, which is what this runner brings.
  *
- * Node environment by default: the first suites test pure modules. A test that
+ * Node environment by default: the suites test pure modules. A test that
  * needs a DOM opts in per file rather than slowing every run down.
+ *
+ * `server-only` is Next's build-time guard against bundling a server module
+ * for the browser; under Vitest there is no browser bundle, so it resolves to
+ * an empty module and the guarded modules (loader, rotation) stay testable.
  */
 export default defineConfig({
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      'server-only': fileURLToPath(new URL('./src/test/server-only.ts', import.meta.url)),
+    },
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
 })

@@ -1,8 +1,8 @@
 {
-  "name": "reels-factory-web",
+  "name": "uwumat9-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Reels Factory — Content Automation Command Center (Next.js web app).",
+  "description": "UwUMat9 — the automation broker: public site and dashboard (Next.js on Cloudflare Workers).",
   "engines": {
     "node": ">=22.0.0"
   },

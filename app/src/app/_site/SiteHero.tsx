@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { getSiteContent, type PlatformMark, type Rotator as RotatorItem } from './content';
-import { FramePreview } from './FramePreview';
 import { GlassSlider } from './GlassSlider';
 import { FloatingBrandIcon, HeroCluster } from './PlatformMarks';
 import { cn } from '@/lib/cn';
@@ -213,11 +212,6 @@ export function SiteHero() {
           </div>
         </RevealBlock>
 
-        <RevealBlock delay={0.18} className="mt-[clamp(18px,2.2vw,28px)] pb-[clamp(24px,3vw,44px)]">
-          <div className="mx-auto w-full max-w-[1080px]">
-            <FramePreview />
-          </div>
-        </RevealBlock>
       </div>
     </section>
   );

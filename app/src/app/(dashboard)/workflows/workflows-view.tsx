@@ -1,0 +1,133 @@
+'use client';
+
+import { ENGINE_REGISTRY } from '@/lib/engines/registry';
+import { shortDate } from '@/lib/format';
+import { useLocale, useT } from '@/lib/prefs';
+import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, templatesIn, type TemplateEntry } from '@/lib/templates/catalog';
+import { useWorkspace } from '@/lib/workspace/provider';
+import type { WorkflowInstall } from '@/lib/workspace/types';
+import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { PageHeader } from '@/components/shell/PageHeader';
+import { ButtonLink } from '@/components/ui/Button';
+import { Card, CardHead } from '@/components/ui/Card';
+import { DegradedNotice } from '@/components/ui/DegradedNotice';
+import { Icon } from '@/components/ui/Icon';
+import { StatusPill, Tag, type Tone } from '@/components/ui/Pill';
+import { Empty } from '@/components/ui/States';
+
+const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', error: 'bad', removed: 'neutral' } as const satisfies Record<WorkflowInstall['status'], Tone>;
+
+/**
+ * Installed workflows first — the thing that is running — then the catalogue.
+ * Every catalogue entry today is `soon`, shown locked with no install control
+ * (ADR-058): the catalogue is the roadmap until a builder exists.
+ */
+export function WorkflowsView() {
+  const t = useT();
+  const locale = useLocale();
+  const { view, stateOf } = useWorkspace();
+  const built = templatesIn('built').length;
+
+  return (
+    <RevealGroup className="flex flex-col gap-5">
+      <RevealItem>
+        <PageHeader title={t('wf.title')} lede={t('wf.lede')} eyebrow={t('cap.builtOf', { built, total: TEMPLATE_ORDER.length })} />
+      </RevealItem>
+
+      <DegradedNotice />
+
+      <RevealItem>
+        <Card>
+          <CardHead title={t('wf.installed')} sub={view.installs.all.length > 0 ? String(view.installs.all.length) : undefined} />
+          {stateOf('workflows') === 'empty' ? (
+            <Empty icon="branch" headline={t('wf.none.title')} body={t('wf.none.body')} action={{ label: t('action.contactSales'), href: '/contact' }} compact />
+          ) : (
+            <ul className="flex flex-col">
+              {view.installs.all.map((i) => {
+                const connection = view.data.connections.find((c) => c.id === i.connectionId);
+                return (
+                  <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-3 py-[10px]">
+                    <StatusPill tone={INSTALL_TONE[i.status]}>{t(`wf.status.${i.status}`)}</StatusPill>
+                    <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">{i.templateId}</span>
+                    <Tag>{t('wf.version', { n: i.templateVersion })}</Tag>
+                    {connection ? <Tag>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
+                    <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(i.installedAt, locale)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      </RevealItem>
+
+      <RevealItem>
+        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+          <section aria-labelledby="catalogue">
+            <h2 id="catalogue" className="eyebrow mb-3 px-1">
+              {t('wf.catalogue')}
+            </h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {TEMPLATE_ORDER.map((id) => (
+                <TemplateCard key={id} entry={TEMPLATE_REGISTRY[id]} />
+              ))}
+            </ul>
+          </section>
+
+          <Card tone="ink" className="h-fit">
+            <p className="eyebrow text-white/60">{t('action.contactSales')}</p>
+            <h3 className="mt-2 text-hero font-semibold tracking-tight text-white">{t('wf.custom.title')}</h3>
+            <p className="mt-2 text-body leading-relaxed text-white/75">{t('wf.custom.body')}</p>
+            <ButtonLink href="/contact" variant="onInkSolid" iconAfter="arrow-right" className="mt-5">
+              {t('action.contactSales')}
+            </ButtonLink>
+          </Card>
+        </div>
+      </RevealItem>
+    </RevealGroup>
+  );
+}
+
+function TemplateCard({ entry }: { entry: TemplateEntry }) {
+  const t = useT();
+  const soon = entry.state === 'soon';
+  return (
+    <li
+      role="group"
+      aria-disabled={soon || undefined}
+      aria-label={`${t(`tpl.${entry.id}.name`)}${soon ? ` — ${t('cap.soon')}` : ''}`}
+      className="surface-card flex h-full flex-col gap-3 rounded-card p-4 shadow-hair"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <Tag>{t(`wf.cat.${entry.category}`)}</Tag>
+        {soon ? (
+          <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-500 ltr:tracking-wide">
+            <Icon name="lock" size={10} strokeWidth={2} />
+            {t('cap.soon')}
+          </span>
+        ) : null}
+      </div>
+      <div>
+        <h3 className="text-card font-semibold text-ink-900">{t(`tpl.${entry.id}.name`)}</h3>
+        <p className="mt-1 text-xs leading-relaxed text-ink-500">{t(`tpl.${entry.id}.desc`)}</p>
+      </div>
+      <dl className="mt-auto flex flex-col gap-1.5 text-xs text-ink-500">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-400">{t('wf.engines')}</dt>
+          {entry.engines.map((e) => (
+            <dd key={e}>
+              <Tag>
+                <bdi>{ENGINE_REGISTRY[e].name}</bdi>
+              </Tag>
+            </dd>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-400">{t('wf.needs')}</dt>
+          {entry.needs.map((n) => (
+            <dd key={n}>{t(`needs.${n}`)}</dd>
+          ))}
+        </div>
+      </dl>
+    </li>
+  );
+}

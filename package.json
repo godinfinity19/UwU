@@ -1,11 +1,11 @@
 {
-  "name": "reels-factory",
+  "name": "uwumat9",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Reels Factory — Content Automation Command Center (monorepo root).",
+  "description": "UwUMat9 — the engine-agnostic automation broker (monorepo root).",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "setup": "npm --prefix app install && npm run hooks:install",
@@ -19,15 +19,11 @@
     "scan:live": "trufflehog git file://. --only-verified --no-update",
     "memory": "node scripts/memory-check.mjs",
     "memory:strict": "node scripts/memory-check.mjs --strict",
-    "test": "node --test media-worker/yt-errors.test.mjs n8n/workflows/envelope.test.mjs",
-    "test:worker": "node --test media-worker/yt-errors.test.mjs",
-    "test:n8n": "node --test n8n/workflows/envelope.test.mjs",
     "dev": "npm --prefix app run dev",
     "build": "npm --prefix app run build",
     "start": "npm --prefix app run start",
     "lint": "npm --prefix app run lint",
     "typecheck": "npm --prefix app run typecheck",
-    "docker:up": "docker compose up -d --build",
-    "docker:down": "docker compose down"
+    "test": "npm --prefix app test"
   }
 }

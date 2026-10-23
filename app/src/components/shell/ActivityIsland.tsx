@@ -1,0 +1,150 @@
+'use client';
+
+import { AnimatePresence, motion } from 'framer-motion';
+import Link from 'next/link';
+import { useEffect, useRef } from 'react';
+
+import { cn } from '@/lib/cn';
+import { EASE } from '@/lib/motion';
+import { useT } from '@/lib/prefs';
+import { useWorkspace } from '@/lib/workspace/provider';
+import { ENGINE_REGISTRY } from '@/lib/engines/registry';
+import { useReduce } from '@/components/motion/reduce';
+import { Icon } from '@/components/ui/Icon';
+
+/**
+ * The one place the product reports what is running and what is blocked.
+ * At rest it is a quiet capsule — "All quiet" — because a header that carries
+ * live readouts competes with the page. Open, it lists the derived alerts
+ * (each a link to where it is fixed) and the runs in flight.
+ */
+export function ActivityIsland() {
+  const { view, activityOpen, setActivityOpen } = useWorkspace();
+  const reduce = useReduce();
+  const t = useT();
+  const root = useRef<HTMLDivElement>(null);
+
+  const running = view.runs.running.length;
+  const attention = view.alerts.length;
+  const quiet = running === 0 && attention === 0;
+
+  useEffect(() => {
+    if (!activityOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActivityOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setActivityOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [activityOpen, setActivityOpen]);
+
+  const label = quiet
+    ? t('act.quiet')
+    : attention > 0
+      ? t('act.attention', { n: attention })
+      : t('act.running', { n: running });
+
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        onClick={() => setActivityOpen(!activityOpen)}
+        aria-expanded={activityOpen}
+        aria-label={t('a11y.activity')}
+        className={cn(
+          'glass-tile flex h-[34px] items-center gap-2 rounded-full ps-2.5 pe-3 text-xs font-medium transition-[background-color,color] duration-150 ease-brand hover:bg-white/85',
+          attention > 0 ? 'text-critical-ink' : 'text-ink-700',
+        )}
+      >
+        <span className="relative grid h-[16px] w-[16px] place-items-center">
+          <span
+            aria-hidden
+            className={cn(
+              'h-2 w-2 rounded-full',
+              attention > 0 ? 'bg-critical-ink' : running > 0 ? 'bg-brand-500' : 'bg-success-lift',
+            )}
+          />
+          {running > 0 && !reduce ? (
+            <motion.span
+              aria-hidden
+              className="absolute h-2 w-2 rounded-full bg-brand-500"
+              animate={{ scale: [1, 2.2], opacity: [0.5, 0] }}
+              transition={{ duration: 1.6, ease: 'easeOut', repeat: Infinity }}
+            />
+          ) : null}
+        </span>
+        <span className="hidden sm:inline">{label}</span>
+      </button>
+
+      <AnimatePresence>
+        {activityOpen ? (
+          <motion.div
+            role="dialog"
+            aria-label={t('act.title')}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className="sheet absolute end-0 top-full z-50 mt-2 w-[min(380px,calc(100vw-2rem))] rounded-card p-2 shadow-pop"
+          >
+            <p className="eyebrow px-3 pb-1 pt-2">{t('act.title')}</p>
+
+            {quiet ? (
+              <p className="px-3 pb-3 pt-1 text-body text-ink-500">{t('act.empty')}</p>
+            ) : (
+              <ul className="flex flex-col gap-0.5">
+                {view.alerts.map((a) => (
+                  <li key={a.id}>
+                    <Link
+                      href={a.href ?? '/overview'}
+                      onClick={() => setActivityOpen(false)}
+                      className="flex items-start gap-3 rounded-in px-3 py-2 transition-colors duration-150 ease-brand hover:bg-white/70"
+                    >
+                      <Icon
+                        name={a.tone === 'bad' ? 'alert' : a.tone === 'warn' ? 'clock' : 'info'}
+                        size={14}
+                        className={cn('mt-[2px] shrink-0', a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-500')}
+                      />
+                      <span className="min-w-0 flex-1 text-body text-ink-900">{t(a.key, a.params)}</span>
+                      <Icon name="chevron-right" size={12} className="mt-[3px] shrink-0 text-ink-400 rtl:rotate-180" />
+                    </Link>
+                  </li>
+                ))}
+                {view.runs.running.slice(0, 6).map((r) => (
+                  <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+                    <motion.span
+                      aria-hidden
+                      className="h-2 w-2 shrink-0 rounded-full bg-brand-500"
+                      animate={reduce ? {} : { opacity: [1, 0.35, 1] }}
+                      transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-body text-ink-900">{r.workflowName ?? t('runs.unnamed')}</span>
+                    <span className="shrink-0 font-mono text-mono-sm text-ink-500">
+                      {ENGINE_REGISTRY[view.data.connections.find((c) => c.id === r.connectionId)?.engine ?? 'n8n'].name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-1 border-t border-ink-900/[0.07] px-3 py-2">
+              <Link
+                href="/runs"
+                onClick={() => setActivityOpen(false)}
+                className="text-xs font-semibold text-brand-600 transition-colors duration-150 ease-brand hover:text-brand-700"
+              >
+                {t('action.viewAll')} →
+              </Link>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+
+import { mapAll, mapConnection, mapRun } from './map'
+
+const row = {
+  id: '22222222-2222-4222-8222-222222222222',
+  org_id: '11111111-1111-4111-8111-111111111111',
+  engine: 'n8n',
+  label: null,
+  base_url: 'https://n8n.example.com',
+  status: 'connected',
+  last_tested_at: null,
+  last_error: null,
+  webhook_secret_ciphertext: 'v2.k1.abc',
+  workflow_count: 4,
+  created_at: '2026-10-23T08:00:00.000Z',
+  updated_at: '2026-10-23T08:00:00.000Z',
+}
+
+describe('mapConnection', () => {
+  it('renames columns, reports the secret as a boolean and never carries the ciphertext', () => {
+    const m = mapConnection(row)
+    expect(m.ok).toBe(true)
+    if (!m.ok) return
+    expect(m.value).toMatchObject({ orgId: row.org_id, baseUrl: row.base_url, hasWebhookSecret: true, label: '', workflowCount: 4 })
+    expect(JSON.stringify(m.value)).not.toContain('v2.k1.abc')
+  })
+
+  it('drops a row whose engine or status is outside the vocabulary', () => {
+    expect(mapConnection({ ...row, engine: 'ifttt' }).ok).toBe(false)
+    expect(mapConnection({ ...row, status: 'weird' }).ok).toBe(false)
+    expect(mapConnection({ ...row, base_url: 'not a url' }).ok).toBe(false)
+  })
+
+  it('drops garbage instead of throwing', () => {
+    expect(mapConnection(null).ok).toBe(false)
+    expect(mapConnection('x').ok).toBe(false)
+    expect(mapConnection({}).ok).toBe(false)
+  })
+})
+
+describe('mapRun + mapAll', () => {
+  it('keeps the good rows and counts the rest', () => {
+    const good = {
+      id: '44444444-4444-4444-8444-000000000001',
+      org_id: row.org_id,
+      connection_id: row.id,
+      install_id: null,
+      engine_run_id: '10',
+      engine_workflow_id: '1',
+      workflow_name: 'Lead capture',
+      status: 'succeeded',
+      started_at: '2026-10-23T08:00:00.000Z',
+      finished_at: '2026-10-23T08:00:05.000Z',
+      error: null,
+      synced_at: '2026-10-23T08:01:00.000Z',
+    }
+    const { items, dropped } = mapAll([good, { ...good, status: 'exploded' }, 42], mapRun)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ engineRunId: '10', workflowName: 'Lead capture', installId: null })
+    expect(dropped).toBe(2)
+  })
+})

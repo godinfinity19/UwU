@@ -27,6 +27,38 @@
 
 ---
 
+## ✂️ تحديث 2026-10-23 — المنتج صار السمسار (ADR-061)
+
+نظام الكليبات والنشر على المنصات **اتشال من `main`** واتحفظ على فرع `archive/reels-factory`.
+يترتّب على ده إن المهام التالية **معلّقة** (مش ملغية — لو رجعنا للمنتج ده يوم، ترجع معاه):
+**أ-٢** (Meta App Secret) · **أ-٣** (TXT تيك توك) · **ج-١ … ج-٥** (الفيديوهات، حافظة الأعمال، نشر تطبيق جوجل، App Audit تيك توك، App Review ميتا).
+اللي لسه مهم فعلًا دلوقتي: **د-٧** (ميجريشن 0016) و**د-١** (تدوير المفاتيح) و**د-٦** (أسرار النشر — اتعملت).
+
+### د-٧ · الصق ميجريشن `0016_broker_core.sql` ⭐⭐⭐⭐⭐ *(أُضيفت 2026-10-23)*
+
+**ليه:** الداشبورد الجديد بيقرأ من أربع جداول جديدة (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`).
+لحد ما تتعمل، كل صفحة هتظهر فارغة مع لافتة صفراء بتقول «بعض الجداول لم تُرحَّل بعد»، وربط n8n هيفشل.
+
+**إزاي:** Supabase → المشروع `tzdrfyzlnicpwawgdtxv` → **SQL Editor** → **New query** → الصق محتوى
+`supabase/migrations/0016_broker_core.sql` كاملًا → **Run**. آمن يتعمل مرتين (كل أمر `if not exists` / `on conflict do nothing`).
+الصفّ بتاع n8n القديم في `n8n_connections` هيتنسخ لوحده.
+
+**تأكيد:** افتح `dashboard.uwumat9.com/engines` بعد النشر الجاي — اللافتة الصفراء تختفي.
+
+### د-٨ · (اختياري، لاحقًا) امسح جداول عصر الكليبات ⭐
+`ideas` · `idea_platforms` · `tools` · `cost_scenarios` · `sources` · `source_videos` · `clips` · `platform_accounts` · `posts` · `metrics` · `reports` · `jobs` · `agent_chats` · `agent_actions` · `content_profile` · `settings` · `goals` · `plans` · `usage_lines` · `n8n_connections`.
+مفيش كود بيقراها. **قبل أي حذف:** خُد نسخة (Supabase → Database → Backups أو `pg_dump`). مش مستعجل — وجودها مش بيضرّ.
+
+### د-٩ · (اختياري) وسم الأرشيف ⭐⭐
+بروكسي الجلسة بيمنع رفع الوسوم (tags). لو عايز الأرشيف يبقى محمي من حذف الفرع بالغلط:
+```
+git fetch origin archive/reels-factory
+git tag -a archive/reels-factory-2026-10-23 origin/archive/reels-factory -m "Reels Factory, kept as reference"
+git push origin archive/reels-factory-2026-10-23
+```
+
+---
+
 ## المجموعة أ — بتفكّ اللي واقف
 
 ### أ-١ · حوّل الدومين للسيرفر ⭐⭐⭐⭐⭐

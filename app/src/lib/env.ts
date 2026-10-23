@@ -177,10 +177,11 @@ export function zoneCookieOptions(): {
 }
 
 /**
- * Optional, platform-specific registrations (`TIKTOK_CLIENT_KEY`, …). Read by
- * name because a deployment that has not registered a Snapchat app yet is a
- * normal deployment, not a misconfigured one; validation is the caller's.
+ * The commit this bundle was built from. `deploy.yml` passes `GITHUB_SHA` as
+ * `NEXT_PUBLIC_BUILD_SHA`, Next inlines it at build time, and `/api/health`
+ * reports it — so a smoke test can prove WHICH build is live, not only that
+ * one answers. Null on a local build.
  */
-export function optionalEnv(name: string): string | null {
-  return process.env[name]?.trim() || null
+export function buildSha(): string | null {
+  return process.env.NEXT_PUBLIC_BUILD_SHA?.trim() || null
 }

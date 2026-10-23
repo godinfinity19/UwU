@@ -5,30 +5,29 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
+import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { T } from '@/lib/motion';
 import { ALL_NAV } from '@/lib/nav';
-import { useLabels, useT } from '@/lib/prefs';
-import { derivePlan } from '@/lib/studio/opportunities';
-import { useStudio } from '@/lib/studio/provider';
+import { useT } from '@/lib/prefs';
+import { useWorkspace } from '@/lib/workspace/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
 type Row = { id: string; group: string; label: string; sub?: string; href: string; icon: IconName };
 
+const MAX_RESULTS = 40;
+const PALETTE_RUNS = 10;
+
 /**
- * ⌘K.
- *
- * Results are kept in **one flat array** with the group headings computed from
- * it at render time. Nesting the arrays and tracking a (group, index) pair is
- * how every hand-rolled palette ends up with a highlight that vanishes when a
- * group empties out mid-typing.
+ * ⌘K. Results live in ONE flat array with the group headings computed at render
+ * time — nesting arrays and tracking a (group, index) pair is how a hand-rolled
+ * palette ends up with a highlight that vanishes when a group empties mid-typing.
  */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
-  const { view } = useStudio();
+  const { view } = useWorkspace();
   const reduce = useReduce();
   const t = useT();
-  const L = useLabels();
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -36,92 +35,42 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
-
     for (const item of ALL_NAV) {
+      out.push({ id: `nav-${item.href}`, group: t('cmd.g.pages'), label: t(item.labelKey), sub: item.href, href: item.href, icon: item.icon });
+    }
+    for (const c of view.data.connections) {
       out.push({
-        id: `nav-${item.href}`,
-        group: t('cmd.g.pages'),
-        label: t(item.labelKey),
-        sub: item.href,
-        href: item.href,
-        icon: item.icon,
+        id: `conn-${c.id}`,
+        group: t('cmd.g.engines'),
+        label: c.label || ENGINE_REGISTRY[c.engine].name,
+        sub: t(`eng.status.${c.status}`),
+        href: '/engines',
+        icon: 'engine',
       });
     }
-
-    for (const s of view.sources.all.slice(0, 12)) {
+    for (const r of view.runs.recent.slice(0, PALETTE_RUNS)) {
       out.push({
-        id: s.id,
-        group: t('cmd.g.sources'),
-        label: s.title,
-        sub: L.status(s.status),
-        href: `/studio/${s.id}`,
-        icon: 'film',
+        id: `run-${r.id}`,
+        group: t('cmd.g.runs'),
+        label: r.workflowName ?? t('runs.unnamed'),
+        sub: t(`runs.status.${r.status}`),
+        href: '/runs',
+        icon: 'history',
       });
     }
-
-    for (const c of view.clips.active.slice(0, 14)) {
-      out.push({
-        id: c.id,
-        group: t('cmd.g.clips'),
-        label: c.caption,
-        sub: L.status(c.status),
-        href: '/pipeline',
-        icon: 'scissors',
-      });
-    }
-
-    for (const i of view.data.ideas) {
-      out.push({ id: i.id, group: t('cmd.g.ideas'), label: i.title, sub: i.hook, href: `/ideas/${i.id}`, icon: 'ideas' });
-    }
-
-    for (const tool of view.data.tools.slice(0, 16)) {
-      out.push({
-        id: tool.id,
-        group: t('cmd.g.tools'),
-        label: tool.name,
-        sub: tool.purpose,
-        href: `/tools/${tool.id}`,
-        icon: 'tool',
-      });
-    }
-
-    for (const c of view.connections.all) {
-      out.push({
-        id: `conn-${c.platform}`,
-        group: t('cmd.g.platforms'),
-        label: L.platform(c.platform),
-        sub: L.status(c.status),
-        href: '/connections',
-        icon: 'link',
-      });
-    }
-
-    /* Only the unfinished steps. The palette is a way to reach something you
-       still have to do; listing a step you already completed would put the
-       ladder's history in the way of its next rung. */
-    for (const step of derivePlan(view).steps) {
-      if (step.state === 'done') continue;
-      out.push({
-        id: step.id,
-        group: t('cmd.g.opps'),
-        label: step.title,
-        sub: step.state === 'blocked' ? (step.blocker ?? step.reason) : step.cta,
-        href: `/opportunities/${step.id}`,
-        icon: 'sparkles',
-      });
-    }
-
+    out.push({ id: 'act-connect', group: t('cmd.g.actions'), label: t('action.connectEngine'), href: '/engines#connect', icon: 'plus' });
+    out.push({ id: 'act-invite', group: t('cmd.g.actions'), label: t('action.invite'), href: '/team', icon: 'team' });
     return out;
-  }, [view, t, L]);
+  }, [view, t]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return rows.filter((r) => r.group === t('cmd.g.pages'));
+    if (!q) return rows.filter((r) => r.group === t('cmd.g.pages') || r.group === t('cmd.g.actions'));
     const keywordHit = (r: Row) =>
       ALL_NAV.find((n) => n.href === r.href)?.keywords?.some((k) => k.toLowerCase().includes(q)) ?? false;
     return rows
       .filter((r) => r.label.toLowerCase().includes(q) || r.sub?.toLowerCase().includes(q) || keywordHit(r))
-      .slice(0, 40);
+      .slice(0, MAX_RESULTS);
   }, [rows, query, t]);
 
   useEffect(() => setCursor(0), [query]);
@@ -158,7 +107,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return () => document.removeEventListener('keydown', onKey);
   }, [open, results, cursor, router, onClose]);
 
-  /* keep the highlighted row in view while arrowing through a long list */
   useEffect(() => {
     list.current?.querySelector<HTMLElement>('[data-on="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
@@ -171,23 +119,23 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <div className="no-print fixed inset-0 z-[80] flex items-start justify-center p-4 pt-[12vh]">
           <motion.button
             type="button"
-            aria-label="Close"
+            aria-label={t('action.close')}
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={T.med}
-            className="fixed inset-0 cursor-default bg-ink-900/40 backdrop-blur-[3px]"
+            className="scrim-dialog fixed inset-0 cursor-default"
           />
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Command palette"
+            aria-label={t('action.search')}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
             transition={T.swap}
-            className="sheet relative z-10 w-full max-w-[560px] overflow-hidden rounded-card"
+            className="sheet relative z-10 w-full max-w-[560px] overflow-hidden rounded-shell"
           >
             <div className="flex items-center gap-3 border-b border-ink-900/[0.07] px-4">
               <Icon name="search" size={16} className="shrink-0 text-ink-500" />
@@ -195,19 +143,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 ref={input}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search pages, clips, tools, platforms…"
-                aria-label="Search"
-                className="h-[50px] w-full border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-400"
+                placeholder={t('cmd.placeholder')}
+                aria-label={t('action.search')}
+                className="h-[52px] w-full border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-400"
               />
-              <kbd className="ltr-num shrink-0 rounded-sm border border-ink-200 bg-ink-50 px-[5px] py-px font-mono text-mono-xs text-ink-500">
+              <kbd className="ltr-num shrink-0 rounded-sm border border-ink-900/10 bg-white/70 px-[5px] py-px font-mono text-mono-xs text-ink-500">
                 esc
               </kbd>
             </div>
 
             <div ref={list} className="max-h-[46vh] overflow-y-auto p-2">
-              {results.length === 0 ? (
-                <p className="px-3 py-8 text-center text-body text-ink-500">No results for “{query}”</p>
-              ) : null}
+              {results.length === 0 ? <p className="px-3 py-8 text-center text-body text-ink-500">{t('cmd.empty')}</p> : null}
 
               {results.map((r, i) => {
                 const header = r.group !== lastGroup ? r.group : null;
@@ -226,35 +172,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                       }}
                       className={cn(
                         'flex w-full items-center gap-3 rounded-in px-3 py-[9px] text-start transition-colors duration-150 ease-brand',
-                        on ? 'bg-ink-100' : 'hover:bg-ink-50',
+                        on ? 'bg-white/90 shadow-hair' : 'hover:bg-white/60',
                       )}
                     >
                       <Icon name={r.icon} size={15} className="shrink-0 text-ink-500" />
                       <span className="min-w-0 flex-1 truncate text-body text-ink-900">{r.label}</span>
-                      {r.sub ? (
-                        <span className="shrink-0 truncate font-mono text-mono-sm text-ink-500">{r.sub}</span>
-                      ) : null}
-                      {on ? <Icon name="arrow-left" size={12} className="shrink-0 text-ink-500 rtl:rotate-180" /> : null}
+                      {r.sub ? <span className="shrink-0 truncate font-mono text-mono-sm text-ink-500">{r.sub}</span> : null}
+                      {on ? <Icon name="arrow-right" size={12} className="shrink-0 text-ink-500 rtl:rotate-180" /> : null}
                     </button>
                   </div>
                 );
               })}
             </div>
 
-            <footer className="flex items-center gap-4 border-t border-ink-150 bg-white px-4 py-2">
-              {[
-                ['↑↓', 'Navigate'],
-                ['↵', 'Open'],
-                ['esc', 'Close'],
-              ].map(([k, label]) => (
-                <span key={k} className="flex items-center gap-[6px]">
-                  <kbd className="ltr-num rounded-sm border border-ink-200 bg-ink-50 px-[5px] py-px font-mono text-mono-xs text-ink-500">
-                    {k}
-                  </kbd>
-                  <span className="text-xs text-ink-500">{label}</span>
-                </span>
-              ))}
-            </footer>
+            <footer className="border-t border-ink-900/[0.07] px-4 py-2 font-mono text-mono-sm text-ink-500">{t('cmd.hint')}</footer>
           </motion.div>
         </div>
       ) : null}

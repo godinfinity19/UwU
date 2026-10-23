@@ -41,8 +41,14 @@ export type Capability =
   | 'org.removeMember'
   | 'org.changeRole'
   | 'billing.manage'
-  | 'content.publish'
-  | 'content.edit'
+  /** connect, re-test or remove an engine — hands the platform a credential and a host */
+  | 'engines.manage'
+  /** install, pause or remove a workflow on a connected engine */
+  | 'workflows.manage'
+  /** pull run history from an engine into the workspace */
+  | 'runs.sync'
+  /** ask for a managed server — spends the customer's money (ADR-056) */
+  | 'servers.request'
   | 'settings.write'
 
 /**
@@ -53,7 +59,7 @@ export type Capability =
  * comparison against a literal role would have had to be found and edited in
  * every file that made it.
  */
-const GRANTS: Record<MemberRole, Capability[]> = {
+const GRANTS: Record<MemberRole, readonly Capability[]> = {
   owner: [
     'org.rename',
     'org.delete',
@@ -61,12 +67,14 @@ const GRANTS: Record<MemberRole, Capability[]> = {
     'org.removeMember',
     'org.changeRole',
     'billing.manage',
-    'content.publish',
-    'content.edit',
+    'engines.manage',
+    'workflows.manage',
+    'runs.sync',
+    'servers.request',
     'settings.write',
   ],
-  admin: ['org.invite', 'org.removeMember', 'content.publish', 'content.edit', 'settings.write'],
-  member: ['content.edit'],
+  admin: ['org.invite', 'org.removeMember', 'engines.manage', 'workflows.manage', 'runs.sync', 'servers.request', 'settings.write'],
+  member: ['workflows.manage', 'runs.sync'],
   viewer: [],
 }
 
@@ -74,6 +82,11 @@ export function can(role: MemberRole, capability: Capability): boolean {
   return GRANTS[role].includes(capability)
 }
 
+export function isMemberRole(value: unknown): value is MemberRole {
+  return typeof value === 'string' && (MEMBER_ROLES as readonly string[]).includes(value)
+}
+
+/** Unknown or malformed → the least-privileged writing role, never a guess upward. */
 export function asRole(value: unknown): MemberRole {
-  return MEMBER_ROLES.includes(value as MemberRole) ? (value as MemberRole) : 'member'
+  return isMemberRole(value) ? value : 'member'
 }

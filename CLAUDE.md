@@ -81,7 +81,7 @@ This platform is an **Engine-Agnostic Automation Broker & Operating System** (`R
   1. **Our Core Platform (`app/` on Cloudflare Workers + Supabase) does NOT need `n8n` to function.** `n8n`, `Zapier`, `Albato`, and `Make` are external target engines controlled through pluggable API adapters.
   2. **A testbed is where we play a test customer** to validate workflow templates and engine integrations. **There is no testbed today:** the Oracle Cloud Free Tier VM was abandoned on 2026-10-22 because it could not be created at all (ADR-055), and the old Hostinger VPS has stopped. ADR-056 settles the model — a server per customer, and the owner's own channel is customer zero — but no provider is chosen and no server exists yet (ISSUES `INF-9`).
   3. **Heavy tools (`ffmpeg`, `Chromium`, `media-worker`) are on-demand workflow add-ons**, installed only on a customer's server when their selected workflow requires video/audio processing — never part of the base platform stack.
-- **Status (2026-10-22): this section is direction, not code.** Built: the Workers + Supabase control plane and one engine adapter (`app/src/lib/n8n/`). Not built: the `AutomationEnginePort`, Zapier/Albato/Make adapters, templates catalog, capability slots, add-ons, VPS provisioning, RAG. See ADR-054's amendment and ISSUES `PRD-8` before describing any of it as available — and per **ADR-058** it is shown, locked, with a "Soon" badge, never as working and never hidden.
+- **Status (2026-10-23, ADR-061): the code IS the broker now.** Built: the Workers + Supabase control plane; the workspace tables (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`, migration 0016) and their spine `lib/workspace/*`; the `AutomationEnginePort` (`lib/engines/port.ts`) with one adapter, n8n over its public REST API (`lib/n8n/adapter.ts`); the template catalogue (`lib/templates/catalog.ts`, six entries, all `soon`); a dashboard of engines, workflows, runs, servers, team, billing, settings. Not built: Zapier/Albato/Make adapters, any template builder, capability slots, add-ons, VPS provisioning, RAG, billing. The clip factory that used to be here lives on `archive/reels-factory` (`docs/LEGACY_REELS_FACTORY.md`). Per **ADR-058** everything unbuilt is shown, locked, with a "Soon" badge, never as working and never hidden — `lib/engines/registry.ts` and `lib/templates/catalog.ts` are the two sources, each checked by a test.
 
 ---
 
@@ -139,7 +139,7 @@ This platform is an **Engine-Agnostic Automation Broker & Operating System** (`R
 - Small, atomic commits. One logical change each. Never commit broken code to `main`.
 
 ## 11) Documentation discipline
-- The canonical docs are 9 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/api.md`, `docs/agent.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`.
+- The canonical docs are 8 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/api.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. (`docs/agent.md` retired with the content assistant, ADR-061.)
 - **`ISSUES.md` is the living register** and the only one that answers "what is wrong *today*". `ROADMAP.md` holds direction and a done log; `DECISIONS.md` holds why a shape was chosen; `ISSUES.md` holds open defects, permanent traps, weak-but-working logic, and a log of mistakes actually made. They do not overlap: a trap belongs in ISSUES because it recurs, a decision belongs in DECISIONS because it was settled. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - Public functions/modules get a short doc comment (purpose, params, returns).
@@ -180,6 +180,15 @@ No half-features. No dead buttons. No silent skips.
 > ROADMAP.md, DECISIONS.md, CHANGELOG.md). Each sub-heading names the retired source.
 > Condensed to durable rules/decisions/gotchas; click-by-click owner walkthroughs and
 > obsolete prose were dropped.
+>
+> **⚠️ Reading these after ADR-061 (2026-10-23):** everything below that describes
+> clips, posts, platform OAuth (TikTok/YouTube/Meta/Snapchat), the publish guard,
+> the n8n clip pipeline, `media-worker`, the VPS/Traefik/Compose era and the
+> Stitch/STITCH screen manifest is **history of code that no longer exists on
+> `main`** (it lives on `archive/reels-factory`). It is kept because the rules it
+> taught — tenant isolation, never storing payloads, cookie scope across hosts,
+> SSRF on user URLs — apply to every engine server we touch next. What is current
+> is marked ⚡.
 
 ### ARCHITECTURE.md
 - Layers, dependencies point inward: `UI → Application/Services → Domain ← Infrastructure/Adapters`. UI never imports infrastructure. Application depends on ports (interfaces); concrete adapters are injected at the composition root only. Domain is pure (zero framework/vendor imports).

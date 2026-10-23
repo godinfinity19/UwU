@@ -1,0 +1,257 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+
+import type { ActionResult } from '@/lib/action-result';
+import { cn } from '@/lib/cn';
+import { ENGINE_REGISTRY, isBuiltEngine, type EngineId } from '@/lib/engines/registry';
+import { since } from '@/lib/format';
+import { useLocale, useT } from '@/lib/prefs';
+import type { EngineView } from '@/lib/workspace/derive';
+import { useWorkspace } from '@/lib/workspace/provider';
+import type { EngineConnection } from '@/lib/workspace/types';
+import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { PageHeader } from '@/components/shell/PageHeader';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { DegradedNotice } from '@/components/ui/DegradedNotice';
+import { Icon } from '@/components/ui/Icon';
+import { StatusPill, type Tone } from '@/components/ui/Pill';
+import { SoonBadge } from '@/components/ui/SoonBadge';
+
+import { removeEngineConnection, syncEngineRuns, testEngineConnection } from './actions';
+import { ConnectEngineForm } from './connect-form';
+
+const STATUS_TONE = { untested: 'muted', connected: 'ok', error: 'bad' } as const satisfies Record<EngineConnection['status'], Tone>;
+
+/**
+ * One container per engine, in registry order. A built engine lists its
+ * connections and offers the real actions; an unbuilt one is shown locked with
+ * no control at all (ADR-058) — the name and the reason stay in the
+ * accessibility tree, which `inert` would have dropped.
+ */
+export function EnginesView() {
+  const t = useT();
+  const { view } = useWorkspace();
+  const [connecting, setConnecting] = useState<EngineId | null>(null);
+  const built = view.engines.filter((e) => e.state === 'built').length;
+
+  return (
+    <RevealGroup className="flex flex-col gap-5">
+      <RevealItem>
+        <PageHeader
+          title={t('eng.title')}
+          lede={t('eng.lede')}
+          eyebrow={t('cap.builtOf', { built, total: view.engines.length })}
+          actions={
+            <Button variant="solid" icon="plus" onClick={() => setConnecting('n8n')}>
+              {t('action.connectEngine')}
+            </Button>
+          }
+        />
+      </RevealItem>
+
+      <DegradedNotice />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {view.engines.map((e) => (
+          <RevealItem key={e.entry.id}>
+            {isBuiltEngine(e.entry.id) ? (
+              <EngineContainer engine={e} onConnect={() => setConnecting(e.entry.id)} />
+            ) : (
+              <LockedEngine engine={e} />
+            )}
+          </RevealItem>
+        ))}
+      </div>
+
+      {connecting ? <ConnectEngineForm engine={connecting} open onClose={() => setConnecting(null)} /> : null}
+    </RevealGroup>
+  );
+}
+
+function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect: () => void }) {
+  const t = useT();
+  const name = ENGINE_REGISTRY[engine.entry.id].name;
+  const n = engine.connections.length;
+
+  return (
+    <Card className="h-full">
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <EngineMark id={engine.entry.id} />
+          <div className="min-w-0">
+            <h2 className="text-card font-semibold text-ink-900">
+              <bdi>{name}</bdi>
+            </h2>
+            <p className="mt-[2px] text-xs text-ink-500">{t(`eng.${engine.entry.id}.desc`)}</p>
+          </div>
+        </div>
+        <StatusPill tone={engine.connectedCount > 0 ? 'ok' : engine.errorCount > 0 ? 'bad' : 'muted'} icon={false}>
+          {n === 0 ? t('eng.noConnections') : n === 1 ? t('eng.connection') : t('eng.connections', { n })}
+        </StatusPill>
+      </header>
+
+      {n === 0 ? (
+        <div className="mt-4 flex flex-col items-start gap-3 rounded-card border border-dashed border-ink-300 bg-white/40 p-4">
+          <p className="text-body text-ink-600">{t('eng.noConnections')}</p>
+          <Button size="sm" variant="solid" icon="plus" onClick={onConnect}>
+            {t('eng.form.title', { name })}
+          </Button>
+        </div>
+      ) : (
+        <ul className="mt-4 flex flex-col gap-2">
+          {engine.connections.map((c) => (
+            <ConnectionRow key={c.id} connection={c} />
+          ))}
+          <li>
+            <Button size="sm" variant="ghost" icon="plus" onClick={onConnect}>
+              {t('action.connectEngine')}
+            </Button>
+          </li>
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function ConnectionRow({ connection }: { connection: EngineConnection }) {
+  const t = useT();
+  const locale = useLocale();
+  const { toast, retry, openOverlay } = useWorkspace();
+  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState<'test' | 'sync' | null>(null);
+
+  const run = (kind: 'test' | 'sync', fn: () => Promise<ActionResult>) => {
+    setBusy(kind);
+    start(async () => {
+      const res = await fn();
+      toast(res.ok ? 'ok' : 'bad', t(res.key, res.params));
+      setBusy(null);
+      retry();
+    });
+  };
+
+  const confirmRemove = () =>
+    openOverlay({
+      kind: 'confirm',
+      title: t('eng.remove.title'),
+      body: t('eng.remove.body'),
+      confirmLabel: t('action.remove'),
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await removeEngineConnection(connection.id);
+        toast(res.ok ? 'ok' : 'bad', t(res.key, res.params));
+        retry();
+      },
+    });
+
+  const host = (() => {
+    try {
+      return new URL(connection.baseUrl).host;
+    } catch {
+      return connection.baseUrl;
+    }
+  })();
+
+  return (
+    <li className="glass-tile flex flex-col gap-3 rounded-card p-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-body font-semibold text-ink-900">{connection.label}</p>
+          <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{host}</p>
+        </div>
+        <StatusPill tone={STATUS_TONE[connection.status]}>{t(`eng.status.${connection.status}`)}</StatusPill>
+      </div>
+
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-500">
+        <div className="flex items-center gap-1.5">
+          <Icon name="clock" size={12} />
+          <dd>{connection.lastTestedAt ? t('eng.lastTested', { when: since(connection.lastTestedAt, locale) }) : t('eng.neverTested')}</dd>
+        </div>
+        {connection.workflowCount !== null ? (
+          <div className="flex items-center gap-1.5">
+            <Icon name="branch" size={12} />
+            <dd>{t('eng.workflows', { n: connection.workflowCount })}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      {connection.status === 'error' && connection.lastError ? (
+        <p className="ltr-num rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 font-mono text-mono-lg text-critical-ink">
+          {connection.lastError}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" icon="refresh" disabled={pending} onClick={() => run('test', () => testEngineConnection(connection.id))}>
+          {busy === 'test' ? t('action.working') : t('action.test')}
+        </Button>
+        <Button size="sm" icon="history" disabled={pending} onClick={() => run('sync', () => syncEngineRuns(connection.id))}>
+          {busy === 'sync' ? t('action.syncing') : t('action.sync')}
+        </Button>
+        <a
+          href={connection.baseUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex h-[30px] items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-600 transition-colors duration-150 ease-brand hover:text-ink-900"
+        >
+          <Icon name="external" size={13} />
+          {t('action.openEngine', { name: ENGINE_REGISTRY[connection.engine].name })}
+        </a>
+        <Button size="sm" variant="ghost" icon="trash" className="ms-auto text-critical-ink hover:text-critical-ink" disabled={pending} onClick={confirmRemove}>
+          {t('action.remove')}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function LockedEngine({ engine }: { engine: EngineView }) {
+  const t = useT();
+  const name = ENGINE_REGISTRY[engine.entry.id].name;
+  return (
+    <div
+      role="group"
+      aria-disabled="true"
+      aria-label={`${name} — ${t('cap.soon')}`}
+      className="surface-card flex h-full flex-col rounded-card p-5 opacity-[0.82] shadow-hair"
+    >
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <EngineMark id={engine.entry.id} muted />
+          <div className="min-w-0">
+            <h2 className="text-card font-semibold text-ink-700">
+              <bdi>{name}</bdi>
+            </h2>
+            <p className="mt-[2px] text-xs text-ink-500">{t(`eng.${engine.entry.id}.desc`)}</p>
+          </div>
+        </div>
+        <SoonBadge id={engine.entry.id} />
+      </header>
+      <div className="mt-4 flex items-start gap-3 rounded-card border border-dashed border-ink-300 bg-white/40 p-4">
+        <Icon name="lock" size={15} className="mt-[2px] shrink-0 text-ink-400" />
+        <div>
+          <p className="text-body font-semibold text-ink-700">{t('cap.soonTitle')}</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-500">{t('eng.soonNote')}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** a monogram for each engine — one grid, no third-party marks to license */
+function EngineMark({ id, muted = false }: { id: EngineId; muted?: boolean }) {
+  const letter = ENGINE_REGISTRY[id].name.slice(0, 1).toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'grid h-10 w-10 shrink-0 place-items-center rounded-card font-semibold shadow-hair',
+        muted ? 'bg-white/60 text-ink-400' : 'bg-ink-900 text-white',
+      )}
+    >
+      {letter}
+    </span>
+  );
+}

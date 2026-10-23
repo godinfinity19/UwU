@@ -1,8 +1,10 @@
 import { redirect } from 'next/navigation'
 import { isSupabaseConfigured } from '@/lib/env'
+import { readLocale } from '@/lib/locale-server'
+import { PrefsProvider } from '@/lib/prefs'
 import { getActiveOrg } from '@/lib/org/active'
-import { loadStudioData } from '@/lib/studio/load'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { loadWorkspace } from '@/lib/workspace/load'
 import { DashboardShell } from '@/components/shell/DashboardShell'
 import { SetupNotice } from '@/components/setup-notice'
 
@@ -12,13 +14,15 @@ export const dynamic = 'force-dynamic'
 /**
  * The dashboard's server half: the auth gate, and the ONE data read.
  *
- * `loadStudioData` is called here and nowhere else. Every card in the product
- * derives from that single snapshot, which is what keeps the KPI, the platform
- * table and the goal ring from disagreeing with each other — they cannot be
- * reading different fetches if there is only one.
+ * `loadWorkspace` is called here and nowhere else. Every card derives from that
+ * single snapshot, which is what keeps the overview, the rail badge and the
+ * activity island from disagreeing — they cannot be reading different fetches
+ * if there is only one.
  *
- * The client half (`DashboardShell`) owns the command-palette state, the motion
- * config and the `StudioProvider` every transplanted component binds to.
+ * The org is a SELECTION, not a derivation: `getActiveOrg` turns the browser's
+ * cookie into an org id by picking from the caller's membership list. The read
+ * then runs on the user's own client, so RLS is the first lock and the
+ * `org_id` filter inside the loader is the second.
  */
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   if (!isSupabaseConfigured()) {
@@ -43,25 +47,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const displayName = profile?.full_name ?? profile?.display_name ?? user.email ?? 'Owner'
   const email = profile?.email ?? user.email ?? ''
 
-  /*
-   * The org is a SELECTION now, not a derivation — and `getActiveOrg` is the one
-   * place that turns the browser's cookie into an org id, by picking from the
-   * caller's membership list rather than trusting the value. That matters here
-   * more than anywhere else in the product: `loadStudioData` runs on the
-   * service-role client, so the id below is the only thing standing between one
-   * tenant's snapshot and another's.
-   */
   const active = await getActiveOrg(supabase)
-  const { data, dropped, degraded, loadedAt } = await loadStudioData(active.orgId)
+  const { data, dropped, degraded, failed, loadedAt } = await loadWorkspace(supabase, active.orgId)
+  const locale = readLocale()
 
-  // No CurrencyProvider: currency now lives in the one `PrefsProvider` mounted in
-  // the root layout, alongside locale and numerals. Two contexts answering "which
-  // currency am I looking at" is how the toggle and the figures drift apart.
   return (
+    <PrefsProvider initialLocale={locale}>
     <DashboardShell
       data={data}
       dropped={dropped}
       degraded={degraded}
+      failed={failed}
       loadedAt={loadedAt}
       userName={displayName}
       email={email}
@@ -73,5 +69,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
     >
       {children}
     </DashboardShell>
+    </PrefsProvider>
   )
 }
