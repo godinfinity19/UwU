@@ -273,7 +273,10 @@ No half-features. No dead buttons. No silent skips.
   `public/brand/logo-96.png` + `unoptimized`: on Workers `/_next/image` returns the original file.
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
-  (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px.
+  (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px — and at 390px
+  MEASURE: `document.documentElement.scrollWidth` must equal the viewport; if not, list the outermost elements whose
+  `getBoundingClientRect().right` passes it. A wider page only shows up as a wider screenshot. `CardHead`'s `sub` is
+  a nowrap count label, never a sentence. `?role=viewer|member|admin|owner` shows a page as that role.
 
 ### persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30) — tokens, type, bridge, data spine: STILL BINDING; materials SUPERSEDED by Liquid Glass above
 > **Binding except where the Liquid Glass section above says otherwise. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier

@@ -1,3 +1,4 @@
+import type { StoredEngineError } from '@/lib/engines/errors';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type BuildState, type EngineEntry, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey, Params } from '@/lib/messages';
 import type {
@@ -22,6 +23,22 @@ import type {
  */
 
 export const RECENT_FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What the overview says about a failing connection: the cause its last test
+ * found, in a few words, so "not responding" is never said about an engine that
+ * answered and refused the key. The full sentence is on the connection's card.
+ */
+const CONNECTION_ALERT: Record<StoredEngineError['kind'], MessageKey> = {
+  unreachable: 'alert.engine.unreachable',
+  unauthorized: 'alert.engine.keyRefused',
+  forbidden: 'alert.engine.requestRefused',
+  elsewhere: 'alert.engine.elsewhere',
+  rejected: 'alert.engine.failed',
+  malformed: 'alert.engine.failed',
+  unsupported: 'alert.engine.failed',
+  text: 'alert.engine.failed',
+};
 const RECENT_RUNS = 12;
 
 export type EngineView = {
@@ -131,7 +148,7 @@ export function deriveWorkspace(data: WorkspaceData, now: Date): WorkspaceView {
     alerts.push({
       id: `conn:${c.id}`,
       tone: 'bad',
-      key: 'alert.engineError',
+      key: c.lastError ? CONNECTION_ALERT[c.lastError.kind] : 'alert.engine.failed',
       params: { label: c.label || ENGINE_REGISTRY[c.engine].name },
       href: '/engines',
     });

@@ -10,16 +10,21 @@ import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { ButtonLink } from '@/components/ui/Button';
 import { Card, CardHead } from '@/components/ui/Card';
+import { EngineMark } from '@/components/ui/EngineMark';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
 import { StatusPill, Tag, type Tone } from '@/components/ui/Pill';
 import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
 import { Empty } from '@/components/ui/States';
 
+import { EngineWorkflows } from '../engines';
+
 const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', error: 'bad', removed: 'neutral' } as const satisfies Record<WorkflowInstall['status'], Tone>;
 
 /**
- * Installed workflows first — the thing that is running — then the catalogue.
- * Every catalogue entry today is `soon`, shown locked with no install control
+ * Installed workflows first — the thing that is running — then the workflows
+ * the customer already has in each connected engine (read live, on request,
+ * with the panel the Engines page uses — ADR-069), then the catalogue. Every
+ * catalogue entry today is `soon`, shown locked with no install control
  * (ADR-058): the catalogue is the roadmap until a builder exists.
  */
 export function WorkflowsView() {
@@ -61,6 +66,28 @@ export function WorkflowsView() {
           )}
         </Card>
       </RevealItem>
+
+      {view.data.connections.length > 0 ? (
+        <RevealItem>
+          <Card>
+            <CardHead title={t('wf.yours.title')} sub={String(view.data.connections.length)} />
+            <p className="-mt-2 text-body text-ink-600">{t('wf.yours.sub')}</p>
+            <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+              {view.data.connections.map((c) => (
+                <li key={c.id} className="glass-tile flex flex-col gap-2 rounded-in p-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <EngineMark id={c.engine} size={24} />
+                    <span className="min-w-0 truncate text-body font-semibold text-ink-900">
+                      <bdi>{c.label || ENGINE_REGISTRY[c.engine].name}</bdi>
+                    </span>
+                  </div>
+                  <EngineWorkflows connection={c} />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </RevealItem>
+      ) : null}
 
       <RevealItem>
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">

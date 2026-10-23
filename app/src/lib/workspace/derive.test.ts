@@ -150,11 +150,21 @@ describe('alerts', () => {
       }),
       NOW,
     )
-    expect(v.alerts.map((a) => a.key)).toEqual(['alert.engineError', 'alert.installError', 'alert.runsFailed', 'alert.serverPending'])
+    expect(v.alerts.map((a) => a.key)).toEqual(['alert.engine.failed', 'alert.installError', 'alert.runsFailed', 'alert.serverPending'])
     // an unlabelled connection falls back to the engine's brand name, never an empty string
     expect(v.alerts[0]?.params).toEqual({ label: 'n8n' })
     expect(v.counts['/engines']).toBe(1)
     expect(v.servers.pending).toBe(1)
+  })
+
+  it('names what is wrong with a failing connection instead of calling every failure “not responding”', () => {
+    const alertFor = (over: Partial<EngineConnection>) =>
+      deriveWorkspace(data({ connections: [connection({ status: 'error', ...over })] }), NOW).alerts[0]?.key
+    expect(alertFor({ lastError: { kind: 'unreachable', detail: 'timeout' } })).toBe('alert.engine.unreachable')
+    expect(alertFor({ lastError: { kind: 'unauthorized' } })).toBe('alert.engine.keyRefused')
+    expect(alertFor({ lastError: { kind: 'forbidden', detail: 'Permission denied' } })).toBe('alert.engine.requestRefused')
+    expect(alertFor({ lastError: { kind: 'elsewhere', zones: ['us1.make.com'] } })).toBe('alert.engine.elsewhere')
+    expect(alertFor({ lastError: { kind: 'text', text: 'unauthorized' } })).toBe('alert.engine.failed')
   })
 
   it('is empty — and so are the nav counts — on a healthy workspace', () => {
