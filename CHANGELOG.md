@@ -43,6 +43,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **Team, invitation, organization switcher and organization form speak both languages** (`PRD-9` narrowed): every string is a message key; role descriptions now describe the broker's roles; the invitation page shows why an acceptance failed (it redirected with `?e=` and never displayed it), uses the glass sheet, and shows the role being granted. The switcher's menu is a glass sheet. The organization form no longer claims an admin may rename the organization.
 
 ### Removed
+- **Dead motion code (2026-10-23):** `RevealRow` and the variants nobody imported (`revealRow` · `revealRowFlat` · `revealWord` · `revealWordFlat` · `swapVariants` · `numberSwap`), `SPRING`, `HERO_ROW_LEAD`, `DUR.num`, `T.fast`, `T.ring`, and the hero's leaving state (`out`) that nothing animates to — left from the clip-era overview hero. `STAGGER` and `HERO_BEAT` are no longer exported; the hero's timing note names the three surfaces of `_site/SiteHero.tsx` that read it today. Route sizes unchanged (the bundler had already dropped them).
 - **Six unused state primitives** in `components/ui/States.tsx` (`ErrorState`, `PartialNotice`, `MissingRow`, `SkelLine`, `SkelBlock`, `SkelCircle`): no caller since the broker rewrite, and English-only copy about publishing.
 
 ### Fixed
@@ -58,6 +59,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **"Already a member" matched by pattern:** the e-mail went into `ilike` unescaped, so `_` matched any character; wildcards are now escaped.
 
 ### Documentation
+- **ADR-072 — the animation engine stays in the page bundle (2026-10-23):** loading framer-motion's features after the page (`LazyMotion` + `m.*`) was built and measured — about 29 kB less first-load JS on every route (`/` 198 → 169 kB, `/engines` 197 → 168 kB, `/overview` 194 → 165 kB) — and reverted before commit: on framer-motion 11 the dashboard's scroll entrances stayed invisible in about half the loads. Recorded as a trap (ISSUES §3) and a mistake in how it was first verified (`ME-23`).
 - **`W-24`, `BUG-11`, `PRD-12` registered** (found while building ADR-069); **`SEC-9` merged into `SEC-40`** (`CL-55`) — the same defect had been filed twice (`ME-21`). The tests section of `ISSUES.md` lists the 21 test files instead of the ten it named.
 - **`PRD-11` registered; ADR-056 marked under review (2026-10-23):** n8n's licence FAQ allows installing and managing n8n on a client's server only when we are not also hosting it, so "a server we sell, with n8n on it" needs a commercial licence or a different shape. Proposed: the server in the customer's own provider account, administered by us (owner decision د-١٢). Research — licence, providers, referral programmes, a draft e-mail to n8n — is the claude.ai Project doc `claude/reseller-servers-research.ar.md`.
 

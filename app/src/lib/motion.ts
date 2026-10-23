@@ -11,25 +11,19 @@ export const EASE = [0.32, 0.72, 0, 1] as const;
 
 export const DUR = {
   fast: 0.15, // hover, press
-  num: 0.18, // a number replacing another number in place
   med: 0.24, // layout / colour transition
   swap: 0.3, // state exchange (hero panels, tab bodies)
   enter: 0.42, // first paint of a block
   ring: 0.62, // the goal ring, and a KPI counting up to its value
 } as const;
 
-export const STAGGER = 0.05; // 50ms
+const STAGGER = 0.05; // 50ms
 
 export const T = {
-  fast: { duration: DUR.fast, ease: EASE },
   med: { duration: DUR.med, ease: EASE },
   swap: { duration: DUR.swap, ease: EASE },
   enter: { duration: DUR.enter, ease: EASE },
-  ring: { duration: DUR.ring, ease: EASE },
 } satisfies Record<string, Transition>;
-
-/** spring reserved for direct manipulation only (drag-free here, so: none) */
-export const SPRING: Transition = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 };
 
 /* ── scroll reveal ─────────────────────────────────────────────────────── */
 
@@ -43,19 +37,7 @@ export const revealChild: Variants = {
   shown: { opacity: 1, y: 0, transition: T.enter },
 };
 
-/** used for rows inside a card — shorter travel, the card already moved */
-export const revealRow: Variants = {
-  hidden: { opacity: 0, y: 6 },
-  shown: { opacity: 1, y: 0, transition: T.med },
-};
-
-/** a section head's title, one word at a time — longer travel than a card row */
-export const revealWord: Variants = {
-  hidden: { opacity: 0, y: 16 },
-  shown: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE } },
-};
-
-/* ── the same three, with the travel taken out ─────────────────────────────
+/* ── the same, with the travel taken out ───────────────────────────────────
  *
  * `prefers-reduced-motion` asks for *movement* to be removed. It does not ask for
  * a cross-fade to be removed, and the WCAG guidance names a fade as the accepted
@@ -73,31 +55,6 @@ export const revealWord: Variants = {
 export const revealChildFlat: Variants = {
   hidden: { opacity: 0, y: 0 },
   shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
-};
-
-export const revealRowFlat: Variants = {
-  hidden: { opacity: 0, y: 0 },
-  shown: { opacity: 1, y: 0, transition: T.med },
-};
-
-export const revealWordFlat: Variants = {
-  hidden: { opacity: 0, y: 0 },
-  shown: { opacity: 1, y: 0, transition: { duration: 0.34, ease: EASE } },
-};
-
-/* ── state exchange (hero panels, tab bodies) ──────────────────────────── */
-
-export const swapVariants: Variants = {
-  enter: { opacity: 0, y: 8 },
-  center: { opacity: 1, y: 0, transition: T.swap },
-  exit: { opacity: 0, y: -6, transition: { duration: DUR.fast, ease: EASE } },
-};
-
-/** cross-fade only — for numbers swapping in place (§13: 180ms) */
-export const numberSwap: Variants = {
-  enter: { opacity: 0, y: 4 },
-  center: { opacity: 1, y: 0, transition: { duration: DUR.num, ease: EASE } },
-  exit: { opacity: 0, y: -4, transition: { duration: DUR.fast, ease: EASE } },
 };
 
 /**
@@ -124,52 +81,44 @@ export const VIEWPORT = { once: true, amount: 'some', margin: '0px 0px -8% 0px' 
  * no beat to it — or, on a short viewport, never fires at all. The hero animates
  * on MOUNT instead, and it is the one block in the app that does.
  *
- * Four surfaces share this clock so they read as one arrival rather than four
- * independent effects: the copy, the action row, the recent-video card and the
- * sparkles. Change a number here and all four move together, which is the only
- * reason the timings are in this file instead of in the components.
+ * The public site's hero (`_site/SiteHero.tsx`) reads this clock in three places
+ * so they arrive as one event rather than three effects: the copy and its action
+ * row, the console pane beside them, and the two notes riding the pane's edges.
+ * Change a number here and all three move together, which is the only reason
+ * the timings are in this file instead of in the component.
  */
 
 /** the gap between two consecutive lines of the hero's copy */
-export const HERO_BEAT = 0.07;
+const HERO_BEAT = 0.07;
 /** how long the hero waits before its first line moves */
 export const HERO_LEAD = 0.06;
-/** the action row + ticker follow the copy rather than racing it */
-export const HERO_ROW_LEAD = 0.34;
 /**
- * When the sparkles fire — after the data has landed, not with it.
+ * When the console's notes arrive — after the pane has landed, not with it.
  *
- * `HERO_LEAD + 3 beats + DUR.enter ≈ 0.69`, so this lands as the last line is
- * still settling: the effect reads as a consequence of the data arriving, which
- * is what was asked for, rather than as decoration that happened to share a
- * timeline with it.
+ * `HERO_LEAD + 3 beats + DUR.enter ≈ 0.69`, so this lands as the last line of
+ * copy is still settling: the notes read as a consequence of the pane arriving
+ * rather than as decoration that happened to share a timeline with it.
  */
 export const HERO_SPARK_LEAD = 0.55;
 
 /**
- * `custom` carries the delay, so one parent variant serves both the copy block
- * and the action row below it. Children never read `custom` — `heroChild` is an
- * object, not a function — so passing it down is harmless.
+ * `custom` carries the delay; children never read it — `heroChild` is an object,
+ * not a function — so passing it down is harmless.
  */
 export const heroParent: Variants = {
   hidden: {},
   shown: (delay: number = HERO_LEAD) => ({
     transition: { staggerChildren: HERO_BEAT, delayChildren: delay },
   }),
-  /* leaving reverses, so the block visibly collapses from the bottom up rather
-     than dissolving all at once */
-  out: { transition: { staggerChildren: 0.03, staggerDirection: -1 } },
 };
 
 export const heroChild: Variants = {
   hidden: { opacity: 0, y: 14 },
   shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
-  out: { opacity: 0, y: -8, transition: { duration: DUR.fast, ease: EASE } },
 };
 
-/** same three states with the travel removed — see the note above `revealChildFlat` */
+/** the same two states with the travel removed — see the note above `revealChildFlat` */
 export const heroChildFlat: Variants = {
   hidden: { opacity: 0, y: 0 },
   shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
-  out: { opacity: 0, y: 0, transition: { duration: DUR.fast, ease: EASE } },
 };

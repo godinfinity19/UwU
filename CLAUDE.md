@@ -259,6 +259,11 @@ No half-features. No dead buttons. No silent skips.
   `active:scale-[0.97]`, never a translate. Fields: `inputClass` (white 70%, ink hairline).
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
   same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement.
+- **framer-motion loads with the page (`motion.*`), never lazily, on 11.x (ADR-072).** An async
+  `LazyMotion` bundle (`m.*`) saves ~29 kB a route but leaves an element created after the page
+  mounted on the props of a discarded render — the scroll entrances stayed invisible in about half
+  the loads. Revisit only on a release that compares props in the insertion effect (≥ 14.6), and
+  verify any change to how motion loads with several fresh loads, not one (`ME-23`).
 - **Copy is keys** (`lib/messages.ts`, ADR-057) and counts are plural-aware: `t('runs.count',
   { n })` picks `runs.count.one` / `.two` / `.many` when the table has them.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),

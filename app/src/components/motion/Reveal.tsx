@@ -4,16 +4,7 @@ import { motion, useInView, type Variants } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
-import {
-  DUR,
-  EASE,
-  revealChild,
-  revealChildFlat,
-  revealParent,
-  revealRow,
-  revealRowFlat,
-  VIEWPORT,
-} from '@/lib/motion';
+import { DUR, EASE, revealChild, revealChildFlat, revealParent, VIEWPORT } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
 
 /**
@@ -174,16 +165,6 @@ export function RevealItem({
       className={className}
       style={style}
     >
-      {children}
-    </motion.div>
-  );
-}
-
-/** rows inside a card — shorter travel, they are already on screen */
-export function RevealRow({ children, className }: { children: ReactNode; className?: string }) {
-  const reduce = useReduce();
-  return (
-    <motion.div data-reveal variants={reduce ? revealRowFlat : revealRow} className={className}>
       {children}
     </motion.div>
   );
