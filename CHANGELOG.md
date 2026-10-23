@@ -23,6 +23,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - `canInviteAs` / `canRemoveMember` in `lib/org/types.ts` with tests; a Team page in `/design-preview`.
 
 ### Changed
+- **One bounded-line helper and one `saveFailed`:** `oneLine` (`lib/text.ts`, with tests) replaces three hand-copied versions in `engines/actions.ts`, `org/actions.ts` and `engines/http.ts` (`firstLine`); `saveFailed(error)` in `lib/action-result.ts` answers every failed write the same way; `UNIQUE_VIOLATION` (`lib/supabase/sqlstate.ts`) names the `23505` the actions compared by hand.
 - **Team, invitation, organization switcher and organization form speak both languages** (`PRD-9` narrowed): every string is a message key; role descriptions now describe the broker's roles; the invitation page shows why an acceptance failed (it redirected with `?e=` and never displayed it), uses the glass sheet, and shows the role being granted. The switcher's menu is a glass sheet. The organization form no longer claims an admin may rename the organization.
 
 ### Fixed

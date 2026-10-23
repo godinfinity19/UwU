@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { engineFail, engineOk, type EngineResult } from '@/lib/engines/port';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
+import { oneLine } from '@/lib/text';
 
 /**
  * ── One HTTP round-trip to an engine ─────────────────────────────────────────
@@ -22,7 +23,6 @@ import { resilientFetch } from '@/lib/net/resilient-fetch';
  */
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const ERROR_LINE_LIMIT = 200;
 
 export type EngineRequest = {
   readonly url: string;
@@ -31,12 +31,6 @@ export type EngineRequest = {
   /** serialised as JSON when present */
   readonly body?: unknown;
 };
-
-/** One line, bounded — what an engine says goes into a toast and a DB column, never a page of HTML. */
-export function firstLine(text: string): string {
-  const line = text.split(/\r?\n/, 1)[0] ?? '';
-  return line.length > ERROR_LINE_LIMIT ? `${line.slice(0, ERROR_LINE_LIMIT)}…` : line;
-}
 
 type Parsed = { ok: true; value: unknown } | { ok: false };
 
@@ -57,9 +51,9 @@ export function errorDetail(text: string): string {
   if (parsed.ok) {
     const shape = errorBody.safeParse(parsed.value);
     const line = shape.success ? (shape.data.detail ?? shape.data.message) : undefined;
-    if (line) return firstLine(line);
+    if (line) return oneLine(line);
   }
-  return firstLine(text);
+  return oneLine(text);
 }
 
 /**
@@ -87,7 +81,7 @@ export async function requestEngine<T>(
       redirect: 'manual',
     });
   } catch (error) {
-    return engineFail({ kind: 'unreachable', detail: error instanceof Error ? firstLine(error.message) : 'fetch failed' });
+    return engineFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
   }
 
   if (res.status === 401 || res.status === 403) return engineFail({ kind: 'unauthorized' });
@@ -101,7 +95,7 @@ export async function requestEngine<T>(
 
   const parsed = schema.safeParse(body.value);
   if (!parsed.success) {
-    return engineFail({ kind: 'malformed', detail: firstLine(parsed.error.issues[0]?.message ?? 'unexpected shape') });
+    return engineFail({ kind: 'malformed', detail: oneLine(parsed.error.issues[0]?.message ?? 'unexpected shape') });
   }
   return engineOk(parsed.data);
 }

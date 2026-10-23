@@ -6,13 +6,14 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { fail, succeed, type ActionResult } from '@/lib/action-result'
+import { fail, saveFailed, succeed, type ActionResult } from '@/lib/action-result'
 import { zoneCookieOptions } from '@/lib/env'
 import { ORG_COOKIE, getActiveOrg, listMemberships, type ActiveOrg } from '@/lib/org/active'
 import { checkInvitation, invitationProblem, newInvitationToken, type InvitationRecord } from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, canRemoveMember, type Capability, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate'
 import type { Organization } from '@/types/db'
 
 /**
@@ -39,11 +40,8 @@ import type { Organization } from '@/types/db'
  *    that matched no row is `err.notFound`, never a success over nothing.
  */
 
-const ERROR_LINE_LIMIT = 200
 /** Postgres raises this from `guard_last_owner()` (migration 0013). */
 const LAST_OWNER = /at least one owner/i
-/** SQLSTATE for a unique index refusing a row — a taken slug, a pending invitation that already exists. */
-const UNIQUE_VIOLATION = '23505'
 
 const slugSchema = z
   .string()
@@ -63,13 +61,9 @@ const cookieOptions = {
   maxAge: 60 * 60 * 24 * 365,
 }
 
-function oneLine(text: string): string {
-  const line = text.split(/\r?\n/, 1)[0] ?? ''
-  return line.length > ERROR_LINE_LIMIT ? `${line.slice(0, ERROR_LINE_LIMIT)}…` : line
-}
-
-function saveFailed(error: { message: string }): ActionResult {
-  return LAST_OWNER.test(error.message) ? fail('team.err.lastOwner') : fail('err.saveFailed', { detail: oneLine(error.message) })
+/** A failed roster write: the last-owner guard by name, anything else as the database said it. */
+function writeFailed(error: { message: string }): ActionResult {
+  return LAST_OWNER.test(error.message) ? fail('team.err.lastOwner') : saveFailed(error)
 }
 
 /** `ilike` without wildcards: an email's `_` must match an underscore, not any character. */
@@ -137,7 +131,7 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
   const db = createSupabaseAdminClient()
   const { data, error } = await db.rpc('provision_org', { p_name: name.data, p_slug: slug.data, p_owner: user.id })
   // the slug's unique index is the answer to "is it taken" — a read before the insert would only race it
-  if (error) return error.code === UNIQUE_VIOLATION ? fail('org.err.slugTaken') : saveFailed(error)
+  if (error) return error.code === UNIQUE_VIOLATION ? fail('org.err.slugTaken') : writeFailed(error)
 
   const newId = typeof data === 'string' ? data : null
   if (newId) (await cookies()).set(ORG_COOKIE, newId, cookieOptions)
@@ -175,7 +169,7 @@ export async function updateOrg(formData: FormData): Promise<ActionResult> {
   const db = createSupabaseAdminClient()
   // nosemgrep: no-admin-client-query-without-org-filter — the organization's own row: its id IS the org filter
   const { error } = await db.from('organizations').update(patch).eq('id', a.orgId)
-  if (error) return error.code === UNIQUE_VIOLATION ? fail('org.err.slugTaken') : saveFailed(error)
+  if (error) return error.code === UNIQUE_VIOLATION ? fail('org.err.slugTaken') : writeFailed(error)
 
   revalidatePath('/', 'layout')
   return succeed('org.saved')
@@ -224,7 +218,7 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
     token,
     invited_by: a.userId,
   })
-  if (error) return error.code === UNIQUE_VIOLATION ? fail('team.err.pendingExists') : saveFailed(error)
+  if (error) return error.code === UNIQUE_VIOLATION ? fail('team.err.pendingExists') : writeFailed(error)
 
   revalidatePath('/team')
   return succeed('team.invited', { link: `/invite/${token}` })
@@ -257,7 +251,7 @@ export async function revokeInvite(id: string): Promise<ActionResult> {
     .eq('org_id', a.orgId)
     .is('accepted_at', null)
     .is('revoked_at', null)
-  if (error) return saveFailed(error)
+  if (error) return writeFailed(error)
   if (!count) return fail('err.notFound')
 
   revalidatePath('/team')
@@ -315,7 +309,7 @@ async function claim(invite: InvitationRecord, userId: string): Promise<ActionRe
     .gt('expires_at', now.toISOString())
     .select('id')
     .maybeSingle()
-  if (error) return saveFailed(error)
+  if (error) return writeFailed(error)
   if (claimed) return null
 
   const { data: after } = await db
@@ -347,7 +341,7 @@ async function join(invite: InvitationRecord, userId: string): Promise<ActionRes
     .eq('id', invite.id)
     .eq('org_id', invite.org_id)
     .eq('accepted_by', userId)
-  return saveFailed(error)
+  return writeFailed(error)
 }
 
 /* ── membership changes ──────────────────────────────────────────────────── */
@@ -382,7 +376,7 @@ export async function removeMember(userId: string): Promise<ActionResult> {
     .eq('org_id', a.orgId)
     .eq('user_id', userId)
     .eq('role', target.role)
-  if (error) return saveFailed(error)
+  if (error) return writeFailed(error)
   if (!count) return fail('err.notFound')
 
   revalidatePath('/team')
@@ -405,7 +399,7 @@ export async function changeRole(userId: string, role: MemberRole): Promise<Acti
     .update({ role: next.data }, { count: 'exact' })
     .eq('org_id', a.orgId)
     .eq('user_id', userId)
-  if (error) return saveFailed(error)
+  if (error) return writeFailed(error)
   if (!count) return fail('err.notFound')
 
   revalidatePath('/team')

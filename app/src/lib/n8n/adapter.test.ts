@@ -181,9 +181,4 @@ describe('internals', () => {
     expect(_internal.resolveBaseUrl('ftp://host')).toEqual({ ok: false, reason: 'notHttp' })
     expect(_internal.resolveBaseUrl('not a url')).toEqual({ ok: false, reason: 'notHttp' })
   })
-
-  it('keeps error lines to one line and a bounded length', () => {
-    expect(_internal.firstLine('a\nb')).toBe('a')
-    expect(_internal.firstLine('x'.repeat(300))).toHaveLength(201)
-  })
 })

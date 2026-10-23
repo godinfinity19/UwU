@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { firstLine, requestEngine } from '@/lib/engines/http';
+import { requestEngine } from '@/lib/engines/http';
 import {
   engineFail,
   engineOk,
@@ -200,6 +200,6 @@ export class N8nEngine implements AutomationEnginePort {
 export const n8nEngine: AutomationEnginePort = new N8nEngine();
 
 /** Exposed for tests: the status mapping is the one piece of judgement in this file. */
-export const _internal = { mapRunStatus, apiUrl, firstLine, clampLimit, resolveBaseUrl } satisfies Record<string, unknown>;
+export const _internal = { mapRunStatus, apiUrl, clampLimit, resolveBaseUrl } satisfies Record<string, unknown>;
 
 export type { EngineError };

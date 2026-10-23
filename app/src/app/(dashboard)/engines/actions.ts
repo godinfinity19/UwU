@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
+import { fail, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import {
   baseUrlRefusalKey,
@@ -20,6 +20,8 @@ import { assertPublicHttpUrl } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
 import { can, type Capability } from '@/lib/org/types';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
+import { oneLine } from '@/lib/text';
 import type { Database, EngineConnectionRow } from '@/types/db';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -44,7 +46,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 const WEBHOOK_SECRET_BYTES = 24;
 const RUN_SYNC_LIMIT = 50;
-const ERROR_LINE_LIMIT = 200;
 
 const connectSchema = z.object({
   engine: z.enum(ENGINE_ORDER),
@@ -95,11 +96,6 @@ function engineFailure(error: EngineError): ActionResult {
     case 'unauthorized':
       return fail(engineErrorKey(error));
   }
-}
-
-function oneLine(text: string): string {
-  const line = text.split(/\r?\n/, 1)[0] ?? '';
-  return line.length > ERROR_LINE_LIMIT ? `${line.slice(0, ERROR_LINE_LIMIT)}…` : line;
 }
 
 async function loadConnection(s: Session, id: string): Promise<EngineConnectionRow | null> {
@@ -159,7 +155,7 @@ async function saveConnection(s: Session, c: NewConnection, failingId: string | 
       .eq('org_id', s.orgId)
       .eq('id', failingId)
       .eq('status', 'error');
-    if (error) return fail('err.saveFailed', { detail: oneLine(error.message) });
+    if (error) return saveFailed(error);
     return count ? null : fail('engine.form.duplicate');
   }
 
@@ -172,8 +168,8 @@ async function saveConnection(s: Session, c: NewConnection, failingId: string | 
     created_by: s.userId,
   });
   if (!error) return null;
-  // 23505 = the unique (org, engine, url) constraint: this host was connected meanwhile.
-  return error.code === '23505' ? fail('engine.form.duplicate') : fail('err.saveFailed', { detail: oneLine(error.message) });
+  // the unique (org, engine, url) constraint: this host was connected meanwhile
+  return error.code === UNIQUE_VIOLATION ? fail('engine.form.duplicate') : saveFailed(error);
 }
 
 /** Connect an engine: validate, let the adapter place the address, vet the host, probe it, store the key encrypted. */
@@ -258,7 +254,7 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
     .delete({ count: 'exact' })
     .eq('org_id', s.orgId)
     .eq('id', id.data);
-  if (error) return fail('err.saveFailed', { detail: oneLine(error.message) });
+  if (error) return saveFailed(error);
   if (!count) return fail('err.notFound');
 
   revalidatePath('/engines');
@@ -325,7 +321,7 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
     const { error } = await s.supabase
       .from('workflow_runs')
       .upsert(rows, { onConflict: 'connection_id,engine_run_id' });
-    if (error) return fail('err.saveFailed', { detail: oneLine(error.message) });
+    if (error) return saveFailed(error);
   }
 
   revalidatePath('/runs');

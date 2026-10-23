@@ -1,4 +1,5 @@
 import type { MessageKey, Params } from '@/lib/messages';
+import { oneLine } from '@/lib/text';
 
 /**
  * What a Server Action answers with.
@@ -21,4 +22,9 @@ export function succeed(key: MessageKey, params?: Params): ActionResult {
 
 export function fail(key: MessageKey, params?: Params): ActionResult {
   return params ? { ok: false, key, params } : { ok: false, key };
+}
+
+/** A failed write, answered with the first line of what the database said. */
+export function saveFailed(error: { readonly message: string }): ActionResult {
+  return fail('err.saveFailed', { detail: oneLine(error.message) });
 }
