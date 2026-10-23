@@ -16,7 +16,8 @@ import { oneLine } from '@/lib/text'
 export const PASSWORD_MIN_LENGTH = 8
 export const PASSWORD_MAX_LENGTH = 72
 
-const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
+/** A password the platform will store: inside the length bcrypt can hash. */
+export const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
 
 export type NewPassword = { readonly ok: true; readonly password: string } | { readonly ok: false; readonly refusal: ActionResult }
 

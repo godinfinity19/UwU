@@ -10,7 +10,8 @@ import { inputClass } from '@/components/ui/Modal';
 import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
 import { engineNameParams } from '@/lib/engines/names';
-import { usePrefs } from '@/lib/prefs';
+import type { MessageKey } from '@/lib/messages';
+import { usePrefs, useT } from '@/lib/prefs';
 
 /**
  * Crisp 42px input class for auth screens — matches the exact height and
@@ -22,7 +23,7 @@ export const authInputClass = cn(
 );
 
 export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
-  const { locale, setLocale } = usePrefs();
+  const { locale, setLocale, t } = usePrefs();
   const isAr = locale === 'ar';
 
   return (
@@ -36,9 +37,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
           <span className="text-sub font-bold leading-none tracking-tight text-ink-900">
             UwUMat9
           </span>
-          <span className="mt-1 text-xs leading-none text-ink-500">
-            {isAr ? 'سمسار الأتمتة' : 'The automation broker'}
-          </span>
+          <span className="mt-1 text-xs leading-none text-ink-500">{t('app.tagline')}</span>
         </div>
       </a>
 
@@ -46,7 +45,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
         {/* Segmented EN / عربي language switcher */}
         <div
           role="group"
-          aria-label="Language switcher"
+          aria-label={t('a11y.language')}
           className="inline-flex h-[32px] items-center rounded-pill border border-white/70 bg-white/55 p-0.5 shadow-hair backdrop-blur-glass"
         >
           <button
@@ -77,7 +76,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
           href={mainSiteUrl}
           className="inline-flex h-[32px] items-center gap-1.5 rounded-pill border border-white/70 bg-white/55 px-3.5 text-xs font-medium text-ink-700 shadow-hair backdrop-blur-glass transition-colors hover:bg-white/80 hover:text-ink-900"
         >
-          <span>{isAr ? 'الموقع الرئيسي' : 'Main Website'}</span>
+          <span>{t('auth.mainSite')}</span>
           <Icon name="arrow-up-right" size={13} />
         </a>
       </div>
@@ -86,23 +85,20 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
 }
 
 export function AuthFooterBar({ mainSiteUrl }: { mainSiteUrl: string }) {
-  const { locale } = usePrefs();
-  const isAr = locale === 'ar';
+  const t = useT();
 
   return (
     <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-500">
       <div className="flex items-center gap-1.5">
         <Icon name="shield" size={14} className="text-success-ink" />
-        <span>
-          {isAr ? 'اعتماداتك مشفّرة بـ AES-256-GCM وجلساتك آمنة' : 'Credentials encrypted with AES-256-GCM · secure sessions'}
-        </span>
+        <span>{t('auth.secure')}</span>
       </div>
       <div className="flex items-center gap-4">
         <a href={`${mainSiteUrl}/terms`} className="hover:text-ink-900 hover:underline">
-          {isAr ? 'الشروط والأحكام' : 'Terms of Service'}
+          {t('auth.terms')}
         </a>
         <a href={`${mainSiteUrl}/privacy`} className="hover:text-ink-900 hover:underline">
-          {isAr ? 'سياسة الخصوصية' : 'Privacy Policy'}
+          {t('auth.privacy')}
         </a>
       </div>
     </footer>
@@ -114,21 +110,15 @@ export function AuthFooterBar({ mainSiteUrl }: { mainSiteUrl: string }) {
  * product does in three honest lines. No channel logos, no claims the
  * dashboard behind it cannot keep.
  */
+const ASIDE_POINTS = [
+  { icon: 'engine', title: 'auth.aside.engine', sub: 'auth.aside.engine.sub' },
+  { icon: 'branch', title: 'auth.aside.install', sub: 'auth.aside.install.sub' },
+  { icon: 'history', title: 'auth.aside.watch', sub: 'auth.aside.watch.sub' },
+] as const satisfies readonly { icon: 'engine' | 'branch' | 'history'; title: MessageKey; sub: MessageKey }[];
+
 export function AuthAsidePanel() {
-  const { locale } = usePrefs();
-  const isAr = locale === 'ar';
+  const { locale, t } = usePrefs();
   const names = engineNameParams(locale);
-  const points = isAr
-    ? [
-        ['engine', 'اربط محرّكك', `حسابك على ${names.builtOr} اليوم، ثم ${names.soon}`],
-        ['branch', 'ثبّت مسار عمل', 'من الكتالوج، أو نبنيه معك'],
-        ['history', 'راقبه يعمل', 'التشغيلات تُزامَن بحالتها وتوقيتها — لا بياناتها'],
-      ]
-    : [
-        ['engine', 'Connect your engine', `Your own ${names.builtOr} today; ${names.soon} next`],
-        ['branch', 'Install a workflow', 'From the catalogue, or built with you'],
-        ['history', 'Watch it run', 'Runs sync with status and timing — never the data inside'],
-      ];
 
   return (
     <aside aria-hidden className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-center lg:p-10">
@@ -137,21 +127,15 @@ export function AuthAsidePanel() {
           <Logomark size={40} />
           <div>
             <p className="text-card font-semibold text-ink-900">UwUMat9</p>
-            <p className="eyebrow">{isAr ? 'سمسار الأتمتة' : 'The automation broker'}</p>
+            <p className="eyebrow">{t('app.tagline')}</p>
           </div>
         </div>
 
-        <h2 className="mt-7 text-hero font-semibold tracking-tight text-ink-900">
-          {isAr ? 'اربط محرّكًا. ثبّت مسارًا. راقبه يعمل.' : 'Connect an engine. Install a workflow. Watch it run.'}
-        </h2>
-        <p className="mt-2 text-body leading-relaxed text-ink-500">
-          {isAr
-            ? 'من غير ما تفهم nodes ولا HTTP ولا APIs — لوحة تحكّم بسيطة لكل مسار وهو شغّال.'
-            : 'Without nodes, HTTP or APIs — a simple control panel for every workflow while it runs.'}
-        </p>
+        <h2 className="mt-7 text-hero font-semibold tracking-tight text-ink-900">{t('auth.aside.title')}</h2>
+        <p className="mt-2 text-body leading-relaxed text-ink-500">{t('auth.aside.lede')}</p>
 
         <ol className="mt-6 flex flex-col gap-3">
-          {points.map(([icon, title, sub], i) => (
+          {ASIDE_POINTS.map(({ icon, title, sub }, i) => (
             <motion.li
               key={title}
               initial={{ opacity: 0, y: 8 }}
@@ -160,11 +144,11 @@ export function AuthAsidePanel() {
               className="glass-tile flex items-start gap-3 rounded-card p-3.5"
             >
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-brand-600 shadow-hair">
-                <Icon name={icon === 'engine' ? 'engine' : icon === 'branch' ? 'branch' : 'history'} size={16} />
+                <Icon name={icon} size={16} />
               </span>
               <span>
-                <span className="block text-body font-semibold text-ink-900">{title}</span>
-                <span className="mt-[2px] block text-xs leading-relaxed text-ink-500">{sub}</span>
+                <span className="block text-body font-semibold text-ink-900">{t(title)}</span>
+                <span className="mt-[2px] block text-xs leading-relaxed text-ink-500">{t(sub, names)}</span>
               </span>
             </motion.li>
           ))}
@@ -174,46 +158,25 @@ export function AuthAsidePanel() {
   );
 }
 
-export function AuthMascotBadge({
-  subtitle,
-  subtitleEn,
-}: {
-  subtitle?: string;
-  subtitleEn?: string;
-}) {
+type BadgeCopy = { readonly label: MessageKey; readonly dot: string };
+
+const BADGE_READY: BadgeCopy = { label: 'auth.status.ready', dot: 'bg-success-lift' };
+
+/** The mascot's pose on an auth screen, as a line and a dot; any other pose reads as ready. */
+const BADGE_BY_STATE = new Map<string, BadgeCopy>([
+  ['welcome', BADGE_READY],
+  ['working', { label: 'auth.status.working', dot: 'bg-brand-500' }],
+  ['login', { label: 'auth.status.verified', dot: 'bg-success-lift' }],
+  ['email', { label: 'auth.status.email', dot: 'bg-info-lift' }],
+  ['problem', { label: 'auth.status.problem', dot: 'bg-critical-lift' }],
+]);
+
+export function AuthMascotBadge({ subtitleKey }: { subtitleKey?: MessageKey }) {
   const mascot = useMascot('welcome');
-  const { locale } = usePrefs();
-  const isAr = locale === 'ar';
+  const t = useT();
 
-  const defaultCopy = {
-    label: isAr ? 'جاهز للدخول' : 'Ready to sign in',
-    dot: 'bg-success-lift',
-  };
-  const statusCopy: Record<string, { label: string; dot: string }> = {
-    welcome: defaultCopy,
-    working: {
-      label: isAr ? 'جارٍ التحقق وتأمين الجلسة…' : 'Verifying credentials & securing session…',
-      dot: 'bg-brand-500',
-    },
-    login: {
-      label: isAr ? 'تم التحقق بنجاح — أهلًا بك!' : 'Verified — welcome back!',
-      dot: 'bg-success-lift',
-    },
-    email: {
-      label: isAr ? 'راجع صندوق الوارد في بريدك الإلكتروني' : 'Check your email inbox to continue',
-      dot: 'bg-info-lift',
-    },
-    problem: {
-      label: isAr
-        ? 'يرجى التحقق من البيانات والمحاولة مجددًا'
-        : 'Please check your details and try again',
-      dot: 'bg-critical-lift',
-    },
-  };
-
-  const active = statusCopy[mascot.state] ?? defaultCopy;
-  const customSubtitle = isAr ? subtitle : (subtitleEn ?? subtitle);
-  const displayLabel = customSubtitle ?? active.label;
+  const active = BADGE_BY_STATE.get(mascot.state) ?? BADGE_READY;
+  const displayLabel = t(subtitleKey ?? active.label);
 
   return (
     <div className="mb-3 flex flex-col items-center text-center">
@@ -229,30 +192,18 @@ export function AuthMascotBadge({
  * Google OAuth button wired to `googleOAuthAction` (Supabase OAuth PKCE).
  * `next` is the page the sign-in started from; the action re-checks it.
  */
-export function GoogleOAuthButton({
-  label,
-  labelEn,
-  next,
-}: {
-  label?: string;
-  labelEn?: string;
-  next?: string;
-}) {
-  const { locale } = usePrefs();
-  const isAr = locale === 'ar';
-  const resolved = isAr
-    ? (label ?? 'المتابعة باستخدام Google')
-    : (labelEn ?? 'Continue with Google');
+export function GoogleOAuthButton({ labelKey, next }: { labelKey: MessageKey; next?: string }) {
+  const t = useT();
 
   return (
     <form action={googleOAuthAction} className="w-full">
       {next ? <input type="hidden" name="next" value={next} /> : null}
-      <GoogleOAuthInnerButton label={resolved} isAr={isAr} />
+      <GoogleOAuthInnerButton label={t(labelKey)} pendingLabel={t('auth.google.redirecting')} />
     </form>
   );
 }
 
-function GoogleOAuthInnerButton({ label, isAr }: { label: string; isAr: boolean }) {
+function GoogleOAuthInnerButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
   const { pending } = useFormStatus();
   const mascot = useMascot('welcome');
 
@@ -274,7 +225,7 @@ function GoogleOAuthInnerButton({ label, isAr }: { label: string; isAr: boolean 
       ) : (
         <GoogleLogo />
       )}
-      <span>{pending ? (isAr ? 'جارٍ التحويل إلى Google…' : 'Redirecting to Google…') : label}</span>
+      <span>{pending ? pendingLabel : label}</span>
     </button>
   );
 }
@@ -306,17 +257,13 @@ function GoogleLogo() {
  * Symmetrical divider between OAuth and email/password forms.
  * Uses two `flex-1` hairlines so the text is always dead-center in both LTR and RTL.
  */
-export function AuthDivider({ text, textEn }: { text?: string; textEn?: string }) {
-  const { locale } = usePrefs();
-  const isAr = locale === 'ar';
-  const resolved = isAr ? (text ?? 'أو عبر البريد الإلكتروني') : (textEn ?? 'or continue with email');
+export function AuthDivider({ textKey }: { textKey: MessageKey }) {
+  const t = useT();
 
   return (
     <div className="my-4 flex items-center gap-3">
       <span className="h-px flex-1 bg-ink-200/80" />
-      <span className="shrink-0 text-xs font-medium text-ink-500">
-        {resolved}
-      </span>
+      <span className="shrink-0 text-xs font-medium text-ink-500">{t(textKey)}</span>
       <span className="h-px flex-1 bg-ink-200/80" />
     </div>
   );
@@ -339,8 +286,7 @@ export function PasswordField({
   labelEnd?: ReactNode;
 }) {
   const [shown, setShown] = useState(false);
-  const { locale } = usePrefs();
-  const isAr = locale === 'ar';
+  const t = useT();
 
   return (
     <label className="block">
@@ -361,15 +307,7 @@ export function PasswordField({
           type="button"
           onClick={() => setShown((s) => !s)}
           aria-pressed={shown}
-          aria-label={
-            shown
-              ? isAr
-                ? 'إخفاء كلمة السر'
-                : 'Hide password'
-              : isAr
-                ? 'إظهار كلمة السر'
-                : 'Show password'
-          }
+          aria-label={shown ? t('auth.password.hide') : t('auth.password.show')}
           className="absolute end-1.5 top-1/2 grid h-[30px] w-[30px] -translate-y-1/2 place-items-center rounded-sm text-ink-500 transition-colors duration-150 ease-brand hover:bg-ink-100/60 hover:text-ink-900"
         >
           <Icon name="eye" size={16} />

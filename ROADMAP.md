@@ -301,6 +301,7 @@ interface without touching the core.
 - [ ] The first template builder (a Make blueprint or an n8n workflow) and the first install from the catalogue — L
 
 ## Done log (newest first)
+- **2026-10-23 — `W-23` → `CL-54`.** Sign-in, sign-up, recovery and 404 on `auth.*`/`nf.*` keys; the auth actions answer with keys; screenshots of `/login` (ar), `/signup` (en), `/forgot` (ar, 390px) and the 404 (ar).
 - **2026-10-23 — `BUG-9` → `CL-52`, `BUG-10` → `CL-53`.** `/account/password` + `setPassword` (the person's own session) and `lib/auth/password.ts`; `lib/auth/landing.ts` (`landingPath`, `callbackUrl`) threaded through password, magic-link, Google and sign-up, and `/auth/callback`; 9 tests. A reset now lands on the page that sets the password; an invitee who signs in or signs up lands on the invitation.
 - **2026-10-23 — `PRD-9` → `CL-51`.** Account page and action on keys (+ the user ID shown), dashboard error page and dialog close label translated, six unused English-only state primitives removed, lone cards no longer stretch; `oneLine`/`saveFailed`/`UNIQUE_VIOLATION` shared instead of copied (`2c72361`). What remains bilingual inline is `W-23`. Screenshots: account and settings in en, ar, 390px.
 - **2026-10-23 — ADR-067.** Key rotation gated on `isPlatformAdmin()` (`lib/platform/admins.ts`, `parseUserIds` in `lib/env.ts`, 3 tests) instead of `role === 'owner'`; the card and its answers on message keys (`set.rotate.*`), its runbook rewritten for Cloudflare Worker secrets; `SEC-40` open until deployed; د-١٤.

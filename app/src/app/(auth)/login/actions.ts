@@ -3,19 +3,22 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+
+import { fail, succeed, type ActionResult } from '@/lib/action-result'
 import { callbackUrl, landingPath } from '@/lib/auth/landing'
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth/password'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/auth/password'
 import { rateLimit } from '@/lib/guardrails/rate-limit'
-import { readLocale } from '@/lib/locale-server'
+import type { MessageKey, Params } from '@/lib/messages'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { oneLine } from '@/lib/text'
 import { dashboardUrl } from '@/lib/urls'
 import type { UwuState } from '@/components/uwu/Uwu'
 
-export type LoginState = {
-  ok: boolean
-  message: string
-  mascotState?: UwuState
-} | null
+/**
+ * What the sign-in, sign-up and recovery forms show: a message KEY (the form
+ * renders it in the reader's language — ADR-057) and the mascot's pose.
+ */
+export type LoginState = (ActionResult & { readonly mascotState?: UwuState }) | null
 
 const LOGIN_LIMIT = 10
 const LOGIN_WINDOW_MS = 5 * 60 * 1000
@@ -26,9 +29,8 @@ const RESET_WINDOW_MS = 10 * 60 * 1000
 /** Where a reset e-mail lands: the page that actually sets the new password (BUG-9). */
 const RESET_LANDING = '/account/password'
 
-async function isArLocale(): Promise<boolean> {
-  return (await readLocale()) === 'ar'
-}
+const problem = (key: MessageKey, params?: Params): LoginState => ({ ...fail(key, params), mascotState: 'problem' })
+const sentToInbox = (key: MessageKey): LoginState => ({ ...succeed(key), mascotState: 'email' })
 
 /**
  * Initiates Supabase Google OAuth flow on the server and redirects the user
@@ -64,31 +66,16 @@ export async function googleOAuthAction(formData: FormData): Promise<void> {
  * Handles both password and magic-link modes.
  */
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const isAr = await isArLocale()
   const mode = String(formData.get('mode') ?? 'password')
   const email = String(formData.get('email') ?? '').trim()
   const password = String(formData.get('password') ?? '')
   const landing = landingPath(formData.get('next'))
 
-  if (!email) {
-    return {
-      ok: false,
-      message: isAr ? 'اكتب البريد الإلكتروني.' : 'Please enter your email address.',
-      mascotState: 'problem',
-    }
-  }
+  if (!email) return problem('auth.err.email')
 
   // Brute-force guardrail (Constitution §8).
   const limit = rateLimit(await rateLimitKey('login', email), LOGIN_LIMIT, LOGIN_WINDOW_MS)
-  if (!limit.allowed) {
-    return {
-      ok: false,
-      message: isAr
-        ? 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
-        : 'Too many attempts — please wait a moment and try again.',
-      mascotState: 'problem',
-    }
-  }
+  if (!limit.allowed) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -98,60 +85,32 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       email,
       options: { emailRedirectTo: callbackUrl(callbackOrigin, landing) },
     })
-    if (error) {
-      return {
-        ok: false,
-        message: friendlyLoginError(error.message, isAr),
-        mascotState: 'problem',
-      }
-    }
-    return {
-      ok: true,
-      message: isAr
-        ? 'أرسلنا إليك رابط دخول فوري على بريدك الإلكتروني — افتح الرسالة واضغط على الرابط ✉️'
-        : 'We sent an instant sign-in link to your email — open your inbox and click the link ✉️',
-      mascotState: 'email',
-    }
+    return error ? signInRefusal(error.message) : sentToInbox('auth.magicSent')
   }
 
   const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) {
-    return {
-      ok: false,
-      message: friendlyLoginError(error.message, isAr),
-      mascotState: 'problem',
-    }
-  }
+  if (error) return signInRefusal(error.message)
 
   redirect(`${dashboardUrl()}${landing}`)
 }
 
-function buildSignupSchema(isAr: boolean) {
-  return z.object({
-    email: z
-      .string()
-      .trim()
-      .email(isAr ? 'اكتب بريدًا إلكترونيًا صحيحًا.' : 'Please enter a valid email address.'),
-    password: z
-      .string()
-      .min(
-        PASSWORD_MIN_LENGTH,
-        isAr
-          ? `يجب أن تكون كلمة السر ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`
-          : `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
-      )
-      .max(
-        PASSWORD_MAX_LENGTH,
-        isAr
-          ? `كلمة السر أطول من ${PASSWORD_MAX_LENGTH} حرفًا — اختصرها.`
-          : `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
-      ),
-    name: z
-      .string()
-      .trim()
-      .min(2, isAr ? 'اكتب اسمك.' : 'Please enter your name.')
-      .max(80, isAr ? 'الاسم طويل جدًا.' : 'Name is too long.'),
-  })
+const signupSchema = z.object({
+  email: z.string().trim().email(),
+  password: passwordSchema,
+  name: z.string().trim().min(2).max(80),
+})
+
+/** The first field a sign-up form got wrong, as the message that says how to fix it. */
+const SIGNUP_FIELD_PROBLEM: Readonly<Record<keyof z.infer<typeof signupSchema>, { key: MessageKey; params?: Params }>> = {
+  email: { key: 'auth.err.emailInvalid' },
+  password: { key: 'pw.err.length', params: { min: PASSWORD_MIN_LENGTH, max: PASSWORD_MAX_LENGTH } },
+  name: { key: 'acct.err.name' },
+}
+
+function signupProblem(error: z.ZodError): LoginState {
+  const field = error.issues[0]?.path[0]
+  const known = field === 'email' || field === 'password' || field === 'name' ? SIGNUP_FIELD_PROBLEM[field] : undefined
+  return known ? problem(known.key, known.params) : problem('err.invalid')
 }
 
 /**
@@ -161,33 +120,17 @@ function buildSignupSchema(isAr: boolean) {
  * auto-confirm is on, the session is live and we go straight to the dashboard.
  */
 export async function signupAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const isAr = await isArLocale()
-  const parsed = buildSignupSchema(isAr).safeParse({
+  const parsed = signupSchema.safeParse({
     email: String(formData.get('email') ?? ''),
     password: String(formData.get('password') ?? ''),
     name: String(formData.get('name') ?? ''),
   })
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message:
-        parsed.error.issues[0]?.message ?? (isAr ? 'بيانات غير صالحة.' : 'Invalid form details.'),
-      mascotState: 'problem',
-    }
-  }
+  if (!parsed.success) return signupProblem(parsed.error)
   const { email, password, name } = parsed.data
   const landing = landingPath(formData.get('next'))
 
   const limit = rateLimit(await rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
-  if (!limit.allowed) {
-    return {
-      ok: false,
-      message: isAr
-        ? 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
-        : 'Too many attempts — please wait a moment and try again.',
-      mascotState: 'problem',
-    }
-  }
+  if (!limit.allowed) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -199,36 +142,16 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
       data: { display_name: name, name, org_name: name },
     },
   })
-  if (error) {
-    return {
-      ok: false,
-      message: friendlySignupError(error.message, isAr),
-      mascotState: 'problem',
-    }
-  }
+  if (error) return signUpRefusal(error.message)
 
   // With confirmations enabled, Supabase "succeeds" for an existing email but
   // returns a user with no identities — surface it instead of a silent no-op.
-  if (data.user && data.user.identities?.length === 0) {
-    return {
-      ok: false,
-      message: isAr
-        ? 'هذا البريد مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.'
-        : 'This email is already registered — please sign in instead.',
-      mascotState: 'problem',
-    }
-  }
+  if (data.user && data.user.identities?.length === 0) return problem('auth.err.registered')
 
   // Auto-confirm is on → session is live, go straight to where the sign-up started.
   if (data.session) redirect(`${dashboardUrl()}${landing}`)
 
-  return {
-    ok: true,
-    message: isAr
-      ? 'تم إنشاء الحساب بنجاح! راجع بريدك واضغط على رابط التأكيد لتفعيل حسابك ✉️'
-      : 'Account created! Check your inbox and click the confirmation link to activate your account ✉️',
-    mascotState: 'email',
-  }
+  return sentToInbox('auth.signupSent')
 }
 
 /**
@@ -238,26 +161,11 @@ export async function forgotPasswordAction(
   _prev: LoginState,
   formData: FormData,
 ): Promise<LoginState> {
-  const isAr = await isArLocale()
   const email = String(formData.get('email') ?? '').trim()
-  if (!email || !email.includes('@')) {
-    return {
-      ok: false,
-      message: isAr ? 'اكتب بريدًا إلكترونيًا صحيحًا.' : 'Please enter a valid email address.',
-      mascotState: 'problem',
-    }
-  }
+  if (!email || !email.includes('@')) return problem('auth.err.emailInvalid')
 
   const limit = rateLimit(await rateLimitKey('reset', email), RESET_LIMIT, RESET_WINDOW_MS)
-  if (!limit.allowed) {
-    return {
-      ok: false,
-      message: isAr
-        ? 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
-        : 'Too many attempts — please wait a moment and try again.',
-      mascotState: 'problem',
-    }
-  }
+  if (!limit.allowed) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -265,21 +173,7 @@ export async function forgotPasswordAction(
     redirectTo: callbackUrl(callbackOrigin, RESET_LANDING),
   })
 
-  if (error) {
-    return {
-      ok: false,
-      message: friendlyLoginError(error.message, isAr),
-      mascotState: 'problem',
-    }
-  }
-
-  return {
-    ok: true,
-    message: isAr
-      ? 'إن كان هناك حساب مرتبط بهذا البريد، فقد أرسلنا إليك رابط استعادة كلمة السر — راجع صندوق الوارد ✉️'
-      : 'If an account is linked to this email, we have sent a password reset link — please check your inbox ✉️',
-    mascotState: 'email',
-  }
+  return error ? signInRefusal(error.message) : sentToInbox('auth.resetSent')
 }
 
 /**
@@ -303,41 +197,20 @@ async function getOrigin(): Promise<string> {
   return `${proto}://${host}`
 }
 
-function friendlyLoginError(message: string, isAr: boolean): string {
+/** What Supabase Auth said about a sign-in, as a message the person can act on. */
+function signInRefusal(message: string): LoginState {
   const m = message.toLowerCase()
-  if (m.includes('not confirmed')) {
-    return isAr
-      ? 'الحساب غير مؤكَّد. راجع بريدك وفعّله من رابط التأكيد، أو ادخل برابط البريد.'
-      : 'Your email is not confirmed yet. Check your inbox for the confirmation link, or sign in via Magic Link.'
-  }
-  if (m.includes('invalid')) {
-    return isAr ? 'البريد أو كلمة السر غير صحيحة.' : 'Invalid email or password.'
-  }
-  if (m.includes('rate') || m.includes('too many')) {
-    return isAr
-      ? 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
-      : 'Too many attempts — please wait a moment and try again.'
-  }
-  return isAr ? `فشل الدخول: ${message}` : `Sign-in failed: ${message}`
+  if (m.includes('not confirmed')) return problem('auth.err.notConfirmed')
+  if (m.includes('invalid')) return problem('auth.err.credentials')
+  if (m.includes('rate') || m.includes('too many')) return problem('auth.err.tooMany')
+  return problem('auth.err.signIn', { detail: oneLine(message) })
 }
 
-function friendlySignupError(message: string, isAr: boolean): string {
+/** What Supabase Auth said about a sign-up, as a message the person can act on. */
+function signUpRefusal(message: string): LoginState {
   const m = message.toLowerCase()
-  if (m.includes('already registered') || m.includes('already exists')) {
-    return isAr
-      ? 'هذا البريد مسجّل بالفعل — سجّل دخولك بدلًا من إنشاء حساب.'
-      : 'This email is already registered — please sign in instead.'
-  }
-  if (m.includes('password')) {
-    return isAr
-      ? `كلمة السر ضعيفة — استخدم ${PASSWORD_MIN_LENGTH} أحرف على الأقل.`
-      : `Weak password — use at least ${PASSWORD_MIN_LENGTH} characters.`
-  }
-  if (m.includes('rate') || m.includes('too many')) {
-    return isAr
-      ? 'محاولات كثيرة جدًا — انتظر قليلًا وحاول مرة أخرى.'
-      : 'Too many attempts — please wait a moment and try again.'
-  }
-  return isAr ? `فشل إنشاء الحساب: ${message}` : `Signup failed: ${message}`
+  if (m.includes('already registered') || m.includes('already exists')) return problem('auth.err.registered')
+  if (m.includes('password')) return problem('pw.err.weak')
+  if (m.includes('rate') || m.includes('too many')) return problem('auth.err.tooMany')
+  return problem('auth.err.signUp', { detail: oneLine(message) })
 }
-
