@@ -9,7 +9,6 @@ import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import {
   baseUrlRefusalKey,
   engineFor,
-  engineErrorKey,
   isEngineId,
   isEngineWorkflowId,
   type AutomationEnginePort,
@@ -19,6 +18,7 @@ import {
   type EngineResult,
   type EngineWorkflowSummary,
 } from '@/lib/engines';
+import { encodeEngineError, engineErrorMessage } from '@/lib/engines/errors';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { assertPublicHttpUrl } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
@@ -125,19 +125,8 @@ function isReached(value: Reached | Failure): value is Reached {
 }
 
 function engineFailure(error: EngineError): Failure {
-  switch (error.kind) {
-    case 'rejected':
-      return fail(engineErrorKey(error), { status: error.status, detail: error.detail });
-    case 'unreachable':
-    case 'malformed':
-      return fail(engineErrorKey(error), { detail: error.detail });
-    case 'unsupported':
-      return fail(engineErrorKey(error), { feature: error.feature });
-    case 'elsewhere':
-      return fail(engineErrorKey(error), { zones: error.zones.join(', ') });
-    case 'unauthorized':
-      return fail(engineErrorKey(error));
-  }
+  const { key, params } = engineErrorMessage(error);
+  return fail(key, params);
 }
 
 async function loadConnection(s: Session, id: string): Promise<EngineConnectionRow | null> {
@@ -155,7 +144,8 @@ function probeColumns(probe: EngineResult<EngineProbe>, fallbackCount: number | 
   return {
     status: probe.ok ? ('connected' as const) : ('error' as const),
     last_tested_at: new Date().toISOString(),
-    last_error: probe.ok ? null : oneLine(describe(probe.error)),
+    // the error itself, not a sentence: the card words it in the reader's language (`lib/engines/errors.ts`)
+    last_error: probe.ok ? null : encodeEngineError(probe.error),
     workflow_count: probe.ok ? probe.value.workflowCount : fallbackCount,
   };
 }
@@ -392,21 +382,4 @@ export async function setEngineWorkflowActive(connectionId: string, workflowId: 
   const res = await reached.adapter.setWorkflowActive(reached.creds, workflowId, active);
   if (!res.ok) return engineFailure(res.error);
   return succeed(active ? 'wf.engine.activated' : 'wf.engine.deactivated');
-}
-
-function describe(error: EngineError): string {
-  switch (error.kind) {
-    case 'unreachable':
-      return `unreachable: ${error.detail}`;
-    case 'unauthorized':
-      return 'unauthorized';
-    case 'rejected':
-      return `rejected (${error.status}): ${error.detail}`;
-    case 'malformed':
-      return `malformed: ${error.detail}`;
-    case 'unsupported':
-      return `unsupported: ${error.feature}`;
-    case 'elsewhere':
-      return error.zones.length > 0 ? `elsewhere: ${error.zones.join(', ')}` : 'elsewhere: no organization';
-  }
 }

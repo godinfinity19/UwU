@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { ENGINE_ORDER } from '@/lib/engines/registry';
+import { storedEngineErrorSchema } from '@/lib/engines/error-codec';
 import { ENGINE_RUN_STATUSES } from '@/lib/engines/port';
 
 /**
@@ -33,7 +34,8 @@ export const engineConnectionSchema = z.object({
   baseUrl: z.string().url(),
   status: connectionStatusSchema,
   lastTestedAt: isoOrNull,
-  lastError: z.string().nullable(),
+  /** what the last test reported — worded when rendered, in the reader's language (`lib/engines/errors.ts`) */
+  lastError: storedEngineErrorSchema.nullable(),
   /** reported, never the secret itself */
   hasWebhookSecret: z.boolean(),
   workflowCount: z.number().int().nonnegative().nullable(),

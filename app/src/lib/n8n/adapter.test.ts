@@ -53,6 +53,12 @@ describe('probe', () => {
     expect(await engine.probe(creds)).toEqual({ ok: false, error: { kind: 'unauthorized' } })
   })
 
+  it('turns 403 into forbidden and keeps what n8n said', async () => {
+    respond(() => json({ message: 'Forbidden' }, 403))
+    expect(await engine.setWorkflowActive(creds, 'Xy12', false)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Forbidden' } })
+    expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/workflows/Xy12/deactivate')
+  })
+
   it('turns a network failure into unreachable with a one-line reason, after the resilient retries', async () => {
     vi.useFakeTimers()
     try {

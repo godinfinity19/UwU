@@ -39,7 +39,15 @@ export type BaseUrlVerdict = { ok: true; baseUrl: string } | { ok: false; reason
 
 export type EngineError =
   | { kind: 'unreachable'; detail: string }
+  /** 401: the engine does not accept the key — mistyped, expired or revoked. */
   | { kind: 'unauthorized' }
+  /**
+   * 403: the engine knows the key and refuses this request — the key lacks a
+   * permission it needs (a Make token without `scenarios:write` switching a
+   * scenario), or the account's plan does not allow the API. `detail` is the
+   * engine's own line, which usually names the reason.
+   */
+  | { kind: 'forbidden'; detail: string }
   | { kind: 'rejected'; status: number; detail: string }
   | { kind: 'malformed'; detail: string }
   | { kind: 'unsupported'; feature: string }
@@ -118,31 +126,6 @@ export interface AutomationEnginePort {
   installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>>;
   setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>>;
   removeWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<void>>;
-}
-
-/** The message key a UI renders for an engine error — the port speaks keys, never prose. */
-export function engineErrorKey(error: EngineError):
-  | 'engine.err.unreachable'
-  | 'engine.err.unauthorized'
-  | 'engine.err.rejected'
-  | 'engine.err.malformed'
-  | 'engine.err.unsupported'
-  | 'engine.err.elsewhere'
-  | 'engine.err.noWorkspace' {
-  switch (error.kind) {
-    case 'unreachable':
-      return 'engine.err.unreachable';
-    case 'unauthorized':
-      return 'engine.err.unauthorized';
-    case 'rejected':
-      return 'engine.err.rejected';
-    case 'malformed':
-      return 'engine.err.malformed';
-    case 'unsupported':
-      return 'engine.err.unsupported';
-    case 'elsewhere':
-      return error.zones.length > 0 ? 'engine.err.elsewhere' : 'engine.err.noWorkspace';
-  }
 }
 
 /** The form's message key for a refused address. */

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { decodeEngineError } from '@/lib/engines/error-codec';
 import {
   engineConnectionSchema,
   managedServerSchema,
@@ -98,7 +99,7 @@ export const mapConnection = mapWith(
     baseUrl: r.base_url,
     status: r.status,
     lastTestedAt: r.last_tested_at,
-    lastError: r.last_error,
+    lastError: r.last_error === null ? null : decodeEngineError(r.last_error),
     hasWebhookSecret: r.webhook_secret_ciphertext !== null,
     workflowCount: r.workflow_count,
     createdAt: r.created_at,

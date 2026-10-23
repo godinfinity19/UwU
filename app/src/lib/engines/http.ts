@@ -24,6 +24,9 @@ import { oneLine } from '@/lib/text';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** What a 403 with an empty body is reported as — the status, so the line is never blank. */
+const FORBIDDEN_WITHOUT_BODY = 'HTTP 403';
+
 export type EngineRequest = {
   readonly url: string;
   readonly method?: 'GET' | 'POST' | 'DELETE';
@@ -58,7 +61,10 @@ export function errorDetail(text: string): string {
 
 /**
  * Send one request and parse the answer with `schema`.
- * 401/403 → `unauthorized`; any other non-2xx (3xx included) → `rejected`;
+ * 401 → `unauthorized` (the key is not accepted); 403 → `forbidden` with the
+ * engine's own line (the key is, this request is not — a missing scope or a
+ * plan without API access, which a "check your key" message would misdirect);
+ * any other non-2xx (3xx included) → `rejected`;
  * a network failure after `resilientFetch`'s retries → `unreachable`;
  * a 2xx whose body is not JSON or not the expected shape → `malformed`.
  * An empty 2xx body parses as `null`, which `z.unknown()` accepts.
@@ -84,7 +90,10 @@ export async function requestEngine<T>(
     return engineFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
   }
 
-  if (res.status === 401 || res.status === 403) return engineFail({ kind: 'unauthorized' });
+  if (res.status === 401) return engineFail({ kind: 'unauthorized' });
+  if (res.status === 403) {
+    return engineFail({ kind: 'forbidden', detail: errorDetail(await res.text().catch(() => '')) || FORBIDDEN_WITHOUT_BODY });
+  }
   if (!res.ok) {
     return engineFail({ kind: 'rejected', status: res.status, detail: errorDetail(await res.text().catch(() => '')) });
   }

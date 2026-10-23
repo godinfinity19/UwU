@@ -26,6 +26,15 @@ describe('mapConnection', () => {
     expect(JSON.stringify(m.value)).not.toContain('v2.k1.abc')
   })
 
+  it('reads the last error back as the engine error it was, and an old sentence as its text', () => {
+    const forbidden = mapConnection({ ...row, status: 'error', last_error: '{"kind":"forbidden","detail":"Permission denied"}' })
+    expect(forbidden.ok && forbidden.value.lastError).toEqual({ kind: 'forbidden', detail: 'Permission denied' })
+    const old = mapConnection({ ...row, status: 'error', last_error: 'unauthorized' })
+    expect(old.ok && old.value.lastError).toEqual({ kind: 'text', text: 'unauthorized' })
+    const none = mapConnection(row)
+    expect(none.ok && none.value.lastError).toBeNull()
+  })
+
   it('drops a row whose engine or status is outside the vocabulary', () => {
     expect(mapConnection({ ...row, engine: 'ifttt' }).ok).toBe(false)
     expect(mapConnection({ ...row, status: 'weird' }).ok).toBe(false)

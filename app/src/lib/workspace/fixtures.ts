@@ -44,7 +44,7 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
       baseUrl: 'https://acme.app.n8n.cloud',
       status: 'error',
       lastTestedAt: at('2026-10-23T06:05:00.000Z'),
-      lastError: 'unauthorized',
+      lastError: { kind: 'unauthorized' },
       hasWebhookSecret: true,
       workflowCount: 2,
       createdAt: at('2026-10-21T15:20:00.000Z'),

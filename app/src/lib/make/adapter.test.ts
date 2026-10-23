@@ -120,9 +120,23 @@ describe('probe', () => {
     expect(await engine.probe(creds)).toEqual({ ok: true, value: { version: null, workflowCount: 0 } })
   })
 
-  it('turns 401 and 403 (a missing scope) into unauthorized', async () => {
-    respond(() => json({ message: 'Access denied' }, 403))
+  it('turns 401 into unauthorized — the token is not accepted', async () => {
+    respond(() => json({ message: 'Invalid access token' }, 401))
     expect(await engine.probe(creds)).toEqual({ ok: false, error: { kind: 'unauthorized' } })
+  })
+
+  it('turns 403 into forbidden with Make’s own reason — the token is known, the request is not allowed', async () => {
+    // the shape Make answers a plan without API access with (SC403)
+    respond(() => json({ detail: 'Forbidden to use token authorization for this organization.', message: 'Permission denied', code: 'SC403' }, 403))
+    expect(await engine.probe(creds)).toEqual({
+      ok: false,
+      error: { kind: 'forbidden', detail: 'Forbidden to use token authorization for this organization.' },
+    })
+  })
+
+  it('reports a 403 with no body as the status, never a blank reason', async () => {
+    respond(() => new Response('', { status: 403 }))
+    expect(await engine.setWorkflowActive(creds, '42', true)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'HTTP 403' } })
   })
 
   it('reports Make’s own detail line on a rejection', async () => {

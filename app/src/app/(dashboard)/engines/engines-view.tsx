@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
+import { storedErrorMessage, type StoredEngineError } from '@/lib/engines/errors';
 import { ENGINE_REGISTRY, isBuiltEngine, type BuiltEngineId } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
 import { useRole } from '@/lib/org/role-context';
@@ -207,9 +208,7 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
       </dl>
 
       {connection.status === 'error' && connection.lastError ? (
-        <p className="ltr-num rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 font-mono text-mono-lg text-critical-ink">
-          {connection.lastError}
-        </p>
+        <LastError error={connection.lastError} />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -241,6 +240,17 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
 
       <EngineWorkflows connection={connection} />
     </li>
+  );
+}
+
+/** The last test's failure, in the reader's language — the same words its toast used (`BUG-11`). */
+function LastError({ error }: { error: StoredEngineError }) {
+  const t = useT();
+  const { key, params } = storedErrorMessage(error);
+  return (
+    <p role="status" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
+      {t(key, params)}
+    </p>
   );
 }
 

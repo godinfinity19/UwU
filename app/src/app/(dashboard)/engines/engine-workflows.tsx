@@ -78,7 +78,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
             </p>
           ) : !answer.ok ? (
             <div role="alert" className="flex flex-wrap items-center gap-2">
-              <p className="ltr-num min-w-0 flex-1 text-body text-critical-ink">{t(answer.key, answer.params)}</p>
+              <p className="min-w-0 flex-1 text-body text-critical-ink">{t(answer.key, answer.params)}</p>
               <Button size="sm" icon="refresh" disabled={loading} onClick={load}>
                 {t('action.retry')}
               </Button>
