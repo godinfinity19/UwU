@@ -10,7 +10,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/
 import { rateLimit } from '@/lib/guardrails/rate-limit'
 import type { MessageKey, Params } from '@/lib/messages'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { oneLine } from '@/lib/text'
+import { isolate, oneLine } from '@/lib/text'
 import { dashboardUrl } from '@/lib/urls'
 import type { UwuState } from '@/components/uwu/Uwu'
 
@@ -85,11 +85,11 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
       email,
       options: { emailRedirectTo: callbackUrl(callbackOrigin, landing) },
     })
-    return error ? signInRefusal(error.message) : sentToInbox('auth.magicSent')
+    return error ? signInRefusal(error) : sentToInbox('auth.magicSent')
   }
 
   const { error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) return signInRefusal(error.message)
+  if (error) return signInRefusal(error)
 
   redirect(`${dashboardUrl()}${landing}`)
 }
@@ -142,7 +142,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
       data: { display_name: name, name, org_name: name },
     },
   })
-  if (error) return signUpRefusal(error.message)
+  if (error) return signUpRefusal(error)
 
   // With confirmations enabled, Supabase "succeeds" for an existing email but
   // returns a user with no identities — surface it instead of a silent no-op.
@@ -173,7 +173,7 @@ export async function forgotPasswordAction(
     redirectTo: callbackUrl(callbackOrigin, RESET_LANDING),
   })
 
-  return error ? signInRefusal(error.message) : sentToInbox('auth.resetSent')
+  return error ? signInRefusal(error) : sentToInbox('auth.resetSent')
 }
 
 /**
@@ -197,20 +197,63 @@ async function getOrigin(): Promise<string> {
   return `${proto}://${host}`
 }
 
-/** What Supabase Auth said about a sign-in, as a message the person can act on. */
-function signInRefusal(message: string): LoginState {
-  const m = message.toLowerCase()
-  if (m.includes('not confirmed')) return problem('auth.err.notConfirmed')
-  if (m.includes('invalid')) return problem('auth.err.credentials')
-  if (m.includes('rate') || m.includes('too many')) return problem('auth.err.tooMany')
-  return problem('auth.err.signIn', { detail: oneLine(message) })
+/** An error from Supabase Auth: the code it sends (`@supabase/auth-js` `ErrorCode`) and its English line. */
+type AuthRefusal = { readonly code?: string; readonly message: string }
+
+const TOO_MANY: readonly (readonly [string, MessageKey])[] = [
+  ['over_request_rate_limit', 'auth.err.tooMany'],
+  ['over_email_send_rate_limit', 'auth.err.tooMany'],
+]
+
+/** Sign-in, magic-link and reset refusals the person can act on, by code. */
+const SIGN_IN_REFUSALS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
+  ['invalid_credentials', 'auth.err.credentials'],
+  ['email_not_confirmed', 'auth.err.notConfirmed'],
+  ['email_address_invalid', 'auth.err.emailInvalid'],
+  ...TOO_MANY,
+])
+
+/** Sign-up refusals the person can act on, by code. */
+const SIGN_UP_REFUSALS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
+  ['user_already_exists', 'auth.err.registered'],
+  ['email_exists', 'auth.err.registered'],
+  ['weak_password', 'pw.err.weak'],
+  ['email_address_invalid', 'auth.err.emailInvalid'],
+  ...TOO_MANY,
+])
+
+/**
+ * What Supabase Auth refused, as a message the person can act on: by its code —
+ * never by its wording — when it sent one. Only an error without a code (an old
+ * server, a network failure on the way) is read by its words, as these forms
+ * always did. Anything else is passed on as Supabase's own line: English inside
+ * a sentence in either language, so it is isolated and an Arabic sentence keeps
+ * its order around it.
+ */
+function refusal(
+  error: AuthRefusal,
+  known: ReadonlyMap<string, MessageKey>,
+  byWording: (lower: string) => MessageKey | undefined,
+  fallback: MessageKey,
+): LoginState {
+  const key = error.code ? known.get(error.code) : byWording(error.message.toLowerCase())
+  return key ? problem(key) : problem(fallback, { detail: isolate(oneLine(error.message)) })
 }
 
-/** What Supabase Auth said about a sign-up, as a message the person can act on. */
-function signUpRefusal(message: string): LoginState {
-  const m = message.toLowerCase()
-  if (m.includes('already registered') || m.includes('already exists')) return problem('auth.err.registered')
-  if (m.includes('password')) return problem('pw.err.weak')
-  if (m.includes('rate') || m.includes('too many')) return problem('auth.err.tooMany')
-  return problem('auth.err.signUp', { detail: oneLine(message) })
+function signInRefusal(error: AuthRefusal): LoginState {
+  return refusal(error, SIGN_IN_REFUSALS, (m) => {
+    if (m.includes('not confirmed')) return 'auth.err.notConfirmed'
+    if (m.includes('invalid')) return 'auth.err.credentials'
+    if (m.includes('rate') || m.includes('too many')) return 'auth.err.tooMany'
+    return undefined
+  }, 'auth.err.signIn')
+}
+
+function signUpRefusal(error: AuthRefusal): LoginState {
+  return refusal(error, SIGN_UP_REFUSALS, (m) => {
+    if (m.includes('already registered') || m.includes('already exists')) return 'auth.err.registered'
+    if (m.includes('password')) return 'pw.err.weak'
+    if (m.includes('rate') || m.includes('too many')) return 'auth.err.tooMany'
+    return undefined
+  }, 'auth.err.signUp')
 }

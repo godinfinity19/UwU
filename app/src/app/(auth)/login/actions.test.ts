@@ -1,0 +1,358 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { isolate } from '@/lib/text'
+import { authCalls, fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase'
+
+/**
+ * The three doors anyone can knock on without an account — sign in, sign up,
+ * forgotten password — and the Google start. What they promise: an e-mail and
+ * an address get a fixed number of tries, a forged forwarding header buys no
+ * more, a sign-in never lands outside this site whatever `next` says, the
+ * callback carries the page the sign-in started from, and what Supabase refused
+ * comes back as something the person can act on. Supabase Auth is a fake that
+ * records every call; the rate limiter, the landing rules and the URL helpers
+ * are the real ones.
+ */
+
+const DASHBOARD = 'https://dashboard.uwumat9.com'
+const CALLBACK = `${DASHBOARD}/auth/callback`
+
+const state = vi.hoisted(() => {
+  class Redirected extends Error {
+    constructor(readonly url: string) {
+      super(`redirect → ${url}`)
+    }
+  }
+  return { db: null as unknown as FakeDatabase, headers: new Headers(), Redirected }
+})
+
+vi.mock('next/headers', () => ({ headers: async () => state.headers }))
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => {
+    throw new state.Redirected(url)
+  },
+}))
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+
+const { forgotPasswordAction, googleOAuthAction, loginAction, signupAction } = await import('./actions')
+
+/** Each test signs in as somebody new, so the limiter's buckets never leak between tests. */
+let people = 0
+const someone = (): string => `person-${++people}@shop.example.com`
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData()
+  for (const [name, value] of Object.entries(fields)) data.set(name, value)
+  return data
+}
+
+const redirectedTo = (url: string) => ({ url })
+
+beforeEach(() => {
+  state.db = fakeDatabase()
+  state.db.user = null
+  state.headers = new Headers({ host: 'dashboard.uwumat9.com', 'cf-connecting-ip': '198.51.100.7' })
+  vi.stubEnv('APP_URL', 'https://uwumat9.com')
+  vi.stubEnv('DASHBOARD_URL', DASHBOARD)
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('loginAction', () => {
+  it('refuses an empty e-mail before anything else happens', async () => {
+    expect(await loginAction(null, form({ email: '  ', password: 'secret-pass' }))).toEqual({
+      ok: false,
+      key: 'auth.err.email',
+      mascotState: 'problem',
+    })
+    expect(state.db.calls).toEqual([])
+  })
+
+  it('signs in with the password and lands on the dashboard host', async () => {
+    const email = someone()
+    await expect(loginAction(null, form({ email: `  ${email} `, password: 'secret-pass' }))).rejects.toMatchObject(
+      redirectedTo(`${DASHBOARD}/overview`),
+    )
+    expect(authCalls(state.db, 'signInWithPassword')).toEqual([
+      { client: 'user', fn: 'auth.signInWithPassword', args: { email, password: 'secret-pass' } },
+    ])
+  })
+
+  it('returns to the page the sign-in started from', async () => {
+    await expect(
+      loginAction(null, form({ email: someone(), password: 'secret-pass', next: '/invite/9f2c' })),
+    ).rejects.toMatchObject(redirectedTo(`${DASHBOARD}/invite/9f2c`))
+  })
+
+  it.each(['https://evil.example/overview', '//evil.example', '/\\evil.example', '/\t/evil.example', '/overview-evil', 'javascript:alert(1)'])(
+    'never leaves the site, whatever `next` says: %j',
+    async (next) => {
+      await expect(loginAction(null, form({ email: someone(), password: 'secret-pass', next }))).rejects.toMatchObject(
+        redirectedTo(`${DASHBOARD}/overview`),
+      )
+    },
+  )
+
+  it('sends a magic link whose callback carries the landing page', async () => {
+    const email = someone()
+    expect(await loginAction(null, form({ mode: 'magic', email, next: '/invite/9f2c' }))).toEqual({
+      ok: true,
+      key: 'auth.magicSent',
+      mascotState: 'email',
+    })
+    expect(authCalls(state.db, 'signInWithOtp')[0]?.args).toEqual({
+      email,
+      options: { emailRedirectTo: `${CALLBACK}?next=${encodeURIComponent('/invite/9f2c')}` },
+    })
+    expect(authCalls(state.db, 'signInWithPassword')).toEqual([])
+  })
+
+  it('sends an ordinary magic link to the plain callback', async () => {
+    await loginAction(null, form({ mode: 'magic', email: someone() }))
+    expect(authCalls(state.db, 'signInWithOtp')[0]?.args).toMatchObject({ options: { emailRedirectTo: CALLBACK } })
+  })
+
+  it.each([
+    ['Email not confirmed', 'auth.err.notConfirmed', undefined],
+    ['Invalid login credentials', 'auth.err.credentials', undefined],
+    ['Request rate limit reached', 'auth.err.tooMany', undefined],
+    ['Database error querying schema\n  at line 2', 'auth.err.signIn', { detail: isolate('Database error querying schema') }],
+  ])('says what Supabase refused in terms the person can act on: %j', async (message, key, params) => {
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error: { message } }
+    expect(await loginAction(null, form({ email: someone(), password: 'secret-pass' }))).toEqual({
+      ok: false,
+      key,
+      ...(params ? { params } : {}),
+      mascotState: 'problem',
+    })
+  })
+
+  it.each([
+    [{ code: 'invalid_credentials', message: 'Wording Supabase may change tomorrow' }, 'auth.err.credentials'],
+    [{ code: 'email_not_confirmed', message: 'Wording Supabase may change tomorrow' }, 'auth.err.notConfirmed'],
+    [{ code: 'email_address_invalid', message: 'Wording Supabase may change tomorrow' }, 'auth.err.emailInvalid'],
+    [{ code: 'over_request_rate_limit', message: 'Wording Supabase may change tomorrow' }, 'auth.err.tooMany'],
+  ])('reads Supabase’s code before its words: %j', async (error, key) => {
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error }
+    expect(await loginAction(null, form({ email: someone(), password: 'secret-pass' }))).toEqual({
+      ok: false,
+      key,
+      mascotState: 'problem',
+    })
+  })
+
+  it('does not guess from the words once there is a code it does not know', async () => {
+    const error = { code: 'unexpected_failure', message: 'Invalid response from the database' }
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error }
+    expect(await loginAction(null, form({ email: someone(), password: 'secret-pass' }))).toEqual({
+      ok: false,
+      key: 'auth.err.signIn',
+      params: { detail: isolate('Invalid response from the database') },
+      mascotState: 'problem',
+    })
+  })
+
+  it('stops the eleventh attempt for one e-mail from one address, without asking Supabase', async () => {
+    const email = someone()
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
+    for (let attempt = 0; attempt < 10; attempt++) {
+      expect(await loginAction(null, form({ email, password: 'wrong' }))).toMatchObject({ key: 'auth.err.credentials' })
+    }
+    expect(await loginAction(null, form({ email, password: 'wrong' }))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(authCalls(state.db, 'signInWithPassword')).toHaveLength(10)
+  })
+
+  it('counts one e-mail in any letter case as the same person', async () => {
+    const email = someone()
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
+    for (let attempt = 0; attempt < 10; attempt++) await loginAction(null, form({ email, password: 'wrong' }))
+    expect(await loginAction(null, form({ email: email.toUpperCase(), password: 'wrong' }))).toMatchObject({
+      key: 'auth.err.tooMany',
+    })
+  })
+
+  it('buys no extra tries with a forged X-Forwarded-For prefix', async () => {
+    const email = someone()
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
+    const fromBehindAProxy = (forged: string) =>
+      new Headers({ host: 'dashboard.uwumat9.com', 'x-forwarded-for': `${forged}, 203.0.113.9` })
+    for (let attempt = 0; attempt < 10; attempt++) {
+      state.headers = fromBehindAProxy(`10.0.0.${attempt}`)
+      await loginAction(null, form({ email, password: 'wrong' }))
+    }
+    state.headers = fromBehindAProxy('10.9.9.9')
+    expect(await loginAction(null, form({ email, password: 'wrong' }))).toMatchObject({ key: 'auth.err.tooMany' })
+  })
+
+  it('takes the address from cf-connecting-ip, which a client cannot set', async () => {
+    const email = someone()
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
+    for (let attempt = 0; attempt < 10; attempt++) {
+      state.headers = new Headers({ 'cf-connecting-ip': '198.51.100.20', 'x-forwarded-for': `10.0.0.${attempt}` })
+      await loginAction(null, form({ email, password: 'wrong' }))
+    }
+    expect(await loginAction(null, form({ email, password: 'wrong' }))).toMatchObject({ key: 'auth.err.tooMany' })
+    state.headers = new Headers({ 'cf-connecting-ip': '198.51.100.21' })
+    expect(await loginAction(null, form({ email, password: 'wrong' }))).toMatchObject({ key: 'auth.err.credentials' })
+  })
+
+  it('works on one host with no configured origins — the callback from the request, the landing relative', async () => {
+    vi.stubEnv('APP_URL', '')
+    vi.stubEnv('DASHBOARD_URL', '')
+    state.headers = new Headers({ host: 'localhost:3000' })
+    await loginAction(null, form({ mode: 'magic', email: someone() }))
+    expect(authCalls(state.db, 'signInWithOtp')[0]?.args).toMatchObject({
+      options: { emailRedirectTo: 'http://localhost:3000/auth/callback' },
+    })
+    await expect(loginAction(null, form({ email: someone(), password: 'secret-pass' }))).rejects.toMatchObject(
+      redirectedTo('/overview'),
+    )
+  })
+})
+
+describe('signupAction', () => {
+  const valid = () => ({ email: someone(), password: 'a-long-pass', name: 'Nile Street Bakery' })
+
+  it.each([
+    [{ email: 'not-an-address' }, 'auth.err.emailInvalid', undefined],
+    [{ password: 'short' }, 'pw.err.length', { min: 8, max: 72 }],
+    [{ password: 'x'.repeat(73) }, 'pw.err.length', { min: 8, max: 72 }],
+    [{ name: 'A' }, 'acct.err.name', undefined],
+  ])('names the first field it cannot use: %j', async (override, key, params) => {
+    expect(await signupAction(null, form({ ...valid(), ...override }))).toEqual({
+      ok: false,
+      key,
+      ...(params ? { params } : {}),
+      mascotState: 'problem',
+    })
+    expect(state.db.calls).toEqual([])
+  })
+
+  it('creates the account, names the organization after the person, and asks for the confirmation', async () => {
+    const fields = valid()
+    expect(await signupAction(null, form({ ...fields, next: '/invite/9f2c' }))).toEqual({
+      ok: true,
+      key: 'auth.signupSent',
+      mascotState: 'email',
+    })
+    expect(authCalls(state.db, 'signUp')[0]?.args).toEqual({
+      email: fields.email,
+      password: fields.password,
+      options: {
+        emailRedirectTo: `${CALLBACK}?next=${encodeURIComponent('/invite/9f2c')}`,
+        data: { display_name: fields.name, name: fields.name, org_name: fields.name },
+      },
+    })
+  })
+
+  it('says so when the address already has an account (Supabase answers with no identities)', async () => {
+    state.db.auth.signUp = { data: { user: { id: 'u-old', identities: [] }, session: null }, error: null }
+    expect(await signupAction(null, form(valid()))).toMatchObject({ ok: false, key: 'auth.err.registered' })
+  })
+
+  it('goes straight to the page it started from when confirmations are off', async () => {
+    state.db.auth.signUp = { data: { user: { id: 'u-new', identities: [{ id: 'i' }] }, session: { access_token: 's' } }, error: null }
+    await expect(signupAction(null, form({ ...valid(), next: '/invite/9f2c' }))).rejects.toMatchObject(
+      redirectedTo(`${DASHBOARD}/invite/9f2c`),
+    )
+  })
+
+  it.each([
+    ['User already registered', 'auth.err.registered', undefined],
+    ['Password should be at least 6 characters.', 'pw.err.weak', undefined],
+    ['Email rate limit exceeded', 'auth.err.tooMany', undefined],
+    ['Database error saving new user', 'auth.err.signUp', { detail: isolate('Database error saving new user') }],
+  ])('says what Supabase refused: %j', async (message, key, params) => {
+    state.db.auth.signUp = { data: { user: null, session: null }, error: { message } }
+    expect(await signupAction(null, form(valid()))).toEqual({
+      ok: false,
+      key,
+      ...(params ? { params } : {}),
+      mascotState: 'problem',
+    })
+  })
+
+  it.each([
+    [{ code: 'user_already_exists', message: 'Wording Supabase may change tomorrow' }, 'auth.err.registered'],
+    [{ code: 'email_exists', message: 'Wording Supabase may change tomorrow' }, 'auth.err.registered'],
+    [{ code: 'weak_password', message: 'Wording Supabase may change tomorrow' }, 'pw.err.weak'],
+    [{ code: 'over_email_send_rate_limit', message: 'Wording Supabase may change tomorrow' }, 'auth.err.tooMany'],
+  ])('reads Supabase’s code before its words: %j', async (error, key) => {
+    state.db.auth.signUp = { data: { user: null, session: null }, error }
+    expect(await signupAction(null, form(valid()))).toEqual({ ok: false, key, mascotState: 'problem' })
+  })
+
+  it('does not call a database failure a weak password because its words mention one', async () => {
+    const error = { code: 'unexpected_failure', message: 'Database error saving password hash' }
+    state.db.auth.signUp = { data: { user: null, session: null }, error }
+    expect(await signupAction(null, form(valid()))).toEqual({
+      ok: false,
+      key: 'auth.err.signUp',
+      params: { detail: isolate('Database error saving password hash') },
+      mascotState: 'problem',
+    })
+  })
+
+  it('allows five sign-ups for one e-mail from one address in ten minutes', async () => {
+    const fields = valid()
+    state.db.auth.signUp = { data: { user: null, session: null }, error: { message: 'Email rate limit exceeded' } }
+    for (let attempt = 0; attempt < 5; attempt++) await signupAction(null, form(fields))
+    state.db.auth.signUp = undefined
+    expect(await signupAction(null, form(fields))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(authCalls(state.db, 'signUp')).toHaveLength(5)
+  })
+})
+
+describe('forgotPasswordAction', () => {
+  it.each(['', '   ', 'not-an-address'])('refuses something that is not an address: %j', async (email) => {
+    expect(await forgotPasswordAction(null, form({ email }))).toMatchObject({ ok: false, key: 'auth.err.emailInvalid' })
+    expect(state.db.calls).toEqual([])
+  })
+
+  it('sends a reset whose link lands on the page that sets the new password', async () => {
+    const email = someone()
+    expect(await forgotPasswordAction(null, form({ email }))).toEqual({ ok: true, key: 'auth.resetSent', mascotState: 'email' })
+    expect(authCalls(state.db, 'resetPasswordForEmail')[0]?.args).toEqual({
+      email,
+      options: { redirectTo: `${CALLBACK}?next=${encodeURIComponent('/account/password')}` },
+    })
+  })
+
+  it('says to wait when Supabase has sent too many e-mails', async () => {
+    state.db.auth.resetPasswordForEmail = { data: {}, error: { code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' } }
+    expect(await forgotPasswordAction(null, form({ email: someone() }))).toMatchObject({ ok: false, key: 'auth.err.tooMany' })
+  })
+
+  it('allows five resets for one e-mail from one address in ten minutes', async () => {
+    const email = someone()
+    for (let attempt = 0; attempt < 5; attempt++) await forgotPasswordAction(null, form({ email }))
+    expect(await forgotPasswordAction(null, form({ email }))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(authCalls(state.db, 'resetPasswordForEmail')).toHaveLength(5)
+  })
+})
+
+describe('googleOAuthAction', () => {
+  it('sends the browser to Google with the landing page in the callback', async () => {
+    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(
+      redirectedTo('https://accounts.google.com/o/oauth2/v2/auth?client_id=fake'),
+    )
+    expect(authCalls(state.db, 'signInWithOAuth')[0]?.args).toEqual({
+      provider: 'google',
+      options: {
+        redirectTo: `${CALLBACK}?next=${encodeURIComponent('/invite/9f2c')}`,
+        queryParams: { access_type: 'offline', prompt: 'select_account' },
+      },
+    })
+  })
+
+  it('never puts a foreign `next` into the callback', async () => {
+    await expect(googleOAuthAction(form({ next: '//evil.example' }))).rejects.toBeInstanceOf(state.Redirected)
+    expect(authCalls(state.db, 'signInWithOAuth')[0]?.args).toMatchObject({ options: { redirectTo: CALLBACK } })
+  })
+
+  it('goes back to the sign-in page with a reason when the start is refused', async () => {
+    state.db.auth.signInWithOAuth = { data: { provider: 'google', url: null }, error: { message: 'Unsupported provider' } }
+    await expect(googleOAuthAction(form({}))).rejects.toMatchObject(redirectedTo('/login?error=google_oauth'))
+  })
+})

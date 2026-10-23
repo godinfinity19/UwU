@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { fail, type ActionResult } from '@/lib/action-result'
 import type { MessageKey } from '@/lib/messages'
-import { oneLine } from '@/lib/text'
+import { isolate, oneLine } from '@/lib/text'
 
 /**
  * The password rules, in one place for the sign-up form, its server action and
@@ -42,5 +42,5 @@ const AUTH_REFUSALS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKe
 /** What to tell the person when Supabase refused the new password. */
 export function passwordRefusal(error: { readonly code?: string; readonly message: string }): ActionResult {
   const known = error.code ? AUTH_REFUSALS.get(error.code) : undefined
-  return known ? fail(known) : fail('pw.err.failed', { detail: oneLine(error.message) })
+  return known ? fail(known) : fail('pw.err.failed', { detail: isolate(oneLine(error.message)) })
 }

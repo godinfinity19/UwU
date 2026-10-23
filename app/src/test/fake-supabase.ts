@@ -12,6 +12,10 @@
  * `failures` makes a table (or one operation on it) answer with an error, and
  * `beforeWrite` lets a test change the world between an action's read and its
  * write — the race a conditional update exists to win.
+ *
+ * Auth is recorded the same way: every `auth.*` call lands in `calls` with its
+ * arguments (`auth.signUp`, `auth.updateUser`, …) and answers from `auth`, or
+ * with an ordinary success when a test did not say otherwise.
  */
 
 export type Row = Record<string, unknown>
@@ -31,6 +35,26 @@ export type RecordedQuery = {
 export type RecordedCall = { readonly client: ClientKind; readonly fn: string; readonly args: unknown }
 
 type DbError = { code: string; message: string }
+
+export type AuthMethod =
+  | 'signInWithPassword'
+  | 'signInWithOtp'
+  | 'signUp'
+  | 'resetPasswordForEmail'
+  | 'updateUser'
+  | 'signInWithOAuth'
+export type AuthAnswer = { data: unknown; error: { message: string; code?: string } | null }
+
+/** What Supabase Auth answers when a call succeeds and nothing else is asked for. */
+const AUTH_SUCCESS: Readonly<Record<AuthMethod, () => unknown>> = {
+  signInWithPassword: () => ({ user: { id: 'u-1' }, session: { access_token: 'session' } }),
+  signInWithOtp: () => ({ user: null, session: null }),
+  // confirmations on: a new user with an identity, no session yet
+  signUp: () => ({ user: { id: 'u-new', identities: [{ id: 'identity-1' }] }, session: null }),
+  resetPasswordForEmail: () => ({}),
+  updateUser: () => ({ user: { id: 'u-1' } }),
+  signInWithOAuth: () => ({ provider: 'google', url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=fake' }),
+}
 
 /** The chainable surface the server code calls; awaiting it settles the query. */
 export type FakeQuery = PromiseLike<unknown> & {
@@ -61,10 +85,12 @@ export type FakeDatabase = {
   queries: RecordedQuery[]
   calls: RecordedCall[]
   user: { id: string } | null
+  /** how Supabase Auth answers each method; unset = success */
+  auth: Partial<Record<AuthMethod, AuthAnswer>>
 }
 
 export function fakeDatabase(): FakeDatabase {
-  return { tables: {}, failures: {}, functions: {}, queries: [], calls: [], user: { id: 'u-1' } }
+  return { tables: {}, failures: {}, functions: {}, queries: [], calls: [], user: { id: 'u-1' }, auth: {} }
 }
 
 const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g
@@ -116,8 +142,20 @@ type Settled = { data: Row[] | null; error: DbError | null; count: number | null
 
 /** A client over `db`, labelled so a test can tell the person's client from the service role. */
 export function fakeClient(db: FakeDatabase, client: ClientKind) {
+  const answer = async (method: AuthMethod, args: unknown): Promise<AuthAnswer> => {
+    db.calls.push({ client, fn: `auth.${method}`, args })
+    return db.auth[method] ?? { data: AUTH_SUCCESS[method](), error: null }
+  }
   return {
-    auth: { getUser: async () => ({ data: { user: db.user }, error: null }) },
+    auth: {
+      getUser: async () => ({ data: { user: db.user }, error: null }),
+      signInWithPassword: (args: unknown) => answer('signInWithPassword', args),
+      signInWithOtp: (args: unknown) => answer('signInWithOtp', args),
+      signUp: (args: unknown) => answer('signUp', args),
+      resetPasswordForEmail: (email: string, options?: unknown) => answer('resetPasswordForEmail', { email, options }),
+      updateUser: (args: unknown) => answer('updateUser', args),
+      signInWithOAuth: (args: unknown) => answer('signInWithOAuth', args),
+    },
     rpc: async (fn: string, args: Record<string, unknown>) => {
       db.calls.push({ client, fn, args })
       const handler = db.functions[fn]
@@ -217,4 +255,9 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
 /** The queries one client made, for asserting on writes. */
 export function queriesBy(db: FakeDatabase, client: ClientKind): RecordedQuery[] {
   return db.queries.filter((q) => q.client === client)
+}
+
+/** The calls made to one Supabase Auth method, in order. */
+export function authCalls(db: FakeDatabase, method: AuthMethod): RecordedCall[] {
+  return db.calls.filter((call) => call.fn === `auth.${method}`)
 }
