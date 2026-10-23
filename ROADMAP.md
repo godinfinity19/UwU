@@ -317,6 +317,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-23 — `SEC-6` → `CL-64`: sign-in limits shared across isolates** through the Workers Rate Limiting binding, on top of the per-isolate window; proven on workerd.
 - **2026-10-23 — `SEC-7` → `CL-63` (ADR-073): a nonce per request; 'unsafe-inline' leaves script-src.** Verified on the built Worker under workerd, not only on `next start`.
 - **2026-10-23 — `W-16` + `W-19` → `CL-62`: the mascot rewritten small and honest.** 744 → 206 lines + a pure `mascot-popup.ts` with 8 tests; words are keys in both languages; the popup is glass and a landmark. Found and fixed: the failed-sign-in popup looped every 5 s (14 popups in 30 s → 2).
 - **2026-10-23 — `PRD-13` → `CL-61`: the whole public site paints in the visitor's language.** `app/(site)/` + one layout reading the cookie; `lib/site-paths.ts` with a test against the folder. Free on the Worker because OpenNext's default cache already rendered every page per request (ISSUES §3).

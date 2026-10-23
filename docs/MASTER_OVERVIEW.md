@@ -61,7 +61,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |
 | `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, formatting, the pinned instant | |
-| `guardrails/rate-limit.ts` | in-memory login limiter | per isolate on Workers (`SEC-6`) |
+| `guardrails/rate-limit.ts` · `guardrails/edge-limiter.ts` | the sign-in limits: the isolate's window and the Workers Rate Limiting binding (`withinLimits`) | the binding is per Cloudflare location and approximate (`CL-64`) |
 
 ## 3. Request flow — the dashboard
 

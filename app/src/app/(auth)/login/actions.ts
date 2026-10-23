@@ -7,7 +7,8 @@ import { z } from 'zod'
 import { fail, succeed, type ActionResult } from '@/lib/action-result'
 import { callbackUrl, landingPath } from '@/lib/auth/landing'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/auth/password'
-import { rateLimit } from '@/lib/guardrails/rate-limit'
+import { AUTH_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter'
+import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
 import type { MessageKey, Params } from '@/lib/messages'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { isolate, oneLine } from '@/lib/text'
@@ -20,12 +21,13 @@ import type { UwuState } from '@/components/uwu/Uwu'
  */
 export type LoginState = (ActionResult & { readonly mascotState?: UwuState }) | null
 
-const LOGIN_LIMIT = 10
-const LOGIN_WINDOW_MS = 5 * 60 * 1000
-const SIGNUP_LIMIT = 5
-const SIGNUP_WINDOW_MS = 10 * 60 * 1000
-const RESET_LIMIT = 5
-const RESET_WINDOW_MS = 10 * 60 * 1000
+/**
+ * Per e-mail and address, in this isolate. The Workers binding adds a
+ * one-minute limit shared across the location (`wrangler.jsonc`, ISSUES `SEC-6`).
+ */
+const LOGIN_POLICY: RateLimitPolicy = { limit: 10, windowMs: 5 * 60 * 1000 }
+const SIGNUP_POLICY: RateLimitPolicy = { limit: 5, windowMs: 10 * 60 * 1000 }
+const RESET_POLICY: RateLimitPolicy = { limit: 5, windowMs: 10 * 60 * 1000 }
 /** Where a reset e-mail lands: the page that actually sets the new password (BUG-9). */
 const RESET_LANDING = '/account/password'
 
@@ -74,8 +76,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!email) return problem('auth.err.email')
 
   // Brute-force guardrail (Constitution §8).
-  const limit = rateLimit(await rateLimitKey('login', email), LOGIN_LIMIT, LOGIN_WINDOW_MS)
-  if (!limit.allowed) return problem('auth.err.tooMany')
+  if (!(await underLimits('login', email, LOGIN_POLICY))) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -129,8 +130,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   const { email, password, name } = parsed.data
   const landing = landingPath(formData.get('next'))
 
-  const limit = rateLimit(await rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
-  if (!limit.allowed) return problem('auth.err.tooMany')
+  if (!(await underLimits('signup', email, SIGNUP_POLICY))) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -164,8 +164,7 @@ export async function forgotPasswordAction(
   const email = String(formData.get('email') ?? '').trim()
   if (!email || !email.includes('@')) return problem('auth.err.emailInvalid')
 
-  const limit = rateLimit(await rateLimitKey('reset', email), RESET_LIMIT, RESET_WINDOW_MS)
-  if (!limit.allowed) return problem('auth.err.tooMany')
+  if (!(await underLimits('reset', email, RESET_POLICY))) return problem('auth.err.tooMany')
 
   const supabase = await createSupabaseServerClient()
   const callbackOrigin = dashboardUrl() || (await getOrigin())
@@ -183,6 +182,10 @@ export async function forgotPasswordAction(
  * the client sent, so keying on the whole header let anyone rotate a fake
  * prefix and reset their own limit.
  */
+async function underLimits(action: string, email: string, policy: RateLimitPolicy): Promise<boolean> {
+  return withinLimits(await rateLimitKey(action, email), policy, sharedLimiter(AUTH_LIMITER))
+}
+
 async function rateLimitKey(action: string, email: string): Promise<string> {
   const h = await headers()
   const forwarded = h.get('x-forwarded-for')?.split(',').at(-1)?.trim()

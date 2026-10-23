@@ -23,7 +23,13 @@ const state = vi.hoisted(() => {
       super(`redirect → ${url}`)
     }
   }
-  return { db: null as unknown as FakeDatabase, headers: new Headers(), Redirected }
+  return {
+    db: null as unknown as FakeDatabase,
+    headers: new Headers(),
+    Redirected,
+    /** The Workers binding when "on the Worker"; undefined is every other runtime. */
+    shared: undefined as undefined | { limit: (options: { key: string }) => Promise<{ success: boolean }> },
+  }
 })
 
 vi.mock('next/headers', () => ({ headers: async () => state.headers }))
@@ -33,6 +39,7 @@ vi.mock('next/navigation', () => ({
   },
 }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
+vi.mock('@/lib/guardrails/edge-limiter', () => ({ AUTH_LIMITER: 'AUTH_RATE_LIMITER', sharedLimiter: () => state.shared }))
 
 const { forgotPasswordAction, googleOAuthAction, loginAction, signupAction } = await import('./actions')
 
@@ -63,6 +70,7 @@ beforeEach(() => {
   state.db = fakeDatabase()
   state.db.user = null
   state.headers = new Headers({ host: 'dashboard.uwumat9.com', 'cf-connecting-ip': '198.51.100.7' })
+  state.shared = undefined
   vi.stubEnv('APP_URL', 'https://uwumat9.com')
   vi.stubEnv('DASHBOARD_URL', DASHBOARD)
 })
@@ -206,6 +214,35 @@ describe('loginAction', () => {
     expect(await loginAction(null, form({ email, password: MISTYPED }))).toMatchObject({ key: 'auth.err.tooMany' })
     state.headers = new Headers({ 'cf-connecting-ip': '198.51.100.21' })
     expect(await loginAction(null, form({ email, password: MISTYPED }))).toMatchObject({ key: 'auth.err.credentials' })
+  })
+
+  it('on the Worker, also asks the location-wide limit — and a refusal there stops it before Supabase', async () => {
+    const email = someone()
+    const asked: string[] = []
+    state.shared = { limit: async ({ key }) => (asked.push(key), { success: false }) }
+    expect(await loginAction(null, form({ email, password: TYPED }))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(asked).toEqual([`login:${email}:198.51.100.7`])
+    expect(authCalls(state.db, 'signInWithPassword')).toEqual([])
+  })
+
+  it('does not ask the location-wide limit once this isolate has already refused', async () => {
+    const email = someone()
+    state.db.auth.signInWithPassword = { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } }
+    for (let attempt = 0; attempt < 10; attempt++) await loginAction(null, form({ email, password: MISTYPED }))
+    let asked = 0
+    state.shared = { limit: async () => (asked++, { success: true }) }
+    expect(await loginAction(null, form({ email, password: MISTYPED }))).toMatchObject({ key: 'auth.err.tooMany' })
+    expect(asked).toBe(0)
+  })
+
+  it('lets people sign in when the location-wide limiter itself fails', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    state.shared = { limit: async () => Promise.reject(new Error('binding unavailable')) }
+    const email = someone()
+    await expect(loginAction(null, form({ email, password: TYPED }))).rejects.toMatchObject(redirectedTo(`${DASHBOARD}/overview`))
+    expect(authCalls(state.db, 'signInWithPassword')).toHaveLength(1)
+    expect(quiet.mock.calls.flat().join(' ')).not.toContain(email)
+    quiet.mockRestore()
   })
 
   it('works on one host with no configured origins — the callback from the request, the landing relative', async () => {
