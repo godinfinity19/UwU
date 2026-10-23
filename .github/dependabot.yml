@@ -8,6 +8,12 @@ version: 2
 # (GitHub sends those regardless of the schedule below), everything else is
 # grouped into one weekly PR, and major bumps are excluded from the group so a
 # breaking change is never buried inside a routine batch.
+#
+# `cooldown` (ISSUES `SEC-32`): a version is proposed only once it has been
+# public for a week. A hijacked package is usually caught and pulled within
+# days; this project adopts releases at least two weeks old by hand, and a
+# week keeps the routine PR from offering one published an hour ago. It does
+# not delay security updates — GitHub sends those regardless.
 
 updates:
   # The Next.js app. This is the only package.json with a lockfile — the root
@@ -20,6 +26,8 @@ updates:
       time: '06:00'
       timezone: Africa/Cairo
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     labels: [dependencies]
     commit-message:
       prefix: chore
@@ -32,9 +40,10 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
     ignore:
-      # Next 14 is pinned deliberately: the App Router internals this app uses
-      # (Server Actions, the `@supabase/ssr` cookie bridge) shift between majors.
-      # Moving to 15 is a planned migration, not a dependency bump.
+      # Next majors are planned migrations, not dependency bumps: the App Router
+      # internals this app uses (Server Actions, the `@supabase/ssr` cookie
+      # bridge) shift between them. 14 → 15 was ADR-064; 16 will be its own.
+      # framer-motion follows the same rule (ADR-072).
       - dependency-name: next
         update-types: [version-update:semver-major]
       - dependency-name: react
@@ -45,13 +54,19 @@ updates:
       # is enforced in (ADR-036). That is a rewrite, not an update.
       - dependency-name: tailwindcss
         update-types: [version-update:semver-major]
+      - dependency-name: framer-motion
+        update-types: [version-update:semver-major]
 
   # The CI workflow's own actions. These are the most commonly forgotten
-  # dependency in any repository, and they run with a token.
+  # dependency in any repository, and they run with a token — so the workflows
+  # pin each one to a commit (`@<sha> # vX.Y.Z`); a tag can be moved to other
+  # code, a commit cannot. Dependabot reads the comment and bumps both.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     labels: [dependencies, ci]
     commit-message:
       prefix: chore
