@@ -71,7 +71,10 @@ const clockFmt = memo(
       numberingSystem: NUMERALS,
     }),
 );
-const relFmt = memo((l) => new Intl.RelativeTimeFormat(tagOf(l), { numeric: 'auto', style: 'short' }));
+/* `ar-EG` counts in Arabic-Indic digits by default, and every other figure on the page is Western (NUMERALS) —
+   so "changed ٣٥ min ago" sat beside "11:15". The digits go in the tag (`-u-nu-latn`): TypeScript's
+   `RelativeTimeFormatOptions` does not declare `numberingSystem`, though the runtimes accept it. */
+const relFmt = memo((l) => new Intl.RelativeTimeFormat(`${tagOf(l)}-u-nu-${NUMERALS}`, { numeric: 'auto', style: 'short' }));
 
 /* ── numbers ───────────────────────────────────────────────────────────────── */
 
