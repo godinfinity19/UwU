@@ -41,7 +41,7 @@ export function CallToAction() {
               </div>
             </div>
             <div className="hidden justify-self-center lg:block">
-              <Uwu state="welcome" size={168} />
+              <Uwu state="welcome" size={168} label={t('mascot.welcome')} />
             </div>
           </div>
         </div>

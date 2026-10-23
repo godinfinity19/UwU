@@ -52,7 +52,7 @@ export function UserCard({
   role: MemberRole;
 }) {
   const t = useT();
-  const mascot = useMascot('welcome');
+  const { flash } = useMascot();
 
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -64,7 +64,7 @@ export function UserCard({
     if (signingOut) return;
     setSigningOut(true);
     setOpen(false);
-    mascot.flash('welcome', 2500);
+    flash('welcome', 2500, { title: t('acct.signingOut') });
     try {
       const res = await fetch('/api/auth/signout', { method: 'POST', credentials: 'include', cache: 'no-store' });
       const data = (await res.json().catch(() => null)) as { redirectTo?: string } | null;
@@ -72,7 +72,7 @@ export function UserCard({
     } catch {
       window.location.href = '/api/auth/signout';
     }
-  }, [mascot, signingOut]);
+  }, [flash, signingOut, t]);
 
   const place = useCallback(() => {
     if (trigger.current) setRect(trigger.current.getBoundingClientRect());

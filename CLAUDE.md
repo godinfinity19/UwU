@@ -276,6 +276,9 @@ No half-features. No dead buttons. No silent skips.
   and `(site)/layout.tsx` read `readLocale()` and nest `PrefsProvider`. A new public page goes in
   `app/(site)/` and its path in `lib/site-paths.ts` (`site-paths.test.ts` holds the two together) —
   check the other language from the first frame with the CPU throttled, not from a screenshot.
+- **The mascot** (`components/uwu/`): its words are keys (`mascot.*`) chosen in `mascot-popup.ts`, only for the poses something
+  raises; the popup is a glass `.sheet` and an `aside` landmark. Depend on its stable controls in effects
+  (`const { flash } = useMascot()`), never on the whole value — that loop is ISSUES §3.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
   the organisation group + help + account are behind the top-bar menu, search is a button.
 - **The public site (ADR-063) is built from the same parts.** `_site/content.ts` holds only what

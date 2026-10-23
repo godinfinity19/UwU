@@ -24,18 +24,18 @@ import { useT } from '@/lib/prefs';
  */
 export function SignupFormShell({ mainSiteUrl, next }: { mainSiteUrl: string; next?: string }) {
   const [state, formAction] = useActionState<LoginState, FormData>(signupAction, null);
-  const mascot = useMascot('welcome');
+  const { flash, setRestState } = useMascot();
   const t = useT();
 
   useEffect(() => {
     if (!state) return;
     if (state.mascotState === 'email' || state.ok) {
-      mascot.setRestState('email');
-      mascot.flash('email', 15000);
+      setRestState('email');
+      flash('email', 15000);
     } else {
-      mascot.flash('problem', 5000);
+      flash('problem', 5000);
     }
-  }, [state, mascot]);
+  }, [state, flash, setRestState]);
 
   return (
     <div>

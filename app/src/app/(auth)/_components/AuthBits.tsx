@@ -172,10 +172,10 @@ const BADGE_BY_STATE = new Map<string, BadgeCopy>([
 ]);
 
 export function AuthMascotBadge({ subtitleKey }: { subtitleKey?: MessageKey }) {
-  const mascot = useMascot('welcome');
+  const { state: pose } = useMascot();
   const t = useT();
 
-  const active = BADGE_BY_STATE.get(mascot.state) ?? BADGE_READY;
+  const active = BADGE_BY_STATE.get(pose) ?? BADGE_READY;
   const displayLabel = t(subtitleKey ?? active.label);
 
   return (
@@ -205,13 +205,13 @@ export function GoogleOAuthButton({ labelKey, next }: { labelKey: MessageKey; ne
 
 function GoogleOAuthInnerButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
   const { pending } = useFormStatus();
-  const mascot = useMascot('welcome');
+  const { flash } = useMascot();
 
   useEffect(() => {
     if (pending) {
-      mascot.flash('working', 8000);
+      flash('working', 8000);
     }
-  }, [pending, mascot]);
+  }, [pending, flash]);
 
   return (
     <button
@@ -345,13 +345,13 @@ export function AuthField({
  */
 export function AuthSubmit({ label, pending }: { label: string; pending: string }) {
   const { pending: busy } = useFormStatus();
-  const mascot = useMascot('welcome');
+  const { flash } = useMascot();
 
   useEffect(() => {
     if (busy) {
-      mascot.flash('working', 6000);
+      flash('working', 6000);
     }
-  }, [busy, mascot]);
+  }, [busy, flash]);
 
   return (
     <button

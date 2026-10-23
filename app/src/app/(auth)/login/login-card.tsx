@@ -22,21 +22,21 @@ type Mode = 'password' | 'magic';
 export function LoginCard({ supabaseConfigured = true, next }: { supabaseConfigured?: boolean; next?: string }) {
   const [mode, setMode] = useState<Mode>('password');
   const [state, formAction] = useActionState<LoginState, FormData>(loginAction, null);
-  const mascot = useMascot('welcome');
+  const { flash, setRestState } = useMascot();
   const t = useT();
   const magic = mode === 'magic';
 
   useEffect(() => {
     if (!state) return;
     if (state.mascotState === 'email') {
-      mascot.setRestState('email');
-      mascot.flash('email', 12000);
+      setRestState('email');
+      flash('email', 12000);
     } else if (state.ok) {
-      mascot.flash('login', 3000);
+      flash('login', 3000);
     } else {
-      mascot.flash('problem', 5000);
+      flash('problem', 5000);
     }
-  }, [state, mascot]);
+  }, [state, flash, setRestState]);
 
   return (
     <div>
