@@ -53,6 +53,7 @@ import { n8nGraph } from './graph';
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 250;
+const BAD_REQUEST = 400;
 
 const listEnvelope = <T extends z.ZodTypeAny>(item: T) =>
   z.object({ data: z.array(item), nextCursor: z.string().nullish() });
@@ -193,9 +194,18 @@ export class N8nEngine implements AutomationEnginePort {
    * version, which can differ from the latest save; otherwise the latest save
    * is the one. `excludePinnedData`: sample data pinned to nodes is the
    * customer's data, and stays on their engine.
+   *
+   * An n8n older than that parameter validates its query against its own spec
+   * and refuses one it does not know with a 400; it is asked once more without
+   * it. The pinned data then reaches this Worker, and the schema drops it at
+   * the parse like every field it does not name — it is never kept or sent on.
    */
   async getWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<EngineWorkflowGraph>> {
-    const res = await call(creds, { path: `/workflows/${encodeURIComponent(workflowId)}?excludePinnedData=true` }, workflowDocument);
+    const path = `/workflows/${encodeURIComponent(workflowId)}`;
+    let res = await call(creds, { path: `${path}?excludePinnedData=true` }, workflowDocument);
+    if (!res.ok && res.error.kind === 'rejected' && res.error.status === BAD_REQUEST) {
+      res = await call(creds, { path }, workflowDocument);
+    }
     if (!res.ok) return res;
     const runs = res.value.activeVersion ?? res.value;
     return engineOk(n8nGraph(runs.nodes, runs.connections));

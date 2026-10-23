@@ -178,6 +178,21 @@ describe('getWorkflow', () => {
     expect(res.ok && res.value.steps.map((s) => s.name)).toEqual(['Hook'])
   })
 
+  it('asks an n8n that does not know excludePinnedData once more without it, and still keeps none of the pinned data', async () => {
+    respond((url) =>
+      url.includes('excludePinnedData')
+        ? json({ message: "Unknown query parameter 'excludePinnedData'" }, 400)
+        : json(definition([hook, sheet])),
+    )
+    const res = await engine.getWorkflow(creds, 'Xy12')
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://n8n.example.com/api/v1/workflows/Xy12?excludePinnedData=true',
+      'https://n8n.example.com/api/v1/workflows/Xy12',
+    ])
+    expect(res.ok && res.value.steps.map((s) => s.name)).toEqual(['Hook', 'Sheet'])
+    expect(JSON.stringify(res)).not.toContain('customer@example.com')
+  })
+
   it('skips a node it cannot read instead of failing the workflow, and reports a missing workflow as n8n did', async () => {
     respond(() => json(definition([hook, { name: 'Broken' }, sheet])))
     const res = await engine.getWorkflow(creds, 'a/b')
