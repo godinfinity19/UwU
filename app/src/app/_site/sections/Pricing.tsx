@@ -26,7 +26,7 @@ export function Pricing({ as = 'section' }: { as?: 'section' | 'page' }) {
       <RevealGroup className="mx-auto mt-12 grid max-w-[1040px] gap-4 lg:grid-cols-3">
         {PLAN_ORDER.map((plan) => (
           <RevealItem key={plan} className="flex">
-            <PlanCard plan={plan} />
+            <PlanCard plan={plan} titleLevel={as === 'page' ? 'h2' : 'h3'} />
           </RevealItem>
         ))}
       </RevealGroup>
@@ -34,7 +34,7 @@ export function Pricing({ as = 'section' }: { as?: 'section' | 'page' }) {
   );
 }
 
-function PlanCard({ plan }: { plan: PlanId }) {
+function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' | 'h3' }) {
   const { locale } = usePrefs();
   const t = useT();
   const copy = siteCopy(locale);
@@ -48,9 +48,9 @@ function PlanCard({ plan }: { plan: PlanId }) {
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sub font-semibold text-ink-900">{t(`bill.plan.${plan}`)}</h3>
+        <Title className="text-sub font-semibold text-ink-900">{t(`bill.plan.${plan}`)}</Title>
         {live ? null : (
-          <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-500 ltr:tracking-wide">
+          <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">
             <Icon name="clock" size={10} strokeWidth={2} />
             {copy.pricing.notLive}
           </span>

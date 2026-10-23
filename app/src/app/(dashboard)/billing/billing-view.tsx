@@ -30,13 +30,13 @@ export function BillingView() {
       <RevealItem>
         <ul className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p, i) => (
-            <li
-              key={p}
-              role="group"
-              aria-disabled="true"
-              aria-label={`${t(`bill.plan.${p}`)} — ${t('cap.soon')}`}
-              className="surface-card flex flex-col gap-3 rounded-card p-5 shadow-hair"
-            >
+            <li key={p} className="flex">
+              <div
+                role="group"
+                aria-disabled="true"
+                aria-label={`${t(`bill.plan.${p}`)} — ${t('cap.soon')}`}
+                className="surface-card flex flex-1 flex-col gap-3 rounded-card p-5 shadow-hair"
+              >
               <div className="flex items-start justify-between gap-2">
                 <p className="eyebrow">{t(`bill.plan.${p}`)}</p>
                 <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-500 ltr:tracking-wide">
@@ -46,6 +46,7 @@ export function BillingView() {
               </div>
               <p className="text-hero font-semibold tracking-tight text-ink-900">{i === 0 ? t('bill.free') : '—'}</p>
               <p className="text-body leading-relaxed text-ink-500">{t(`bill.plan.${p}.sub`)}</p>
+              </div>
             </li>
           ))}
         </ul>

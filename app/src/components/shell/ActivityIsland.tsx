@@ -56,7 +56,6 @@ export function ActivityIsland() {
         type="button"
         onClick={() => setActivityOpen(!activityOpen)}
         aria-expanded={activityOpen}
-        aria-label={t('a11y.activity')}
         className={cn(
           'glass-tile flex h-[34px] items-center gap-2 rounded-full ps-2.5 pe-3 text-xs font-medium transition-[background-color,color] duration-150 ease-brand hover:bg-white/85',
           attention > 0 ? 'text-critical-ink' : 'text-ink-700',
@@ -79,7 +78,9 @@ export function ActivityIsland() {
             />
           ) : null}
         </span>
-        <span className="hidden sm:inline">{label}</span>
+        <span className="sr-only">{t('a11y.activity')}: </span>
+        {/* the status is the button's words; on a phone only the dot shows, and the words stay for a screen reader */}
+        <span className="sr-only sm:not-sr-only">{label}</span>
       </button>
 
       <AnimatePresence>

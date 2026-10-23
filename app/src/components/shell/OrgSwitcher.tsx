@@ -274,18 +274,18 @@ export function OrgMark({ org, size = 28 }: { org: OrgSummary; size?: number }) 
   let h = 0;
   for (const ch of org.slug || org.id) h = (h * 31 + ch.charCodeAt(0)) % 360;
 
+  /* painted by CSS, not text — see PersonMark */
   return (
     <span
       aria-hidden
-      className="grid shrink-0 place-items-center rounded-md font-semibold text-white"
+      data-initial={(org.name.trim()[0] ?? '?').toUpperCase()}
+      className="grid shrink-0 place-items-center rounded-md font-semibold text-white before:content-[attr(data-initial)]"
       style={{
         width: size,
         height: size,
         fontSize: Math.round(size * 0.42),
         backgroundColor: `hsl(${h} 42% 34%)`,
       }}
-    >
-      {(org.name.trim()[0] ?? '?').toUpperCase()}
-    </span>
+    />
   );
 }

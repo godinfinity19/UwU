@@ -45,7 +45,7 @@ export function Sidebar({
 
   return (
     <aside className="surface-sidenav sticky top-0 z-30 hidden h-dvh w-[252px] shrink-0 flex-col gap-5 overflow-y-auto px-4 py-5 lg:flex">
-      <Link href="/overview" className="flex items-center gap-[10px] px-1" aria-label={t('app.name')}>
+      <Link href="/overview" className="flex items-center gap-[10px] px-1">
         <Logomark size={30} />
         <span className="flex flex-col leading-none">
           <span className="text-card font-semibold tracking-tight text-ink-900">{t('app.name')}</span>

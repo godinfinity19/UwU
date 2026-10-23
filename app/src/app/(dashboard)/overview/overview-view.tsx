@@ -233,7 +233,7 @@ function Stat({
   badge?: React.ReactNode;
 }) {
   return (
-    <LinkCard href={href} label={label} className="min-h-[128px]">
+    <LinkCard href={href} className="min-h-[128px]">
       <div className="flex items-start justify-between gap-2">
         <span className="eyebrow">{label}</span>
         <span className="flex items-center gap-2">

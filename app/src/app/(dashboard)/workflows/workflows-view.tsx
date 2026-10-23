@@ -120,12 +120,13 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
   const t = useT();
   const soon = entry.state === 'soon';
   return (
-    <li
-      role="group"
-      aria-disabled={soon || undefined}
-      aria-label={`${t(`tpl.${entry.id}.name`)}${soon ? ` — ${t('cap.soon')}` : ''}`}
-      className="surface-card flex h-full flex-col gap-3 rounded-card p-4 shadow-hair"
-    >
+    <li className="flex">
+      <div
+        role="group"
+        aria-disabled={soon || undefined}
+        aria-label={`${t(`tpl.${entry.id}.name`)}${soon ? ` — ${t('cap.soon')}` : ''}`}
+        className="surface-card flex flex-1 flex-col gap-3 rounded-card p-4 shadow-hair"
+      >
       <div className="flex items-start justify-between gap-2">
         <Tag>{t(`wf.cat.${entry.category}`)}</Tag>
         <TemplateSoonBadge id={entry.id} />
@@ -152,6 +153,7 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
           ))}
         </div>
       </dl>
+      </div>
     </li>
   );
 }

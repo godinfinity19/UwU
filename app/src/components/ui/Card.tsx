@@ -55,8 +55,6 @@ export function Card({ children, className, tone = 'paper', flush = false }: Bas
 
 type LinkCardProps = BaseProps & {
   href: string;
-  /** announced to screen readers as the card's purpose */
-  label: string;
   onPointerMove?: (e: ReactPointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: ReactPointerEvent<HTMLElement>) => void;
 };
@@ -73,6 +71,11 @@ type LinkCardProps = BaseProps & {
  * Constraint: no interactive children. Nesting a button or a second anchor inside
  * an `<a>` is invalid HTML and unusable by keyboard. Cards that need inner links
  * use `<Card>` plus explicit row links instead.
+ *
+ * The link is named by what it shows — title, figure and the line under it — never
+ * by a shorter `aria-label`: a label that drops the figure hides the one thing the
+ * card says from a screen reader, and a voice user saying the words on screen
+ * would not match it (WCAG 2.5.3).
  */
 export function LinkCard({
   children,
@@ -80,14 +83,12 @@ export function LinkCard({
   tone = 'paper',
   flush = false,
   href,
-  label,
   onPointerMove,
   onPointerLeave,
 }: LinkCardProps) {
   return (
     <Link
       href={href}
-      aria-label={label}
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
       className={cn(
@@ -120,9 +121,9 @@ export function CardHead({
   return (
     <header className="mb-4 flex min-h-[30px] items-center justify-between gap-3">
       <div className="flex min-w-0 items-baseline gap-2">
-        <h3 id={id} className="truncate text-card font-semibold">
+        <h2 id={id} className="truncate text-card font-semibold">
           {title}
-        </h3>
+        </h2>
         {sub ? <span className="eyebrow shrink-0 whitespace-nowrap">{sub}</span> : null}
       </div>
       {children ? <div className="relative z-10 flex shrink-0 items-center gap-2">{children}</div> : null}

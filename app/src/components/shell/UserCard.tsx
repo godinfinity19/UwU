@@ -110,7 +110,6 @@ export function UserCard({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`${userName} — ${t('nav.account')}`}
         className={cn(
           'glass-tile group/plate flex w-full items-center gap-3 rounded-shell p-[10px] text-start',
           'transition-[background-color,box-shadow] duration-240 ease-brand hover:bg-white/80',
@@ -118,11 +117,12 @@ export function UserCard({
       >
         <PersonMark name={userName} url={avatarUrl} size={38} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body font-semibold leading-tight text-ink-900">{userName}</span>
+          <span className="block truncate text-body font-semibold leading-tight text-ink-900">{userName}</span>{' '}
           <span className="mt-[2px] flex items-center gap-[6px]">
             <Icon name={ROLE_ICON[role]} size={11} className="shrink-0 text-brand-600" />
             <span className="truncate font-mono text-mono-sm uppercase tracking-caps text-ink-500">{roleLabel}</span>
           </span>
+          <span className="sr-only"> — {t('nav.account')}</span>
         </span>
         <Icon
           name="chevron-down"
@@ -195,14 +195,15 @@ export function PersonMark({ name, url, size }: { name: string; url: string | nu
       <img src={url} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
     );
   }
+  /* the letter is painted by CSS, not written as text: it is a picture of the name
+     printed beside it, and as text it would become part of what the control "says" */
   return (
     <span
       aria-hidden
-      className="grid shrink-0 place-items-center rounded-full bg-ink-900 font-semibold text-white shadow-hair"
+      data-initial={name.trim().slice(0, 1).toUpperCase()}
+      className="grid shrink-0 place-items-center rounded-full bg-ink-900 font-semibold text-white shadow-hair before:content-[attr(data-initial)]"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
-    >
-      {name.trim().slice(0, 1).toUpperCase()}
-    </span>
+    />
   );
 }
 

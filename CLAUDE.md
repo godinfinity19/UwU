@@ -282,6 +282,12 @@ No half-features. No dead buttons. No silent skips.
   white light under the text — give it the pane's own class (`className="card …"`), never wrap a
   `Card`. No price is printed while nothing is sold (`content.test.ts`). The `Logomark` is
   `public/brand/logo-96.png` + `unoptimized`: on Workers `/_next/image` returns the original file.
+- **A control is named by what it shows.** No `aria-label` on a control that has visible words — add
+  `sr-only` words for context instead (a shorter label hides the figure from a screen reader and breaks
+  voice control, WCAG 2.5.3); decorative initials are painted (`data-initial` +
+  `before:content-[attr(data-initial)]`), not written; card heads are `h2` under the page's `h1`; a
+  locked card inside a list is `<li>` › `div[role=group]`. Audit with axe-core over the preview pages in
+  both languages at 1440 and 390 — zero findings is the bar, and it is not a WCAG claim.
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
   (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px — and at 390px

@@ -309,9 +309,11 @@ interface without touching the core.
 - [ ] **Owner:** apply migration 0016 (`INF-11`) and connect a Make account — the first live proof of the broker (د-١١) — S
 - [ ] Periodic run sync (Cloudflare Cron Trigger) with a saved cursor per connection, so Make accounts with many scenarios sync fully (`W-21`) — M
 - [ ] The first template builder (a Make blueprint or an n8n workflow) and the first install from the catalogue — L
+- [ ] Run the axe audit in CI (Playwright + axe-core over the preview pages, both languages, two widths) so a regression fails a build instead of waiting for the next manual audit — M
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-23 — axe-core audit to zero.** 38 page/language pairs, 1440px and 390px: label-in-name (link cards, account plate, activity pill, brand link, painted initials), heading order (card heads `h2`, pricing plans by context), list semantics (locked cards inside `<li>`), two contrast misses. Not deployed yet.
 - **2026-10-23 — deployed `d75c625`** (Deploy run `40007119644`, every gate re-run, smoke matched the commit): Arabic first paint on the landing and sign-in pages, auth refusals by code, `SEC-44` (`CL-60`), pinned actions. The owner's next steps are click by click in `OWNER_TASKS` د-٧ with one check query (`supabase/checks/after-0018.sql`, proven by `owner-check.test.ts`). GitGuardian's three incidents were UI labels and a test phrase; the tests no longer write passwords as literals.
 - **2026-10-23 — `SEC-32` → `CL-59`.** Actions pinned to commits in both workflows (same commits `v4` pointed to); Dependabot `cooldown: default-days: 7`; framer-motion majors are planned migrations.
 - **2026-10-23 — Arabic on the first paint.** The landing and the sign-in frame read the language on the server and nest `PrefsProvider` (English flash of ~0.9–1 s at ×4 CPU gone); a nested provider passes a switch outward so the mascot follows. The static public pages still flash — `PRD-13` with three ways out.
