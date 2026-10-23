@@ -24,6 +24,14 @@ import { oneLine } from '@/lib/text';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/**
+ * The most an engine's answer may weigh. A workflow's definition is the largest
+ * thing we read — tens of kilobytes is usual — and an engine is an address a
+ * customer typed, so a body past this is refused rather than held in a Worker
+ * whose memory other requests share.
+ */
+export const MAX_BODY_BYTES = 4 * 1024 * 1024;
+
 /** What a 403 with an empty body is reported as — the status, so the line is never blank. */
 const FORBIDDEN_WITHOUT_BODY = 'HTTP 403';
 
@@ -34,6 +42,47 @@ export type EngineRequest = {
   /** serialised as JSON when present */
   readonly body?: unknown;
 };
+
+type Body = { ok: true; text: string } | { ok: false; reason: 'tooLarge' | 'cutOff' };
+
+/**
+ * The body as text, read no further than `MAX_BODY_BYTES`: refused unread when
+ * it declares more, and abandoned the moment it streams past the limit — a
+ * missing or false `content-length` must not be what decides.
+ */
+async function readBody(res: Response): Promise<Body> {
+  const declared = Number(res.headers.get('content-length') ?? '');
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    await res.body?.cancel().catch(() => undefined);
+    return { ok: false, reason: 'tooLarge' };
+  }
+  if (!res.body) return { ok: true, text: '' };
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { ok: true, text: text + decoder.decode() };
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, reason: 'tooLarge' };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return { ok: false, reason: 'cutOff' };
+  }
+}
+
+/** An error body's most useful line, or `''` when it could not be read. */
+async function errorLine(res: Response): Promise<string> {
+  const body = await readBody(res);
+  return body.ok ? errorDetail(body.text) : '';
+}
 
 type Parsed = { ok: true; value: unknown } | { ok: false };
 
@@ -65,8 +114,10 @@ export function errorDetail(text: string): string {
  * engine's own line (the key is, this request is not — a missing scope or a
  * plan without API access, which a "check your key" message would misdirect);
  * any other non-2xx (3xx included) → `rejected`;
- * a network failure after `resilientFetch`'s retries → `unreachable`;
- * a 2xx whose body is not JSON or not the expected shape → `malformed`.
+ * a network failure after `resilientFetch`'s retries, or a body cut off
+ * mid-way → `unreachable`;
+ * a 2xx whose body is not JSON, not the expected shape, or larger than
+ * `MAX_BODY_BYTES` → `malformed`.
  * An empty 2xx body parses as `null`, which `z.unknown()` accepts.
  */
 export async function requestEngine<T>(
@@ -92,14 +143,19 @@ export async function requestEngine<T>(
 
   if (res.status === 401) return engineFail({ kind: 'unauthorized' });
   if (res.status === 403) {
-    return engineFail({ kind: 'forbidden', detail: errorDetail(await res.text().catch(() => '')) || FORBIDDEN_WITHOUT_BODY });
+    return engineFail({ kind: 'forbidden', detail: (await errorLine(res)) || FORBIDDEN_WITHOUT_BODY });
   }
   if (!res.ok) {
-    return engineFail({ kind: 'rejected', status: res.status, detail: errorDetail(await res.text().catch(() => '')) });
+    return engineFail({ kind: 'rejected', status: res.status, detail: await errorLine(res) });
   }
 
-  const text = await res.text().catch(() => '');
-  const body = text.trim() === '' ? ({ ok: true, value: null } as const) : parseJson(text);
+  const read = await readBody(res);
+  if (!read.ok) {
+    return read.reason === 'tooLarge'
+      ? engineFail({ kind: 'malformed', detail: `The engine answered with more than ${MAX_BODY_BYTES / (1024 * 1024)} MB.` })
+      : engineFail({ kind: 'unreachable', detail: 'The answer was cut off before it ended.' });
+  }
+  const body = read.text.trim() === '' ? ({ ok: true, value: null } as const) : parseJson(read.text);
   if (!body.ok) return engineFail({ kind: 'malformed', detail: 'The engine answered with a body that is not JSON.' });
 
   const parsed = schema.safeParse(body.value);

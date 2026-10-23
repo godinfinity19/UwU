@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
     probe: vi.fn(),
     listRuns: vi.fn(),
     setWorkflowActive: vi.fn(),
+    getWorkflow: vi.fn(),
   },
 }))
 
@@ -50,7 +51,7 @@ vi.mock('@/lib/engines', async (importOriginal) => {
 })
 
 const { connectEngine, replaceEngineKey, syncEngineRuns } = await import('./actions')
-const { setEngineWorkflowActive } = await import('./workflow-actions')
+const { setEngineWorkflowActive, viewEngineWorkflow } = await import('./workflow-actions')
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData()
@@ -265,5 +266,47 @@ describe('setEngineWorkflowActive', () => {
       key: 'wf.engine.err.forbidden.make',
       params: { detail: isolate('Permission denied') },
     })
+  })
+})
+
+describe('viewEngineWorkflow', () => {
+  const shape = { steps: [{ id: '0', name: 'Hook', type: 'Webhook', starts: true, disabled: false }], links: [], truncated: false }
+
+  it('lets every role look — a viewer included — and writes nothing', async () => {
+    state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: shape })
+    for (const role of ['viewer', 'member', 'admin', 'owner'] as const) {
+      state.role = role
+      const answer = await viewEngineWorkflow(CONN, 'Xy12')
+      expect(answer).toMatchObject({ ok: true, graph: shape })
+      expect(answer.ok && Number.isNaN(Date.parse(answer.readAt))).toBe(false)
+    }
+    expect(state.adapter.getWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: 'old-key' }, 'Xy12')
+    expect(state.db.queries.filter((q) => q.op !== 'select')).toHaveLength(0)
+  })
+
+  it('never passes a path-shaped id to the engine, and cannot reach another organization’s connection', async () => {
+    expect(await viewEngineWorkflow(CONN, '../credentials')).toEqual({ ok: false, key: 'err.invalid' })
+    expect(state.db.queries).toHaveLength(0)
+
+    state.db.tables.engine_connections = [connection({ org_id: OTHER_ORG })]
+    expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'err.notFound' })
+    expect(state.adapter.getWorkflow).not.toHaveBeenCalled()
+  })
+
+  it('does not send the key to a stored host that no longer passes the network check', async () => {
+    state.hostVerdict = { ok: false, reason: 'resolvesPrivate' }
+    expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'url.refused.resolvesPrivate' })
+    expect(state.adapter.getWorkflow).not.toHaveBeenCalled()
+  })
+
+  it('says a workflow is gone, says which permission a refused key lacks, and passes other errors through', async () => {
+    state.adapter.getWorkflow.mockResolvedValueOnce({ ok: false, error: { kind: 'rejected', status: 404, detail: 'Not Found' } })
+    expect(await viewEngineWorkflow(CONN, 'gone')).toEqual({ ok: false, key: 'wf.view.gone' })
+
+    state.adapter.getWorkflow.mockResolvedValueOnce({ ok: false, error: { kind: 'forbidden', detail: 'Missing scope' } })
+    expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'wf.view.err.forbidden.n8n', params: { detail: isolate('Missing scope') } })
+
+    state.adapter.getWorkflow.mockResolvedValueOnce({ ok: false, error: { kind: 'unauthorized' } })
+    expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'engine.err.unauthorized' })
   })
 })

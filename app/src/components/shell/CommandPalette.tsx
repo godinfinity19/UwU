@@ -185,7 +185,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               })}
             </div>
 
-            <footer className="border-t border-ink-900/[0.07] px-4 py-2 font-mono text-mono-sm text-ink-500">{t('cmd.hint')}</footer>
+            <div className="border-t border-ink-900/[0.07] px-4 py-2 font-mono text-mono-sm text-ink-500">{t('cmd.hint')}</div>
           </motion.div>
         </div>
       ) : null}

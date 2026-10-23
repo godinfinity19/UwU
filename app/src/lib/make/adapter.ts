@@ -11,12 +11,14 @@ import {
   type EngineResult,
   type EngineRunStatus,
   type EngineRunSummary,
+  type EngineWorkflowGraph,
   type EngineWorkflowSummary,
   type ListOptions,
   type ListRunsOptions,
   type WorkflowDefinition,
 } from '@/lib/engines/port';
 
+import { blueprintGraph } from './blueprint';
 import { isMakeZone, makeZoneUrl, type MakeZone } from './zones';
 
 /**
@@ -42,6 +44,9 @@ import { isMakeZone, makeZoneUrl, type MakeZone } from './zones';
  *   · read execution details. `/scenarios/{id}/logs` is metadata only (status
  *     and timing); `/scenarios/{id}/executions/{id}` can carry outputs and is
  *     never called (ISSUES `SEC-25`);
+ *   · keep a scenario's settings. `getWorkflow` reads the blueprint for its
+ *     shape; each module's `mapper` and `parameters` and each filter's
+ *     conditions are dropped as it is parsed (`blueprint.ts`);
  *   · read every scenario on every sync. Make has no account-wide run list, so
  *     runs are read per scenario — at most `MAX_SCENARIOS_READ` per sync, the
  *     active and most recently edited first (ISSUES `W-21`).
@@ -93,6 +98,9 @@ const logItem = z.object({
 const logsEnvelope = z.object({ scenarioLogs: z.array(logItem) });
 
 const createdScenario = z.object({ scenario: z.object({ id: idLike }) });
+
+/** The modules stay `unknown` here: `blueprintGraph` reads each one by hand and keeps only its shape. */
+const blueprintEnvelope = z.object({ response: z.object({ blueprint: z.object({ flow: z.array(z.unknown()) }) }) });
 
 /** A Make template's `document`: the blueprint, and optionally its schedule. */
 const makeDocument = z.object({
@@ -291,6 +299,16 @@ export class MakeEngine implements AutomationEnginePort {
     const res = await scenariosHere(creds, limit);
     if (!res.ok) return res;
     return engineOk(res.value.scenarios.slice(0, limit).map(toWorkflowSummary));
+  }
+
+  /** The live blueprint — what runs when the scenario is on — never a draft someone is still editing. */
+  async getWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<EngineWorkflowGraph>> {
+    const res = await call(
+      creds,
+      { path: `/scenarios/${encodeURIComponent(workflowId)}/blueprint`, query: { draft: 'false' } },
+      blueprintEnvelope,
+    );
+    return res.ok ? engineOk(blueprintGraph(res.value.response.blueprint.flow)) : res;
   }
 
   async listRuns(creds: EngineCredentials, opts: ListRunsOptions = {}): Promise<EngineResult<EngineRunSummary[]>> {

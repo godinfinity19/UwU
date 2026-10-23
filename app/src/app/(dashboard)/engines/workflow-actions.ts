@@ -1,9 +1,9 @@
 'use server';
 
 import { fail, succeed, type ActionResult, type Failure } from '@/lib/action-result';
-import { isEngineWorkflowId, type EngineWorkflowSummary } from '@/lib/engines';
+import { isEngineWorkflowId, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
-import { isBuiltEngine, type BuiltEngineId } from '@/lib/engines/registry';
+import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
 
 import { engineFailure, isFailure, reachConnection, session } from './access';
@@ -17,6 +17,7 @@ import { engineFailure, isFailure, reachConnection, session } from './access';
  */
 
 const WORKFLOW_LIST_LIMIT = 50;
+const NOT_FOUND = 404;
 
 /**
  * What to tell someone whose switch the engine refused with a 403: the key is
@@ -29,8 +30,22 @@ const SWITCH_REFUSED: Record<BuiltEngineId, MessageKey> = {
   make: 'wf.engine.err.forbidden.make',
 };
 
+/**
+ * What to tell someone whose key may list workflows but not read one: on n8n a
+ * scoped key needs `workflow:read` besides `workflow:list`; on Make reading a
+ * blueprint takes `scenarios:read`, the scope listing already needs.
+ */
+const VIEW_REFUSED: Record<BuiltEngineId, MessageKey> = {
+  n8n: 'wf.view.err.forbidden.n8n',
+  make: 'wf.view.err.forbidden.make',
+};
+
 export type EngineWorkflowsAnswer =
   | { readonly ok: true; readonly workflows: readonly EngineWorkflowSummary[]; readonly readAt: string }
+  | Failure;
+
+export type EngineWorkflowViewAnswer =
+  | { readonly ok: true; readonly graph: EngineWorkflowGraph; readonly readAt: string }
   | Failure;
 
 /** The engine's workflows, now. Any member may look: a viewer "reads everything" (`lib/org/types.ts`). */
@@ -44,6 +59,32 @@ export async function listEngineWorkflows(connectionId: string): Promise<EngineW
   const res = await reached.adapter.listWorkflows(reached.creds, { limit: WORKFLOW_LIST_LIMIT });
   if (!res.ok) return engineFailure(res.error);
   return { ok: true, workflows: res.value, readAt: new Date().toISOString() };
+}
+
+/**
+ * One workflow's steps and how they connect, now — never its settings, never
+ * what its runs carried (`EngineWorkflowGraph`). Any member may look, like the
+ * list: seeing what runs on their own account is the point (ADR-075).
+ */
+export async function viewEngineWorkflow(connectionId: string, workflowId: string): Promise<EngineWorkflowViewAnswer> {
+  const s = await session();
+  if (isFailure(s)) return s;
+
+  if (!isEngineWorkflowId(workflowId)) return fail('err.invalid');
+
+  const reached = await reachConnection(s, connectionId);
+  if (isFailure(reached)) return reached;
+
+  const res = await reached.adapter.getWorkflow(reached.creds, workflowId);
+  if (res.ok) return { ok: true, graph: res.value, readAt: new Date().toISOString() };
+  return refusedView(reached.adapter.engine, res.error);
+}
+
+/** A workflow gone since the list was read says so; a 403 says which permission to give the key. */
+function refusedView(engine: EngineId, error: EngineError): Failure {
+  if (error.kind === 'rejected' && error.status === NOT_FOUND) return fail('wf.view.gone');
+  if (error.kind === 'forbidden' && isBuiltEngine(engine)) return fail(VIEW_REFUSED[engine], engineErrorMessage(error).params);
+  return engineFailure(error);
 }
 
 /** Switch one of the engine's own workflows on or off — `workflows.manage`: a member may, a viewer may not. */

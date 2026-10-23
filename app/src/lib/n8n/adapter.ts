@@ -11,11 +11,14 @@ import {
   type EngineResult,
   type EngineRunStatus,
   type EngineRunSummary,
+  type EngineWorkflowGraph,
   type EngineWorkflowSummary,
   type ListOptions,
   type ListRunsOptions,
   type WorkflowDefinition,
 } from '@/lib/engines/port';
+
+import { n8nGraph } from './graph';
 
 /**
  * ── n8n, through its public REST API (`/api/v1`) ────────────────────────────
@@ -28,6 +31,10 @@ import {
  *     the response then carries status and timing only, so a customer's
  *     credentials that flow through their workflows never reach our process
  *     (ISSUES `SEC-25`).
+ *   · keep a workflow's settings. `getWorkflow` reads a definition for its
+ *     shape — node names, types, connections — and its schema drops every
+ *     node's `parameters` and `credentials` as the body is parsed; pinned
+ *     sample data is not even requested (`excludePinnedData=true`).
  *   · trust the shape of the reply. Every body is `unknown` until a zod schema
  *     says otherwise; a 200 with an unexpected body is `malformed`, not a crash.
  *   · decide whether the host is safe. n8n lives wherever its owner put it, so
@@ -37,6 +44,11 @@ import {
  * Endpoint shapes checked against n8n's public API reference (v1): workflows
  * and executions return `{ data: [...], nextCursor }`; activation is
  * `POST /workflows/{id}/activate|deactivate`; removal is `DELETE /workflows/{id}`.
+ * Re-checked on 2026-10-24 against the OpenAPI files on n8n's `master`: one
+ * workflow is `GET /workflows/{id}` (`nodes`, `connections`, and on 2.x an
+ * `activeVersion` holding the published ones); `activate`/`deactivate` still
+ * work on 2.x but are deprecated there for `publish`/`unpublish`, which 1.x
+ * does not have (ISSUES `W-27`).
  */
 
 const DEFAULT_LIST_LIMIT = 50;
@@ -65,6 +77,30 @@ const executionItem = z.object({
 });
 
 const createdWorkflow = z.object({ id: idLike });
+
+/**
+ * A node as the workflow viewer reads it. Its `parameters` and `credentials`
+ * — where settings, expressions and sometimes keys live — are not named here,
+ * so zod drops them as the body is parsed. One malformed node is skipped, not
+ * the whole workflow.
+ */
+const graphNode = z.object({
+  name: z.string(),
+  type: z.string(),
+  typeVersion: z.number().optional().catch(undefined),
+  disabled: z.boolean().optional().catch(undefined),
+  onError: z.string().optional().catch(undefined),
+});
+const graphNodes = z.array(z.unknown()).transform((items) =>
+  items.flatMap((item) => {
+    const node = graphNode.safeParse(item);
+    return node.success ? [node.data] : [];
+  }),
+);
+const graphOutputs = z.array(z.array(z.object({ node: z.string() })).nullable().catch(null)).catch([]);
+const graphShape = z.object({ nodes: graphNodes, connections: z.record(z.record(graphOutputs).catch({})).catch({}) });
+/** n8n 2.x keeps the published version beside the latest saved one; 1.x has only the latter. */
+const workflowDocument = graphShape.extend({ activeVersion: graphShape.nullish().catch(null) });
 
 /** A Map, not an object: `'constructor' in {}` is true, and an engine's status string is remote input. */
 const N8N_STATUS = new Map<string, EngineRunStatus>([
@@ -150,6 +186,19 @@ export class N8nEngine implements AutomationEnginePort {
     return engineOk(
       res.value.data.map((w) => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt ?? null })),
     );
+  }
+
+  /**
+   * The version that runs: on n8n 2.x a switched-on workflow runs its published
+   * version, which can differ from the latest save; otherwise the latest save
+   * is the one. `excludePinnedData`: sample data pinned to nodes is the
+   * customer's data, and stays on their engine.
+   */
+  async getWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<EngineWorkflowGraph>> {
+    const res = await call(creds, { path: `/workflows/${encodeURIComponent(workflowId)}?excludePinnedData=true` }, workflowDocument);
+    if (!res.ok) return res;
+    const runs = res.value.activeVersion ?? res.value;
+    return engineOk(n8nGraph(runs.nodes, runs.connections));
   }
 
   async listRuns(creds: EngineCredentials, opts: ListRunsOptions = {}): Promise<EngineResult<EngineRunSummary[]>> {

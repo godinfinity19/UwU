@@ -1052,3 +1052,173 @@ entries:
       frozen by count, which append-only keeps stable.
     evidence: scripts/session-log-lint.mjs FROZEN_BLOCKS = 7; ISSUES W-26.
 ```
+
+## 2026-10-24 · main · PRD-13, the mascot, ADR-073, SEC-6, ADR-074 proposed, ADR-075 — and the reseller path priced
+
+```yaml
+entries:
+  - kind: decision
+    what: The public pages moved into one route group whose layout reads the locale cookie on the server, so every page paints in the visitor's language from the first byte (PRD-13 to CL-61, b820b37).
+    why: >-
+      An Arabic visitor saw the English page laid out right-to-left for about
+      0.8 s at 4x CPU. The earlier analysis priced the fix in Worker CPU per
+      visit; reading the installed adapter showed OpenNext on its default dummy
+      incremental cache, so every page was already rendered per request and the
+      fix cost nothing.
+    evidence: >-
+      open-next.config.ts; first-frame recordings of /about /pricing /faq /terms
+      with an ar cookie at 4x CPU; lib/site-paths.test.ts.
+
+  - kind: measurement
+    what: The old mascot raised its error popup every five seconds forever after one failed sign-in.
+    why: >-
+      Named as a bug only after the previous commit was built beside the new one
+      and measured; the effect depended on the whole context value, which changes
+      with every pose.
+    evidence: 14 popups in 30 s on the old build, 2 on the new one; ISSUES CL-62 and the useContext trap in section 3.
+
+  - kind: decision
+    what: The Content Security Policy is written per request with a nonce and strict-dynamic, set on the response and on the request Next reads (ADR-073, afb6789).
+    why: >-
+      script-src allowed unsafe-inline, so any injected HTML could run script.
+      Hashes would need the pages to be static, and on this Worker none is.
+    evidence: >-
+      Built Worker under workerd (cf:build plus wrangler dev); nonce on every
+      script of four routes, a new nonce per request, zero CSP violations, an
+      injected img onerror did not run; csp.test.ts (6), forward.test.ts (3).
+
+  - kind: rejected
+    what: Keeping unsafe-inline in style-src out of the change.
+    why: >-
+      framer-motion writes style attributes on every animated element; removing
+      it would need nonce-bearing styles the library does not emit. Recorded as
+      remaining debt in CLAUDE.md rather than left silent.
+    evidence: ADR-073; CLAUDE.md security notes.
+
+  - kind: decision
+    what: Sign-in, sign-up and recovery pass two limits, the isolate's window and the Workers Rate Limiting binding shared by a location's isolates (SEC-6 to CL-64, cec9141).
+    why: >-
+      The in-memory window alone limits one isolate, so it was no limit across
+      the fleet. The binding is approximate and per location, which is stated;
+      a strict global limit would be a Durable Object, heavier than the threat
+      needs today.
+    evidence: Eight simultaneous sign-ins for one address on workerd, five refused by the binding; rate-limit.test.ts (5).
+
+  - kind: decision
+    what: Proposed ADR-074, resold servers run n8n behind the broker and the customer uses our panel, never n8n itself.
+    why: >-
+      The owner kept us the reseller and n8n the only engine. n8n's licence FAQ,
+      read that night, makes client access the deciding factor and allows a paid
+      managed service whose clients never reach the instance.
+    evidence: docs.n8n.io licence FAQ read 2026-10-23 23:40; DECISIONS ADR-074; ISSUES PRD-11.
+
+  - kind: rejected
+    what: An advanced tier where the customer installs n8n himself on a server we sold, proposed by the owner as a way past the licence.
+    why: >-
+      Who typed the install command does not change who sells and runs the
+      server or that the client reaches n8n on it, which is what the FAQ judges.
+      Offered instead a server in the customer's own account through a referral
+      link, connect-your-own-engine, or a partner agreement with n8n.
+    evidence: Owner message 2026-10-23 23:56; reply in the same session.
+
+  - kind: deviation
+    what: The referral-link variant of that tier was withdrawn on the owner's decision for an official reseller with no referral.
+    why: >-
+      The owner, 2026-10-24 00:11, wants every customer to buy from us with the
+      provider billing us, and wants official reseller status. A link where the
+      customer pays a provider contradicts both.
+    evidence: ADR-074 update dated 2026-10-24; Project doc section three.
+
+  - kind: measurement
+    what: Two builds of the same code share none of their server-action ids, so a page left open across a deploy fails its first action.
+    why: >-
+      Confirmed before choosing the remedy, so the error page could tell a stale
+      build from a real failure and offer a reload instead of a retry that cannot
+      work (INF-8 narrowed, cc87c5f).
+    evidence: 23 of 23 action ids differ between two builds; lib/stale-build.test.ts (3).
+
+  - kind: decision
+    what: Customers can open any workflow of a connected engine read-only as its steps, read live, nothing stored, every role allowed (ADR-075).
+    why: >-
+      The owner required that customers see their workflows and workspace even
+      if read-only. The engine's canvas is the n8n UI kept from resold-server
+      customers and an editor besides; the raw definition is unreadable and
+      carries settings and sample data.
+    evidence: DECISIONS ADR-075; workflow-viewer.tsx, workflow-map.tsx, lib/engines/outline.ts.
+
+  - kind: rejected
+    what: Embedding the engine canvas, storing definitions, drawing from node positions, showing the JSON, reading parameters to name Switch outputs.
+    why: >-
+      The canvas is the UI the licence keeps from customers; a stored copy goes
+      stale and is more data to protect; positions are a layout, not a reading
+      order, and fail RTL, phones and screen readers; JSON is the document that
+      carries the secrets; parameters are the one field kept out on purpose, so
+      those outputs are numbered (W-28).
+    evidence: ADR-075 alternatives.
+
+  - kind: decision
+    what: Only what an adapter's schema names crosses, and each step is built field by field.
+    why: >-
+      A filter that removes secrets must know every place one can hide; a schema
+      that names the few fields a picture needs drops everything else by
+      construction, and the field-by-field build is a second guard.
+    evidence: >-
+      Tests plant secrets in n8n parameters, credentials and pinData and in Make
+      mapper, parameters and filter conditions, then search the result; 13
+      mutations, 12 killed; the survivor kept mapper in the schema and was
+      stopped by the field-by-field build, whose own mutation was killed.
+
+  - kind: decision
+    what: Every engine answer is read no further than 4 MB, counted on the stream, and a body cut off mid-way is unreachable instead of an empty success.
+    why: >-
+      An engine is an address a customer typed, the workflow definition is the
+      largest answer the broker now reads, and a Worker's memory is shared by
+      the requests it serves. content-length can be absent or false.
+    evidence: lib/engines/http.ts readBody; http.test.ts (5).
+
+  - kind: measurement
+    what: On n8n master (2.45) activate and deactivate are deprecated for publish and unpublish, and reading one workflow needs the workflow read scope.
+    why: >-
+      Checked against the OpenAPI files in a sparse clone of the n8n repository
+      before relying on the endpoints; 1.x has no publish, so switching now
+      would break 1.x (W-27).
+    evidence: packages/cli/src/public-api/v1/handlers/workflows/spec/paths in n8n at 3c7a553 (2026-10-23).
+
+  - kind: measurement
+    what: The shared dialog added a second banner landmark whenever it was open.
+    why: >-
+      Found by running axe with the viewer open, which no earlier audit had done;
+      a portalled header outside main is a banner (CL-68).
+    evidence: axe landmark-no-duplicate-banner and landmark-unique on every page with a dialog open; zero after, en and ar at 1440 and 390.
+
+  - kind: measurement
+    what: Adding the viewer did not bring zod into the engines page bundle.
+    why: >-
+      ME-22's rule after a client import. The outline and the port are zod-free
+      and the dialog imports only types from the action file.
+    evidence: The chunk holding ZodError is not in the engines page's build manifest; /engines first load 198 kB.
+
+  - kind: measurement
+    what: Hetzner restricts cloud-server creation for new customers since 2026-06-26 and raised its prices on 2026-06-15.
+    why: >-
+      Read while pricing providers for the owner; it removes the cheapest
+      option from the reseller path for now.
+    evidence: status.hetzner.com incident 0a75c7ae (Identified); hetzner.com/cloud plan pages showing every plan unavailable.
+
+  - kind: decision
+    what: Recommended DigitalOcean as primary and Akamai alongside for the official reseller path.
+    why: >-
+      They are the two that meet all four of the owner's conditions — written
+      reseller terms, billing after use, an API, instant creation. DigitalOcean
+      also bills a sub-account per customer. The provider stays the owner's
+      call (INF-9).
+    evidence: DigitalOcean Partner Network terms; Akamai resell-services doc; Project doc sections three and four.
+
+  - kind: mistake
+    what: Recommended Hetzner as a temporary provider for customer zero before reading its status page.
+    why: >-
+      The recommendation came from the previous day's research and the old terms
+      and prices; twenty minutes later the price comparison found the
+      restriction on new customers, and the next message corrected it (ME-25).
+    evidence: The replies to the owner at about 00:15 and 00:45 on 2026-10-24; ISSUES ME-25.
+```

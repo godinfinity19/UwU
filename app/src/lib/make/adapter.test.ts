@@ -253,6 +253,41 @@ describe('listWorkflows', () => {
   })
 })
 
+describe('getWorkflow', () => {
+  it('reads the live blueprint from the connection’s zone and keeps only its shape', async () => {
+    respond(() =>
+      json({
+        code: 'OK',
+        response: {
+          blueprint: {
+            name: 'Orders',
+            flow: [
+              { id: 1, module: 'gateway:CustomWebHook', mapper: { secret: 'hook-SECRET' }, metadata: { designer: { x: 0, y: 0, name: 'New order' } } },
+              { id: 2, module: 'google-sheets:addRow', mapper: { values: { 0: '{{1.email}}' } }, parameters: { __IMTCONN__: 99 } },
+            ],
+          },
+          version: 3,
+        },
+      }),
+    )
+    const res = await engine.getWorkflow(creds, '42')
+    expect(calls.map((c) => `${c.init?.method} ${c.url}`)).toEqual(['GET https://eu1.make.com/api/v2/scenarios/42/blueprint?draft=false'])
+    expect(res.ok && res.value.steps.map((s) => [s.name, s.starts])).toEqual([
+      ['New order', true],
+      ['Google Sheets · Add Row', false],
+    ])
+    expect(JSON.stringify(res)).not.toContain('SECRET')
+    expect(JSON.stringify(res)).not.toContain('1.email')
+  })
+
+  it('sends the token nowhere but a zone', async () => {
+    respond(() => json({}))
+    const res = await engine.getWorkflow({ baseUrl: 'https://make.attacker.example', apiKey: 'tok' }, '42')
+    expect(!res.ok && res.error.kind).toBe('malformed')
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('installWorkflow / activation / removal', () => {
   const blueprint = { flow: [{ id: 1, module: 'gateway:CustomWebHook' }], metadata: {} }
 

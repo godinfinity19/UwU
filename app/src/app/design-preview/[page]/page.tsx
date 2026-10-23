@@ -19,6 +19,7 @@ export const dynamic = 'force-dynamic';
  * production Worker never sets it, so there it is a 404.
  *
  *   /design-preview/overview?state=empty|active&locale=en|ar&role=owner|admin|member|viewer
+ *   /design-preview/workflow — the workflow viewer open over Engines, on a fixture
  *
  * `role` shows what a less privileged member sees — controls their role may not
  * use are not offered (the server refuses them regardless).
@@ -51,7 +52,7 @@ export default async function DesignPreviewPage(props: {
         orgs={[org]}
         role={role}
       >
-        <PreviewPageBody page={params.page} />
+        <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} />
       </DashboardShell>
     </PrefsProvider>
   );

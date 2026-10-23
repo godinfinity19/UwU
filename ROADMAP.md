@@ -38,7 +38,13 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-23, late evening): 🛡️ hardening and honesty, waiting on one deploy.**
+**NOW (2026-10-24, after midnight): 👁️ the customer sees what runs — and the reseller path, priced.**
+- **Built (ADR-075):** every workflow on a connected engine opens read-only as its steps — names, apps, forks with their way named, loops, the AI parts a step uses — read live, never stored, nothing of its settings carried. Every role may look. Tests, 13 mutations, zero axe findings (en/ar, 1440/390). The dialog's duplicate landmark found and fixed on the way (`CL-68`); every engine answer is now capped at 4 MB.
+- **The owner's decisions tonight:** customers must see their workflows (built above); **an official reseller, no referral** — the customer pays us and the provider bills us. Researched and written to the Project doc ("تحديث ٣" + "تحديث ٤"): DigitalOcean and Akamai meet all four conditions (official programme, billing after use, API, instant); **Hetzner restricts new customers since 2026-06-26** (`ME-25`: recommended before its status page was read, corrected within the hour).
+- **Waiting on the owner:** which provider to apply to (DigitalOcean + Akamai recommended), the n8n e-mail (rewritten, two questions), ADR-074's yes, and a deploy for everything green since `d75c625`.
+- **Next, in order:** deploy → provider account + partner application → Make on the owner's account (د-١١) → the provisioning button (after ADR-074 and n8n's answer) → `W-27` when n8n removes `activate`.
+
+**Earlier (2026-10-23, late evening): 🛡️ hardening and honesty, waiting on one deploy.**
 - **Built since the last deploy (`d75c625`), green in CI, not live yet:** the axe audit to zero (`9ef84c4`), every public page in the visitor's language from the first byte (`b820b37`, `CL-61`), the mascot rewritten honest with its five-second error loop gone (`78db5be`, `CL-62`), and a nonce-based CSP (`CL-63`, ADR-073). Deploy needs the owner's word (asked).
 - **Done by the owner tonight:** migrations `0016`–`0018` in production (five `true`) and Supabase's redirect URLs — nine register rows closed.
 - **The reseller path, n8n only (owner, 23:34):** ADR-074 proposes n8n behind the broker on servers we operate, one per customer, with no n8n access for the customer — the shape n8n's licence FAQ allows for managed services. Waiting on: the owner's yes, the e-mail to `license@n8n.io`, a Hetzner account and a test server; then the provisioning button.
@@ -319,6 +325,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-24 — ADR-075: a connected engine's workflows open read-only as their steps.** `getWorkflow` on the port (n8n's published version, Make's live blueprint), only names/types/links cross, `outlineOf` draws a list that reads in both directions; every engine answer capped at 4 MB; the dialog's second banner landmark gone (`CL-68`). Reseller research priced and written to the Project doc.
 - **2026-10-24 — `INF-8` narrowed:** the dashboard error page knows a page from an earlier build and offers a reload (two builds share no action id — measured).
 - **2026-10-23 — the 404 page** in glass and in the visitor's language from the first byte.
 - **2026-10-23 — `SEC-6` → `CL-64`: sign-in limits shared across isolates** through the Workers Rate Limiting binding, on top of the per-isolate window; proven on workerd.
@@ -390,6 +397,8 @@ interface without touching the core.
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **A recommendation about a market has a date.** Hetzner was the cheap, post-paid provider in the research written a day earlier; on the night it was recommended, its status page had restricted new customers for four months and its prices had changed twice. Before naming a provider, open its status page and its order button, not only its terms (`ME-25`).
+- **Name only what may cross.** The viewer's safety is not a filter that removes secrets from a workflow — it is a schema that names the few fields a picture needs, so everything else is dropped as the body is parsed, then a step built field by field. A mutation that kept `mapper` in the schema survived because the second guard held; that is the point of having two.
 - **The Worker runs in the sandbox.** `npm run cf:build` (with the font mock) and `wrangler dev --local` start the real OpenNext bundle under workerd — enough to prove that middleware request headers reach the page. A change that leans on the adapter (headers, caching, middleware) is checked there before it ships, not inferred from `next start`.
 - **Measure the old build before naming a bug.** The effect dependency `[state, mascot]` looked like it might flash twice; building the previous commit beside the new one showed the error popup returning every five seconds forever. The claim in the changelog is the measurement, not the guess.
 - **"Static" is a build-time label; the runtime decides.** `next build` listed the public pages as `○`, and the earlier analysis of `PRD-13` priced a fix in Worker CPU per visit. Reading the installed adapter showed OpenNext on its default "dummy" incremental cache, which cannot return a prerendered page — every page was already rendered per request. Check what the deployed adapter does with a build artifact before reasoning from the build table.

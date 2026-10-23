@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 
 import type { EngineWorkflowSummary } from '@/lib/engines/port';
+import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { clock, since } from '@/lib/format';
 import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
@@ -14,7 +15,17 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
-import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswer } from './workflow-actions';
+import {
+  listEngineWorkflows,
+  setEngineWorkflowActive,
+  viewEngineWorkflow,
+  type EngineWorkflowsAnswer,
+  type EngineWorkflowViewAnswer,
+} from './workflow-actions';
+import { WorkflowViewer } from './workflow-viewer';
+
+/** The workflow open in the viewer, and what the engine last said about it (`null` until the first answer). */
+type Viewing = { readonly workflow: EngineWorkflowSummary; readonly answer: EngineWorkflowViewAnswer | null };
 
 /**
  * The engine's own workflows, under the connection they live in — the broker's
@@ -29,6 +40,10 @@ import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswe
  * directions — a workflow switched off misses the orders that arrive meanwhile;
  * one switched on starts acting on its own — so each switch is confirmed, and
  * the list is re-read afterwards to show what the engine now says.
+ *
+ * Every member may open a workflow and see its steps (`WorkflowViewer`): the
+ * customer sees what runs on their account, read-only, without opening the
+ * engine itself.
  */
 export function EngineWorkflows({ connection }: { connection: EngineConnection }) {
   const t = useT();
@@ -38,8 +53,19 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<EngineWorkflowsAnswer | null>(null);
   const [loading, startLoading] = useTransition();
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const [reading, startReading] = useTransition();
 
   const load = () => startLoading(async () => setAnswer(await listEngineWorkflows(connection.id)));
+
+  /** Opens the viewer on `w` (a fresh read keeps the last answer on screen) and reads it; an answer for a workflow no longer open is dropped. */
+  const read = (w: EngineWorkflowSummary) => {
+    setViewing((current) => (current?.workflow.id === w.id ? current : { workflow: w, answer: null }));
+    startReading(async () => {
+      const next = await viewEngineWorkflow(connection.id, w.id);
+      setViewing((current) => (current?.workflow.id === w.id ? { workflow: w, answer: next } : current));
+    });
+  };
 
   const reveal = (next: boolean) => {
     setOpen(next);
@@ -105,11 +131,18 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
                       <span className="min-w-[min(100%,14rem)] flex-1 break-words text-body font-medium text-ink-900">
                         <bdi>{w.name}</bdi>
                       </span>
-                      <div className="ms-auto flex items-center gap-2">
+                      <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
                         {w.updatedAt ? <span className="text-xs text-ink-500">{t('wf.engine.updated', { when: since(w.updatedAt, locale) })}</span> : null}
                         <StatusPill tone={w.active ? 'ok' : 'muted'} icon={false}>
                           {w.active ? t('wf.engine.on') : t('wf.engine.off')}
                         </StatusPill>
+                        <Button size="sm" variant="ghost" icon="eye" disabled={reading && viewing?.workflow.id === w.id} onClick={() => read(w)}>
+                          {t('wf.view.open')}
+                          <span className="sr-only">
+                            {' — '}
+                            <bdi>{w.name}</bdi>
+                          </span>
+                        </Button>
                         {mayToggle ? (
                           <Button size="sm" variant="outline" disabled={loading} onClick={() => confirmSwitch(w)}>
                             {w.active ? t('wf.engine.turnOff') : t('wf.engine.turnOn')}
@@ -130,6 +163,17 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
             </>
           )}
         </section>
+      ) : null}
+
+      {viewing ? (
+        <WorkflowViewer
+          workflow={viewing.workflow}
+          engineName={ENGINE_REGISTRY[connection.engine].name}
+          answer={viewing.answer}
+          busy={reading}
+          onReload={() => read(viewing.workflow)}
+          onClose={() => setViewing(null)}
+        />
       ) : null}
     </div>
   );

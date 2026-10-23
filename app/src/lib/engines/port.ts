@@ -107,6 +107,61 @@ export type EngineRunSummary = {
   readonly error: string | null;
 };
 
+/**
+ * Which way out of a step a link takes, when the step has more than one: the
+ * two answers of a condition, the success and failure outputs of a step that
+ * routes its errors, the two outputs of a loop, or a numbered route.
+ */
+export type EngineWay =
+  | { readonly kind: 'yes' }
+  | { readonly kind: 'no' }
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'error' }
+  | { readonly kind: 'each' }
+  | { readonly kind: 'done' }
+  | { readonly kind: 'route'; readonly number: number };
+
+/** One step of a workflow, as a person reads it — never its settings. */
+export type EngineWorkflowStep = {
+  /** unique within the workflow; the links name steps by it */
+  readonly id: string;
+  /** what the builder called the step, or the engine's default name for it */
+  readonly name: string;
+  /** what the step is, in words — "Google Sheets", "HTTP Request", "Router" */
+  readonly type: string;
+  /** the workflow starts here: a trigger, a schedule, an incoming request */
+  readonly starts: boolean;
+  /** switched off in the engine: a run passes over it */
+  readonly disabled: boolean;
+};
+
+export type EngineWorkflowLink = {
+  readonly from: string;
+  readonly to: string;
+  /** `next`: a run goes on from `from` to `to`. `part`: `from` is something `to` uses — an AI model, a memory, a tool. */
+  readonly kind: 'next' | 'part';
+  /** which of `from`'s ways out this is — `null` when the step has only the one */
+  readonly way: EngineWay | null;
+  /** the name of the condition a run must meet to take this link (a Make filter); `''` when it has no name, `null` when there is none */
+  readonly condition: string | null;
+};
+
+/**
+ * A workflow's shape: its steps and how they connect. An adapter fills it from
+ * the engine's definition and keeps nothing else of it — no parameters, no
+ * credentials, no mapped values, no pinned sample data — so the shape can be
+ * shown to anyone who may see the workflow without showing what it handles.
+ */
+export type EngineWorkflowGraph = {
+  readonly steps: readonly EngineWorkflowStep[];
+  readonly links: readonly EngineWorkflowLink[];
+  /** the workflow has more steps than `MAX_GRAPH_STEPS`; only the first ones are here */
+  readonly truncated: boolean;
+};
+
+/** The most steps a graph carries to a browser — a workflow's shape, not an unbounded payload. */
+export const MAX_GRAPH_STEPS = 200;
+
 /** An engine-native workflow document, produced by a template builder. */
 export type WorkflowDefinition = {
   readonly name: string;
@@ -122,6 +177,8 @@ export interface AutomationEnginePort {
   resolveBaseUrl(input: string): BaseUrlVerdict;
   probe(creds: EngineCredentials): Promise<EngineResult<EngineProbe>>;
   listWorkflows(creds: EngineCredentials, opts?: ListOptions): Promise<EngineResult<EngineWorkflowSummary[]>>;
+  /** One workflow's shape — the version the engine runs when it is on, its latest saved one when it is off. */
+  getWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<EngineWorkflowGraph>>;
   listRuns(creds: EngineCredentials, opts?: ListRunsOptions): Promise<EngineResult<EngineRunSummary[]>>;
   installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>>;
   setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>>;

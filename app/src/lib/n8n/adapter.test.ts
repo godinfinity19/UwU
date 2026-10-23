@@ -133,6 +133,62 @@ describe('listRuns', () => {
   })
 })
 
+describe('getWorkflow', () => {
+  const definition = (nodes: unknown[], extra: Record<string, unknown> = {}) => ({
+    id: 'Xy12',
+    name: 'Orders',
+    nodes,
+    connections: { Hook: { main: [[{ node: 'Sheet', type: 'main', index: 0 }]] } },
+    pinData: { Hook: [{ json: { email: 'customer@example.com' } }] },
+    ...extra,
+  })
+  const hook = { name: 'Hook', type: 'n8n-nodes-base.webhook', parameters: { path: 'secret-path' }, webhookId: 'w-1' }
+  const sheet = {
+    name: 'Sheet',
+    type: 'n8n-nodes-base.googleSheets',
+    parameters: { documentId: 'doc-SECRET', headers: { Authorization: 'Bearer SECRET-TOKEN' } },
+    credentials: { googleSheetsOAuth2Api: { id: 'cred-1', name: 'Shop account' } },
+  }
+
+  it('asks for the workflow without its pinned data, and keeps only names, types and links', async () => {
+    respond(() => json(definition([hook, sheet])))
+    const res = await engine.getWorkflow(creds, 'Xy12')
+    expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/workflows/Xy12?excludePinnedData=true')
+    expect(res).toEqual({
+      ok: true,
+      value: {
+        steps: [
+          { id: '0', name: 'Hook', type: 'Webhook', starts: true, disabled: false },
+          { id: '1', name: 'Sheet', type: 'Google Sheets', starts: false, disabled: false },
+        ],
+        links: [{ from: '0', to: '1', kind: 'next', way: null, condition: null }],
+        truncated: false,
+      },
+    })
+    const text = JSON.stringify(res)
+    for (const secret of ['secret-path', 'doc-SECRET', 'SECRET-TOKEN', 'cred-1', 'Shop account', 'customer@example.com']) {
+      expect(text).not.toContain(secret)
+    }
+  })
+
+  it('shows the published version a switched-on n8n 2.x workflow runs, not a later unpublished save', async () => {
+    const published = { nodes: [hook], connections: {} }
+    respond(() => json(definition([hook, sheet], { activeVersionId: 'v1', activeVersion: published })))
+    const res = await engine.getWorkflow(creds, 'Xy12')
+    expect(res.ok && res.value.steps.map((s) => s.name)).toEqual(['Hook'])
+  })
+
+  it('skips a node it cannot read instead of failing the workflow, and reports a missing workflow as n8n did', async () => {
+    respond(() => json(definition([hook, { name: 'Broken' }, sheet])))
+    const res = await engine.getWorkflow(creds, 'a/b')
+    expect(calls[0]?.url).toBe('https://n8n.example.com/api/v1/workflows/a%2Fb?excludePinnedData=true')
+    expect(res.ok && res.value.steps.map((s) => s.name)).toEqual(['Hook', 'Sheet'])
+
+    respond(() => json({ message: 'Not Found' }, 404))
+    expect(await engine.getWorkflow(creds, 'gone')).toEqual({ ok: false, error: { kind: 'rejected', status: 404, detail: 'Not Found' } })
+  })
+})
+
 describe('installWorkflow / activation / removal', () => {
   it('posts the document with the given name and returns the new id as a string', async () => {
     respond(() => json({ id: 77, name: 'x' }))

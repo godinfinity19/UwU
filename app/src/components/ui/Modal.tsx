@@ -76,7 +76,8 @@ export function Modal({
             transition={T.swap}
             className="sheet relative z-10 overflow-hidden rounded-card"
           >
-            <header className="flex items-start gap-4 border-b border-ink-900/[0.07] px-5 py-4">
+            {/* A div, not <header>/<footer>: portalled to <body>, those would be a second banner and contentinfo landmark. */}
+            <div className="flex items-start gap-4 border-b border-ink-900/[0.07] px-5 py-4">
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="text-sub font-semibold">
                   {title}
@@ -84,12 +85,12 @@ export function Modal({
                 {sub ? <p className="mt-1 text-body text-ink-500">{sub}</p> : null}
               </div>
               <IconButton name="close" label={t('action.close')} size={30} onClick={onClose} />
-            </header>
+            </div>
             <div className="px-5 py-5">{children}</div>
             {footer ? (
-              <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
                 {footer}
-              </footer>
+              </div>
             ) : null}
           </motion.div>
           </div>

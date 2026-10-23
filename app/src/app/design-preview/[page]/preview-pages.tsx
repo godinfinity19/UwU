@@ -19,6 +19,7 @@ import { useT } from '@/lib/prefs';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 import type { PreviewPage } from './pages';
+import { WorkflowPreview } from './workflow-preview';
 
 /** A roster as an owner sees it: every member, every pending invitation with its link. */
 const MEMBERS: RosterMember[] = [
@@ -72,7 +73,8 @@ function PasswordPreview(): JSX.Element {
   );
 }
 
-const VIEWS: Record<PreviewPage, () => JSX.Element> = {
+/** `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead. */
+const VIEWS: Record<PreviewPage, (props: { empty: boolean }) => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
   workflows: WorkflowsView,
@@ -84,9 +86,10 @@ const VIEWS: Record<PreviewPage, () => JSX.Element> = {
   account: AccountPreview,
   password: PasswordPreview,
   help: HelpView,
+  workflow: WorkflowPreview,
 };
 
-export function PreviewPageBody({ page }: { page: PreviewPage }) {
+export function PreviewPageBody({ page, empty }: { page: PreviewPage; empty: boolean }) {
   const View = VIEWS[page];
-  return <View />;
+  return <View empty={empty} />;
 }
