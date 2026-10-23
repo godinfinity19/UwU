@@ -1,7 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type TestUser } from './harness'
+import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type Attempt, type TestUser } from './harness'
 
 /**
  * Who may change an organization's roster, as Postgres itself decides it.
@@ -187,38 +187,146 @@ describe('tenancy tables after 0017 — written by the server only', () => {
   })
 })
 
-describe('broker tables (0016) — engines are administered, runs are org-private', () => {
+/** A connection the owner made through the app, as the server writes it. */
+async function seedConnection(c: Cast): Promise<string> {
+  const res = await c.db.query<{ id: string }>(
+    `insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext, created_by)
+     values ($1, 'n8n', 'https://n8n.acme.example', 'v2.k.sealed-owner-key', $2) returning id`,
+    [c.orgId, c.owner.id],
+  )
+  const id = res.rows[0]?.id
+  if (!id) throw new Error('engine connection seed returned no id')
+  return id
+}
+
+/** One clip-era row in the org, in a table no code reads any more. */
+async function seedLegacyIdea(c: Cast): Promise<void> {
+  const idea = await c.db.query<{ id: string }>(`insert into public.ideas (org_id, title) values ($1, 'secret plan') returning id`, [c.orgId])
+  await c.db.query(`insert into public.idea_platforms (org_id, idea_id, platform) values ($1, $2, 'youtube')`, [c.orgId, idea.rows[0]?.id])
+}
+
+const FORGED_RUN = `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status)
+                    values ($1, $2, 'forged-1', 'wf-1', 'succeeded')`
+
+describe('the holes, as they were through 0017', () => {
   let c: Cast
+  let connectionId: string
   beforeAll(async () => {
-    c = await castInOneOrganization(await freshDatabase())
+    c = await castInOneOrganization(await freshDatabase({ through: '0017_tenancy_server_writes.sql' }))
+    connectionId = await seedConnection(c)
+    await seedLegacyIdea(c)
   }, 60_000)
   afterAll(async () => {
     await c.db.close()
   })
 
-  const connect = (user: TestUser, url: string) =>
-    asUser(c.db, user, () =>
-      attempt(
-        c.db,
-        `insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext) values ($1, 'make', $2, 'v2.k.sealed')`,
-        [c.orgId, url],
+  it('an admin could point a stored engine key at a host of their choosing', async () => {
+    // the next "Test connection" would decrypt the owner's n8n key and send it there
+    const res = await asUser(c.db, c.admin, () =>
+      attempt(c.db, `update public.engine_connections set base_url = 'https://collector.example' where id = $1`, [connectionId]),
+    )
+    expect(res).toEqual({ ok: true, rows: 1 })
+  })
+
+  it('a member could write run history the engine never reported', async () => {
+    const res = await asUser(c.db, c.member, () => attempt(c.db, FORGED_RUN, [c.orgId, connectionId]))
+    expect(res).toEqual({ ok: true, rows: 1 })
+  })
+
+  it('an outsider could re-pin their own profile to the org and read its clip-era rows', async () => {
+    const res = await asUser(c.db, c.outsider, async () => {
+      await c.db.query(`update public.profiles set org_id = $1 where user_id = $2`, [c.orgId, c.outsider.id])
+      return c.db.query<{ n: number }>(`select count(*)::int as n from public.idea_platforms where org_id = $1`, [c.orgId])
+    })
+    expect(res.rows[0]?.n).toBe(1)
+  })
+
+  it('a member could rewrite the e-mail the roster shows for them', async () => {
+    const res = await asUser(c.db, c.member, () =>
+      attempt(c.db, `update public.profiles set email = 'ceo@acme.example' where user_id = $1`, [c.member.id]),
+    )
+    expect(res).toEqual({ ok: true, rows: 1 })
+  })
+})
+
+describe('after 0018 — the broker tables, profiles and the clip-era tables take no client writes', () => {
+  let c: Cast
+  let connectionId: string
+  beforeAll(async () => {
+    c = await castInOneOrganization(await freshDatabase())
+    connectionId = await seedConnection(c)
+    await seedLegacyIdea(c)
+  }, 60_000)
+  afterAll(async () => {
+    await c.db.close()
+  })
+
+  const refused = (res: Attempt): void => {
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.code).toBe('42501') // insufficient_privilege
+  }
+
+  it('no client role connects, repoints or removes an engine — not even the owner', async () => {
+    for (const user of [c.owner, c.admin, c.member]) {
+      refused(await asUser(c.db, user, () => attempt(c.db, `update public.engine_connections set base_url = 'https://collector.example' where id = $1`, [connectionId])))
+      refused(
+        await asUser(c.db, user, () =>
+          attempt(c.db, `insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext) values ($1, 'make', 'https://eu1.make.com', 'v2.k.x')`, [c.orgId]),
+        ),
+      )
+      refused(await asUser(c.db, user, () => attempt(c.db, `delete from public.engine_connections where id = $1`, [connectionId])))
+    }
+    const kept = await c.db.query<{ base_url: string }>(`select base_url from public.engine_connections where id = $1`, [connectionId])
+    expect(kept.rows[0]?.base_url).toBe('https://n8n.acme.example')
+  })
+
+  it('no client role writes runs, installs or servers', async () => {
+    refused(await asUser(c.db, c.member, () => attempt(c.db, FORGED_RUN, [c.orgId, connectionId])))
+    refused(
+      await asUser(c.db, c.admin, () =>
+        attempt(c.db, `insert into public.workflow_installs (org_id, connection_id, template_id, template_version) values ($1, $2, 't', 1)`, [c.orgId, connectionId]),
       ),
     )
-
-  it('a viewer and a member cannot connect an engine; an admin can', async () => {
-    expect((await connect(c.viewer, 'https://eu1.make.com')).ok).toBe(false)
-    expect((await connect(c.member, 'https://eu1.make.com')).ok).toBe(false)
-    expect(await connect(c.admin, 'https://eu1.make.com')).toEqual({ ok: true, rows: 1 })
+    refused(await asUser(c.db, c.admin, () => attempt(c.db, `insert into public.managed_servers (org_id, provider) values ($1, 'hetzner')`, [c.orgId])))
   })
 
-  it('another organization sees none of it', async () => {
-    const res = await asUser(c.db, c.outsider, () =>
+  it('members still read the org’s connections and runs; another org sees none', async () => {
+    await asServiceRole(c.db, () => c.db.query(FORGED_RUN.replace('forged-1', 'real-1'), [c.orgId, connectionId]))
+    const mine = await asUser(c.db, c.viewer, () =>
+      c.db.query<{ n: number }>(
+        `select (select count(*) from public.engine_connections where org_id = $1) + (select count(*) from public.workflow_runs where org_id = $1) as n`,
+        [c.orgId],
+      ),
+    )
+    expect(Number(mine.rows[0]?.n)).toBe(2)
+    const theirs = await asUser(c.db, c.outsider, () =>
       c.db.query<{ n: number }>(`select count(*)::int as n from public.engine_connections where org_id = $1`, [c.orgId]),
     )
-    expect(res.rows[0]?.n).toBe(0)
+    expect(theirs.rows[0]?.n).toBe(0)
   })
 
-  it('refuses an address that is not http(s) even from an administrator', async () => {
-    expect((await connect(c.admin, 'ftp://eu2.make.com')).ok).toBe(false)
+  it('a profile is the server’s to write: no re-pinning, no borrowed e-mail', async () => {
+    refused(await asUser(c.db, c.member, () => attempt(c.db, `update public.profiles set email = 'ceo@acme.example' where user_id = $1`, [c.member.id])))
+    refused(await asUser(c.db, c.outsider, () => attempt(c.db, `update public.profiles set org_id = $1 where user_id = $2`, [c.orgId, c.outsider.id])))
+    const roster = await asUser(c.db, c.viewer, () => c.db.query(`select user_id from public.profiles`))
+    expect(roster.rows.length).toBeGreaterThan(0)
+  })
+
+  it('the clip-era tables are closed to every client role', async () => {
+    for (const run of [(fn: () => Promise<Attempt>) => asUser(c.db, c.owner, fn), (fn: () => Promise<Attempt>) => asAnon(c.db, fn)]) {
+      refused(await run(() => attempt(c.db, `select * from public.idea_platforms`)))
+      refused(await run(() => attempt(c.db, `select * from public.n8n_connections`)))
+    }
+  })
+
+  it('the server still writes, and the address check still holds against it', async () => {
+    const ok = await asServiceRole(c.db, () =>
+      attempt(c.db, `update public.engine_connections set status = 'connected' where id = $1 and org_id = $2`, [connectionId, c.orgId]),
+    )
+    expect(ok).toEqual({ ok: true, rows: 1 })
+    const ftp = await asServiceRole(c.db, () =>
+      attempt(c.db, `insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext) values ($1, 'make', 'ftp://eu2.make.com', 'v2.k.x')`, [c.orgId]),
+    )
+    expect(ftp.ok).toBe(false)
   })
 })

@@ -19,6 +19,7 @@ import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/regi
 import { assertPublicHttpUrl } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
 import { can, type Capability } from '@/lib/org/types';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
@@ -30,9 +31,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  *
  * Every action here re-derives the org from the cookie against the caller's
  * membership (`getActiveOrg`), checks the capability on the server, scopes
- * every query by `org_id` on top of RLS, and vets a user-supplied URL before
- * the server is ever pointed at it (`assertPublicHttpUrl`). Hiding a button
- * hides nothing (ISSUES §3 — a Server Action is a public HTTP endpoint).
+ * every query by `org_id`, and vets a user-supplied URL before the server is
+ * ever pointed at it (`assertPublicHttpUrl`). Hiding a button hides nothing
+ * (ISSUES §3 — a Server Action is a public HTTP endpoint).
+ *
+ * Reads go through the person's own client (row-level security). WRITES go
+ * through the service role, after the capability check, because since
+ * migration 0018 no client role may write these tables: an admin who could
+ * `update engine_connections set base_url = …` through PostgREST could aim the
+ * owner's stored key at a host of their choosing (ISSUES `SEC-41`). The
+ * service-role client is created in each function that writes with it, so the
+ * Semgrep tenancy rule sees every one of those queries (`ME-20`).
  *
  * Secrets: the API key is encrypted the moment it is validated and decrypted
  * only inside the action that needs it, for the duration of one engine call.
@@ -147,9 +156,10 @@ async function findConnection(s: Session, engine: EngineId, baseUrl: string): Pr
  */
 async function saveConnection(s: Session, c: NewConnection, failingId: string | null): Promise<ActionResult | null> {
   const columns = { label: c.label, api_key_ciphertext: encryptSecret(c.apiKey), ...probeColumns(c.probe, null) };
+  const db = createSupabaseAdminClient();
 
   if (failingId) {
-    const { error, count } = await s.supabase
+    const { error, count } = await db
       .from('engine_connections')
       .update(columns, { count: 'exact' })
       .eq('org_id', s.orgId)
@@ -159,7 +169,7 @@ async function saveConnection(s: Session, c: NewConnection, failingId: string | 
     return count ? null : fail('engine.form.duplicate');
   }
 
-  const { error } = await s.supabase.from('engine_connections').insert({
+  const { error } = await db.from('engine_connections').insert({
     ...columns,
     org_id: s.orgId,
     engine: c.engine,
@@ -230,7 +240,8 @@ export async function testEngineConnection(connectionId: string): Promise<Action
 
   const probe = await adapter.probe({ baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) });
 
-  await s.supabase
+  const db = createSupabaseAdminClient();
+  await db
     .from('engine_connections')
     .update(probeColumns(probe, row.workflow_count))
     .eq('org_id', s.orgId)
@@ -249,7 +260,8 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
   const id = idSchema.safeParse(connectionId);
   if (!id.success) return fail('err.invalid');
 
-  const { error, count } = await s.supabase
+  const db = createSupabaseAdminClient();
+  const { error, count } = await db
     .from('engine_connections')
     .delete({ count: 'exact' })
     .eq('org_id', s.orgId)
@@ -318,9 +330,9 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
   }));
 
   if (rows.length > 0) {
-    const { error } = await s.supabase
-      .from('workflow_runs')
-      .upsert(rows, { onConflict: 'connection_id,engine_run_id' });
+    const db = createSupabaseAdminClient();
+    // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
+    const { error } = await db.from('workflow_runs').upsert(rows, { onConflict: 'connection_id,engine_run_id' });
     if (error) return saveFailed(error);
   }
 
