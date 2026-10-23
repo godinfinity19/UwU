@@ -19,7 +19,7 @@ import { usePrefs, useT } from '@/lib/prefs';
  */
 export const authInputClass = cn(
   inputClass,
-  'h-[42px] rounded-in border-ink-900/[0.08] bg-white/60 px-3.5 text-body text-ink-900 backdrop-blur-glass transition-colors placeholder:text-ink-400 hover:border-ink-900/[0.16] focus:border-brand-500 focus:bg-white/90',
+  'h-[42px] rounded-in border-ink-900/[0.08] bg-white/60 px-3.5 text-body text-ink-900 backdrop-blur-glass transition-colors placeholder:text-ink-500 hover:border-ink-900/[0.16] focus:border-brand-500 focus:bg-white/90',
 );
 
 export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {

@@ -150,7 +150,7 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
       </div>
       <dl className="mt-auto flex flex-col gap-1.5 text-xs text-ink-500">
         <div className="flex flex-wrap items-center gap-1.5">
-          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-400">{t('wf.engines')}</dt>
+          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-500">{t('wf.engines')}</dt>
           {entry.engines.map((e) => (
             <dd key={e}>
               <Tag caps={false}>
@@ -160,7 +160,7 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-400">{t('wf.needs')}</dt>
+          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-500">{t('wf.needs')}</dt>
           {entry.needs.map((n) => (
             <dd key={n}>{t(`needs.${n}`)}</dd>
           ))}

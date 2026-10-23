@@ -74,7 +74,7 @@ export function OverviewView() {
                       >
                         <Icon name={step.done ? 'check' : STEP_ICON[step.id]} size={15} strokeWidth={2} />
                       </span>
-                      <span className="font-mono text-mono-sm text-ink-400">0{i + 1}</span>
+                      <span className="font-mono text-mono-sm text-ink-500">0{i + 1}</span>
                     </span>
                     <span>
                       <span className="block text-card font-semibold text-ink-900">{t(`ov.setup.${step.id}`)}</span>

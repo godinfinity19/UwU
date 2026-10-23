@@ -134,7 +134,9 @@ export function RunsView() {
                       <td className="px-5 py-3">
                         <StatusPill tone={RUN_TONE[r.status]}>{t(`runs.status.${r.status}`)}</StatusPill>
                       </td>
-                      <td className="px-5 py-3">
+                      {/* `max-w-0` + `w-full`: the cell takes what the other columns leave and its text truncates — without it a long
+                          name or error line widens the whole table past a phone's screen (the table's own min-content wins). */}
+                      <td className="w-full max-w-0 px-5 py-3">
                         <div className="flex min-w-0 items-center gap-2">
                           {connection ? (
                             <button
@@ -163,7 +165,7 @@ export function RunsView() {
                       <td className="ltr-num hidden px-5 py-3 font-mono text-mono-lg text-ink-600 md:table-cell">
                         {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}
                       </td>
-                      <td className={cn('ltr-num hidden px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-400' : 'text-ink-600')}>
+                      <td className={cn('ltr-num hidden px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-500' : 'text-ink-600')}>
                         {secs === null ? (r.status === 'running' ? <Icon name="spinner" size={13} className="animate-spin" /> : '—') : duration(secs)}
                       </td>
                     </tr>

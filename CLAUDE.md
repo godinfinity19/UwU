@@ -296,6 +296,13 @@ No half-features. No dead buttons. No silent skips.
   `before:content-[attr(data-initial)]`), not written; card heads are `h2` under the page's `h1`; a
   locked card inside a list is `<li>` › `div[role=group]`. Audit with axe-core over the preview pages in
   both languages at 1440 and 390 — zero findings is the bar, and it is not a WCAG claim.
+- **The UI gate is `npm run ui:check` (ADR-076)** — run it after any UI change, against `UWU_DESIGN_PREVIEW=1 next start -p 3100` (or
+  `npm run ui:check:worker` after `cf:build`, which Deploy runs on the bundle it ships). It loads every preview page (active and empty),
+  public page, sign-in page and the 404 in en/ar at 1440/390 — zero axe findings, no page wider than the window, no console error — opens
+  every dialog (focus inside, zero findings open, Escape returns focus) and walks the account menu. In the sandbox set
+  `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is never
+  `ink-400`** (≈3.4:1): on glass axe reports the background "incomplete", not a violation, so the ink is the check — `ink-500` is the
+  smallest text ink, `ink-400` is for icons. A table cell that truncates is `w-full max-w-0`, or the table widens to its longest line.
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
   (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px — and at 390px

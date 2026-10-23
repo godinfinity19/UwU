@@ -42,7 +42,7 @@ export default function DashboardError({
       <h1 className="font-display text-page font-semibold text-ink-900">{t(stale ? 'err.stale.title' : 'err.page.title')}</h1>
       <p className="text-body leading-relaxed text-ink-500">{t(stale ? 'err.stale.body' : 'err.page.body')}</p>
       {error.digest && !stale ? (
-        <p className="ltr-num font-mono text-mono-sm text-ink-400">{t('err.page.ref', { ref: error.digest })}</p>
+        <p className="ltr-num font-mono text-mono-sm text-ink-500">{t('err.page.ref', { ref: error.digest })}</p>
       ) : null}
       {stale ? (
         <button type="button" onClick={() => window.location.reload()} className={BUTTON}>

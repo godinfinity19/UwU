@@ -79,7 +79,7 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 
 ## 5. Gates
 
-`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). Deploy: `deploy.yml`, manual, from `main`, smoke verifies `/api/health.commit === GITHUB_SHA`.
+`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1` (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/390 (axe, width, console) and every dialog's focus. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
 
 ## 6. What is not here
 

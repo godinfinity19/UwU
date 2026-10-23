@@ -101,6 +101,16 @@ jobs:
       - name: Dead classes
         run: node scripts/check-dead-classes.mjs --no-build
 
+      # What the gates above cannot see, on the bundle just built (ADR-076):
+      # workerd serves it on this runner with the design preview switched on for
+      # that process only, and Chrome loads every preview and public page and
+      # opens every dialog — axe-core, page width at 390 px, console errors, and
+      # where focus goes (CL-71). About three minutes; a finding stops the deploy
+      # before anything is uploaded.
+      - name: UI checks on the Worker that ships
+        working-directory: app
+        run: npm run ui:check:worker
+
       # The two Cloudflare steps repeat their output as job ANNOTATIONS, not just
       # log lines. The Actions log store is unreachable from the cloud sandbox this
       # repo is maintained from (its proxy denies the log blob hosts), while

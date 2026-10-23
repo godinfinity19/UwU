@@ -1,0 +1,411 @@
+#!/usr/bin/env node
+/**
+ * ui-check — what a type check, a lint and a build cannot see, looked at in a
+ * real browser over the running app.
+ *
+ * All three stay green while a dialog leaves focus behind its backdrop
+ * (`CL-71`), while a portalled header adds a second banner landmark (`CL-68`),
+ * or while a sentence pushes a phone page wider than the phone. So:
+ *
+ *   pages    every design-preview page (active and empty), the landing, every
+ *            public page, the sign-in pages and the 404 — in English and
+ *            Arabic, at 1440 and 390 px: axe-core finds nothing, nothing is
+ *            wider than the viewport, nothing is logged as an error.
+ *   dialogs  every dialog the preview can open, in both languages: focus is
+ *            inside it once it shows, axe finds nothing with it open, and
+ *            Escape closes it and hands focus back to what opened it.
+ *   menu     the account menu: Enter puts focus on its first item, ArrowUp
+ *            wraps to the last, Escape gives focus back to its button.
+ *
+ * It needs the app served with the preview switched on:
+ *   UWU_DESIGN_PREVIEW=1 npx next start -p 3100 &
+ *   npm run ui:check
+ *
+ * Environment:
+ *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
+ *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
+ *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
+ *   UI_CHECK_ONLY    pages | dialogs | menu — run one group
+ *   UI_CHECK_BUILD   the build id the fake server-action answers carry
+ *                    (default: `.next/BUILD_ID`)
+ *
+ * The axe rule set is the one the register's audits use (WCAG 2.0–2.2 A/AA and
+ * best practice), and "zero" is the bar — not a WCAG claim.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+import { chromium } from 'playwright-core';
+
+import { PREVIEW_PAGE_IDS } from '../src/app/design-preview/[page]/pages.ts';
+import { MESSAGES } from '../src/lib/messages.ts';
+import { SITE_PAGES } from '../src/lib/site-paths.ts';
+
+const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
+const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$/, '');
+const ONLY = process.env.UI_CHECK_ONLY ?? '';
+const LOCALES = /** @type {const} */ (['en', 'ar']);
+const WIDTHS = [1440, 390];
+const HEIGHT = 900;
+const PAGE_CONCURRENCY = 4;
+const NAVIGATION_TIMEOUT_MS = 90_000;
+const FOCUS_TIMEOUT_MS = 3_000;
+const SETTLE_MS = 400;
+const SETTLE_TIMEOUT_MS = 4_000;
+const SECOND_LOOK_MS = 1_200;
+const LOCALE_COOKIE = 'rf_locale_v2';
+/** A path no page answers: the 404 page is checked like any other, and its own 404 status is not an error. */
+const NOT_FOUND_PATH = '/ui-check-no-such-page';
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const BUILD_ID = process.env.UI_CHECK_BUILD ?? readFileSync(`${APP_DIR}/.next/BUILD_ID`, 'utf8').trim();
+
+/** @param {'en' | 'ar'} locale @param {keyof typeof MESSAGES.en} key */
+const label = (locale, key) => MESSAGES[locale][key];
+
+// ── what to look at ─────────────────────────────────────────────────────────
+
+/** The sign-in pages are the folders under `app/(auth)/`, as the public pages are the ones under `app/(site)/`. */
+function authPages() {
+  const dir = `${APP_DIR}/src/app/(auth)`;
+  return readdirSync(dir)
+    .filter((name) => !name.startsWith('_') && statSync(`${dir}/${name}`).isDirectory())
+    .map((name) => `/${name}`);
+}
+
+/** @param {'en' | 'ar'} locale */
+function pageUrls(locale) {
+  const preview = PREVIEW_PAGE_IDS.flatMap((id) =>
+    ['active', 'empty'].map((state) => `/design-preview/${id}?state=${state}&locale=${locale}`),
+  );
+  return [...preview, '/', ...SITE_PAGES, ...authPages(), NOT_FOUND_PATH];
+}
+
+/**
+ * Each dialog: the page it opens on, an optional disclosure to open first, and
+ * the control that opens it. Labels come from the message table, so a copy edit
+ * does not break the check — a renamed key does, loudly.
+ *
+ * @typedef {{ name: string, page: string, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * @typedef {{ role?: 'button', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
+ */
+/** @type {DialogCheck[]} */
+const DIALOGS = [
+  { name: 'connect an engine', page: 'engines', trigger: (l) => ({ name: label(l, 'action.connectEngine'), exact: true }) },
+  { name: 'replace key', page: 'engines', trigger: (l) => ({ name: label(l, 'eng.key.replace'), exact: true }) },
+  {
+    name: 'workflow steps, from a connection',
+    page: 'engines',
+    before: (l) => ({ name: label(l, 'wf.engine.show'), expanded: false }),
+    trigger: (l) => ({ name: label(l, 'wf.view.open') }),
+  },
+  {
+    name: 'turn a workflow off (confirmation)',
+    page: 'engines',
+    before: (l) => ({ name: label(l, 'wf.engine.show'), expanded: false }),
+    trigger: (l) => ({ name: label(l, 'wf.engine.turnOff') }),
+  },
+  { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
+  { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'table button' }) },
+  { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
+];
+
+// ── answers for the server actions a dialog calls ───────────────────────────
+
+/** A connection's workflow list (one argument) or one workflow's steps (two) — what the preview's fixtures cannot answer. */
+function actionAnswer(args) {
+  if (args.length === 1) {
+    return { ok: true, readAt: '2026-10-23T08:15:00.000Z', workflows: [{ id: 'Xy12', name: 'Orders → invoices', active: true, updatedAt: '2026-10-23T07:40:00.000Z' }] };
+  }
+  const steps = [
+    { id: '0', name: 'Every morning', type: 'Schedule Trigger', starts: true, disabled: false },
+    { id: '1', name: 'Low stock?', type: 'If', starts: false, disabled: false },
+    { id: '2', name: 'Email the supplier', type: 'Gmail', starts: false, disabled: false },
+  ];
+  const links = [
+    { from: '0', to: '1', kind: 'next', way: null, condition: null },
+    { from: '1', to: '2', kind: 'next', way: { kind: 'yes' }, condition: null },
+  ];
+  return { ok: true, graph: { steps, links, truncated: false }, readAt: '2026-10-23T08:15:00.000Z' };
+}
+
+/** @param {import('playwright-core').Page} page */
+async function answerServerActions(page) {
+  await page.route(`${BASE}/design-preview/**`, async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST' || !request.headers()['next-action']) return route.continue();
+    let args = [];
+    try {
+      args = JSON.parse(request.postData() ?? '[]');
+    } catch {
+      args = [];
+    }
+    const body = `0:{"a":"$@1","f":"","b":"${BUILD_ID}"}\n1:${JSON.stringify(actionAnswer(args))}\n`;
+    return route.fulfill({ status: 200, contentType: 'text/x-component', body });
+  });
+}
+
+// ── browser plumbing ────────────────────────────────────────────────────────
+
+async function launch() {
+  const executablePath = process.env.UI_CHECK_CHROME;
+  return chromium.launch({
+    ...(executablePath ? { executablePath } : { channel: 'chrome' }),
+    args: ['--no-sandbox', '--disable-gpu'],
+  });
+}
+
+/** @param {import('playwright-core').Browser} browser @param {'en' | 'ar'} locale @param {number} width */
+async function newContext(browser, locale, width) {
+  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
+  await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
+  // An init script is injected by the browser itself, so the page's CSP — a nonce per request — does not apply to it.
+  await context.addInitScript({ content: AXE_SOURCE });
+  return context;
+}
+
+/** Errors the page logged or threw while it was open. @param {import('playwright-core').Page} page */
+function collectErrors(page) {
+  /** @type {string[]} */
+  const errors = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text().slice(0, 200));
+  });
+  page.on('pageerror', (error) => errors.push(`uncaught: ${String(error).slice(0, 200)}`));
+  return errors;
+}
+
+/** Waits until no finite animation is running — an entrance half-faded reads as low contrast. @param {import('playwright-core').Page} page */
+async function settle(page) {
+  await within(
+    page,
+    () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity),
+    undefined,
+    SETTLE_TIMEOUT_MS,
+  );
+  await page.waitForTimeout(SETTLE_MS);
+}
+
+/** Scroll through once so every entrance has run, then come back up. @param {import('playwright-core').Page} page */
+async function revealAll(page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.body.scrollHeight; y += 600) {
+      window.scrollTo(0, y);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    window.scrollTo(0, 0);
+  });
+  await settle(page);
+}
+
+/** @param {import('playwright-core').Page} page @returns {Promise<string[]>} */
+function runAxe(page) {
+  return page.evaluate(async (tags) => {
+    const axe = /** @type {any} */ (window).axe;
+    const result = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] });
+    return result.violations.map(
+      (v) => `axe ${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`,
+    );
+  }, AXE_TAGS);
+}
+
+/**
+ * axe's findings that are still there on a second look. Something still moving
+ * when the first run sampled it — a fade the clock had not finished — is gone a
+ * moment later; a real defect is not.
+ *
+ * @param {import('playwright-core').Page} page
+ */
+async function axeFindings(page) {
+  const first = await runAxe(page);
+  if (first.length === 0) return first;
+  await page.waitForTimeout(SECOND_LOOK_MS);
+  return runAxe(page);
+}
+
+/** The page is no wider than the window; if it is, name the outermost elements past the edge. @param {import('playwright-core').Page} page */
+async function overflow(page) {
+  return page.evaluate(() => {
+    const width = window.innerWidth;
+    if (document.documentElement.scrollWidth <= width) return [];
+    const past = Array.from(document.body.querySelectorAll('*')).filter((el) => el.getBoundingClientRect().right > width + 1);
+    const outermost = past.filter((el) => !past.includes(/** @type {Element} */ (el.parentElement)));
+    return [
+      `page is ${document.documentElement.scrollWidth}px wide in a ${width}px window: ` +
+        outermost.slice(0, 3).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 3).join('.')}`).join(', '),
+    ];
+  });
+}
+
+/** @param {import('playwright-core').Page} page @param {Locate} spec */
+function locate(page, spec) {
+  if (spec.css) return page.locator(spec.css).filter({ visible: true }).first();
+  const named = page.getByRole(spec.role ?? 'button', { name: spec.name, exact: spec.exact ?? false });
+  const narrowed = spec.expanded === undefined ? named : named.and(page.locator(`[aria-expanded="${spec.expanded}"]`));
+  return narrowed.filter({ visible: true }).first();
+}
+
+/** Polls until `predicate` holds in the page, or the time runs out. @returns {Promise<boolean>} */
+async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
+  try {
+    await page.waitForFunction(predicate, arg, { timeout, polling: 50 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Where focus is, in words, for a failure message. @param {import('playwright-core').Page} page */
+function focusNow(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return '<body>';
+    const words = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    return `${el.tagName.toLowerCase()} "${words}"`;
+  });
+}
+
+// ── the checks ──────────────────────────────────────────────────────────────
+
+/** @param {import('playwright-core').Browser} browser */
+async function checkPages(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  let count = 0;
+  for (const locale of LOCALES) {
+    for (const width of WIDTHS) {
+      const context = await newContext(browser, locale, width);
+      const queue = pageUrls(locale);
+      const worker = async () => {
+        for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+          const page = await context.newPage();
+          const errors = collectErrors(page);
+          try {
+            await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+            await revealAll(page);
+            const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
+            const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...logged];
+            for (const finding of findings) failures.push(`${path} [${locale} ${width}] ${finding}`);
+          } catch (error) {
+            failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
+          } finally {
+            count += 1;
+            await page.close();
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: PAGE_CONCURRENCY }, worker));
+      await context.close();
+    }
+  }
+  return { name: 'pages', count, failures };
+}
+
+/** @param {import('playwright-core').Browser} browser */
+async function checkDialogs(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  let count = 0;
+  for (const locale of LOCALES) {
+    for (const dialog of DIALOGS) {
+      const where = `${dialog.name} [${locale}]`;
+      const context = await newContext(browser, locale, WIDTHS[0]);
+      const page = await context.newPage();
+      const errors = collectErrors(page);
+      await answerServerActions(page);
+      try {
+        await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        if (dialog.before) await locate(page, dialog.before(locale)).click();
+        const trigger = locate(page, dialog.trigger(locale));
+        await trigger.click();
+        const focusedInside = await within(page, () => Boolean(document.activeElement?.closest('[role="dialog"]')));
+        if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
+        await settle(page);
+        for (const finding of await axeFindings(page)) failures.push(`${where}, open: ${finding}`);
+        await page.keyboard.press('Escape');
+        const closed = await within(page, () => !document.querySelector('[role="dialog"]'));
+        if (!closed) failures.push(`${where}: Escape did not close it`);
+        const handle = await trigger.elementHandle();
+        const returned = handle ? await within(page, (el) => document.activeElement === el, handle) : false;
+        if (closed && !returned) failures.push(`${where}: focus did not come back to what opened it — it is on ${await focusNow(page)}`);
+        for (const error of errors) failures.push(`${where}: ${error}`);
+      } catch (error) {
+        failures.push(`${where}: ${String(error).split('\n')[0]}`);
+      } finally {
+        count += 1;
+        await context.close();
+      }
+    }
+  }
+  return { name: 'dialogs', count, failures };
+}
+
+/**
+ * The account menu by keyboard. axe is not run with it open: a menu portalled
+ * out of the rail sits outside every landmark, which axe's best-practice
+ * `region` rule names — accepted and registered (`W-29`).
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkMenu(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  for (const locale of LOCALES) {
+    const where = `account menu [${locale}]`;
+    const context = await newContext(browser, locale, WIDTHS[0]);
+    const page = await context.newPage();
+    const errors = collectErrors(page);
+    try {
+      await page.goto(`${BASE}/design-preview/overview?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+      const trigger = page.locator('button[aria-haspopup="menu"]').filter({ hasText: label(locale, 'nav.account') }).first();
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const onFirst = await within(page, () => document.activeElement === document.querySelector('[role="menu"] [role="menuitem"]'));
+      if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
+      await page.keyboard.press('ArrowUp');
+      const onLast = await within(page, () => {
+        const items = document.querySelectorAll('[role="menu"] [role="menuitem"]');
+        return document.activeElement === items[items.length - 1];
+      });
+      if (!onLast) failures.push(`${where}: ArrowUp from the first item did not wrap to the last`);
+      await page.keyboard.press('Escape');
+      const handle = await trigger.elementHandle();
+      const back = handle ? await within(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
+      if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
+      for (const error of errors) failures.push(`${where}: ${error}`);
+    } catch (error) {
+      failures.push(`${where}: ${String(error).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+  return { name: 'menu', count: LOCALES.length, failures };
+}
+
+// ── run ─────────────────────────────────────────────────────────────────────
+
+const GROUPS = { pages: checkPages, dialogs: checkDialogs, menu: checkMenu };
+
+async function main() {
+  const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);
+  if (chosen.length === 0) throw new Error(`UI_CHECK_ONLY must be one of ${Object.keys(GROUPS).join(', ')}`);
+  const browser = await launch();
+  let failed = 0;
+  try {
+    for (const [, run] of chosen) {
+      const started = Date.now();
+      const { name, count, failures } = await run(browser);
+      const seconds = ((Date.now() - started) / 1000).toFixed(0);
+      console.log(`${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)`);
+      for (const failure of failures) console.log(`    ${failure}`);
+      failed += failures.length;
+    }
+  } finally {
+    await browser.close();
+  }
+  if (failed > 0) process.exitCode = 1;
+}
+
+await main();

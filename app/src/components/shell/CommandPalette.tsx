@@ -9,6 +9,7 @@ import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { T } from '@/lib/motion';
 import { ALL_NAV } from '@/lib/nav';
 import { useT } from '@/lib/prefs';
+import { useDialog } from '@/lib/useDialog';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -22,6 +23,12 @@ const PALETTE_RUNS = 10;
  * ⌘K. Results live in ONE flat array with the group headings computed at render
  * time — nesting arrays and tracking a (group, index) pair is how a hand-rolled
  * palette ends up with a highlight that vanishes when a group empties mid-typing.
+ *
+ * Escape, keeping Tab inside, and handing focus back to whatever opened it come
+ * from `useDialog`, like every other dialog; the field is its first control, so
+ * it takes focus. The palette used to do its own Escape and focus and nothing
+ * else — Tab walked out to the page behind the backdrop, and closing left focus
+ * on `<body>` (`CL-72`). It keeps only what is its own: the arrows and Enter.
  */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -30,8 +37,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const t = useT();
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
+
+  useDialog(open, onClose, panel);
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
@@ -76,19 +85,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   useEffect(() => setCursor(0), [query]);
 
   useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    const raf = requestAnimationFrame(() => input.current?.focus());
-    return () => cancelAnimationFrame(raf);
+    if (open) setQuery('');
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
         setCursor((c) => Math.min(c + 1, results.length - 1));
       } else if (e.key === 'ArrowUp') {
@@ -128,6 +131,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             className="scrim-dialog fixed inset-0 cursor-default"
           />
           <motion.div
+            ref={panel}
             role="dialog"
             aria-modal="true"
             aria-label={t('action.search')}
@@ -140,12 +144,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             <div className="flex items-center gap-3 border-b border-ink-900/[0.07] px-4">
               <Icon name="search" size={16} className="shrink-0 text-ink-500" />
               <input
-                ref={input}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('cmd.placeholder')}
                 aria-label={t('action.search')}
-                className="h-[52px] w-full border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-400"
+                className="h-[52px] w-full border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-500"
               />
               <kbd className="ltr-num shrink-0 rounded-sm border border-ink-900/10 bg-white/70 px-[5px] py-px font-mono text-mono-xs text-ink-500">
                 esc

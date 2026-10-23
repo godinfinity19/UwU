@@ -1,0 +1,55 @@
+name: UI checks
+
+# What a type check, a lint and a build cannot see, in a browser, on the Worker
+# bundle a deploy would ship (ADR-076): every design-preview page (active and
+# empty), every public page, the sign-in pages and the 404 in both languages at
+# 1440 and 390 px — axe-core finds nothing, no page is wider than a phone, no
+# console error — and every dialog takes focus when it opens and hands it back
+# when it closes (ISSUES CL-71).
+#
+# The same checks run inside Deploy, on the exact build that ships. This
+# workflow exists to run them on demand — after a UI change, or to try the gate
+# itself — without deploying. It is not on every push: about three minutes of
+# runner time a push is a cost; before a deploy is where it must hold.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Fakes, as in ci.yml: the checks look at the preview's fixtures and the
+      # public pages, which render without a database.
+      NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Build for Cloudflare Workers
+        working-directory: app
+        run: npm run cf:build
+
+      # workerd serves the bundle on the runner (no Cloudflare account involved);
+      # Chrome is the one GitHub's runner image carries.
+      - name: UI checks on the Worker
+        working-directory: app
+        run: npm run ui:check:worker
