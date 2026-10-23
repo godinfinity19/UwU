@@ -271,9 +271,10 @@ No half-features. No dead buttons. No silent skips.
   the loads. Revisit only on a release that compares props in the insertion effect (≥ 14.6), and
   verify any change to how motion loads with several fresh loads, not one (`ME-23`).
 - **Copy is keys** (`lib/messages.ts`, ADR-057) and counts are plural-aware: `t('runs.count',
-  { n })` picks `runs.count.one` / `.two` / `.many` when the table has them. A page rendered per
-  request reads `readLocale()` and nests `PrefsProvider`, so its first byte is in the visitor's
-  language (dashboard, landing, sign-in); a static page still paints English first (`PRD-13`) —
+  { n })` picks `runs.count.one` / `.two` / `.many` when the table has them. **Every page is
+  rendered in the visitor's language on the first byte:** the dashboard layout, `(auth)/layout.tsx`
+  and `(site)/layout.tsx` read `readLocale()` and nest `PrefsProvider`. A new public page goes in
+  `app/(site)/` and its path in `lib/site-paths.ts` (`site-paths.test.ts` holds the two together) —
   check the other language from the first frame with the CPU throttled, not from a screenshot.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
   the organisation group + help + account are behind the top-bar menu, search is a button.
@@ -460,8 +461,8 @@ No half-features. No dead buttons. No silent skips.
 ### ⚡ CURRENT hosting — Cloudflare Workers (ADR-054, 2026-10-16; checked 2026-10-22)
 - `app/` (public site **and** dashboard, one Worker named `uwumat9-app`) runs on **Cloudflare Workers** through `@opennextjs/cloudflare` (`app/open-next.config.ts`, `app/wrangler.jsonc`). Routes: `uwumat9.com/*`, `www.uwumat9.com/*`, `dashboard.uwumat9.com/*` on zone `uwumat9.com`. Plain vars in `wrangler.jsonc`: `APP_URL=https://uwumat9.com`, `APP_DOMAIN`, `DASHBOARD_URL=https://dashboard.uwumat9.com`, `COOKIE_DOMAIN=.uwumat9.com`. Secrets are Worker secrets (nine uploaded on 2026-10-16, per WORKLOG) — write-only once set, so keep an offline copy. Local dev secrets live in `app/.dev.vars`.
 - **Deploy = the `Deploy` workflow on `main`** (`.github/workflows/deploy.yml`, ADR-059): `workflow_dispatch` with a typed `confirm=deploy`, re-runs every gate on that commit, `cf:build` + `cf:deploy` on a GitHub runner, then smokes both hosts. Needs four repository secrets (OWNER_TASKS د-٦). The laptop path (`cd app && npm run cf:build && npm run cf:deploy`) still works but ships the working tree, committed or not — fallback only. **Never deploy from the cloud sandbox:** Google Fonts is unreachable there and `next build` only passes with `NEXT_FONT_GOOGLE_MOCKED_RESPONSES`, so its bundle carries fake font files.
-- Host split (`app/src/middleware.ts`): the apex serves marketing/legal pages, `/auth/callback` and the Meta data-deletion endpoints; `/login`, `/signup`, `/forgot` and every dashboard path redirect to `dashboard.`; the dashboard sends marketing paths back to the apex. Platform OAuth callbacks (`/auth/<platform>/callback`) are exempt on every host.
-- Runtime facts that differ from the VPS: in-memory state (rate limiter, caches) is per isolate, never global; `lib/net/safe-url.ts` resolves hosts through DNS-over-HTTPS (`1.1.1.1`) instead of `node:dns`, and judges every address — literal or DNS answer — by its value: an IPv6 literal is parsed into eight groups (`ipv6Groups`) so IPv4 mapped/embedded in any spelling is caught (`SEC-44`).
+- Host split (`app/src/middleware.ts`, paths in `lib/site-paths.ts`): the apex serves the public site (`app/(site)/`) and `/auth/callback`; `/login`, `/signup`, `/forgot` and every dashboard path redirect to `dashboard.`; the dashboard sends marketing paths back to the apex. Platform OAuth callbacks (`/auth/<platform>/callback`) are exempt on every host.
+- Runtime facts that differ from the VPS: **every page is rendered per request** — OpenNext runs on its default "dummy" incremental cache (`open-next.config.ts`), so a page `next build` lists as `○` is rendered on each visit too (ISSUES §3); in-memory state (rate limiter, caches) is per isolate, never global; `lib/net/safe-url.ts` resolves hosts through DNS-over-HTTPS (`1.1.1.1`) instead of `node:dns`, and judges every address — literal or DNS answer — by its value: an IPv6 literal is parsed into eight groups (`ipv6Groups`) so IPv4 mapped/embedded in any spelling is caught (`SEC-44`).
 - Gone with the Hostinger VPS: `n8n`, `media-worker`, Traefik, `rf-browser`, `bgutil-provider`. Supabase (DB, Auth, vault) and R2 are unchanged.
 
 ### docs/deployment.md + docs/DEPLOY_DASHBOARD_STEPS.md + docs/GO_LIVE.md — deploy & hosting — ⛔ SUPERSEDED by Cloudflare Workers above (VPS era, kept as history)

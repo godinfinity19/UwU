@@ -19,7 +19,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     api/auth/signout       clears the session on both hosts
     auth/callback          Supabase's own OAuth/magic-link landing
     invite/[token]         accept an invitation
-    about … data-deletion  company + legal pages (static)
+    (site)/                the public site on the apex — the landing and eleven company + legal pages;
+                           one layout reads the language on the server, paths in lib/site-paths.ts
   src/components/          shell/ (rail, chrome, palette, overlays) · ui/ (atoms) · motion/ · uwu/ (mascot)
   src/lib/                 the domain — see §2
   src/types/db.ts          hand-written Database types for the LIVE tables only
@@ -65,7 +66,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 ## 3. Request flow — the dashboard
 
 1. `middleware.ts` refreshes the Supabase session and routes by host.
-2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`. The landing (`app/page.tsx`) and the sign-in frame (`(auth)/layout.tsx`) do the same with the language: rendered per request, they read `readLocale()` and nest a `PrefsProvider`, so the first byte is in the visitor's language; a switch made inside a nested provider is passed to the enclosing one (the mascot reads the root's). The static public pages still switch on the client (`PRD-13`).
+2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`. The public site (`(site)/layout.tsx`) and the sign-in frame (`(auth)/layout.tsx`) do the same with the language: rendered per request, they read `readLocale()` and nest a `PrefsProvider`, so the first byte is in the visitor's language; a switch made inside a nested provider is passed to the enclosing one (the mascot reads the root's). The static public pages still switch on the client (`PRD-13`).
 3. `DashboardShell` (client): `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
 4. A page action (`engines/actions.ts`, `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
 

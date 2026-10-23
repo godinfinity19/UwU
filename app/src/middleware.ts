@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { isSupabaseConfigured } from '@/lib/env'
+import { APEX_ALLOWED, MARKETING_ONLY_PATHS } from '@/lib/site-paths'
 import { appUrl, dashboardUrl } from '@/lib/urls'
 import { updateSession } from '@/lib/supabase/middleware'
 
 /**
  * Two hosts, one app, one container.
  *
- * The apex serves the landing page, auth, and the ten legal/marketing pages.
- * `dashboard.` serves the dashboard. Anything asked of the wrong host is sent to
+ * The apex serves the public site — the landing and eleven company and legal
+ * pages — and the sign-in callback. `dashboard.` serves sign-in and the dashboard. Anything asked of the wrong host is sent to
  * the right one, and the session cookie is widened (see lib/supabase/*) so the
  * hop keeps you signed in.
  *
@@ -15,49 +16,10 @@ import { updateSession } from '@/lib/supabase/middleware'
  * `localhost` has to keep serving both halves for local work, and the apex is
  * only just moving onto this app, so there is no stable apex name to compare
  * against. "Is this the dashboard host?" answers correctly on every surface.
+ *
+ * Which paths belong to which host is data, kept in `lib/site-paths.ts` and
+ * tested against the `app/(site)/` folder.
  */
-const APEX_ALLOWED = new Set([
-  '/',
-  '/auth/callback',
-  '/api/auth/signout',
-  '/api/health',
-  '/terms',
-  '/privacy',
-  /* Registered in the Meta app console. `/data-deletion` is the human page a
-     reviewer opens; `/api/data-deletion/meta` is the callback Meta POSTs to when
-     somebody removes the app. Both are quoted to a third party, so forwarding
-     either to another host would break an integration we cannot fix from here. */
-  '/data-deletion',
-  '/api/data-deletion/meta',
-  '/about',
-  '/aup',
-  '/careers',
-  '/contact',
-  '/faq',
-  '/features',
-  '/partners',
-  '/pricing',
-])
-
-/**
- * Marketing and company pages that belong exclusively on the apex (`uwumat9.com`).
- * If requested on `dashboard.uwumat9.com`, redirect to the apex domain so the
- * dashboard subdomain stays strictly dedicated to authentication and studio work.
- */
-const MARKETING_ONLY_PATHS = new Set([
-  '/about',
-  '/aup',
-  '/careers',
-  '/contact',
-  '/faq',
-  '/features',
-  '/partners',
-  '/pricing',
-  '/terms',
-  '/privacy',
-  '/data-deletion',
-])
-
 function isDashboardHost(request: NextRequest): boolean {
   const host = request.headers.get('host')?.toLowerCase() ?? ''
   return host.startsWith('dashboard.')
