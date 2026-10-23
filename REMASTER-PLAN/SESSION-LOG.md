@@ -615,3 +615,123 @@ entries:
     why: cookies() would make every static marketing page dynamic; the dashboard already renders server-side in the right language through its nested provider.
     evidence: ADR-062 alternatives.
 ```
+
+## 2026-10-23 · main · ADR-063…068 — the site, Next 15, Make, and every client write path closed
+
+```yaml
+entries:
+  - kind: decision
+    what: Rebuilt the public site from the product's own parts (ADR-063, 3fc55ec) and narrowed the CSP to what the broker loads (SEC-35, 6337c77).
+    why: The site named unbuilt engines as live and carried clip-era hosts in the CSP; one source of nouns and states keeps the site from drifting from the dashboard.
+    evidence: ADR-063; CL-42, CL-43; next.config.mjs.
+
+  - kind: decision
+    what: Upgraded to Next.js 15.5 and React 19 (ADR-064, ca305e7).
+    why: The 14.x line stopped receiving security fixes; npm audit listed 25+ advisories against it.
+    evidence: CL-44; npm audit --omit=dev before/after.
+
+  - kind: decision
+    what: Built Make as the second engine with its zone allowlist re-checked on every call, not only at connect time (ADR-065, acc41a3).
+    why: A stored address is data; re-checking per call means a row edited behind the app's back still cannot send the token elsewhere — which later turned out to be the property n8n lacked (SEC-41).
+    evidence: lib/make/adapter.ts parseZone; adapter.test.ts (25).
+
+  - kind: measurement
+    what: n8n's licence FAQ allows installing and managing n8n on a client's server only "as long as you aren't also hosting for them".
+    why: ADR-056's "a server we sell, with n8n on it" is hosting; registered as PRD-11 and proposed the customer-owned provider account instead of reselling hosting.
+    evidence: PRD-11; 6319078; claude.ai Project doc claude/reseller-servers-research.ar.md (secondary sources marked as such).
+
+  - kind: measurement
+    what: Ran the migrations on a real Postgres (PGlite) for the first time and found an admin→owner takeover, invitation tokens readable by every member, and provision_org() callable with the anon key.
+    why: Policies had only ever been read, never executed; a policy nobody has run is a hypothesis.
+    evidence: app/src/test/sql/tenancy.test.ts — each hole asserted through 0016, absent after 0017; SEC-37, SEC-38, SEC-39.
+
+  - kind: decision
+    what: Tenancy tables became server-write-only and provision_org lost EXECUTE for client roles (0017, ADR-066).
+    why: Nothing in the app wrote them from the browser, so any client write policy was attack surface without a caller.
+    evidence: 0017_tenancy_server_writes.sql; its verification queries executed on PGlite and returned the documented answers.
+
+  - kind: rejected
+    what: Narrower tenancy policies (owners-only role updates) and binding invitations to the invited e-mail.
+    why: The first keeps the TypeScript/SQL duplication (W-4) that produced the hole; the second breaks the real case of being invited at work and signing in personally — the fix is that a token never reaches anyone who could not have created it.
+    evidence: ADR-066 alternatives.
+
+  - kind: mistake
+    what: Carried the service-role client on an object (actorWith returning { ...active, db }), which hid nine queries in lib/org/actions.ts from the Semgrep tenancy rule.
+    why: The rule only matches a client assigned from createSupabaseAdminClient() in the same scope; the scan went quieter and quieter looks like success. Caught because a query with no org filter (profiles by e-mail) was not flagged. Filed as ME-20 and as a §3 trap.
+    evidence: semgrep --disable-nosem before/after; mutation test (dropped org filters flagged at actions.ts:307 and :377).
+
+  - kind: rejected
+    what: Treating a missed invitation claim as success when the winner was the same person (idempotent accept, or "healing" a half-finished join).
+    why: An accepted invitation that can grant a membership again lets a member removed after joining walk back in through the same link.
+    evidence: lib/org/actions.ts claim(); ADR-066.
+
+  - kind: decision
+    what: Resolved an invitation token to its organization in exactly one reviewed read (checkInvitation), and dropped createOrg's slug pre-check in favour of the 23505 the unique index raises.
+    why: One justified cross-tenant read is auditable with grep nosemgrep; a read-then-insert slug check only races the index it duplicates.
+    evidence: lib/org/invitations.ts; tenancy.test.ts provision 23505 case.
+
+  - kind: decision
+    what: Gated key rotation on a platform-admin allowlist of user ids in a Worker secret (ADR-067, a7c0aad).
+    why: Every signup owns an organization, so "owner" admitted any visitor to an installation-wide operation (SEC-40).
+    evidence: lib/platform/admins.ts; admins.test.ts.
+
+  - kind: rejected
+    what: Allowlisting platform admins by e-mail, a role table, a separate /platform page, or a CLI script.
+    why: An allowlisted e-mail nobody registered can be claimed by whoever signs up first; a table needs its own self-promotion guard; one card does not justify a page; the owner is not a developer.
+    evidence: ADR-067 alternatives.
+
+  - kind: deviation
+    what: The Deploy dispatch was refused by the session's permission layer; it was not retried by other means.
+    why: A refused production deploy is the owner's decision to make, not a gate to route around; the owner was told how to run it from GitHub Actions.
+    evidence: refused gh api …/deploy.yml/dispatches; message to the owner.
+
+  - kind: measurement
+    what: The password reset could never set a password (no updateUser anywhere) and sign-in ignored ?next=, losing invitations.
+    why: Both journeys had only been followed to their first screen.
+    evidence: grep updateUser → 0; /login?next=… landed on /overview; BUG-9, BUG-10.
+
+  - kind: decision
+    what: Added ?next= to the auth callback only when the landing is not the overview.
+    why: An ordinary sign-in keeps sending exactly the redirect it always has, so a Supabase redirect allow-list that rejected query strings would break only the new invitation path, not every sign-in.
+    evidence: lib/auth/landing.ts callbackUrl; landing.test.ts.
+
+  - kind: decision
+    what: Deleted six unused state primitives instead of translating them, and moved the sign-in screens and their actions onto message keys (PRD-9 → CL-51, W-23 → CL-54).
+    why: Translating dead code is wasted work; actions that return keys no longer need to read the reader's language from a cookie.
+    evidence: grep usage counts (0); messages.test.ts parity.
+
+  - kind: measurement
+    what: Lone cards stretched to the bottom of the viewport on the account and settings pages.
+    why: Card carries flex-1 by design for equal-height rows, and main is a flex column; other pages wrap sections in RevealBlock, these did not.
+    evidence: account-en.png before/after.
+
+  - kind: measurement
+    what: The same PGlite tests against the rest of the schema found an admin able to repoint the owner's n8n connection (and so exfiltrate its key on the next test), members able to forge runs, and users able to rewrite their roster e-mail and legacy org pin.
+    why: ADR-066 closed the tenancy tables only; the broker tables, profiles and twenty clip-era tables kept client write grants.
+    evidence: tenancy.test.ts "through 0017" block; SEC-41, SEC-42, SEC-43.
+
+  - kind: rejected
+    what: A trigger forbidding base_url changes without a new key, and column-level privileges hiding ciphertext from members.
+    why: An admin could copy another row's ciphertext with the new URL and pass the trigger; the ciphertext is useless without the server key, and hiding it would mean rewriting the workspace loader's select *. Server-only writes close the path outright (ADR-068).
+    evidence: ADR-068 alternatives.
+
+  - kind: measurement
+    what: After 0018 the client roles hold no INSERT, UPDATE, DELETE or TRUNCATE on any public table, every public table has RLS on, and only seven tables are readable.
+    why: Checked by querying information_schema and pg_tables on the migrated PGlite database rather than by reading the migrations.
+    evidence: probe query (role_table_grants filtered to write privileges → []).
+
+  - kind: mistake
+    what: Asserted rows: 1 for `select provision_org(...)`; PGlite reports affectedRows 0 for a SELECT.
+    why: The success of a function call is its effect, not a row count; the tests now assert ok and then the effect. Not filed as ME — the first run caught it.
+    evidence: tenancy.test.ts provision cases.
+
+  - kind: mistake
+    what: `pkill -f "next dev -p 3100"` inside a shell whose own command line contained that text killed the shell (exit 144).
+    why: -f matches full command lines, including the invoking bash -c; processes are now stopped by pgrep with $$ excluded and the port checked afterwards. Not filed as ME — no product effect.
+    evidence: exit code 144 on the build command that followed.
+
+  - kind: measurement
+    what: graphify is not installed in this sandbox, so no graph was consulted.
+    why: Stated rather than implied; the files touched were found by grep and by reading the modules named in the register.
+    evidence: memory-check WARN "Graphify — لا يوجد رسم".
+```
