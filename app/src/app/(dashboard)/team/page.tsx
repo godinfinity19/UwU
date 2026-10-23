@@ -32,7 +32,7 @@ export const dynamic = 'force-dynamic'
  * prominence — see `TeamClient`.
  */
 export default async function TeamPage() {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase)
   const { members, invites } = await loadRoster(active.orgId)
 

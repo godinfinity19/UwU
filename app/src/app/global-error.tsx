@@ -1,5 +1,7 @@
 'use client'
 
+import type { JSX } from 'react'
+
 /**
  * The last resort — what renders when an error escapes every route boundary,
  * including a failure during hydration.

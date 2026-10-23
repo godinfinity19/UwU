@@ -283,6 +283,7 @@ interface without touching the core.
 - [ ] Define the engine contract (`AutomationEnginePort`) that ADR-054 names; today only the n8n webhook contract exists — M
 
 ## Done log (newest first)
+- **2026-10-23 — ADR-064.** Next 15.5.28 + React 19 + OpenNext 1.20 + Supabase clients, on branch `upgrade/next-15`, verified (typecheck · lint · 96 tests · build · `cf:build` · local workerd smoke with screenshots · Semgrep vs `main`) before merging. `SEC-36` → `CL-44`; found and fixed `CL-45` (spoofable rate-limit key) and `CL-46` (sign-out missed the org cookie).
 - **2026-10-23 — Dependencies.** Eight unused packages removed (+2 type stubs); the pre-paint script reduced to the locale. Found: `next@14.2.35` and `@supabase/supabase-js@2.45.6` carry published advisories with no 14.x fix (`SEC-36`).
 - **2026-10-23 — `SEC-35` + `PRD-10` facts.** CSP narrowed to the broker's own needs (dev-only `unsafe-eval`, `upgrade-insecure-requests`, https avatars); privacy/terms/AUP/data-deletion rewritten to what the code stores and deletes, legal clauses untouched; owner review is د-١٠.
 - **2026-10-23 — ADR-063.** The public site rebuilt from the product's parts: `_site/sections/*`, product nouns from `lib/messages.ts`, `TemplateSoonBadge`, `EngineMark` shared, white glass spotlight in `globals.css`; pricing/faq/features compose the sections; about/partners/careers/contact rewritten; site metadata; `content.test.ts` (6). Logomark 777 KB → 9 KB. Retired `lib/storage` + root env templates (`86a9bdc`). Screenshots: landing en/ar/390px, about, faq.

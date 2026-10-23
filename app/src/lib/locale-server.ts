@@ -10,7 +10,7 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from '@/lib/i18n
  * re-render after hydration. Only dynamic routes call this: `cookies()` opts a
  * route out of static rendering, and the marketing pages stay static.
  */
-export function readLocale(): Locale {
-  const raw = cookies().get(LOCALE_COOKIE)?.value;
+export async function readLocale(): Promise<Locale> {
+  const raw = (await cookies()).get(LOCALE_COOKIE)?.value;
   return isLocale(raw) ? raw : DEFAULT_LOCALE;
 }

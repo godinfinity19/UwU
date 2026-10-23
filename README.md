@@ -8,7 +8,7 @@ An **engine-agnostic automation broker**, in English and Arabic — English prim
 
 | | what | where it runs |
 |---|---|---|
-| `app/` | Next.js 14 — public site **and** dashboard | **Cloudflare Workers** (`uwumat9.com` & `dashboard.uwumat9.com`) |
+| `app/` | Next.js 15.5 · React 19 — public site **and** dashboard | **Cloudflare Workers** (`uwumat9.com` & `dashboard.uwumat9.com`) |
 | `supabase/` | schema + RLS + the `org_secrets` vault | Supabase project |
 
 Supporting: `REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md` (the master plan), `scripts/` (the gates and git hooks), `docs/` (PRD, overview, API, owner tasks).

@@ -24,8 +24,9 @@ export const dynamic = 'force-dynamic'
  * would be spent before the human ever clicked. So the page reads the invitation
  * and renders it; a form the person submits is what accepts it.
  */
-export default async function InvitePage({ params }: { params: { token: string } }) {
-  const supabase = createSupabaseServerClient()
+export default async function InvitePage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()

@@ -2,10 +2,11 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { cookieDomain, isProduction } from '@/lib/env'
+import { ORG_COOKIE } from '@/lib/org/active'
 import { dashboardUrl } from '@/lib/urls'
 
-function clearAuthCookies(response: NextResponse, request: NextRequest) {
-  const cookieStore = cookies()
+async function clearAuthCookies(response: NextResponse, request: NextRequest): Promise<void> {
+  const cookieStore = await cookies()
   const allCookies = cookieStore.getAll()
   const host = request.headers.get('host')?.toLowerCase() ?? ''
   const isLocal = host.includes('localhost') || host.startsWith('127.0.0.1')
@@ -13,7 +14,7 @@ function clearAuthCookies(response: NextResponse, request: NextRequest) {
   const secure = isProduction() && !isLocal
 
   for (const c of allCookies) {
-    if (c.name.startsWith('sb-') || c.name === 'uwu_active_org') {
+    if (c.name.startsWith('sb-') || c.name === ORG_COOKIE) {
       // Clear host-only cookie
       response.cookies.set(c.name, '', {
         path: '/',
@@ -39,7 +40,7 @@ function clearAuthCookies(response: NextResponse, request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = createSupabaseServerClient()
+    const supabase = await createSupabaseServerClient()
     await supabase.auth.signOut()
   } catch {
     // Ignore upstream signOut errors; cookie clearing below still terminates session
@@ -47,13 +48,13 @@ export async function POST(request: NextRequest) {
 
   const target = `${dashboardUrl() || ''}/login`
   const response = NextResponse.json({ ok: true, redirectTo: target })
-  clearAuthCookies(response, request)
+  await clearAuthCookies(response, request)
   return response
 }
 
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createSupabaseServerClient()
+    const supabase = await createSupabaseServerClient()
     await supabase.auth.signOut()
   } catch {
     // Ignore upstream signOut errors
@@ -61,6 +62,6 @@ export async function GET(request: NextRequest) {
 
   const base = dashboardUrl() || request.nextUrl.origin
   const response = NextResponse.redirect(new URL('/login', base), 302)
-  clearAuthCookies(response, request)
+  await clearAuthCookies(response, request)
   return response
 }

@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: 'Account — UwUMat9' }
  * the next.
  */
 export default async function AccountPage() {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -29,7 +29,7 @@ export default async function AccountPage() {
     .eq('user_id', user.id)
     .maybeSingle()
 
-  const locale = readLocale()
+  const locale = await readLocale()
 
   return (
     <>

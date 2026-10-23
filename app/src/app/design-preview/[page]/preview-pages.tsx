@@ -1,5 +1,7 @@
 'use client';
 
+import type { JSX } from 'react';
+
 import { BillingView } from '@/app/(dashboard)/billing/billing-view';
 import { EnginesView } from '@/app/(dashboard)/engines/engines-view';
 import { HelpView } from '@/app/(dashboard)/help/help-view';

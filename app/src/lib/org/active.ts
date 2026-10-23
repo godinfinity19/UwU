@@ -175,7 +175,7 @@ export async function getActiveOrg(
     throw new Error(`no organization for user ${user.id} — did handle_new_user run?`)
   }
 
-  const requested = cookies().get(ORG_COOKIE)?.value
+  const requested = (await cookies()).get(ORG_COOKIE)?.value
   // THE GATE. `find` over the membership list, never `requested` itself.
   const chosen = orgs.find((o) => o.id === requested) ?? fallback
 

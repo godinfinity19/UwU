@@ -38,12 +38,17 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         getAll() {
           return request.cookies.getAll()
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
           response = NextResponse.next({ request })
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options),
           )
+          /* A response that sets a session cookie must never be cached by the CDN,
+             or one person's refreshed token is served to the next visitor.
+             `@supabase/ssr` (≥ 0.10) hands over the headers that say so —
+             `Cache-Control: private, no-store…`, `Expires: 0`, `Pragma: no-cache`. */
+          Object.entries(headers).forEach(([key, value]) => response.headers.set(key, value))
         },
       },
     },

@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect } from 'react';
-import { useFormState } from 'react-dom';
+import { useActionState, useEffect } from 'react';
 import {
   AuthDivider,
   AuthField,
@@ -23,7 +22,7 @@ import { usePrefs } from '@/lib/prefs';
  * (`email` when waiting for inbox confirmation, `problem` on validation/signup errors).
  */
 export function SignupFormShell({ mainSiteUrl }: { mainSiteUrl: string }) {
-  const [state, formAction] = useFormState<LoginState, FormData>(signupAction, null);
+  const [state, formAction] = useActionState<LoginState, FormData>(signupAction, null);
   const mascot = useMascot('welcome');
   const { locale } = usePrefs();
   const isAr = locale === 'ar';

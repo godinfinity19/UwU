@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useFormState, useFormStatus } from 'react-dom';
+import { useActionState, useEffect } from 'react';
+import { useFormStatus } from 'react-dom';
 
 import type { ActionState } from '@/lib/action-result';
 import type { EngineId } from '@/lib/engines/registry';
@@ -23,7 +23,7 @@ import { connectEngine } from './actions';
 export function ConnectEngineForm({ engine, open, onClose }: { engine: EngineId; open: boolean; onClose: () => void }) {
   const t = useT();
   const { toast, retry } = useWorkspace();
-  const [state, action] = useFormState<ActionState, FormData>(connectEngine, null);
+  const [state, action] = useActionState<ActionState, FormData>(connectEngine, null);
   const name = ENGINE_REGISTRY[engine].name;
 
   useEffect(() => {

@@ -1,6 +1,8 @@
 'use client'
 
-import { useFormState, useFormStatus } from 'react-dom'
+import { useActionState, type JSX } from 'react'
+
+import { useFormStatus } from 'react-dom'
 
 import { Button } from '@/components/ui/Button'
 import { rotateEncryptionKeyAction, type FormState } from './actions'
@@ -17,7 +19,7 @@ import { rotateEncryptionKeyAction, type FormState } from './actions'
  * so a second run reports "nothing to rotate" instead of doing the work again.
  */
 export function KeyRotationCard(): JSX.Element {
-  const [state, formAction] = useFormState<FormState, FormData>(rotateEncryptionKeyAction, null)
+  const [state, formAction] = useActionState<FormState, FormData>(rotateEncryptionKeyAction, null)
 
   return (
     <section className="card mt-6 p-5">

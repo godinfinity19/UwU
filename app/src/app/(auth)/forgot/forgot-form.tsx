@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect } from 'react';
-import { useFormState } from 'react-dom';
+import { useActionState, useEffect } from 'react';
 
 import { AuthField, authInputClass, AuthMascotBadge, AuthSubmit } from '../_components/AuthBits';
 import { forgotPasswordAction, type LoginState } from '../login/actions';
@@ -12,7 +11,7 @@ import { cn } from '@/lib/cn';
 import { usePrefs } from '@/lib/prefs';
 
 export function ForgotPasswordForm() {
-  const [state, formAction] = useFormState<LoginState, FormData>(forgotPasswordAction, null);
+  const [state, formAction] = useActionState<LoginState, FormData>(forgotPasswordAction, null);
   const mascot = useMascot('welcome');
   const { locale } = usePrefs();
   const isAr = locale === 'ar';

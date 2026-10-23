@@ -27,7 +27,7 @@ export async function rotateEncryptionKeyAction(
   _prev: FormState,
   _formData: FormData,
 ): Promise<FormState> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
 
   let role: Awaited<ReturnType<typeof getActiveOrg>>['role']
   try {

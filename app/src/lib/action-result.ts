@@ -12,7 +12,7 @@ export type ActionResult =
   | { readonly ok: true; readonly key: MessageKey; readonly params?: Params }
   | { readonly ok: false; readonly key: MessageKey; readonly params?: Params };
 
-/** The initial `useActionState`/`useFormState` value — nothing has happened yet. */
+/** The initial `useActionState` value — nothing has happened yet. */
 export type ActionState = ActionResult | null;
 
 export function succeed(key: MessageKey, params?: Params): ActionResult {

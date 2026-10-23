@@ -10,6 +10,7 @@ import { ORG_COOKIE, getActiveOrg, listMemberships, require_, type MemberRole } 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { zoneCookieOptions } from '@/lib/env'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import type { Organization } from '@/types/db'
 
 /**
  * Everything that changes an organization, its roster, or which one you are
@@ -63,7 +64,7 @@ const cookieOptions = {
  * worth it, because it turns a silent no-op into a message.
  */
 export async function switchOrg(orgId: string): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -74,7 +75,8 @@ export async function switchOrg(orgId: string): Promise<ActionResult> {
     return { ok: false, message: 'You are not a member of this organization.' }
   }
 
-  cookies().set(ORG_COOKIE, orgId, cookieOptions)
+  const cookieStore = await cookies()
+  cookieStore.set(ORG_COOKIE, orgId, cookieOptions)
   revalidatePath('/', 'layout')
   return { ok: true, message: 'Switched organization.' }
 }
@@ -92,7 +94,7 @@ export async function switchOrg(orgId: string): Promise<ActionResult> {
  * operation that cannot forget a row, not a checklist a caller is trusted with.
  */
 export async function createOrg(formData: FormData): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -123,7 +125,7 @@ export async function createOrg(formData: FormData): Promise<ActionResult> {
   if (error) return { ok: false, message: `Could not create organization: ${error.message}` }
 
   const newId = typeof data === 'string' ? data : null
-  if (newId) cookies().set(ORG_COOKIE, newId, cookieOptions)
+  if (newId) (await cookies()).set(ORG_COOKIE, newId, cookieOptions)
 
   revalidatePath('/', 'layout')
   return { ok: true, message: `Created "${name.data}" and switched to it.` }
@@ -141,7 +143,7 @@ function slugify(name: string): string {
 /* ── the roster ──────────────────────────────────────────────────────────── */
 
 export async function updateOrg(formData: FormData): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
   if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
@@ -154,7 +156,7 @@ export async function updateOrg(formData: FormData): Promise<ActionResult> {
   const name = nameSchema.safeParse(formData.get('name'))
   if (!name.success) return { ok: false, message: issue(name.error) }
 
-  const patch: Record<string, string> = { name: name.data }
+  const patch: Partial<Pick<Organization, 'name' | 'slug'>> = { name: name.data }
 
   const rawSlug = String(formData.get('slug') ?? '').trim()
   if (rawSlug && rawSlug !== active.org.slug) {
@@ -188,7 +190,7 @@ export async function updateOrg(formData: FormData): Promise<ActionResult> {
  * is the same lie as a success toast over a write that did not happen.
  */
 export async function inviteMember(formData: FormData): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
   if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
@@ -255,7 +257,7 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
 }
 
 export async function revokeInvite(id: string): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
   if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
@@ -287,7 +289,7 @@ export async function revokeInvite(id: string): Promise<ActionResult> {
  * is that the invitation is live: not accepted, not revoked, not expired.
  */
 export async function acceptInvite(token: string): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -322,7 +324,8 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
     .update({ accepted_at: new Date().toISOString(), accepted_by: user.id })
     .eq('id', invite.id)
 
-  cookies().set(ORG_COOKIE, invite.org_id, cookieOptions)
+  const cookieStore = await cookies()
+  cookieStore.set(ORG_COOKIE, invite.org_id, cookieOptions)
   revalidatePath('/', 'layout')
   return { ok: true, message: 'Joined the organization.' }
 }
@@ -330,7 +333,7 @@ export async function acceptInvite(token: string): Promise<ActionResult> {
 /* ── membership changes ──────────────────────────────────────────────────── */
 
 export async function removeMember(userId: string): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
   if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 
@@ -356,7 +359,7 @@ export async function removeMember(userId: string): Promise<ActionResult> {
 }
 
 export async function changeRole(userId: string, role: MemberRole): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase).catch(() => null)
   if (!active) return { ok: false, message: 'Session expired. Please sign in again.' }
 

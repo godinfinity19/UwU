@@ -27,8 +27,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootPage() {
-  const host = headers().get('host')?.toLowerCase() ?? '';
+export default async function RootPage() {
+  const host = (await headers()).get('host')?.toLowerCase() ?? '';
   if (host.startsWith('dashboard.')) {
     redirect('/overview');
   }

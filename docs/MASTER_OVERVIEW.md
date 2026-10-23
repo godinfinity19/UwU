@@ -7,7 +7,7 @@
 ## 1. Shape
 
 ```
-app/                       Next.js 14 (App Router) · React 18 · TS strict · Tailwind · Supabase
+app/                       Next.js 15.5 (App Router) · React 19 · TS strict · Tailwind · Supabase (ADR-064)
   src/app/                 routes
     page.tsx + _site/      the public site (uwumat9.com) — ADR-063: content.ts (site-only copy, both
                            voices behind one type) · sections/* (one component per section, composed

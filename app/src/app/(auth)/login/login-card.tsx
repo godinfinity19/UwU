@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useActionState, useEffect, useState } from 'react';
 
 import {
   AuthDivider,
@@ -22,7 +21,7 @@ type Mode = 'password' | 'magic';
 
 export function LoginCard({ supabaseConfigured = true }: { supabaseConfigured?: boolean }) {
   const [mode, setMode] = useState<Mode>('password');
-  const [state, formAction] = useFormState<LoginState, FormData>(loginAction, null);
+  const [state, formAction] = useActionState<LoginState, FormData>(loginAction, null);
   const mascot = useMascot('welcome');
   const { locale } = usePrefs();
   const isAr = locale === 'ar';

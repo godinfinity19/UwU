@@ -1,8 +1,11 @@
 import 'server-only'
 
+import { z } from 'zod'
+
 import { decryptSecret, encryptSecret, isSealedWithActiveKey, keyFingerprint } from './encryption'
 import { getEncryptionKey, getPreviousEncryptionKey } from '@/lib/env'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import type { Database } from '@/types/db'
 
 /**
  * Re-seal every stored secret under the ACTIVE encryption key.
@@ -36,8 +39,20 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
  * would leave the system in a state no runbook step could describe.
  */
 
-/** One encrypted column, addressed by table and primary key. */
-export type RotationTarget = { table: 'org_secrets' | 'engine_connections'; columns: string[] }
+type Tables = Database['public']['Tables']
+type RotatableTable = 'org_secrets' | 'engine_connections'
+
+/** a column of `T` whose NAME says it holds ciphertext — so a typo here is a type error */
+type CiphertextColumn<T extends RotatableTable> = Extract<keyof Tables[T]['Row'], `${string}_ciphertext`>
+
+/**
+ * A table and its encrypted columns. A union over the tables, so each entry's
+ * columns are checked against ITS row type (`engine_connections` cannot list
+ * `value_ciphertext`).
+ */
+export type RotationTarget = {
+  [T in RotatableTable]: { table: T; columns: readonly CiphertextColumn<T>[] }
+}[RotatableTable]
 
 /**
  * The complete inventory of encrypted-at-rest columns the product reads.
@@ -103,14 +118,22 @@ export async function rotateEncryptedColumns(): Promise<RotationReport> {
       continue
     }
 
-    for (const row of (data ?? []) as unknown as Array<Record<string, string | null>>) {
-      const id = String(row.id)
-      const patch: Record<string, string> = {}
+    /* A dynamic column list types the result as an error string, so the rows
+       are VALIDATED here rather than cast: an id, and nullable strings. */
+    const rows = sealedRowsSchema.safeParse(data ?? [])
+    if (!rows.success) {
+      report.failures.push({ table: target.table, id: '—', column: '*', reason: 'read returned an unexpected shape' })
+      continue
+    }
+
+    for (const row of rows.data) {
+      const id = row.id
+      const resealed: Record<string, string> = {}
       let rowFailed = false
 
       for (const column of target.columns) {
         const value = row[column]
-        if (!value) continue // nullable column, nothing sealed in it
+        if (typeof value !== 'string' || value === '') continue // nullable column, nothing sealed in it
         report.scanned += 1
 
         if (isSealedWithActiveKey(value)) {
@@ -119,7 +142,7 @@ export async function rotateEncryptedColumns(): Promise<RotationReport> {
         }
 
         try {
-          patch[column] = encryptSecret(decryptSecret(value))
+          resealed[column] = encryptSecret(decryptSecret(value))
         } catch (e) {
           rowFailed = true
           report.failures.push({
@@ -134,21 +157,59 @@ export async function rotateEncryptedColumns(): Promise<RotationReport> {
       /* All-or-nothing per row. Half-rotating a row would leave one column on
          the new key and one on the old, and step 4 would then break the half
          nobody noticed. */
-      if (rowFailed || Object.keys(patch).length === 0) continue
+      const written = Object.keys(resealed)
+      if (rowFailed || written.length === 0) continue
 
-      const { error: writeError } = await db.from(target.table).update(patch).eq('id', id)
+      const writeError = await writeResealed(db, target, id, resealed)
       if (writeError) {
         report.failures.push({
           table: target.table,
           id,
-          column: Object.keys(patch).join('+'),
-          reason: `write failed: ${writeError.message}`,
+          column: written.join('+'),
+          reason: `write failed: ${writeError}`,
         })
         continue
       }
-      report.rewritten += Object.keys(patch).length
+      report.rewritten += written.length
     }
   }
 
   return report
+}
+
+const sealedRowsSchema = z.array(
+  z.object({ id: z.union([z.string(), z.number()]).transform(String) }).catchall(z.string().nullable()),
+)
+
+/** the subset of `values` whose keys are `columns` — typed by the columns, so the patch fits the table */
+function pickColumns<C extends string>(columns: readonly C[], values: Readonly<Record<string, string>>): Partial<Record<C, string>> {
+  const out: Partial<Record<C, string>> = {}
+  for (const column of columns) {
+    const value = values[column]
+    if (value !== undefined) out[column] = value
+  }
+  return out
+}
+
+/**
+ * One `update` per table. The switch is what lets the compiler check each patch
+ * against ITS table: a loop over a union of tables cannot correlate a table with
+ * its own column names, and a cast would hide exactly the mistake this guards.
+ */
+async function writeResealed(
+  db: ReturnType<typeof createSupabaseAdminClient>,
+  target: RotationTarget,
+  id: string,
+  resealed: Readonly<Record<string, string>>,
+): Promise<string | null> {
+  switch (target.table) {
+    case 'org_secrets': {
+      const { error } = await db.from('org_secrets').update(pickColumns(target.columns, resealed)).eq('id', id)
+      return error?.message ?? null
+    }
+    case 'engine_connections': {
+      const { error } = await db.from('engine_connections').update(pickColumns(target.columns, resealed)).eq('id', id)
+      return error?.message ?? null
+    }
+  }
 }

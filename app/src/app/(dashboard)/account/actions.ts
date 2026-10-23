@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import type { Profile } from '@/types/db'
 
 export type ActionResult = { ok: boolean; message: string }
 
@@ -32,7 +33,7 @@ const handleSchema = z
  * rewrite somebody else's profile.
  */
 export async function saveAccount(formData: FormData): Promise<ActionResult> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -46,7 +47,7 @@ export async function saveAccount(formData: FormData): Promise<ActionResult> {
     .safeParse(formData.get('fullName'))
   if (!fullName.success) return { ok: false, message: issue(fullName.error) }
 
-  const patch: Record<string, string | null> = {
+  const patch: Partial<Pick<Profile, 'full_name' | 'display_name' | 'handle' | 'avatar_url'>> = {
     full_name: fullName.data,
     display_name: fullName.data,
   }

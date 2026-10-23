@@ -13,7 +13,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 export function useDialog(
   open: boolean,
   onClose: () => void,
-  panel: RefObject<HTMLElement>,
+  panel: RefObject<HTMLElement | null>,
   options: { lockScroll?: boolean } = {},
 ) {
   const { lockScroll = true } = options;

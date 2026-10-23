@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { Metadata } from 'next'
 
 import { getActiveOrg } from '@/lib/org/active'
@@ -20,9 +21,9 @@ export const metadata: Metadata = { title: 'Settings — UwUMat9' }
  * because hiding a Server Action's button hides nothing.
  */
 export default async function SettingsPage(): Promise<JSX.Element> {
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const active = await getActiveOrg(supabase)
-  const locale = readLocale()
+  const locale = await readLocale()
 
   return (
     <>

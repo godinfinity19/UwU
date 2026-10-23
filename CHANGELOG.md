@@ -10,6 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Security
+- **Next.js 15.5.28 + React 19 (2026-10-23, ADR-064, closes `SEC-36` as `CL-44`):** `next` 14.2.35 → 15.5.28, `react`/`react-dom` 18.3.1 → 19.3.1, `eslint-config-next` 15.5.28, `@types/react*` 19.3.0, `@opennextjs/cloudflare` ^1.20.13, `@supabase/supabase-js` 2.45.6 → 2.118.0, `@supabase/ssr` 0.5.2 → 0.12.7. Async `cookies()`/`headers()`/`params`/`searchParams` (`createSupabaseServerClient()` and `readLocale()` are async), `useActionState` in the five forms, `JSX` from `react`, `RefObject<T | null>` in `useDialog`. The session-refreshing middleware applies the no-cache headers `@supabase/ssr` passes to `setAll`. Typed update patches for profiles and organizations; `rotate.ts` validates rows with zod and writes per table (no casts).
+- **Login rate limit keyed on the real client (`CL-45`):** `cf-connecting-ip`, then the last `X-Forwarded-For` hop — keying on the whole header let a client reset its own limit.
+- **Sign-out clears the real organisation cookie (`CL-46`):** `ORG_COOKIE` (`rf_org`) instead of the stale `uwu_active_org`.
+
 ### Removed
 - **Eight unused dependencies (2026-10-23):** `recharts`, `d3-geo`, `topojson-client`, `world-atlas` (the clip-era charts and map), `lucide-react`, `clsx`, `tailwind-merge`, `undici`, and `@types/d3-geo` / `@types/topojson-client` — nothing in the repository imports them (`package-lock.json` −470 lines). The pre-paint script in `app/layout.tsx` reads only the locale cookie; the `rf-theme` / `rf-glass` / `rf-bg-*` keys it applied have had no reader since ADR-036.
 

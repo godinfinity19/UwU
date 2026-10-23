@@ -11,8 +11,8 @@ import type { Database } from '@/types/db'
  * Runs over the resilient fetch (forced DNS + retry) so the app keeps working
  * even when the host's DNS is flaky — the browser only ever talks to this server.
  */
-export function createSupabaseServerClient(): SupabaseClient<Database> {
-  const cookieStore = cookies()
+export async function createSupabaseServerClient(): Promise<SupabaseClient<Database>> {
+  const cookieStore = await cookies()
   const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY } = getClientEnv()
 
   return createServerClient<Database>(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, {
@@ -35,7 +35,9 @@ export function createSupabaseServerClient(): SupabaseClient<Database> {
       },
       setAll(cookiesToSet) {
         // In Server Components cookie writes throw; the middleware refreshes the
-        // session instead, so we can safely ignore that case.
+        // session instead, so we can safely ignore that case. The no-cache headers
+        // `@supabase/ssr` passes as a second argument are applied there too: a
+        // Server Component cannot set response headers.
         try {
           cookiesToSet.forEach(({ name, value, options }) => {
             cookieStore.set(name, value, options)

@@ -1,10 +1,11 @@
 'use server'
 
-import { cookies, headers } from 'next/headers'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/lib/guardrails/rate-limit'
+import { readLocale } from '@/lib/locale-server'
 import { dashboardUrl } from '@/lib/urls'
 import type { UwuState } from '@/components/uwu/Uwu'
 
@@ -22,8 +23,8 @@ const RESET_LIMIT = 5
 const RESET_WINDOW_MS = 10 * 60 * 1000
 const PASSWORD_MIN_LENGTH = 8
 
-function isArLocale(): boolean {
-  return cookies().get('rf_locale_v2')?.value === 'ar'
+async function isArLocale(): Promise<boolean> {
+  return (await readLocale()) === 'ar'
 }
 
 /**
@@ -32,8 +33,8 @@ function isArLocale(): boolean {
  * `/auth/callback` which exchanges the PKCE code and lands on `dashboardUrl()/overview`.
  */
 export async function googleOAuthAction(): Promise<void> {
-  const supabase = createSupabaseServerClient()
-  const origin = dashboardUrl() || getOrigin()
+  const supabase = await createSupabaseServerClient()
+  const origin = dashboardUrl() || (await getOrigin())
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -59,7 +60,7 @@ export async function googleOAuthAction(): Promise<void> {
  * Handles both password and magic-link modes.
  */
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const isAr = isArLocale()
+  const isAr = await isArLocale()
   const mode = String(formData.get('mode') ?? 'password')
   const email = String(formData.get('email') ?? '').trim()
   const password = String(formData.get('password') ?? '')
@@ -73,7 +74,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   }
 
   // Brute-force guardrail (Constitution §8).
-  const limit = rateLimit(rateLimitKey('login', email), LOGIN_LIMIT, LOGIN_WINDOW_MS)
+  const limit = rateLimit(await rateLimitKey('login', email), LOGIN_LIMIT, LOGIN_WINDOW_MS)
   if (!limit.allowed) {
     return {
       ok: false,
@@ -84,8 +85,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     }
   }
 
-  const supabase = createSupabaseServerClient()
-  const callbackOrigin = dashboardUrl() || getOrigin()
+  const supabase = await createSupabaseServerClient()
+  const callbackOrigin = dashboardUrl() || (await getOrigin())
 
   if (mode === 'magic') {
     const { error } = await supabase.auth.signInWithOtp({
@@ -149,7 +150,7 @@ function buildSignupSchema(isAr: boolean) {
  * auto-confirm is on, the session is live and we go straight to the dashboard.
  */
 export async function signupAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const isAr = isArLocale()
+  const isAr = await isArLocale()
   const parsed = buildSignupSchema(isAr).safeParse({
     email: String(formData.get('email') ?? ''),
     password: String(formData.get('password') ?? ''),
@@ -165,7 +166,7 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
   }
   const { email, password, name } = parsed.data
 
-  const limit = rateLimit(rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
+  const limit = rateLimit(await rateLimitKey('signup', email), SIGNUP_LIMIT, SIGNUP_WINDOW_MS)
   if (!limit.allowed) {
     return {
       ok: false,
@@ -176,8 +177,8 @@ export async function signupAction(_prev: LoginState, formData: FormData): Promi
     }
   }
 
-  const supabase = createSupabaseServerClient()
-  const callbackOrigin = dashboardUrl() || getOrigin()
+  const supabase = await createSupabaseServerClient()
+  const callbackOrigin = dashboardUrl() || (await getOrigin())
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -225,7 +226,7 @@ export async function forgotPasswordAction(
   _prev: LoginState,
   formData: FormData,
 ): Promise<LoginState> {
-  const isAr = isArLocale()
+  const isAr = await isArLocale()
   const email = String(formData.get('email') ?? '').trim()
   if (!email || !email.includes('@')) {
     return {
@@ -235,7 +236,7 @@ export async function forgotPasswordAction(
     }
   }
 
-  const limit = rateLimit(rateLimitKey('reset', email), RESET_LIMIT, RESET_WINDOW_MS)
+  const limit = rateLimit(await rateLimitKey('reset', email), RESET_LIMIT, RESET_WINDOW_MS)
   if (!limit.allowed) {
     return {
       ok: false,
@@ -246,8 +247,8 @@ export async function forgotPasswordAction(
     }
   }
 
-  const supabase = createSupabaseServerClient()
-  const callbackOrigin = dashboardUrl() || getOrigin()
+  const supabase = await createSupabaseServerClient()
+  const callbackOrigin = dashboardUrl() || (await getOrigin())
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${callbackOrigin}/auth/callback?next=/settings`,
   })
@@ -269,13 +270,22 @@ export async function forgotPasswordAction(
   }
 }
 
-function rateLimitKey(action: string, email: string): string {
-  const clientId = headers().get('x-forwarded-for') ?? 'local'
+/**
+ * The limiter's key. On Cloudflare the client's address is `cf-connecting-ip`,
+ * which the edge sets and a client cannot. `x-forwarded-for` is the fallback
+ * only, and only its LAST hop: Cloudflare appends the real address to whatever
+ * the client sent, so keying on the whole header let anyone rotate a fake
+ * prefix and reset their own limit.
+ */
+async function rateLimitKey(action: string, email: string): Promise<string> {
+  const h = await headers()
+  const forwarded = h.get('x-forwarded-for')?.split(',').at(-1)?.trim()
+  const clientId = h.get('cf-connecting-ip') ?? forwarded ?? 'local'
   return `${action}:${email.toLowerCase()}:${clientId}`
 }
 
-function getOrigin(): string {
-  const h = headers()
+async function getOrigin(): Promise<string> {
+  const h = await headers()
   const host = h.get('host') ?? 'localhost:3000'
   const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
   return `${proto}://${host}`

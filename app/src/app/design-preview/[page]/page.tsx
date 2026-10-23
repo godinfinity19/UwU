@@ -19,13 +19,11 @@ export const dynamic = 'force-dynamic';
  *
  *   /design-preview/overview?state=empty|active&locale=en|ar
  */
-export default function DesignPreviewPage({
-  params,
-  searchParams,
-}: {
-  params: { page: string };
-  searchParams: { state?: string; locale?: string };
+export default async function DesignPreviewPage(props: {
+  params: Promise<{ page: string }>;
+  searchParams: Promise<{ state?: string; locale?: string }>;
 }) {
+  const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isDesignPreviewEnabled() || !isPreviewPage(params.page)) notFound();
 
   const data = searchParams.state === 'empty' ? EMPTY_FIXTURE : ACTIVE_FIXTURE;

@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const base = dashboardUrl() || origin
 
   if (code) {
-    const supabase = createSupabaseServerClient()
+    const supabase = await createSupabaseServerClient()
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
       return NextResponse.redirect(`${base}${safeNext}`)

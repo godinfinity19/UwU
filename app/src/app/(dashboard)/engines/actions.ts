@@ -51,7 +51,7 @@ const idSchema = z.string().uuid();
 type Session = { supabase: SupabaseClient<Database>; orgId: string; userId: string };
 
 async function session(capability: Capability): Promise<Session | ActionResult> {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

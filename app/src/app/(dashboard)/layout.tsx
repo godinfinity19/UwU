@@ -29,7 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     return <SetupNotice />
   }
 
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -49,7 +49,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const active = await getActiveOrg(supabase)
   const { data, dropped, degraded, failed, loadedAt } = await loadWorkspace(supabase, active.orgId)
-  const locale = readLocale()
+  const locale = await readLocale()
 
   return (
     <PrefsProvider initialLocale={locale}>
