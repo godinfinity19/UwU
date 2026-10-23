@@ -47,50 +47,6 @@ export function getServiceRoleKey(): string {
   return parsed.data.SUPABASE_SERVICE_ROLE_KEY
 }
 
-/** Supabase Storage bucket for clip media — single source of truth (must match
- *  the media-worker's STORAGE_BUCKET). Defaults to 'clips'. */
-export function getStorageBucket(): string {
-  return process.env.STORAGE_BUCKET || 'clips'
-}
-
-/** Cloudflare R2 clip storage — the preferred backend (S3-compatible, large-file
- *  friendly, free egress). Server-only. Must mirror the media-worker's R2_* env. */
-export type R2Config = {
-  accountId: string
-  accessKeyId: string
-  secretAccessKey: string
-  bucket: string
-  endpoint: string
-  region: 'auto'
-}
-
-const r2Schema = z.object({
-  R2_ACCOUNT_ID: z.string().min(1),
-  R2_ACCESS_KEY_ID: z.string().min(1),
-  R2_SECRET_ACCESS_KEY: z.string().min(1),
-  R2_BUCKET: z.string().min(1),
-})
-
-/** Returns the R2 config when fully set, else null (so storage falls back to Supabase). */
-export function getR2Config(): R2Config | null {
-  const parsed = r2Schema.safeParse({
-    R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
-    R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
-    R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
-    R2_BUCKET: process.env.R2_BUCKET,
-  })
-  if (!parsed.success) return null
-  const d = parsed.data
-  return {
-    accountId: d.R2_ACCOUNT_ID,
-    accessKeyId: d.R2_ACCESS_KEY_ID,
-    secretAccessKey: d.R2_SECRET_ACCESS_KEY,
-    bucket: d.R2_BUCKET,
-    endpoint: `https://${d.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-    region: 'auto',
-  }
-}
-
 function parseKey(raw: string | undefined, name: string): Buffer {
   const key = Buffer.from(raw ?? '', 'base64')
   if (key.length !== 32) {

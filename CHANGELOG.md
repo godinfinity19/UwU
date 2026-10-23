@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Removed
+- **The clip-era storage client and env templates (2026-10-23):** `lib/storage/{object-store,r2-store,sigv4,supabase-store}.ts` had no caller since ADR-061; `lib/env.ts` drops `getStorageBucket()` / `getR2Config()`; the registry's `storage` surface is now `soon` (the broker's file store is not written — `registry.test.ts` checks the folder is gone). The root `.env.example` / `.env.dev.example` described docker-compose, R2, AI providers and platform OAuth — all gone; `app/.env.example` now lists exactly the eleven variables `app/` reads.
+
 ### Changed
 - **Liquid Glass v2 (2026-10-23, ADR-062):** `globals.css` rewritten (sky cloud field, cool neutrals, three materials + tile + scrim, one fallback block per concern, reveal net); `tailwind.config.ts` type ladder and radii one step up, cool `paper`/`canvas`/`ink-*`; `Tag` keeps brand casing (`caps={false}`); `ScrollProgress` hidden on pages that do not scroll; `Topbar` gains a phone menu (organisation group · help · account) and a search button, the mark on phones; `MobileNav` is a floating glass dock; the Engines page lays built engines full-width with connections in two columns and the locked engines in one row; the auth layout's aside is a glass pane with the three honest steps (no channel logos), auth copy says what the product is now.
 - **Plural-aware messages:** `translatorFor` resolves `<key>.<CLDR category>` from `params.n`; `.one`/`.two`/`.many` variants added for counts (runs, connections, engines online, members, alerts). `lib/prefs.tsx`: the root provider no longer overrides a nested provider's `<html dir>`.

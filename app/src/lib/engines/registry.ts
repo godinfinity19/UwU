@@ -83,8 +83,9 @@ export const SURFACE_ORDER = [
 export const SURFACE_REGISTRY = {
   // A server per customer with n8n installed, sold through us (ADR-056).
   managedServers: { id: 'managedServers', state: 'soon', home: 'provisioning' },
-  // Cloudflare R2 behind the `ObjectStore` port — presigned reads, signed deletes.
-  storage: { id: 'storage', state: 'built', home: 'storage' },
+  // Files a workflow produces or consumes (exports, reports, media), behind an object-store port.
+  // The clip-era R2 client left with ADR-061; the broker's version is not written.
+  storage: { id: 'storage', state: 'soon', home: 'storage' },
   // The customer's own AWS / Google Cloud / Azure storage as a capability slot (ADR-054).
   cloudSlots: { id: 'cloudSlots', state: 'soon', home: 'cloud-slots' },
   // Inbound webhooks and a public API — every `/v2/broker/*` path the site printed.
