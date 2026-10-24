@@ -40,6 +40,7 @@ const NAMES = new Set([
   'n8n', 'Make', 'Zapier', 'Albato',
   'Google', 'Microsoft', 'Meta', 'TikTok', 'YouTube',
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
+  'Contabo',
   'AES-256-GCM', 'HTTPS', 'TLS',
   'Enter', 'Esc',
 ])

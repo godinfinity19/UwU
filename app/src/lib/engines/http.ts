@@ -41,6 +41,11 @@ export type EngineRequest = {
   readonly headers: Readonly<Record<string, string>>;
   /** serialised as JSON when present */
   readonly body?: unknown;
+  /**
+   * sent as `application/x-www-form-urlencoded` instead of `body` — the shape an
+   * OAuth token endpoint takes (the hosting provider's, `lib/contabo/adapter.ts`)
+   */
+  readonly form?: Readonly<Record<string, string>>;
 };
 
 type Body = { ok: true; text: string } | { ok: false; reason: 'tooLarge' | 'cutOff' };
@@ -108,6 +113,13 @@ export function errorDetail(text: string): string {
   return oneLine(text);
 }
 
+/** The request's body as text with its media type — a form when it has one, else JSON, else nothing. */
+function encodePayload(req: EngineRequest): { text: string; type: string } | null {
+  if (req.form) return { text: new URLSearchParams(req.form).toString(), type: 'application/x-www-form-urlencoded' };
+  if (req.body !== undefined) return { text: JSON.stringify(req.body), type: 'application/json' };
+  return null;
+}
+
 /**
  * Send one request and parse the answer with `schema`.
  * 401 → `unauthorized` (the key is not accepted); 403 → `forbidden` with the
@@ -124,6 +136,7 @@ export async function requestEngine<T>(
   req: EngineRequest,
   schema: z.ZodType<T>,
 ): Promise<EngineResult<T>> {
+  const payload = encodePayload(req);
   let res: Response;
   try {
     res = await resilientFetch(req.url, {
@@ -131,9 +144,9 @@ export async function requestEngine<T>(
       headers: {
         ...req.headers,
         accept: 'application/json',
-        ...(req.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(payload ? { 'content-type': payload.type } : {}),
       },
-      body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
+      body: payload?.text,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       redirect: 'manual',
     });

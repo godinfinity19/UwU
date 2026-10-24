@@ -1,0 +1,73 @@
+import type { EngineError } from '@/lib/engines/port'
+
+/**
+ * ── The hosting port ─────────────────────────────────────────────────────────
+ *
+ * How the control plane asks a provider for a server (ADR-081). A managed
+ * server (ADR-080, mode 1) is ordered, watched and ended through THIS, so the
+ * provisioning flow never learns which provider it is talking to; Contabo is
+ * the first implementation (`lib/contabo/adapter.ts`), and a second provider
+ * is a second adapter, not an `if` in the flow.
+ *
+ * The same rules as the engine port (`lib/engines/port.ts`):
+ *   · a remote condition is a value, never a throw;
+ *   · credentials are the adapter's, given when it is built, never stored by it;
+ *   · nothing here orders a server by itself — `createServer` is called by a
+ *     flow that has been paid for, and that flow is not built yet.
+ *
+ * The HTTP mechanics — timeout, no redirects, a bounded body checked by zod —
+ * are the engines' (`requestEngine`): one hardened round-trip for every API
+ * the product calls out to.
+ */
+
+/** What can go wrong talking to a provider: the engine port's network vocabulary, minus what only engines say. */
+export type HostingError = Extract<EngineError, { kind: 'unreachable' | 'unauthorized' | 'forbidden' | 'rejected' | 'malformed' }>
+
+export type HostingResult<T> = { ok: true; value: T } | { ok: false; error: HostingError }
+
+export function hostingOk<T>(value: T): HostingResult<T> {
+  return { ok: true, value }
+}
+
+export function hostingFail<T = never>(error: HostingError): HostingResult<T> {
+  return { ok: false, error }
+}
+
+/**
+ * A server's state in the product's words. `needsAction` is the provider
+ * waiting on the account — a payment, an identity check — which no retry fixes;
+ * `failed` is a server that will not come up as ordered.
+ */
+export type ServerStatus = 'provisioning' | 'running' | 'stopped' | 'needsAction' | 'failed' | 'unknown'
+
+export type ProviderServer = {
+  /** the provider's own id, as text */
+  readonly providerId: string
+  readonly status: ServerStatus
+  /** `null` until the provider has assigned one */
+  readonly ipv4: string | null
+}
+
+export type NewServer = {
+  /** one of the adapter's products — anything else is refused before a request is sent */
+  readonly productId: string
+  /** one of the adapter's regions — likewise */
+  readonly region: string
+  /** the name shown in the provider's panel, at most 255 characters */
+  readonly name: string
+  /** a cloud-init document the server runs on its first boot */
+  readonly cloudInit?: string
+}
+
+/** What a connection check learned: the credentials work, and how many servers the account holds. */
+export type HostingProbe = { readonly servers: number }
+
+export interface HostingProvider {
+  /** Signs in and counts the account's servers. Orders nothing. */
+  probe(): Promise<HostingResult<HostingProbe>>
+  /** Orders one server, billed monthly. */
+  createServer(server: NewServer): Promise<HostingResult<ProviderServer>>
+  getServer(providerId: string): Promise<HostingResult<ProviderServer>>
+  /** Ends the server's contract at the provider's earliest date; it keeps running until then. */
+  cancelServer(providerId: string): Promise<HostingResult<{ endsOn: string | null }>>
+}

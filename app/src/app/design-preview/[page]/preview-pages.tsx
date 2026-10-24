@@ -10,6 +10,7 @@ import { HelpView } from '@/app/(dashboard)/help/help-view';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 import { ServersView } from '@/app/(dashboard)/servers/servers-view';
+import { HostingProviderCard } from '@/app/(dashboard)/settings/hosting-provider';
 import { KeyRotationCard } from '@/app/(dashboard)/settings/key-rotation';
 import { OrgForm } from '@/app/(dashboard)/settings/org-form';
 import { TeamClient } from '@/app/(dashboard)/team/team-client';
@@ -39,7 +40,7 @@ function TeamPreview(): JSX.Element {
   return <TeamClient org={ORG} myRole="owner" myUserId="u-owner" members={MEMBERS} invites={INVITES} pendingCount={INVITES.length} />;
 }
 
-/** Settings as a platform administrator sees it — the only person the rotation card is rendered for. */
+/** Settings as a platform administrator sees it — the only person the rotation and hosting cards are rendered for. */
 function SettingsPreview(): JSX.Element {
   const t = useT();
   return (
@@ -47,6 +48,7 @@ function SettingsPreview(): JSX.Element {
       <PageHeader title={t('set.title')} lede={t('set.lede')} />
       <OrgForm org={ORG} role="owner" />
       <KeyRotationCard />
+      <HostingProviderCard />
     </>
   );
 }

@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { CONTABO_API, CONTABO_TOKEN_URL, contaboHosting } from './adapter'
+
+/**
+ * Tested at its boundary: a fake `fetch` plays Contabo's identity server and
+ * its API. What is asserted is what the hosting port promises — results, never
+ * throws; the four credentials only ever in the token request's body, the token
+ * only ever in a header, and nothing sent anywhere but Contabo's two hosts;
+ * nothing ordered that is not on the adapter's lists.
+ */
+
+const credentials = { clientId: 'client-1', clientSecret: 'client-secret', apiUser: 'owner@example.com', apiPassword: 'api-password' }
+const provider = contaboHosting(credentials)
+
+type Call = { url: URL; init: RequestInit | undefined }
+let calls: Call[]
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+const instance = (id: number, status: string, ip?: string) => ({ instanceId: id, status, ...(ip ? { ipConfig: { v4: { ip } } } : {}) })
+
+/** A Contabo that issues a token and answers the API with `api`. */
+function contabo(api: (url: URL, init: RequestInit | undefined) => Response, token: () => Response = () => json({ access_token: 'tok-abc', expires_in: 300 })) {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    calls.push({ url, init })
+    return Promise.resolve(url.href === CONTABO_TOKEN_URL ? token() : api(url, init))
+  })
+}
+
+const apiCalls = () => calls.filter((c) => c.url.origin === CONTABO_API)
+const header = (call: Call | undefined, name: string) => new Headers(call?.init?.headers).get(name)
+const sentBody = (call: Call | undefined) => JSON.parse(String(call?.init?.body ?? 'null'))
+
+beforeEach(() => {
+  calls = []
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('signing in', () => {
+  it('sends the four credentials as a password grant in the token request’s body, and nowhere else', async () => {
+    contabo(() => json({ data: [], _pagination: { totalElements: 3 } }))
+    expect(await provider.probe()).toEqual({ ok: true, value: { servers: 3 } })
+
+    const tokenCall = calls[0]
+    expect(tokenCall?.url.href).toBe(CONTABO_TOKEN_URL)
+    expect(header(tokenCall, 'content-type')).toBe('application/x-www-form-urlencoded')
+    expect(Object.fromEntries(new URLSearchParams(String(tokenCall?.init?.body)))).toEqual({
+      grant_type: 'password',
+      client_id: 'client-1',
+      client_secret: 'client-secret',
+      username: 'owner@example.com',
+      password: 'api-password',
+    })
+
+    const apiCall = apiCalls()[0]
+    expect(header(apiCall, 'authorization')).toBe('Bearer tok-abc')
+    expect(header(apiCall, 'x-request-id')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    for (const call of calls) {
+      expect(['https://auth.contabo.com', CONTABO_API]).toContain(call.url.origin)
+      expect(call.url.href).not.toMatch(/client-secret|api-password|tok-abc/)
+    }
+  })
+
+  it('reads a wrong user or password (400) and a wrong client (401) as refused credentials, and calls nothing else', async () => {
+    contabo(() => json({}), () => json({ error: 'invalid_grant', error_description: 'Invalid user credentials' }, 400))
+    expect(await provider.probe()).toEqual({ ok: false, error: { kind: 'unauthorized' } })
+    contabo(() => json({}), () => json({ error: 'invalid_client' }, 401))
+    expect(await provider.probe()).toEqual({ ok: false, error: { kind: 'unauthorized' } })
+    expect(apiCalls()).toEqual([])
+  })
+
+  it('takes a fresh request id for every API call', async () => {
+    contabo(() => json({ data: [instance(7, 'running')] }))
+    await provider.getServer('7')
+    await provider.getServer('7')
+    const ids = apiCalls().map((call) => header(call, 'x-request-id'))
+    expect(new Set(ids).size).toBe(2)
+  })
+})
+
+describe('ordering a server', () => {
+  it('orders month by month, as the ordinary user, with the cloud-init it was given', async () => {
+    contabo(() => json({ data: [instance(9001, 'provisioning')] }, 201))
+    const result = await provider.createServer({ productId: 'V153', region: 'EU', name: '  acme-bakery  ', cloudInit: '#cloud-config\n' })
+    expect(result).toEqual({ ok: true, value: { providerId: '9001', status: 'provisioning', ipv4: null } })
+
+    const order = apiCalls()[0]
+    expect(order?.url.pathname).toBe('/v1/compute/instances')
+    expect(order?.init?.method).toBe('POST')
+    expect(sentBody(order)).toEqual({ productId: 'V153', region: 'EU', period: 1, displayName: 'acme-bakery', defaultUser: 'admin', userData: '#cloud-config\n' })
+  })
+
+  it('sends no user data when there is none, and cuts a long name at Contabo’s limit', async () => {
+    contabo(() => json({ data: [instance(1, 'installing')] }, 201))
+    await provider.createServer({ productId: 'V154', region: 'US-east', name: 'x'.repeat(300) })
+    const body = sentBody(apiCalls()[0])
+    expect(body).not.toHaveProperty('userData')
+    expect(body.displayName).toHaveLength(255)
+  })
+
+  it('refuses a product, a region or a name it does not know — before anything is sent', async () => {
+    contabo(() => json({ data: [instance(1, 'running')] }))
+    for (const server of [
+      { productId: 'V999', region: 'EU', name: 'a' },
+      { productId: 'V153', region: 'MARS', name: 'a' },
+      { productId: 'V153', region: 'EU', name: '   ' },
+    ]) {
+      const result = await provider.createServer(server)
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.error.kind).toBe('rejected')
+    }
+    expect(calls).toEqual([])
+  })
+})
+
+describe('reading and ending a server', () => {
+  it('says what state a server is in, in the product’s words, with its address once it has one', async () => {
+    const statuses: Record<string, string> = { '1': 'running', '2': 'pending_payment', '3': 'product_not_available', '4': 'manual_provisioning', '5': 'something_new', '6': 'constructor' }
+    contabo((url) => {
+      const id = url.pathname.split('/').pop() ?? ''
+      return json({ data: [instance(Number(id), statuses[id] ?? 'unknown', id === '1' ? '203.0.113.7' : undefined)] })
+    })
+    const read = async (id: string) => {
+      const result = await provider.getServer(id)
+      return result.ok ? [result.value.status, result.value.ipv4] : result.error.kind
+    }
+    expect(await read('1')).toEqual(['running', '203.0.113.7'])
+    expect(await read('2')).toEqual(['needsAction', null])
+    expect(await read('3')).toEqual(['failed', null])
+    expect(await read('4')).toEqual(['provisioning', null])
+    expect(await read('5')).toEqual(['unknown', null])
+    expect(await read('6')).toEqual(['unknown', null])
+  })
+
+  it('never puts an id that is not a number into a path', async () => {
+    contabo(() => json({ data: [instance(1, 'running')] }))
+    for (const id of ['1/../../secrets', '', 'abc', '12 34', '1?x=1']) {
+      expect((await provider.getServer(id)).ok).toBe(false)
+      expect((await provider.cancelServer(id)).ok).toBe(false)
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('ends a contract at Contabo’s earliest date and says when', async () => {
+    contabo(() => json({ data: [{ tenantId: 'DE', instanceId: 42, cancelDate: '2026-11-24' }] }, 201))
+    expect(await provider.cancelServer('42')).toEqual({ ok: true, value: { endsOn: '2026-11-24' } })
+    const call = apiCalls()[0]
+    expect(call?.url.pathname).toBe('/v1/compute/instances/42/cancel')
+    expect(call?.init?.method).toBe('POST')
+  })
+})
+
+describe('when Contabo says no', () => {
+  it('passes its own line through, and reads an answer of the wrong shape as malformed', async () => {
+    contabo(() => json({ statusCode: 429, message: 'Rate-limit reached.' }, 429))
+    expect(await provider.getServer('1')).toEqual({ ok: false, error: { kind: 'rejected', status: 429, detail: 'Rate-limit reached.' } })
+
+    contabo(() => json({ data: [{ instanceId: 'not-a-number', status: 'running' }] }))
+    const result = await provider.getServer('1')
+    expect(result.ok ? null : result.error.kind).toBe('malformed')
+
+    contabo(() => json({ data: [] }))
+    const empty = await provider.getServer('1')
+    expect(empty.ok ? null : empty.error.kind).toBe('malformed')
+  })
+
+  it('reads a refusal of the token itself as forbidden, not as a wrong password', async () => {
+    contabo(() => json({}), () => json({ message: 'API access disabled for this account' }, 403))
+    expect(await provider.probe()).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'API access disabled for this account' } })
+  })
+})

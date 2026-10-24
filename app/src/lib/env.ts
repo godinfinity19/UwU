@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { CONTABO_SECRET_NAMES, type ContaboSecretName } from '@/lib/contabo/secrets'
+
 /**
  * Environment access, validated at the boundary (Constitution §5 / §A1).
  * We validate lazily (at call time) so a missing var produces a clear runtime
@@ -179,4 +181,31 @@ export function platformAdminIds(): ReadonlySet<string> {
  */
 export function isDesignPreviewEnabled(): boolean {
   return process.env.UWU_DESIGN_PREVIEW === '1'
+}
+
+/* ── the hosting provider (ADR-081) ───────────────────────────────────────── */
+
+export type ContaboSettings =
+  | { ok: true; credentials: { clientId: string; clientSecret: string; apiUser: string; apiPassword: string } }
+  | { ok: false; missing: readonly string[] }
+
+/**
+ * Contabo's API credentials (`lib/contabo/secrets.ts` names them), all four or
+ * none. A partial set names what is missing rather than failing later at
+ * Contabo with an answer that says less. Server-only; nothing reads these but
+ * the hosting adapter's caller.
+ */
+export function contaboSettings(): ContaboSettings {
+  const read = (name: ContaboSecretName): string => process.env[name]?.trim() ?? ''
+  const missing = CONTABO_SECRET_NAMES.filter((name) => !read(name))
+  if (missing.length > 0) return { ok: false, missing }
+  return {
+    ok: true,
+    credentials: {
+      clientId: read('CONTABO_CLIENT_ID'),
+      clientSecret: read('CONTABO_CLIENT_SECRET'),
+      apiUser: read('CONTABO_API_USER'),
+      apiPassword: read('CONTABO_API_PASSWORD'),
+    },
+  }
 }

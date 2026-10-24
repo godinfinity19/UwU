@@ -336,6 +336,25 @@ const en = {
   'set.rotate.done': 'Values re-sealed with key “{key}”: {rewritten} of {scanned}.',
   'set.rotate.done.previous':
     'Values re-sealed with key “{key}”: {rewritten} of {scanned}. Now delete the previous-key secret — until you do, the old key still opens everything.',
+  'set.hosting': 'Server provider',
+  'set.hosting.title': 'Contabo connection',
+  'set.hosting.sub':
+    'Managed servers will be ordered from Contabo through its API, month by month, on the company’s own Contabo account. This card orders nothing: it only checks that Contabo accepts the API credentials saved as Worker secrets. Only platform administrators see it.',
+  'set.hosting.step1':
+    'Open Contabo’s Customer Control Panel at my.contabo.com, then its API page. Set an API password there — it is separate from your account’s password.',
+  'set.hosting.step2':
+    'In Cloudflare, open Workers, then uwumat9-app, then Settings, then Variables and Secrets, and save the four values from that page as these secrets:',
+  'set.hosting.step3': 'Press the button below. It signs in and counts the account’s servers — it orders nothing and changes nothing.',
+  'set.hosting.submit': 'Check the Contabo connection',
+  'set.hosting.working': 'Checking…',
+  'set.hosting.ok': 'Contabo accepted the credentials. The account holds {n} servers.',
+  'set.hosting.ok.one': 'Contabo accepted the credentials. The account holds 1 server.',
+  'set.hosting.missing': 'These secrets are not set yet: {names}. Add them in Cloudflare (step 2), then check again.',
+  'set.hosting.err.notAdmin': 'Checking the server provider is limited to the platform administrators of this installation.',
+  'set.hosting.err.unauthorized':
+    'Contabo refused the credentials. Check the four values — the API password is the one set on the API page, not your account’s password.',
+  'set.hosting.err.unreachable': 'Could not reach Contabo: {detail}',
+  'set.hosting.err.other': 'Contabo did not confirm the connection. It said: {detail}',
 
   /* ── billing ──────────────────────────────────────────────────────────── */
   'bill.title': 'Billing',
@@ -972,6 +991,28 @@ const ar = {
   'set.rotate.done': 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}.',
   'set.rotate.done.previous':
     'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}. احذف الآن سرّ المفتاح السابق — حتى تحذفه، يظل المفتاح القديم يفتح كل شيء.',
+  'set.hosting': 'مزوّد الخوادم',
+  'set.hosting.title': 'الاتصال بـ Contabo',
+  'set.hosting.sub':
+    'ستُطلب الخوادم المُدارة من Contabo عبر واجهتها البرمجية، شهرًا بشهر، على حساب الشركة نفسها لدى Contabo. هذه البطاقة لا تطلب شيئًا: هي تتحقّق فقط من أن Contabo تقبل بيانات الدخول المحفوظة كأسرار على Cloudflare. لا يرى هذه البطاقة إلا مديرو المنصّة.',
+  'set.hosting.step1':
+    'افتح لوحة عملاء Contabo على my.contabo.com، ثم صفحة الواجهة البرمجية فيها. عيّن هناك كلمة مرور للواجهة البرمجية، فهي غير كلمة مرور حسابك.',
+  'set.hosting.step2':
+    'في Cloudflare افتح «Workers»، ثم «uwumat9-app»، ثم «Settings»، ثم «Variables and Secrets»، واحفظ القيم الأربع من تلك الصفحة في هذه الأسرار:',
+  'set.hosting.step3': 'اضغط الزر بالأسفل. هو يسجّل الدخول ويعدّ خوادم الحساب، ولا يطلب شيئًا ولا يغيّر شيئًا.',
+  'set.hosting.submit': 'تحقّق من الاتصال بـ Contabo',
+  'set.hosting.working': 'جارٍ التحقّق…',
+  'set.hosting.ok': 'قبلت Contabo بيانات الدخول. في الحساب {n} خوادم.',
+  'set.hosting.ok.zero': 'قبلت Contabo بيانات الدخول. لا خوادم في الحساب بعد.',
+  'set.hosting.ok.one': 'قبلت Contabo بيانات الدخول. في الحساب خادم واحد.',
+  'set.hosting.ok.two': 'قبلت Contabo بيانات الدخول. في الحساب خادمان.',
+  'set.hosting.ok.many': 'قبلت Contabo بيانات الدخول. في الحساب {n} خادمًا.',
+  'set.hosting.missing': 'هذه الأسرار غير محفوظة بعد: {names}. أضِفها في Cloudflare (الخطوة 2)، ثم تحقّق مرة أخرى.',
+  'set.hosting.err.notAdmin': 'التحقّق من مزوّد الخوادم مقصور على مديري هذه المنصّة.',
+  'set.hosting.err.unauthorized':
+    'رفضت Contabo بيانات الدخول. راجع القيم الأربع، فكلمة مرور الواجهة البرمجية هي التي عيّنتها في صفحتها، لا كلمة مرور حسابك.',
+  'set.hosting.err.unreachable': 'تعذّر الوصول إلى Contabo: {detail}',
+  'set.hosting.err.other': 'لم تؤكّد Contabo الاتصال. قالت: {detail}',
 
   'bill.title': 'الفوترة',
   'bill.lede': 'الخطة التي تعمل عليها مساحة عملك، والخطط القادمة.',

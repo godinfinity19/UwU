@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "ux-ui-agent-skills": {
+      "source": {
+        "source": "github",
+        "repo": "plugin87/ux-ui-agent-skills",
+        "ref": "v2.10.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "ux-ui-agent-skills@ux-ui-agent-skills": true
+  }
+}

@@ -9,6 +9,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { OrgForm } from '@/app/(dashboard)/settings/org-form'
 import { PageHeader } from '@/components/shell/PageHeader'
 
+import { HostingProviderCard } from './hosting-provider'
 import { KeyRotationCard } from './key-rotation'
 
 export const dynamic = 'force-dynamic'
@@ -17,10 +18,11 @@ export const metadata: Metadata = { title: 'Settings — UwUMat9' }
 /**
  * Settings — the workspace (name, slug, image) and its security.
  *
- * Rotation rewrites secrets for the whole installation, so the card is
- * rendered for platform administrators only (`SEC-40`) — and the action
- * refuses everyone else on its own, because hiding a Server Action's button
- * hides nothing.
+ * Two cards belong to the installation, not to the organization: key rotation
+ * rewrites secrets for every organization, and the hosting provider's
+ * credentials are the company's (ADR-081). Both are rendered for platform
+ * administrators only (`SEC-40`) — and each action refuses everyone else on
+ * its own, because hiding a Server Action's button hides nothing.
  */
 export default async function SettingsPage(): Promise<JSX.Element> {
   const supabase = await createSupabaseServerClient()
@@ -31,7 +33,12 @@ export default async function SettingsPage(): Promise<JSX.Element> {
     <>
       <PageHeader title={translate(locale, 'set.title')} lede={translate(locale, 'set.lede')} />
       <OrgForm org={active.org} role={active.role} />
-      {isPlatformAdmin(active.userId) ? <KeyRotationCard /> : null}
+      {isPlatformAdmin(active.userId) ? (
+        <>
+          <KeyRotationCard />
+          <HostingProviderCard />
+        </>
+      ) : null}
     </>
   )
 }

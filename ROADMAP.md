@@ -38,7 +38,12 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-24, 13:00–14:00): 🏷️ the product's name, and one language per version (ADR-079).**
+**NOW (2026-10-24, 16:50–): 🖥️ the reseller path, laid down — then "Control the Eco".**
+- **The n8n licence, decided (ADR-080):** two modes — *managed* (we host n8n closed; the customer sees settings, status, insights and analytics, never the inside of a workflow; we build them) and *self-managed* (the customer installs n8n himself and can revoke us). The e-mail to n8n is in the Project doc.
+- **Contabo, as far as it goes without an account (ADR-081):** the hosting port and a Contabo adapter (month by month, EU, allowlisted products and regions, 11 tests, five mutations caught) and a Settings card that checks the credentials and orders nothing. Contabo has no programme to apply to — resale is allowed — so "closing the reseller area" is the owner's account plus four Worker secrets (`OWNER_TASKS` د-١٨, `W-31`).
+- **In progress:** the owner's design brief — "Control the Eco" / «تحكّم في منظومتك», a live 3D hero, clearer glass, separate site pages with a legal centre and a whitepaper, block-by-block scrolling on desktop.
+
+**Earlier (2026-10-24, 13:00–14:00): 🏷️ the product's name, and one language per version (ADR-079).**
 - **The owner retired "broker" / «سمسار»:** the product is **"the automation control plane" / «طبقة التحكم في الأتمتة»** — the networking term for the layer that configures and observes while the data plane executes, which is what the product does: the runs and their data stay on the customer's engine. Changed everywhere it shows, in both languages, and in the code that named the product.
 - **One version, one language — a test now:** no Arabic letter in an English version, no English filler in an Arabic one (brands, standards, addresses, scopes, keys and «quoted» labels of another screen excepted). What is left in Arabic — "API" ×18, "Webhook" ×1 — is `PRD-15`, one pass with one Arabic term.
 - **The share card is English, from a template in the repo (`npm run og:card`)** — and, at the owner's direction, the mascot is part of the scene: no disc, no badge, dissolving into a white cloud on the right.
@@ -344,6 +349,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-24 — ADR-080 + ADR-081: two server modes, and the hosting port with Contabo as its first adapter.** A credentials check in Settings (platform administrators); nothing orders a server (`W-31`, `OWNER_TASKS` د-١٨).
 - **2026-10-24 — deployed `60ab3bd`** (Deploy run `40088553137`, every gate re-run, UI checks on the shipped bundle, smoke green).
 - **2026-10-24 — ADR-079 (`CL-81`): the automation control plane.** "Broker" / «سمسار» retired in both languages and in the code that named the product; one version, one language, held by `src/test/copy-rules.test.ts`; Arabic filler translated and other products' labels quoted (`PRD-15` keeps "API"); the share card English-only from `scripts/og-card/`, the mascot part of the scene; `ROLE_LABEL_AR` deleted. 50 test files, 443 tests.
 - **2026-10-24 — typography:** the hero heading breaks between sentences only; the overview's recent runs line their names up on one grid. The UI checks workflow ran the new gate on GitHub's Chrome: green (run `40055087665`, 11 minutes).
