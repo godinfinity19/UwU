@@ -82,59 +82,65 @@ export function TeamClient({
               const name = m.name ?? t('team.noProfile');
               const isMe = m.userId === myUserId;
               return (
-                <li key={m.userId} className="rule-dotted flex flex-wrap items-center gap-3 py-3">
-                  <Avatar name={name} size={36} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-card font-semibold text-ink-900">
-                      {name}
-                      {isMe ? <span className="text-ink-500"> — {t('team.you')}</span> : null}
-                    </p>
-                    <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">
-                      {m.handle ? `@${m.handle} · ` : ''}
-                      {m.email}
-                    </p>
+                // The person keeps a line of their own on a phone — name wrapped, never cut to a letter — and the controls drop below.
+                <li key={m.userId} className="rule-dotted flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                  <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
+                    <Avatar name={name} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-card font-semibold text-ink-900">
+                        <bdi>{name}</bdi>
+                        {isMe ? <span className="text-ink-500"> — {t('team.you')}</span> : null}
+                      </p>
+                      <p className="ltr-num align-page truncate font-mono text-mono-sm text-ink-500">
+                        {m.handle ? `@${m.handle} · ` : ''}
+                        {m.email}
+                      </p>
+                    </div>
                   </div>
-                  {m.joinedAt ? (
-                    <span className="shrink-0 text-xs text-ink-500">{t('team.joined', { when: fullDate(m.joinedAt, locale) })}</span>
-                  ) : null}
 
-                  {mayChangeRole && !isMe ? (
-                    <select
-                      aria-label={t('team.roleFor', { name })}
-                      defaultValue={m.role}
-                      disabled={pending}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        if (isMemberRole(next)) run(() => changeRole(m.userId, next));
-                      }}
-                      className="h-[30px] shrink-0 rounded-in border border-ink-200 bg-white px-2 text-xs text-ink-900 outline-none focus:border-brand-500"
-                    >
-                      {MEMBER_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {t(`role.${r}`)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <StatusPill
-                      tone={m.role === 'owner' ? 'info' : 'neutral'}
-                      icon={m.role === 'owner' ? 'shield' : m.role === 'viewer' ? 'eye' : 'user'}
-                    >
-                      {t(`role.${m.role}`)}
-                    </StatusPill>
-                  )}
+                  <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+                    {m.joinedAt ? (
+                      <span className="text-xs text-ink-500">{t('team.joined', { when: fullDate(m.joinedAt, locale) })}</span>
+                    ) : null}
 
-                  {/* hidden, not offered-then-refused: the last owner, yourself, and anyone above your rank */}
-                  {!isMe && canRemoveMember(myRole, m.role) && !(m.role === 'owner' && owners.length === 1) ? (
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => run(() => removeMember(m.userId))}
-                      className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
-                    >
-                      {t('action.remove')}
-                    </button>
-                  ) : null}
+                    {mayChangeRole && !isMe ? (
+                      <select
+                        aria-label={t('team.roleFor', { name })}
+                        defaultValue={m.role}
+                        disabled={pending}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          if (isMemberRole(next)) run(() => changeRole(m.userId, next));
+                        }}
+                        className="h-[30px] shrink-0 rounded-in border border-ink-200 bg-white px-2 text-xs text-ink-900 outline-none focus:border-brand-500"
+                      >
+                        {MEMBER_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {t(`role.${r}`)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <StatusPill
+                        tone={m.role === 'owner' ? 'info' : 'neutral'}
+                        icon={m.role === 'owner' ? 'shield' : m.role === 'viewer' ? 'eye' : 'user'}
+                      >
+                        {t(`role.${m.role}`)}
+                      </StatusPill>
+                    )}
+
+                    {/* hidden, not offered-then-refused: the last owner, yourself, and anyone above your rank */}
+                    {!isMe && canRemoveMember(myRole, m.role) && !(m.role === 'owner' && owners.length === 1) ? (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => run(() => removeMember(m.userId))}
+                        className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
+                      >
+                        {t('action.remove')}
+                      </button>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}
@@ -181,7 +187,7 @@ export function TeamClient({
                 {invites.map((i) => (
                   <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-3 py-[10px]">
                     <Icon name="link" size={14} className="shrink-0 text-ink-500" />
-                    <span className="ltr-num min-w-0 flex-1 truncate font-mono text-mono-lg text-ink-900">{i.email}</span>
+                    <span className="ltr-num align-page min-w-0 flex-1 truncate font-mono text-mono-lg text-ink-900">{i.email}</span>
                     <StatusPill tone="neutral">{t(`role.${i.role}`)}</StatusPill>
                     <span className="shrink-0 text-xs text-ink-500">{t('team.invite.expires', { when: fullDate(i.expiresAt, locale) })}</span>
                     {i.token ? (
