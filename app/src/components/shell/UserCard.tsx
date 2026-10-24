@@ -2,12 +2,13 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import type { MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
+import { useMenu } from '@/lib/usePopover';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { useMascot } from '@/components/uwu/useMascot';
@@ -24,14 +25,6 @@ const VIEWPORT_MARGIN = 12;
 const MENU_HEIGHT_ESTIMATE = 330;
 
 const ROLE_ICON: Record<MemberRole, IconName> = { owner: 'shield', admin: 'key', member: 'user', viewer: 'eye' };
-
-/** Where a key moves focus in the open menu, from the item at `at` (-1: none) of `count` — wrapping at both ends. */
-const MENU_MOVES = new Map<string, (at: number, count: number) => number>([
-  ['ArrowDown', (at, count) => (at + 1 >= count ? 0 : at + 1)],
-  ['ArrowUp', (at, count) => (at <= 0 ? count - 1 : at - 1)],
-  ['Home', () => 0],
-  ['End', (_, count) => count - 1],
-]);
 
 function placeMenu(rect: DOMRect): React.CSSProperties {
   const spaceStart = rect.left;
@@ -66,39 +59,15 @@ export function UserCard({
   const [signingOut, setSigningOut] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
   const triggerId = useId();
 
-  /** Closed from the keyboard, the menu hands focus back to the button that opened it. */
-  const closeToTrigger = useCallback(() => {
-    setOpen(false);
-    trigger.current?.focus();
-  }, []);
-
-  /**
-   * The menu takes focus as it appears — its first item, as a menu button does
-   * (WAI-ARIA APG). It is portalled to the end of `<body>`, so without this a
-   * keyboard reached it only after tabbing through the whole page.
+  /*
+   * Focus on the first item as it appears, the arrows, Escape and Tab back to
+   * the button, a click outside — `useMenu` (CL-71, W-29). It matters most here:
+   * the menu is portalled to the end of `<body>`, so a keyboard could not
+   * otherwise reach it without tabbing through the whole page.
    */
-  const attachMenu = useCallback((node: HTMLDivElement | null) => {
-    menu.current = node;
-    node?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, []);
-
-  /** Arrows, Home and End move between the items; Tab leaves the menu the way it came. */
-  const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      closeToTrigger();
-      return;
-    }
-    const move = MENU_MOVES.get(e.key);
-    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
-    if (!move || items.length === 0) return;
-    e.preventDefault();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    items[move(at, items.length)]?.focus();
-  };
+  const { panelRef, onMenuKey } = useMenu({ open, onClose: () => setOpen(false), trigger });
 
   const handleSignOut = useCallback(async () => {
     if (signingOut) return;
@@ -121,24 +90,13 @@ export function UserCard({
   useEffect(() => {
     if (!open) return;
     place();
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') closeToTrigger();
-    };
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!trigger.current?.contains(target) && !menu.current?.contains(target)) setOpen(false);
-    };
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
     return () => {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
     };
-  }, [open, place, closeToTrigger]);
+  }, [open, place]);
 
   const roleLabel = t(`role.${role}`);
 
@@ -176,7 +134,7 @@ export function UserCard({
         {open && rect ? (
           <Portal>
             <motion.div
-              ref={attachMenu}
+              ref={panelRef}
               role="menu"
               aria-labelledby={triggerId}
               onKeyDown={onMenuKey}

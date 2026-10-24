@@ -2,11 +2,12 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
+import { usePopover } from '@/lib/usePopover';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { useReduce } from '@/components/motion/reduce';
@@ -22,27 +23,14 @@ export function ActivityIsland() {
   const { view, activityOpen, setActivityOpen } = useWorkspace();
   const reduce = useReduce();
   const t = useT();
-  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const running = view.runs.running.length;
   const attention = view.alerts.length;
   const quiet = running === 0 && attention === 0;
 
-  useEffect(() => {
-    if (!activityOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActivityOpen(false);
-    };
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setActivityOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
-    };
-  }, [activityOpen, setActivityOpen]);
+  /* A non-modal panel: focus in as it opens, Escape back to the button, closed by a click outside or focus leaving it (W-29). */
+  const { panelRef } = usePopover({ open: activityOpen, onClose: () => setActivityOpen(false), trigger });
 
   const label = quiet
     ? t('act.quiet')
@@ -51,8 +39,9 @@ export function ActivityIsland() {
       : t('act.running', { n: running });
 
   return (
-    <div ref={root} className="relative">
+    <div className="relative">
       <button
+        ref={trigger}
         type="button"
         onClick={() => setActivityOpen(!activityOpen)}
         aria-expanded={activityOpen}
@@ -86,6 +75,7 @@ export function ActivityIsland() {
       <AnimatePresence>
         {activityOpen ? (
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-label={t('act.title')}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}

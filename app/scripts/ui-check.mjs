@@ -14,8 +14,9 @@
  *   dialogs  every dialog the preview can open, in both languages: focus is
  *            inside it once it shows, axe finds nothing with it open, and
  *            Escape closes it and hands focus back to what opened it.
- *   menu     the account menu: Enter puts focus on its first item, ArrowUp
- *            wraps to the last, Escape gives focus back to its button.
+ *   menus    the account and organization menus by keyboard: Enter puts focus
+ *            on the first item, ArrowUp wraps to the last, Escape gives focus
+ *            back to the button.
  *
  * It needs the app served with the preview switched on:
  *   UWU_DESIGN_PREVIEW=1 npx next start -p 3100 &
@@ -25,7 +26,7 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | dialogs | menu — run one group
+ *   UI_CHECK_ONLY    pages | dialogs | menus — run one group
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
  *                    (default: `.next/BUILD_ID`)
  *
@@ -55,6 +56,9 @@ const SETTLE_MS = 400;
 const SETTLE_TIMEOUT_MS = 4_000;
 const SECOND_LOOK_MS = 1_200;
 const LOCALE_COOKIE = 'rf_locale_v2';
+/** The organization the design preview shows (`design-preview/[page]/page.tsx`). */
+const PREVIEW_ORG = 'Acme Trading';
+const MENU_ITEM = '[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]';
 /** A path no page answers: the 404 page is checked like any other, and its own 404 status is not an error. */
 const NOT_FOUND_PATH = '/ui-check-no-such-page';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -88,9 +92,15 @@ function pageUrls(locale) {
  * the control that opens it. Labels come from the message table, so a copy edit
  * does not break the check — a renamed key does, loudly.
  *
- * @typedef {{ name: string, page: string, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate }} DialogCheck
- * @typedef {{ role?: 'button', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
+ * `returnsTo` names where focus belongs after Escape when that is not the
+ * trigger — a dialog opened from a menu item gives focus to the menu's button.
+ *
+ * @typedef {{ name: string, page: string, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
  */
+
+/** @param {'en' | 'ar'} l */
+const orgButton = (l) => ({ name: label(l, 'org.current').replace('{name}', PREVIEW_ORG), exact: true });
 /** @type {DialogCheck[]} */
 const DIALOGS = [
   { name: 'connect an engine', page: 'engines', trigger: (l) => ({ name: label(l, 'action.connectEngine'), exact: true }) },
@@ -110,6 +120,31 @@ const DIALOGS = [
   { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
   { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'table button' }) },
   { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
+  { name: 'activity panel', page: 'overview', trigger: (l) => ({ name: label(l, 'a11y.activity') }) },
+  {
+    name: 'new organization, from the organization menu',
+    page: 'overview',
+    before: orgButton,
+    trigger: (l) => ({ role: 'menuitem', name: label(l, 'org.create') }),
+    returnsTo: orgButton,
+  },
+];
+
+/**
+ * Each menu button: how to find it. axe is not run with the account menu open:
+ * it is portalled out of the rail, outside every landmark, which axe's
+ * best-practice `region` rule names — accepted and registered (`W-29`).
+ *
+ * @typedef {{ name: string, find: (page: import('playwright-core').Page, l: 'en' | 'ar') => import('playwright-core').Locator, axe: boolean }} MenuCheck
+ */
+/** @type {MenuCheck[]} */
+const MENUS = [
+  {
+    name: 'account menu',
+    find: (page, l) => page.locator('button[aria-haspopup="menu"]').filter({ hasText: label(l, 'nav.account') }).first(),
+    axe: false,
+  },
+  { name: 'organization menu', find: (page, l) => locate(page, orgButton(l)), axe: true },
 ];
 
 // ── answers for the server actions a dialog calls ───────────────────────────
@@ -324,10 +359,11 @@ async function checkDialogs(browser) {
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
         await settle(page);
         for (const finding of await axeFindings(page)) failures.push(`${where}, open: ${finding}`);
+        const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
+        const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');
         const closed = await within(page, () => !document.querySelector('[role="dialog"]'));
         if (!closed) failures.push(`${where}: Escape did not close it`);
-        const handle = await trigger.elementHandle();
         const returned = handle ? await within(page, (el) => document.activeElement === el, handle) : false;
         if (closed && !returned) failures.push(`${where}: focus did not come back to what opened it — it is on ${await focusNow(page)}`);
         for (const error of errors) failures.push(`${where}: ${error}`);
@@ -342,51 +378,53 @@ async function checkDialogs(browser) {
   return { name: 'dialogs', count, failures };
 }
 
-/**
- * The account menu by keyboard. axe is not run with it open: a menu portalled
- * out of the rail sits outside every landmark, which axe's best-practice
- * `region` rule names — accepted and registered (`W-29`).
- *
- * @param {import('playwright-core').Browser} browser
- */
-async function checkMenu(browser) {
+/** Each menu button by keyboard, in both languages. @param {import('playwright-core').Browser} browser */
+async function checkMenus(browser) {
   /** @type {string[]} */
   const failures = [];
+  let count = 0;
   for (const locale of LOCALES) {
-    const where = `account menu [${locale}]`;
-    const context = await newContext(browser, locale, WIDTHS[0]);
-    const page = await context.newPage();
-    const errors = collectErrors(page);
-    try {
-      await page.goto(`${BASE}/design-preview/overview?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
-      const trigger = page.locator('button[aria-haspopup="menu"]').filter({ hasText: label(locale, 'nav.account') }).first();
-      await trigger.focus();
-      await page.keyboard.press('Enter');
-      const onFirst = await within(page, () => document.activeElement === document.querySelector('[role="menu"] [role="menuitem"]'));
-      if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
-      await page.keyboard.press('ArrowUp');
-      const onLast = await within(page, () => {
-        const items = document.querySelectorAll('[role="menu"] [role="menuitem"]');
-        return document.activeElement === items[items.length - 1];
-      });
-      if (!onLast) failures.push(`${where}: ArrowUp from the first item did not wrap to the last`);
-      await page.keyboard.press('Escape');
-      const handle = await trigger.elementHandle();
-      const back = handle ? await within(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
-      if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
-      for (const error of errors) failures.push(`${where}: ${error}`);
-    } catch (error) {
-      failures.push(`${where}: ${String(error).split('\n')[0]}`);
-    } finally {
-      await context.close();
+    for (const menu of MENUS) {
+      const where = `${menu.name} [${locale}]`;
+      const context = await newContext(browser, locale, WIDTHS[0]);
+      const page = await context.newPage();
+      const errors = collectErrors(page);
+      try {
+        await page.goto(`${BASE}/design-preview/overview?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        const trigger = menu.find(page, locale);
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        const onFirst = await within(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
+        if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
+        if (menu.axe) {
+          await settle(page);
+          for (const finding of await axeFindings(page)) failures.push(`${where}, open: ${finding}`);
+        }
+        await page.keyboard.press('ArrowUp');
+        const onLast = await within(page, (items) => {
+          const all = document.querySelector('[role="menu"]')?.querySelectorAll(items) ?? [];
+          return all.length > 0 && document.activeElement === all[all.length - 1];
+        }, MENU_ITEM);
+        if (!onLast) failures.push(`${where}: ArrowUp from the first item did not wrap to the last`);
+        await page.keyboard.press('Escape');
+        const handle = await trigger.elementHandle();
+        const back = handle ? await within(page, (el) => !document.querySelector('[role="menu"]') && document.activeElement === el, handle) : false;
+        if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
+        for (const error of errors) failures.push(`${where}: ${error}`);
+      } catch (error) {
+        failures.push(`${where}: ${String(error).split('\n')[0]}`);
+      } finally {
+        count += 1;
+        await context.close();
+      }
     }
   }
-  return { name: 'menu', count: LOCALES.length, failures };
+  return { name: 'menus', count, failures };
 }
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
-const GROUPS = { pages: checkPages, dialogs: checkDialogs, menu: checkMenu };
+const GROUPS = { pages: checkPages, dialogs: checkDialogs, menus: checkMenus };
 
 async function main() {
   const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);

@@ -2,14 +2,17 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
 import type { OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
+import { useMenu } from '@/lib/usePopover';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { Field, inputClass, Modal } from '@/components/ui/Modal';
 
 /**
  * The organization switcher — the topbar's identity control.
@@ -43,33 +46,15 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const listId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) {
-        setOpen(false);
-        setCreating(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        setCreating(false);
-      }
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  /* Focus on the first organization as it opens, the arrows, Escape and Tab back to the button, a click outside (W-29). */
+  const { panelRef, closeToTrigger, onMenuKey } = useMenu({ open, onClose: () => setOpen(false), trigger });
 
   function pick(id: string) {
     if (id === active.id) {
-      setOpen(false);
+      closeToTrigger();
       return;
     }
     setError(null);
@@ -80,13 +65,26 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
     });
   }
 
+  /*
+   * The form is a dialog of its own, not fields inside the menu: a menu holds
+   * items to choose, and arrow keys, Tab and typing all mean something else in
+   * a form. Focus goes back to the button first, so the dialog hands it back
+   * there when it closes.
+   */
+  function startCreating() {
+    closeToTrigger();
+    setCreating(true);
+  }
+
   return (
-    <div ref={box} className="relative">
+    <div className="relative">
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-controls={open ? listId : undefined}
         aria-label={t('org.current', { name: active.name })}
         className="flex items-center gap-2 rounded-in border border-ink-200 bg-white/70 py-[3px] pe-2 ps-[3px] transition-colors duration-150 ease-brand hover:border-ink-300"
       >
@@ -100,16 +98,22 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
       <AnimatePresence>
         {open ? (
           <motion.div
+            ref={panelRef}
+            id={listId}
             role="menu"
+            aria-label={t('org.list')}
+            onKeyDown={onMenuKey}
             initial={{ opacity: 0, y: -4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: EASE }}
             className="sheet absolute end-0 top-full z-50 mt-1 w-[286px] rounded-card p-2 shadow-pop"
           >
-            <p className="eyebrow px-2 pb-1 pt-1">{t('org.list')}</p>
+            <p aria-hidden className="eyebrow px-2 pb-1 pt-1">
+              {t('org.list')}
+            </p>
 
-            <div className="flex max-h-[240px] flex-col gap-px overflow-y-auto">
+            <div role="group" className="flex max-h-[240px] flex-col gap-px overflow-y-auto">
               {orgs.map((o) => (
                 <button
                   key={o.id}
@@ -133,117 +137,89 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                   <span className="shrink-0 rounded-full bg-ink-100 px-[7px] py-[1px] font-mono text-mono-xs text-ink-600">
                     {t(`role.${o.role}`)}
                   </span>
-                  {o.id === active.id ? (
-                    <Icon name="check" size={13} className="shrink-0 text-brand-600" />
-                  ) : null}
+                  {o.id === active.id ? <Icon name="check" size={13} className="shrink-0 text-brand-600" /> : null}
                 </button>
               ))}
             </div>
 
             {error ? (
-              <p className="mt-1 rounded-in bg-critical-wash px-2 py-[6px] text-xs text-critical-ink">
+              <p role="alert" className="mt-1 rounded-in bg-critical-wash px-2 py-[6px] text-xs text-critical-ink">
                 {error}
               </p>
             ) : null}
 
-            <div className="my-1 h-px bg-ink-150" />
+            <div role="separator" className="my-1 h-px bg-ink-150" />
 
-            {creating ? (
-              <CreateForm
-                onDone={(msg) => {
-                  if (msg) setError(msg);
-                  else {
-                    setCreating(false);
-                    setOpen(false);
-                  }
-                }}
-                onCancel={() => setCreating(false)}
-              />
-            ) : (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => setCreating(true)}
-                  className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
-                >
-                  <Icon name="plus" size={14} /> {t('org.create')}
-                </button>
-                <Link
-                  href="/team"
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                  className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
-                >
-                  <Icon name="team" size={14} /> {t('org.membersLink')}
-                </Link>
-              </>
-            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={startCreating}
+              className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
+            >
+              <Icon name="plus" size={14} /> {t('org.create')}
+            </button>
+            <Link
+              href="/team"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
+            >
+              <Icon name="team" size={14} /> {t('org.membersLink')}
+            </Link>
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      {creating ? <CreateOrgDialog onClose={() => setCreating(false)} /> : null}
     </div>
   );
 }
 
-function CreateForm({
-  onDone,
-  onCancel,
-}: {
-  onDone: (error: string | null) => void;
-  onCancel: () => void;
-}) {
+/** A new organization: its name and, optionally, its slug — the server answers with the key of what went wrong, shown here. */
+function CreateOrgDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = (fd: FormData) => {
+    setError(null);
+    start(async () => {
+      const res = await createOrg(fd);
+      if (res.ok) onClose();
+      else setError(t(res.key, res.params));
+    });
+  };
 
   return (
-    <form
-      className="flex flex-col gap-2 p-1"
-      action={(fd) =>
-        start(async () => {
-          const res = await createOrg(fd);
-          onDone(res.ok ? null : t(res.key, res.params));
-        })
-      }
-    >
-      <label className="flex flex-col gap-1">
-        <span className="eyebrow">{t('org.form.name')}</span>
-        <input
-          name="name"
-          required
-          minLength={2}
-          maxLength={80}
-          placeholder="Acme Studio"
-          className="h-[34px] rounded-in border border-ink-200 bg-white px-2 text-body outline-none focus:border-brand-500"
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="eyebrow">{t('org.form.slug')}</span>
-        <input
-          name="slug"
-          dir="ltr"
-          pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]"
-          placeholder="acme-studio"
-          className="ltr-num h-[34px] rounded-in border border-ink-200 bg-white px-2 font-mono text-mono-lg outline-none focus:border-brand-500"
-        />
-      </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className="h-[32px] flex-1 rounded-in bg-ink-900 text-xs font-medium text-white transition-opacity duration-150 disabled:opacity-60"
-        >
-          {pending ? t('action.working') : t('org.form.create')}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="h-[32px] rounded-in border border-ink-200 px-3 text-xs text-ink-600 transition-colors duration-150 hover:bg-ink-50"
-        >
-          {t('action.cancel')}
-        </button>
-      </div>
-    </form>
+    <Modal open onClose={onClose} title={t('org.create')} width={440}>
+      <form action={submit} className="flex flex-col gap-4">
+        <Field label={t('org.form.name')}>
+          <input name="name" required minLength={2} maxLength={80} placeholder="Acme Studio" className={inputClass} />
+        </Field>
+        <Field label={t('org.form.slug')}>
+          <input
+            name="slug"
+            dir="ltr"
+            pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]"
+            placeholder="acme-studio"
+            className={cn(inputClass, 'ltr-num font-mono')}
+          />
+        </Field>
+        {error ? (
+          <p role="alert" className="rounded-in bg-critical-wash px-3 py-2 text-xs text-critical-ink">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+            {t('action.cancel')}
+          </Button>
+          <Button type="submit" size="sm" disabled={pending}>
+            {pending ? t('action.working') : t('org.form.create')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
