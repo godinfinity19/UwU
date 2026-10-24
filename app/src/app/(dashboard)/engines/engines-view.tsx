@@ -192,7 +192,7 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
     <li className="glass-tile flex flex-col gap-3 rounded-card p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-body font-semibold text-ink-900">{connection.label}</p>
+          <p dir="auto" className="truncate text-body font-semibold text-ink-900 align-page">{connection.label}</p>
           <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{host}</p>
         </div>
         <StatusPill tone={STATUS_TONE[connection.status]}>{t(`eng.status.${connection.status}`)}</StatusPill>

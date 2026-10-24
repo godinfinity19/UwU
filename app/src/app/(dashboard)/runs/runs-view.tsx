@@ -119,7 +119,7 @@ export function RunsView() {
               <thead className="hidden md:table-header-group">
                 <tr className="text-start">
                   {(['status', 'workflow', 'engine', 'started', 'duration'] as const).map((k) => (
-                    <th key={k} scope="col" className="eyebrow px-5 py-3 text-start font-semibold">
+                    <th key={k} scope="col" className="eyebrow whitespace-nowrap px-5 py-3 text-start font-semibold">
                       {t(`runs.col.${k}`)}
                     </th>
                   ))}
@@ -131,41 +131,43 @@ export function RunsView() {
                   const secs = runSeconds(r);
                   return (
                     <tr key={r.id} className="border-t border-ink-900/[0.06] align-middle transition-colors duration-150 ease-brand hover:bg-white/50">
-                      <td className="px-5 py-3">
+                      <td className="whitespace-nowrap px-5 py-3">
                         <StatusPill tone={RUN_TONE[r.status]}>{t(`runs.status.${r.status}`)}</StatusPill>
                       </td>
-                      {/* `max-w-0` + `w-full`: the cell takes what the other columns leave and its text truncates — without it a long
-                          name or error line widens the whole table past a phone's screen (the table's own min-content wins). */}
+                      {/* `max-w-0` + `w-full`: the cell takes what the other columns leave, and its name wraps there — without it a
+                          long name or error line widens the whole table past a phone's screen (the table's own min-content wins). The
+                          name wraps rather than truncates, as in a connection's list: an ellipsis on an English name in a right-to-left
+                          row cuts its beginning, the part a person recognises. */}
                       <td className="w-full max-w-0 px-5 py-3">
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {connection ? (
                             <button
                               type="button"
                               onClick={() => viewer.open(connection, { id: r.engineWorkflowId, name: r.workflowName ?? t('runs.unnamed') })}
-                              className="group inline-flex min-w-0 items-center gap-1.5 rounded-sm text-start text-body font-medium text-ink-900 underline-offset-4 hover:underline"
+                              className="group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-start text-body font-medium text-ink-900 underline-offset-4 hover:underline"
                             >
-                              <span className="truncate">
-                                <bdi>{r.workflowName ?? t('runs.unnamed')}</bdi>
+                              <span dir="auto" className="min-w-0 break-words align-page">
+                                {r.workflowName ?? t('runs.unnamed')}
                               </span>
                               <Icon name="eye" size={13} className="shrink-0 text-ink-400 transition-colors duration-150 ease-brand group-hover:text-ink-700" />
                               <span className="sr-only"> — {t('wf.view.open')}</span>
                             </button>
                           ) : (
-                            <span className="truncate text-body font-medium text-ink-900">
-                              <bdi>{r.workflowName ?? t('runs.unnamed')}</bdi>
+                            <span dir="auto" className="min-w-0 break-words text-body font-medium text-ink-900 align-page">
+                              {r.workflowName ?? t('runs.unnamed')}
                             </span>
                           )}
                           {r.installId ? <Tag>{t('runs.ours')}</Tag> : null}
                         </div>
-                        {r.error ? <p className="ltr-num mt-1 truncate font-mono text-mono-sm text-critical-ink">{r.error}</p> : null}
+                        {r.error ? <p className="ltr-num mt-1 truncate font-mono text-mono-sm text-critical-ink align-page">{r.error}</p> : null}
                       </td>
-                      <td className="hidden px-5 py-3 text-xs text-ink-600 md:table-cell">
+                      <td className="hidden whitespace-nowrap px-5 py-3 text-xs text-ink-600 md:table-cell">
                         {connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '—'}
                       </td>
-                      <td className="ltr-num hidden px-5 py-3 font-mono text-mono-lg text-ink-600 md:table-cell">
+                      <td className="ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg text-ink-600 md:table-cell">
                         {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}
                       </td>
-                      <td className={cn('ltr-num hidden px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-500' : 'text-ink-600')}>
+                      <td className={cn('ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-500' : 'text-ink-600')}>
                         {secs === null ? (r.status === 'running' ? <Icon name="spinner" size={13} className="animate-spin" /> : '—') : duration(secs)}
                       </td>
                     </tr>

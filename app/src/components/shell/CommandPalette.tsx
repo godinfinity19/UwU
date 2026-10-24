@@ -179,7 +179,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                       )}
                     >
                       <Icon name={r.icon} size={15} className="shrink-0 text-ink-500" />
-                      <span className="min-w-0 flex-1 truncate text-body text-ink-900">{r.label}</span>
+                      <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.label}</span>
                       {r.sub ? <span className="shrink-0 truncate font-mono text-mono-sm text-ink-500">{r.sub}</span> : null}
                       {on ? <Icon name="arrow-right" size={12} className="shrink-0 text-ink-500 rtl:rotate-180" /> : null}
                     </button>

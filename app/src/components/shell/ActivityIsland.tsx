@@ -115,7 +115,7 @@ export function ActivityIsland() {
                       animate={reduce ? {} : { opacity: [1, 0.35, 1] }}
                       transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                     />
-                    <span className="min-w-0 flex-1 truncate text-body text-ink-900">{r.workflowName ?? t('runs.unnamed')}</span>
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
                     <EngineName engine={view.data.connections.find((c) => c.id === r.connectionId)?.engine} />
                   </li>
                 ))}

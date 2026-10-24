@@ -302,7 +302,7 @@ No half-features. No dead buttons. No silent skips.
   every dialog (focus inside, zero findings open, Escape returns focus) and walks the account menu. In the sandbox set
   `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is never
   `ink-400`** (≈3.4:1): on glass axe reports the background "incomplete", not a violation, so the ink is the check — `ink-500` is the
-  smallest text ink, `ink-400` is for icons. A table cell that truncates is `w-full max-w-0`, or the table widens to its longest line.
+  smallest text ink, `ink-400` is for icons. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
   (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px — and at 390px

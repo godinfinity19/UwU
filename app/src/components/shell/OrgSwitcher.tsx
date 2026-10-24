@@ -129,7 +129,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
                 >
                   <OrgMark org={o} size={28} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body font-medium text-ink-900">{o.name}</span>
+                    <span dir="auto" className="block truncate text-body font-medium text-ink-900 align-page">{o.name}</span>
                     <span className="ltr-num block truncate font-mono text-mono-sm text-ink-500">
                       @{o.slug} · {t('org.members', { n: o.memberCount })}
                     </span>

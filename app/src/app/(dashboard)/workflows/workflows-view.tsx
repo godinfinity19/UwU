@@ -57,20 +57,23 @@ export function WorkflowsView() {
                 const name = isTemplateId(i.templateId) ? t(`tpl.${i.templateId}.name`) : i.templateId;
                 const workflowId = i.engineWorkflowId;
                 return (
-                  <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-3 py-[10px]">
+                  // The name keeps a line of its own on a phone — it wraps, never truncates — and the details drop below it.
+                  <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-x-3 gap-y-1.5 py-[10px]">
                     <StatusPill tone={INSTALL_TONE[i.status]}>{t(`wf.status.${i.status}`)}</StatusPill>
-                    <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">
+                    <span dir="auto" className="min-w-[min(100%,12rem)] flex-1 break-words text-body font-medium text-ink-900 align-page">
                       {name}
                     </span>
-                    <Tag>{t('wf.version', { n: i.templateVersion })}</Tag>
-                    {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
-                    <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(i.installedAt, locale)}</span>
-                    {connection && workflowId ? (
-                      <Button size="sm" variant="ghost" icon="eye" onClick={() => viewer.open(connection, { id: workflowId, name })}>
-                        {t('wf.view.open')}
-                        <span className="sr-only"> — {name}</span>
-                      </Button>
-                    ) : null}
+                    <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+                      <Tag>{t('wf.version', { n: i.templateVersion })}</Tag>
+                      {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
+                      <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(i.installedAt, locale)}</span>
+                      {connection && workflowId ? (
+                        <Button size="sm" variant="ghost" icon="eye" onClick={() => viewer.open(connection, { id: workflowId, name })}>
+                          {t('wf.view.open')}
+                          <span className="sr-only"> — {name}</span>
+                        </Button>
+                      ) : null}
+                    </div>
                   </li>
                 );
               })}
@@ -89,8 +92,8 @@ export function WorkflowsView() {
                 <li key={c.id} className="glass-tile flex flex-col gap-2 rounded-in p-3">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <EngineMark id={c.engine} size={24} />
-                    <span className="min-w-0 truncate text-body font-semibold text-ink-900">
-                      <bdi>{c.label || ENGINE_REGISTRY[c.engine].name}</bdi>
+                    <span dir="auto" className="min-w-0 truncate text-body font-semibold text-ink-900 align-page">
+                      {c.label || ENGINE_REGISTRY[c.engine].name}
                     </span>
                   </div>
                   <EngineWorkflows connection={c} />

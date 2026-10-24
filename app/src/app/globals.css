@@ -180,6 +180,20 @@
     unicode-bidi: isolate;
   }
 
+  /*
+   * Text whose direction follows its content (`dir="auto"` — a customer's
+   * workflow name, an engine's error line) but whose alignment follows the
+   * page: an English name in an Arabic row sits on the right, where the row
+   * starts. `text-align: start` would follow the text's own direction instead,
+   * and `match-parent` is unprefixed in Firefox only (Chrome drops it).
+   */
+  .align-page {
+    text-align: left;
+  }
+  [dir='rtl'] .align-page {
+    text-align: right;
+  }
+
   @media print {
     .no-print {
       display: none !important;

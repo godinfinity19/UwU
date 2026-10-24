@@ -153,7 +153,7 @@ export function OverviewView() {
                 {view.runs.recent.slice(0, 8).map((r) => (
                   <li key={r.id} className="rule-dotted flex items-center gap-3 py-[9px]">
                     <StatusPill tone={RUN_TONE[r.status]}>{t(`runs.status.${r.status}`)}</StatusPill>
-                    <span className="min-w-0 flex-1 truncate text-body text-ink-900">{r.workflowName ?? t('runs.unnamed')}</span>
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
                     <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-500">
                       {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}
                     </span>
