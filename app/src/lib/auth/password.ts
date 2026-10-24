@@ -1,20 +1,16 @@
 import { z } from 'zod'
 
 import { fail, type ActionResult } from '@/lib/action-result'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth/password-rules'
 import type { MessageKey } from '@/lib/messages'
 import { isolate, oneLine } from '@/lib/text'
 
 /**
- * The password rules, in one place for the sign-up form, its server action and
- * the change-password page.
- *
- * The ceiling is not a policy: Supabase Auth hashes with bcrypt, which reads
- * only the first 72 bytes, and refuses anything longer — so a longer
- * "password" would be silently truncated or rejected. Saying so up front is
- * kinder than either.
+ * The password rules on the server — the sign-up action and the change-password
+ * action. The lengths live in `password-rules.ts`, which the forms import in the
+ * browser without bringing zod along.
  */
-export const PASSWORD_MIN_LENGTH = 8
-export const PASSWORD_MAX_LENGTH = 72
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH }
 
 /** A password the platform will store: inside the length bcrypt can hash. */
 export const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)

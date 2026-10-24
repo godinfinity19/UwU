@@ -122,7 +122,7 @@ export function errorDetail(text: string): string {
  */
 export async function requestEngine<T>(
   req: EngineRequest,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T>,
 ): Promise<EngineResult<T>> {
   let res: Response;
   try {

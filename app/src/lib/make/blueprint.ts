@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { boundedGraph, clipLabel, humanize } from '@/lib/engines/graph';
+import { MAX_STEP_OUTPUTS, MAX_WORKFLOW_STEPS } from '@/lib/engines/limits';
 import { MAX_GRAPH_STEPS, type EngineWay, type EngineWorkflowGraph, type EngineWorkflowLink, type EngineWorkflowStep } from '@/lib/engines/port';
 
 /**
@@ -33,10 +34,11 @@ const blueprintModule = z.object({
     .catch(undefined),
   filter: z.object({ name: z.string().nullish().catch(null) }).nullish().catch(null),
   routes: z
-    .array(z.object({ flow: z.array(z.unknown()).catch([]) }).nullable().catch(null))
+    .array(z.object({ flow: z.array(z.unknown()).max(MAX_WORKFLOW_STEPS).catch([]) }).nullable().catch(null))
+    .max(MAX_STEP_OUTPUTS)
     .nullish()
     .catch(null),
-  onerror: z.array(z.unknown()).nullish().catch(null),
+  onerror: z.array(z.unknown()).max(MAX_WORKFLOW_STEPS).nullish().catch(null),
 });
 
 /** Make's internal app names that do not read as the names its editor shows. */

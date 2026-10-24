@@ -14,7 +14,7 @@ import {
 import { signupAction, type LoginState } from '../login/actions';
 import { Icon } from '@/components/ui/Icon';
 import { useMascot } from '@/components/uwu/useMascot';
-import { PASSWORD_MIN_LENGTH } from '@/lib/auth/password';
+import { PASSWORD_MIN_LENGTH } from '@/lib/auth/password-rules';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { requestEngine } from '@/lib/engines/http';
+import { MAX_LIST_ITEMS, MAX_WORKFLOW_STEPS } from '@/lib/engines/limits';
 import {
   engineFail,
   engineOk,
@@ -75,9 +76,9 @@ const organizationItem = z.object({
   id: idLike,
   zone: z.string().nullish(),
   // Only `installWorkflow` reads teams; a shape surprise there must not fail a connection test.
-  teams: z.array(z.object({ id: z.number() })).catch([]),
+  teams: z.array(z.object({ id: z.number() })).max(MAX_LIST_ITEMS).catch([]),
 });
-const organizationsEnvelope = z.object({ organizations: z.array(organizationItem) });
+const organizationsEnvelope = z.object({ organizations: z.array(organizationItem).max(MAX_LIST_ITEMS) });
 
 const scenarioItem = z.object({
   id: idLike,
@@ -86,7 +87,7 @@ const scenarioItem = z.object({
   isPaused: z.boolean().default(false),
   lastEdit: z.string().nullish(),
 });
-const scenariosEnvelope = z.object({ scenarios: z.array(scenarioItem) });
+const scenariosEnvelope = z.object({ scenarios: z.array(scenarioItem).max(MAX_LIST_ITEMS) });
 
 const logItem = z.object({
   id: idLike,
@@ -95,17 +96,19 @@ const logItem = z.object({
   status: z.number().nullish(),
   displayStatus: z.string().nullish(),
 });
-const logsEnvelope = z.object({ scenarioLogs: z.array(logItem) });
+const logsEnvelope = z.object({ scenarioLogs: z.array(logItem).max(MAX_LIST_ITEMS) });
 
 const createdScenario = z.object({ scenario: z.object({ id: idLike }) });
 
 /** The modules stay `unknown` here: `blueprintGraph` reads each one by hand and keeps only its shape. */
-const blueprintEnvelope = z.object({ response: z.object({ blueprint: z.object({ flow: z.array(z.unknown()) }) }) });
+const blueprintEnvelope = z.object({
+  response: z.object({ blueprint: z.object({ flow: z.array(z.unknown()).max(MAX_WORKFLOW_STEPS) }) }),
+});
 
 /** A Make template's `document`: the blueprint, and optionally its schedule. */
 const makeDocument = z.object({
-  blueprint: z.record(z.unknown()),
-  scheduling: z.record(z.unknown()).optional(),
+  blueprint: z.record(z.string(), z.unknown()),
+  scheduling: z.record(z.string(), z.unknown()).optional(),
 });
 
 type Organization = z.infer<typeof organizationItem>;
@@ -169,7 +172,7 @@ type Call = {
 };
 
 /** One round-trip with the token — only ever to the connection's own zone. */
-async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<EngineResult<T>> {
+async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T>): Promise<EngineResult<T>> {
   const zone = parseZone(creds.baseUrl);
   if (!zone.ok) return engineFail({ kind: 'malformed', detail: 'The stored address is not one of Make’s zones.' });
   const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : '';
@@ -270,7 +273,7 @@ const newestFirst = (a: EngineRunSummary, b: EngineRunSummary): number =>
 /** The body `POST /scenarios` takes: blueprint and schedule as JSON strings, as the API requires. */
 function createBody(name: string, doc: MakeDocument, teamId: number): Record<string, unknown> {
   const { scheduling: nested, ...blueprint } = doc.blueprint;
-  const nestedScheduling = z.record(z.unknown()).safeParse(nested);
+  const nestedScheduling = z.record(z.string(), z.unknown()).safeParse(nested);
   const scheduling = doc.scheduling ?? (nestedScheduling.success ? nestedScheduling.data : DEFAULT_SCHEDULING);
   return { teamId, blueprint: JSON.stringify({ ...blueprint, name }), scheduling: JSON.stringify(scheduling) };
 }

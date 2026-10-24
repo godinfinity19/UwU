@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { requestEngine } from '@/lib/engines/http';
+import { MAX_LIST_ITEMS, MAX_OUTPUT_TARGETS, MAX_STEP_OUTPUTS, MAX_WORKFLOW_STEPS } from '@/lib/engines/limits';
 import {
   engineFail,
   engineOk,
@@ -55,8 +56,9 @@ const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 250;
 const BAD_REQUEST = 400;
 
-const listEnvelope = <T extends z.ZodTypeAny>(item: T) =>
-  z.object({ data: z.array(item), nextCursor: z.string().nullish() });
+/** Every array an engine answers carries a ceiling (`lib/engines/limits.ts`, `SEC-45`). */
+const listEnvelope = <T extends z.ZodType>(item: T) =>
+  z.object({ data: z.array(item).max(MAX_LIST_ITEMS), nextCursor: z.string().nullish() });
 
 const idLike = z.union([z.string(), z.number()]).transform((v) => String(v));
 
@@ -92,14 +94,18 @@ const graphNode = z.object({
   disabled: z.boolean().optional().catch(undefined),
   onError: z.string().optional().catch(undefined),
 });
-const graphNodes = z.array(z.unknown()).transform((items) =>
+const graphNodes = z.array(z.unknown()).max(MAX_WORKFLOW_STEPS).transform((items) =>
   items.flatMap((item) => {
     const node = graphNode.safeParse(item);
     return node.success ? [node.data] : [];
   }),
 );
-const graphOutputs = z.array(z.array(z.object({ node: z.string() })).nullable().catch(null)).catch([]);
-const graphShape = z.object({ nodes: graphNodes, connections: z.record(z.record(graphOutputs).catch({})).catch({}) });
+const graphTargets = z.array(z.object({ node: z.string() })).max(MAX_OUTPUT_TARGETS);
+const graphOutputs = z.array(graphTargets.nullable().catch(null)).max(MAX_STEP_OUTPUTS).catch([]);
+const graphShape = z.object({
+  nodes: graphNodes,
+  connections: z.record(z.string(), z.record(z.string(), graphOutputs).catch({})).catch({}),
+});
 /** n8n 2.x keeps the published version beside the latest saved one; 1.x has only the latter. */
 const workflowDocument = graphShape.extend({ activeVersion: graphShape.nullish().catch(null) });
 
@@ -159,7 +165,7 @@ function resolveBaseUrl(input: string): BaseUrlVerdict {
 type Call = { method?: 'GET' | 'POST' | 'DELETE'; path: string; body?: unknown };
 
 /** One round-trip with the instance's API key; every remote condition comes back as an `EngineError`. */
-async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<EngineResult<T>> {
+async function call<T>(creds: EngineCredentials, req: Call, schema: z.ZodType<T>): Promise<EngineResult<T>> {
   const url = apiUrl(creds.baseUrl, req.path);
   if (!url) return engineFail({ kind: 'malformed', detail: 'The n8n URL is not an http(s) origin.' });
   return requestEngine({ url, method: req.method, headers: { 'X-N8N-API-KEY': creds.apiKey }, body: req.body }, schema);

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 
 import type { ActionState } from '@/lib/action-result';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth/password';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/auth/password-rules';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';

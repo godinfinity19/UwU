@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MAX_LIST_ITEMS, MAX_WORKFLOW_STEPS } from '@/lib/engines/limits'
+
 import { MakeEngine, _internal } from './adapter'
 
 /**
@@ -250,6 +252,22 @@ describe('listWorkflows', () => {
       { id: '2', name: 'Scenario 2', active: false, updatedAt: null },
       { id: '3', name: 'Scenario 3', active: false, updatedAt: null },
     ])
+  })
+})
+
+describe('answers past a ceiling (SEC-45)', () => {
+  it('refuses a scenario page with more items than any engine sends', async () => {
+    make(Array.from({ length: MAX_LIST_ITEMS + 1 }, () => 0))
+    const res = await engine.listWorkflows(creds)
+    expect(!res.ok && res.error.kind).toBe('malformed')
+    expect(!res.ok && res.error.kind === 'malformed' && res.error.detail).toContain(String(MAX_LIST_ITEMS))
+  })
+
+  it('refuses a blueprint with more modules than the ceiling', async () => {
+    const flow = Array.from({ length: MAX_WORKFLOW_STEPS + 1 }, (_, i) => ({ id: i, module: 'util:SetVariable' }))
+    respond(() => json({ response: { blueprint: { flow } } }))
+    const res = await engine.getWorkflow(creds, '42')
+    expect(!res.ok && res.error.kind).toBe('malformed')
   })
 })
 

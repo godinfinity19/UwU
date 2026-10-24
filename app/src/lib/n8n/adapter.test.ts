@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MAX_BODY_BYTES } from '@/lib/engines/http'
+import { MAX_LIST_ITEMS, MAX_WORKFLOW_STEPS } from '@/lib/engines/limits'
+
 import { N8nEngine, _internal } from './adapter'
 
 /**
@@ -201,6 +204,37 @@ describe('getWorkflow', () => {
 
     respond(() => json({ message: 'Not Found' }, 404))
     expect(await engine.getWorkflow(creds, 'gone')).toEqual({ ok: false, error: { kind: 'rejected', status: 404, detail: 'Not Found' } })
+  })
+})
+
+describe('answers past a ceiling (SEC-45)', () => {
+  /** A list of `n` elements that each fail the schema — the shape that made zod keep one issue per element. */
+  const wrong = (n: number) => Array.from({ length: n }, () => 0)
+
+  it('refuses a page with more items than any engine sends, by the ceiling, not element by element', async () => {
+    respond(() => json({ data: wrong(MAX_LIST_ITEMS + 1), nextCursor: null }))
+    const res = await engine.listWorkflows(creds)
+    expect(!res.ok && res.error.kind).toBe('malformed')
+    expect(!res.ok && res.error.kind === 'malformed' && res.error.detail).toContain(String(MAX_LIST_ITEMS))
+  })
+
+  it('refuses a workflow with more nodes than the ceiling', async () => {
+    const nodes = Array.from({ length: MAX_WORKFLOW_STEPS + 1 }, (_, i) => ({ name: `n${i}`, type: 'n8n-nodes-base.set' }))
+    respond(() => json({ nodes, connections: {} }))
+    const res = await engine.getWorkflow(creds, 'Xy12')
+    expect(!res.ok && res.error.kind).toBe('malformed')
+  })
+
+  it('spends a moment, not seconds, on an answer just under 4 MB of wrong elements', async () => {
+    // Just under `MAX_BODY_BYTES`, so the body is read and parsed rather than refused for its size.
+    const body = `{"data":[${wrong(2_097_000).join(',')}],"nextCursor":null}`
+    expect(body.length).toBeLessThan(MAX_BODY_BYTES)
+    respond(() => new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }))
+    const started = performance.now()
+    const res = await engine.listWorkflows(creds)
+    expect(!res.ok && res.error.kind === 'malformed' && res.error.detail).toContain(String(MAX_LIST_ITEMS))
+    // Under zod 3, or without the ceiling, this parse kept two million issues: 2–3 s and 0.5–1 GB.
+    expect(performance.now() - started).toBeLessThan(1_000)
   })
 })
 
