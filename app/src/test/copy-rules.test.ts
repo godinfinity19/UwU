@@ -1,0 +1,200 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import ts from 'typescript'
+import { describe, expect, it } from 'vitest'
+
+import { llmsText } from '@/app/_site/llms'
+import { SITE_PAGE_META } from '@/app/_site/metadata'
+import { SITE_META } from '@/app/_site/content'
+import { landingJsonLd } from '@/app/_site/jsonld'
+import { ARABIC_LETTER } from '@/test/script'
+
+/**
+ * Two rules about the product's words, read from the source itself (ADR-079).
+ *
+ *   1. The product's retired name — "broker", «سمسار» — is in no string the
+ *      code holds. The product is the automation control plane.
+ *   2. One version, one language. A string under an English name (`en`, `EN`,
+ *      `CONTENT_EN`) carries no Arabic letter. A string under an Arabic name
+ *      carries Latin only where Arabic has no form for it — a brand, a standard,
+ *      an address, a scope, a key on the keyboard — or a «quoted» label of
+ *      another product's screen, written the way that screen shows it. What is
+ *      left is `ARABIC_DEBT`: it is named, and it can only shrink.
+ *
+ * Parsed with TypeScript rather than searched as text, so a comment never
+ * counts and a string never hides in one.
+ */
+
+const SRC = fileURLToPath(new URL('..', import.meta.url))
+
+/** Fixtures that stand for a customer's own data, which may be in any language. */
+const CUSTOMER_DATA = ['app/design-preview/']
+
+const RETIRED_NAME = [/\bbroker(?:s|ed|age)?\b/i, /سمسار|سمسرة/]
+
+/** Latin with no Arabic form: brands, companies, products, standards and keyboard keys. */
+const NAMES = new Set([
+  'UwUMat9', 'UwU', 'Technologies', 'LLC',
+  'n8n', 'Make', 'Zapier', 'Albato',
+  'Google', 'Microsoft', 'Meta', 'TikTok', 'YouTube',
+  'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
+  'AES-256-GCM', 'HTTPS', 'TLS',
+  'Enter', 'Esc',
+])
+
+/**
+ * Latin common nouns still inside Arabic copy (ISSUES `PRD-15`). The Arabic
+ * term for "API" changes the dashboard, the site and the legal pages together,
+ * so it is one pass, not a word here and there. Remove a word when its last
+ * use is translated — the test below fails while a listed word has no use left.
+ */
+const ARABIC_DEBT = new Set(['API', 'Webhook'])
+
+/** Addresses, scopes, placeholders, markup and «quoted» labels: Latin that is not a word of the sentence. */
+const NOT_WORDS = [
+  /<[^>]*>/g, // markup in the legal prose
+  /&\w+;/g,
+  /\{\w*\}/g, // `{n}` placeholders, and the seams left by `${…}`
+  /«[^»]*»/g, // another product's label, quoted as its screen shows it
+  /https?:\/\/\S*/g,
+  /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,
+  /\b[a-z]+:(?:read|write)\b/g, // engine permission scopes
+  /\b[\w-]+(?:\.[a-z0-9-]+)+\.(?:com|net|org|io|dev)\b/g, // host names
+]
+
+type Version = 'en' | 'ar'
+type Found = { readonly file: string; readonly text: string }
+
+function sourceFiles(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) {
+      if (path !== join(SRC, 'test')) sourceFiles(path, out)
+    } else if (/\.tsx?$/.test(name) && !name.includes('.test.')) out.push(path)
+  }
+  return out
+}
+
+const FILES = sourceFiles(SRC).map((path) => ({
+  file: relative(SRC, path),
+  source: ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS),
+}))
+
+/** Every string the code holds, except the paths it imports from. */
+function everyString(node: ts.Node, out: string[] = []): string[] {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return out
+  if (ts.isStringLiteralLike(node) || ts.isJsxText(node)) out.push(node.text)
+  else if (ts.isTemplateExpression(node)) out.push(node.head.text, ...node.templateSpans.map((span) => span.literal.text))
+  ts.forEachChild(node, (child) => {
+    everyString(child, out)
+  })
+  return out
+}
+
+/** `newsletter-signup`, `/pricing`, `mailto:` — a value the code compares or links to, not words a person reads. */
+const isIdentifier = (text: string): boolean =>
+  /^[a-z][a-zA-Z0-9]*(?:[-_.][a-zA-Z0-9]+)*$/.test(text) || /^\/[\w\-/#.]*$/.test(text) || /^(?:https?:|mailto:)/.test(text)
+
+/** The words under a copy object: its strings and template text, never the code inside `${…}`. */
+function copyOf(node: ts.Node, out: string[] = []): string[] {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+    if (!isIdentifier(node.text)) out.push(node.text)
+  } else if (ts.isTemplateExpression(node)) {
+    out.push([node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join('{}'))
+  } else if (ts.isObjectLiteralExpression(node)) {
+    for (const property of node.properties) if (ts.isPropertyAssignment(property)) copyOf(property.initializer, out)
+  } else if (ts.isArrayLiteralExpression(node)) {
+    for (const element of node.elements) copyOf(element, out)
+  } else if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
+    copyOf(node.expression, out)
+  }
+  return out
+}
+
+/** `en`, `EN`, `CONTENT_EN` → English; the same with `ar` → Arabic; anything else is not a version. */
+function versionOf(name: ts.Node): Version | undefined {
+  if (!ts.isIdentifier(name) && !ts.isStringLiteral(name)) return undefined
+  if (/^(?:en|EN)$|_EN$/.test(name.text)) return 'en'
+  if (/^(?:ar|AR)$|_AR$/.test(name.text)) return 'ar'
+  return undefined
+}
+
+function versions(): Record<Version, Found[]> {
+  const found: Record<Version, Found[]> = { en: [], ar: [] }
+  for (const { file, source } of FILES) {
+    if (CUSTOMER_DATA.some((dir) => file.startsWith(dir))) continue
+    const visit = (node: ts.Node): void => {
+      if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer) {
+        const version = versionOf(node.name)
+        if (version) {
+          for (const text of copyOf(node.initializer)) found[version].push({ file, text })
+          return
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  return found
+}
+
+const VERSIONS = versions()
+
+/** The Latin words left in an Arabic string once names of things and quoted labels are set aside. */
+function latinWordsIn(text: string): string[] {
+  const prose = NOT_WORDS.reduce((rest, pattern) => rest.replace(pattern, ' '), text)
+  return (prose.match(/[A-Za-z][A-Za-z0-9.+-]*/g) ?? []).map((word) => word.replace(/[.+-]+$/, ''))
+}
+
+describe('the product’s name', () => {
+  it('never says "broker" or «سمسار» — in either language, anywhere in the code', () => {
+    const said = FILES.flatMap(({ file, source }) =>
+      everyString(source)
+        .filter((text) => RETIRED_NAME.some((name) => name.test(text)))
+        .map((text) => `${file}: ${text.slice(0, 80)}`),
+    )
+    expect(said).toEqual([])
+  })
+})
+
+describe('one version, one language', () => {
+  it('finds the versions it checks — the message tables, the site, the legal pages', () => {
+    const files = (version: Version) => new Set(VERSIONS[version].map((found) => found.file))
+    for (const version of ['en', 'ar'] as const) {
+      expect(files(version)).toContain('lib/messages.ts')
+      expect(files(version)).toContain('app/_site/content.ts')
+      expect(files(version)).toContain('app/(site)/terms/page.tsx')
+    }
+  })
+
+  it('puts no Arabic letter in an English version', () => {
+    const arabic = VERSIONS.en.filter(({ text }) => ARABIC_LETTER.test(text)).map(({ file, text }) => `${file}: ${text.slice(0, 80)}`)
+    expect(arabic).toEqual([])
+  })
+
+  it('keeps the metadata, the llms.txt and the English structured data free of Arabic', () => {
+    const english = [
+      ...Object.values(SITE_META),
+      ...Object.values(SITE_PAGE_META).flatMap((page) => [page.title, page.description]),
+      llmsText(),
+      JSON.stringify(landingJsonLd('en')),
+    ]
+    expect(english.filter((text) => ARABIC_LETTER.test(text))).toEqual([])
+  })
+
+  it('writes Latin in an Arabic version only for names, addresses and quoted labels — plus the listed debt', () => {
+    const stray = VERSIONS.ar.flatMap(({ file, text }) =>
+      latinWordsIn(text)
+        .filter((word) => !NAMES.has(word) && !ARABIC_DEBT.has(word))
+        .map((word) => `${file}: ${word} — ${text.slice(0, 60)}`),
+    )
+    expect(stray).toEqual([])
+  })
+
+  it('lists no debt that has already been paid', () => {
+    const used = new Set(VERSIONS.ar.flatMap(({ text }) => latinWordsIn(text)))
+    expect([...ARABIC_DEBT].filter((word) => !used.has(word))).toEqual([])
+  })
+})

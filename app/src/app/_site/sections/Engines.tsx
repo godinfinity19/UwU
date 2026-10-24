@@ -9,12 +9,12 @@ import { Icon } from '@/components/ui/Icon';
 import { BuildChip, SoonBadge } from '@/components/ui/SoonBadge';
 
 import { Section, SectionHead } from '../Section';
-import { SITE_ENGINES, SITE_SURFACES, brokerName, siteCopy } from '../content';
+import { SITE_ENGINES, SITE_SURFACES, registryItemName, siteCopy } from '../content';
 
 /**
  * One pane per engine, in registry order, each wearing the state the registry
  * gives it (ADR-058) and the description the dashboard uses (`eng.<id>.desc`).
- * Under them, the broker surfaces as chips — same registry, so a surface that
+ * Under them, the control plane's own surfaces as chips — same registry, so a surface that
  * ships flips here without anyone touching this file.
  */
 export function Engines() {
@@ -62,7 +62,7 @@ export function Engines() {
         <ul className="flex flex-wrap gap-2">
           {SITE_SURFACES.map((s) => (
             <li key={s.id}>
-              <BuildChip id={s.id} name={brokerName(s.id, locale)} />
+              <BuildChip id={s.id} name={registryItemName(s.id, locale)} />
             </li>
           ))}
         </ul>

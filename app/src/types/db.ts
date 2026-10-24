@@ -81,7 +81,7 @@ export type Invitation = {
   created_at: string
 }
 
-/* ── the broker core (migration 0016) ─────────────────────────────────────── */
+/* ── the workspace core (migration 0016) ──────────────────────────────────── */
 
 export type EngineName = 'n8n' | 'make' | 'zapier' | 'albato'
 export type EngineConnectionStatus = 'untested' | 'connected' | 'error'

@@ -46,7 +46,7 @@ describe('the mascot popup', () => {
     }
   })
 
-  it('says nothing about what the broker does not do', () => {
+  it('says nothing about what the product does not do', () => {
     for (const pose of COPY.keys()) {
       expect(wordsOf('en', pose)).not.toMatch(/clip|video|publish|payment|subscription|quota|telemetry|sync|AES|guardrail/i)
     }

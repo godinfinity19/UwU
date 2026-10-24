@@ -51,18 +51,46 @@ export function scalarProblem(value) {
   return null
 }
 
+const OPEN_FENCE = '```yaml'
+const CLOSE_FENCE = '```'
+
 /**
  * The fenced yaml blocks of the log, each with the `## ` heading above it.
+ *
+ * A block runs from its ```yaml line to the next line that is exactly ```. One
+ * that meets the next heading, the next ```yaml or the end of the file first is
+ * returned with `closed: false` — a reader that looks for the closing fence, as
+ * this one did with a single regular expression, does not see it at all: two
+ * blocks appended on 2026-10-24 without their fence went unread by this check
+ * (ISSUES `ME-32`).
  * @param {string} text the whole file
- * @returns {{ heading: string, body: string }[]}
+ * @returns {{ heading: string, body: string, closed: boolean }[]}
  */
 export function sessionBlocks(text) {
   const blocks = []
   let heading = ''
-  for (const match of text.matchAll(/^(## .*)$|^```yaml\n([\s\S]*?)^```$/gm)) {
-    if (match[1] !== undefined) heading = match[1]
-    else blocks.push({ heading, body: match[2] })
+  /** @type {{ heading: string, lines: string[] } | null} */
+  let open = null
+  const finish = (closed) => {
+    blocks.push({ heading: open.heading, body: open.lines.map((line) => `${line}\n`).join(''), closed })
+    open = null
   }
+  for (const line of text.split('\n')) {
+    if (open) {
+      if (line === CLOSE_FENCE) {
+        finish(true)
+        continue
+      }
+      if (!line.startsWith('## ') && line !== OPEN_FENCE) {
+        open.lines.push(line)
+        continue
+      }
+      finish(false)
+    }
+    if (line.startsWith('## ')) heading = line
+    else if (line === OPEN_FENCE) open = { heading, lines: [] }
+  }
+  if (open) finish(false)
   return blocks
 }
 
@@ -121,6 +149,8 @@ export function lintBlock(body) {
   return problems
 }
 
+export const UNCLOSED = 'the block has no closing fence (a line that is only ```) — nothing that looks for it can read the block'
+
 /**
  * The blocks after the frozen ones that the journal could not read.
  * @param {string} text the whole file
@@ -130,6 +160,6 @@ export function lintBlock(body) {
 export function lintSessionLog(text, { frozen = FROZEN_BLOCKS } = {}) {
   return sessionBlocks(text)
     .slice(frozen)
-    .map(({ heading, body }) => ({ heading, problems: lintBlock(body) }))
+    .map(({ heading, body, closed }) => ({ heading, problems: [...(closed ? [] : [UNCLOSED]), ...lintBlock(body)] }))
     .filter(({ problems }) => problems.length > 0)
 }

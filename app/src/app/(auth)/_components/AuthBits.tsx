@@ -37,7 +37,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
           <span className="text-sub font-bold leading-none tracking-tight text-ink-900">
             UwUMat9
           </span>
-          <span className="mt-1 text-xs leading-none text-ink-500">{t('app.tagline')}</span>
+          <span className="mt-1 text-balance text-xs leading-none text-ink-500">{t('app.tagline')}</span>
         </div>
       </a>
 

@@ -4,7 +4,7 @@ import type { WorkflowDefinition } from '@/lib/engines/port';
 /**
  * ── The workflow template catalogue ────────────────────────────────────────
  *
- * A template is a workflow the broker can install on a customer's engine for
+ * A template is a workflow the control plane can install on a customer's engine for
  * them (ADR-054). The catalogue is code, not a table: a template has a builder
  * function and a version, both of which belong in git, and the product reads
  * one list so the Workflows page and the landing page cannot disagree

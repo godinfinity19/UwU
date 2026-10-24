@@ -16,12 +16,12 @@ import { usePrefs } from '@/lib/prefs'
 const INTRO: Record<Locale, { eyebrow: string; title: string; lede: string }> = {
   en: {
     eyebrow: 'Features',
-    title: 'Everything the broker does — and what it does not do yet.',
+    title: 'Everything the control plane does — and what it does not do yet.',
     lede: 'Each part below is marked built or Soon from the same registry the dashboard reads, so nothing on this page is sold before it works.',
   },
   ar: {
     eyebrow: 'المزايا',
-    title: 'كل ما يفعله السمسار — وما لا يفعله بعد.',
+    title: 'كل ما تفعله طبقة التحكم — وما لا تفعله بعد.',
     lede: 'كل جزء أدناه موسوم «مبنيّ» أو «قريبًا» من السجل نفسه الذي تقرؤه لوحة التحكم، فلا شيء في هذه الصفحة يُباع قبل أن يعمل.',
   },
 }

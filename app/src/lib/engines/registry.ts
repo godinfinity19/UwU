@@ -1,8 +1,8 @@
 /**
  * ── Built or soon ────────────────────────────────────────────────────────────
  *
- * The one place that says whether each automation engine — and each broker
- * surface the public site names — exists in this codebase today (ADR-058,
+ * The one place that says whether each automation engine — and each surface
+ * of the control plane the public site names — exists in this codebase today (ADR-058,
  * ISSUES `PRD-8`). The landing page and the dashboard's Connections page both
  * read `state` from here, so the two cannot disagree, and no page writes a
  * "Soon" badge by hand: a page passes an id, the registry answers.
@@ -43,7 +43,7 @@ export type SurfaceId =
   | 'aiBuilder'
   | 'selfHealing'
 
-export type BrokerItemId = EngineId | SurfaceId
+export type RegistryItemId = EngineId | SurfaceId
 
 type Entry = {
   readonly state: BuildState
@@ -87,12 +87,12 @@ export const SURFACE_REGISTRY = {
   // A server per customer with n8n installed, sold through us (ADR-056).
   managedServers: { id: 'managedServers', state: 'soon', home: 'provisioning' },
   // Files a workflow produces or consumes (exports, reports, media), behind an object-store port.
-  // The clip-era R2 client left with ADR-061; the broker's version is not written.
+  // The clip-era R2 client left with ADR-061; the control plane's version is not written.
   storage: { id: 'storage', state: 'soon', home: 'storage' },
   // The customer's own AWS / Google Cloud / Azure storage as a capability slot (ADR-054).
   cloudSlots: { id: 'cloudSlots', state: 'soon', home: 'cloud-slots' },
   // Inbound webhooks and a public API — every `/v2/broker/*` path the site printed.
-  webhookApi: { id: 'webhookApi', state: 'soon', home: 'broker-api' },
+  webhookApi: { id: 'webhookApi', state: 'soon', home: 'public-api' },
   // Describe a goal, get a workflow: the RAG workflow builder (ADR-054).
   aiBuilder: { id: 'aiBuilder', state: 'soon', home: 'workflow-builder' },
   // Automatic retries, fault isolation and a named cause for every failed run.
@@ -108,15 +108,15 @@ type EngineState<K extends EngineId> = (typeof ENGINE_REGISTRY)[K]['state']
  */
 export type BuiltEngineId = { [K in EngineId]: EngineState<K> extends 'built' ? K : never }[EngineId]
 
-export function isEngineId(id: BrokerItemId): id is EngineId {
+export function isEngineId(id: RegistryItemId): id is EngineId {
   return Object.prototype.hasOwnProperty.call(ENGINE_REGISTRY, id)
 }
 
-export function stateOf(id: BrokerItemId): BuildState {
+export function stateOf(id: RegistryItemId): BuildState {
   return isEngineId(id) ? ENGINE_REGISTRY[id].state : SURFACE_REGISTRY[id].state
 }
 
-export function isSoon(id: BrokerItemId): boolean {
+export function isSoon(id: RegistryItemId): boolean {
   return stateOf(id) === 'soon'
 }
 
@@ -130,7 +130,7 @@ export function enginesIn(state: BuildState): EngineEntry[] {
 }
 
 /** How many of `ids` are built and how many are coming — for derived counts, never typed ones. */
-export function tally(ids: readonly BrokerItemId[]): Record<BuildState, number> {
+export function tally(ids: readonly RegistryItemId[]): Record<BuildState, number> {
   const out: Record<BuildState, number> = { built: 0, soon: 0 }
   for (const id of ids) out[stateOf(id)] += 1
   return out

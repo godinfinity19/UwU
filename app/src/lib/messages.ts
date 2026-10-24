@@ -17,7 +17,7 @@
 const en = {
   /* ── identity ─────────────────────────────────────────────────────────── */
   'app.name': 'UwUMat9',
-  'app.tagline': 'The automation broker',
+  'app.tagline': 'The automation control plane',
 
   /* ── navigation ───────────────────────────────────────────────────────── */
   'nav.group.workspace': 'Workspace',
@@ -615,7 +615,7 @@ const en = {
   /* ── not found ────────────────────────────────────────────────────────── */
   'nf.label': 'Page not found — 404',
   'nf.code': '404 · NOT FOUND',
-  'nf.title': 'This route does not exist in the Broker',
+  'nf.title': 'This page does not exist',
   'nf.lede': 'The page may have moved or the address changed. Head back to the home page or jump straight into the dashboard.',
   'nf.home': 'Back to home',
   'nf.dashboard': 'Open the dashboard',
@@ -650,7 +650,7 @@ const en = {
 
 const ar = {
   'app.name': 'UwUMat9',
-  'app.tagline': 'سمسار الأتمتة',
+  'app.tagline': 'طبقة التحكم في الأتمتة',
 
   'nav.group.workspace': 'مساحة العمل',
   'nav.group.org': 'المؤسسة',
@@ -768,9 +768,9 @@ const ar = {
   'eng.form.url.make': 'المنطقة',
   'eng.form.url.hint.make': 'بداية العنوان الذي تراه وأنت داخل Make — مثل eu1.make.com أو us2.make.com…',
   'eng.form.key.n8n': 'مفتاح API',
-  'eng.form.key.hint.n8n': 'افتح n8n ثم Settings ثم n8n API ثم Create an API key. يُحفظ مشفّرًا ولا يُعرض مرة أخرى.',
+  'eng.form.key.hint.n8n': 'افتح n8n ثم «Settings» ثم «n8n API» ثم «Create an API key». يُحفظ مشفّرًا ولا يُعرض مرة أخرى.',
   'eng.form.key.make': 'رمز API',
-  'eng.form.key.hint.make': 'افتح Make ثم ملفك الشخصي ثم API access ثم Add token، مع الصلاحيتين organizations:read وscenarios:read. أضِف scenarios:write فقط إن أردت تشغيل السيناريوهات وإيقافها من هنا. يُحفظ مشفّرًا ولا يُعرض مرة أخرى.',
+  'eng.form.key.hint.make': 'افتح Make ثم ملفك الشخصي ثم «API access» ثم «Add token»، مع الصلاحيتين organizations:read وscenarios:read. أضِف scenarios:write فقط إن أردت تشغيل السيناريوهات وإيقافها من هنا. يُحفظ مشفّرًا ولا يُعرض مرة أخرى.',
   'eng.form.submit': 'اربط واختبر',
   'eng.remove.title': 'إزالة هذا الاتصال؟',
   'eng.remove.body': 'تُزال مسارات العمل المثبّتة والتشغيلات المزامَنة له من UwUMat9. لا يُمسّ شيء على المحرّك نفسه. تحتاج مفتاحًا جديدًا فقط؟ «استبدل المفتاح» يُبقي كل هذا.',
@@ -835,8 +835,8 @@ const ar = {
   'wf.engine.confirmOn.body': 'سيعمل «{name}» وحده كلما حدث ما يُطلقه: موعد مجدول، أو طلب يصل إليه، أو حدث في تطبيق.',
   'wf.engine.confirmOff.title': 'إيقاف مسار العمل هذا؟',
   'wf.engine.confirmOff.body': 'سيتوقف «{name}» عن العمل حتى يعيد أحدٌ تشغيله.',
-  'wf.engine.err.forbidden.n8n': 'لم يسمح n8n لهذا المفتاح بتشغيل مسارات العمل أو إيقافها، فربما صلاحياته محدودة. أنشئ مفتاحًا مسموحًا له بذلك (n8n ثم Settings ثم n8n API)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال n8n: {detail}',
-  'wf.engine.err.forbidden.make': 'لم يسمح Make بتشغيله أو إيقافه، فالرمز يحتاج صلاحية scenarios:write. أنشئ رمزًا بها (Make ثم ملفك الشخصي ثم API access)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال Make: {detail}',
+  'wf.engine.err.forbidden.n8n': 'لم يسمح n8n لهذا المفتاح بتشغيل مسارات العمل أو إيقافها، فربما صلاحياته محدودة. أنشئ مفتاحًا مسموحًا له بذلك (n8n ثم «Settings» ثم «n8n API»)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال n8n: {detail}',
+  'wf.engine.err.forbidden.make': 'لم يسمح Make بتشغيله أو إيقافه، فالرمز يحتاج صلاحية scenarios:write. أنشئ رمزًا بها (Make ثم ملفك الشخصي ثم «API access»)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال Make: {detail}',
   'wf.engine.activated': 'شغّل المحرّك مسار العمل هذا.',
   'wf.engine.deactivated': 'أوقف المحرّك مسار العمل هذا.',
   'wf.engine.readOnly': 'دورك يتيح لك رؤية مسارات العمل هذه، لا تشغيلها أو إيقافها.',
@@ -872,8 +872,8 @@ const ar = {
   'wf.view.truncated': 'مسار العمل هذا أكبر مما يرسمه العارض، فهنا أول {max} خطوة منه فقط. يعرض {engine} الباقي.',
   'wf.view.readOnly': 'للقراءة فقط. يُعدَّل مسار العمل في {engine} نفسه.',
   'wf.view.gone': 'لم يعد مسار العمل هذا موجودًا في المحرّك. اقرأ القائمة مجددًا.',
-  'wf.view.err.forbidden.n8n': 'لم يسمح n8n لهذا المفتاح بقراءة مسار العمل، فالمفتاح المقصور على عرض القائمة يحتاج صلاحية workflow:read أيضًا. أنشئ مفتاحًا بها (n8n ثم Settings ثم n8n API)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال n8n: {detail}',
-  'wf.view.err.forbidden.make': 'لم يسمح Make لهذا الرمز بقراءة مخطط السيناريو، فهو يحتاج صلاحية scenarios:read. أنشئ رمزًا بها (Make ثم ملفك الشخصي ثم API access)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال Make: {detail}',
+  'wf.view.err.forbidden.n8n': 'لم يسمح n8n لهذا المفتاح بقراءة مسار العمل، فالمفتاح المقصور على عرض القائمة يحتاج صلاحية workflow:read أيضًا. أنشئ مفتاحًا بها (n8n ثم «Settings» ثم «n8n API»)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال n8n: {detail}',
+  'wf.view.err.forbidden.make': 'لم يسمح Make لهذا الرمز بقراءة مخطط السيناريو، فهو يحتاج صلاحية scenarios:read. أنشئ رمزًا بها (Make ثم ملفك الشخصي ثم «API access»)، ثم استخدم «استبدل المفتاح» على هذا الاتصال. قال Make: {detail}',
   'wf.cat.sales': 'المبيعات',
   'wf.cat.operations': 'التشغيل',
   'wf.cat.reporting': 'التقارير',
@@ -954,10 +954,10 @@ const ar = {
   'set.security': 'أمان المنصّة',
   'set.security.rotation': 'تدوير مفتاح التشفير',
   'set.security.rotation.sub':
-    'كل مفاتيح API والتوكنات وأسرار الـwebhook للمحرّكات — في كل مؤسسة على هذه المنصّة — مختومة بمفتاح رئيسي واحد محفوظ كسرّ في الـWorker. إن احتُمل أنه انكشف، فاستبدله وأعِد ختم كل شيء من هنا. لا يرى هذه البطاقة إلا مديرو المنصّة.',
+    'كل مفاتيح API والرموز وأسرار الويب هوك للمحرّكات — في كل مؤسسة على هذه المنصّة — مختومة بمفتاح رئيسي واحد محفوظ كسرّ على Cloudflare. إن احتُمل أنه انكشف، فاستبدله وأعِد ختم كل شيء من هنا. لا يرى هذه البطاقة إلا مديرو المنصّة.',
   'set.rotate.step1': 'أنشئ مفتاحًا جديدًا بطول 32 بايت على جهازك:',
   'set.rotate.step2':
-    'في Cloudflare افتح Workers، ثم uwumat9-app، ثم Settings، ثم Variables and Secrets. احفظ هناك مفتاحك الحالي (من نسختك الاحتياطية) والمفتاح الجديد، في هذين السرّين. تطبّق Cloudflare الأسرار فورًا، ولا يتعطّل شيء: المفتاح السابق ما زال يفتح ما ختمه.',
+    'في Cloudflare افتح «Workers»، ثم «uwumat9-app»، ثم «Settings»، ثم «Variables and Secrets». احفظ هناك مفتاحك الحالي (من نسختك الاحتياطية) والمفتاح الجديد، في هذين السرّين. تطبّق Cloudflare الأسرار فورًا، ولا يتعطّل شيء: المفتاح السابق ما زال يفتح ما ختمه.',
   'set.rotate.step3': 'اضغط الزر بالأسفل. الضغط مرتين آمن: القيم المختومة بالمفتاح الجديد تُتخطّى.',
   'set.rotate.step4': 'احذف سرّ المفتاح السابق. حتى تحذفه، يظل المفتاح القديم يفتح كل شيء.',
   'set.rotate.current': 'مفتاحك الحالي',
@@ -1173,7 +1173,7 @@ const ar = {
   'auth.terms': 'الشروط والأحكام',
   'auth.privacy': 'سياسة الخصوصية',
   'auth.aside.title': 'اربط محرّكًا. ثبّت مسارًا. راقبه يعمل.',
-  'auth.aside.lede': 'من غير ما تفهم nodes ولا HTTP ولا APIs — لوحة تحكّم بسيطة لكل مسار وهو شغّال.',
+  'auth.aside.lede': 'من غير ما تفهم العُقد ولا البروتوكولات ولا واجهات البرمجة — لوحة تحكّم بسيطة لكل مسار وهو شغّال.',
   'auth.aside.engine': 'اربط محرّكك',
   'auth.aside.engine.sub': 'حسابك على {builtOr} اليوم، ثم {soon}',
   'auth.aside.install': 'ثبّت مسار عمل',
@@ -1247,7 +1247,7 @@ const ar = {
 
   'nf.label': 'الصفحة غير موجودة — 404',
   'nf.code': '404 · غير موجودة',
-  'nf.title': 'هذا المسار غير موجود في السمسار',
+  'nf.title': 'هذه الصفحة غير موجودة',
   'nf.lede': 'ربما نُقلت الصفحة أو تغيّر الرابط. عُد إلى الصفحة الرئيسية أو ادخل مباشرة إلى لوحة التحكم.',
   'nf.home': 'الصفحة الرئيسية',
   'nf.dashboard': 'افتح لوحة التحكم',

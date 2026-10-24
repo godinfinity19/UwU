@@ -13,7 +13,7 @@ import {
   isEngineId,
   stateOf,
   tally,
-  type BrokerItemId,
+  type RegistryItemId,
 } from './registry'
 
 /** `app/src/lib/` — every `home` is a folder directly under it. */
@@ -75,7 +75,7 @@ describe('engine registry — checked against the tree, not trusted', () => {
 })
 
 describe('registry readers', () => {
-  const ALL: BrokerItemId[] = [...ENGINE_ORDER, ...SURFACE_ORDER]
+  const ALL: RegistryItemId[] = [...ENGINE_ORDER, ...SURFACE_ORDER]
 
   it('tells an engine id from a surface id', () => {
     for (const id of ENGINE_ORDER) expect(isEngineId(id)).toBe(true)

@@ -4,7 +4,7 @@ import { resolve, dirname } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { FROZEN_BLOCKS, lintBlock, lintSessionLog, scalarProblem, sessionBlocks } from './session-log-lint.mjs'
+import { FROZEN_BLOCKS, UNCLOSED, lintBlock, lintSessionLog, scalarProblem, sessionBlocks } from './session-log-lint.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const LOG = readFileSync(resolve(ROOT, 'REMASTER-PLAN/SESSION-LOG.md'), 'utf8')
@@ -110,4 +110,23 @@ test('the gate reads only what comes after the frozen blocks, and names the head
     ['## newest'],
   )
   assert.deepEqual(lintSessionLog(text, { frozen: 3 }), [])
+})
+
+test('a block without its closing fence is named, and the blocks after it are still read', () => {
+  const unclosed = `## lost\n\n\`\`\`yaml\n${block(...entry())}\n`
+  const after = fenced('## next', block(...entry({ what: 'rows: 1' })))
+  const text = `# log\n\n${unclosed}${after}`
+  assert.deepEqual(
+    sessionBlocks(text).map(({ heading, closed }) => [heading, closed]),
+    [['## lost', false], ['## next', true]],
+  )
+  const problems = lintSessionLog(text, { frozen: 0 })
+  assert.deepEqual(problems.map(({ heading }) => heading), ['## lost', '## next'])
+  assert.deepEqual(problems[0].problems, [UNCLOSED])
+  assert.match(problems[1].problems[0], /holds ": "/)
+})
+
+test('a block cut off by the end of the file is named too', () => {
+  const text = `# log\n\n## last\n\n\`\`\`yaml\n${block(...entry())}`
+  assert.deepEqual(lintSessionLog(text, { frozen: 0 }), [{ heading: '## last', problems: [UNCLOSED] }])
 })

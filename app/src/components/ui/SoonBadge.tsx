@@ -1,13 +1,13 @@
 'use client';
 
 import { cn } from '@/lib/cn';
-import { stateOf, type BrokerItemId } from '@/lib/engines/registry';
+import { stateOf, type RegistryItemId } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
 import { templateState, type TemplateId } from '@/lib/templates/catalog';
 import { Icon } from '@/components/ui/Icon';
 
 /**
- * The "Soon" mark (ADR-058) — for engines and broker surfaces that are not built.
+ * The "Soon" mark (ADR-058) — for engines and control-plane surfaces that are not built.
  *
  * Both components take a registry id, never a state. A call site cannot decide
  * that something is coming; it can only ask `lib/engines/registry`, which is
@@ -21,7 +21,7 @@ import { Icon } from '@/components/ui/Icon';
 const SOON_LOOK = 'border-dashed border-ink-300 bg-ink-50 text-ink-500';
 
 /** The badge on its own. Renders nothing for a built item — built needs no label. */
-export function SoonBadge({ id, className }: { id: BrokerItemId; className?: string }) {
+export function SoonBadge({ id, className }: { id: RegistryItemId; className?: string }) {
   if (stateOf(id) === 'built') return null;
   return <SoonMark className={className} />;
 }
@@ -58,7 +58,7 @@ export function BuildChip({
   name,
   onInk = false,
 }: {
-  id: BrokerItemId;
+  id: RegistryItemId;
   name: string;
   /** a built chip sitting on an ink surface; a soon chip keeps its one look */
   onInk?: boolean;

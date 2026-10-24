@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 import { SITE_PATHS } from '@/lib/seo/crawlers'
 import { SITE_PAGES } from '@/lib/site-paths'
+import { sentencesOf } from '@/lib/text'
+import { ARABIC_LETTER } from '@/test/script'
 
 import { SITE_META, siteCopy } from './content'
 import { SHARE_IMAGE, SITE_PAGE_META, sitePageMetadata } from './metadata'
@@ -68,10 +70,13 @@ describe('the share image', () => {
     expect(jpeg.length).toBeLessThan(300 * 1024)
   })
 
-  it('still says what the hero says — when this fails, redraw public/brand/og.jpg', () => {
-    expect(siteCopy('en').hero.eyebrow).toBe('The automation broker')
-    expect(siteCopy('en').hero.title).toEqual(['Connect an engine.', 'Install a workflow. Watch it run.'])
-    expect(siteCopy('ar').hero.eyebrow).toBe('سمسار الأتمتة')
+  it('is drawn from the hero’s own words, in English only — when this fails, edit the card and run `npm run og:card`', () => {
+    const card = readFileSync(join(APP, '../../scripts/og-card/card.html'), 'utf8')
+    const words = card.replace(/<!--[\s\S]*?-->|<style>[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    const { hero } = siteCopy('en')
+    expect(words).toContain(hero.eyebrow)
+    for (const sentence of hero.title.flatMap(sentencesOf)) expect(words).toContain(sentence)
+    expect(card).not.toMatch(ARABIC_LETTER)
   })
 })
 

@@ -1889,6 +1889,7 @@ entries:
       Collisions 108 findings on the old nav; stranded glass four sheet,
       two activity panel and two organization menu findings before the
       portals; zero after.
+```
 
 ## 2026-10-24 · main · typography — sentences that do not break, names that line up
 
@@ -1924,3 +1925,169 @@ entries:
       deploy step will pass for the right reason.
     evidence: >-
       UI checks run 40055087665 on 02b8574, success, eleven minutes.
+```
+
+## 2026-10-24 · main · the automation control plane — one version, one language (ADR-079)
+
+```yaml
+entries:
+  - kind: decision
+    what: The product is named the automation control plane, with an Arabic counterpart that says the same thing.
+    why: >-
+      The owner retired "broker" and asked for an engineering name. In networking
+      and distributed systems the control plane configures, manages and observes
+      while the data plane executes and carries the data; that is the shape the
+      code already keeps, because runs and their data stay on the customer's
+      engine and the product only connects, installs, switches and reads.
+    evidence: >-
+      ADR-079; CL-81; every string that showed the old name changed in both
+      languages, and copy-rules.test.ts fails on the old word anywhere.
+
+  - kind: rejected
+    what: Automation Orchestration Layer as the name.
+    why: >-
+      Orchestration is what an engine does to its own steps; the name would
+      claim the engine's job for a product that deliberately does not run it.
+    evidence: ADR-079, alternatives considered.
+
+  - kind: rejected
+    what: Automation Operating System as the name.
+    why: >-
+      An operating system runs the programs; this product never runs a
+      payload, and the phrase is a common slogan rather than a description.
+    evidence: ADR-079, alternatives considered.
+
+  - kind: rejected
+    what: Automation Abstraction Layer as the name.
+    why: >-
+      Precise but it names a property of the code, not what the customer
+      gets from it.
+    evidence: ADR-079, alternatives considered.
+
+  - kind: decision
+    what: One version, one language became a test that reads the source with the TypeScript parser.
+    why: >-
+      The owner stated the rule after an English card carried an Arabic line;
+      a rule kept as prose is forgotten by the next session. Parsing instead of
+      searching text means a comment never counts and a string cannot hide in
+      one, and the versions are found by name (en, EN, CONTENT_EN and ar, AR).
+    evidence: >-
+      src/test/copy-rules.test.ts, six tests; six mutations each failed the
+      run (old name back, Arabic in English site copy, Latin filler in Arabic
+      copy, Arabic in a page description, a paid debt word, Arabic in an
+      English legal page).
+
+  - kind: decision
+    what: The Latin left in Arabic copy is a named debt list, not translated in this pass.
+    why: >-
+      The owner set English as the priority, and the Arabic word for API must
+      change in the dashboard, the site and the legal pages at once or a
+      customer meets two names for one thing; the list fails the test when a
+      word has no use left, so it can only shrink.
+    evidence: >-
+      ARABIC_DEBT holds API (18 uses) and Webhook (1); PRD-15; OWNER_TASKS
+      item 17 proposes the Arabic term.
+
+  - kind: decision
+    what: Labels of another product's screen stay in that product's language, set in guillemets.
+    why: >-
+      A hint that says which button to press in n8n, Make or Cloudflare must
+      name the button as that screen shows it; quoting marks it as a label, not
+      as words of the sentence, and the test can tell the two apart.
+    evidence: >-
+      Seven Arabic messages quote Settings, n8n API, Create an API key, API
+      access, Add token, Workers and Variables and Secrets.
+
+  - kind: decision
+    what: The language switcher on an English page still names Arabic in Arabic script.
+    why: >-
+      Every language is named in its own script so that its readers can find
+      it; a reader who does not read English would not recognise the word
+      Arabic. The owner's rule is about the content of a version, and the
+      switcher is the door to the other version.
+    evidence: >-
+      ISSUES section 3 records it as deliberate; the copy test does not see it
+      because it sits under no English name.
+
+  - kind: decision
+    what: The share card uses the real mascot drawing, clipped to the character, as part of the scene.
+    why: >-
+      The owner asked for the disc and the badge above its head to go and for
+      the mascot to dissolve into a white cloud on the right; a CSS clip on the
+      existing drawing removes the badge, heart and sparkle without a second
+      copy of the asset, and the character stays exactly the brand's.
+    evidence: >-
+      scripts/og-card/card.html; three layouts drawn and compared before the
+      one at 520 px; og.jpg 76 kB.
+
+  - kind: rejected
+    what: Generating a new, larger mascot image with an image model for the card.
+    why: >-
+      A model's version of a drawn character drifts from it, and the
+      generation services cost credits the owner did not approve; the softness
+      of the 1.62 times upscale is recorded instead and a larger master is
+      asked for.
+    evidence: W-30; OWNER_TASKS item 17.
+
+  - kind: rejected
+    what: The tagline without its article, to fit the sidebar on one line.
+    why: >-
+      Measured on the sign-in header at 390 px it broke as "Automation
+      control" over a lone "plane"; with the article and balanced wrapping it
+      breaks into two even lines everywhere.
+    evidence: >-
+      Screenshots of the three taglines on the phone header; text-balance on
+      the sidebar and sign-in taglines.
+
+  - kind: mistake
+    what: The share card drawn earlier today was an English card with an Arabic line, and its test asserted the line was there.
+    why: >-
+      The test guarded the mix instead of asking whether it should exist; the
+      owner caught it from a screenshot.
+    evidence: >-
+      ME-31; metadata.test.ts now reads the card's template and fails on any
+      Arabic letter or on words that leave the hero's.
+
+  - kind: mistake
+    what: Two session blocks appended earlier today had no closing fence, and the lint never saw them.
+    why: >-
+      The lint found blocks with one regular expression that needs the closing
+      fence, so a block without it matched nothing and produced no error; the
+      strict memory check passed twice in CI over them.
+    evidence: >-
+      ME-32; the lint now parses line by line and names a block that reaches
+      the next heading or the end of the file unclosed; two new tests.
+
+  - kind: deviation
+    what: Inserted the two missing closing fences in place, the only change to this file that is not an append.
+    why: >-
+      No reader that looks for the fence could ever read those two blocks, so
+      nothing that was read has changed; every entry in them stays exactly as
+      it was written, and the alternative of leaving them open would have made
+      every later block unreadable to the same readers.
+    evidence: >-
+      git diff of this file before the append shows two added lines, each a
+      bare fence.
+
+  - kind: mistake
+    what: Wrote the Arabic letter range of the copy test as unicode escapes through the file tool again.
+    why: >-
+      The trap is recorded in ISSUES section 3; the tool decoded the escapes
+      into raw characters, one of them an invisible byte order mark, and a
+      first repair through a Python heredoc was decoded the same way because
+      the decoding happens in the tool layer before the shell.
+    evidence: >-
+      Caught by the byte check the trap prescribes before any run; fixed by
+      building the backslash with chr(92); ME-29 row extended.
+
+  - kind: measurement
+    what: Every gate passed on the final tree, the browser gate on the Worker bundle that would ship.
+    why: >-
+      The rename touches the tagline under the logo, the hero, the 404 and the
+      sign-in header in two languages and four widths; a longer name is where
+      words spill out of a control or a page grows wider than the phone.
+    evidence: >-
+      UI gate on the Worker bundle with 416 pages, 18 dialogs, 4 menus and 4
+      sheets and zero findings; 50 test files with 443 tests; typecheck, lint,
+      Semgrep and the dead-class check clean; 15 session-log lint tests.
+```

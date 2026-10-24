@@ -23,10 +23,12 @@ export const SITE_NAME = 'UwUMat9';
 
 /**
  * The card a link to the site unfurls into (WhatsApp, LinkedIn, X, Slack):
- * `public/brand/og.jpg`, 1200×630, 65 kB — under the ~300 kB past which
- * WhatsApp shows no picture. Drawn in Chromium from the hero's own words, the
- * logomark and the mascot on the sky field, in IBM Plex Sans Arabic;
- * `metadata.test.ts` fails when those words change, which is when to redraw it.
+ * `public/brand/og.jpg`, 1200×630, 66 kB — under the ~300 kB past which
+ * WhatsApp shows no picture. `npm run og:card` draws it in Chromium from
+ * `scripts/og-card/card.html`: the hero's own words, the logomark and the
+ * mascot on the sky field, in IBM Plex Sans Arabic — and in English only, like
+ * the metadata it travels with (ADR-079). `metadata.test.ts` fails when the
+ * card's words leave the hero's or an Arabic letter enters them.
  */
 export const SHARE_IMAGE = {
   url: '/brand/og.jpg',
@@ -59,7 +61,7 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
   '/': { title: SITE_META.title, description: SITE_META.description, shareDescription: SITE_META.ogDescription },
   '/about': {
     title: 'About — UwUMat9',
-    description: 'UwUMat9 is the automation broker built by UwU Technologies LLC: connect an engine, install a workflow, watch it run.',
+    description: 'UwUMat9 is the automation control plane built by UwU Technologies LLC: connect an engine, install a workflow, watch it run.',
   },
   '/aup': {
     title: 'Acceptable Use Policy — UwUMat9',
@@ -83,11 +85,11 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
   },
   '/features': {
     title: 'Features — UwUMat9',
-    description: 'Engines, workflows, managed servers and the security model of the UwUMat9 automation broker — each marked built or Soon.',
+    description: 'Engines, workflows, managed servers and the security model of the UwUMat9 automation control plane — each marked built or Soon.',
   },
   '/partners': {
     title: 'Partners — UwUMat9',
-    description: 'Hosting providers, agencies and engine vendors who want to work with the UwUMat9 automation broker.',
+    description: 'Hosting providers, agencies and engine vendors who want to work with the UwUMat9 automation control plane.',
   },
   '/pricing': {
     title: 'Pricing — UwUMat9',

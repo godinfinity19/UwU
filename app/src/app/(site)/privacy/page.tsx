@@ -4,7 +4,7 @@ import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
- * The privacy policy, rewritten on 2026-10-23 to describe what the broker
+ * The privacy policy, rewritten on 2026-10-23 to describe what the product
  * stores (ADR-061, ADR-063, ISSUES `PRD-10`). The legal clauses — rights,
  * children, changes, transfers, the 30-day deletion commitment — are kept
  * word for word from the 2026-07-14 version; only the facts about the service
@@ -17,10 +17,10 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = `<h1>Privacy Policy</h1>
-<p>Last updated: October 23, 2026 · Effective date: October 23, 2026</p>
+<p>Last updated: October 24, 2026 · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
-<p><strong>UwUMat9</strong> ("we", "us", "our") is an automation broker operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, and shows you the status of the runs. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
+<p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, and shows you the status of the runs. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
 <h2>2. Information We Collect</h2>
 <ul>
@@ -84,11 +84,11 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: 23 أكتوبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+<p>آخر تحديث: 24 أكتوبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
-<p><strong>UwUMat9</strong> سمسار أتمتة تشغّله شركة <strong>UwU Technologies LLC</strong>. يربط محرّك الأتمتة الذي تشغّله (مثل نسختك من n8n)، ويثبّت عليه مسارات العمل بطلبك، ويعرض لك حالة تشغيلاتها. للتواصل: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
+<p><strong>UwUMat9</strong> طبقة تحكّم في الأتمتة تشغّلها شركة <strong>UwU Technologies LLC</strong>. تربط محرّك الأتمتة الذي تشغّله أنت (مثل نسختك من n8n)، وتثبّت عليه مسارات العمل بطلبك، وتعرض لك حالة تشغيلاتها. للتواصل: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
 
 <h2>2. البيانات التي نجمعها</h2>
 <ul>

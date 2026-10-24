@@ -1,0 +1,64 @@
+<!doctype html>
+<!--
+  The share card: what a link to uwumat9.com unfurls into (WhatsApp, LinkedIn, X, Slack).
+  `npm run og:card` draws this page in Chromium at 1200×630 into public/brand/og.jpg.
+
+  English only (ADR-079): the site's metadata is English, so its card is English — one
+  version, one language. Its words are the hero's own; `metadata.test.ts` reads this file
+  and fails when they drift from `siteCopy('en').hero` or when an Arabic letter enters it.
+  Edit this file, then run the script — the test checks the words, not the picture.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:Plex;font-weight:400;src:url(../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Plex;font-weight:500;src:url(../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Plex;font-weight:600;src:url(../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-latin-600-normal.woff2) format('woff2')}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1200px;height:630px;overflow:hidden}
+body{font-family:Plex,sans-serif;color:#121115;background:#f7f8fc;position:relative;-webkit-font-smoothing:antialiased}
+/* the sky field of globals.css, at card size */
+.sky{position:absolute;inset:0;background:
+  radial-gradient(46% 52% at 8% 14%, rgb(120 168 240/.46), transparent 70%),
+  radial-gradient(40% 48% at 92% 6%, rgb(182 150 240/.40), transparent 70%),
+  radial-gradient(48% 56% at 84% 96%, rgb(255 170 130/.40), transparent 72%),
+  radial-gradient(36% 44% at 14% 98%, rgb(140 214 206/.32), transparent 70%),
+  radial-gradient(64% 64% at 50% 50%, rgb(120 168 240/.12), transparent 75%)}
+.clouds{position:absolute;inset:0;background:
+  radial-gradient(32% 30% at 30% 34%, rgba(255,255,255,.80), transparent 70%),
+  radial-gradient(38% 34% at 66% 62%, rgba(255,255,255,.62), transparent 72%)}
+/* the mascot stands in a white cloud on the right, part of the scene rather than an icon in a frame */
+.glow{position:absolute;inset:0;background:radial-gradient(560px 600px at 930px 400px, rgba(255,255,255,.96), rgba(255,255,255,.72) 38%, rgba(255,255,255,0) 72%)}
+/* greet.png is a 512px pose with the character in x 155–383, y 152–473; the clip keeps that box, so the
+   badge, the heart and the sparkle drawn above its head stay out. 1.62× puts it 520px tall, its middle
+   at x 930 and its feet just below the card, where the mask dissolves it into the cloud. */
+.mascot{position:absolute;left:494px;top:-118px;width:829px;height:829px;clip-path:inset(29.6% 24.9% 7.2% 30.2%);
+  -webkit-mask-image:linear-gradient(to bottom, #000 70%, transparent 94%);mask-image:linear-gradient(to bottom, #000 70%, transparent 94%)}
+.frame{position:absolute;inset:0;padding:64px 72px;display:flex;flex-direction:column;justify-content:center}
+.copy{width:640px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand img{width:58px;height:58px}
+.brand span{font-size:30px;font-weight:600;letter-spacing:-.01em}
+.chip{margin-top:46px;display:inline-flex;align-items:center;gap:10px;padding:8px 16px 8px 12px;border-radius:999px;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.78);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(18,17,21,.06);font-size:19px;font-weight:500;color:#424049}
+.dot{width:10px;height:10px;border-radius:999px;background:#1f8a5b;box-shadow:0 0 0 5px rgba(31,138,91,.16)}
+h1{margin-top:22px;font-size:62px;line-height:1.08;font-weight:600;letter-spacing:-.015em}
+h1 .soft{color:#6b6972}
+.foot{margin-top:40px;display:flex;align-items:center;gap:18px;font-size:21px;color:#55535c}
+.foot b{font-weight:600;color:#be3d18}
+.sep{width:5px;height:5px;border-radius:999px;background:#b5b3bc}
+</style>
+</head>
+<body>
+<div class="sky"></div><div class="clouds"></div><div class="glow"></div>
+<img class="mascot" src="../../public/brand/greet.png" alt="">
+<div class="frame">
+  <div class="copy">
+    <div class="brand"><img src="../../public/brand/logo.png" alt=""><span>UwUMat9</span></div>
+    <div class="chip"><span class="dot"></span>The automation control plane</div>
+    <h1>Connect an engine.<br><span class="soft">Install a workflow.<br>Watch it run.</span></h1>
+    <div class="foot"><b>uwumat9.com</b><span class="sep"></span><span>UwU Technologies LLC</span></div>
+  </div>
+</div>
+</body>
+</html>

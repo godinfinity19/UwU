@@ -5,7 +5,7 @@ import {
   SURFACE_ORDER,
   isEngineId,
   stateOf,
-  type BrokerItemId,
+  type RegistryItemId,
   type SurfaceId,
 } from '@/lib/engines/registry';
 import type { Locale } from '@/lib/i18n';
@@ -66,7 +66,7 @@ const SURFACE_NAMES: Record<Locale, Record<SurfaceId, string>> = {
   },
 };
 
-export function brokerName(id: BrokerItemId, locale: Locale): string {
+export function registryItemName(id: RegistryItemId, locale: Locale): string {
   return isEngineId(id) ? ENGINE_REGISTRY[id].name : SURFACE_NAMES[locale][id];
 }
 
@@ -78,7 +78,7 @@ export function brokerName(id: BrokerItemId, locale: Locale): string {
  * (encryption, roles) — it can only ever render as built, so there is no field
  * a copywriter could set to `built` by hand.
  */
-export type CapabilityRef = { kind: 'registry'; id: BrokerItemId } | { kind: 'fact' };
+export type CapabilityRef = { kind: 'registry'; id: RegistryItemId } | { kind: 'fact' };
 
 export const CAPABILITY_IDS = ['honesty', 'sealed', 'payloads', 'roles', 'servers', 'slots'] as const;
 export type CapabilityId = (typeof CAPABILITY_IDS)[number];
@@ -140,7 +140,7 @@ const EN: SiteCopy = {
   seeHow: 'See how it works',
   built: 'Built',
   hero: {
-    eyebrow: 'The automation broker',
+    eyebrow: 'The automation control plane',
     title: ['Connect an engine.', 'Install a workflow. Watch it run.'],
     lede: `UwUMat9 connects the automation engine you already run — ${builtNames('en')} today, ${soonNames('en')} as their adapters land — installs the workflow your business needs, asks for exactly the permissions it takes, and shows you a simple panel while it runs. No nodes. No HTTP. No APIs to learn.`,
     proof: ['Keys sealed with AES-256-GCM', 'Runs synced without their data', 'An honest “Soon” on everything unbuilt'],
@@ -161,7 +161,7 @@ const EN: SiteCopy = {
     eyebrow: 'Engines',
     title: 'Your engine, not ours.',
     lede: 'Workflows run on an engine you own or rent — we install, configure and watch them there. One adapter per engine behind one port, so your workspace never changes when the engine does.',
-    surfaces: 'Broker surfaces',
+    surfaces: 'Control plane',
   },
   steps: {
     eyebrow: 'How it works',
@@ -275,9 +275,9 @@ const AR: SiteCopy = {
   seeHow: 'شاهد كيف يعمل',
   built: 'مبنيّ',
   hero: {
-    eyebrow: 'سمسار الأتمتة',
+    eyebrow: 'طبقة التحكم في الأتمتة',
     title: ['اربط محرّكًا.', 'ثبّت مسار عمل. وراقبه يعمل.'],
-    lede: `UwUMat9 يربط محرّك الأتمتة الذي تشغّله بالفعل — ${builtNames('ar')} اليوم، و${soonNames('ar')} حين تصل موصّلاتها — ويثبّت مسار العمل الذي يحتاجه عملك، ويطلب الصلاحيات التي يتطلّبها بالضبط، ويعرض لك لوحة بسيطة وهو يعمل. بلا nodes. بلا HTTP. بلا APIs تتعلّمها.`,
+    lede: `UwUMat9 يربط محرّك الأتمتة الذي تشغّله بالفعل — ${builtNames('ar')} اليوم، و${soonNames('ar')} حين تصل موصّلاتها — ويثبّت مسار العمل الذي يحتاجه عملك، ويطلب الصلاحيات التي يتطلّبها بالضبط، ويعرض لك لوحة بسيطة وهو يعمل. بلا عُقد. بلا بروتوكولات. بلا واجهات برمجة تتعلّمها.`,
     proof: ['مفاتيح مختومة بـ AES-256-GCM', 'تشغيلات تُزامَن بلا بياناتها', 'شارة «قريبًا» صادقة على كل ما لم يُبنَ'],
   },
   console: {
@@ -296,7 +296,7 @@ const AR: SiteCopy = {
     eyebrow: 'المحرّكات',
     title: 'محرّكك أنت، لا محرّكنا.',
     lede: 'مسارات العمل تعمل على محرّك تملكه أو تستأجره — نحن نثبّتها ونضبطها ونراقبها هناك. موصّل لكل محرّك خلف منفذ واحد، فمساحة عملك لا تتغيّر حين يتغيّر المحرّك.',
-    surfaces: 'أسطح السمسار',
+    surfaces: 'طبقة التحكم',
   },
   steps: {
     eyebrow: 'كيف يعمل',
@@ -418,7 +418,7 @@ export function faqSections(locale: Locale): readonly FaqSection[] {
 /* ── metadata (English: the apex is indexed in its primary language) ───── */
 
 export const SITE_META = {
-  title: 'UwUMat9 — The automation broker',
+  title: 'UwUMat9 — The automation control plane',
   description: `Connect the automation engine you run (${builtNames('en')} today; ${soonNames('en')} soon), install a workflow, and watch it run — with honest status on everything that is not built yet.`,
   ogDescription: 'Connect an engine. Install a workflow. Watch it run.',
 } as const;

@@ -12,7 +12,7 @@ import { isDashboardHostName } from '@/lib/site-paths';
 export const dynamic = 'force-dynamic';
 
 /**
- * The root domain — uwumat9.com — is the public broker site.
+ * The root domain — uwumat9.com — is the public site.
  *
  * `dashboard.uwumat9.com` never renders `<Landing />`: both `middleware.ts` and
  * this server component guard `/` by host, so even a client-side RSC prefetch on

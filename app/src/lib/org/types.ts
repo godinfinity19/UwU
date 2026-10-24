@@ -17,13 +17,6 @@ export type MemberRole = 'owner' | 'admin' | 'member' | 'viewer'
 
 export const MEMBER_ROLES: readonly MemberRole[] = ['owner', 'admin', 'member', 'viewer']
 
-export const ROLE_LABEL_AR: Record<MemberRole, string> = {
-  owner: 'Owner',
-  admin: 'Admin',
-  member: 'Member',
-  viewer: 'Viewer',
-}
-
 export type OrgSummary = {
   id: string
   name: string

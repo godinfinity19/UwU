@@ -1,10 +1,10 @@
-# UwUMat9 · the automation broker
+# UwUMat9 · the automation control plane
 
-An **engine-agnostic automation broker**, in English and Arabic — English primary, Arabic complete (ADR-057). A business owner connects the automation engine they already run (**n8n** or **Make** today; **Zapier** and **Albato** when their adapters land) or takes a server through us that they own and we administer (ADR-056); we install a workflow from the catalogue — or build one with them — ask for exactly the permissions it needs, and show them a simple control panel while it runs.
+An **engine-agnostic automation control plane** («طبقة التحكم في الأتمتة», ADR-079), in English and Arabic — English primary, Arabic complete (ADR-057). A business owner connects the automation engine they already run (**n8n** or **Make** today; **Zapier** and **Albato** when their adapters land) or takes a server through us that they own and we administer (ADR-056); we install a workflow from the catalogue — or build one with them — ask for exactly the permissions it needs, and show them a simple control panel while it runs.
 
 > **Core architectural law:** the platform (`app/`) is **100% independent of `n8n`**. Engines are external targets behind one port (`lib/engines/port.ts`); heavy media tooling is an on-demand add-on on a customer's server, never part of the base stack.
 
-> **Status (2026-10-23, ADR-061):** the code is the broker. Built: the control plane on Cloudflare Workers + Supabase; the workspace tables (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`, migration 0016); the `AutomationEnginePort` with two adapters, n8n and Make (ADR-065); the template catalogue (six entries, all **Soon**); a dashboard of engines, workflows, runs, servers, team, billing, settings. Not built, shown locked (ADR-058): Zapier/Albato adapters, any template builder, capability slots, server provisioning, billing. The clip factory this repository used to be lives on branch `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`. No engine server of our own exists yet (`INF-9`) — a Make account needs none, which makes it the first end-to-end test (`OWNER_TASKS` د-١١).
+> **Status (2026-10-23, ADR-061):** the code is the product (named the control plane by ADR-079). Built: the control plane on Cloudflare Workers + Supabase; the workspace tables (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`, migration 0016); the `AutomationEnginePort` with two adapters, n8n and Make (ADR-065); the template catalogue (six entries, all **Soon**); a dashboard of engines, workflows, runs, servers, team, billing, settings. Not built, shown locked (ADR-058): Zapier/Albato adapters, any template builder, capability slots, server provisioning, billing. The clip factory this repository used to be lives on branch `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`. No engine server of our own exists yet (`INF-9`) — a Make account needs none, which makes it the first end-to-end test (`OWNER_TASKS` د-١١).
 
 | | what | where it runs |
 |---|---|---|
@@ -29,7 +29,7 @@ npm run dev                    # http://localhost:3000
 The app boots with a setup notice rather than crashing when Supabase is not
 configured, so a fresh clone runs before you have credentials.
 
-Database: apply `supabase/migrations/*.sql` in order (0016 is the broker core).
+Database: apply `supabase/migrations/*.sql` in order (0016 is the workspace core — its migration calls them the broker tables).
 
 ---
 

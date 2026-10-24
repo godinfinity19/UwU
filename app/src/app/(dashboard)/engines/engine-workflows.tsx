@@ -18,8 +18,8 @@ import { useWorkflowViewer } from './use-workflow-viewer';
 import { listEngineWorkflows, setEngineWorkflowActive, type EngineWorkflowsAnswer } from './workflow-actions';
 
 /**
- * The engine's own workflows, under the connection they live in — the broker's
- * control panel for automations the customer already has.
+ * The engine's own workflows, under the connection they live in — the control
+ * plane's panel for automations the customer already has.
  *
  * Read on demand, not on page load: every look is a call to the customer's
  * engine with their key, so it happens when someone asks. Nothing is stored, so

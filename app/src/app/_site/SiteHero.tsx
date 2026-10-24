@@ -87,7 +87,7 @@ export function SiteHero() {
           </motion.ul>
         </motion.div>
 
-        <BrokerConsole />
+        <HeroConsole />
       </div>
     </section>
   );
@@ -107,7 +107,7 @@ const SETUP_KEYS = ['ov.setup.engine', 'ov.setup.workflow', 'ov.setup.run'] as c
  * after it is taken. Every row is a fixture; nothing here is live, so the whole
  * thing is hidden from assistive tech rather than read out as if it were.
  */
-function BrokerConsole() {
+function HeroConsole() {
   const { locale } = usePrefs();
   const t = useT();
   const reduce = useReduce();

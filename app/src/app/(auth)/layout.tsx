@@ -8,7 +8,7 @@ import { appUrl } from '@/lib/urls';
  * on `dashboard.uwumat9.com`.
  *
  * Designed with a centered, high-contrast card on the form side and an
- * investor-grade Automation Broker showcase panel on the ink side (`lg:`).
+ * investor-grade showcase panel on the ink side (`lg:`).
  *
  * The visitor's language is read from the cookie on the server, so a sign-in
  * page opens in Arabic for an Arabic reader instead of switching after the

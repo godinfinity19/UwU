@@ -17,7 +17,7 @@ const CONTENT_EN = `<h1>About UwUMat9</h1>
 
 <h2>What we are building</h2>
 <ul>
-  <li><strong>A broker, not another engine.</strong> Workflows run on an automation engine you own or rent — <span>${BUILT}</span> today, <span>${SOON}</span> as their adapters ship. We install, configure and watch them there.</li>
+  <li><strong>A control plane, not another engine.</strong> Workflows run on an automation engine you own or rent — <span>${BUILT}</span> today, <span>${SOON}</span> as their adapters ship. We install, configure and watch them there; the data they process stays on that engine.</li>
   <li><strong>A catalogue, and custom work.</strong> Templates we install for you, and workflows we design with you when the catalogue does not have what you need.</li>
   <li><strong>Managed servers.</strong> For businesses that would rather not run an engine: a server sold through us, owned by you and administered by our platform. Provisioning is not automated yet.</li>
 </ul>
@@ -34,11 +34,11 @@ const CONTENT_EN = `<h1>About UwUMat9</h1>
 <p><a href="https://dashboard.uwumat9.com/signup">Start free</a> · <a href="/contact">Contact us</a></p>`
 
 const CONTENT_AR = `<h1>عن UwUMat9</h1>
-<p>الأتمتة قادرة على تشغيل أي جزء تقريبًا من العمل — الطلبات والتذكيرات والتقارير والمتابعات — ولا تزال تحتاج مبرمجًا لإعدادها. وُجد UwUMat9 ليغيّر من يستطيع استخدامها: صاحب العمل يشرح هدفه، ويربط حساباته في خطوات واضحة قليلة، ويحصل على أتمتة يشغّلها ويراقبها، دون أن يتعلّم nodes أو HTTP أو APIs.</p>
+<p>الأتمتة قادرة على تشغيل أي جزء تقريبًا من العمل — الطلبات والتذكيرات والتقارير والمتابعات — ولا تزال تحتاج مبرمجًا لإعدادها. وُجد UwUMat9 ليغيّر من يستطيع استخدامها: صاحب العمل يشرح هدفه، ويربط حساباته في خطوات واضحة قليلة، ويحصل على أتمتة يشغّلها ويراقبها، دون أن يتعلّم العُقد أو بروتوكولات الويب أو واجهات البرمجة.</p>
 
 <h2>ماذا نبني</h2>
 <ul>
-  <li><strong>سمسار، لا محرّك آخر.</strong> مسارات العمل تعمل على محرّك أتمتة تملكه أو تستأجره — <span>${BUILT_AR}</span> اليوم، و<span>${SOON_AR}</span> حين تصدر موصّلاتها. نحن نثبّتها ونضبطها ونراقبها هناك.</li>
+  <li><strong>طبقة تحكّم، لا محرّك آخر.</strong> مسارات العمل تعمل على محرّك أتمتة تملكه أو تستأجره — <span>${BUILT_AR}</span> اليوم، و<span>${SOON_AR}</span> حين تصدر موصّلاتها. نحن نثبّتها ونضبطها ونراقبها هناك، والبيانات التي تعالجها تبقى على ذلك المحرّك.</li>
   <li><strong>كتالوج، وعمل مخصّص.</strong> قوالب نثبّتها لك، ومسارات نصمّمها معك حين لا يحتوي الكتالوج ما تحتاجه.</li>
   <li><strong>خوادم مُدارة.</strong> لمن لا يريد تشغيل محرّك بنفسه: خادم يُباع عبرنا، تملكه أنت، وتديره منصّتنا. التجهيز غير مؤتمت بعد.</li>
 </ul>

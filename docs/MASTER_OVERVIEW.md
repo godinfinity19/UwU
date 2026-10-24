@@ -27,7 +27,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/components/          shell/ (rail, chrome, palette, overlays) · ui/ (atoms) · motion/ · uwu/ (mascot)
   src/lib/                 the domain — see §2
   src/types/db.ts          hand-written Database types for the LIVE tables only
-supabase/migrations/       0001 … 0016 — 0016 is the broker core
+  src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;
+                           no "broker" in any string (ADR-079)
+  scripts/                 ui-check (the UI gate, ADR-076) · og-card/ (the share card's template + `npm run og:card`)
+supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
 ```

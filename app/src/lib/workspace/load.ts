@@ -18,7 +18,7 @@ import type { Database } from '@/types/db';
  * the second lock — a member of two workspaces must see exactly the one the
  * org cookie selected (`getActiveOrg`), not the union.
  *
- * A table that does not exist yet is a degraded read, not a crash: the broker
+ * A table that does not exist yet is a degraded read, not a crash: the workspace
  * tables arrive in migration 0016, which the owner applies by hand (ISSUES §3),
  * so between the deploy and the paste every collection reads empty and the
  * page says why instead of 500ing.

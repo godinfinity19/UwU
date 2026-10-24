@@ -15,6 +15,7 @@
     "test": "vitest run",
     "ui:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ui-check.mjs",
     "ui:check:worker": "bash scripts/ui-check-worker.sh",
+    "og:card": "node scripts/og-card/render.mjs",
     "cf:build": "opennextjs-cloudflare build",
     "cf:deploy": "opennextjs-cloudflare deploy"
   },
