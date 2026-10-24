@@ -339,7 +339,8 @@ const en = {
 
   /* ── billing ──────────────────────────────────────────────────────────── */
   'bill.title': 'Billing',
-  'bill.lede': 'Plans are not live yet. Everything in the workspace is free during the launch period.',
+  'bill.lede': 'The plan your workspace is on, and the plans that are coming.',
+  'bill.notice': 'Plans are not live yet. Everything in the workspace is free during the launch period.',
   'bill.free': 'Free during launch',
   'bill.plan.starter': 'Starter',
   'bill.plan.business': 'Business',
@@ -972,7 +973,8 @@ const ar = {
     'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}. احذف الآن سرّ المفتاح السابق — حتى تحذفه، يظل المفتاح القديم يفتح كل شيء.',
 
   'bill.title': 'الفوترة',
-  'bill.lede': 'الخطط لم تُفعَّل بعد. كل شيء في مساحة العمل مجاني خلال فترة الإطلاق.',
+  'bill.lede': 'الخطة التي تعمل عليها مساحة عملك، والخطط القادمة.',
+  'bill.notice': 'الخطط لم تُفعَّل بعد. كل شيء في مساحة العمل مجاني خلال فترة الإطلاق.',
   'bill.free': 'مجاني خلال الإطلاق',
   'bill.plan.starter': 'البداية',
   'bill.plan.business': 'الأعمال',

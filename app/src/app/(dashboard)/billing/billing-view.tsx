@@ -24,7 +24,7 @@ export function BillingView() {
       </RevealItem>
       <RevealItem>
         <Callout icon="check-circle" tone="ok" title={t('bill.free')}>
-          {t('bill.lede')}
+          {t('bill.notice')}
         </Callout>
       </RevealItem>
       <RevealItem>
