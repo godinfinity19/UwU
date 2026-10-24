@@ -7,7 +7,7 @@
  * (`CL-71`), while a portalled header adds a second banner landmark (`CL-68`),
  * or while a sentence pushes a phone page wider than the phone. So:
  *
- *   pages    every design-preview page (active and empty), the landing, every
+ *   pages    every design-preview page (active, empty, and as a viewer), the landing, every
  *            public page, the sign-in pages and the 404 — in English and
  *            Arabic, at 1440 and 390 px: axe-core finds nothing, nothing is
  *            wider than the viewport, nothing is logged as an error.
@@ -81,9 +81,12 @@ function authPages() {
 
 /** @param {'en' | 'ar'} locale */
 function pageUrls(locale) {
-  const preview = PREVIEW_PAGE_IDS.flatMap((id) =>
-    ['active', 'empty'].map((state) => `/design-preview/${id}?state=${state}&locale=${locale}`),
-  );
+  const preview = PREVIEW_PAGE_IDS.flatMap((id) => [
+    `/design-preview/${id}?state=active&locale=${locale}`,
+    `/design-preview/${id}?state=empty&locale=${locale}`,
+    // the most restricted role: what a viewer may not use is not offered, and what is offered must pass too
+    `/design-preview/${id}?state=active&locale=${locale}&role=viewer`,
+  ]);
   return [...preview, '/', ...SITE_PAGES, ...authPages(), NOT_FOUND_PATH];
 }
 

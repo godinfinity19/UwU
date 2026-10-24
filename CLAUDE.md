@@ -297,7 +297,7 @@ No half-features. No dead buttons. No silent skips.
   locked card inside a list is `<li>` › `div[role=group]`. Audit with axe-core over the preview pages in
   both languages at 1440 and 390 — zero findings is the bar, and it is not a WCAG claim.
 - **The UI gate is `npm run ui:check` (ADR-076)** — run it after any UI change, against `UWU_DESIGN_PREVIEW=1 next start -p 3100` (or
-  `npm run ui:check:worker` after `cf:build`, which Deploy runs on the bundle it ships). It loads every preview page (active and empty),
+  `npm run ui:check:worker` after `cf:build`, which Deploy runs on the bundle it ships). It loads every preview page (active, empty, and as a viewer),
   public page, sign-in page and the 404 in en/ar at 1440/390 — zero axe findings, no page wider than the window, no console error — opens
   every dialog (focus inside, zero findings open, Escape returns focus) and walks the account menu. In the sandbox set
   `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is never
