@@ -37,7 +37,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
           <span className="text-sub font-bold leading-none tracking-tight text-ink-900">
             UwUMat9
           </span>
-          <span className="mt-1 text-balance text-xs leading-none text-ink-500">{t('app.tagline')}</span>
+          <span className="mt-1 text-balance text-xs leading-none text-ink-600">{t('app.tagline')}</span>
         </div>
       </a>
 
@@ -88,7 +88,7 @@ export function AuthFooterBar({ mainSiteUrl }: { mainSiteUrl: string }) {
   const t = useT();
 
   return (
-    <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-500">
+    <footer className="relative z-10 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-600">
       <div className="flex items-center gap-1.5">
         <Icon name="shield" size={14} className="text-success-ink" />
         <span>{t('auth.secure')}</span>
@@ -132,7 +132,7 @@ export function AuthAsidePanel() {
         </div>
 
         <h2 className="mt-7 text-hero font-semibold tracking-tight text-ink-900">{t('auth.aside.title')}</h2>
-        <p className="mt-2 text-body leading-relaxed text-ink-500">{t('auth.aside.lede')}</p>
+        <p className="mt-2 text-body leading-relaxed text-ink-600">{t('auth.aside.lede')}</p>
 
         <ol className="mt-6 flex flex-col gap-3">
           {ASIDE_POINTS.map(({ icon, title, sub }, i) => (
@@ -148,7 +148,7 @@ export function AuthAsidePanel() {
               </span>
               <span>
                 <span className="block text-body font-semibold text-ink-900">{t(title)}</span>
-                <span className="mt-[2px] block text-xs leading-relaxed text-ink-500">{t(sub, names)}</span>
+                <span className="mt-[2px] block text-xs leading-relaxed text-ink-600">{t(sub, names)}</span>
               </span>
             </motion.li>
           ))}
@@ -263,7 +263,7 @@ export function AuthDivider({ textKey }: { textKey: MessageKey }) {
   return (
     <div className="my-4 flex items-center gap-3">
       <span className="h-px flex-1 bg-ink-200/80" />
-      <span className="shrink-0 text-xs font-medium text-ink-500">{t(textKey)}</span>
+      <span className="shrink-0 text-xs font-medium text-ink-600">{t(textKey)}</span>
       <span className="h-px flex-1 bg-ink-200/80" />
     </div>
   );
@@ -308,12 +308,12 @@ export function PasswordField({
           onClick={() => setShown((s) => !s)}
           aria-pressed={shown}
           aria-label={shown ? t('auth.password.hide') : t('auth.password.show')}
-          className="absolute end-1.5 top-1/2 grid h-[30px] w-[30px] -translate-y-1/2 place-items-center rounded-sm text-ink-500 transition-colors duration-150 ease-brand hover:bg-ink-100/60 hover:text-ink-900"
+          className="absolute end-1.5 top-1/2 grid h-[30px] w-[30px] -translate-y-1/2 place-items-center rounded-sm text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-100/60 hover:text-ink-900"
         >
           <Icon name="eye" size={16} />
         </button>
       </span>
-      {hint ? <span className="mt-1.5 block text-xs leading-relaxed text-ink-500">{hint}</span> : null}
+      {hint ? <span className="mt-1.5 block text-xs leading-relaxed text-ink-600">{hint}</span> : null}
     </label>
   );
 }
@@ -334,7 +334,7 @@ export function AuthField({
     <label className="block">
       <span className="mb-1.5 block text-xs font-semibold text-ink-800">{label}</span>
       {children}
-      {hint ? <span className="mt-1.5 block text-xs leading-relaxed text-ink-500">{hint}</span> : null}
+      {hint ? <span className="mt-1.5 block text-xs leading-relaxed text-ink-600">{hint}</span> : null}
     </label>
   );
 }

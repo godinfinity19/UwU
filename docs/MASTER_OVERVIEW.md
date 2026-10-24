@@ -9,11 +9,15 @@
 ```
 app/                       Next.js 15.5 (App Router) · React 19 · TS strict · Tailwind · Supabase (ADR-064)
   src/app/                 routes
-    page.tsx + _site/      the public site (uwumat9.com) — ADR-063: content.ts (site-only copy, both
-                           voices behind one type) · sections/* (one component per section, composed
-                           by /, /pricing, /faq, /features) · SiteNav · SiteFooter · SitePageShell ·
-                           metadata.ts (every page's title/description, canonical, cards — ADR-078) ·
-                           jsonld.ts + JsonLd.tsx (structured data from the copy) · llms.ts
+    page.tsx + _site/      the public site (uwumat9.com) — ADR-063, ADR-084: content.ts (site-only copy,
+                           both voices behind one type) · faq.ts · sections/* (one component per
+                           section; the landing composes nine of them as screens, the pages reuse
+                           them) · Section (`block` = a landing screen) · PageIntro (every page's
+                           head) · SiteNav (thick once scrolled, `.over-words`, ADR-083) · SectionRail ·
+                           MoreLink · IconTile · ExampleWorkspace · eco/ (the three.js hero scene
+                           and its still) · SiteFooter · SitePageShell · metadata.ts (every page's
+                           title/description, canonical, cards — ADR-078) · jsonld.ts + JsonLd.tsx
+                           (structured data from the copy) · llms.ts
     robots.ts · sitemap.ts · llms.txt/   what crawlers read — per host, from the page list (ADR-078)
     (auth)/                login · signup · forgot — Server Actions, Supabase Auth
     (dashboard)/           the workspace (dashboard.uwumat9.com), one layout = one read
@@ -22,14 +26,19 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     api/auth/signout       clears the session on both hosts
     auth/callback          Supabase's own OAuth/magic-link landing
     invite/[token]         accept an invitation
-    (site)/                the public site on the apex — the landing and eleven company + legal pages;
-                           one layout reads the language on the server, paths in lib/site-paths.ts
+    (site)/                the public site on the apex — the landing and twenty pages (product, how it
+                           works, catalogue, managed servers, security, pricing, FAQ, community,
+                           whitepaper, about, partners, careers, contact, the legal centre and its six
+                           policies); one layout reads the language on the server, paths in
+                           lib/site-paths.ts — one URL space with (dashboard) and (auth) (ME-33)
   src/components/          shell/ (rail, chrome, palette, overlays) · ui/ (atoms) · motion/ · uwu/ (mascot)
   src/lib/                 the domain — see §2
   src/types/db.ts          hand-written Database types for the LIVE tables only
   src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;
                            no "broker" in any string (ADR-079)
-  scripts/                 ui-check (the UI gate, ADR-076) · og-card/ (the share card's template + `npm run og:card`)
+  scripts/                 ui-check (the UI gate, ADR-076; contrast on pixels + a motion pass, ADR-083) ·
+                           og-card/ (the share card's template + `npm run og:card`) · eco-still/ (the
+                           hero's still, rendered by its scene: `npm run eco:still`)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
@@ -89,7 +98,7 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 
 ## 5. Gates
 
-`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1` (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/1024/768/390 (axe, width, spilled words, covered controls, stranded glass, console), every dialog's focus, both menus and both phone sheets from the keyboard. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
+`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1` (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/1024/768/390 (axe, width, spilled words, covered controls, stranded glass, console), the contrast of every text run against the pixels behind it at the narrowest and widest widths (ADR-083), the landing with motion on, every dialog's focus, both menus and both phone sheets from the keyboard. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
 
 ## 6. What is not here
 

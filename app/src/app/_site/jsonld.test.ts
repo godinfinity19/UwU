@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '@/lib/i18n'
 import { SITE_ORIGIN } from '@/lib/seo/crawlers'
 
-import { LEGAL_NAME, SITE_URLS, faqSections, siteCopy } from './content'
+import { LEGAL_NAME, SITE_URLS, siteCopy } from './content'
+import { faqSections } from './faq'
 import { faqJsonLd, landingJsonLd, serializeJsonLd, type JsonLdDocument } from './jsonld'
 
 /**

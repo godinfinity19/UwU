@@ -53,7 +53,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <h2>5. Data Storage &amp; Security</h2>
 <ul>
   <li>All traffic between you, our servers and your engine is encrypted in transit (HTTPS/TLS).</li>
-  <li>Engine API keys and other secrets are encrypted at rest with AES-256-GCM; the encryption key can be rotated.</li>
+  <li>Engine API keys and other secrets are encrypted at rest with <span class="whitespace-nowrap">AES-256-GCM</span>; the encryption key can be rotated.</li>
   <li>Each workspace's records are isolated at the database level, and every action is checked against the member's role on the server.</li>
   <li>Access to production systems is restricted on a least-privilege basis.</li>
 </ul>
@@ -121,7 +121,7 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
 <h2>5. التخزين والأمان</h2>
 <ul>
   <li>كل الاتصالات بينك وبين خوادمنا ومحرّكك مشفّرة أثناء النقل (HTTPS/TLS).</li>
-  <li>مفاتيح المحرّكات والأسرار الأخرى مشفّرة أثناء التخزين بـ AES-256-GCM، ومفتاح التشفير قابل للتدوير.</li>
+  <li>مفاتيح المحرّكات والأسرار الأخرى مشفّرة أثناء التخزين بـ <span class="whitespace-nowrap">AES-256-GCM</span>، ومفتاح التشفير قابل للتدوير.</li>
   <li>سجلّات كل مساحة عمل معزولة على مستوى قاعدة البيانات، وكل فعل يُفحص على الخادم مقابل دور العضو.</li>
   <li>الوصول إلى أنظمة الإنتاج محكوم بمبدأ أقل صلاحية.</li>
 </ul>

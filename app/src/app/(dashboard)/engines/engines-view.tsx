@@ -108,7 +108,7 @@ function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect:
             <h2 className="text-card font-semibold text-ink-900">
               <bdi>{name}</bdi>
             </h2>
-            <p className="mt-[2px] text-xs text-ink-500">{t(`eng.${engine.entry.id}.desc`)}</p>
+            <p className="mt-[2px] text-xs text-ink-600">{t(`eng.${engine.entry.id}.desc`)}</p>
           </div>
         </div>
         <StatusPill tone={engine.connectedCount > 0 ? 'ok' : engine.errorCount > 0 ? 'bad' : 'muted'} icon={false}>
@@ -193,12 +193,12 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p dir="auto" className="truncate text-body font-semibold text-ink-900 align-page">{connection.label}</p>
-          <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{host}</p>
+          <p className="ltr-num truncate font-mono text-mono-sm text-ink-600">{host}</p>
         </div>
         <StatusPill tone={STATUS_TONE[connection.status]}>{t(`eng.status.${connection.status}`)}</StatusPill>
       </div>
 
-      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-500">
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-600">
         <div className="flex items-center gap-1.5">
           <Icon name="clock" size={12} />
           <dd>{connection.lastTestedAt ? t('eng.lastTested', { when: since(connection.lastTestedAt, locale) }) : t('eng.neverTested')}</dd>
@@ -275,7 +275,7 @@ function LockedEngine({ engine }: { engine: EngineView }) {
       role="group"
       aria-disabled="true"
       aria-label={`${name} — ${t('cap.soon')}`}
-      className="surface-card flex h-full flex-col rounded-card p-5 opacity-[0.82] shadow-hair"
+      className="surface-card flex h-full flex-col rounded-card p-5 shadow-hair"
     >
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
@@ -284,7 +284,7 @@ function LockedEngine({ engine }: { engine: EngineView }) {
             <h2 className="text-card font-semibold text-ink-700">
               <bdi>{name}</bdi>
             </h2>
-            <p className="mt-[2px] text-xs text-ink-500">{t(`eng.${engine.entry.id}.desc`)}</p>
+            <p className="mt-[2px] text-xs text-ink-600">{t(`eng.${engine.entry.id}.desc`)}</p>
           </div>
         </div>
         <SoonBadge id={engine.entry.id} />
@@ -293,7 +293,7 @@ function LockedEngine({ engine }: { engine: EngineView }) {
         <Icon name="lock" size={15} className="mt-[2px] shrink-0 text-ink-400" />
         <div>
           <p className="text-body font-semibold text-ink-700">{t('cap.soonTitle')}</p>
-          <p className="mt-1 text-xs leading-relaxed text-ink-500">{t('eng.soonNote')}</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-600">{t('eng.soonNote')}</p>
         </div>
       </div>
     </div>

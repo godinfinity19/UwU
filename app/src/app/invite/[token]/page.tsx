@@ -85,7 +85,7 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
           <>
             <p className="mt-2 text-body leading-relaxed text-ink-600">
               {t('invite.body', { org: org?.name ?? 'UwUMat9' })}
-              {org?.slug ? <span className="ltr-num font-mono text-mono-lg text-ink-500"> @{org.slug}</span> : null}
+              {org?.slug ? <span className="ltr-num font-mono text-mono-lg text-ink-600"> @{org.slug}</span> : null}
             </p>
             <p className="mt-1 text-body text-ink-600">{t('invite.roleIs', { role: t(`role.${asRole(invite.role)}`) })}</p>
 

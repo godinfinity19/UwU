@@ -49,7 +49,7 @@ export function OverviewView() {
               <div className="min-w-0">
                 <p className="eyebrow">{t('ov.setup.progress', { done: setup.doneCount, total: setup.steps.length })}</p>
                 <h2 className="mt-1 text-hero font-semibold tracking-tight text-ink-900">{t('ov.setup.title')}</h2>
-                <p className="mt-1 max-w-prose text-body text-ink-500">{t('ov.setup.lede')}</p>
+                <p className="mt-1 max-w-prose text-body text-ink-700">{t('ov.setup.lede')}</p>
               </div>
               <ButtonLink href="/engines" variant="solid" icon="plus">
                 {t('action.connectEngine')}
@@ -74,11 +74,11 @@ export function OverviewView() {
                       >
                         <Icon name={step.done ? 'check' : STEP_ICON[step.id]} size={15} strokeWidth={2} />
                       </span>
-                      <span className="font-mono text-mono-sm text-ink-500">0{i + 1}</span>
+                      <span className="font-mono text-mono-sm text-ink-600">{`0${i + 1}`}</span>
                     </span>
                     <span>
                       <span className="block text-card font-semibold text-ink-900">{t(`ov.setup.${step.id}`)}</span>
-                      <span className="mt-1 block text-xs leading-relaxed text-ink-500">{t(`ov.setup.${step.id}.sub`, engineNameParams(locale))}</span>
+                      <span className="mt-1 block text-xs leading-relaxed text-ink-600">{t(`ov.setup.${step.id}.sub`, engineNameParams(locale))}</span>
                     </span>
                   </Link>
                 </li>
@@ -157,7 +157,7 @@ export function OverviewView() {
                       {t(`runs.status.${r.status}`)}
                     </StatusPill>
                     <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
-                    <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-500">
+                    <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-600">
                       {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}
                     </span>
                   </li>
@@ -183,7 +183,7 @@ export function OverviewView() {
                       <Icon
                         name={a.tone === 'bad' ? 'alert' : a.tone === 'warn' ? 'clock' : 'info'}
                         size={15}
-                        className={a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-500'}
+                        className={a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-600'}
                       />
                       <span className="min-w-0 flex-1">{t(a.key, a.params)}</span>
                       <Icon name="chevron-right" size={12} className="text-ink-400 rtl:rotate-180" />
@@ -248,7 +248,7 @@ function Stat({
               tone === 'bad' && 'bg-critical-wash text-critical-ink',
               tone === 'warn' && 'bg-warning-wash text-warning-ink',
               tone === 'info' && 'bg-info-wash text-info-ink',
-              (tone === 'muted' || tone === 'neutral') && 'bg-white/70 text-ink-500',
+              (tone === 'muted' || tone === 'neutral') && 'bg-white/70 text-ink-600',
             )}
           >
             <Icon name={icon} size={14} />
@@ -256,7 +256,7 @@ function Stat({
         </span>
       </div>
       <p className="tnum mt-3 text-kpi font-semibold tracking-tight text-ink-900">{value}</p>
-      <p className="mt-1 truncate text-xs text-ink-500">{sub}</p>
+      <p className="mt-1 truncate text-xs text-ink-600">{sub}</p>
     </LinkCard>
   );
 }

@@ -2,31 +2,37 @@
 
 import { usePrefs, useT } from '@/lib/prefs';
 
+import { SectionRail } from './SectionRail';
 import { SiteFooter } from './SiteFooter';
 import { SiteHero } from './SiteHero';
 import { SiteNav } from './SiteNav';
-import { Capabilities } from './sections/Capabilities';
+import { LANDING_CAPABILITY_IDS } from './content';
 import { CallToAction } from './sections/CallToAction';
+import { Capabilities } from './sections/Capabilities';
 import { Engines } from './sections/Engines';
 import { Faq } from './sections/Faq';
+import { HowItWorks } from './sections/HowItWorks';
 import { Pricing } from './sections/Pricing';
 import { Servers } from './sections/Servers';
-import { Steps } from './sections/Steps';
 import { Templates } from './sections/Templates';
 
 /**
- * The public site (ADR-063), built from the product's own atoms — `Card`,
- * `Button`, `EngineMark`, `SoonBadge`, the glass materials and the message
- * table — so "the site looks like the app" stays true after the next change to
- * either, and a template or plan cannot be called one thing here and another
- * in the dashboard.
+ * The public site's front page (ADR-063, ADR-084), built from the product's own
+ * atoms — `Card`, `Button`, `EngineMark`, `SoonBadge`, the glass materials and
+ * the message table — so "the site looks like the app" stays true after the
+ * next change to either.
  *
- * The order is an argument, not a menu:
- *   promise → where it runs → how you use it → what you get → what is ready →
- *   who runs it for you → what it costs → what you are still worried about → the ask
+ * Nine blocks, one screen each on a desktop, scrolled block by block
+ * (`data-snap`; desktop only, never under reduced motion). The order is an
+ * argument, not a menu:
+ *   the promise → where it runs → how it works, shown → what you get → what is
+ *   ready → who runs it for you → what it costs → what you still ask → the ask.
+ * Each block ends in a way to its own page, so the landing is a summary of the
+ * site rather than all of it.
  *
  * A client component because the copy follows the locale switch without a
- * reload; `app/page.tsx` stays a server component so it can export metadata.
+ * reload; `app/(site)/page.tsx` stays a server component so it can export
+ * metadata.
  */
 export function Landing() {
   const { dir, locale } = usePrefs();
@@ -41,16 +47,17 @@ export function Landing() {
         {t('a11y.skip')}
       </a>
       <SiteNav />
-      <main id="main">
+      <SectionRail />
+      <main id="main" data-snap>
         <SiteHero />
-        <Engines />
-        <Steps />
-        <Capabilities />
-        <Templates />
-        <Servers />
-        <Pricing />
-        <Faq />
-        <CallToAction />
+        <Engines block />
+        <HowItWorks />
+        <Capabilities block ids={LANDING_CAPABILITY_IDS} />
+        <Templates block limit={3} />
+        <Servers block />
+        <Pricing block />
+        <Faq block />
+        <CallToAction block mascot />
       </main>
       <SiteFooter />
     </div>

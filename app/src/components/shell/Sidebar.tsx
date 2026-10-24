@@ -49,7 +49,7 @@ export function Sidebar({
         <Logomark size={30} />
         <span className="flex flex-col leading-none">
           <span className="text-card font-semibold tracking-tight text-ink-900">{t('app.name')}</span>
-          <span className="mt-[3px] text-balance font-mono text-mono-xs uppercase tracking-caps text-ink-500">{t('app.tagline')}</span>
+          <span className="mt-[3px] text-balance font-mono text-mono-xs uppercase tracking-caps text-ink-600">{t('app.tagline')}</span>
         </span>
       </Link>
 

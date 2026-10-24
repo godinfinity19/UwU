@@ -13,45 +13,45 @@ const BUILT_AR = joinNames(engineNamesIn('built'), 'ar')
 const SOON_AR = joinNames(engineNamesIn('soon'), 'ar')
 
 const CONTENT_EN = `<h1>About UwUMat9</h1>
-<p>Automation can run almost any part of a business — orders, reminders, reports, follow-ups — and it still asks for a programmer to set it up. UwUMat9 exists to change who can use it: a business owner describes a goal, connects their accounts in a few clear steps, and gets an automation they can run and watch, without learning nodes, HTTP or APIs.</p>
+<p>Automation can run almost any part of a business: orders, reminders, reports, follow-ups. It still asks for a programmer to set it up. UwUMat9 exists to change who can use it: a business owner describes a goal, connects their accounts in a few clear steps, and gets an automation they can run and watch, without learning nodes, HTTP or APIs.</p>
 
 <h2>What we are building</h2>
 <ul>
-  <li><strong>A control plane, not another engine.</strong> Workflows run on an automation engine you own or rent — <span>${BUILT}</span> today, <span>${SOON}</span> as their adapters ship. We install, configure and watch them there; the data they process stays on that engine.</li>
+  <li><strong>A control plane, not another engine.</strong> Workflows run on an automation engine you own or rent: <span>${BUILT}</span> today, <span>${SOON}</span> as their adapters ship. We install, configure and watch them there; the data they process stays on that engine.</li>
   <li><strong>A catalogue, and custom work.</strong> Templates we install for you, and workflows we design with you when the catalogue does not have what you need.</li>
-  <li><strong>Managed servers.</strong> For businesses that would rather not run an engine: a server sold through us, owned by you and administered by our platform. Provisioning is not automated yet.</li>
+  <li><strong>Managed servers.</strong> For businesses that would rather not run an engine: a server dedicated to you and run by us, powered by n8n. Or install n8n yourself and connect it. Ordering is not automated yet.</li>
 </ul>
 
 <h2>How we work</h2>
 <ul>
-  <li><strong>Honest status.</strong> Everything that is not built is shown, locked, with a “Soon” badge — on this site and inside the product. Nothing is sold before it works.</li>
-  <li><strong>Security as a default.</strong> Engine keys are sealed with AES-256-GCM, the data inside your runs is never copied, and every action is checked on the server.</li>
+  <li><strong>Honest status.</strong> Everything that is not built is shown, locked, with a “Soon” badge, on this site and inside the product. Nothing is sold before it works.</li>
+  <li><strong>Security as a default.</strong> Engine keys are sealed with <span class="whitespace-nowrap">AES-256-GCM</span>, the data inside your runs is never copied, and every action is checked on the server.</li>
   <li><strong>Two complete languages.</strong> English first and Arabic complete, with right-to-left layouts built in rather than bolted on.</li>
 </ul>
 
 <h2>The company</h2>
-<p>UwUMat9 is built by <strong>UwU Technologies LLC</strong>, a single-member company whose founder is its sole member and manager — and, today, its whole team: design, engineering and support. A message to <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> is read by the person who builds the product.</p>
+<p>UwUMat9 is built by <strong>UwU Technologies LLC</strong>, a single-member company whose founder is its sole member and manager. Today that founder is the whole team: design, engineering and support. A message to <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> is read by the person who builds the product.</p>
 <p><a href="https://dashboard.uwumat9.com/signup">Start free</a> · <a href="/contact">Contact us</a></p>`
 
 const CONTENT_AR = `<h1>عن UwUMat9</h1>
-<p>الأتمتة قادرة على تشغيل أي جزء تقريبًا من العمل — الطلبات والتذكيرات والتقارير والمتابعات — ولا تزال تحتاج مبرمجًا لإعدادها. وُجد UwUMat9 ليغيّر من يستطيع استخدامها: صاحب العمل يشرح هدفه، ويربط حساباته في خطوات واضحة قليلة، ويحصل على أتمتة يشغّلها ويراقبها، دون أن يتعلّم العُقد أو بروتوكولات الويب أو واجهات البرمجة.</p>
+<p>الأتمتة قادرة على تشغيل أي جزء تقريبًا من العمل: الطلبات والتذكيرات والتقارير والمتابعات، ولا تزال تحتاج مبرمجًا لإعدادها. وُجد UwUMat9 ليغيّر من يستطيع استخدامها: صاحب العمل يشرح هدفه، ويربط حساباته في خطوات واضحة قليلة، ويحصل على أتمتة يشغّلها ويراقبها، دون أن يتعلّم العُقد أو بروتوكولات الويب أو واجهات البرمجة.</p>
 
 <h2>ماذا نبني</h2>
 <ul>
-  <li><strong>طبقة تحكّم، لا محرّك آخر.</strong> مسارات العمل تعمل على محرّك أتمتة تملكه أو تستأجره — <span>${BUILT_AR}</span> اليوم، و<span>${SOON_AR}</span> حين تصدر موصّلاتها. نحن نثبّتها ونضبطها ونراقبها هناك، والبيانات التي تعالجها تبقى على ذلك المحرّك.</li>
+  <li><strong>طبقة تحكّم، لا محرّك آخر.</strong> مسارات العمل تعمل على محرّك أتمتة تملكه أو تستأجره: <span>${BUILT_AR}</span> اليوم، و<span>${SOON_AR}</span> حين تصدر موصّلاتها. نحن نثبّتها ونضبطها ونراقبها هناك، والبيانات التي تعالجها تبقى على ذلك المحرّك.</li>
   <li><strong>كتالوج، وعمل مخصّص.</strong> قوالب نثبّتها لك، ومسارات نصمّمها معك حين لا يحتوي الكتالوج ما تحتاجه.</li>
-  <li><strong>خوادم مُدارة.</strong> لمن لا يريد تشغيل محرّك بنفسه: خادم يُباع عبرنا، تملكه أنت، وتديره منصّتنا. التجهيز غير مؤتمت بعد.</li>
+  <li><strong>خوادم مُدارة.</strong> لمن لا يريد تشغيل محرّك بنفسه: خادم مخصّص لك ونديره نحن، يعمل بـ n8n. أو ثبّت n8n بنفسك واربطه. والطلب غير مؤتمت بعد.</li>
 </ul>
 
 <h2>كيف نعمل</h2>
 <ul>
-  <li><strong>حالة صادقة.</strong> كل ما لم يُبنَ يُعرض مقفلًا بشارة «قريبًا» — في هذا الموقع وداخل المنتج. لا شيء يُباع قبل أن يعمل.</li>
-  <li><strong>الأمان افتراضيًا.</strong> مفاتيح المحرّكات مختومة بـ AES-256-GCM، والبيانات داخل تشغيلاتك لا تُنسخ أبدًا، وكل فعل يُفحص على الخادم.</li>
+  <li><strong>حالة صادقة.</strong> كل ما لم يُبنَ يُعرض مقفلًا بشارة «قريبًا»، في هذا الموقع وداخل المنتج. لا شيء يُباع قبل أن يعمل.</li>
+  <li><strong>الأمان افتراضيًا.</strong> مفاتيح المحرّكات مختومة بـ <span class="whitespace-nowrap">AES-256-GCM</span>، والبيانات داخل تشغيلاتك لا تُنسخ أبدًا، وكل فعل يُفحص على الخادم.</li>
   <li><strong>لغتان كاملتان.</strong> الإنجليزية أولًا والعربية كاملة، باتجاه من اليمين إلى اليسار مبنيّ من الأساس لا مُضاف لاحقًا.</li>
 </ul>
 
 <h2>الشركة</h2>
-<p>يبني UwUMat9 شركة <strong>UwU Technologies LLC</strong>، وهي شركة ذات عضو واحد مؤسّسها هو عضوها الوحيد ومديرها — وهو اليوم فريقها كله: التصميم والهندسة والدعم. الرسالة إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> يقرؤها من يبني المنتج نفسه.</p>
+<p>يبني UwUMat9 شركة <strong>UwU Technologies LLC</strong>، وهي شركة ذات عضو واحد مؤسّسها هو عضوها الوحيد ومديرها، وهو اليوم فريقها كله: التصميم والهندسة والدعم. الرسالة إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> يقرؤها من يبني المنتج نفسه.</p>
 <p><a href="https://dashboard.uwumat9.com/signup">ابدأ مجانًا</a> · <a href="/contact">تواصل معنا</a></p>`
 
 export default function AboutPage() {

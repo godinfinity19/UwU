@@ -101,7 +101,7 @@ export function ActivityIsland() {
               <p className="eyebrow px-3 pb-1 pt-2">{t('act.title')}</p>
 
               {quiet ? (
-                <p className="px-3 pb-3 pt-1 text-body text-ink-500">{t('act.empty')}</p>
+                <p className="px-3 pb-3 pt-1 text-body text-ink-600">{t('act.empty')}</p>
               ) : (
                 <ul className="flex flex-col gap-0.5">
                   {view.alerts.map((a) => (
@@ -114,7 +114,7 @@ export function ActivityIsland() {
                         <Icon
                           name={a.tone === 'bad' ? 'alert' : a.tone === 'warn' ? 'clock' : 'info'}
                           size={14}
-                          className={cn('mt-[2px] shrink-0', a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-500')}
+                          className={cn('mt-[2px] shrink-0', a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-600')}
                         />
                         <span className="min-w-0 flex-1 text-body text-ink-900">{t(a.key, a.params)}</span>
                         <Icon name="chevron-right" size={12} className="mt-[3px] shrink-0 text-ink-400 rtl:rotate-180" />
@@ -162,5 +162,5 @@ export function ActivityIsland() {
  */
 function EngineName({ engine }: { engine: EngineId | undefined }) {
   if (!engine) return null;
-  return <span className="shrink-0 font-mono text-mono-sm text-ink-500">{ENGINE_REGISTRY[engine].name}</span>;
+  return <span className="shrink-0 font-mono text-mono-sm text-ink-600">{ENGINE_REGISTRY[engine].name}</span>;
 }

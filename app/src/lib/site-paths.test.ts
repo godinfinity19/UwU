@@ -25,6 +25,17 @@ describe('site paths', () => {
     expect([...SITE_PAGES].sort()).toEqual(sitePageFolders())
   })
 
+  it('names no path the dashboard or the sign-in pages already serve — one app, one tree of routes', () => {
+    // `(site)/workflows` once sat beside `(dashboard)/workflows`; route groups share one URL space, so the
+    // dev server answered both with a 500 and `next build` refuses to finish (ISSUES `ME-33`).
+    const taken = ['(dashboard)', '(auth)'].flatMap((group) =>
+      readdirSync(join(APP, group), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+        .map((entry) => `/${entry.name}`),
+    )
+    expect(SITE_PAGES.filter((path) => taken.includes(path))).toEqual([])
+  })
+
   it('keeps the landing and every public page on the apex, and sends the pages back from the dashboard', () => {
     expect(existsSync(join(SITE, 'page.tsx'))).toBe(true)
     expect(APEX_ALLOWED.has('/')).toBe(true)

@@ -119,7 +119,7 @@ export function UserCard({
           <span className="block truncate text-body font-semibold leading-tight text-ink-900">{userName}</span>{' '}
           <span className="mt-[2px] flex items-center gap-[6px]">
             <Icon name={ROLE_ICON[role]} size={11} className="shrink-0 text-brand-600" />
-            <span className="truncate font-mono text-mono-sm uppercase tracking-caps text-ink-500">{roleLabel}</span>
+            <span className="truncate font-mono text-mono-sm uppercase tracking-caps text-ink-600">{roleLabel}</span>
           </span>
           <span className="sr-only"> — {t('nav.account')}</span>
         </span>
@@ -149,7 +149,7 @@ export function UserCard({
                 <PersonMark name={userName} url={avatarUrl} size={34} />
                 <div className="min-w-0">
                   <p className="truncate text-body font-semibold text-ink-900">{userName}</p>
-                  <p className="ltr-num truncate font-mono text-mono-sm text-ink-500">{handle ? `@${handle}` : email}</p>
+                  <p className="ltr-num truncate font-mono text-mono-sm text-ink-600">{handle ? `@${handle}` : email}</p>
                 </div>
               </div>
 

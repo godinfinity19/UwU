@@ -17,7 +17,7 @@
 const en = {
   /* ── identity ─────────────────────────────────────────────────────────── */
   'app.name': 'UwUMat9',
-  'app.tagline': 'The automation control plane',
+  'app.tagline': 'Eco Controller',
 
   /* ── navigation ───────────────────────────────────────────────────────── */
   'nav.group.workspace': 'Workspace',
@@ -111,7 +111,7 @@ const en = {
   'eng.title': 'Engines',
   'eng.lede': 'The automation engines your workflows run on. Connect your own instance, or let us run one for you.',
   'eng.available': 'Available now',
-  'eng.soonNote': 'Shown locked until its adapter ships — never sold as working.',
+  'eng.soonNote': 'Shown locked until its adapter ships, and never sold as working.',
   'eng.n8n.desc': 'Your own n8n instance, connected with its URL and an API key.',
   'eng.make.desc': 'Your Make account, connected with its zone and an API token.',
   'eng.zapier.desc': 'Triggers and actions across thousands of apps.',
@@ -297,7 +297,7 @@ const en = {
 
   /* ── servers ──────────────────────────────────────────────────────────── */
   'srv.title': 'Managed servers',
-  'srv.lede': 'A server sold through us, owned by you, run by us — with n8n installed and kept healthy.',
+  'srv.lede': 'A server dedicated to your business and run by us: a managed automation server, powered by n8n. You watch every run; we keep it healthy.',
   'srv.soon.body': 'Provisioning is not automated yet. Tell us what you need and we set the server up with you.',
   'srv.status.requested': 'Requested',
   'srv.status.provisioning': 'Provisioning',
@@ -305,12 +305,14 @@ const en = {
   'srv.status.error': 'Error',
   'srv.status.suspended': 'Suspended',
   'srv.status.retired': 'Retired',
-  'srv.point.owned': 'You own it',
-  'srv.point.owned.sub': 'The server is yours — billed through us, administered by our platform.',
-  'srv.point.installed': 'n8n installed',
-  'srv.point.installed.sub': 'Installed, updated and backed up without you touching a terminal.',
+  'srv.point.dedicated': 'Dedicated to you',
+  'srv.point.dedicated.sub': 'One server per customer, on our account. No one else’s workflows run on it.',
+  'srv.point.installed': 'Powered by n8n',
+  'srv.point.installed.sub': 'We install it, update it and back it up. The engine stays closed: you work from your panel, not inside n8n.',
   'srv.point.addons': 'Add-ons on demand',
   'srv.point.addons.sub': 'Video and browser tooling only when a workflow needs it.',
+  'srv.point.selfManaged': 'Want the editor? Run it yourself',
+  'srv.point.selfManaged.sub': 'Install n8n on any server, connect it, and build in it. You can take our access away at any time.',
 
   /* ── settings ─────────────────────────────────────────────────────────── */
   'set.title': 'Settings',
@@ -493,7 +495,7 @@ const en = {
   'help.q4': 'What do runs show?',
   'help.a4': 'Each execution’s status, start and end time and the workflow name, synced from the engine. The data that flowed through the run stays on your engine.',
   'help.q5': 'What is a managed server?',
-  'help.a5': 'A server bought through us and owned by you, with n8n installed and kept healthy by our platform. Provisioning is not automated yet — ask us and we set it up with you.',
+  'help.a5': 'A server dedicated to your business and run by us, powered by n8n: you watch its runs from your panel, and we keep it updated and backed up. Ordering one is not automated yet. Ask us and we set it up with you.',
 
   /* ── alerts (derived) ─────────────────────────────────────────────────── */
   'alert.engine.unreachable': '{label} is not responding',
@@ -669,7 +671,7 @@ const en = {
 
 const ar = {
   'app.name': 'UwUMat9',
-  'app.tagline': 'طبقة التحكم في الأتمتة',
+  'app.tagline': 'متحكّم المنظومة',
 
   'nav.group.workspace': 'مساحة العمل',
   'nav.group.org': 'المؤسسة',
@@ -759,7 +761,7 @@ const ar = {
   'eng.title': 'المحرّكات',
   'eng.lede': 'محرّكات الأتمتة التي تعمل عليها مساراتك. اربط نسختك الخاصة، أو دعنا نشغّل واحدة لك.',
   'eng.available': 'متاح الآن',
-  'eng.soonNote': 'يُعرض مقفلًا حتى يصدر موصّله — ولا يُباع أبدًا على أنه يعمل.',
+  'eng.soonNote': 'يُعرض مقفلًا حتى يصدر موصّله، ولا يُباع أبدًا على أنه يعمل.',
   'eng.n8n.desc': 'نسخة n8n الخاصة بك، مربوطة بعنوانها ومفتاح API.',
   'eng.make.desc': 'حسابك على Make، مربوط بمنطقته ورمز API.',
   'eng.zapier.desc': 'مشغّلات وإجراءات عبر آلاف التطبيقات.',
@@ -953,7 +955,7 @@ const ar = {
   'runs.running': '{n} يعمل الآن',
 
   'srv.title': 'الخوادم المُدارة',
-  'srv.lede': 'خادم يُباع عبرنا، تملكه أنت، وندير نحن تشغيله — وعليه n8n مثبَّت ومحفوظ بصحة جيدة.',
+  'srv.lede': 'خادم مخصّص لعملك ونديره نحن: خادم أتمتة مُدار يعمل بـ n8n. تراقب أنت كل تشغيل، ونحافظ نحن على صحته.',
   'srv.soon.body': 'التجهيز غير مؤتمت بعد. أخبرنا بما تحتاجه ونجهّز الخادم معك.',
   'srv.status.requested': 'مطلوب',
   'srv.status.provisioning': 'قيد التجهيز',
@@ -961,12 +963,14 @@ const ar = {
   'srv.status.error': 'خطأ',
   'srv.status.suspended': 'موقوف',
   'srv.status.retired': 'مُسحَب',
-  'srv.point.owned': 'ملكك أنت',
-  'srv.point.owned.sub': 'الخادم ملكك — يُفوتَر عبرنا، وتديره منصّتنا.',
-  'srv.point.installed': 'n8n مثبَّت',
-  'srv.point.installed.sub': 'مثبَّت ومحدَّث ومنسوخ احتياطيًا دون أن تلمس سطر أوامر.',
+  'srv.point.dedicated': 'مخصّص لك',
+  'srv.point.dedicated.sub': 'خادم لكل عميل على حسابنا، ولا تعمل عليه مسارات أحد غيرك.',
+  'srv.point.installed': 'يعمل بـ n8n',
+  'srv.point.installed.sub': 'نثبّته ونحدّثه وننسخه احتياطيًا. والمحرّك يبقى مغلقًا: تعمل من لوحتك، لا من داخل n8n.',
   'srv.point.addons': 'إضافات عند الحاجة',
   'srv.point.addons.sub': 'أدوات الفيديو والمتصفّح فقط حين يحتاجها مسار عمل.',
+  'srv.point.selfManaged': 'تريد المحرّر؟ أدِره بنفسك',
+  'srv.point.selfManaged.sub': 'ثبّت n8n على أي خادم، واربطه، وابنِ فيه. وتستطيع سحب صلاحيتنا في أي وقت.',
 
   'set.title': 'الإعدادات',
   'set.lede': 'مساحة العمل، وأمانها، وما يُسمح للأعضاء بفعله.',
@@ -1150,7 +1154,7 @@ const ar = {
   'help.q4': 'ماذا تعرض التشغيلات؟',
   'help.a4': 'حالة كل تنفيذ ووقت بدايته ونهايته واسم مسار العمل، مزامَنة من المحرّك. البيانات التي مرّت في التشغيل تبقى على محرّكك.',
   'help.q5': 'ما الخادم المُدار؟',
-  'help.a5': 'خادم يُشترى عبرنا وتملكه أنت، عليه n8n مثبَّت وتحافظ منصّتنا على صحته. التجهيز غير مؤتمت بعد — اطلب منا ونجهّزه معك.',
+  'help.a5': 'خادم مخصّص لعملك ونديره نحن، يعمل بـ n8n: تراقب تشغيلاته من لوحتك، ونحدّثه وننسخه احتياطيًا. طلبه غير مؤتمت بعد، فاطلبه منا ونجهّزه معك.',
 
   'alert.engine.unreachable': '{label} لا يستجيب',
   'alert.engine.keyRefused': '{label} لم يعد يقبل مفتاحه',

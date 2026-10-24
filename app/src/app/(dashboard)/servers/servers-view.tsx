@@ -14,14 +14,16 @@ import { StatusPill, Tag, type Tone } from '@/components/ui/Pill';
 import { SoonBadge } from '@/components/ui/SoonBadge';
 
 const SERVER_TONE = { requested: 'info', provisioning: 'info', ready: 'ok', error: 'bad', suspended: 'warn', retired: 'neutral' } as const satisfies Record<ManagedServer['status'], Tone>;
-const POINTS: readonly { id: 'owned' | 'installed' | 'addons'; icon: IconName }[] = [
-  { id: 'owned', icon: 'shield' },
+const POINTS: readonly { id: 'dedicated' | 'installed' | 'addons' | 'selfManaged'; icon: IconName }[] = [
+  { id: 'dedicated', icon: 'shield' },
   { id: 'installed', icon: 'engine' },
   { id: 'addons', icon: 'puzzle' },
+  { id: 'selfManaged', icon: 'key' },
 ];
 
 /**
- * Managed servers (ADR-056) — shown, locked, labelled Soon. Provisioning is not
+ * Managed servers (ADR-080: ours, one per customer, n8n kept closed; or the
+ * customer's own, self-managed) — shown, locked, labelled Soon. Provisioning is not
  * automated, so the only control is a real one: talk to us. Servers that exist
  * (set up by hand) still list with their real status.
  */
@@ -51,11 +53,11 @@ export function ServersView() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="eyebrow">{t('cap.soonTitle')}</p>
-              <p className="mt-1 max-w-prose text-body text-ink-600">{t('srv.soon.body')}</p>
+              <p className="mt-1 max-w-prose text-body text-ink-700">{t('srv.soon.body')}</p>
             </div>
             <SoonBadge id="managedServers" />
           </div>
-          <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+          <ul className="mt-5 grid gap-3 sm:grid-cols-2">
             {POINTS.map((p) => (
               <li key={p.id} className="glass-tile flex gap-3 rounded-card p-4">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-brand-600 shadow-hair">
@@ -63,7 +65,7 @@ export function ServersView() {
                 </span>
                 <div>
                   <p className="text-body font-semibold text-ink-900">{t(`srv.point.${p.id}`)}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-500">{t(`srv.point.${p.id}.sub`)}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-600">{t(`srv.point.${p.id}.sub`)}</p>
                 </div>
               </li>
             ))}
@@ -82,7 +84,7 @@ export function ServersView() {
                   <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-900">{s.hostname ?? s.provider}</span>
                   {s.region ? <Tag>{s.region}</Tag> : null}
                   {s.plan ? <Tag>{s.plan}</Tag> : null}
-                  <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(s.requestedAt, locale)}</span>
+                  <span className="ltr-num font-mono text-mono-sm text-ink-600">{shortDate(s.requestedAt, locale)}</span>
                 </li>
               ))}
             </ul>

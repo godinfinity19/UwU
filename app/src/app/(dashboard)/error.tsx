@@ -40,9 +40,9 @@ export default function DashboardError({
   return (
     <div className="mx-auto flex min-h-dvh max-w-prose flex-col items-center justify-center gap-4 px-5 text-center">
       <h1 className="font-display text-page font-semibold text-ink-900">{t(stale ? 'err.stale.title' : 'err.page.title')}</h1>
-      <p className="text-body leading-relaxed text-ink-500">{t(stale ? 'err.stale.body' : 'err.page.body')}</p>
+      <p className="text-body leading-relaxed text-ink-600">{t(stale ? 'err.stale.body' : 'err.page.body')}</p>
       {error.digest && !stale ? (
-        <p className="ltr-num font-mono text-mono-sm text-ink-500">{t('err.page.ref', { ref: error.digest })}</p>
+        <p className="ltr-num font-mono text-mono-sm text-ink-600">{t('err.page.ref', { ref: error.digest })}</p>
       ) : null}
       {stale ? (
         <button type="button" onClick={() => window.location.reload()} className={BUTTON}>

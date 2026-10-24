@@ -96,7 +96,7 @@ function ViewerBody({ answer, engine }: { answer: EngineWorkflowViewAnswer | nul
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <p className="text-xs text-ink-500">{t('wf.engine.live', { time: clock(answer.readAt, locale) })}</p>
+        <p className="text-xs text-ink-600">{t('wf.engine.live', { time: clock(answer.readAt, locale) })}</p>
         {outline.stepCount > 0 ? <p className="eyebrow">{t('wf.view.steps', { n: outline.stepCount })}</p> : null}
       </div>
 
@@ -108,7 +108,7 @@ function ViewerBody({ answer, engine }: { answer: EngineWorkflowViewAnswer | nul
 
       {outline.stepCount === 0 ? <p className="text-body text-ink-600">{t('wf.view.empty')}</p> : <WorkflowMap outline={outline} />}
 
-      <p className="flex items-start gap-1.5 text-xs text-ink-500">
+      <p className="flex items-start gap-1.5 text-xs text-ink-600">
         <Icon name="lock" size={12} className="mt-0.5 shrink-0" />
         {t('wf.view.readOnly', { engine })}
       </p>

@@ -11,6 +11,8 @@ export function EngineMark({ id, muted = false, size = 40 }: { id: EngineId; mut
   return (
     <span
       aria-hidden
+      /* a brand mark: WCAG 1.4.3 sets no contrast for a logotype, and the contrast check skips it */
+      data-contrast="logo"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
       className={cn(
         'grid shrink-0 place-items-center rounded-card font-semibold shadow-hair',

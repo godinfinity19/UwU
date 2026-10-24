@@ -61,7 +61,7 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
   '/': { title: SITE_META.title, description: SITE_META.description, shareDescription: SITE_META.ogDescription },
   '/about': {
     title: 'About — UwUMat9',
-    description: 'UwUMat9 is the automation control plane built by UwU Technologies LLC: connect an engine, install a workflow, watch it run.',
+    description: 'UwUMat9 is built by UwU Technologies LLC: the automation control plane that builds, installs and watches workflows for businesses that would rather not write them.',
   },
   '/aup': {
     title: 'Acceptable Use Policy — UwUMat9',
@@ -71,9 +71,17 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
     title: 'Careers — UwUMat9',
     description: 'UwU Technologies LLC is a one-person company today, with no open roles. How to reach us anyway.',
   },
+  '/community': {
+    title: 'Support & Community — UwUMat9',
+    description: 'How to get help with UwUMat9 today, and the help centre and Discord community that are coming.',
+  },
   '/contact': {
     title: 'Contact — UwUMat9',
-    description: 'Reach UwUMat9 at Support@UwUMat9.com — support, managed servers, custom workflows, partnerships and data deletion.',
+    description: 'Reach UwUMat9 at Support@UwUMat9.com for support, managed servers, custom workflows, partnerships and data deletion.',
+  },
+  '/cookies': {
+    title: 'Cookie Policy — UwUMat9',
+    description: 'Which cookies UwUMat9 sets, why each one is needed, and how long it lasts. No advertising or tracking cookies.',
   },
   '/data-deletion': {
     title: 'Data Deletion — UwUMat9',
@@ -84,8 +92,16 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
     description: 'What UwUMat9 stores, how engine keys are protected, which engines work today, and what it costs.',
   },
   '/features': {
-    title: 'Features — UwUMat9',
-    description: 'Engines, workflows, managed servers and the security model of the UwUMat9 automation control plane — each marked built or Soon.',
+    title: 'Product — UwUMat9',
+    description: 'What the UwUMat9 control plane does: engines behind one panel, a workflow catalogue, managed servers and its security model, each marked built or Soon.',
+  },
+  '/how-it-works': {
+    title: 'How It Works — UwUMat9',
+    description: 'Connect an engine, install a workflow, watch it run: the three steps, the two ways to run them, and an example workspace.',
+  },
+  '/legal': {
+    title: 'Legal Centre — UwUMat9',
+    description: 'Every UwUMat9 policy in one place: terms, privacy, cookies, refunds, acceptable use and data deletion.',
   },
   '/partners': {
     title: 'Partners — UwUMat9',
@@ -99,9 +115,29 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
     title: 'Privacy Policy — UwUMat9',
     description: 'What UwUMat9 stores, why, for how long, and how to delete it.',
   },
+  '/refunds': {
+    title: 'Refund & Cancellation Policy — UwUMat9',
+    description: 'How cancellations and refunds will work for UwUMat9 plans and managed servers. Nothing is sold today.',
+  },
+  '/security': {
+    title: 'Security — UwUMat9',
+    description: 'How UwUMat9 protects engine keys and your data: AES-256-GCM sealing, no run payloads stored, server-side checks and guarded addresses.',
+  },
+  '/managed-servers': {
+    title: 'Managed Servers — UwUMat9',
+    description: 'A server dedicated to your business and run by us, powered by n8n, or n8n you install yourself and connect. Marked Soon until ordering is automated.',
+  },
   '/terms': {
     title: 'Terms of Service — UwUMat9',
     description: 'The terms that govern your access to and use of UwUMat9.',
+  },
+  '/whitepaper': {
+    title: 'Whitepaper — UwUMat9',
+    description: 'The automation control plane, explained: its architecture, what is stored and what never is, the security model, the server modes and the roadmap.',
+  },
+  '/catalogue': {
+    title: 'Workflows — UwUMat9',
+    description: 'The UwUMat9 workflow catalogue, and custom workflows built with you, installed on your engine and watched from one panel.',
   },
 };
 

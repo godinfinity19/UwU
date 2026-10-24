@@ -112,7 +112,7 @@ export function Segmented<T extends string>({
                   : 'font-semibold text-ink-900'
                 : tone === 'ink'
                   ? 'text-white/60 hover:text-white'
-                  : 'text-ink-500 hover:text-ink-900',
+                  : 'text-ink-600 hover:text-ink-900',
             )}
           >
             {active ? (

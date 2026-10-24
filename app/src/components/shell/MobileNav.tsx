@@ -40,7 +40,7 @@ export function MobileNav() {
               aria-current={on ? 'page' : undefined}
               className={cn(
                 'relative flex flex-1 flex-col items-center gap-1 rounded-card py-[8px] transition-colors duration-150 ease-brand',
-                on ? 'text-ink-900' : 'text-ink-500',
+                on ? 'text-ink-900' : 'text-ink-600',
               )}
             >
               {on ? (

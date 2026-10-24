@@ -56,7 +56,7 @@ export function PasswordForm({ email }: { email: string }) {
               />
             </label>
           </div>
-          <p className="text-xs leading-relaxed text-ink-500">{t('pw.hint', { n: PASSWORD_MIN_LENGTH })}</p>
+          <p className="text-xs leading-relaxed text-ink-600">{t('pw.hint', { n: PASSWORD_MIN_LENGTH })}</p>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -75,7 +75,7 @@ export function PasswordForm({ email }: { email: string }) {
 
           <Link
             href="/account"
-            className="self-start text-body font-medium text-brand-600 underline decoration-brand-600/30 underline-offset-[3px] hover:text-brand-700"
+            className="self-start text-body font-medium text-brand-700 underline decoration-brand-700/30 underline-offset-[3px] hover:text-brand-800"
           >
             {t('pw.back')}
           </Link>

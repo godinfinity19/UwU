@@ -97,7 +97,7 @@ export function SignupFormShell({ mainSiteUrl, next }: { mainSiteUrl: string; ne
                 href={`${mainSiteUrl}/terms`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-brand-600 underline decoration-brand-200 underline-offset-2 hover:text-brand-700"
+                className="font-semibold text-brand-700 underline decoration-brand-200 underline-offset-2 hover:text-brand-800"
               >
                 {t('auth.terms')}
               </a>
@@ -106,7 +106,7 @@ export function SignupFormShell({ mainSiteUrl, next }: { mainSiteUrl: string; ne
                 href={`${mainSiteUrl}/privacy`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-brand-600 underline decoration-brand-200 underline-offset-2 hover:text-brand-700"
+                className="font-semibold text-brand-700 underline decoration-brand-200 underline-offset-2 hover:text-brand-800"
               >
                 {t('auth.privacy')}
               </a>

@@ -89,9 +89,9 @@ export function TeamClient({
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-card font-semibold text-ink-900">
                         <bdi>{name}</bdi>
-                        {isMe ? <span className="text-ink-500"> — {t('team.you')}</span> : null}
+                        {isMe ? <span className="text-ink-600"> — {t('team.you')}</span> : null}
                       </p>
-                      <p className="ltr-num align-page truncate font-mono text-mono-sm text-ink-500">
+                      <p className="ltr-num align-page truncate font-mono text-mono-sm text-ink-600">
                         {m.handle ? `@${m.handle} · ` : ''}
                         {m.email}
                       </p>
@@ -100,7 +100,7 @@ export function TeamClient({
 
                   <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
                     {m.joinedAt ? (
-                      <span className="text-xs text-ink-500">{t('team.joined', { when: fullDate(m.joinedAt, locale) })}</span>
+                      <span className="text-xs text-ink-600">{t('team.joined', { when: fullDate(m.joinedAt, locale) })}</span>
                     ) : null}
 
                     {mayChangeRole && !isMe ? (
@@ -186,10 +186,10 @@ export function TeamClient({
               <ul className="mt-4 flex flex-col">
                 {invites.map((i) => (
                   <li key={i.id} className="rule-dotted flex flex-wrap items-center gap-3 py-[10px]">
-                    <Icon name="link" size={14} className="shrink-0 text-ink-500" />
+                    <Icon name="link" size={14} className="shrink-0 text-ink-600" />
                     <span className="ltr-num align-page min-w-0 flex-1 truncate font-mono text-mono-lg text-ink-900">{i.email}</span>
                     <StatusPill tone="neutral">{t(`role.${i.role}`)}</StatusPill>
-                    <span className="shrink-0 text-xs text-ink-500">{t('team.invite.expires', { when: fullDate(i.expiresAt, locale) })}</span>
+                    <span className="shrink-0 text-xs text-ink-600">{t('team.invite.expires', { when: fullDate(i.expiresAt, locale) })}</span>
                     {i.token ? (
                       <>
                         <code className="ltr-num max-w-[220px] shrink-0 truncate rounded-sm bg-ink-50 px-[6px] py-[2px] font-mono text-mono-sm text-ink-600">
@@ -205,7 +205,7 @@ export function TeamClient({
                         </button>
                       </>
                     ) : (
-                      <span className="shrink-0 text-xs text-ink-500">{t('team.invite.linkOwnerOnly')}</span>
+                      <span className="shrink-0 text-xs text-ink-600">{t('team.invite.linkOwnerOnly')}</span>
                     )}
                   </li>
                 ))}
@@ -238,7 +238,7 @@ function Stat({ k, v, d }: { k: string; v: ReactNode; d?: string }) {
       <dt className="eyebrow">{k}</dt>
       <dd>
         <p className="mt-2 truncate text-stat font-bold tabular-nums text-ink-900">{v}</p>
-        {d ? <p className="mt-1 truncate text-xs text-ink-500">{d}</p> : null}
+        {d ? <p className="mt-1 truncate text-xs text-ink-600">{d}</p> : null}
       </dd>
     </div>
   );

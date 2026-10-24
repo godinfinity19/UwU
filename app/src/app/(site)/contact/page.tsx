@@ -12,10 +12,10 @@ const CONTENT_EN = `<h1>Contact</h1>
 
 <h2>What to write about</h2>
 <ul>
-  <li><strong>Support.</strong> Include your workspace email, what you were doing, and — for an engine problem — the message the Engines page showed. <a href="${mail('Support')}">Email support</a></li>
+  <li><strong>Support.</strong> Include your workspace email and what you were doing. For an engine problem, add the message the Engines page showed. <a href="${mail('Support')}">Email support</a></li>
   <li><strong>A managed server.</strong> Tell us roughly what you want to automate; provisioning is arranged with you directly while it is not automated. <a href="${mail('Managed server')}">Ask about a server</a></li>
-  <li><strong>A custom workflow.</strong> Describe the job in plain words — what starts it, what should happen, and where the result goes. <a href="${mail('Custom workflow')}">Describe a workflow</a></li>
-  <li><strong>A partnership.</strong> Hosting, agencies, engine and app vendors — see <a href="/partners">Partners</a>. <a href="${mail('Partnership')}">Write about a partnership</a></li>
+  <li><strong>A custom workflow.</strong> Describe the job in plain words: what starts it, what should happen, and where the result goes. <a href="${mail('Custom workflow')}">Describe a workflow</a></li>
+  <li><strong>A partnership.</strong> Hosting, agencies, engine and app vendors: see <a href="/partners">Partners</a>. <a href="${mail('Partnership')}">Write about a partnership</a></li>
   <li><strong>Deleting your data.</strong> See <a href="/data-deletion">Data deletion</a> for what you can remove yourself and what to send us.</li>
 </ul>
 
@@ -29,8 +29,8 @@ const CONTENT_AR = `<h1>تواصل معنا</h1>
 <ul>
   <li><strong>الدعم.</strong> اذكر بريد مساحة عملك، وما كنت تفعله، وفي مشكلة المحرّك: الرسالة التي ظهرت في صفحة المحرّكات. <a href="${mail('Support')}">راسل الدعم</a></li>
   <li><strong>خادم مُدار.</strong> أخبرنا تقريبًا بما تريد أتمتته؛ يُرتَّب التجهيز معك مباشرة ما دام غير مؤتمت. <a href="${mail('Managed server')}">اسأل عن خادم</a></li>
-  <li><strong>مسار عمل مخصّص.</strong> اشرح المهمة بكلمات بسيطة — ما الذي يبدؤها، وما الذي يجب أن يحدث، وأين تذهب النتيجة. <a href="${mail('Custom workflow')}">صِف مسارًا</a></li>
-  <li><strong>شراكة.</strong> الاستضافة والوكالات ومطوّرو المحرّكات والتطبيقات — راجع <a href="/partners">الشركاء</a>. <a href="${mail('Partnership')}">راسلنا بشأن شراكة</a></li>
+  <li><strong>مسار عمل مخصّص.</strong> اشرح المهمة بكلمات بسيطة: ما الذي يبدؤها، وما الذي يجب أن يحدث، وأين تذهب النتيجة. <a href="${mail('Custom workflow')}">صِف مسارًا</a></li>
+  <li><strong>شراكة.</strong> الاستضافة والوكالات ومطوّرو المحرّكات والتطبيقات: راجع <a href="/partners">الشركاء</a>. <a href="${mail('Partnership')}">راسلنا بشأن شراكة</a></li>
   <li><strong>حذف بياناتك.</strong> راجع <a href="/data-deletion">حذف البيانات</a> لمعرفة ما تستطيع حذفه بنفسك وما ترسله إلينا.</li>
 </ul>
 

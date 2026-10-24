@@ -142,7 +142,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             className="sheet relative z-10 w-full max-w-[560px] overflow-hidden rounded-shell"
           >
             <div className="flex items-center gap-3 border-b border-ink-900/[0.07] px-4">
-              <Icon name="search" size={16} className="shrink-0 text-ink-500" />
+              <Icon name="search" size={16} className="shrink-0 text-ink-600" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -150,13 +150,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 aria-label={t('action.search')}
                 className="h-[52px] w-full border-0 bg-transparent text-body text-ink-900 outline-none placeholder:text-ink-500"
               />
-              <kbd className="ltr-num shrink-0 rounded-sm border border-ink-900/10 bg-white/70 px-[5px] py-px font-mono text-mono-xs text-ink-500">
+              <kbd className="ltr-num shrink-0 rounded-sm border border-ink-900/10 bg-white/70 px-[5px] py-px font-mono text-mono-xs text-ink-600">
                 esc
               </kbd>
             </div>
 
             <div ref={list} className="max-h-[46vh] overflow-y-auto p-2">
-              {results.length === 0 ? <p className="px-3 py-8 text-center text-body text-ink-500">{t('cmd.empty')}</p> : null}
+              {results.length === 0 ? <p className="px-3 py-8 text-center text-body text-ink-600">{t('cmd.empty')}</p> : null}
 
               {results.map((r, i) => {
                 const header = r.group !== lastGroup ? r.group : null;
@@ -178,17 +178,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                         on ? 'bg-white/90 shadow-hair' : 'hover:bg-white/60',
                       )}
                     >
-                      <Icon name={r.icon} size={15} className="shrink-0 text-ink-500" />
+                      <Icon name={r.icon} size={15} className="shrink-0 text-ink-600" />
                       <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.label}</span>
-                      {r.sub ? <span className="shrink-0 truncate font-mono text-mono-sm text-ink-500">{r.sub}</span> : null}
-                      {on ? <Icon name="arrow-right" size={12} className="shrink-0 text-ink-500 rtl:rotate-180" /> : null}
+                      {r.sub ? <span className="shrink-0 truncate font-mono text-mono-sm text-ink-600">{r.sub}</span> : null}
+                      {on ? <Icon name="arrow-right" size={12} className="shrink-0 text-ink-600 rtl:rotate-180" /> : null}
                     </button>
                   </div>
                 );
               })}
             </div>
 
-            <div className="border-t border-ink-900/[0.07] px-4 py-2 font-mono text-mono-sm text-ink-500">{t('cmd.hint')}</div>
+            <div className="border-t border-ink-900/[0.07] px-4 py-2 font-mono text-mono-sm text-ink-600">{t('cmd.hint')}</div>
           </motion.div>
         </div>
       ) : null}

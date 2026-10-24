@@ -8,14 +8,19 @@ import { Uwu } from '@/components/uwu/Uwu';
 import { Section } from '../Section';
 import { SITE_URLS, siteCopy } from '../content';
 
-/** The last ask, on the one ink pane of the page — with the mascot, who greets on every entry screen too. */
-export function CallToAction() {
+/**
+ * The last ask, on the one ink pane of the page. The mascot greets here only on
+ * the landing (`mascot`): it has a few places of its own (ADR-084 — the
+ * landing's last block, the support and community page, sign-up and the 404),
+ * and every other page ends on the ask alone.
+ */
+export function CallToAction({ mascot = false, block = false }: { mascot?: boolean; block?: boolean }) {
   const { locale } = usePrefs();
   const t = useT();
   const copy = siteCopy(locale);
 
   return (
-    <Section pad="tight">
+    <Section pad="tight" block={block ? 'start' : undefined} fill={false}>
       <RevealBlock>
         <div className="on-ink relative isolate overflow-hidden rounded-canvas px-6 py-12 sm:px-12 lg:py-16">
           {/* the sky field, seen through the one dark pane — atmosphere, never a fill (ADR-062) */}
@@ -40,9 +45,11 @@ export function CallToAction() {
                 </ButtonLink>
               </div>
             </div>
-            <div className="hidden justify-self-center lg:block">
-              <Uwu state="welcome" size={168} label={t('mascot.welcome')} />
-            </div>
+            {mascot ? (
+              <div className="hidden justify-self-center lg:block">
+                <Uwu state="welcome" size={168} label={t('mascot.welcome')} />
+              </div>
+            ) : null}
           </div>
         </div>
       </RevealBlock>

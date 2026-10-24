@@ -71,7 +71,7 @@ export function ForgotPasswordForm() {
           </div>
         ) : null}
 
-        <p className="text-xs leading-relaxed text-ink-500">{t('auth.forgot.note')}</p>
+        <p className="text-xs leading-relaxed text-ink-600">{t('auth.forgot.note')}</p>
       </form>
 
       <div className="mt-5 border-t border-ink-150 pt-4 text-center text-body text-ink-600">

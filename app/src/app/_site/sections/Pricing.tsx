@@ -2,10 +2,11 @@
 
 import { cn } from '@/lib/cn';
 import { usePrefs, useT } from '@/lib/prefs';
-import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 
+import { MoreLink } from '../MoreLink';
 import { Section, SectionHead } from '../Section';
 import { LIVE_PLAN, PLAN_ORDER, SITE_URLS, siteCopy, type PlanId } from '../content';
 
@@ -15,21 +16,27 @@ import { LIVE_PLAN, PLAN_ORDER, SITE_URLS, siteCopy, type PlanId } from '../cont
  * the only one with a sign-up button; the others carry "Not live yet" and route
  * to a person. No price is printed that nobody can pay.
  */
-export function Pricing({ as = 'section' }: { as?: 'section' | 'page' }) {
+export function Pricing({ as = 'section', block = false }: { as?: 'section' | 'page'; block?: boolean }) {
   const { locale } = usePrefs();
   const copy = siteCopy(locale).pricing;
 
   return (
-    <Section id="pricing" className="scroll-mt-24" pad={as === 'page' ? 'page' : 'default'}>
+    <Section id="pricing" block={block ? 'pricing' : undefined} pad={as === 'page' ? 'page' : 'default'}>
       <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} align="center" level={as === 'page' ? 'h1' : 'h2'} />
 
-      <RevealGroup className="mx-auto mt-12 grid max-w-[1040px] gap-4 lg:grid-cols-3">
+      <RevealGroup className="mx-auto mt-10 grid max-w-[1040px] gap-4 lg:grid-cols-3">
         {PLAN_ORDER.map((plan) => (
           <RevealItem key={plan} className="flex">
             <PlanCard plan={plan} titleLevel={as === 'page' ? 'h2' : 'h3'} />
           </RevealItem>
         ))}
       </RevealGroup>
+
+      {as === 'section' ? (
+        <RevealBlock className="mt-6 flex justify-center">
+          <MoreLink href="/pricing">{copy.more}</MoreLink>
+        </RevealBlock>
+      ) : null}
     </Section>
   );
 }
@@ -44,7 +51,7 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
     <article
       className={cn(
         'card flex w-full flex-col p-6',
-        live ? 'shadow-card ring-2 ring-brand-500/70' : 'opacity-[0.94]',
+        live && 'shadow-card ring-2 ring-brand-500/70',
       )}
     >
       <div className="flex items-center justify-between gap-3">
@@ -56,12 +63,12 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
           </span>
         )}
       </div>
-      <p className={cn('mt-4 font-semibold tracking-tight', live ? 'text-kpi text-ink-900' : 'text-tile text-ink-500')}>
+      <p className={cn('mt-4 font-semibold tracking-tight', live ? 'text-kpi text-ink-900' : 'text-tile text-ink-600')}>
         {live ? t('bill.free') : copy.pricing.announced}
       </p>
       <p className="mt-2 text-body leading-relaxed text-ink-600">{t(`bill.plan.${plan}.sub`)}</p>
 
-      <ul className="mt-6 flex flex-col gap-2.5 border-t border-ink-900/[0.06] pt-5">
+      <ul className="mb-8 mt-6 flex flex-col gap-2.5 border-t border-ink-900/[0.06] pt-5">
         {copy.pricing.rows[plan].map((row) => (
           <li key={row} className="flex items-start gap-2.5 text-body text-ink-700">
             <Icon name="check" size={14} strokeWidth={2.4} className={cn('mt-[3px] shrink-0', live ? 'text-success-ink' : 'text-ink-400')} />
@@ -73,7 +80,7 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
       <ButtonLink
         href={live ? SITE_URLS.signup : SITE_URLS.contact}
         variant={live ? 'solid' : 'outline'}
-        className="mt-8 w-full"
+        className="mt-auto w-full"
       >
         {live ? copy.startFree : t('action.contactSales')}
       </ButtonLink>

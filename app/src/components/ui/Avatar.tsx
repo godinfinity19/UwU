@@ -12,13 +12,16 @@ export function Avatar({ name, size = 30 }: { name: string; size?: number }) {
   /* Deterministic tint from the name — the same person is the same colour on
      every screen, and nobody has to upload anything to have an identity. */
   const hash = [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  /* The initial is painted, not written (CLAUDE.md, "a control is named by what it
+     shows"): the name sits beside the avatar, so the letter is decoration — no
+     text node for a screen reader, voice control or the contrast check to read. */
   return (
     <span
       style={{ width: size, height: size }}
       className={cn('grid shrink-0 place-items-center rounded-full text-white', AVATAR_FILL[hash % 5])}
       aria-hidden
     >
-      <span className="text-xs font-semibold">{name.trim().slice(0, 1)}</span>
+      <span data-initial={name.trim().slice(0, 1)} className="text-xs font-semibold before:content-[attr(data-initial)]" />
     </span>
   );
 }

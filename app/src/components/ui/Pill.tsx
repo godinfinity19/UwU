@@ -18,7 +18,7 @@ const toneClass: Record<Tone, string> = {
   warn: 'border-warning-line bg-warning-wash text-warning-ink',
   bad: 'border-critical-line bg-critical-wash text-critical-ink',
   info: 'border-info-line bg-info-wash text-info-ink',
-  muted: 'border-dashed border-ink-300 bg-ink-50 text-ink-500',
+  muted: 'border-dashed border-ink-300 bg-ink-50 text-ink-600',
 };
 
 const toneIcon: Record<Tone, IconName> = {
@@ -60,7 +60,7 @@ export function Tag({ children, className, caps = true }: { children: ReactNode;
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center rounded-sm border border-ink-150 bg-white/70 px-[6px] py-[2px] font-mono text-ink-500',
+        'inline-flex shrink-0 items-center rounded-sm border border-ink-150 bg-white/70 px-[6px] py-[2px] font-mono text-ink-600',
         caps ? 'text-mono-xs uppercase tracking-wide' : 'text-mono-lg',
         className,
       )}
@@ -76,7 +76,7 @@ export function CountChip({ children, tone }: { children: ReactNode; tone?: 'war
     <span
       className={cn(
         'ms-auto shrink-0 rounded-sm border px-[6px] py-[1px] font-mono text-mono-xs tabular-nums',
-        tone === 'warn' ? 'border-warning-line bg-warning-wash text-warning-ink' : 'border-ink-150 bg-ink-50 text-ink-500',
+        tone === 'warn' ? 'border-warning-line bg-warning-wash text-warning-ink' : 'border-ink-150 bg-ink-50 text-ink-600',
       )}
     >
       {children}
@@ -101,7 +101,7 @@ export function Delta({
   const colour = onInk
     ? 'text-white/70'
     : flat
-      ? 'text-ink-500'
+      ? 'text-ink-600'
       : up
         ? 'text-success-ink'
         : 'text-critical-ink';

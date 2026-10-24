@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
 import { hangUnder, useAnchorRect } from '@/lib/anchor';
@@ -22,11 +23,15 @@ const LOCALE_LABEL: Record<Locale, string> = { en: 'EN', ar: 'عربي' };
 
 /**
  * A floating glass capsule. It never condenses — the site has no page title to
- * slide in — but it does gain a shadow once content scrolls under it, which is
- * the one cue a pane needs to read as *over* the page rather than part of it.
- * Below 1024px the links move into a thick-glass sheet under the bar: five
- * links, the language switch and two buttons do not fit one line at a tablet's
- * 768px — they overlapped there, and the checks only looked at 1440 and 390.
+ * slide in — but once content scrolls under it, it gains a shadow (the cue a
+ * pane needs to read as *over* the page) and the thick fill (`.over-words`):
+ * clear glass is for sky, and over words, a card or an ink pane its own words
+ * would sit on smudges (ADR-083). At the top of a page it is clear.
+ *
+ * Six pages are named in it (ADR-084: the site is pages now, not anchors on
+ * one), so below 1280px the links move into a thick-glass sheet under the bar:
+ * six links, the language switch and two buttons do not fit one line at a
+ * laptop's 1024px. The page you are on is marked (`aria-current`).
  */
 export function SiteNav() {
   const { locale, setLocale } = usePrefs();
@@ -34,6 +39,7 @@ export function SiteNav() {
   const copy = siteCopy(locale);
   const [scrolled, setScrolled] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
+  const here = usePathname();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -48,29 +54,35 @@ export function SiteNav() {
         <div
           ref={bar}
           className={cn(
-            'glass flex h-[58px] items-center gap-2 rounded-full border px-2.5 transition-[box-shadow] duration-240 ease-brand',
-            scrolled && 'shadow-card',
+            'glass flex h-[58px] items-center gap-2 rounded-full border px-2.5 transition-[box-shadow,background-color] duration-240 ease-brand',
+            scrolled && 'over-words shadow-card',
           )}
         >
-          <Link
-            href="/"
-            aria-label="UwUMat9"
-            className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pe-2 ps-1 outline-offset-4"
-          >
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pe-2 ps-1 outline-offset-4">
             <Logomark size={34} />
-            <span className="text-sub font-bold tracking-tight text-ink-900">UwUMat9</span>
+            <span className="flex flex-col">
+              <span className="text-sub font-bold leading-tight tracking-tight text-ink-900">UwUMat9</span>
+              <span className="hidden text-[10px] font-semibold uppercase leading-tight text-ink-600 sm:block ltr:tracking-caps">{t('app.tagline')}</span>
+            </span>
           </Link>
 
-          <nav aria-label={t('a11y.navigate')} className="hidden items-center gap-1 ps-4 lg:flex">
-            {copy.nav.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                className="rounded-full px-3 py-2 text-body font-medium text-ink-600 transition-colors duration-150 ease-brand hover:bg-white/60 hover:text-ink-900"
-              >
-                {l.label}
-              </Link>
-            ))}
+          <nav aria-label={t('a11y.navigate')} className="hidden items-center gap-0.5 ps-3 xl:flex">
+            {copy.nav.map((l) => {
+              const current = here === l.href;
+              return (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  aria-current={current ? 'page' : undefined}
+                  className={cn(
+                    'rounded-full px-3 py-2 text-body font-medium transition-colors duration-150 ease-brand',
+                    current ? 'bg-white/70 text-ink-900 shadow-hair' : 'text-ink-700 hover:bg-white/60 hover:text-ink-900',
+                  )}
+                >
+                  {l.label}
+                </Link>
+              );
+            })}
           </nav>
 
           <div className="ms-auto flex shrink-0 items-center gap-2">
@@ -102,7 +114,7 @@ function LocaleSwitch({ locale, onChange }: { locale: Locale; onChange: (l: Loca
           onClick={() => onChange(l)}
           className={cn(
             'h-[30px] min-w-[36px] rounded-full px-2.5 text-xs font-semibold transition-colors duration-150 ease-brand',
-            locale === l ? 'bg-ink-900 text-white' : 'text-ink-500 hover:text-ink-900',
+            locale === l ? 'bg-ink-900 text-white' : 'text-ink-600 hover:text-ink-900',
           )}
         >
           {LOCALE_LABEL[l]}
@@ -125,6 +137,7 @@ function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const { locale } = usePrefs();
   const t = useT();
   const copy = siteCopy(locale);
+  const here = usePathname();
   const reduce = useReduce();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -133,7 +146,7 @@ function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const rect = useAnchorRect(bar, open);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <IconButton
         ref={trigger}
         name={open ? 'close' : 'rows'}
@@ -161,8 +174,12 @@ function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
                 <Link
                   key={l.href}
                   href={l.href}
+                  aria-current={here === l.href ? 'page' : undefined}
                   onClick={() => setOpen(false)}
-                  className="block rounded-in px-3 py-[10px] text-card font-medium text-ink-800 transition-colors duration-150 ease-brand hover:bg-white/70"
+                  className={cn(
+                    'block rounded-in px-3 py-[10px] text-card font-medium transition-colors duration-150 ease-brand hover:bg-white/70',
+                    here === l.href ? 'bg-white/70 text-ink-900' : 'text-ink-800',
+                  )}
                 >
                   {l.label}
                 </Link>

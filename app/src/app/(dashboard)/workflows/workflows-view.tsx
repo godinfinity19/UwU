@@ -66,7 +66,7 @@ export function WorkflowsView() {
                     <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
                       <Tag>{t('wf.version', { n: i.templateVersion })}</Tag>
                       {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
-                      <span className="ltr-num font-mono text-mono-sm text-ink-500">{shortDate(i.installedAt, locale)}</span>
+                      <span className="ltr-num font-mono text-mono-sm text-ink-600">{shortDate(i.installedAt, locale)}</span>
                       {connection && workflowId ? (
                         <Button size="sm" variant="ghost" icon="eye" onClick={() => viewer.open(connection, { id: workflowId, name })}>
                           {t('wf.view.open')}
@@ -149,11 +149,11 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
       </div>
       <div>
         <h3 className="text-card font-semibold text-ink-900">{t(`tpl.${entry.id}.name`)}</h3>
-        <p className="mt-1 text-xs leading-relaxed text-ink-500">{t(`tpl.${entry.id}.desc`)}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-600">{t(`tpl.${entry.id}.desc`)}</p>
       </div>
-      <dl className="mt-auto flex flex-col gap-1.5 text-xs text-ink-500">
+      <dl className="mt-auto flex flex-col gap-1.5 text-xs text-ink-600">
         <div className="flex flex-wrap items-center gap-1.5">
-          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-500">{t('wf.engines')}</dt>
+          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-600">{t('wf.engines')}</dt>
           {entry.engines.map((e) => (
             <dd key={e}>
               <Tag caps={false}>
@@ -163,7 +163,7 @@ function TemplateCard({ entry }: { entry: TemplateEntry }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-500">{t('wf.needs')}</dt>
+          <dt className="font-mono text-mono-sm uppercase tracking-caps text-ink-600">{t('wf.needs')}</dt>
           {entry.needs.map((n) => (
             <dd key={n}>{t(`needs.${n}`)}</dd>
           ))}

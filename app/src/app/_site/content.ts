@@ -5,27 +5,34 @@ import {
   SURFACE_ORDER,
   isEngineId,
   stateOf,
+  type BuiltEngineId,
   type RegistryItemId,
   type SurfaceId,
 } from '@/lib/engines/registry';
 import type { Locale } from '@/lib/i18n';
-import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, type TemplateEntry, type TemplateId } from '@/lib/templates/catalog';
+import type { SitePath } from '@/lib/seo/crawlers';
+import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, type TemplateEntry } from '@/lib/templates/catalog';
 import type { RunStatus } from '@/lib/workspace/types';
 
 /**
  * ── The public site's own copy ───────────────────────────────────────────────
  *
- * What lives here is what only the site says: the pitch, section heads, the FAQ,
- * the footer. What the PRODUCT calls things — template names, engine blurbs, run
- * statuses, plan names, the "Soon" word — is read from `lib/messages.ts` through
- * `useT()`, so a customer never meets one name on the site and another in the
- * dashboard. Whether anything exists is read from `lib/engines/registry` and
- * `lib/templates/catalog` (ADR-058); every sentence that names engines is
- * composed from the registry through `lib/engines/names`, so flipping an engine
- * to built rewrites the prose in the same commit — Make's did (ADR-065).
+ * What lives here is what only the site says: the pitch, the landing's
+ * sections, the navigation and the footer. What the PRODUCT calls things —
+ * template names, engine blurbs, run statuses, plan names, the "Soon" word — is
+ * read from `lib/messages.ts` through `useT()`, so a customer never meets one
+ * name on the site and another in the dashboard. Whether anything exists is read
+ * from `lib/engines/registry` and `lib/templates/catalog` (ADR-058); every
+ * sentence that names engines is composed from the registry through
+ * `lib/engines/names`, so flipping an engine to built rewrites the prose in the
+ * same commit.
  *
  * Two complete voices (ADR-057) behind one type — `SiteCopy` — so a sentence
- * that exists in English exists in Arabic, by the compiler.
+ * that exists in English exists in Arabic, by the compiler. The FAQ lives in
+ * `faq.ts`; a page's own words live beside the page.
+ *
+ * Copy rules from the UX skills (ADR-084): no long dashes in sentences, no
+ * filler verbs, one concrete claim per line.
  */
 
 export const SITE_URLS = {
@@ -38,11 +45,14 @@ export const SITE_URLS = {
 /** The company behind the product — the footer's line and the structured data's `legalName`. */
 export const LEGAL_NAME = 'UwU Technologies LLC';
 
+/** An address on the site: a page, or a place on one. Typed, so a link to a page that does not exist does not compile. */
+export type SiteHref = SitePath | `${SitePath}#${string}`;
+
 /* ── composing engine names ─────────────────────────────────────────────── */
 
-const builtNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale);
-const builtOrNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale, 'or');
-const soonNames = (locale: Locale): string => joinNames(engineNamesIn('soon'), locale);
+export const builtNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale);
+export const builtOrNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale, 'or');
+export const soonNames = (locale: Locale): string => joinNames(engineNamesIn('soon'), locale);
 
 /* ── names of registry items ────────────────────────────────────────────── */
 
@@ -55,6 +65,8 @@ const SURFACE_NAMES: Record<Locale, Record<SurfaceId, string>> = {
     webhookApi: 'Webhook API',
     aiBuilder: 'AI workflow builder',
     selfHealing: 'Self-healing runs',
+    helpCenter: 'Help centre',
+    discord: 'Discord community',
   },
   ar: {
     managedServers: 'خوادم مُدارة',
@@ -63,6 +75,8 @@ const SURFACE_NAMES: Record<Locale, Record<SurfaceId, string>> = {
     webhookApi: 'واجهة Webhook',
     aiBuilder: 'بناء المسارات بالذكاء الاصطناعي',
     selfHealing: 'تشغيلات ذاتية الإصلاح',
+    helpCenter: 'مركز المساعدة',
+    discord: 'مجتمع Discord',
   },
 };
 
@@ -80,44 +94,83 @@ export function registryItemName(id: RegistryItemId, locale: Locale): string {
  */
 export type CapabilityRef = { kind: 'registry'; id: RegistryItemId } | { kind: 'fact' };
 
-export const CAPABILITY_IDS = ['honesty', 'sealed', 'payloads', 'roles', 'servers', 'slots'] as const;
+/** The first id leads the bento (it gets the large tile); the rest follow in order. */
+export const CAPABILITY_IDS = ['payloads', 'sealed', 'honesty', 'roles', 'servers', 'slots'] as const;
 export type CapabilityId = (typeof CAPABILITY_IDS)[number];
+/** The landing's bento leaves the servers tile out: the block right after it is that tile at full size. */
+export const LANDING_CAPABILITY_IDS: readonly CapabilityId[] = CAPABILITY_IDS.filter((id) => id !== 'servers');
 
-/** The console in the hero is a fixture: product atoms, invented rows, nothing live. */
-export type ConsoleRow = { template: TemplateId; status: Extract<RunStatus, 'succeeded' | 'running' | 'failed'>; when: string };
+export type NavItem = { readonly label: string; readonly href: SiteHref };
 
-export type Faq = { q: string; a: string };
+/* ── the example workspace ───────────────────────────────────────────────── */
 
-/** The FAQ page's topics beyond the landing's five (which open the page as "Getting started"). */
-export const FAQ_GROUPS = ['security', 'engines', 'billing'] as const;
-export type FaqGroup = (typeof FAQ_GROUPS)[number];
+/** An example business on the landing and the product pages — invented, and labelled as an example wherever it is shown. */
+export const EXAMPLE_IDS = ['store', 'clinic', 'creator'] as const;
+export type ExampleId = (typeof EXAMPLE_IDS)[number];
+/** A workflow in an example runs on a built engine: an example never shows a Soon engine working. */
+export type ExampleFlow = { readonly name: string; readonly engine: BuiltEngineId; readonly today: number };
+export type ExampleRun = { readonly flow: 0 | 1 | 2; readonly status: Extract<RunStatus, 'succeeded' | 'running'>; readonly when: string };
+export type ExampleBusiness = {
+  readonly tab: string;
+  readonly name: string;
+  readonly asks: readonly [string, string, string];
+  readonly flows: readonly [ExampleFlow, ExampleFlow, ExampleFlow];
+  readonly runs: readonly ExampleRun[];
+};
 
 export type SiteCopy = {
-  nav: readonly { label: string; href: string }[];
+  nav: readonly NavItem[];
   signIn: string;
   startFree: string;
   seeHow: string;
   built: string;
-  hero: { eyebrow: string; title: readonly [string, string]; lede: string; proof: readonly string[] };
-  console: { org: string; setup: string; rows: readonly ConsoleRow[]; sealed: string; synced: string };
-  engines: { eyebrow: string; title: string; lede: string; surfaces: string };
-  steps: { eyebrow: string; title: string; bodies: readonly [string, string, string] };
-  capabilities: { eyebrow: string; title: string; lede: string; items: Record<CapabilityId, { ref: CapabilityRef; title: string; body: string }> };
-  templates: { eyebrow: string; title: string; lede: string; custom: readonly [string, string, string] };
-  servers: { eyebrow: string; title: string; card: readonly string[] };
-  pricing: { eyebrow: string; title: string; lede: string; notLive: string; announced: string; rows: Record<PlanId, readonly string[]> };
-  faq: {
+  /** the side index of the landing's blocks, for a screen reader */
+  blocks: { label: string; names: Record<LandingBlock, string> };
+  hero: { eyebrow: string; title: readonly [string, string]; lede: string; legend: string };
+  engines: { eyebrow: string; title: string; lede: string; surfaces: string; more: string };
+  how: { eyebrow: string; title: string; bodies: readonly [string, string, string]; more: string };
+  example: {
+    label: string;
+    note: string;
+    tabs: string;
+    asked: string;
+    running: string;
+    today: string;
+    recent: string;
+    healthy: string;
+    you: string;
+    we: string;
+    businesses: Record<ExampleId, ExampleBusiness>;
+  };
+  capabilities: {
     eyebrow: string;
     title: string;
+    lede: string;
     more: string;
-    /** the landing's five — and the FAQ page's first group */
-    start: string;
-    items: readonly Faq[];
-    groups: Record<FaqGroup, { title: string; items: readonly Faq[] }>;
+    /** the lead tile's picture: what crosses from the engine to the panel, and what stays */
+    flow: { engine: string; panel: string; crosses: string; stays: string; crossing: readonly [string, string, string]; staying: readonly [string, string, string] };
+    items: Record<CapabilityId, { ref: CapabilityRef; title: string; body: string }>;
   };
+  templates: { eyebrow: string; title: string; lede: string; custom: readonly [string, string, string]; more: string };
+  servers: {
+    eyebrow: string;
+    title: string;
+    lede: string;
+    more: string;
+    modes: Record<ServerMode, { name: string; title: string; body: string; points: readonly [string, string, string] }>;
+  };
+  pricing: { eyebrow: string; title: string; lede: string; notLive: string; announced: string; more: string; rows: Record<PlanId, readonly string[]> };
   cta: { title: string; lede: string };
-  footer: { blurb: string; cols: readonly { title: string; links: readonly { label: string; href: string }[] }[]; rights: string };
+  footer: { blurb: string; cols: readonly { title: string; links: readonly NavItem[] }[]; rights: string };
 };
+
+/** The landing's blocks, top to bottom — each one screen on a desktop (ADR-084). */
+export const LANDING_BLOCKS = ['hero', 'engines', 'how', 'capabilities', 'workflows', 'servers', 'pricing', 'faq', 'start'] as const;
+export type LandingBlock = (typeof LANDING_BLOCKS)[number];
+
+/** ADR-080: a server we run for the customer, or n8n the customer installs and lets us into. */
+export const SERVER_MODES = ['managed', 'selfManaged'] as const;
+export type ServerMode = (typeof SERVER_MODES)[number];
 
 /** The planned ladder — names and one-liners come from `bill.plan.*` in the message table. */
 export const PLAN_ORDER = ['starter', 'business', 'scale'] as const;
@@ -125,138 +178,241 @@ export type PlanId = (typeof PLAN_ORDER)[number];
 /** Only the free tier is live. Everything else is a plan, and is labelled one. */
 export const LIVE_PLAN: PlanId = 'starter';
 
-const HREF = { engines: '/#engines', how: '/#how', workflows: '/#workflows', servers: '/#servers', pricing: '/pricing', faq: '/faq' } as const;
+const HREF = {
+  product: '/features',
+  how: '/how-it-works',
+  workflows: '/catalogue',
+  servers: '/managed-servers',
+  security: '/security',
+  pricing: '/pricing',
+  faq: '/faq',
+  community: '/community',
+  whitepaper: '/whitepaper',
+  legal: '/legal',
+} as const satisfies Record<string, SiteHref>;
 
 const EN: SiteCopy = {
   nav: [
-    { label: 'Engines', href: HREF.engines },
+    { label: 'Product', href: HREF.product },
     { label: 'How it works', href: HREF.how },
     { label: 'Workflows', href: HREF.workflows },
     { label: 'Servers', href: HREF.servers },
+    { label: 'Security', href: HREF.security },
     { label: 'Pricing', href: HREF.pricing },
   ],
   signIn: 'Sign in',
   startFree: 'Start free',
   seeHow: 'See how it works',
   built: 'Built',
-  hero: {
-    eyebrow: 'The automation control plane',
-    title: ['Connect an engine.', 'Install a workflow. Watch it run.'],
-    lede: `UwUMat9 connects the automation engine you already run — ${builtNames('en')} today, ${soonNames('en')} as their adapters land — installs the workflow your business needs, asks for exactly the permissions it takes, and shows you a simple panel while it runs. No nodes. No HTTP. No APIs to learn.`,
-    proof: ['Keys sealed with AES-256-GCM', 'Runs synced without their data', 'An honest “Soon” on everything unbuilt'],
+  blocks: {
+    label: 'Sections of this page',
+    names: {
+      hero: 'Control the Eco',
+      engines: 'Engines',
+      how: 'How it works',
+      capabilities: 'What you get',
+      workflows: 'Workflows',
+      servers: 'Servers',
+      pricing: 'Pricing',
+      faq: 'Questions',
+      start: 'Start',
+    },
   },
-  console: {
-    org: 'Nile Street Bakery',
-    setup: 'Setup',
-    rows: [
-      { template: 'order-confirmation', status: 'succeeded', when: '2 min ago' },
-      { template: 'lead-capture', status: 'running', when: 'now' },
-      { template: 'daily-report', status: 'succeeded', when: '06:00' },
-      { template: 'appointment-reminders', status: 'failed', when: 'yesterday' },
-    ],
-    sealed: 'Key sealed · AES-256-GCM',
-    synced: 'Synced · no payloads',
+  hero: {
+    eyebrow: 'Control the Eco',
+    title: ['Your business on autopilot.', 'You keep the controls.'],
+    lede: `Describe the job. We build the workflow on ${builtOrNames('en')}, install it where it runs, and give you one clear panel to watch it.`,
+    legend: 'Engines in the picture',
   },
   engines: {
     eyebrow: 'Engines',
-    title: 'Your engine, not ours.',
-    lede: 'Workflows run on an engine you own or rent — we install, configure and watch them there. One adapter per engine behind one port, so your workspace never changes when the engine does.',
-    surfaces: 'Control plane',
+    title: 'One panel. Every engine you run.',
+    lede: `Workflows run on ${builtNames('en')} today, on your own account or, soon, on a server we run for you. Each engine plugs in through its official API, so your panel stays the same when the engine changes.`,
+    surfaces: 'Also in the control plane',
+    more: 'See the product',
   },
-  steps: {
+  how: {
     eyebrow: 'How it works',
-    title: 'Three steps, in the order you would guess.',
+    title: 'You describe it. We build it. It runs.',
     bodies: [
-      'Paste the address and an API key. We test it on the spot, seal the key, and never send it anywhere else.',
-      'Pick a template from the catalogue, or describe what you need and we build it with you. You grant only the permissions it takes.',
-      'Every run syncs with its status and timing. What flowed through it stays on your engine — we never copy the data.',
+      `Connect your ${builtOrNames('en')} account with its address and key. We test it, seal the key, and send it nowhere else.`,
+      'Pick a workflow from the catalogue, or describe the job in plain words and we build it with you.',
+      'Every run reports its status and timing to your panel. The data it carries stays on your engine.',
     ],
+    more: 'How it works, step by step',
+  },
+  example: {
+    label: 'Example workspace',
+    note: 'Illustrative data',
+    tabs: 'Example businesses',
+    asked: 'What you asked for',
+    running: 'What runs now',
+    today: 'today',
+    recent: 'Recent runs',
+    healthy: 'All workflows healthy',
+    you: 'You wrote three sentences.',
+    we: 'We built, tested and installed three workflows, and we watch them.',
+    businesses: {
+      store: {
+        tab: 'Online store',
+        name: 'Atlas Apparel',
+        asks: ['Confirm every new order by message.', 'Tell me when a size runs low.', 'Send me yesterday’s sales at eight every morning.'],
+        flows: [
+          { name: 'Order confirmation', engine: 'n8n', today: 38 },
+          { name: 'Low stock alert', engine: 'make', today: 2 },
+          { name: 'Morning sales report', engine: 'n8n', today: 1 },
+        ],
+        runs: [
+          { flow: 0, status: 'running', when: 'now' },
+          { flow: 0, status: 'succeeded', when: '2 min ago' },
+          { flow: 1, status: 'succeeded', when: '41 min ago' },
+          { flow: 2, status: 'succeeded', when: '08:00' },
+        ],
+      },
+      clinic: {
+        tab: 'Clinic',
+        name: 'Cedar Dental',
+        asks: ['Remind patients the day before.', 'Put new bookings in our calendar.', 'Ask for a review after each visit.'],
+        flows: [
+          { name: 'Appointment reminders', engine: 'n8n', today: 24 },
+          { name: 'Booking to calendar', engine: 'make', today: 9 },
+          { name: 'Review request', engine: 'n8n', today: 11 },
+        ],
+        runs: [
+          { flow: 1, status: 'running', when: 'now' },
+          { flow: 0, status: 'succeeded', when: '6 min ago' },
+          { flow: 2, status: 'succeeded', when: '18 min ago' },
+          { flow: 0, status: 'succeeded', when: '09:30' },
+        ],
+      },
+      creator: {
+        tab: 'Creator',
+        name: 'Studio Noor',
+        asks: ['Save every new lead from my form.', 'Post the weekly episode everywhere.', 'Send me the week’s numbers on Sunday.'],
+        flows: [
+          { name: 'Lead capture', engine: 'make', today: 7 },
+          { name: 'Episode publishing', engine: 'n8n', today: 1 },
+          { name: 'Weekly report', engine: 'n8n', today: 1 },
+        ],
+        runs: [
+          { flow: 0, status: 'succeeded', when: '3 min ago' },
+          { flow: 1, status: 'running', when: 'now' },
+          { flow: 0, status: 'succeeded', when: '1 hr ago' },
+          { flow: 2, status: 'succeeded', when: 'Sun 18:00' },
+        ],
+      },
+    },
   },
   capabilities: {
     eyebrow: 'What you get',
     title: 'Built for people who run a business, not a server.',
-    lede: 'Every tile says whether it is built today. The product and this page read the same registry, so they cannot disagree.',
+    lede: 'Every tile says whether it works today. This page and the product read the same list, so they cannot disagree.',
+    more: 'How we keep it safe',
+    flow: {
+      engine: 'Your engine',
+      panel: 'Your panel',
+      crosses: 'Crosses to your panel',
+      stays: 'Stays on your engine',
+      crossing: ['Status', 'Timing', 'Name'],
+      staying: ['Orders', 'Messages', 'Records'],
+    },
     items: {
-      honesty: { ref: { kind: 'fact' }, title: 'Honest status, everywhere', body: 'Anything not built is shown, locked and labelled Soon — on this page and inside the product.' },
-      sealed: { ref: { kind: 'fact' }, title: 'Sealed credentials', body: 'Engine keys are encrypted with AES-256-GCM before they are stored, and rotated without downtime.' },
-      payloads: { ref: { kind: 'fact' }, title: 'Runs without the data', body: 'We sync status, timing and names. Payloads — and whatever secrets they carry — never leave your engine.' },
-      roles: { ref: { kind: 'fact' }, title: 'Workspaces and roles', body: 'Owner, admin, member, viewer. Every action is checked on the server, never only hidden in the interface.' },
-      servers: { ref: { kind: 'registry', id: 'managedServers' }, title: 'Managed servers', body: 'A server you own, bought through us, with the engine installed and kept healthy by our platform.' },
-      slots: { ref: { kind: 'registry', id: 'cloudSlots' }, title: 'Capability slots', body: 'Connect Google, Microsoft, Meta or your store once; every workflow that needs them asks for the exact scope.' },
+      payloads: {
+        ref: { kind: 'fact' },
+        title: 'Your data never leaves your engine',
+        body: 'We read whether a run worked, when, and what it was called. The orders, messages and records it carried stay where they are.',
+      },
+      sealed: { ref: { kind: 'fact' }, title: 'Sealed keys', body: 'Engine keys are encrypted with AES-256-GCM before they are stored, and the key that seals them rotates without downtime.' },
+      honesty: { ref: { kind: 'fact' }, title: 'Honest status', body: 'Anything not built is shown, locked and labelled Soon, on this site and inside the product.' },
+      roles: { ref: { kind: 'fact' }, title: 'Workspaces and roles', body: 'Owner, admin, member, viewer. Every action is checked on the server, not only hidden in the interface.' },
+      servers: { ref: { kind: 'registry', id: 'managedServers' }, title: 'Managed servers', body: 'A server dedicated to your business and run by us, powered by n8n.' },
+      slots: { ref: { kind: 'registry', id: 'cloudSlots' }, title: 'Capability slots', body: 'Connect Google, Microsoft, Meta or your store once. Each workflow asks for exactly the access it needs.' },
     },
   },
   templates: {
     eyebrow: 'Workflows',
     title: 'A catalogue that says what is ready.',
-    lede: 'The first templates are being built. Until a card loses its lock, tell us what you need — we design it, install it on your engine and hand you a simple panel for it.',
+    lede: 'The first templates are being built. Until a card loses its lock, tell us the job: we design it, install it on your engine and give you a simple panel for it.',
     custom: ['Describe the job', 'We build it with you', 'Installed on your engine'],
+    more: 'All workflows',
   },
   servers: {
     eyebrow: 'Managed servers',
-    title: 'Your own server, run by us.',
-    card: ['Owned by you', 'n8n installed', 'Nightly backups', 'Updates applied'],
+    title: 'Rather not run an engine? We run it for you.',
+    lede: 'Two ways to have a server of your own. Neither is ordered automatically yet, so today we set it up with you.',
+    more: 'About managed servers',
+    modes: {
+      managed: {
+        name: 'Managed',
+        title: 'We run it',
+        body: 'A server dedicated to your business, on our account. n8n stays closed: you watch health, runs and insights in your panel, and we build the workflows.',
+        points: ['Dedicated to you', 'Powered by n8n', 'Updated and backed up'],
+      },
+      selfManaged: {
+        name: 'Self-managed',
+        title: 'You run it',
+        body: 'Install n8n yourself on a fresh server, from us or anyone, and connect it. You build in the editor, and you can take our access away at any time.',
+        points: ['Your server, your editor', 'Connected to your panel', 'Our access is yours to revoke'],
+      },
+    },
   },
   pricing: {
     eyebrow: 'Pricing',
     title: 'Free while we launch. Plans when they are real.',
-    lede: 'No card is taken anywhere on this site. The tiers below are the plan — the only live one is free.',
+    lede: 'No card is taken anywhere on this site. The tiers below are the plan, and only the free one is live.',
     notLive: 'Not live yet',
     announced: 'Price to be announced',
+    more: 'Plans and billing questions',
     rows: {
       starter: [`Connect your own ${builtOrNames('en')}`, 'The workflow catalogue as it ships', 'Run history synced from your engine', 'Email support'],
-      business: ['A server you own, run by us', 'n8n installed, updated, backed up', 'Custom workflows built with you', 'Priority support'],
+      business: ['A server dedicated to you, run by us', 'Powered by n8n, updated and backed up', 'Custom workflows built with you', 'Priority support'],
       scale: ['Several managed servers', 'Several workspaces and teams', 'A named automation engineer', 'Custom agreements'],
     },
   },
-  faq: {
-    eyebrow: 'FAQ',
-    title: 'Direct answers before you sign up.',
-    more: 'All questions',
-    start: 'Getting started',
-    items: [
-      { q: `Do I need to understand ${builtOrNames('en')}?`, a: 'No. You connect your engine once — where it lives and a key — and after that you pick workflows and read a status. If you do know it well, nothing is hidden from you: the engine stays yours.' },
-      { q: 'What do you store?', a: 'Your engine’s address and a sealed API key, the workflows we installed, and run metadata: status, start, end, name. Not the data that flowed through a run.' },
-      { q: 'Which engines work today?', a: `Built today: ${builtNames('en')}. On the roadmap, shown locked with a Soon badge until their adapters ship: ${soonNames('en')}.` },
-      { q: 'Can you run the engine for me?', a: 'That is the managed server: bought through us, owned by you, administered by our platform. Provisioning is not automated yet — talk to us and we set it up together.' },
-      { q: 'What does it cost?', a: 'Nothing during launch. Paid plans are shown so you can plan around them, and are marked not live until they are.' },
-    ],
-    groups: {
-      security: {
-        title: 'Security and your data',
-        items: [
-          { q: 'How is my engine’s API key protected?', a: 'It is encrypted with AES-256-GCM before it is stored, decrypted only on our server at the moment a request is made, and sent only to the host you entered. The key that seals it can be rotated from Settings without downtime.' },
-          { q: 'Can someone point UwUMat9 at a private address?', a: 'No. Before an engine address is saved or called, the server resolves it and refuses anything private, internal or local, and it never follows a redirect to another host.' },
-          { q: 'Do you see the data my workflows process?', a: 'No. We read run status, timing and the workflow’s name. The execution data — the orders, messages and records that flowed through a run — is never requested, so it never leaves your engine.' },
-          { q: 'Who in my team can do what?', a: 'Four roles: owner, admin, member and viewer. Connecting or removing an engine is an owner or admin action, syncing runs is open to members, and viewers read. Every rule is checked on the server, not only hidden in the interface.' },
-          { q: 'How do I delete my data?', a: 'Removing a connection deletes its sealed key, its installed workflows and its synced runs from UwUMat9 at once — nothing on the engine is touched. To delete your whole account, write to Support@UwUMat9.com or follow the data deletion page.' },
-        ],
-      },
-      engines: {
-        title: 'Engines and workflows',
-        items: [
-          { q: 'What happens to workflows I built myself?', a: 'Nothing — they keep running on your engine. Their runs sync next to the ones we installed, marked as yours, so the run history shows everything the engine did.' },
-          { q: 'What if my engine is unreachable?', a: 'The connection shows the engine’s own answer — unreachable, key rejected, or an error status — and the run history keeps what it already had. Fix the cause and test the connection again from the Engines page.' },
-          { q: `When will ${soonNames('en')} work?`, a: 'They are on the roadmap and shown locked until their adapters ship. We do not publish dates for them; the badge flips the day the code exists — as it did for Make.' },
-          { q: 'Can you build a workflow that is not in the catalogue?', a: 'Yes. Describe the job in plain words and we design the workflow with you, install it on your engine, and you watch it run from the same workspace.' },
-        ],
-      },
-      billing: {
-        title: 'Plans and billing',
-        items: [
-          { q: 'Do you take a card to start?', a: 'No. No card is taken anywhere on the site or in the workspace. Everything is free during the launch period.' },
-          { q: 'When will paid plans start?', a: 'Prices will be published on this site before any plan is sold. Until then the Business and Scale tiers are marked not live.' },
-          { q: 'How is a managed server paid for?', a: 'A server is sold through us and billed in your name, and you own it. Provisioning is not automated yet, so today it is arranged with you directly — talk to us.' },
-        ],
-      },
-    },
-  },
-  cta: { title: 'Ready to hand the plumbing to someone?', lede: 'Start free with your own engine, or talk to us about a server we run for you.' },
+  cta: { title: 'Ready to put your business on autopilot?', lede: 'Start free with your own engine, or talk to us about a server we run for you.' },
   footer: {
-    blurb: 'Engines connected, workflows installed, runs watched — with honest status on everything that is not built yet.',
+    blurb: 'Control the Eco. Engines connected, workflows installed, runs watched, and an honest Soon on everything not built yet.',
     cols: [
-      { title: 'Product', links: [{ label: 'Engines', href: HREF.engines }, { label: 'Workflows', href: HREF.workflows }, { label: 'Managed servers', href: HREF.servers }, { label: 'Pricing', href: HREF.pricing }, { label: 'Features', href: '/features' }] },
-      { title: 'Company', links: [{ label: 'About', href: '/about' }, { label: 'Partners', href: '/partners' }, { label: 'Careers', href: '/careers' }, { label: 'Contact', href: '/contact' }, { label: 'FAQ', href: HREF.faq }] },
-      { title: 'Legal', links: [{ label: 'Terms', href: '/terms' }, { label: 'Privacy', href: '/privacy' }, { label: 'Acceptable use', href: '/aup' }, { label: 'Data deletion', href: '/data-deletion' }] },
+      {
+        title: 'Product',
+        links: [
+          { label: 'Product', href: HREF.product },
+          { label: 'How it works', href: HREF.how },
+          { label: 'Workflows', href: HREF.workflows },
+          { label: 'Managed servers', href: HREF.servers },
+          { label: 'Pricing', href: HREF.pricing },
+        ],
+      },
+      {
+        title: 'Company',
+        links: [
+          { label: 'About', href: '/about' },
+          { label: 'Security', href: HREF.security },
+          { label: 'Whitepaper', href: HREF.whitepaper },
+          { label: 'Partners', href: '/partners' },
+          { label: 'Careers', href: '/careers' },
+        ],
+      },
+      {
+        title: 'Support',
+        links: [
+          { label: 'Support & community', href: HREF.community },
+          { label: 'FAQ', href: HREF.faq },
+          { label: 'Contact', href: '/contact' },
+        ],
+      },
+      {
+        title: 'Legal',
+        links: [
+          { label: 'Legal centre', href: HREF.legal },
+          { label: 'Terms', href: '/terms' },
+          { label: 'Privacy', href: '/privacy' },
+          { label: 'Cookies', href: '/cookies' },
+          { label: 'Refunds', href: '/refunds' },
+          { label: 'Acceptable use', href: '/aup' },
+          { label: 'Data deletion', href: '/data-deletion' },
+        ],
+      },
     ],
     rights: `© 2026 ${LEGAL_NAME}`,
   },
@@ -264,134 +420,226 @@ const EN: SiteCopy = {
 
 const AR: SiteCopy = {
   nav: [
-    { label: 'المحرّكات', href: HREF.engines },
+    { label: 'المنتج', href: HREF.product },
     { label: 'كيف يعمل', href: HREF.how },
     { label: 'مسارات العمل', href: HREF.workflows },
     { label: 'الخوادم', href: HREF.servers },
+    { label: 'الأمان', href: HREF.security },
     { label: 'الأسعار', href: HREF.pricing },
   ],
   signIn: 'تسجيل الدخول',
   startFree: 'ابدأ مجانًا',
   seeHow: 'شاهد كيف يعمل',
   built: 'مبنيّ',
-  hero: {
-    eyebrow: 'طبقة التحكم في الأتمتة',
-    title: ['اربط محرّكًا.', 'ثبّت مسار عمل. وراقبه يعمل.'],
-    lede: `UwUMat9 يربط محرّك الأتمتة الذي تشغّله بالفعل — ${builtNames('ar')} اليوم، و${soonNames('ar')} حين تصل موصّلاتها — ويثبّت مسار العمل الذي يحتاجه عملك، ويطلب الصلاحيات التي يتطلّبها بالضبط، ويعرض لك لوحة بسيطة وهو يعمل. بلا عُقد. بلا بروتوكولات. بلا واجهات برمجة تتعلّمها.`,
-    proof: ['مفاتيح مختومة بـ AES-256-GCM', 'تشغيلات تُزامَن بلا بياناتها', 'شارة «قريبًا» صادقة على كل ما لم يُبنَ'],
+  blocks: {
+    label: 'أقسام هذه الصفحة',
+    names: {
+      hero: 'تحكّم في منظومتك',
+      engines: 'المحرّكات',
+      how: 'كيف يعمل',
+      capabilities: 'ماذا تحصل عليه',
+      workflows: 'مسارات العمل',
+      servers: 'الخوادم',
+      pricing: 'الأسعار',
+      faq: 'الأسئلة',
+      start: 'ابدأ',
+    },
   },
-  console: {
-    org: 'مخبز شارع النيل',
-    setup: 'الإعداد',
-    rows: [
-      { template: 'order-confirmation', status: 'succeeded', when: 'قبل دقيقتين' },
-      { template: 'lead-capture', status: 'running', when: 'الآن' },
-      { template: 'daily-report', status: 'succeeded', when: '06:00' },
-      { template: 'appointment-reminders', status: 'failed', when: 'أمس' },
-    ],
-    sealed: 'المفتاح مختوم · AES-256-GCM',
-    synced: 'مُزامَن · بلا حمولات',
+  hero: {
+    eyebrow: 'تحكّم في منظومتك',
+    title: ['عملك على الطيار الآلي.', 'والتحكّم يبقى بيدك.'],
+    lede: `اشرح المهمة. نبني مسار العمل على ${builtOrNames('ar')}، ونثبّته حيث يعمل، ونعطيك لوحة واحدة واضحة تراقبه منها.`,
+    legend: 'المحرّكات في الصورة',
   },
   engines: {
     eyebrow: 'المحرّكات',
-    title: 'محرّكك أنت، لا محرّكنا.',
-    lede: 'مسارات العمل تعمل على محرّك تملكه أو تستأجره — نحن نثبّتها ونضبطها ونراقبها هناك. موصّل لكل محرّك خلف منفذ واحد، فمساحة عملك لا تتغيّر حين يتغيّر المحرّك.',
-    surfaces: 'طبقة التحكم',
+    title: 'لوحة واحدة. لكل محرّك تشغّله.',
+    lede: `تعمل مسارات العمل اليوم على ${builtNames('ar')}، على حسابك أنت، أو قريبًا على خادم نديره لك. كل محرّك يتّصل عبر واجهته البرمجية الرسمية، فتبقى لوحتك كما هي حين يتغيّر المحرّك.`,
+    surfaces: 'وفي طبقة التحكم أيضًا',
+    more: 'تعرّف على المنتج',
   },
-  steps: {
+  how: {
     eyebrow: 'كيف يعمل',
-    title: 'ثلاث خطوات، بالترتيب الذي تتوقّعه.',
+    title: 'تشرحه أنت. نبنيه نحن. ويعمل.',
     bodies: [
-      'الصق العنوان ومفتاح API. نختبره فورًا، ونختم المفتاح، ولا نرسله لأي مكان آخر.',
-      'اختر قالبًا من الكتالوج، أو اشرح ما تحتاجه ونبنيه معك. تمنح فقط الصلاحيات التي يتطلّبها.',
-      'كل تشغيل يُزامَن بحالته وتوقيته. ما مرّ من خلاله يبقى على محرّكك — لا ننسخ البيانات أبدًا.',
+      `اربط حسابك على ${builtOrNames('ar')} بعنوانه ومفتاحه. نختبره، ونختم المفتاح، ولا نرسله إلى أي مكان آخر.`,
+      'اختر مسار عمل من الكتالوج، أو اشرح المهمة بكلمات بسيطة ونبنيه معك.',
+      'كل تشغيل يُبلغ لوحتك بحالته وتوقيته. والبيانات التي يحملها تبقى على محرّكك.',
     ],
+    more: 'كيف يعمل، خطوة بخطوة',
+  },
+  example: {
+    label: 'مساحة عمل للتوضيح',
+    note: 'بيانات افتراضية',
+    tabs: 'أعمال للتوضيح',
+    asked: 'ما طلبته',
+    running: 'ما يعمل الآن',
+    today: 'اليوم',
+    recent: 'آخر التشغيلات',
+    healthy: 'كل المسارات سليمة',
+    you: 'كتبت أنت ثلاث جمل.',
+    we: 'وبنينا نحن ثلاثة مسارات واختبرناها وثبّتناها، ونراقبها.',
+    businesses: {
+      store: {
+        tab: 'متجر إلكتروني',
+        name: 'أطلس للأزياء',
+        asks: ['أكّد كل طلب جديد برسالة.', 'نبّهني حين يقلّ مقاس في المخزون.', 'أرسل لي مبيعات الأمس كل صباح في الثامنة.'],
+        flows: [
+          { name: 'تأكيد الطلبات', engine: 'n8n', today: 38 },
+          { name: 'تنبيه نقص المخزون', engine: 'make', today: 2 },
+          { name: 'تقرير المبيعات الصباحي', engine: 'n8n', today: 1 },
+        ],
+        runs: [
+          { flow: 0, status: 'running', when: 'الآن' },
+          { flow: 0, status: 'succeeded', when: 'قبل دقيقتين' },
+          { flow: 1, status: 'succeeded', when: 'قبل 41 دقيقة' },
+          { flow: 2, status: 'succeeded', when: '08:00' },
+        ],
+      },
+      clinic: {
+        tab: 'عيادة',
+        name: 'عيادة الأرز لطب الأسنان',
+        asks: ['ذكّر المرضى قبل الموعد بيوم.', 'أضف الحجوزات الجديدة إلى تقويمنا.', 'اطلب تقييمًا بعد كل زيارة.'],
+        flows: [
+          { name: 'تذكير المواعيد', engine: 'n8n', today: 24 },
+          { name: 'الحجز إلى التقويم', engine: 'make', today: 9 },
+          { name: 'طلب التقييم', engine: 'n8n', today: 11 },
+        ],
+        runs: [
+          { flow: 1, status: 'running', when: 'الآن' },
+          { flow: 0, status: 'succeeded', when: 'قبل 6 دقائق' },
+          { flow: 2, status: 'succeeded', when: 'قبل 18 دقيقة' },
+          { flow: 0, status: 'succeeded', when: '09:30' },
+        ],
+      },
+      creator: {
+        tab: 'صانع محتوى',
+        name: 'استوديو نور',
+        asks: ['احفظ كل عميل محتمل يأتي من نموذجي.', 'انشر حلقة الأسبوع في كل مكان.', 'أرسل لي أرقام الأسبوع يوم الأحد.'],
+        flows: [
+          { name: 'التقاط العملاء المحتملين', engine: 'make', today: 7 },
+          { name: 'نشر الحلقات', engine: 'n8n', today: 1 },
+          { name: 'التقرير الأسبوعي', engine: 'n8n', today: 1 },
+        ],
+        runs: [
+          { flow: 0, status: 'succeeded', when: 'قبل 3 دقائق' },
+          { flow: 1, status: 'running', when: 'الآن' },
+          { flow: 0, status: 'succeeded', when: 'قبل ساعة' },
+          { flow: 2, status: 'succeeded', when: 'الأحد 18:00' },
+        ],
+      },
+    },
   },
   capabilities: {
     eyebrow: 'ماذا تحصل عليه',
     title: 'مبنيّ لمن يدير عملًا، لا خادمًا.',
-    lede: 'كل بطاقة تقول إن كانت مبنيّة اليوم. المنتج وهذه الصفحة يقرآن السجل نفسه، فلا يمكن أن يختلفا.',
+    lede: 'كل بطاقة تقول إن كانت تعمل اليوم. هذه الصفحة والمنتج يقرآن القائمة نفسها، فلا يمكن أن يختلفا.',
+    more: 'كيف نحميها',
+    flow: {
+      engine: 'محرّكك',
+      panel: 'لوحتك',
+      crosses: 'يعبر إلى لوحتك',
+      stays: 'يبقى على محرّكك',
+      crossing: ['الحالة', 'التوقيت', 'الاسم'],
+      staying: ['الطلبات', 'الرسائل', 'السجلات'],
+    },
     items: {
-      honesty: { ref: { kind: 'fact' }, title: 'حالة صادقة في كل مكان', body: 'كل ما لم يُبنَ يُعرض مقفلًا بشارة «قريبًا» — في هذه الصفحة وداخل المنتج.' },
-      sealed: { ref: { kind: 'fact' }, title: 'اعتمادات مختومة', body: 'مفاتيح المحرّكات تُشفَّر بـ AES-256-GCM قبل حفظها، وتُدوَّر بلا توقّف.' },
-      payloads: { ref: { kind: 'fact' }, title: 'تشغيلات بلا بيانات', body: 'نزامن الحالة والتوقيت والأسماء. الحمولات — وما تحمله من أسرار — لا تغادر محرّكك.' },
-      roles: { ref: { kind: 'fact' }, title: 'مساحات عمل وأدوار', body: 'مالك، مدير، عضو، مشاهد. كل فعل يُفحص على الخادم، لا يُخفى في الواجهة فحسب.' },
-      servers: { ref: { kind: 'registry', id: 'managedServers' }, title: 'خوادم مُدارة', body: 'خادم تملكه أنت، يُشترى عبرنا، عليه المحرّك مثبَّت وتحافظ منصّتنا على صحته.' },
-      slots: { ref: { kind: 'registry', id: 'cloudSlots' }, title: 'فتحات القدرات', body: 'اربط Google أو Microsoft أو Meta أو متجرك مرة واحدة؛ وكل مسار يحتاجها يطلب النطاق بالضبط.' },
+      payloads: {
+        ref: { kind: 'fact' },
+        title: 'بياناتك لا تغادر محرّكك',
+        body: 'نقرأ هل نجح التشغيل، ومتى، وما اسمه. أما الطلبات والرسائل والسجلات التي حملها فتبقى مكانها.',
+      },
+      sealed: { ref: { kind: 'fact' }, title: 'مفاتيح مختومة', body: 'مفاتيح المحرّكات تُشفَّر بـ AES-256-GCM قبل حفظها، ومفتاح الختم نفسه يُدوَّر بلا توقّف.' },
+      honesty: { ref: { kind: 'fact' }, title: 'حالة صادقة', body: 'كل ما لم يُبنَ يُعرض مقفلًا بشارة «قريبًا»، في هذا الموقع وداخل المنتج.' },
+      roles: { ref: { kind: 'fact' }, title: 'مساحات عمل وأدوار', body: 'مالك، ومدير، وعضو، ومشاهد. كل فعل يُفحص على الخادم، لا يُخفى في الواجهة فحسب.' },
+      servers: { ref: { kind: 'registry', id: 'managedServers' }, title: 'خوادم مُدارة', body: 'خادم مخصّص لعملك ونديره نحن، يعمل بـ n8n.' },
+      slots: { ref: { kind: 'registry', id: 'cloudSlots' }, title: 'فتحات القدرات', body: 'اربط Google أو Microsoft أو Meta أو متجرك مرة واحدة. وكل مسار يطلب الصلاحية التي يحتاجها بالضبط.' },
     },
   },
   templates: {
     eyebrow: 'مسارات العمل',
     title: 'كتالوج يقول ما هو جاهز.',
-    lede: 'القوالب الأولى قيد البناء. حتى تفقد بطاقة قفلها، أخبرنا بما تحتاجه — نصمّمه، ونثبّته على محرّكك، ونسلّمك لوحة بسيطة له.',
+    lede: 'القوالب الأولى قيد البناء. وحتى تفقد بطاقة قفلها، أخبرنا بالمهمة: نصمّمها، ونثبّتها على محرّكك، ونعطيك لوحة بسيطة لها.',
     custom: ['اشرح المهمة', 'نبنيه معك', 'يُثبَّت على محرّكك'],
+    more: 'كل مسارات العمل',
   },
   servers: {
     eyebrow: 'الخوادم المُدارة',
-    title: 'خادمك أنت، وندير نحن تشغيله.',
-    card: ['ملكك أنت', 'n8n مثبَّت', 'نسخ احتياطي ليلي', 'التحديثات مطبَّقة'],
+    title: 'لا تريد تشغيل محرّك؟ نشغّله لك.',
+    lede: 'طريقتان لتملك خادمًا خاصًا بعملك. لا تُطلب أيّ منهما تلقائيًا بعد، فنجهّزها اليوم معك.',
+    more: 'عن الخوادم المُدارة',
+    modes: {
+      managed: {
+        name: 'مُدار',
+        title: 'نديره نحن',
+        body: 'خادم مخصّص لعملك على حسابنا. يبقى n8n مغلقًا: تراقب الصحة والتشغيلات والمؤشّرات من لوحتك، ونبني نحن المسارات.',
+        points: ['مخصّص لك', 'يعمل بـ n8n', 'محدَّث ومنسوخ احتياطيًا'],
+      },
+      selfManaged: {
+        name: 'بإدارتك',
+        title: 'تديره أنت',
+        body: 'ثبّت n8n بنفسك على خادم جديد، منا أو من أي مزوّد، واربطه. تبني في المحرّر بنفسك، وتستطيع سحب صلاحيتنا في أي وقت.',
+        points: ['خادمك ومحرّرك', 'مربوط بلوحتك', 'صلاحيتنا بيدك تسحبها'],
+      },
+    },
   },
   pricing: {
     eyebrow: 'الأسعار',
     title: 'مجاني ونحن نُطلق. والخطط حين تصبح حقيقية.',
-    lede: 'لا تُؤخذ بطاقة في أي مكان من هذا الموقع. المستويات أدناه هي الخطة — والمفعّل منها المجاني فقط.',
+    lede: 'لا تُؤخذ بطاقة في أي مكان من هذا الموقع. المستويات أدناه هي الخطة، والمفعّل منها المجاني فقط.',
     notLive: 'غير متاح بعد',
     announced: 'السعر يُعلن لاحقًا',
+    more: 'أسئلة الخطط والفوترة',
     rows: {
       starter: [`اربط حسابك على ${builtOrNames('ar')}`, 'كتالوج مسارات العمل كلما صدر', 'سجل تشغيلات مزامَن من محرّكك', 'دعم عبر البريد'],
-      business: ['خادم تملكه أنت وندير نحن تشغيله', 'n8n مثبَّت ومحدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
+      business: ['خادم مخصّص لك ونديره نحن', 'يعمل بـ n8n، محدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
       scale: ['عدة خوادم مُدارة', 'عدة مساحات عمل وفرق', 'مهندس أتمتة مخصّص', 'اتفاقيات مخصّصة'],
     },
   },
-  faq: {
-    eyebrow: 'الأسئلة الشائعة',
-    title: 'إجابات مباشرة قبل أن تسجّل.',
-    more: 'كل الأسئلة',
-    start: 'البداية',
-    items: [
-      { q: `هل أحتاج أن أفهم ${builtOrNames('ar')}؟`, a: 'لا. تربط محرّكك مرة واحدة — مكانه ومفتاحًا — وبعدها تختار مسارات وتقرأ حالة. وإن كنت تعرفه جيدًا فلا شيء مخفيّ عنك: المحرّك يبقى ملكك.' },
-      { q: 'ماذا تخزّنون؟', a: 'عنوان محرّكك ومفتاح API مختومًا، ومسارات العمل التي ثبّتناها، وبيانات التشغيل الوصفية: الحالة والبداية والنهاية والاسم. لا البيانات التي مرّت في التشغيل.' },
-      { q: 'أي المحرّكات يعمل اليوم؟', a: `المبنيّ اليوم: ${builtNames('ar')}. وعلى خارطة الطريق، معروضة مقفلة بشارة «قريبًا» حتى تصدر موصّلاتها: ${soonNames('ar')}.` },
-      { q: 'هل تشغّلون المحرّك بدلًا مني؟', a: 'هذا هو الخادم المُدار: يُشترى عبرنا، تملكه أنت، وتديره منصّتنا. التجهيز غير مؤتمت بعد — تواصل معنا ونجهّزه معًا.' },
-      { q: 'كم التكلفة؟', a: 'لا شيء خلال الإطلاق. الخطط المدفوعة معروضة لتخطّط حولها، وموسومة «غير متاح بعد» حتى تصبح كذلك.' },
-    ],
-    groups: {
-      security: {
-        title: 'الأمان وبياناتك',
-        items: [
-          { q: 'كيف يُحمى مفتاح API الخاص بمحرّكي؟', a: 'يُشفَّر بـ AES-256-GCM قبل حفظه، ولا يُفكّ إلا على خادمنا لحظة إرسال الطلب، ولا يُرسل إلا إلى المضيف الذي أدخلته. ومفتاح الختم نفسه يمكن تدويره من الإعدادات بلا توقّف.' },
-          { q: 'هل يمكن توجيه UwUMat9 إلى عنوان داخلي؟', a: 'لا. قبل حفظ عنوان المحرّك أو الاتصال به، يحلّ الخادم العنوان ويرفض أي عنوان خاص أو داخلي أو محلي، ولا يتبع أبدًا تحويلًا إلى مضيف آخر.' },
-          { q: 'هل ترون البيانات التي تعالجها مساراتي؟', a: 'لا. نقرأ حالة التشغيل وتوقيته واسم المسار. بيانات التنفيذ — الطلبات والرسائل والسجلات التي مرّت في التشغيل — لا نطلبها أبدًا، فلا تغادر محرّكك.' },
-          { q: 'من في فريقي يستطيع فعل ماذا؟', a: 'أربعة أدوار: مالك، ومدير، وعضو، ومشاهد. ربط محرّك أو إزالته من صلاحيات المالك أو المدير، ومزامنة التشغيلات متاحة للأعضاء، والمشاهد يقرأ فقط. وكل قاعدة تُفحص على الخادم، لا تُخفى في الواجهة فحسب.' },
-          { q: 'كيف أحذف بياناتي؟', a: 'إزالة اتصال تحذف مفتاحه المختوم ومساراته المثبّتة وتشغيلاته المزامَنة من UwUMat9 فورًا — دون المساس بأي شيء على المحرّك. ولحذف حسابك بالكامل راسل Support@UwUMat9.com أو اتّبع صفحة حذف البيانات.' },
-        ],
-      },
-      engines: {
-        title: 'المحرّكات ومسارات العمل',
-        items: [
-          { q: 'ماذا يحدث للمسارات التي بنيتها بنفسي؟', a: 'لا شيء — تستمر في العمل على محرّكك. وتُزامَن تشغيلاتها بجوار ما ثبّتناه نحن، موسومة بأنها لك، فيعرض سجل التشغيلات كل ما فعله المحرّك.' },
-          { q: 'ماذا لو تعذّر الوصول إلى محرّكي؟', a: 'يعرض الاتصال إجابة المحرّك نفسه — تعذّر الوصول، أو رُفض المفتاح، أو حالة خطأ — ويحتفظ سجل التشغيلات بما لديه. أصلح السبب ثم اختبر الاتصال مجددًا من صفحة المحرّكات.' },
-          { q: `متى يعمل ${soonNames('ar')}؟`, a: 'هي على خارطة الطريق وتُعرض مقفلة حتى تصدر موصّلاتها. لا ننشر لها مواعيد؛ تنقلب الشارة يوم يوجد الكود — كما حدث مع Make.' },
-          { q: 'هل تبنون مسارًا غير موجود في الكتالوج؟', a: 'نعم. اشرح المهمة بكلمات بسيطة ونصمّم المسار معك، ونثبّته على محرّكك، وتراقبه يعمل من مساحة العمل نفسها.' },
-        ],
-      },
-      billing: {
-        title: 'الخطط والفوترة',
-        items: [
-          { q: 'هل تأخذون بطاقة للبدء؟', a: 'لا. لا تُؤخذ بطاقة في أي مكان من الموقع أو مساحة العمل. كل شيء مجاني خلال فترة الإطلاق.' },
-          { q: 'متى تبدأ الخطط المدفوعة؟', a: 'ستُنشر الأسعار على هذا الموقع قبل بيع أي خطة. وحتى ذلك الحين تبقى مستويات الأعمال والتوسّع موسومة «غير متاح بعد».' },
-          { q: 'كيف يُدفع ثمن الخادم المُدار؟', a: 'الخادم يُباع عبرنا ويُفوتَر باسمك، وتملكه أنت. التجهيز غير مؤتمت بعد، لذلك يُرتَّب اليوم معك مباشرة — تواصل معنا.' },
-        ],
-      },
-    },
-  },
-  cta: { title: 'جاهز تسلّم السباكة لأحد؟', lede: 'ابدأ مجانًا بمحرّكك الخاص، أو تواصل معنا بشأن خادم نديره لك.' },
+  cta: { title: 'جاهز تضع عملك على الطيار الآلي؟', lede: 'ابدأ مجانًا بمحرّكك الخاص، أو تواصل معنا بشأن خادم نديره لك.' },
   footer: {
-    blurb: 'محرّكات مربوطة، ومسارات مثبّتة، وتشغيلات مُراقَبة — بحالة صادقة لكل ما لم يُبنَ بعد.',
+    blurb: 'تحكّم في منظومتك. محرّكات مربوطة، ومسارات مثبّتة، وتشغيلات مُراقَبة، وشارة «قريبًا» صادقة على كل ما لم يُبنَ بعد.',
     cols: [
-      { title: 'المنتج', links: [{ label: 'المحرّكات', href: HREF.engines }, { label: 'مسارات العمل', href: HREF.workflows }, { label: 'الخوادم المُدارة', href: HREF.servers }, { label: 'الأسعار', href: HREF.pricing }, { label: 'المزايا', href: '/features' }] },
-      { title: 'الشركة', links: [{ label: 'من نحن', href: '/about' }, { label: 'الشركاء', href: '/partners' }, { label: 'الوظائف', href: '/careers' }, { label: 'تواصل', href: '/contact' }, { label: 'الأسئلة', href: HREF.faq }] },
-      { title: 'قانوني', links: [{ label: 'الشروط', href: '/terms' }, { label: 'الخصوصية', href: '/privacy' }, { label: 'الاستخدام المقبول', href: '/aup' }, { label: 'حذف البيانات', href: '/data-deletion' }] },
+      {
+        title: 'المنتج',
+        links: [
+          { label: 'المنتج', href: HREF.product },
+          { label: 'كيف يعمل', href: HREF.how },
+          { label: 'مسارات العمل', href: HREF.workflows },
+          { label: 'الخوادم المُدارة', href: HREF.servers },
+          { label: 'الأسعار', href: HREF.pricing },
+        ],
+      },
+      {
+        title: 'الشركة',
+        links: [
+          { label: 'من نحن', href: '/about' },
+          { label: 'الأمان', href: HREF.security },
+          { label: 'الورقة البيضاء', href: HREF.whitepaper },
+          { label: 'الشركاء', href: '/partners' },
+          { label: 'الوظائف', href: '/careers' },
+        ],
+      },
+      {
+        title: 'الدعم',
+        links: [
+          { label: 'الدعم والمجتمع', href: HREF.community },
+          { label: 'الأسئلة الشائعة', href: HREF.faq },
+          { label: 'تواصل معنا', href: '/contact' },
+        ],
+      },
+      {
+        title: 'قانوني',
+        links: [
+          { label: 'المركز القانوني', href: HREF.legal },
+          { label: 'الشروط', href: '/terms' },
+          { label: 'الخصوصية', href: '/privacy' },
+          { label: 'ملفات تعريف الارتباط', href: '/cookies' },
+          { label: 'الاسترداد', href: '/refunds' },
+          { label: 'الاستخدام المقبول', href: '/aup' },
+          { label: 'حذف البيانات', href: '/data-deletion' },
+        ],
+      },
     ],
     rights: `© ٢٠٢٦ ${LEGAL_NAME}`,
   },
@@ -403,29 +651,20 @@ export function siteCopy(locale: Locale): SiteCopy {
   return COPY[locale];
 }
 
-export type FaqSection = { readonly id: 'start' | FaqGroup; readonly title: string; readonly items: readonly Faq[] };
-
-/**
- * The FAQ page, in order: the landing's five as "Getting started", then each
- * topic. The page renders it and its structured data describes it — one list,
- * so the answers a search engine reads are the answers on the page.
- */
-export function faqSections(locale: Locale): readonly FaqSection[] {
-  const { faq } = COPY[locale];
-  return [{ id: 'start', title: faq.start, items: faq.items }, ...FAQ_GROUPS.map((id) => ({ id, ...faq.groups[id] }))];
-}
-
 /* ── metadata (English: the apex is indexed in its primary language) ───── */
 
 export const SITE_META = {
-  title: 'UwUMat9 — The automation control plane',
-  description: `Connect the automation engine you run (${builtNames('en')} today; ${soonNames('en')} soon), install a workflow, and watch it run — with honest status on everything that is not built yet.`,
-  ogDescription: 'Connect an engine. Install a workflow. Watch it run.',
+  title: 'UwUMat9 — Eco Controller',
+  description: `The automation control plane for your business. Describe the job: we build the workflow on ${builtOrNames('en')} (${soonNames('en')} soon), install it, and give you one clear panel.`,
+  ogDescription: 'Your business on autopilot. You keep the controls.',
 } as const;
 
-/* ── the registry views the landing walks, in order ─────────────────────── */
+/* ── the registry views the site walks, in order ────────────────────────── */
 
 export const SITE_ENGINES = ENGINE_ORDER.map((id) => ({ id, name: ENGINE_REGISTRY[id].name, state: stateOf(id) }));
-export const SITE_SURFACES = SURFACE_ORDER.map((id) => ({ id, state: stateOf(id) }));
+/** The surfaces of the support and community centre: they are shown on its own page, not among the control plane's. */
+export const COMMUNITY_SURFACES = ['helpCenter', 'discord'] as const satisfies readonly SurfaceId[];
+const isCommunitySurface = (id: SurfaceId): boolean => (COMMUNITY_SURFACES as readonly SurfaceId[]).includes(id);
+export const SITE_SURFACES = SURFACE_ORDER.filter((id) => !isCommunitySurface(id)).map((id) => ({ id, state: stateOf(id) }));
 /** widened to the contract type, so a literal `'soon'` can still be compared with `'built'` */
 export const SITE_TEMPLATES: readonly TemplateEntry[] = TEMPLATE_ORDER.map((id) => TEMPLATE_REGISTRY[id]);

@@ -78,7 +78,7 @@ philosophy in §1 and record the new decision.
 
 ## 0.1) PROJECT IDENTITY — the Automation Control Plane (UWUMAT3 / UwUMat9)
 
-This platform is an **engine-agnostic automation control plane** — "the automation control plane", «طبقة التحكم في الأتمتة» (**ADR-079**, 2026-10-24; it was "the broker" / «السمسار» before, and older docs, ADRs and the migrations `0016`/`0018` still say so) (`REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md`), **not** a single-workflow tool and **never** dependent on `n8n` to run its own core:
+This platform is an **engine-agnostic automation control plane** — "the automation control plane", «طبقة التحكم في الأتمتة»; its brand line is **"Control the Eco" · "Eco Controller"** («تحكّم في منظومتك» · «متحكّم المنظومة», **ADR-082** — the brand speaks, the description stays) (**ADR-079**, 2026-10-24; it was "the broker" / «السمسار» before, and older docs, ADRs and the migrations `0016`/`0018` still say so) (`REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md`), **not** a single-workflow tool and **never** dependent on `n8n` to run its own core:
 - **What the control plane does:** A business owner (supermarket, clothing store, company, or content creator) subscribes $\rightarrow$ the control plane either auto-provisions a dedicated server for them — **sold through us as resellers from our own provider account (Contabo first, month by month — ADR-081), in one of two modes (ADR-080, the owner's licence decision): *managed* — we install `n8n` and keep it closed, the customer sees settings, status, insights and analytics through our UI, never the inside of a workflow; or *self-managed* — the customer installs `n8n` himself on a fresh image and can revoke our access (ISSUES `PRD-11`)** — or connects their existing automation account (**`n8n`**, **`Zapier`**, **`Albato`**, **`Make`**) via official APIs $\rightarrow$ installs the chosen workflow template (or builds one via **RAG AI** / **Contact Sales**) $\rightarrow$ prompts the customer for the exact permissions needed across interchangeable **Multi-Provider Capability Slots** (**Google Cloud**, **Microsoft Azure/365**, **Amazon AWS**, **Meta**, **TikTok**, **Notion**, **ERP/Accounting/POS**) $\rightarrow$ presents a simplified, workflow-specific control UI — **English primary, Arabic complete (ADR-057)** — while keeping their automation running 24/7 (plus full **Documentation & Self-Service Mode** for power users).
 - **Strict Separation of Core vs. Target Engines & Add-ons:**
   1. **Our Core Platform (`app/` on Cloudflare Workers + Supabase) does NOT need `n8n` to function.** `n8n`, `Zapier`, `Albato`, and `Make` are external target engines controlled through pluggable API adapters.
@@ -249,10 +249,16 @@ No half-features. No dead buttons. No silent skips.
   accent** (`brand-600` for text and the primary, `brand-500` for marks).
 - **Neutrals are cool now:** `paper #F7F8FC` · `canvas #EEF1F8` · `ink-200 #D9DBE3` · `ink-150
   #E4E6EE` · `ink-100 #ECEEF4` · `ink-50 #F4F5F9`; the ink text ladder is unchanged.
-- **Three weights:** regular 58% white / blur 22 (cards) · chrome 62% / blur 32 (bars, rail) ·
-  thick 82% / blur 44 (sheets, menus, palette, dock). **Max two blurred layers stacked** — a pane
-  inside a pane is `.glass-tile`. Every pane: light hairline `--glass-line-lt` + specular inset
-  (`--glass-specular`) + `shadow-hair`; floating ones `shadow-pop`.
+- **Three weights — CLEAR since ADR-083:** regular 10% white / blur 24 (cards) · chrome 16% / blur 30
+  (bars, rail) · thick 80% / blur 40 (sheets, menus, palette, dock, dialogs — they sit over words, not
+  sky); glass tile 14%, controls 42%. Legibility comes from the backdrop: regular and chrome filter it
+  with `blur() saturate(1.25) brightness(var(--glass-lift))`, lift 1.12 (thick needs no lift). **Max two blurred layers stacked** — a pane inside a
+  pane is `.glass-tile`. Every pane: light hairline `--glass-line-lt` + specular inset
+  (`--glass-specular`) + `shadow-hair`; floating ones `shadow-pop`. Small text on glass is `ink-600`
+  (the eyebrow, the Soon badge); **never dim a pane with `opacity`** — it takes the contrast with it.
+  **A bar is clear over sky and thick over words:** once the page scrolls under one it takes `.over-words` (the thick
+  fill) — the site's bar when scrolled, the dashboard's when it condenses; a new bar content passes under does the same.
+  The success ink is `#08613F` since the glass went clear.
 - **Every material has two fallbacks in ONE block each** (bottom of `globals.css`):
   `@supports not (backdrop-filter)` → solid white; `prefers-reduced-transparency` → solid white,
   no blur, no field. Add a material → add it to both lists.
@@ -285,7 +291,9 @@ No half-features. No dead buttons. No silent skips.
   an English page — every language in its own script, so its readers find it; never "fix" it (ISSUES §3).
 - **The mascot** (`components/uwu/`): its words are keys (`mascot.*`) chosen in `mascot-popup.ts`, only for the poses something
   raises; the popup is a glass `.sheet` and an `aside` landmark. Depend on its stable controls in effects
-  (`const { flash } = useMascot()`), never on the whole value — that loop is ISSUES §3.
+  (`const { flash } = useMascot()`), never on the whole value — that loop is ISSUES §3. **On the site it has four places
+  only (ADR-084):** the landing's last block (`<CallToAction mascot />`), Support & community, sign-up and the 404; the
+  logo has three: the bar, the footer, the share card.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
   the organisation group + help + account are behind the top-bar menu, search is a button.
 - **The public site (ADR-063) is built from the same parts.** `_site/content.ts` holds only what
@@ -296,6 +304,21 @@ No half-features. No dead buttons. No silent skips.
   white light under the text — give it the pane's own class (`className="card …"`), never wrap a
   `Card`. No price is printed while nothing is sold (`content.test.ts`). The `Logomark` is
   `public/brand/logo-96.png` + `unoptimized`: on Workers `/_next/image` returns the original file.
+- **The site is pages; the landing is nine screens (ADR-084).** A topic page opens with `PageIntro` and ends on
+  `CallToAction` (company and policy pages are prose: `SitePageShell` + `BilingualProse`); a section on the landing
+  ends in a `MoreLink` to its page. A landing block is `<Section block="id">`
+  (an id in `LANDING_BLOCKS`): one screen under the bar on a desktop and a stop for CSS scroll snapping
+  (`main[data-snap]`, desktop + fine pointer + motion allowed only) — **every block measures one screen at 1440×900**;
+  the last one sets `fill={false}` and shares its screen with the footer. Display type: `text-site-display` (hero) ·
+  `site-hero` (a page's title) · `site-title` (a section's) · `site-lede[-lg]`, fluid. Icons that stand for a section
+  sit in `IconTile` (draw on arrival and hover, sheen, lift; tones brand · ink · onInk · muted); a hyphen-joined name
+  in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is `_site/eco/scene.ts`
+  (three.js, imported after idle on a fast desktop only; **its subject is being replaced** by a glass terrarium modelled in
+  Blender on the owner's machine through Blender MCP — `PRD-16`, the delivery stays); **after changing the scene run `npm run eco:still`** — the
+  still everyone else sees is the scene's own frame, the live scene starts at its moment (`_site/eco/still.ts`), and
+  `still.test.ts` fails until the stamp (`scripts/eco-still/stamp.json`) matches the sources (`ME-36`). Copy rules from the UX skills: no long dashes in the site's
+  sentences, no emoji, one thing leads per screen. **A site path never repeats a dashboard path — one URL space**
+  (`site-paths.test.ts`, `ME-33`).
 - **A public page also describes itself (ADR-078):** a folder under `app/(site)/`, its path in `lib/site-paths.ts`, a row in `SITE_PAGE_META` (`app/_site/metadata.ts`) and `export const metadata = sitePageMetadata('/x')` — the canonical, the cards, the sitemap and `llms.txt` follow, and `metadata.test.ts` fails on a page that skips the row. Structured data (`app/_site/jsonld.ts`) says only what the page says, in the visitor's language — never a price, a rating or a profile nobody confirmed. The training policy is the zone's (Cloudflare's managed `robots.txt`, prepended at the edge), never a line in ours. The dashboard host and `/invite/…` leave with `X-Robots-Tag: noindex` from the middleware. `wrangler dev` replaces the Host header with its first route's, so host-dependent behaviour is checked on the Worker with `--local-upstream dashboard.uwumat9.com` (ISSUES §3). **The share card** (`public/brand/og.jpg`) is drawn from `scripts/og-card/card.html` by `npm run og:card` — English only, the hero's words (`metadata.test.ts` reads the template), the mascot as part of the scene (no disc, no badge; ADR-079).
 - **A dialog is portalled to `<body>`, outside every `main`:** no `<header>`/`<footer>` inside it — they become a second banner and contentinfo landmark (`CL-68`); `Modal` uses `div`s. Audit a page with its dialog open, not only closed — **and where focus lands when it opens:** sample `document.activeElement` after opening, over several fresh loads (`CL-71`, `ME-26`). `Portal` renders in the same commit as the state that opened it (`useSyncExternalStore`, null on the server and while hydrating); never move it back into an effect — `useDialog`'s next-frame focus then loses the race. Popovers and menus come from `lib/usePopover.ts` (`usePopover` · `useMenu`): focus in on open, Escape back to the button, closed by a click outside or focus leaving; a menu adds the arrows and sends Tab back to its button. A form never sits inside a menu — it opens a `Modal` (`CL-75`).
 - **A control is named by what it shows.** No `aria-label` on a control that has visible words — add
@@ -304,16 +327,18 @@ No half-features. No dead buttons. No silent skips.
   `before:content-[attr(data-initial)]`), not written; card heads are `h2` under the page's `h1`; a
   locked card inside a list is `<li>` › `div[role=group]`. Audit with axe-core over the preview pages in
   both languages at 1440 and 390 — zero findings is the bar, and it is not a WCAG claim.
-- **The UI gate is `npm run ui:check` (ADR-076)** — run it after any UI change, against `UWU_DESIGN_PREVIEW=1 next start -p 3100` (or
+- **The UI gate is `npm run ui:check` (ADR-076; `contrast` and `motion` groups since ADR-083)** — run it after any UI change, against `UWU_DESIGN_PREVIEW=1 next start -p 3100` (or
   `npm run ui:check:worker` after `cf:build`, which Deploy runs on the bundle it ships). It loads every preview page (active, empty, and as a viewer),
   public page, sign-in page and the 404 in en/ar at **1440/1024/768/390** — zero axe findings, no page wider than the window, **no control's words
   spilling out of it, no two controls covering each other, no blurred pane hanging outside its backdrop root**, no console error — opens
   every dialog (focus inside, zero findings open, Escape returns focus), walks both menus and opens both phone sheets from the keyboard.
   **A panel that hangs under a bar is portalled to `<body>` and placed with `lib/anchor.ts`** (`hangBelow` / `hangUnder` / `useAnchorRect`) —
   inside a blurred bar it cannot be glass (`CL-80`); a non-menu panel passes `onPanelKey` so Tab out of it returns to its button. In the sandbox set
-  `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is never
-  `ink-400`** (≈3.4:1): on glass axe reports the background "incomplete", not a violation, so the ink is the check — `ink-500` is the
-  smallest text ink, `ink-400` is for icons. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).
+  `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is
+  `ink-600` or darker since the glass went clear (ADR-083):** through a 10% pane the sky behind a word is about 0.6 luminance where it
+  is tinted, and `ink-500` reads 3.4:1 there — `ink-500` is for icons, placeholders and disabled controls, `ink-400` for decorative
+  icons; a small link on glass is `brand-700` (`brand-600` is the button fill and the accent's large text); a lede on the bare sky is
+  `ink-700`. axe calls glass "incomplete", so the `contrast` group, which measures the pixels, is the check. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
   (playwright-core + `/opt/pw-browsers` Chromium). Check en, ar (RTL), empty, active and 390px — and at 390px
@@ -361,7 +386,7 @@ No half-features. No dead buttons. No silent skips.
   `.ocean-bg` (historical name; now paper + a faint ink dot field).
 - **Shell:** `components/shell/` — `DashboardShell` (client: palette state + `MotionConfig` +
   `StudioProvider`), `Sidebar` (grouped rail from `lib/nav.ts`, counts only where the number is
-  actionable), `Topbar` (condenses past 18px of scroll and slides the page title in as the real `<h1>`
+  actionable), `Topbar` (condenses past 18px of scroll — and opens only under 6, two thresholds, `BUG-12` — and slides the page title in as the real `<h1>`
   leaves), `PageHeader` + `ProductionActions`, `MobileNav`, `CommandPalette` (⌘K), `ActivityCenter`,
   `Overlays`.
 - **The data spine (ADR-037) — every dashboard component binds to this.** `(dashboard)/layout.tsx` is a

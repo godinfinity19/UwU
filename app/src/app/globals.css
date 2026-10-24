@@ -58,20 +58,26 @@
   --cloud-peach: 255 170 130;
   --cloud-mint: 140 214 206;
 
-  /* glass */
-  --glass-regular: rgba(255, 255, 255, 0.58);
-  --glass-regular-hover: rgba(255, 255, 255, 0.72);
-  --glass-chrome: rgba(255, 255, 255, 0.62);
-  --glass-thick: rgba(255, 255, 255, 0.82);
-  --glass-control: rgba(255, 255, 255, 0.56);
-  --glass-tile: rgba(255, 255, 255, 0.46);
-  --glass-line-lt: rgba(255, 255, 255, 0.78);
-  --glass-line-ink: rgba(18, 17, 21, 0.07);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-  --blur-regular: 22px;
-  --blur-chrome: 32px;
-  --blur-thick: 44px;
-  --saturate: 1.6;
+  /* glass — CLEAR (ADR-083): the content panes are ninety percent see-through,
+     so the sky reads through every card. What keeps the words legible is not a
+     white fill but the backdrop itself: blurred, lifted (`--glass-lift`), and
+     only mildly saturated. The floating layers — sheets, menus, dialogs — stay
+     thick: they sit over other words, not over sky. Every text run on glass is
+     measured against the real pixels behind it (`ui-check.mjs`, glass contrast). */
+  --glass-regular: rgba(255, 255, 255, 0.1);
+  --glass-regular-hover: rgba(255, 255, 255, 0.2);
+  --glass-chrome: rgba(255, 255, 255, 0.16);
+  --glass-thick: rgba(255, 255, 255, 0.8);
+  --glass-control: rgba(255, 255, 255, 0.42);
+  --glass-tile: rgba(255, 255, 255, 0.14);
+  --glass-line-lt: rgba(255, 255, 255, 0.74);
+  --glass-line-ink: rgba(18, 17, 21, 0.08);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.86), inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+  --glass-lift: 1.12;
+  --blur-regular: 24px;
+  --blur-chrome: 30px;
+  --blur-thick: 40px;
+  --saturate: 1.25;
 
   /* shadows — short throw, low alpha; elevation reads as an edge, never a bloom */
   --shadow-hair: 0 0 0 1px rgba(18, 17, 21, 0.06);
@@ -122,20 +128,20 @@
   }
   body::before {
     background:
-      radial-gradient(42% 36% at 12% 18%, rgb(var(--cloud-sky) / 0.44), transparent 70%),
-      radial-gradient(38% 34% at 86% 12%, rgb(var(--cloud-lilac) / 0.38), transparent 70%),
-      radial-gradient(44% 40% at 78% 82%, rgb(var(--cloud-peach) / 0.34), transparent 72%),
-      radial-gradient(34% 30% at 18% 84%, rgb(var(--cloud-mint) / 0.28), transparent 70%),
-      radial-gradient(60% 50% at 50% 50%, rgb(var(--cloud-sky) / 0.14), transparent 75%);
+      radial-gradient(42% 36% at 12% 18%, rgb(var(--cloud-sky) / 0.52), transparent 70%),
+      radial-gradient(38% 34% at 86% 12%, rgb(var(--cloud-lilac) / 0.46), transparent 70%),
+      radial-gradient(44% 40% at 78% 82%, rgb(var(--cloud-peach) / 0.4), transparent 72%),
+      radial-gradient(34% 30% at 18% 84%, rgb(var(--cloud-mint) / 0.34), transparent 70%),
+      radial-gradient(60% 50% at 50% 50%, rgb(var(--cloud-sky) / 0.16), transparent 75%);
     animation: cloud-drift 80s var(--ease) infinite alternate;
     will-change: transform;
   }
   body::after {
     /* the clouds: large soft white bodies that keep the page reading as paper */
     background:
-      radial-gradient(30% 24% at 28% 30%, rgba(255, 255, 255, 0.78), transparent 70%),
-      radial-gradient(36% 26% at 70% 60%, rgba(255, 255, 255, 0.66), transparent 72%),
-      radial-gradient(22% 18% at 50% 92%, rgba(255, 255, 255, 0.6), transparent 70%);
+      radial-gradient(30% 24% at 28% 30%, rgba(255, 255, 255, 0.62), transparent 70%),
+      radial-gradient(36% 26% at 70% 60%, rgba(255, 255, 255, 0.52), transparent 72%),
+      radial-gradient(22% 18% at 50% 92%, rgba(255, 255, 255, 0.48), transparent 70%);
   }
 
   @keyframes cloud-drift {
@@ -214,8 +220,8 @@
   .card,
   .glass {
     background-color: var(--glass-regular);
-    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(var(--saturate));
-    backdrop-filter: blur(var(--blur-regular)) saturate(var(--saturate));
+    -webkit-backdrop-filter: blur(var(--blur-regular)) saturate(var(--saturate)) brightness(var(--glass-lift));
+    backdrop-filter: blur(var(--blur-regular)) saturate(var(--saturate)) brightness(var(--glass-lift));
     border-color: var(--glass-line-lt);
     box-shadow: var(--glass-specular), var(--shadow-hair);
   }
@@ -228,14 +234,21 @@
   .surface-chrome,
   .surface-sidenav {
     background-color: var(--glass-chrome);
-    -webkit-backdrop-filter: blur(var(--blur-chrome)) saturate(var(--saturate));
-    backdrop-filter: blur(var(--blur-chrome)) saturate(var(--saturate));
+    -webkit-backdrop-filter: blur(var(--blur-chrome)) saturate(var(--saturate)) brightness(var(--glass-lift));
+    backdrop-filter: blur(var(--blur-chrome)) saturate(var(--saturate)) brightness(var(--glass-lift));
   }
   .surface-chrome {
     border-bottom: 1px solid var(--glass-line-ink);
   }
   .surface-sidenav {
     border-inline-end: 1px solid var(--glass-line-ink);
+  }
+
+  /* a bar once the page has scrolled under it. Clear glass is for sky: words
+     behind it blur into smudges, and the bar's own words cannot be read over a
+     smudge, so the bar takes the thick fill while it sits over words (ADR-083) */
+  .over-words {
+    background-color: var(--glass-thick);
   }
 
   /* thick — sheets, menus, the palette: floating, nearly opaque */
@@ -283,7 +296,7 @@
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--ink-500);
+    color: var(--ink-600);
   }
   /* Arabic has no case; tracking belongs to Latin caps only */
   .eyebrow:lang(ar),
@@ -349,6 +362,107 @@
     );
   }
 
+  /* ── the icon tile (ADR-084): an icon on its own pane, drawn as it arrives ──
+     Each stroke carries its own length as `--len` (IconTile measures it), so
+     one dash runs it in end to end. At rest — before its block arrives, after
+     it is drawn, with no script at all — the icon is whole. */
+  .icon-tile {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    overflow: hidden;
+    isolation: isolate;
+    transition:
+      transform var(--dur-med) var(--ease),
+      box-shadow var(--dur-med) var(--ease);
+  }
+  .icon-tile-brand {
+    color: var(--brand-600);
+    background-color: rgba(255, 255, 255, 0.62);
+    box-shadow: var(--glass-specular), var(--shadow-hair);
+  }
+  .icon-tile-ink {
+    color: #fff;
+    background-image: linear-gradient(152deg, #232128 0%, #121115 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 18px -10px rgba(18, 17, 21, 0.55);
+  }
+  .icon-tile-muted {
+    color: var(--ink-500);
+    background-color: rgba(255, 255, 255, 0.4);
+    border: 1px dashed var(--ink-300);
+  }
+  .icon-tile-on-ink {
+    color: var(--brand-lift);
+    background-color: rgba(255, 255, 255, 0.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+  /* the sheen: a band of light that crosses the pane on hover */
+  .icon-tile::after {
+    content: '';
+    position: absolute;
+    inset: -30%;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.85) 50%, transparent 62%);
+    transform: translateX(-70%);
+  }
+  .icon-tile-ink::after,
+  .icon-tile-on-ink::after {
+    background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.18) 50%, transparent 62%);
+  }
+  /* `--len` is the stroke's own length, set by IconTile once it can measure; without it, no dash at all */
+  .icon-draw > * {
+    stroke-dasharray: var(--len, none);
+    stroke-dashoffset: 0;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .group:hover .icon-tile,
+    .icon-tile:hover {
+      transform: translateY(-2px) rotate(-3deg);
+      box-shadow: var(--glass-specular), var(--shadow-card);
+    }
+    .group:hover .icon-tile::after,
+    .icon-tile:hover::after {
+      transform: translateX(70%);
+      transition: transform 760ms var(--ease);
+    }
+    .group:hover .icon-tile .icon-draw > *,
+    .icon-tile:hover .icon-draw > * {
+      animation-name: icon-draw-again;
+      animation-duration: 900ms;
+      animation-timing-function: var(--ease);
+      animation-fill-mode: both;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .icon-tile[data-drawn='in'] .icon-draw > * {
+      animation-name: icon-draw;
+      animation-duration: 1100ms;
+      animation-delay: 120ms;
+      animation-timing-function: var(--ease);
+      animation-fill-mode: both;
+    }
+  }
+  /* two names for one motion: a hover must restart it, and an animation only restarts when its name changes */
+  @keyframes icon-draw {
+    from {
+      stroke-dashoffset: var(--len, 0);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes icon-draw-again {
+    from {
+      stroke-dashoffset: var(--len, 0);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
   .ocean-bg {
     background: transparent;
   }
@@ -400,7 +514,7 @@
     list-style: decimal;
   }
   .legal-prose a {
-    color: var(--brand-600);
+    color: var(--brand-700);
     text-decoration: underline;
     text-underline-offset: 3px;
   }
@@ -464,6 +578,7 @@
   .glass,
   .surface-chrome,
   .surface-sidenav,
+  .over-words,
   .sheet {
     background-color: #ffffff;
   }
@@ -491,6 +606,7 @@
   .glass,
   .surface-chrome,
   .surface-sidenav,
+  .over-words,
   .sheet {
     background-color: #ffffff;
   }
@@ -500,6 +616,27 @@
   body::before,
   body::after {
     display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   BLOCK BY BLOCK (ADR-084) — the landing scrolls one screen at a time on a
+   desktop: one turn of the wheel, one block, its entrance with it. The browser
+   does it (scroll snapping), not a script: the keyboard, the scroll bar, find
+   in page and a trackpad's fling all keep working, and a block taller than the
+   window scrolls inside itself before it lets go. Phones, touch screens and
+   the reduced-motion setting scroll as usual.
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:has(main[data-snap]) {
+    scroll-snap-type: y mandatory;
+  }
+  main[data-snap] [data-block] {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  html:has(main[data-snap]) [data-snap-end] {
+    scroll-snap-align: end;
   }
 }
 

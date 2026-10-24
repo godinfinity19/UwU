@@ -82,7 +82,7 @@ export function Modal({
                 <h2 id={titleId} className="text-sub font-semibold">
                   {title}
                 </h2>
-                {sub ? <p className="mt-1 text-body text-ink-500">{sub}</p> : null}
+                {sub ? <p className="mt-1 text-body text-ink-600">{sub}</p> : null}
               </div>
               <IconButton name="close" label={t('action.close')} size={30} onClick={onClose} />
             </div>
@@ -116,7 +116,7 @@ export function Field({
     <label className={cn('block', className)}>
       <span className="eyebrow mb-2 block">{label}</span>
       {children}
-      {hint ? <span className="mt-2 block text-xs text-ink-500">{hint}</span> : null}
+      {hint ? <span className="mt-2 block text-xs text-ink-600">{hint}</span> : null}
     </label>
   );
 }

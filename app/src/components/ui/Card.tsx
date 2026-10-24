@@ -140,7 +140,7 @@ export function GoDot({ tone = 'paper' }: { tone?: Tone }) {
         'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border transition-colors duration-240 ease-brand',
         tone === 'ink'
           ? 'border-white/30 text-white/70 group-hover/card:border-white/60 group-hover/card:text-white'
-          : 'border-ink-200 text-ink-500 group-hover/card:border-brand-500 group-hover/card:text-brand-600',
+          : 'border-ink-200 text-ink-600 group-hover/card:border-brand-500 group-hover/card:text-brand-600',
       )}
     >
       <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

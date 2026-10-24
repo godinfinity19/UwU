@@ -113,7 +113,7 @@ function Step({ entry }: { entry: StepEntry }) {
             <bdi>{step.name}</bdi>
           </p>
           {showType ? (
-            <p className="mt-0.5 break-words text-xs text-ink-500">
+            <p className="mt-0.5 break-words text-xs text-ink-600">
               <bdi>{step.type}</bdi>
             </p>
           ) : null}

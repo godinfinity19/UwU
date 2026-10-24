@@ -21,6 +21,13 @@
  *   sheets   the phone sheets (the site's links, the dashboard's menu) at 390 px:
  *            Enter puts focus inside, axe finds nothing open, Escape gives focus
  *            back to the button.
+ *   contrast every page again at the first and last width, in both languages: each
+ *            text run's colour against the real pixels behind it — glass
+ *            included, where axe can only say "incomplete" — reaches 4.5:1
+ *            (3:1 for large text).
+ *   motion   the landing with motion allowed, at the first width: what a
+ *            visitor without the reduced-motion setting gets (the live hero,
+ *            block-by-block scrolling) loads with no error and no axe finding.
  *   and on every page at rest, and with every dialog, menu and sheet open: no
  *   pane of glass hangs outside the blurred pane that is its backdrop root.
  *
@@ -32,7 +39,7 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | dialogs | menus | sheets — run one group
+ *   UI_CHECK_ONLY    pages | contrast | motion | dialogs | menus | sheets — run one group
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
@@ -73,6 +80,31 @@ const MENU_ITEM = '[role="menuitem"],[role="menuitemradio"],[role="menuitemcheck
 /** A path no page answers: the 404 page is checked like any other, and its own 404 status is not an error. */
 const NOT_FOUND_PATH = '/ui-check-no-such-page';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+/** WCAG 1.4.3: normal text 4.5:1; large text — 24px, or 18.66px at 700 — 3:1. */
+const CONTRAST_NORMAL = 4.5;
+const CONTRAST_LARGE = 3;
+/** The share of a run's pixels allowed under the bar: its worst 5%, so one stray pixel of a neighbouring icon does not decide. */
+const CONTRAST_PERCENTILE = 0.05;
+/** How long a viewport rests after a scroll before its words are first read (sticky bars and scroll-linked transforms). */
+const CONTRAST_SCROLL_REST_MS = 160;
+/**
+ * Then the words are read again every step until two readings agree — boxes and
+ * opacity — so an entrance, a bar condensing or a title fading in has finished
+ * before the photograph; a viewport still moving after the last try is measured
+ * as it is.
+ */
+const CONTRAST_SETTLE_STEP_MS = 100;
+const CONTRAST_SETTLE_TRIES = 10;
+/**
+ * A finding must survive a second look this long after the first: headless
+ * Chromium sometimes photographs a blurred pane before its backdrop is drawn
+ * (black behind ink words reads 1.1:1), and a frame can catch a dialog still
+ * arriving. What fails twice is the page; what fails once was the camera.
+ */
+const CONTRAST_SECOND_LOOK_MS = 450;
+const NO_TEXT_CLASS = 'ui-check-no-text';
+/** Words made transparent, and nothing else changed: no layout moves, so the photograph shows exactly what sits behind them. */
+const CONTRAST_STYLE = `html{scroll-snap-type:none!important;scroll-behavior:auto!important}html.${NO_TEXT_CLASS} *,html.${NO_TEXT_CLASS} *::before,html.${NO_TEXT_CLASS} *::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important;caret-color:transparent!important}`;
 
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const BUILD_ID = process.env.UI_CHECK_BUILD ?? readFileSync(`${APP_DIR}/.next/BUILD_ID`, 'utf8').trim();
@@ -470,6 +502,186 @@ function focusNow(page) {
   });
 }
 
+/**
+ * Every visible text run in the viewport: its colour, size and weight, and the
+ * boxes of its lines, cut to what its own element and its scrolling ancestors
+ * leave visible — the run's element counts too, so words a `truncate` cuts or an
+ * `sr-only` box hides are not measured where nobody sees them. A run another
+ * layer covers — a heading scrolled under the sticky bar — is left out where it
+ * is covered: the reader cannot see it there either. A brand mark
+ * (`data-contrast="logo"`) has no contrast requirement (WCAG 1.4.3).
+ *
+ * @param {import('playwright-core').Page} page
+ */
+function textRuns(page) {
+  return page.evaluate(() => {
+    const clipOf = (el) => {
+      let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+        const style = getComputedStyle(n);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const r = n.getBoundingClientRect();
+        box = { left: Math.max(box.left, r.left), top: Math.max(box.top, r.top), right: Math.min(box.right, r.right), bottom: Math.min(box.bottom, r.bottom) };
+      }
+      return box;
+    };
+    const opacityOf = (el) => {
+      let opacity = 1;
+      for (let n = el; n && n !== document.documentElement; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+      return opacity;
+    };
+    // What covers the run at a point, or null: the bar, the dock, a pane above it.
+    const coverAt = (el, x, y) => {
+      const hit = document.elementFromPoint(x, y);
+      return hit === null || hit === el || el.contains(hit) || hit.contains(el) ? null : hit;
+    };
+    // A cover's whole layer: a link inside the sticky bar covers what the bar covers.
+    const layerOf = (hit) => {
+      for (let n = hit; n && n !== document.body; n = n.parentElement) {
+        const { position } = getComputedStyle(n);
+        if (position === 'fixed' || position === 'sticky') return n;
+      }
+      return hit;
+    };
+    // The part of a line nothing covers: none when its middle is covered, and a
+    // line that slides under a bar is cut at the bar's edge — the bar's pixels are
+    // not what the words are read against, the reader just does not see them there.
+    const visiblePart = (el, r) => {
+      const xs = [r.left + 2, (r.left + r.right) / 2, r.right - 2];
+      const middle = (r.top + r.bottom) / 2;
+      if (xs.every((x) => coverAt(el, x, middle) !== null)) return null;
+      let { top, bottom } = r;
+      for (const x of xs) {
+        const above = coverAt(el, x, top + 1);
+        if (above) top = Math.max(top, layerOf(above).getBoundingClientRect().bottom);
+        const below = coverAt(el, x, bottom - 1);
+        if (below) bottom = Math.min(bottom, layerOf(below).getBoundingClientRect().top);
+      }
+      return bottom - top > 2 ? { ...r, top, bottom } : null;
+    };
+    const describe = (el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').filter(Boolean).slice(0, 2).join('.')}`;
+    const runs = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const el = node.parentElement;
+      if (!text || !el || el.closest('script,style,noscript,template,[data-contrast="logo"]')) continue;
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const clip = clipOf(el);
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = Array.from(range.getClientRects())
+        .map((r) => ({ left: Math.max(clip.left, r.left), top: Math.max(clip.top, r.top), right: Math.min(clip.right, r.right), bottom: Math.min(clip.bottom, r.bottom) }))
+        .filter((r) => r.right - r.left > 2 && r.bottom - r.top > 2)
+        .map((r) => visiblePart(el, r))
+        .filter((r) => r !== null);
+      if (rects.length === 0) continue;
+      const style = getComputedStyle(el);
+      runs.push({ text: text.slice(0, 40), where: describe(el), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight) || 400, opacity: opacityOf(el), rects });
+    }
+    return runs;
+  });
+}
+
+/**
+ * Each run's colour against the photograph of what is behind it (taken with the
+ * words transparent), measured in the page — it decodes its own screenshot, so
+ * the check needs no image library.
+ *
+ * @param {import('playwright-core').Page} page @param {Awaited<ReturnType<typeof textRuns>>} runs @param {Buffer} photo
+ */
+function contrastOf(page, runs, photo) {
+  return page.evaluate(
+    async ({ runs: list, png, percentile, normal, large }) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) return [];
+      context.drawImage(bitmap, 0, 0);
+      const scale = bitmap.width / innerWidth;
+      const channel = (c) => {
+        const v = c / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = (r, g, b) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+      const found = [];
+      for (const run of list) {
+        const m = run.color.match(/rgba?\(([^)]+)\)/);
+        if (!m) continue;
+        const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+        const alpha = a * run.opacity;
+        if (alpha < 0.05) continue;
+        const ratios = [];
+        for (const box of run.rects) {
+          const x0 = Math.floor(box.left * scale);
+          const y0 = Math.floor(box.top * scale);
+          const w = Math.max(1, Math.ceil(box.right * scale) - x0);
+          const h = Math.max(1, Math.ceil(box.bottom * scale) - y0);
+          const data = context.getImageData(x0, y0, w, h).data;
+          for (let i = 0; i < data.length; i += 8) {
+            const [br, bg, bb] = [data[i], data[i + 1], data[i + 2]];
+            const text = luminance(r * alpha + br * (1 - alpha), g * alpha + bg * (1 - alpha), b * alpha + bb * (1 - alpha));
+            const back = luminance(br, bg, bb);
+            ratios.push((Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05));
+          }
+        }
+        if (ratios.length === 0) continue;
+        ratios.sort((x, y) => x - y);
+        const ratio = ratios[Math.floor(ratios.length * percentile)];
+        const need = run.size >= 24 || (run.size >= 18.66 && run.weight >= 700) ? large : normal;
+        if (ratio < need) found.push({ key: `${run.text}|${run.where}|${run.size}`, message: `"${run.text}" (${run.where}, ${run.size}px) is ${ratio.toFixed(2)}:1 over what is behind it, needs ${need}:1` });
+      }
+      return found;
+    },
+    { runs, png: photo.toString('base64'), percentile: CONTRAST_PERCENTILE, normal: CONTRAST_NORMAL, large: CONTRAST_LARGE },
+  );
+}
+
+/** The viewport's text runs once it has stopped moving (`CONTRAST_SETTLE_*`). @param {import('playwright-core').Page} page */
+async function settledRuns(page) {
+  let runs = await textRuns(page);
+  for (let i = 0; i < CONTRAST_SETTLE_TRIES; i += 1) {
+    await page.waitForTimeout(CONTRAST_SETTLE_STEP_MS);
+    const again = await textRuns(page);
+    if (JSON.stringify(again) === JSON.stringify(runs)) return again;
+    runs = again;
+  }
+  return runs;
+}
+
+/** The viewport's words, then a photograph of it without them, measured. @param {import('playwright-core').Page} page */
+async function lookOnce(page) {
+  const runs = await settledRuns(page);
+  if (runs.length === 0) return [];
+  await page.evaluate((name) => document.documentElement.classList.add(name), NO_TEXT_CLASS);
+  const photo = await page.screenshot({ type: 'png' });
+  await page.evaluate((name) => document.documentElement.classList.remove(name), NO_TEXT_CLASS);
+  return contrastOf(page, runs, photo);
+}
+
+/** Every viewport of the page, top to bottom; a run is reported only when two looks agree (`CONTRAST_SECOND_LOOK_MS`). @param {import('playwright-core').Page} page */
+async function pixelContrast(page) {
+  await page.addStyleTag({ content: CONTRAST_STYLE });
+  const height = page.viewportSize()?.height ?? HEIGHT;
+  const total = await page.evaluate(() => document.documentElement.scrollHeight);
+  /** @type {string[]} */
+  const found = [];
+  for (let top = 0; top < total; top += height) {
+    await page.evaluate((y) => window.scrollTo(0, y), top);
+    await page.waitForTimeout(CONTRAST_SCROLL_REST_MS);
+    const first = await lookOnce(page);
+    if (first.length === 0) continue;
+    await page.waitForTimeout(CONTRAST_SECOND_LOOK_MS);
+    const second = new Map((await lookOnce(page)).map((finding) => [finding.key, finding.message]));
+    for (const { key } of first) {
+      const message = second.get(key);
+      if (message !== undefined && !found.includes(message)) found.push(message);
+    }
+  }
+  return found.slice(0, 6);
+}
+
 // ── the checks ──────────────────────────────────────────────────────────────
 
 /** @param {import('playwright-core').Browser} browser */
@@ -504,6 +716,73 @@ async function checkPages(browser) {
     }
   }
   return { name: 'pages', count, failures };
+}
+
+/** The pages again, at the first and last width: the words measured on their pixels. @param {import('playwright-core').Browser} browser */
+async function checkContrast(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  let count = 0;
+  const widths = [...new Set([WIDTHS[0], WIDTHS[WIDTHS.length - 1]])];
+  for (const locale of LOCALES) {
+    for (const width of widths) {
+      const context = await newContext(browser, locale, width);
+      const queue = pageUrls(locale);
+      const worker = async () => {
+        for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+          const page = await context.newPage();
+          try {
+            await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+            await revealAll(page);
+            for (const finding of await pixelContrast(page)) failures.push(`${path} [${locale} ${width}] ${finding}`);
+          } catch (error) {
+            failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
+          } finally {
+            count += 1;
+            await page.close();
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: PAGE_CONCURRENCY }, worker));
+      await context.close();
+    }
+  }
+  return { name: 'contrast', count, failures };
+}
+
+/**
+ * The landing as a visitor without the reduced-motion setting gets it — every
+ * other group runs with motion reduced, which is the still hero and ordinary
+ * scrolling. Here the live hero may start (or fall back to its still when the
+ * browser has no fast WebGL, as a headless one does) and the blocks snap: no
+ * error, no axe finding, nothing wider than the window, in both languages.
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkMotion(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  let count = 0;
+  for (const locale of LOCALES) {
+    const context = await browser.newContext({ viewport: { width: WIDTHS[0], height: HEIGHT }, reducedMotion: 'no-preference' });
+    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
+    await context.addInitScript({ content: AXE_SOURCE });
+    const page = await context.newPage();
+    const errors = collectErrors(page);
+    try {
+      await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+      await page.waitForTimeout(SECOND_LOOK_MS);
+      await revealAll(page);
+      const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...errors];
+      for (const finding of findings) failures.push(`/ [${locale} ${WIDTHS[0]}, motion] ${finding}`);
+    } catch (error) {
+      failures.push(`/ [${locale} ${WIDTHS[0]}, motion] did not load: ${String(error).split('\n')[0]}`);
+    } finally {
+      count += 1;
+      await context.close();
+    }
+  }
+  return { name: 'motion', count, failures };
 }
 
 /** @param {import('playwright-core').Browser} browser */
@@ -631,7 +910,7 @@ async function checkSheets(browser) {
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
-const GROUPS = { pages: checkPages, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
+const GROUPS = { pages: checkPages, contrast: checkContrast, motion: checkMotion, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
 
 async function main() {
   const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);

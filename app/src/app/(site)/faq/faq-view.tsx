@@ -2,7 +2,7 @@
 
 import { CONTAINER, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
-import { faqSections, siteCopy } from '@/app/_site/content'
+import { faqCopy, faqSections } from '@/app/_site/faq'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { FaqList } from '@/app/_site/sections/Faq'
 import { cn } from '@/lib/cn'
@@ -16,7 +16,7 @@ import { usePrefs } from '@/lib/prefs'
  */
 export function FaqView() {
   const { locale } = usePrefs()
-  const faq = siteCopy(locale).faq
+  const faq = faqCopy(locale)
   const groups = faqSections(locale)
 
   return (
@@ -27,7 +27,7 @@ export function FaqView() {
 
       <div className={cn(CONTAINER, 'flex flex-col gap-14 pb-10 pt-8')}>
         {groups.map((group) => (
-          <section key={group.id} id={group.id} aria-labelledby={`faq-${group.id}`} className="grid scroll-mt-24 gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <section key={group.id} id={group.id} aria-labelledby={`faq-${group.id}`} className="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
             <h2 id={`faq-${group.id}`} className="text-site-title font-semibold text-ink-900 lg:sticky lg:top-28 lg:self-start">
               {group.title}
             </h2>

@@ -1,0 +1,69 @@
+'use client';
+
+import { motion } from 'framer-motion';
+import type { ReactNode } from 'react';
+
+import { cn } from '@/lib/cn';
+import { DUR, EASE, HERO_LEAD, heroChild, heroChildFlat, heroParent } from '@/lib/motion';
+import { useReduce } from '@/components/motion/reduce';
+import type { IconName } from '@/components/ui/Icon';
+
+import { IconTile } from './IconTile';
+import { CONTAINER } from './Section';
+
+/**
+ * The top of every page that is not the landing (ADR-084): its mark, its name,
+ * one sentence, and what to do — arriving on mount like the landing's hero, in
+ * the same clock. `aside` takes the end column on a wide screen (a fact, a
+ * card); without it the head runs the whole width.
+ */
+export function PageIntro({
+  icon,
+  eyebrow,
+  title,
+  lede,
+  actions,
+  aside,
+}: {
+  icon: IconName;
+  eyebrow: string;
+  title: string;
+  lede: string;
+  actions?: ReactNode;
+  aside?: ReactNode;
+}) {
+  const reduce = useReduce();
+  const child = reduce ? heroChildFlat : heroChild;
+  return (
+    <header className={cn(CONTAINER, 'pb-6 pt-10 lg:pb-10 lg:pt-16')}>
+      <div className={cn('grid gap-10', aside !== undefined && 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:gap-12')}>
+        <motion.div variants={heroParent} initial="hidden" animate="shown" custom={HERO_LEAD} className="max-w-[44rem]">
+          <motion.div variants={child} className="flex items-center gap-3">
+            <IconTile name={icon} tone="ink" />
+            <p className="eyebrow">{eyebrow}</p>
+          </motion.div>
+          <motion.h1 variants={child} className="mt-6 text-balance text-site-hero font-semibold text-ink-900">
+            {title}
+          </motion.h1>
+          <motion.p variants={child} className="mt-5 max-w-[38rem] text-pretty text-site-lede-lg text-ink-600">
+            {lede}
+          </motion.p>
+          {actions ? (
+            <motion.div variants={child} className="mt-8 flex flex-wrap items-center gap-3">
+              {actions}
+            </motion.div>
+          ) : null}
+        </motion.div>
+        {aside ? (
+          <motion.div
+            initial={{ opacity: 0, y: reduce ? 0 : 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: DUR.enter, ease: EASE, delay: HERO_LEAD + 0.2 }}
+          >
+            {aside}
+          </motion.div>
+        ) : null}
+      </div>
+    </header>
+  );
+}

@@ -92,7 +92,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-ink-500">{t('wf.engine.live', { time: clock(answer.readAt, locale) })}</p>
+                <p className="min-w-0 flex-1 text-xs text-ink-600">{t('wf.engine.live', { time: clock(answer.readAt, locale) })}</p>
                 <Button size="sm" variant="ghost" icon="refresh" disabled={loading} onClick={load}>
                   {loading ? t('wf.engine.loading') : t('wf.engine.reload')}
                 </Button>
@@ -112,7 +112,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
                         <bdi>{w.name}</bdi>
                       </span>
                       <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
-                        {w.updatedAt ? <span className="text-xs text-ink-500">{t('wf.engine.updated', { when: since(w.updatedAt, locale) })}</span> : null}
+                        {w.updatedAt ? <span className="text-xs text-ink-600">{t('wf.engine.updated', { when: since(w.updatedAt, locale) })}</span> : null}
                         <StatusPill tone={w.active ? 'ok' : 'muted'} icon={false}>
                           {w.active ? t('wf.engine.on') : t('wf.engine.off')}
                         </StatusPill>
@@ -135,7 +135,7 @@ export function EngineWorkflows({ connection }: { connection: EngineConnection }
               )}
 
               {answer.workflows.length > 0 && !mayToggle ? (
-                <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-500">
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-600">
                   <Icon name="lock" size={12} />
                   {t('wf.engine.readOnly')}
                 </p>

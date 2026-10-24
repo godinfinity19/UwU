@@ -100,7 +100,7 @@ export function RunsView() {
         <Card flush>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-900/[0.07] px-5 py-3">
             <Segmented value={filter} onChange={setFilter} items={items} label={t('runs.col.status')} size="sm" grow={false} />
-            <span className="font-mono text-mono-sm text-ink-500">{t('runs.count', { n: rows.length })}</span>
+            <span className="font-mono text-mono-sm text-ink-600">{t('runs.count', { n: rows.length })}</span>
           </div>
 
           {stateOf('runs') === 'empty' ? (
@@ -113,7 +113,7 @@ export function RunsView() {
               />
             </div>
           ) : rows.length === 0 ? (
-            <p className="px-5 py-10 text-center text-body text-ink-500">{t('cmd.empty')}</p>
+            <p className="px-5 py-10 text-center text-body text-ink-600">{t('cmd.empty')}</p>
           ) : (
             <table className="w-full border-collapse text-start">
               <thead className="hidden md:table-header-group">
@@ -167,7 +167,7 @@ export function RunsView() {
                       <td className="ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg text-ink-600 md:table-cell">
                         {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}
                       </td>
-                      <td className={cn('ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-500' : 'text-ink-600')}>
+                      <td className={cn('ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-600' : 'text-ink-600')}>
                         {secs === null ? (r.status === 'running' ? <Icon name="spinner" size={13} className="animate-spin" /> : '—') : duration(secs)}
                       </td>
                     </tr>

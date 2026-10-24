@@ -15,6 +15,7 @@ import { usePrefs, useT } from '@/lib/prefs';
 import { usePopover } from '@/lib/usePopover';
 import { useReduce } from '@/components/motion/reduce';
 import { ActivityIsland } from '@/components/shell/ActivityIsland';
+import { condensedAfter } from '@/components/shell/condense';
 import { OrgSwitcher } from '@/components/shell/OrgSwitcher';
 import { IconButton } from '@/components/ui/Button';
 import { Icon, Logomark } from '@/components/ui/Icon';
@@ -28,6 +29,8 @@ const SHEET_WIDTH = 240;
  * The chrome. A frosted bar that condenses past eighteen pixels of scroll and
  * slides the page title in as the real `<h1>` leaves the viewport, so the
  * heading is never on screen twice and the reader never loses their place.
+ * Condensed, the page is scrolling under it, so it takes the thick fill
+ * (`.over-words`, ADR-083): its words would sit on blurred words otherwise.
  */
 export function Topbar({
   onOpenPalette,
@@ -44,7 +47,7 @@ export function Topbar({
   const t = useT();
 
   useEffect(() => {
-    const onScroll = () => setCondensed(window.scrollY > 18);
+    const onScroll = () => setCondensed((was) => condensedAfter(was, window.scrollY));
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -64,8 +67,8 @@ export function Topbar({
   return (
     <header
       className={cn(
-        'surface-chrome no-print sticky top-0 z-40 flex items-center gap-3 px-4 transition-[height,box-shadow] duration-240 ease-brand sm:px-6 lg:px-8',
-        condensed ? 'h-[54px] shadow-hair' : 'h-[64px]',
+        'surface-chrome no-print sticky top-0 z-40 flex items-center gap-3 px-4 transition-[height,box-shadow,background-color] duration-240 ease-brand sm:px-6 lg:px-8',
+        condensed ? 'over-words h-[54px] shadow-hair' : 'h-[64px]',
       )}
     >
       <AnimatePresence mode="wait">
@@ -179,14 +182,14 @@ function SearchField({ onOpen, label }: { onOpen: () => void; label: string }) {
       type="button"
       onClick={onOpen}
       className={cn(
-        'glass-tile hidden h-[36px] w-[240px] shrink-0 items-center gap-2 rounded-full px-3.5 text-xs text-ink-500 sm:flex lg:w-[320px]',
+        'glass-tile hidden h-[36px] w-[240px] shrink-0 items-center gap-2 rounded-full px-3.5 text-xs text-ink-600 sm:flex lg:w-[320px]',
         'transition-[background-color,color,box-shadow] duration-240 ease-brand hover:bg-white/85 hover:text-ink-900',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
       )}
     >
       <Icon name="search" size={14} />
       <span className="min-w-0 flex-1 truncate text-start">{label}</span>
-      <kbd className="ltr-num hidden rounded-sm border border-ink-900/10 bg-white/70 px-[5px] py-px font-mono text-mono-xs text-ink-500 lg:inline">
+      <kbd className="ltr-num hidden rounded-sm border border-ink-900/10 bg-white/70 px-[5px] py-px font-mono text-mono-xs text-ink-600 lg:inline">
         ⌘K
       </kbd>
     </button>
@@ -207,7 +210,7 @@ function LocaleSwitch() {
           title={LOCALE_META[l].label}
           className={cn(
             'rounded-full px-[9px] py-[4px] font-mono text-mono-lg uppercase transition-colors duration-150 ease-brand',
-            locale === l ? 'bg-ink-900 font-semibold text-white' : 'text-ink-500 hover:text-ink-900',
+            locale === l ? 'bg-ink-900 font-semibold text-white' : 'text-ink-600 hover:text-ink-900',
           )}
         >
           {l}

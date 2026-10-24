@@ -13,15 +13,25 @@ export const SITE_PAGES = [
   '/about',
   '/aup',
   '/careers',
+  '/catalogue',
+  '/community',
   '/contact',
+  '/cookies',
   /* Registered in the Meta app console; its path must not change (OWNER_TASKS د-١٠). */
   '/data-deletion',
   '/faq',
+  /* the Product page — the address kept from before the site had separate pages */
   '/features',
+  '/how-it-works',
+  '/legal',
+  '/managed-servers',
   '/partners',
   '/pricing',
   '/privacy',
+  '/refunds',
+  '/security',
   '/terms',
+  '/whitepaper',
 ] as const
 
 /**

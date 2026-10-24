@@ -183,7 +183,7 @@ function MascotPopupView({ popup, onDismiss }: { popup: MascotPopup | null; onDi
                   type="button"
                   onClick={onDismiss}
                   aria-label={t('action.close')}
-                  className="rounded-xs px-1 text-xs text-ink-500 transition-colors hover:bg-ink-900/5 hover:text-ink-900"
+                  className="rounded-xs px-1 text-xs text-ink-600 transition-colors hover:bg-ink-900/5 hover:text-ink-900"
                 >
                   ×
                 </button>

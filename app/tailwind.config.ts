@@ -103,10 +103,13 @@ const config: Config = {
       kpi: ['32px', { lineHeight: '1.05', letterSpacing: '-0.032em' }],
       display: ['38px', { lineHeight: '1.04', letterSpacing: '-0.035em' }],
 
-      /* the public site only — two fluid steps plus the hero headline */
+      /* the public site only — fluid steps, the hero's lede and its display line (ADR-084:
+         display at least 2.5x the body, short and wide, never past three lines) */
       'site-lede': ['clamp(14px, 1.25vw, 17px)', { lineHeight: '1.55', letterSpacing: '-0.01em' }],
-      'site-title': ['clamp(20px, 2.4vw, 32px)', { lineHeight: '1.14', letterSpacing: '-0.03em' }],
-      'site-hero': ['clamp(28px, 3.9vw, 52px)', { lineHeight: '1.05', letterSpacing: '-0.035em' }],
+      'site-lede-lg': ['clamp(16px, 1.4vw, 19.5px)', { lineHeight: '1.55', letterSpacing: '-0.012em' }],
+      'site-title': ['clamp(22px, 2.6vw, 36px)', { lineHeight: '1.1', letterSpacing: '-0.032em' }],
+      'site-hero': ['clamp(30px, 4vw, 54px)', { lineHeight: '1.04', letterSpacing: '-0.036em' }],
+      'site-display': ['clamp(34px, 3.8vw, 56px)', { lineHeight: '1.02', letterSpacing: '-0.04em' }],
 
       /* ── LEGACY BRIDGE · fontSize ─────────────────────────────────────────
          Kills all 11 Group C casualties (125 occurrences). Mapped to the nearest
@@ -208,12 +211,14 @@ const config: Config = {
       },
 
       success: {
-        ink: '#0F7B52',
+        /* #0F7B52 until ADR-083: on clear glass over tinted sky it read 3.7–4.3:1 at
+           11.5–13.5px; this is the same hue, a step darker (5.3:1 over that sky) */
+        ink: '#08613F',
         lift: '#3ECF8E',
         wash: '#E8F6EF',
         line: '#BEE5D3',
         /* LEGACY: bare `text-success` (24×) and `bg-success-fill` (9×) */
-        DEFAULT: '#0F7B52',
+        DEFAULT: '#08613F',
         fill: '#3ECF8E',
       },
       warning: {

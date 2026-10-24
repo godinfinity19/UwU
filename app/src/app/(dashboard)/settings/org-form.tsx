@@ -35,7 +35,7 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
             <OrgMark org={org} size={46} />
             <div className="min-w-0 flex-1">
               <h2 className="text-sub font-semibold text-ink-900">{org.name}</h2>
-              <p className="ltr-num truncate font-mono text-mono-lg text-ink-500">
+              <p className="ltr-num truncate font-mono text-mono-lg text-ink-600">
                 @{org.slug} · {t('org.members', { n: org.memberCount })}
               </p>
             </div>

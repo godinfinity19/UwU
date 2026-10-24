@@ -1,7 +1,8 @@
 import type { Locale } from '@/lib/i18n';
 import { SITE_ORIGIN, siteUrl } from '@/lib/seo/crawlers';
 
-import { LEGAL_NAME, SITE_URLS, faqSections, siteCopy } from './content';
+import { LEGAL_NAME, SITE_URLS, siteCopy } from './content';
+import { faqSections } from './faq';
 import { SITE_NAME } from './metadata';
 
 /**

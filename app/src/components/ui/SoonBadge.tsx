@@ -18,7 +18,7 @@ import { Icon } from '@/components/ui/Icon';
  * `components/ui/Capability.tsx` — a dashed hairline on wash, with a glyph and a
  * word, so the state is never carried by colour alone.
  */
-const SOON_LOOK = 'border-dashed border-ink-300 bg-ink-50 text-ink-500';
+const SOON_LOOK = 'border-dashed border-ink-300 bg-ink-50 text-ink-600';
 
 /** The badge on its own. Renders nothing for a built item — built needs no label. */
 export function SoonBadge({ id, className }: { id: RegistryItemId; className?: string }) {

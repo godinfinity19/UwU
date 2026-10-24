@@ -2,7 +2,7 @@
 
 import { Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
-import { siteCopy } from '@/app/_site/content'
+import { faqCopy } from '@/app/_site/faq'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { FaqList } from '@/app/_site/sections/Faq'
 import { Pricing } from '@/app/_site/sections/Pricing'
@@ -11,7 +11,7 @@ import { usePrefs } from '@/lib/prefs'
 /** The landing's pricing section as a page, followed by the billing questions. */
 export function PricingView() {
   const { locale } = usePrefs()
-  const faq = siteCopy(locale).faq
+  const faq = faqCopy(locale)
 
   return (
     <SitePageShell body="sections">

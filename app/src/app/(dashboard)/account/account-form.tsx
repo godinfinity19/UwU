@@ -83,7 +83,7 @@ export function AccountForm({
               )}
               <div className="min-w-0">
                 <h2 className="text-sub font-semibold text-ink-900">{t('acct.profile')}</h2>
-                <p className="ltr-num truncate font-mono text-mono-lg text-ink-500">{email}</p>
+                <p className="ltr-num truncate font-mono text-mono-lg text-ink-600">{email}</p>
               </div>
             </div>
             <button
@@ -120,7 +120,7 @@ export function AccountForm({
                 pattern="[a-z0-9][a-z0-9_]{1,28}[a-z0-9]"
                 className={cn(inputClass, 'ltr-num font-mono')}
               />
-              <span className="text-xs leading-relaxed text-ink-500">{t('acct.handle.hint')}</span>
+              <span className="text-xs leading-relaxed text-ink-600">{t('acct.handle.hint')}</span>
             </label>
 
             <label className="flex flex-col gap-1 sm:col-span-2">
@@ -133,7 +133,7 @@ export function AccountForm({
                 placeholder="https://…"
                 className={cn(inputClass, 'ltr-num font-mono')}
               />
-              <span className="text-xs leading-relaxed text-ink-500">{t('acct.avatar.hint')}</span>
+              <span className="text-xs leading-relaxed text-ink-600">{t('acct.avatar.hint')}</span>
             </label>
           </div>
 
@@ -169,7 +169,7 @@ export function AccountForm({
             <code dir="ltr" className="self-start break-all rounded-sm bg-ink-50 px-2 py-1 font-mono text-mono-sm text-ink-700 select-all">
               {userId}
             </code>
-            <span className="text-xs leading-relaxed text-ink-500">{t('acct.userId.hint')}</span>
+            <span className="text-xs leading-relaxed text-ink-600">{t('acct.userId.hint')}</span>
           </div>
         </form>
       </Card>

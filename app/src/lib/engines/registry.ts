@@ -42,6 +42,8 @@ export type SurfaceId =
   | 'managedServers'
   | 'aiBuilder'
   | 'selfHealing'
+  | 'helpCenter'
+  | 'discord'
 
 export type RegistryItemId = EngineId | SurfaceId
 
@@ -81,10 +83,14 @@ export const SURFACE_ORDER = [
   'webhookApi',
   'aiBuilder',
   'selfHealing',
+  'helpCenter',
+  'discord',
 ] as const satisfies readonly SurfaceId[]
 
 export const SURFACE_REGISTRY = {
-  // A server per customer with n8n installed, sold through us (ADR-056).
+  // A server per customer, on our provider account, with n8n kept closed (ADR-080). The hosting
+  // port and its Contabo adapter exist (`lib/hosting`, `lib/contabo`, ADR-081); the flow that
+  // orders a server when a customer pays — this entry's home — does not.
   managedServers: { id: 'managedServers', state: 'soon', home: 'provisioning' },
   // Files a workflow produces or consumes (exports, reports, media), behind an object-store port.
   // The clip-era R2 client left with ADR-061; the control plane's version is not written.
@@ -97,6 +103,10 @@ export const SURFACE_REGISTRY = {
   aiBuilder: { id: 'aiBuilder', state: 'soon', home: 'workflow-builder' },
   // Automatic retries, fault isolation and a named cause for every failed run.
   selfHealing: { id: 'selfHealing', state: 'soon', home: 'self-healing' },
+  // Guides and answers people can search, beyond the dashboard's Help page (the support and community centre).
+  helpCenter: { id: 'helpCenter', state: 'soon', home: 'help-center' },
+  // The community server, and what links it to the product (sign-in, roles, a support bot).
+  discord: { id: 'discord', state: 'soon', home: 'discord' },
 } as const satisfies Record<SurfaceId, SurfaceEntry>
 
 type EngineState<K extends EngineId> = (typeof ENGINE_REGISTRY)[K]['state']

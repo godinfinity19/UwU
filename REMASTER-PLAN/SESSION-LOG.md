@@ -2106,3 +2106,327 @@ entries:
       Deploy run 40088553137, all steps success including the UI checks on
       the shipped bundle and the smoke step on both hosts.
 ```
+
+## 2026-10-24 · main · the reseller groundwork and "Control the Eco" (ADR-080 to ADR-084)
+
+```yaml
+entries:
+  - kind: decision
+    what: Recorded the owner's licence decision as two server modes, managed and self-managed (ADR-080).
+    why: >-
+      n8n's licence draws the line at client access. In the managed mode we
+      host n8n closed and the customer sees settings, status and analytics
+      only; in the self-managed mode the customer installs n8n himself and can
+      revoke us, so he may build. The owner agreed to exactly this split in
+      chat at 16:20 and 16:50.
+    evidence: >-
+      DECISIONS.md ADR-080; ISSUES PRD-11 row; the e-mail to license@n8n.io in
+      the Project doc claude/n8n-licence-two-modes.ar.md.
+
+  - kind: decision
+    what: Built a hosting port with Contabo as its first adapter, month by month, from the company's own account (ADR-081).
+    why: >-
+      The owner chose Contabo for price at 8 GB and asked for the reseller
+      groundwork; a port keeps the provisioning flow provider-free, and a
+      monthly term never leaves us paying for a customer who left.
+    evidence: >-
+      lib/hosting/port.ts, lib/contabo/adapter.ts with 11 tests, commit
+      1052634; the Settings card checks credentials and orders nothing.
+
+  - kind: measurement
+    what: Contabo has no reseller programme to apply to, so closing the reseller area is an account plus four secrets.
+    why: >-
+      The owner asked to make sure the reseller area was closed. Contabo's
+      knowledge base allows resale with no approval, so what remains is his
+      business account, an API password and four Worker secrets, then the
+      check in Settings.
+    evidence: OWNER_TASKS d-18; ISSUES W-31 (built from the reference, not a live account).
+
+  - kind: rejected
+    what: Twelve-month Contabo terms for the lower price.
+    why: >-
+      The owner rejected them; a customer who leaves after one month would
+      leave us paying eleven.
+    evidence: Owner in chat at 14:29; ADR-081 alternatives.
+
+  - kind: decision
+    what: Split the brand line from the description (ADR-082).
+    why: >-
+      The owner wanted "Control the Eco" and "Eco Controller" where the brand
+      speaks; a legal page has to describe the service in words a stranger
+      understands, so the descriptions keep "the automation control plane".
+    evidence: >-
+      app.tagline in lib/messages.ts; the hero chip and SITE_META in
+      _site/content.ts; the share card; the owner's answers to four questions.
+
+  - kind: rejected
+    what: Translating "Eco" literally as the Arabic word for the natural environment.
+    why: >-
+      It reads as ecology; the owner chose the Arabic for "your system of
+      things that work together", which is what the English means.
+    evidence: ADR-082 alternatives.
+
+  - kind: decision
+    what: Made the content panes ninety percent transparent and kept floating layers thick (ADR-083).
+    why: >-
+      The owner asked for ninety percent glass. Legibility now comes from the
+      backdrop (blur, saturation 1.25, brightness 1.12) instead of a white
+      fill; sheets, menus and dialogs sit over words, not sky, so they stay at
+      eighty percent.
+    evidence: globals.css tokens and materials; ADR-083.
+
+  - kind: measurement
+    what: Added a gate group that measures contrast on the pixels behind every text run.
+    why: >-
+      axe reports a glass background as incomplete rather than failing it, so
+      at a ten percent fill the token was no longer a check. The group found a
+      locked engine card dimmed by opacity, a Soon badge and eyebrows in
+      ink-500, and a plan card at 0.94 opacity; all were fixed.
+    evidence: >-
+      ui-check.mjs checkContrast and checkMotion; the fifth-percentile ratio
+      per run against a screenshot with text made transparent.
+
+  - kind: decision
+    what: Turned the site into pages and the landing into nine block-by-block screens (ADR-084).
+    why: >-
+      The owner found one long landing unprofessional and asked for separate
+      pages, a legal centre with a whitepaper, a support and community page,
+      and scrolling one block per turn of the wheel on a desktop.
+    evidence: >-
+      Twenty pages in lib/site-paths.ts, nine of them new; main[data-snap] and
+      the BLOCK BY BLOCK rule in globals.css.
+
+  - kind: rejected
+    what: Scroll-jacking in script for the block-by-block scrolling.
+    why: >-
+      A script takes the keyboard, find-in-page, the scroll bar and trackpad
+      momentum from the reader; CSS scroll snapping keeps all of them and
+      lets a tall block scroll inside itself.
+    evidence: ADR-084 alternatives.
+
+  - kind: decision
+    what: Built the hero as a live three.js scene with a still that the scene renders of itself.
+    why: >-
+      The owner chose a live 3D scene in code. It loads after idle on a fast
+      desktop only, and everyone else sees the scene's own frame, so the two
+      never drift apart in look.
+    evidence: >-
+      _site/eco/scene.ts and HeroVisual.tsx; npm run eco:still writes 213 kB
+      and 94 kB WebP; the three.js chunks are about 139 kB gzipped and load
+      on no other page.
+
+  - kind: rejected
+    what: React Three Fiber, a rendered video loop, or a generated 3D image for the hero.
+    why: >-
+      Fiber adds a second reconciler and a React-version coupling for one
+      scene; a video is heavier and identical on every visit; a generated
+      image is not the product's own picture.
+    evidence: ADR-084 alternatives.
+
+  - kind: mistake
+    what: Named two new site pages /workflows and /servers, paths the dashboard already serves.
+    why: >-
+      Route groups share one URL space, so Next refused both pages and the dev
+      server answered 500; typecheck and the unit tests were green and only
+      loading the page showed it.
+    evidence: >-
+      ISSUES ME-33; renamed to /catalogue and /managed-servers;
+      site-paths.test.ts now fails on a site path a dashboard or auth folder
+      serves.
+
+  - kind: mistake
+    what: Judged the icon draw from one screenshot and one style read, then chased a selector-case theory.
+    why: >-
+      The screenshot caught the draw part-way and the style read caught it
+      after it ended; a two-line test page showed Chrome matches the
+      lowercased selector, so the theory was wrong. The real cost of
+      pathLength was a seam where a closed stroke's dash ends.
+    evidence: >-
+      ISSUES ME-34; the draw rebuilt on getTotalLength and a --len custom
+      property, then sampled every frame from offset 1.79 to 0 and done.
+
+  - kind: measurement
+    what: Measured every landing block at 1440 by 900 and fixed the two that did not fit one screen.
+    why: >-
+      The rule was one screen per block; capabilities measured 1101 px and
+      pricing 847 px against 812 px of screen under the bar.
+    evidence: >-
+      A per-block height probe; a four-column bento without the servers tile
+      on the landing, a lower padding floor for blocks, and pinned plan
+      buttons brought both to 812 px.
+
+  - kind: decision
+    what: The site's bar thickens while an ink pane passes under it.
+    why: >-
+      The landing's last resting position put the dark ask under the clear
+      bar, and its dark words disappeared; a fixed denser bar would undo the
+      clear glass everywhere else.
+    evidence: useOverInk in _site/SiteNav.tsx, one rectangle check per frame after a scroll.
+
+  - kind: decision
+    what: Hyphen-joined names are kept on one line in the site's copy.
+    why: >-
+      In Arabic, AES-256-GCM broke after its second hyphen and read as two
+      Latin words in the wrong order.
+    evidence: _site/keep-names-whole.tsx with its test; whitespace-nowrap in the prose pages.
+
+  - kind: mistake
+    what: Applied clear glass to the shared tokens and measured contrast on the public site only.
+    why: >-
+      The first full gate run reported 347 contrast findings, most on the
+      dashboard and the sign-in pages, where every ink-500 text now read about
+      3.4 to 1 over tinted sky. A token change has to be measured on every
+      surface that reads the token.
+    evidence: >-
+      ISSUES ME-35; the contrast group's first run (244 page loads, 347
+      findings); fixed by moving every text-ink-500 to ink-600 (89 in 35
+      files), ledes on the bare sky to ink-700, small links on glass to
+      brand-700, and a painted avatar initial.
+
+  - kind: mistake
+    what: The contrast group measured hidden and moving text.
+    why: >-
+      It clipped a run by its ancestors but not by its own element, so
+      sr-only labels were measured at full width, and it read the words once
+      after a fixed rest, so a title fading in or an entrance in flight was
+      measured mid-motion.
+    evidence: >-
+      textRuns now clips by the run's own element; settledRuns reads the words
+      until two readings 100 ms apart agree before the photograph; a run is
+      reported only when a second look 450 ms later agrees, because a probe
+      of two flagged cards showed them legible while the gate had photographed
+      their blurred backdrop black (ink words at 1.1 to 1).
+
+  - kind: mistake
+    what: The contrast group measured a line that slid under the bar against the bar's own pixels.
+    why: >-
+      A run was dropped only when its middle was covered, so the top of a
+      line just below the bar was sampled where the bar covers it. White words
+      on an ink pane under the thickened bar read 1.07 to 1 in both looks,
+      nine findings on six pages, all on ink panes. A replay of the gate's
+      steps on the same pages saved the photograph and showed the first row
+      of the custom-workflow card half under the bar.
+    evidence: >-
+      scratchpad tools/gate-replay.mjs, which lifts the gate's own functions
+      from its source; textRuns now cuts each line at the edge of the fixed or
+      sticky layer covering its top or bottom (visiblePart).
+
+  - kind: mistake
+    what: Thickened the site's bar over ink panes only, a fix for one case of a general problem.
+    why: >-
+      Through clear glass anything dark behind the bar becomes a smudge, not
+      only an ink pane. The gate measured the bar's sign-in link at 4.3 to
+      4.5 to 1 over the blurred dark tabs of the example workspace.
+    evidence: ISSUES ME-35 (extended); the replay's photograph at scroll 1800 on the landing.
+
+  - kind: decision
+    what: A bar is clear over sky and takes the thick fill once the page scrolls under it, replacing useOverInk.
+    why: >-
+      What decides a bar's legibility is whether words or sky are behind it,
+      not whether a pane is ink; a scroll position needs no list of dark
+      things and does not make the bar flicker as small dark marks pass. The
+      site's bar takes .over-words when scrolled, the dashboard's when it
+      condenses. At the top of a page, where the owner sees the hero, the bar
+      stays clear.
+    evidence: .over-words in globals.css and both fallback lists; SiteNav.tsx without useOverInk; Topbar.tsx; ADR-083.
+
+  - kind: rejected
+    what: Darker words in the bar instead of a thicker bar.
+    why: >-
+      Over an ink pane clear glass leaves no contrast for any ink, so the bar
+      must thicken somewhere anyway; once it does, the scroll position is the
+      simpler trigger.
+    evidence: ADR-083 alternatives.
+
+  - kind: measurement
+    what: The dashboard's bar flickered for ever at the bottom of a page a little taller than the window (BUG-12, closed as CL-82).
+    why: >-
+      The last contrast finding, the language button at 1 to 1 on the empty
+      overview, came back in every replay. Tracing the bar showed the scroll
+      alternating between 23 and 13 and the bar between 64 and 54 pixels:
+      condensing shortened the page, the browser clamped the scroll under the
+      threshold, the bar opened, scroll anchoring added the ten pixels back,
+      and it condensed again. The photograph and the reading of the words
+      caught two phases of it.
+    evidence: >-
+      scratchpad tools/lang-probe2.mjs; components/shell/condense.ts with two
+      thresholds (18 to condense, 6 to open) and condense.test.ts, which plays
+      the page and the browser turn by turn and flips more than ten times
+      with one threshold.
+
+  - kind: decision
+    what: The success ink moved a step darker, same hue, from 0F7B52 to 08613F.
+    why: >-
+      On clear glass over the tinted sky it read 3.7 to 4.3 to 1 at 11.5 to
+      13.5 px (the overview's all-clear line, the healthy chip, the Built
+      label); the darker step reads about 5.3 to 1 over the same sky.
+    evidence: tailwind.config.ts success.ink and DEFAULT; the contrast group's findings on the overview and the landing.
+
+  - kind: mistake
+    what: Rendered the hero's stills, then changed the scene's framing without rendering them again.
+    why: >-
+      The still would have shipped smaller than the live scene, and the live
+      scene started at second zero while the still showed second 6.4, so the
+      fade from one to the other would have blended two different pictures.
+    evidence: >-
+      ISSUES ME-36; a re-render came out 231 kB instead of 210 kB at a larger
+      scale; the live scene now starts at the still's moment, and the renderer
+      stamps the hashes of scene.ts and still.ts that still.test.ts checks
+      (a one-line change to the scene made it fail).
+
+  - kind: decision
+    what: The cookie table becomes a list of term and description pairs below 640 px.
+    why: >-
+      Four columns made the page 425 px wide in a 390 px window; a list keeps
+      every value readable without a horizontal scroll.
+    evidence: The pages group of the UI gate on /cookies at 390 in both languages.
+
+  - kind: rejected
+    what: The engine-orbit scene as the hero's picture, rejected by the owner at 19:29.
+    why: >-
+      He found it not good and asked for something else entirely, not the
+      engines' icons; a picture of our own registry says little to a business
+      owner about what the product does for him.
+    evidence: Owner in chat at 19:29; ISSUES PRD-16; ADR-084 status.
+
+  - kind: decision
+    what: The new hero is a glass terrarium with a small working world inside, built in Blender on the owner's machine.
+    why: >-
+      The owner chose it over a single control object and floating islands,
+      and chose to start in Blender directly, without paid concept images.
+      It says Eco and Controller in one picture.
+    evidence: >-
+      The owner's two answers at 19:3x; OWNER_TASKS d-19 for the Blender MCP
+      setup.
+
+  - kind: measurement
+    what: Blender MCP is not configured on the owner's machine.
+    why: >-
+      The device link reports only Shotcut MCP among its local servers, so
+      the modelling cannot start from this session until the owner adds the
+      server to the desktop app and starts it inside Blender.
+    evidence: >-
+      get_device_info localMcpServers lists Shotcut MCP only; setup steps
+      from github.com/ahujasid/mcp-for-blender (version 2.0.0, package renamed
+      from blender-mcp).
+
+  - kind: deviation
+    what: Swept long dashes from the site's sentences only, not from the dashboard or the legal pages.
+    why: >-
+      The legal pages wait for the owner's review and should change once; the
+      dashboard holds fifty keys in two languages, a pass of its own.
+    evidence: ISSUES W-32; PRD-10.
+
+  - kind: measurement
+    what: Every gate on the final tree, the browser gate on the Worker bundle.
+    why: >-
+      The chapter changed the shared tokens, both bars, twenty site pages and
+      the gate itself, so every surface was measured, not only the site.
+    evidence: >-
+      UI gate on the Worker bundle with 488 page loads, 244 contrast loads,
+      18 dialogs, 4 menus, 4 sheets and the landing with motion, zero findings
+      but one, the dashboard bar's flicker (BUG-12), fixed and replayed clean
+      on the four dashboard pages three times; 54 test files with 471 tests;
+      typecheck, lint, Semgrep and the dead-class check clean; memory-check
+      with no failure and 15 session-log lint tests.
+```

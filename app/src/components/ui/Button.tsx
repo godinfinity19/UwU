@@ -7,12 +7,14 @@ import { cn } from '@/lib/cn';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
 type Variant = 'solid' | 'outline' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
-type Size = 'md' | 'sm' | 'xs';
+type Size = 'lg' | 'md' | 'sm' | 'xs';
 
 const base =
   'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full border font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-brand disabled:pointer-events-none disabled:opacity-45';
 
 const sizes: Record<Size, string> = {
+  /** the first screen's two actions — the only place a control is this large */
+  lg: 'h-[48px] px-6 text-sub font-semibold',
   md: 'h-[38px] px-5 text-body',
   sm: 'h-[30px] px-3 text-sm',
   xs: 'h-[26px] px-3 text-mono-lg font-mono tracking-wide uppercase',
@@ -30,7 +32,7 @@ const variants: Record<Variant, string> = {
     'border-transparent bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-brand-700 active:scale-[0.97]',
   outline:
     'border-white/70 bg-white/55 text-ink-700 shadow-hair backdrop-blur-glass hover:bg-white/75 hover:text-ink-900 active:scale-[0.97]',
-  ghost: 'border-transparent bg-transparent text-ink-500 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',
+  ghost: 'border-transparent bg-transparent text-ink-700 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',
   onInk: 'border-white/20 bg-white/10 text-white backdrop-blur-glass hover:border-white/35 hover:bg-white/[0.18] active:scale-[0.97]',
   onInkSolid: 'border-white bg-white font-semibold text-ink-900 hover:bg-ink-50 active:scale-[0.97]',
   danger: 'border-critical-line bg-critical-wash/80 text-critical-ink hover:border-critical-ink/40 active:scale-[0.97]',
@@ -54,7 +56,7 @@ export function Button({
   children,
   ...rest
 }: Common & ButtonHTMLAttributes<HTMLButtonElement>) {
-  const iconSize = size === 'md' ? 15 : 13;
+  const iconSize = size === 'lg' ? 17 : size === 'md' ? 15 : 13;
   return (
     <button type="button" className={cn(base, sizes[size], variants[variant], className)} {...rest}>
       {icon ? <Icon name={icon} size={iconSize} /> : null}
@@ -74,7 +76,7 @@ export function ButtonLink({
   children,
   ariaLabel,
 }: Common & { href: string; ariaLabel?: string }) {
-  const iconSize = size === 'md' ? 15 : 13;
+  const iconSize = size === 'lg' ? 17 : size === 'md' ? 15 : 13;
   return (
     <Link
       href={href}
@@ -120,7 +122,7 @@ export function IconButton({
       className={cn(
         'relative grid shrink-0 place-items-center rounded-in border transition-[background-color,border-color,color,transform] duration-150 ease-brand',
         tone === 'paper'
-          ? 'border-white/70 bg-white/55 text-ink-500 shadow-hair backdrop-blur-glass hover:bg-white/80 hover:text-ink-900 active:scale-[0.96]'
+          ? 'border-white/70 bg-white/55 text-ink-600 shadow-hair backdrop-blur-glass hover:bg-white/80 hover:text-ink-900 active:scale-[0.96]'
           : 'border-white/20 bg-white/10 text-white/80 backdrop-blur-glass hover:border-white/40 hover:text-white active:scale-[0.96]',
         className,
       )}

@@ -51,12 +51,12 @@ export function Empty({
         compact ? 'p-4' : 'p-5',
       )}
     >
-      <span className="grid h-8 w-8 place-items-center rounded-in border border-ink-200 bg-white text-ink-500">
+      <span className="grid h-8 w-8 place-items-center rounded-in border border-ink-200 bg-white text-ink-600">
         <Icon name={icon} size={16} />
       </span>
       <div>
         <p className="text-body font-semibold text-ink-900">{headline}</p>
-        {body ? <p className="mt-1 max-w-[38ch] text-xs leading-relaxed text-ink-500">{body}</p> : null}
+        {body ? <p className="mt-1 max-w-[38ch] text-xs leading-relaxed text-ink-600">{body}</p> : null}
       </div>
       {action ? (
         action.href ? (
