@@ -1,4 +1,4 @@
-# HANDOFF — UwUMat9, 2026-10-24 (21:15 Cairo)
+# HANDOFF — UwUMat9, 2026-10-24 (21:15 Cairo), updated 2026-10-25 (the factory hero)
 
 > Written by the Claude session that worked on 2026-10-24 in a cloud sandbox (claude.ai), so
 > the work continues **in any environment and with any model**: OpenCode or Claude Code on the
@@ -98,19 +98,19 @@ Workers through OpenNext, Supabase for DB/Auth/vault). Read `CLAUDE.md` §0 and 
 anything; it is the law of the project. Today (2026-10-24) the site became twenty pages with a
 nine-screen landing, the glass went 90% clear with contrast measured on real pixels, the brand
 line became "Control the Eco", and the reseller path got a hosting port with a Contabo adapter.
-**The one piece of work in flight is the landing's hero picture** (§4, `PRD-16`): the owner
-rejected the 3D engine-orbit scene and then a toy-town terrarium ("not professional"). A
-studio-product terrarium (v3e) is **awaiting his verdict**. **Nothing deploys without his
-explicit OK.** He wants the landing to wait for the new hero.
+**Update 2026-10-25:** the hero is now the owner's own design — the automation factory from his
+production pack, built in Blender from code and published as a still plus a transparent loop
+(§4, ADR-086; `PRD-16` → `CL-84`). It **awaits his verdict, then his OK to deploy**. **Nothing
+deploys without his explicit OK.**
 
 ### 1 · Where things are
 
 | | |
 |---|---|
 | Repository | `github.com/godinfinity19/UwU` — default branch **`main`** |
-| `main` | `c4dd865` plus the commit that adds this file; **CI green on `c4dd865`** |
-| Production | **`60ab3bd`**, deployed 2026-10-24 (Deploy run `40088553137`, smoke green). `main` is three commits ahead: `d583611` (docs), `12388ad` (hosting port + Contabo, ADR-080/081), `c4dd865` (Control the Eco, ADR-082/083/084) |
-| Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), branch `main` at `a4e27c2`: **98 commits behind** as of 21:05. Working-tree cleanliness not checked: run `git status` before `git pull --ff-only` |
+| `main` | includes ADR-085 and ADR-086 (2026-10-25, pushed from the owner's machine); check CI on GitHub |
+| Production | **`60ab3bd`**, deployed 2026-10-24 (Deploy run `40088553137`, smoke green). Everything after it — hosting port + Contabo (ADR-080/081), Control the Eco (ADR-082/083/084), the agent tooling (ADR-085), the factory hero (ADR-086) — is not live |
+| Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), up to date with `origin/main` as of 2026-10-25. Untracked there and his: `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables) |
 | Owner's git identity | `godinfinity19 <godinfinity19@gmail.com>`; `core.hooksPath = scripts/hooks` |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |
 
@@ -119,14 +119,14 @@ sandbox. Commits made on the owner's machine carry his identity, as all earlier 
 
 ### 2 · Read order, and the rules that are easy to miss
 
-`ISSUES.md` → `CLAUDE.md` → `ROADMAP.md` (Current focus) → `DECISIONS.md` (ADR-079 to ADR-084 are
-today's) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
+`ISSUES.md` → `CLAUDE.md` → `ROADMAP.md` (Current focus) → `DECISIONS.md` (ADR-079 to ADR-086 are
+the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
 
 - **The memory loop (`CLAUDE.md` §0).** Close every task by updating `ISSUES.md`, `ROADMAP.md`,
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
-  it). **New ids come from the banner at the top of `ISSUES.md`** (next free today: `SEC-46 ·
-  BUG-14 · INF-12 · PRD-17 · W-33 · ME-37 · CL-84 · ADR-085`).
+  it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-25:
+  `SEC-46 · BUG-16 · INF-12 · PRD-17 · W-35 · ME-43 · CL-86 · ADR-087`).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
@@ -150,7 +150,10 @@ today's) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   - **Judge an animation by samples on the page's clock** (`ME-34`), not by one screenshot.
   - **Measure a token change on every surface that reads it** (`ME-35`).
   - **A generated still is stamped with the hashes of its sources** (`ME-36`):
-    `scripts/eco-still/stamp.json`, checked by `still.test.ts`.
+    `scripts/eco-factory/stamp.json`, checked by `still.test.ts`.
+  - **Run `gitleaks git --staged` on what a long render will stamp, before it starts** (`ME-41`):
+    a file named like a key beside its hash in the stamp blocks the commit, and renaming it means
+    rendering again.
   - **The dashboard bar needs two thresholds** (`BUG-12` → `CL-82`): it condenses past 18 px and
     opens only under 6, or it flickers at the bottom of a short page.
 - **Glass and contrast (ADR-083):**
@@ -167,14 +170,14 @@ Node **22** (`.nvmrc`), npm. From the repo root:
 |---|---|
 | Install + hooks | `npm run setup` |
 | Dev server | `npm run dev`. It reads `app/.env.local`, which the owner keeps; never print it |
-| Type check · lint · unit tests | `npm run typecheck` · `npm run lint` · `npm test` (54 files, 471 tests at `c4dd865`) |
+| Type check · lint · unit tests | `npm run typecheck` · `npm run lint` · `npm test` (55 files, 478 tests on 2026-10-25, with the factory hero) |
 | Production build | `npm run build`, or the Worker bundle: `cd app && npm run cf:build` |
 | **UI gate** (ADR-076) | `cd app && npm run cf:build && npm run ui:check:worker`. It is a bash script: run it from **Git Bash**. It uses the installed Google Chrome and takes 20 to 40 minutes. One group: `UI_CHECK_ONLY=contrast` (also `pages`, `dialogs`, `menus`, `sheets`, `motion`) |
 | Dead Tailwind classes | `node scripts/check-dead-classes.mjs` (the only gate for classes outside the replaced scales) |
 | Memory files | `npm run memory:strict` · `npm run memory:test` (it also runs as `pre-push`) |
 | Secrets in a commit | the `pre-commit` hook runs `gitleaks` and **fails closed** without it (`GITLEAKS_BIN=…` to point at it) |
 | Semgrep | `npm run scan:code:diff`, or leave it to CI |
-| Share card · hero still | `cd app && npm run og:card` · `npm run eco:still` (then `still.test.ts` passes) |
+| Share card · hero | `cd app && npm run og:card` · the hero: render headless, then `npm run eco:hero -- --frames <dir>` (`app/scripts/eco-factory/README.md`; then `still.test.ts` passes). Its tools' own tests, which CI does not run (`W-34`): `npm run eco:test` and `python -m unittest discover -s scripts/eco-factory -p "test_*.py"` from `app/` |
 
 The UI gate's verdict at `c4dd865`:
 - **Pages:** 488 loads, 0 findings.
@@ -184,73 +187,58 @@ The UI gate's verdict at `c4dd865`:
 - **The full gate was not run again after that fix.** The Deploy workflow runs it on the bundle it
   ships; run it yourself first if you touch UI.
 
-### 4 · The work in flight: the hero picture (`PRD-16`)
+On 2026-10-25, with the factory hero, on the owner's Windows machine (`next start` with the design
+preview): pages 488, motion 2, dialogs 18, menus 4, sheets 4, all with 0 findings; contrast 244 loads
+with 119 findings, the same kinds as the commit before the hero, which found 120 (`BUG-15`).
 
-**History.**
-1. The three.js engine-orbit scene (`app/src/app/_site/eco/scene.ts`, ADR-084) was rejected at 19:29.
-2. The owner chose "a glass dome holding a small working system", built in Blender on his machine
-   through Blender MCP, with no paid concept images.
-3. The first Blender draft, a toy town of shops, parcels and trees, was rejected at 20:28 as
-   "not professional".
-4. The direction became a studio product shot:
-   - a gunmetal base with an aluminium ring under the glass;
-   - one knurled persimmon dial on the base, with a 270° gauge lit up to where it is set (the
-     Controller);
-   - a thin, clear glass cloche (the page's sky shows through);
-   - inside, an **abstract** system (the Eco): soft mint contour terraces, a glowing persimmon
-     core floating in a glass shell, service nodes (glass, sky, lilac, peach, mint) on the
-     terraces or floating, and fine threads of light with beads from the core to each.
-5. Draft **v3e** was rendered on CPU in the sandbox (1120 px, 128 samples) and sent at about
-   20:55. **It is awaiting his verdict.** Reference: `docs/hero/terrarium-v3e.jpg`.
+### 4 · The hero: the automation factory (ADR-086)
 
-**The source** is `app/scripts/eco-terrarium/`:
-- **`terrarium.py`** builds everything from data (bmesh and node materials, no operators).
-  - It works in Blender's UI and through MCP's `execute_blender_code`: run the file, or
-    `terrarium.build()`.
-  - It builds into a scene of its own ("UwU Eco Terrarium"), so the open file is never touched.
-  - It replaces only its own collection when re-run.
-  - Switch: `BASE_FINISH = "graphite" | "pearl"`.
-  - Render settings: Cycles, transparent film with **transparent glass**, the Standard view (so
-    persimmon stays persimmon), a dim studio world so the glass is drawn by dark edges and
-    strip highlights, and the cloche invisible to shadow rays (no caustic noise).
-- **`render.py`** renders without a window: `python render.py out.png 1120 256` with
-  `pip install bpy`, or `blender -b -P render.py -- out.png 1120 256`.
-- **`oversky.py`** composites a transparent render over an approximation of the site's sky:
-  `python oversky.py in.png out.png`. Judge it there, not on white.
+**History.** The engine-orbit scene (ADR-084) was rejected on 2026-10-24; a toy-town terrarium was
+"not professional"; a studio-product terrarium (v3e) never got a verdict. On 2026-10-25 the owner
+sent his own production pack (`UwUMat9_Blender_Production_Pack/`, untracked: the approved reference,
+White and Dark targets, element sheets, a 12 s loop specification, an acceptance checklist,
+`scene_spec.json`) to be built in Blender and put in the hero. For the moving part he chose a
+transparent video rendered in Blender, not a live GLB.
 
-**Next steps, in order.**
-1. **The owner's verdict on v3e.** Adjust what he asks for. Things already seen that could improve:
-   - the lower half of the dome hazes a little over the terraces;
-   - the base reads as polished steel rather than satin graphite;
-   - the threads are thin at 560 px CSS.
-2. **Blender MCP on his machine** (Part A §3; `OWNER_TASKS` د-١٩). Run `terrarium.py` there and
-   iterate with viewport screenshots. Render final stills with his GPU at higher samples:
-   - in Blender, Preferences → System → Cycles device;
-   - for background renders, set the compute device in the script if needed.
-3. **Ship the still.**
-   - Replace `app/public/brand/eco-hero.webp` (1120 px, at most 220 kB) and
-     `eco-hero-640.webp` (at most 100 kB) with WebP from the Blender render, keeping the alpha.
-   - **Then change the stamp:** today `scripts/eco-still/render.mjs` stamps the hashes of
-     `scene.ts` and `still.ts`. If the still now comes from Blender, stamp `terrarium.py` instead
-     (and `still.ts`), and update `still.test.ts`. The rule (`ME-36`) is that a derived picture
-     carries the hashes of what made it.
-4. **Decide the live layer with the owner.**
-   - **(a)** A `.glb` exported from Blender and loaded by three.js after idle on a fast desktop,
-     like today's scene. WebGL glass will not match Cycles. Draco needs `'wasm-unsafe-eval'` in
-     the CSP (`lib/net/csp.ts`), so export **without** Draco, or decide it in writing.
-   - **(b)** A short looping video rendered in Blender.
-   - **(c)** The still alone, with a gentle CSS float.
-   - Whatever he picks, keep the delivery in `HeroVisual.tsx`: the still first, the live layer
-     only after idle on a fast desktop with motion allowed.
-5. **Retire `scene.ts`** if the live layer changes (A4: prefer deletion). Update `ADR-084`'s
-   status, `PRD-16`, `CLAUDE.md` (the site bullet), `CHANGELOG.md` and `ROADMAP.md`.
-6. **Run the full UI gate, then ask the owner to deploy.**
+**What exists** (`app/scripts/eco-factory/`; its README has the commands):
+- `factory/` builds the scene "UwU Automation Factory" from `config.py`'s numbers: the logo slab
+  (from `logo_outline.json`, traced by `trace_logo.py`), a 160° belt whose slats hang from one
+  rotating carrier, four processing gates with doors, two stations with lips, shutters and lit
+  chambers, two arms (an analytic two-link solve keyed frame by frame), seven cubes on
+  `Cube_Master`. `apply_mood` switches White and Dark on the same meshes, from
+  `factory/moods/white.json` and `dark.json`; a render stamps its own mood's file only, so the
+  site's stamp holds White's.
+- The loop: 0–6 s the arms pick and place while the belt stands still; 6–11 s the belt advances one
+  pitch in two halves, and in the dwell between them every gate's doors are shut while each cube
+  becomes one step further (blank → gear → branch → stop → done); 11–12 s everything holds. Frame
+  720 equals frame 0.
+- `render.py` builds and renders headless: `blender -b --factory-startup -P render.py -- still |
+  frames | sequence | views | blend …`. In `-b` it renders the window's scene only (ISSUES §3).
+- `encode.mjs` (`npm run eco:hero -- --frames <dir>`) writes the two WebP stills, the WebM (VP9 with
+  alpha, BT.709), the previews and the stamp, starting the web loop on `fromFrame` from `still.ts`.
+- `HeroVisual.tsx` shows the still; on a capable desktop, after idle, the paused loop covers it and
+  then plays, pausing off screen and in a hidden tab. Safari, iOS, phones, data-saver and reduced
+  motion keep the still (`W-33`).
+- The pack's deliverables that are not web assets (the `.blend`, 2400 px stills in both moods,
+  reference views, previews, the QA report) are in `UwUMat9_Blender_Production_Pack/07_DELIVERY/`,
+  outside git.
+
+**Next steps.**
+1. **The owner's verdict** (`OWNER_TASKS` د-٢١). Changes go into `config.py` (sizes, timings),
+   `moods/white.json` (colours, finishes, lights) or a part's module; then render White again
+   (about an hour on his RTX 5060) and `npm run eco:hero`, or `still.test.ts` fails. A change to
+   `moods/dark.json` alone needs only the pack's Dark renders.
+2. **The full UI gate, then his OK to deploy.**
+3. Optional: a HEVC-with-alpha loop for Safari needs a Mac (`W-33`).
+
+**Blender MCP** is connected on his machine, but a long build through it closed his Blender once
+(`ME-39`): use MCP to look and for small edits, and build and render headless.
 
 ### 5 · What is open, by priority
 
 **A. Waiting on the owner** (`docs/OWNER_TASKS.md`, in Arabic, holds the step-by-step):
-- **His verdict on the hero (v3e)**, then **Blender MCP** (د-١٩).
-- **Deploy approval.** `main` is three commits ahead of production; he wants the new hero first.
+- **His verdict on the factory hero** (د-٢١), then **deploy approval** — everything after
+  `60ab3bd` waits on it.
 - **Contabo** (د-١٨): a business account, the API on, four Worker secrets, then the
   credentials check in Settings. Until then `lib/contabo/` is built from the reference, not a
   live account (`W-31`).
@@ -259,9 +247,12 @@ The UI gate's verdict at `c4dd865`:
 - Also: key rotations (د-١), the platform-admin id (د-١٤), a password-reset and invitation test
   after the deploy (د-١٥), Dependabot alerts (د-١٦), Make on his own account (د-١١, `W-22`).
 
-**B. Open in `ISSUES.md`** (12 defects in §2, 0 in §1; 11 weak-logic rows in §4):
+**B. Open in `ISSUES.md`** (12 defects in §2, 0 in §1; 13 weak-logic rows in §4):
+- **`BUG-15`:** the UI gate's contrast group finds 119–120 runs on Windows Chrome, all on dashboard
+  preview pages (the sidebar count at 4.14:1, the phone badge at ~1.0:1); the commit before the
+  hero finds the same kinds (120), so they predate it. Linux, where Deploy runs the gate, found none at
+  `c4dd865`.
 - **Product and infrastructure:**
-  - `PRD-16`: the hero, above.
   - `INF-9`: no n8n server to play customer zero on. The first Contabo server can be it.
   - `PRD-11`: reselling and n8n's licence (ADR-080: managed versus self-managed).
   - `PRD-10`: the legal review.
@@ -271,6 +262,10 @@ The UI gate's verdict at `c4dd865`:
   - `INF-8`: every deploy replaces the previous build's assets.
   - Lower priority: `PRD-5`, `PRD-6`, `PRD-7`, `INF-3`, `INF-7`.
 - **Weak logic:**
+  - `W-33`: the hero's loop plays on Chromium and Firefox desktops only; Safari keeps the still.
+  - `W-34`: CI runs none of the factory's tooling tests (`npm run eco:test`, the Python
+    `unittest`s); run them by hand after any change under `app/scripts/eco-factory/` or to
+    `still.ts`.
   - `W-32`: 50 dashboard keys (93 strings) still hold long dashes.
   - `W-27`: n8n 2.x deprecates `activate`/`deactivate`.
   - `W-21`, `W-22`: Make (sync reads 10 scenarios at most; never tried on a live account).

@@ -1,0 +1,20 @@
+{
+  "scripts/eco-factory/factory/__init__.py": "9b2068ed7a7ace33b4e7eabc698f9255672f9af79fbd35afbfd61e7ef78722a9",
+  "scripts/eco-factory/factory/belt.py": "98447ceec5eeb06e191a06ea91a5957772651209cf137a64d6e9772486d1206e",
+  "scripts/eco-factory/factory/boxes.py": "c994dc69a397d79bffd496bbf6c3565b4799d9e53f07527969d8db8134c13974",
+  "scripts/eco-factory/factory/build.py": "5a6156a1161556ff3fd9a88ac1817e945a8ad329618ffe65c619f7bc03e97329",
+  "scripts/eco-factory/factory/config.py": "fd9f11ee5de1ca43b5c4775f71a8e21cee2e4c82da4c0f061b4e6c6f4ee9fb9e",
+  "scripts/eco-factory/factory/fcurves.py": "47484384fb43fbb6fe429549fc24661616f3d4073aa956b4081972aee22ace48",
+  "scripts/eco-factory/factory/logo.py": "88e7d90ee2cbcdc1436e4060d66061893ad0b9f3279bfe26f1fa89961f7bb0c6",
+  "scripts/eco-factory/factory/materials.py": "a381d81dc4a6d454f3a4ab582259e3a37083d6072ae55f86538f316b9a32fb8c",
+  "scripts/eco-factory/factory/moods/white.json": "2cf2007bf6065580cc851d6cf1555f8cec438d3a8a227bba17034990b2bcdd20",
+  "scripts/eco-factory/factory/motion.py": "9e55ede2edb29f7567b9679ca1f74d7955316f4633d7df69e4c0696ab7f394c3",
+  "scripts/eco-factory/factory/robot.py": "a84ef314d79799ad521e408a8aae99da9ce361e77fafc6a4cbf9ac7edffe0733",
+  "scripts/eco-factory/factory/stage.py": "419a8105019933e5758cd01e4aec8746056518bff2d458edc78975f0c7a26c4f",
+  "scripts/eco-factory/factory/station.py": "c41e2b3141add2ccbc2899b14db3d3b6dd45f124463682b49df15b7cfe0316a4",
+  "scripts/eco-factory/factory/util.py": "e2abf537ba8d24061816948688d390ad3dd469306c4fe948109f1eb43542b1bb",
+  "scripts/eco-factory/logo_outline.json": "f4226799011630e24d6f25f37dc8924d9769f1df97951fdc1c39d7e2c1b64854",
+  "scripts/eco-factory/render.py": "b1b65d32166c0ff65b16c6bbbef1565af9361bc93fb1b3e127f172c8a737222d",
+  "scripts/eco-factory/run.py": "d11294ea446bb428abfab523f5d83ec438ae1d8d55db6020a3fc12d62039232f",
+  "src/app/_site/eco/still.ts": "34b7065e5435afe6f3b51b9a656536fc1dff635fa5382c986aa86ee63fc216d8"
+}

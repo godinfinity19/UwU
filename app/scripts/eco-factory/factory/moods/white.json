@@ -1,0 +1,23 @@
+{
+  "about": "The White mood: pearl ceramic, peach and coral, champagne metal, a charcoal belt, mint for done. The hero on the site is this mood. finish = [roughness, metallic, coat, subsurface, emission]; lights = [watts, colour].",
+  "palette": {
+    "body": "#F4EEE6", "accent": "#F2937B", "metal": "#D2A979", "belt": "#3A3C42", "bed": "#26282D",
+    "box": "#F7D5C2", "symbol": "#F1765F", "success": "#A6E3C6", "success_mark": "#FFF8EE",
+    "glow": "#FFB13D", "cable": "#2E2C2D", "pad": "#4A3B36", "interior": "#3B2A24", "gate": "#45474F",
+    "logo_core": "#FDEFD6", "logo_mid": "#F9C9AE", "logo_edge": "#F4A09A"
+  },
+  "world": { "colour": "#FFF7F0", "strength": 0.55 },
+  "finish": {
+    "body": [0.3, 0.0, 0.35, 0.04, 0.0], "accent": [0.36, 0.0, 0.25, 0.03, 0.0], "metal": [0.26, 1.0, 0.0, 0.0, 0.0],
+    "belt": [0.52, 0.0, 0.0, 0.0, 0.0], "bed": [0.75, 0.0, 0.0, 0.0, 0.0], "box": [0.38, 0.0, 0.3, 0.06, 0.0],
+    "symbol": [0.36, 0.0, 0.25, 0.03, 0.0], "success": [0.36, 0.0, 0.3, 0.05, 0.0], "success_mark": [0.34, 0.0, 0.2, 0.0, 0.0],
+    "glow": [0.4, 0.0, 0.0, 0.0, 7.0], "gate_glow": [0.4, 0.0, 0.0, 0.0, 3.5], "cable": [0.45, 0.0, 0.1, 0.0, 0.0],
+    "pad": [0.6, 0.0, 0.0, 0.0, 0.0], "interior": [0.85, 0.0, 0.0, 0.0, 0.0], "logo": [0.3, 0.0, 0.4, 0.05, 0.0],
+    "gate": [0.34, 0.0, 0.45, 0.0, 0.0]
+  },
+  "lights": {
+    "Factory_Key": [2600.0, "#FFF4E8"],
+    "Factory_Fill": [900.0, "#FFF0E6"],
+    "Factory_Rim": [2200.0, "#FFE9D6"]
+  }
+}

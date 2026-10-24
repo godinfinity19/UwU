@@ -14,10 +14,11 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            section; the landing composes nine of them as screens, the pages reuse
                            them) · Section (`block` = a landing screen) · PageIntro (every page's
                            head) · SiteNav (thick once scrolled, `.over-words`, ADR-083) · SectionRail ·
-                           MoreLink · IconTile · ExampleWorkspace · eco/ (the three.js hero scene
-                           and its still) · SiteFooter · SitePageShell · metadata.ts (every page's
-                           title/description, canonical, cards — ADR-078) · jsonld.ts + JsonLd.tsx
-                           (structured data from the copy) · llms.ts
+                           MoreLink · IconTile · ExampleWorkspace · eco/ (the hero: the factory's
+                           still, and its transparent loop on a capable desktop — ADR-086) ·
+                           SiteFooter · SitePageShell · metadata.ts (every page's title/description,
+                           canonical, cards — ADR-078) · jsonld.ts + JsonLdScript.tsx (structured data
+                           from the copy) · llms.ts
     robots.ts · sitemap.ts · llms.txt/   what crawlers read — per host, from the page list (ADR-078)
     (auth)/                login · signup · forgot — Server Actions, Supabase Auth
     (dashboard)/           the workspace (dashboard.uwumat9.com), one layout = one read
@@ -37,9 +38,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;
                            no "broker" in any string (ADR-079)
   scripts/                 ui-check (the UI gate, ADR-076; contrast on pixels + a motion pass, ADR-083) ·
-                           og-card/ (the share card's template + `npm run og:card`) · eco-still/ (the
-                           hero's still, rendered by its scene: `npm run eco:still`) · eco-terrarium/
-                           (the hero's new picture in Blender, PRD-16: terrarium.py · render.py · oversky.py)
+                           og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
+                           hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
+                           headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
 .agents/skills/            anthropic-batch/ — the Message Batches CLI and its tests (`npm run batch`, ADR-085)
@@ -79,6 +80,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `auth/landing.ts` + `auth/password.ts` | `landingPath` / `callbackUrl` — where a sign-in returns (dashboard pages and `/invite`, via `net/safe-redirect.ts`); the password rules (8–72), `readNewPassword`, `passwordRefusal` | client-safe and pure; both tested (`BUG-9`, `BUG-10`) |
 | `platform/admins.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
 | `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/csp.ts` · `net/forward.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
+| `media/alpha-video.ts` | whether a browser keeps VP9's alpha (WebKit does not): the mascot's loops and the hero's loop play only where it does (ADR-086) | `alpha-video.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `site-paths.ts` · `seo/crawlers.ts` | which host answers which path (`SITE_PAGES`, `CRAWLER_FILES`, `isDashboardHostName`); what crawlers are told — `SITE_ORIGIN`, `robotsFor(host)`, `sitemapEntries`, `isUnindexed` (ADR-078) | edge-safe and pure; `site-paths.test.ts` holds the lists to `app/(site)/`; no training policy here — the zone's managed `robots.txt` owns it |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |

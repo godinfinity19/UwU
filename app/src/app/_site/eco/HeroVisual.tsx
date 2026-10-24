@@ -4,26 +4,33 @@ import { motion, useScroll, useTransform } from 'framer-motion';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { cn } from '@/lib/cn';
+import { canPlayAlphaWebm } from '@/lib/media/alpha-video';
 import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { BuildChip } from '@/components/ui/SoonBadge';
 
 import { SITE_ENGINES, siteCopy } from '../content';
-import type { EcoScene } from './scene';
 import { ECO_STILL } from './still';
 
-/** Where the live scene is allowed to start: a desktop with a pointer, a fast WebGL 2, and no data-saver. */
+/** Where the loop is allowed to start: a desktop with a pointer, no data-saver, and a browser that keeps VP9's alpha. */
 const LIVE_MEDIA = '(min-width: 1024px) and (pointer: fine)';
+/** How long the paused video takes to cover the still; it plays only once it does (the `duration-700` below). */
+const COVER_MS = 700;
 
-function canRunLive(): boolean {
+type Layer = 'still' | 'covering' | 'playing';
+
+function canPlayLive(): boolean {
   if (!window.matchMedia(LIVE_MEDIA).matches) return false;
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return false;
-  const probe = document.createElement('canvas');
-  // `failIfMajorPerformanceCaveat`: a software renderer (no GPU, a blocklisted driver) gets the still instead
-  const gl = probe.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
-  if (!gl) return false;
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return true;
+  return canPlayAlphaWebm();
+}
+
+/** A refused autoplay keeps the paused first frame, which is the still; a pause racing a play is routine. */
+function playQuietly(video: HTMLVideoElement): void {
+  video.play().catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    console.warn('the hero loop did not play; its first frame, the still, stays', error);
+  });
 }
 
 /** After the page has painted and gone quiet, not in the middle of it. */
@@ -38,19 +45,21 @@ function whenIdle(run: () => void): () => void {
 }
 
 /**
- * The hero's picture: the still first — it is what a phone, a slow GPU and the
- * reduced-motion setting keep — and, on a desktop, the live scene over it once
- * its first frame is drawn. Decorative (the words beside it carry the meaning),
- * so the picture is hidden from assistive tech; the engines it shows are listed
- * under it in words, with the registry's state.
+ * The hero's picture: the still first — it is what a phone, Safari, a data-saver
+ * and the reduced-motion setting keep — and, on a desktop once the page is idle,
+ * the factory's loop over it. The paused video covers the still (its first frame
+ * is the still), then plays, and pauses whenever it is off screen or the tab is
+ * hidden. Decorative (the words beside it carry the meaning), so the picture is
+ * hidden from assistive tech; the engines are listed under it in words, with the
+ * registry's state.
  */
 export function HeroVisual({ hero }: { hero: RefObject<HTMLElement | null> }) {
   const { locale } = usePrefs();
   const copy = siteCopy(locale).hero;
   const reduce = useReduce();
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const [live, setLive] = useState(false);
+  const [layer, setLayer] = useState<Layer>('still');
 
   // the picture settles back as the hero leaves: smaller, lower, fainter
   const { scrollYProgress } = useScroll({ target: hero, offset: ['start start', 'end start'] });
@@ -59,42 +68,57 @@ export function HeroVisual({ hero }: { hero: RefObject<HTMLElement | null> }) {
   const opacity = useTransform(scrollYProgress, [0, 0.9], [1, 0.35]);
 
   useEffect(() => {
-    if (reduce) return undefined;
-    let scene: EcoScene | null = null;
+    const element = video.current;
+    if (reduce || !element) return undefined;
     let cancelled = false;
-    let watch: IntersectionObserver | null = null;
-    const onPointer = (event: PointerEvent): void => {
-      scene?.setPointer((event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1);
+    let covered = false;
+    let onScreen = false;
+    let cover = 0;
+    // play only while it can be seen: on screen, in a visible tab, and after it covers the still
+    const sync = (): void => {
+      if (!covered) return;
+      if (onScreen && document.visibilityState === 'visible') playQuietly(element);
+      else element.pause();
     };
+    const onLoaded = (): void => {
+      if (cancelled) return;
+      setLayer('covering');
+      cover = window.setTimeout(() => {
+        covered = true;
+        setLayer('playing');
+        sync();
+      }, COVER_MS);
+    };
+    // a file gone after a deploy (ISSUES INF-8) or a decoder that gives up: the still stays
+    const onError = (): void => console.warn('the hero loop did not load; the still stays', element.error);
+    const watch = new IntersectionObserver(([entry]) => {
+      onScreen = Boolean(entry?.isIntersecting);
+      sync();
+    });
 
     const cancelIdle = whenIdle(() => {
-      if (cancelled || !canvas.current || !canRunLive()) return;
-      import('./scene')
-        .then(({ startEcoScene }) => {
-          const target = canvas.current;
-          if (cancelled || !target) return;
-          scene = startEcoScene(target, {
-            engines: SITE_ENGINES.map((e) => ({ letter: e.name.slice(0, 1).toUpperCase(), built: e.state === 'built' })),
-            from: ECO_STILL.time,
-          });
-          watch = new IntersectionObserver(([entry]) => scene?.setVisible(Boolean(entry?.isIntersecting)));
-          watch.observe(target);
-          window.addEventListener('pointermove', onPointer, { passive: true });
-          // the first frame is drawn on the next animation frame; cross-fade after it
-          requestAnimationFrame(() => requestAnimationFrame(() => !cancelled && setLive(true)));
-        })
-        // the still stays: a tab left open across a deploy asks for a chunk that is gone (ISSUES INF-8), or the GPU refuses a context
-        .catch((error: unknown) => console.warn('the live hero scene did not start; the still stays', error));
+      if (cancelled || !canPlayLive()) return;
+      element.muted = true;
+      element.addEventListener('loadeddata', onLoaded, { once: true });
+      element.addEventListener('error', onError, { once: true });
+      element.src = ECO_STILL.video;
+      element.load();
+      watch.observe(element);
+      document.addEventListener('visibilitychange', sync);
     });
 
     return () => {
       cancelled = true;
       cancelIdle();
-      watch?.disconnect();
-      window.removeEventListener('pointermove', onPointer);
-      scene?.stop();
-      scene = null;
-      setLive(false);
+      window.clearTimeout(cover);
+      watch.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+      element.removeEventListener('loadeddata', onLoaded);
+      element.removeEventListener('error', onError);
+      element.pause();
+      element.removeAttribute('src');
+      element.load();
+      setLayer('still');
     };
   }, [reduce]);
 
@@ -116,9 +140,23 @@ export function HeroVisual({ hero }: { hero: RefObject<HTMLElement | null> }) {
           alt=""
           decoding="async"
           draggable={false}
-          className={cn('absolute inset-0 h-full w-full select-none object-contain transition-opacity duration-700 ease-brand', live && 'opacity-0')}
+          className={cn('absolute inset-0 h-full w-full select-none object-contain', layer === 'playing' && 'invisible')}
         />
-        <canvas ref={canvas} className={cn('absolute inset-0 h-full w-full opacity-0 transition-opacity duration-700 ease-brand', live && 'opacity-100')} />
+        {/* the still stays opaque under the paused video until it is covered: fading both at once would thin the picture */}
+        <video
+          ref={video}
+          muted
+          loop
+          playsInline
+          preload="none"
+          disablePictureInPicture
+          width={ECO_STILL.size}
+          height={ECO_STILL.size}
+          className={cn(
+            'absolute inset-0 h-full w-full select-none object-contain opacity-0 transition-opacity duration-700 ease-brand',
+            layer !== 'still' && 'opacity-100',
+          )}
+        />
       </motion.div>
 
       <div className="mt-2 flex flex-col items-center gap-2">

@@ -336,12 +336,14 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   the last one sets `fill={false}` and shares its screen with the footer. Display type: `text-site-display` (hero) ·
   `site-hero` (a page's title) · `site-title` (a section's) · `site-lede[-lg]`, fluid. Icons that stand for a section
   sit in `IconTile` (draw on arrival and hover, sheen, lift; tones brand · ink · onInk · muted); a hyphen-joined name
-  in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is `_site/eco/scene.ts`
-  (three.js, imported after idle on a fast desktop only; **its subject is being replaced** by a glass terrarium modelled in
-  Blender — source `app/scripts/eco-terrarium/`, a studio-product shot with an abstract system inside, never a toy town (the owner:
-  "not professional") — `PRD-16`, the delivery stays); **after changing the scene run `npm run eco:still`** — the
-  still everyone else sees is the scene's own frame, the live scene starts at its moment (`_site/eco/still.ts`), and
-  `still.test.ts` fails until the stamp (`scripts/eco-still/stamp.json`) matches the sources (`ME-36`). Copy rules from the UX skills: no long dashes in the site's
+  in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is the owner's automation factory
+  (ADR-086), built in Blender from code (`app/scripts/eco-factory/`, headless with `blender -b`, never as a long job through
+  MCP in the open Blender, `ME-39`) and published as a still plus a transparent VP9 loop that a capable desktop plays over it
+  after idle (`HeroVisual`; Safari, phones and reduced motion keep the still, `W-33`); **after changing a source of the White
+  render (`factory/*.py`, `factory/moods/white.json`, the logo, `render.py`, `run.py`) or `fromFrame` in `_site/eco/still.ts`,
+  render the loop again and run `npm run eco:hero`** (its README; about an hour), and `still.test.ts` fails until the stamp
+  (`scripts/eco-factory/stamp.json`) matches the sources (`ME-36`). Run `gitleaks git --staged` on what a render will stamp
+  before it starts (`ME-41`), and the factory's tool tests by hand (`npm run eco:test`, `W-34`). Copy rules from the UX skills: no long dashes in the site's
   sentences, no emoji, one thing leads per screen. **A site path never repeats a dashboard path — one URL space**
   (`site-paths.test.ts`, `ME-33`).
 - **A public page also describes itself (ADR-078):** a folder under `app/(site)/`, its path in `lib/site-paths.ts`, a row in `SITE_PAGE_META` (`app/_site/metadata.ts`) and `export const metadata = sitePageMetadata('/x')` — the canonical, the cards, the sitemap and `llms.txt` follow, and `metadata.test.ts` fails on a page that skips the row. Structured data (`app/_site/jsonld.ts`) says only what the page says, in the visitor's language — never a price, a rating or a profile nobody confirmed. The training policy is the zone's (Cloudflare's managed `robots.txt`, prepended at the edge), never a line in ours. The dashboard host and `/invite/…` leave with `X-Robots-Tag: noindex` from the middleware. `wrangler dev` replaces the Host header with its first route's, so host-dependent behaviour is checked on the Worker with `--local-upstream dashboard.uwumat9.com` (ISSUES §3). **The share card** (`public/brand/og.jpg`) is drawn from `scripts/og-card/card.html` by `npm run og:card` — English only, the hero's words (`metadata.test.ts` reads the template), the mascot as part of the scene (no disc, no badge; ADR-079).

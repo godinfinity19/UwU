@@ -16,7 +16,8 @@
     "ui:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ui-check.mjs",
     "ui:check:worker": "bash scripts/ui-check-worker.sh",
     "og:card": "node scripts/og-card/render.mjs",
-    "eco:still": "node scripts/eco-still/render.mjs",
+    "eco:hero": "node scripts/eco-factory/encode.mjs",
+    "eco:test": "node --test scripts/eco-factory/encode.test.mjs",
     "cf:build": "opennextjs-cloudflare build",
     "cf:deploy": "opennextjs-cloudflare deploy"
   },
@@ -27,7 +28,6 @@
     "next": "15.5.28",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.186.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -36,7 +36,6 @@
     "@types/node": "20.17.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "@types/three": "0.186.0",
     "autoprefixer": "10.4.20",
     "axe-core": "4.14.0",
     "eslint": "8.57.1",

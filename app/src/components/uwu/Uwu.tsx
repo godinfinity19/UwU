@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react'
 
+import { canPlayAlphaWebm } from '@/lib/media/alpha-video'
+
 export type UwuState =
   | 'welcome'
   | 'working'
@@ -49,22 +51,6 @@ function isSaveDataEnabled(): boolean {
   if (typeof navigator === 'undefined') return false
   const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection
   return Boolean(conn?.saveData)
-}
-
-function canPlayAlphaWebm(): boolean {
-  if (typeof document === 'undefined' || typeof navigator === 'undefined') return true
-  const ua = navigator.userAgent || ''
-  const isAppleWebKit =
-    /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/i.test(ua)
-  const isIOS =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  if (isAppleWebKit || isIOS) return false
-  const v = document.createElement('video')
-  return Boolean(
-    v.canPlayType &&
-      (v.canPlayType('video/webm; codecs="vp9"') || v.canPlayType('video/webm')),
-  )
 }
 
 const prefetchedUrls = new Set<string>()
