@@ -26,3 +26,13 @@ const PDI = '⁩'
 export function isolate(text: string): string {
   return `${FSI}${text}${PDI}`
 }
+
+/**
+ * `text` cut into its sentences, each keeping its full stop (or `!`, `?`, `؟`).
+ * A heading made of short sentences is laid out one unbreakable sentence at a
+ * time, so a line ends between sentences rather than inside one — the hero's
+ * "Install a workflow. Watch / it run." left "it run." alone on a tablet.
+ */
+export function sentencesOf(text: string): string[] {
+  return text.split(/(?<=[.!?؟])\s+/).filter((sentence) => sentence.length > 0)
+}

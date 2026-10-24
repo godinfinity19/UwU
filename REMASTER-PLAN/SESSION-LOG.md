@@ -1889,3 +1889,38 @@ entries:
       Collisions 108 findings on the old nav; stranded glass four sheet,
       two activity panel and two organization menu findings before the
       portals; zero after.
+
+## 2026-10-24 · main · typography — sentences that do not break, names that line up
+
+```yaml
+entries:
+  - kind: decision
+    what: The hero heading is laid out one unbreakable sentence at a time.
+    why: >-
+      text-balance alone left "it run." on a line of its own at 1024 px, in
+      Arabic too; the longest sentence is about 19 characters, which fits the
+      smallest hero size on a 320 px phone, so an inline-block per sentence
+      cannot overflow.
+    evidence: >-
+      The heading measured at 1440, 1024 (both languages), 768, 390 and 320
+      px; sentencesOf has three tests including a decimal point and an
+      address.
+
+  - kind: decision
+    what: The overview's recent runs share one grid with a subgrid per row.
+    why: >-
+      Each row was its own flex line, so a name started wherever its status
+      pill ended; one grid lines every name up after the widest status in
+      either language without a width typed by hand.
+    evidence: >-
+      Screenshots at 1024 in English and 390 in Arabic; dead-class gate
+      confirms grid-cols-subgrid is emitted.
+
+  - kind: measurement
+    what: The gate's new checks hold on GitHub's runner with Google Chrome.
+    why: >-
+      Chromium in the sandbox and Chrome on the runner can differ in layout
+      and in what axe reports; one green run there is the evidence the
+      deploy step will pass for the right reason.
+    evidence: >-
+      UI checks run 40055087665 on 02b8574, success, eleven minutes.

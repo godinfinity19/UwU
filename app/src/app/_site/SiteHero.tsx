@@ -1,8 +1,10 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { Fragment } from 'react';
 
 import { cn } from '@/lib/cn';
+import { sentencesOf } from '@/lib/text';
 import { HERO_LEAD, HERO_SPARK_LEAD, T, heroChild, heroChildFlat, heroParent } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
@@ -14,6 +16,21 @@ import { CONTAINER } from './Section';
 import { SITE_ENGINES, SITE_URLS, siteCopy, type ConsoleRow } from './content';
 
 const PROOF_ICONS = ['key', 'activity', 'lock'] as const satisfies readonly IconName[];
+
+/**
+ * A line of short sentences that breaks only between them: each sentence is
+ * one unbreakable box, so a tablet reads "Install a workflow." / "Watch it
+ * run." instead of leaving "it run." alone. The longest is ~19 characters, which
+ * fits the smallest hero size (28px) on a 320px phone.
+ */
+function Sentences({ text }: { text: string }) {
+  return sentencesOf(text).map((sentence, index) => (
+    <Fragment key={sentence}>
+      {index > 0 ? ' ' : null}
+      <span className="inline-block">{sentence}</span>
+    </Fragment>
+  ));
+}
 
 /**
  * The hero animates on MOUNT — the one block on the site that does — because it
@@ -40,9 +57,11 @@ export function SiteHero() {
           </motion.p>
 
           <motion.h1 variants={child} className="mt-5 text-balance text-site-hero font-semibold text-ink-900">
-            {copy.hero.title[0]}
+            <Sentences text={copy.hero.title[0]} />
             <br />
-            <span className="text-ink-500">{copy.hero.title[1]}</span>
+            <span className="text-ink-500">
+              <Sentences text={copy.hero.title[1]} />
+            </span>
           </motion.h1>
 
           <motion.p variants={child} className="mt-6 max-w-[54ch] text-pretty text-site-lede text-ink-600">

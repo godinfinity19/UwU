@@ -149,10 +149,13 @@ export function OverviewView() {
                 compact
               />
             ) : (
-              <ul className="flex flex-col">
+              /* One grid for the list, a subgrid per row: the names start where the widest status ends, in either language. */
+              <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3">
                 {view.runs.recent.slice(0, 8).map((r) => (
-                  <li key={r.id} className="rule-dotted flex items-center gap-3 py-[9px]">
-                    <StatusPill tone={RUN_TONE[r.status]}>{t(`runs.status.${r.status}`)}</StatusPill>
+                  <li key={r.id} className="rule-dotted col-span-3 grid grid-cols-subgrid items-center py-[9px]">
+                    <StatusPill tone={RUN_TONE[r.status]} className="justify-self-start">
+                      {t(`runs.status.${r.status}`)}
+                    </StatusPill>
                     <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
                     <span className="ltr-num shrink-0 font-mono text-mono-sm text-ink-500">
                       {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}

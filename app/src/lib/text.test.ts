@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { signed, signedPct } from './format'
-import { isolate, oneLine } from './text'
+import { isolate, oneLine, sentencesOf } from './text'
 
 describe('oneLine', () => {
   it('keeps the first line only', () => {
@@ -28,5 +28,22 @@ describe('isolate', () => {
     expect(signedPct(-4)).toBe(isolate('−4%'))
     expect(signed(3)).toBe(isolate('+3'))
     expect(signed(0)).toBe('0')
+  })
+})
+
+describe('sentencesOf', () => {
+  it('cuts after each full stop and keeps it', () => {
+    expect(sentencesOf('Install a workflow. Watch it run.')).toEqual(['Install a workflow.', 'Watch it run.'])
+    expect(sentencesOf('Connect an engine.')).toEqual(['Connect an engine.'])
+  })
+
+  it('reads Arabic punctuation too', () => {
+    expect(sentencesOf('ثبّت مسار عمل. وراقبه يعمل.')).toEqual(['ثبّت مسار عمل.', 'وراقبه يعمل.'])
+    expect(sentencesOf('هل يعمل؟ نعم!')).toEqual(['هل يعمل؟', 'نعم!'])
+  })
+
+  it('leaves a decimal point and an address alone', () => {
+    expect(sentencesOf('Version 2.4 is live.')).toEqual(['Version 2.4 is live.'])
+    expect(sentencesOf('Mail support@uwumat9.com today.')).toEqual(['Mail support@uwumat9.com today.'])
   })
 })
