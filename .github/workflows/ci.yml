@@ -144,6 +144,11 @@ jobs:
       - name: Session log lint tests
         run: npm run memory:test
 
+      # Node-only like the step above: the Message Batches skill's request rules
+      # (ids, limits, the cached prefix) are checked before anything is sent.
+      - name: Batch skill tests
+        run: npm run batch:test
+
       - name: Memory freshness
         run: npm run memory:strict
 

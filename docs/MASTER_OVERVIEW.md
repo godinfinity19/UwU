@@ -42,6 +42,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            (the hero's new picture in Blender, PRD-16: terrarium.py · render.py · oversky.py)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
+.agents/skills/            anthropic-batch/ — the Message Batches CLI and its tests (`npm run batch`, ADR-085)
+GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
 ```
 
@@ -99,7 +101,7 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 
 ## 5. Gates
 
-`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (`memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1` (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/1024/768/390 (axe, width, spilled words, covered controls, stranded glass, console), the contrast of every text run against the pixels behind it at the narrowest and widest widths (ADR-083), the landing with motion on, every dialog's focus, both menus and both phone sheets from the keyboard. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
+`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks history) · `memory` (session-log lint and batch skill tests, then `memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1` (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/1024/768/390 (axe, width, spilled words, covered controls, stranded glass, console), the contrast of every text run against the pixels behind it at the narrowest and widest widths (ADR-083), the landing with motion on, every dialog's focus, both menus and both phone sheets from the keyboard. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
 
 ## 6. What is not here
 

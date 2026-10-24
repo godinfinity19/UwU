@@ -117,6 +117,10 @@ Migration/
 # graphify: generated knowledge-graph artifacts (5MB+), rebuilt by /graphify
 graphify-out/
 
+# Message Batches state (.agents/skills/anthropic-batch): copies of the prompts sent
+# and the model's answers, so never tracked.
+.batch/
+
 # Python (the Blender scripts under app/scripts/eco-terrarium)
 __pycache__/
 *.pyc

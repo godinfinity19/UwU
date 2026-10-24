@@ -20,6 +20,8 @@
     "memory": "node scripts/memory-check.mjs",
     "memory:strict": "node scripts/memory-check.mjs --strict",
     "memory:test": "node --test scripts/session-log-lint.test.mjs",
+    "batch": "node .agents/skills/anthropic-batch/scripts/batch.mjs",
+    "batch:test": "node --test .agents/skills/anthropic-batch/scripts/batch-core.test.mjs",
     "dev": "npm --prefix app run dev",
     "build": "npm --prefix app run build",
     "start": "npm --prefix app run start",

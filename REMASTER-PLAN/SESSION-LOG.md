@@ -2530,3 +2530,116 @@ entries:
       The owner's npm test output at 21:31; the path is now joined with a
       forward slash; the file's six tests pass.
 ```
+
+## 2026-10-24 · main · agent tooling — caching, batches, lean-ctx, Blender MCP, Matt Pocock's skills
+
+```yaml
+entries:
+  - kind: measurement
+    what: Anthropic prompt caching was already on in OpenCode V2 before anything was configured.
+    why: >-
+      OpenCode places the cache breakpoints itself on the Anthropic route (last
+      tool, system prompt, latest message). The owner asked to switch caching
+      on; the honest answer was that it was on, with numbers.
+    evidence: >-
+      The session's own messages over the API: after the first request each one
+      read 67k to 143k tokens from the cache and paid full price for 2; about
+      1.09 USD instead of 3.89 USD for the first eight requests.
+  - kind: decision
+    what: Turned on session warming in the global OpenCode config.
+    why: >-
+      Anthropic's cache lives five minutes; a pause longer than that re-writes
+      the whole context at write price. Warming sends a tiny request every four
+      idle minutes for thirty minutes, root sessions only, which on Opus 5.5
+      costs a few cents against roughly 0.70 USD for one rewrite.
+    evidence: >-
+      The bundled warming plugin skips sessions with a parentID; the server log
+      shows "scheduled session warming" for this session after the edit.
+  - kind: measurement
+    what: Per-message effort is already OpenCode's default for Opus 5.5 and the other 5.x models that support it.
+    why: >-
+      The owner called mid-conversation effort very important. OpenCode 2.1.4
+      sends a changed variant as a role system message with output_config and
+      adds the mid-conversation-output-config beta header itself, so switching
+      effort keeps the cache; nothing needed configuring, only guidance.
+    evidence: >-
+      The Anthropic protocol in opencode-cli.exe 2.1.4 (supportsEffortUpdates
+      defaults to true for opus major 5 and for any 5.1 or later); CLAUDE.md §15.
+  - kind: decision
+    what: Built the Message Batches tool as a skill inside the repository, with tests in CI.
+    why: >-
+      A batch cannot route OpenCode's own turns (it answers within up to 24
+      hours), so automatic means a skill whose description and a constitution
+      rule send bulk, non-urgent work there. In the repository it is versioned,
+      reviewed and found by any agent working here.
+    evidence: >-
+      .agents/skills/anthropic-batch; 12 node tests pass; npm run batch:test is a
+      step of the memory job in ci.yml; a dry run of a two-item file printed a
+      clean cached system block.
+  - kind: rejected
+    what: Configuring task budgets for every request.
+    why: >-
+      The feature is beta and advisory, and a budget too small for the task makes
+      Claude stop early or decline. OpenCode 2.1.4 has no setting for it, and the
+      owner asked for no loss of quality.
+    evidence: >-
+      The task-budgets page (beta header task-budgets-2026-03-13); no task_budget
+      string in the OpenCode binary.
+  - kind: decision
+    what: Kept lean-ctx's tools in OpenCode's Code Mode instead of the native tool list.
+    why: >-
+      Native exposure needs the V2 shape of the MCP config, which the npm V1 CLI
+      used for delegated runs drops entirely; Code Mode also lets one call make
+      several reads and return only what matters.
+    evidence: >-
+      GET /api/config dropped codemode from the V1-shaped entry; /api/mcp shows
+      lean-ctx connected with eleven tools under tools["lean-ctx"].
+  - kind: rejected
+    what: Running lean-ctx init, setup or onboard for OpenCode, and enabling its request proxy.
+    why: >-
+      lean-ctx has shadow_mode = true globally, so init would set OpenCode's
+      native read, grep, glob and bash to ask; the proxy would sit between
+      OpenCode and Anthropic holding the key and rewriting requests, which
+      lean-ctx itself does not claim as a first-class OpenCode path.
+    evidence: >-
+      lean-ctx config output; rust/src/hooks/agents/opencode.rs and
+      docs/guides/opencode.md in yvgude/lean-ctx.
+  - kind: mistake
+    what: Put a V2-only field on a V1-shaped MCP entry and assumed OpenCode would keep it (ME-38).
+    why: >-
+      OpenCode V2 converts V1 entries and silently drops fields it does not know;
+      only the loaded configuration shows what is in force.
+    evidence: GET /api/config after the edit; the field was removed from the file.
+  - kind: decision
+    what: Installed MCP for Blender for OpenCode and proved it against a running Blender.
+    why: >-
+      PRD-16's next step was Blender MCP; the owner chose ahujasid's server over
+      the Blender Lab one. Telemetry off by environment, uvx by absolute path,
+      Python pinned to a managed 3.11.
+    evidence: >-
+      blender_mcp.py enabled in Blender 5.2.2 LTS user preferences; port 9876
+      listening; get_addon_status and get_scene_info answered through OpenCode.
+  - kind: measurement
+    what: Matt Pocock's installed skills match upstream after the update, and none fetches anything.
+    why: >-
+      Anthropic's enterprise guidance asks for third-party skills to be read
+      before use; the owner wants them always applied.
+    evidence: >-
+      37 of 37 SKILL.md files identical to raw.githubusercontent.com main;
+      chief-of-staff added; the only scripts are two templates, one git hook and
+      one dependency-cruiser config, with no network commands.
+  - kind: mistake
+    what: Asked the owner to choose between layouts naming CONTEXT.md, a name upstream had already replaced (ME-37).
+    why: >-
+      The question was written from the skills installed on 2026-10-02; upstream
+      renamed the glossary to GLOSSARY.md. The choice stood, the name did not.
+    evidence: >-
+      The upstream setup template domain.md; GLOSSARY.md was created under the
+      current name.
+  - kind: decision
+    what: Configured the engineering skills with ISSUES.md as the tracker and Matt's default domain layout.
+    why: >-
+      The owner's answers. To keep one home per kind of decision, domain-model
+      ADRs go to docs/adr and architectural ones stay in DECISIONS.md.
+    evidence: docs/agents/*.md; CLAUDE.md "Agent skills"; ADR-085.
+```

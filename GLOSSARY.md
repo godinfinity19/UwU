@@ -1,0 +1,89 @@
+# UwUMat9 — the automation control plane
+
+The control plane lets a business run automations without understanding the engines underneath: it connects or provides the engine, installs a workflow, asks for the permissions the workflow needs, and gives the owner one simple place to control it.
+
+## Language
+
+### The product
+
+**Control plane**:
+The product: the layer that connects, installs, controls and watches a customer's automations across engines, and needs no engine to run itself.
+_Avoid_: broker, سمسار, platform
+
+**Customer**:
+A business (a store, a company, a content creator) that subscribes to the control plane.
+_Avoid_: client, user
+
+**Organization**:
+The workspace a customer's people share; everything the control plane keeps belongs to exactly one.
+_Avoid_: tenant, account, team
+
+**Member**:
+A person in an organization, holding one role: owner, admin, member or viewer.
+_Avoid_: user, seat
+
+**Platform administrator**:
+A person who runs the installation itself, with powers over every organization that no organization role grants.
+_Avoid_: super admin, owner
+
+### Engines and workflows
+
+**Engine**:
+An external automation platform the control plane drives through its public API: n8n and Make today, Zapier and Albato later.
+_Avoid_: provider, integration, tool
+
+**Connection**:
+An organization's link to one account on one engine.
+_Avoid_: integration, account, credential
+
+**Template**:
+A workflow from the catalogue that a customer can install.
+_Avoid_: recipe, blueprint, scenario
+
+**Install**:
+One template placed on one connection for an organization.
+_Avoid_: deployment, instance
+
+**Run**:
+One execution of an installed workflow, known only by its metadata; its payload stays in the engine.
+_Avoid_: execution, job
+
+**Capability slot**:
+A permission a template needs, such as mail, storage, a social account or an accounting system, which any of several interchangeable providers can fill.
+_Avoid_: integration, scope
+
+**Provider**:
+A company whose service fills a capability slot: Google Cloud, Microsoft, Amazon, Meta, TikTok, Notion, or an ERP, accounting or point-of-sale system.
+_Avoid_: engine, vendor
+
+### Servers
+
+**Managed server**:
+A server the company rents for one customer from its own hosting account, month by month, to run an engine.
+_Avoid_: VPS, instance, box
+
+**Managed mode**:
+The company installs the engine on the customer's server and keeps it closed; the customer sees settings, status and insights through the control plane, never the inside of a workflow.
+
+**Self-managed mode**:
+The customer installs the engine on a fresh server the company provides, and can revoke the company's access.
+
+**Hosting provider**:
+The company that servers are rented from; Contabo first.
+_Avoid_: provider (that word belongs to capability slots)
+
+**Add-on**:
+A heavy tool, such as video processing or a headless browser, installed on a customer's server only when one of its workflows needs it.
+_Avoid_: plugin, extension
+
+**Testbed**:
+A server where the company plays a test customer to validate templates and engines.
+
+**Customer zero**:
+The owner's own channel, served exactly as any other customer is.
+
+### States
+
+**Soon**:
+The state of anything not built yet: shown, locked and badged, never presented as working and never hidden.
+_Avoid_: coming soon, beta, disabled

@@ -18,7 +18,7 @@ The project's long-term memory lives in five files. They are how this codebase
    written down and skipped.
 1. Read `CLAUDE.md` (this file), `ROADMAP.md`, and `DECISIONS.md`.
 2. Skim the "Harvested notes" section below (architecture, conventions, security, design, OAuth) and `docs/MASTER_OVERVIEW.md` when touching code.
-3. State a short plan (bullets) before large changes.
+3. Load every skill whose description matches the task (§15), then state a short plan (bullets) before large changes.
 4. **Before assigning any new ADR or issue number,** read the id banner at the top of `ISSUES.md`.
 5. **Another tool or model?** OpenCode reads `AGENTS.md`, not this file — `opencode.json` loads this file for it,
    and `AGENTS.md` points every agent here and to `REMASTER-PLAN/HANDOFF.md` (where the work stands, how to run it). `phase0-security` was merged into `main` on 2026-10-22 and the two registers are now one, but some ids are burned (never used, never reused) and four rows were renumbered (`main`'s old `CL-11…14` are `CL-24…27`).
@@ -167,6 +167,28 @@ No half-features. No dead buttons. No silent skips.
 - Explain progress to the owner in **simple, concise Arabic**.
 - Show a short plan before large changes. Ask before anything destructive or irreversible.
 - Report outcomes faithfully: if tests fail, say so; if a step was skipped, say so.
+
+## 15) Cost, tokens and agent tooling (ADR-085)
+A token that enters the context is paid for when it is written, and again, at a discount, by every later request that re-reads it. These rules keep the bill low without lowering the work.
+- **Skills first.** Before planning, scan the skill list and load every skill whose description matches. The engineering ones come from `mattpocock/skills`: `grilling` or `grill-with-docs` before a non-trivial change, `tdd` for features and fixes, `diagnosing-bugs` for failures, `codebase-design` and `improve-codebase-architecture` for module shape, `domain-modeling` for terms, `code-review` before a PR. The user-invoked ones (`grill-me`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `implement`, `handoff`, …) are not listed to the model; load them by id when the owner asks.
+- **Bulk and not urgent → a batch.** Ten or more independent model calls whose answers are not needed this minute go through `.agents/skills/anthropic-batch` (half price, its own rate limits, usually under an hour): bulk copy review or translation, classifying or summarising many files, fixtures, evals. Never for a step the next step waits on, nor for work that needs local tools. It needs `ANTHROPIC_API_KEY` in the environment (`OWNER_TASKS` د-٢٠).
+- **Effort is the main cost dial, and it can change mid-session.** On models with per-message effort (Opus 5.5 and 5, Sonnet 5.5, Haiku 5.5, Fable and Mythos 5.1), OpenCode sends a changed variant as a mid-conversation system message, so the prompt cache survives the switch: `max` or `xhigh` for design and hard debugging, `high` for ordinary coding, `medium` or `low` for mechanical edits, docs and git. Changing the *model* restarts the cache; choose it at the start.
+- **Keep the cached prefix still.** Tools, then instructions, then history are cached in that order. Editing an instruction file, the MCP servers or the tool list mid-session makes the next request pay for all of it again; leave such edits for the end of a session.
+- **Shrink what enters the context.** Read a range or a structural view when orientation is enough, run verbose commands as `lean-ctx -c "…"` (`lean-ctx raw "…"` when the exact bytes matter), and return only what is needed from Code Mode. In OpenCode the `ctx_*` tools sit in Code Mode (`tools["lean-ctx"]`) and native tools are not redirected; the "shadow mode" wording in `LEAN-CTX.md` and in the lean-ctx block of `AGENTS.md` describes Claude Code's hooks.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in `ISSUES.md`, the living register, with ids from its banner. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles, written in backticks at the start of a row's description. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in `DECISIONS.md`. See `docs/agents/domain.md`.
 
 ---
 
