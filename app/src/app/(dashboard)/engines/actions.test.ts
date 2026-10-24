@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UrlRefusal } from '@/lib/net/safe-url'
 import type { MemberRole } from '@/lib/org/types'
 import { isolate } from '@/lib/text'
+import { _clearRateLimits } from '@/lib/guardrails/rate-limit'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
 
 /**
@@ -74,6 +75,7 @@ const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select
 const accepted = (workflowCount: number) => ({ ok: true, value: { version: null, workflowCount } })
 
 beforeEach(() => {
+  _clearRateLimits()
   state.db = fakeDatabase()
   state.db.tables.engine_connections = [connection()]
   state.role = 'owner'
@@ -308,5 +310,33 @@ describe('viewEngineWorkflow', () => {
 
     state.adapter.getWorkflow.mockResolvedValueOnce({ ok: false, error: { kind: 'unauthorized' } })
     expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'engine.err.unauthorized' })
+  })
+})
+
+describe('pacing — every engine call counts against the person (CL-77)', () => {
+  it('refuses the call past the minute’s limit before the engine is asked', async () => {
+    state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
+    for (let i = 0; i < 30; i += 1) {
+      expect((await viewEngineWorkflow(CONN, 'Xy12')).ok).toBe(true)
+    }
+    expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'eng.err.tooMany' })
+    expect(state.adapter.getWorkflow).toHaveBeenCalledTimes(30)
+  })
+
+  it('counts a new connection’s first try, too', async () => {
+    state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
+    for (let i = 0; i < 30; i += 1) await viewEngineWorkflow(CONN, 'Xy12')
+    const res = await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'key-1' }))
+    expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
+    expect(state.adapter.probe).not.toHaveBeenCalled()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('counts a key being tried before it is stored, too', async () => {
+    state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
+    for (let i = 0; i < 30; i += 1) await viewEngineWorkflow(CONN, 'Xy12')
+    const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
+    expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
+    expect(state.adapter.probe).not.toHaveBeenCalled()
   })
 })

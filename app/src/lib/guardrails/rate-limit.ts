@@ -47,6 +47,11 @@ export function rateLimit(key: string, limit: number, windowMs: number): RateLim
   }
 }
 
+/** Tests only: forget every window, so one test's attempts do not count against the next. */
+export function _clearRateLimits(): void {
+  buckets.clear()
+}
+
 /**
  * Whether one more attempt for `key` may go ahead: this isolate's window
  * first, then the location-wide binding when there is one. A binding that

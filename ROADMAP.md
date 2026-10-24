@@ -327,6 +327,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-24 — `CL-77`: every engine call is paced per person** (30 a minute — the isolate window plus a new `ENGINE_RATE_LIMITER` binding), before any key is decrypted or sent.
 - **2026-10-24 — `CL-76`: a name keeps its beginning in either language.** `dir="auto"` + `align-page` on names from customer data; the run history and the installed list wrap names instead of cutting them; the run table's short columns stay on one line (`ME-28`).
 - **2026-10-24 — `W-29` → `CL-75`: every popover and menu on one hook (`lib/usePopover.ts`).** The organization menu and the activity panel take focus and answer the keyboard; "new organization" is a dialog, not fields inside a menu (axe had it as critical). Checked by the UI gate, and tried on the old code (12 findings).
 - **2026-10-24 — ADR-077: zod 4, and a ceiling on every array an engine answers (`SEC-45` → `CL-74`).** A 4 MB hostile answer went from 537 MB (zod 3) to one issue in 1 ms — but only with both the upgrade and a `.max()` (4.6.7 alone: 1,072 MB). zod left the browser too (−14 kB on three pages).

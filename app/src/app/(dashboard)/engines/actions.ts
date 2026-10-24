@@ -15,7 +15,7 @@ import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
 import type { EngineConnectionRow } from '@/types/db';
 
-import { engineFailure, isFailure, locateConnection, reachConnection, session, type Session } from './access';
+import { engineFailure, isFailure, locateConnection, paced, reachConnection, session, type Session } from './access';
 
 /**
  * ── Engine connections ───────────────────────────────────────────────────────
@@ -155,6 +155,8 @@ export async function connectEngine(_prev: ActionState, formData: FormData): Pro
   const existing = await findConnection(s, engine, baseUrl);
   if (existing && existing.status !== 'error') return fail('engine.form.duplicate');
 
+  const tooSoon = await paced(s);
+  if (tooSoon) return tooSoon;
   const probe = await adapter.probe({ baseUrl, apiKey });
   const saved = await saveConnection(s, { engine, label: label || name, baseUrl, apiKey, probe }, existing?.id ?? null);
   if (saved) return saved;
@@ -213,6 +215,8 @@ export async function replaceEngineKey(_prev: ActionState, formData: FormData): 
   if (isFailure(located)) return located;
   const { row, adapter } = located;
 
+  const tooSoon = await paced(s);
+  if (tooSoon) return tooSoon;
   const probe = await adapter.probe({ baseUrl: row.base_url, apiKey: parsed.data.apiKey });
   if (!probe.ok) return engineFailure(probe.error);
 

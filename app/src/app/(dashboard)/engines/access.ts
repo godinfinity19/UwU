@@ -6,6 +6,8 @@ import { fail, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import { engineFor, isEngineId, type AutomationEnginePort, type EngineCredentials, type EngineError } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
+import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
+import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { getActiveOrg } from '@/lib/org/active';
 import { can, type Capability } from '@/lib/org/types';
@@ -42,6 +44,25 @@ export function isFailure(value: object): value is Failure {
 }
 
 const idSchema = z.string().uuid();
+
+/**
+ * How many calls to engines one person may start in a minute. Far above what a
+ * person clicks — reading a list, opening a workflow, a sync — and low enough
+ * that an account cannot turn the Worker into a client that knocks on any
+ * public address all day: every engine is an address someone typed, signing up
+ * is open, and a refused call costs the engine nothing (ISSUES `CL-77`).
+ */
+const ENGINE_CALLS: RateLimitPolicy = { limit: 30, windowMs: 60_000 };
+
+/**
+ * Whether this person may start one more engine call now — this isolate's
+ * window, then the location-wide binding (`ENGINE_RATE_LIMITER`, the same
+ * limit). Every path that sends a request to an engine passes here first:
+ * `reachConnection`, and the two that try a key not yet stored.
+ */
+export async function paced(s: Session): Promise<Failure | null> {
+  return (await withinLimits(`engine:${s.userId}`, ENGINE_CALLS, sharedLimiter(ENGINE_LIMITER))) ? null : fail('eng.err.tooMany');
+}
 
 /** The caller in their active org — holding `capability` when one is named; any member otherwise. */
 export async function session(capability?: Capability): Promise<Session | Failure> {
@@ -85,6 +106,8 @@ export async function locateConnection(s: Session, connectionId: unknown): Promi
 export async function reachConnection(s: Session, connectionId: unknown): Promise<Reached | Failure> {
   const located = await locateConnection(s, connectionId);
   if (isFailure(located)) return located;
+  const tooSoon = await paced(s);
+  if (tooSoon) return tooSoon;
   const { row } = located;
   return { ...located, creds: { baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) } };
 }
