@@ -1392,3 +1392,176 @@ entries:
     evidence: >-
       The focus samples above; ISSUES ME-26.
 ```
+
+## 2026-10-24 · main · a UI gate in the repository, zod 4 with ceilings, and every popover on one hook
+
+```yaml
+entries:
+  - kind: decision
+    what: The UI checks became a script in the repository and a gate in Deploy.
+    why: >-
+      Typecheck, lint, build, dead classes and 393 tests were all green while
+      every dialog left focus behind its backdrop. The probes that found it
+      lived in a session scratchpad and would leave with it (ADR-076).
+    evidence: >-
+      app/scripts/ui-check.mjs; .github/workflows/deploy.yml; the UI checks
+      workflow, run 40041063017 green on GitHub's runner in 283 s.
+
+  - kind: rejected
+    what: Running the UI checks on every push in ci.yml.
+    why: >-
+      About three minutes of runner time a push on a private repository that
+      already runs about ten pushes a day. A deploy is where the check must
+      hold; a push is where speed matters.
+    evidence: >-
+      70 CI runs between 2026-10-17 and 2026-10-24; ADR-076.
+
+  - kind: rejected
+    what: Component tests with jsdom for focus and layout.
+    why: >-
+      jsdom has no layout, so offsetParent, widths and contrast, the things
+      that broke, cannot be measured there.
+    evidence: >-
+      useDialog filters focusables by offsetParent, which is null for every
+      element under jsdom.
+
+  - kind: rejected
+    what: An allow-list for axe findings.
+    why: >-
+      The bar is zero. The one accepted note, the portalled account menu
+      outside a landmark, is a check the script does not make and says so in
+      its source.
+    evidence: >-
+      The MENUS list in app/scripts/ui-check.mjs.
+
+  - kind: measurement
+    what: The checker reported every dialog when run against the code from before CL-71.
+    why: >-
+      A gate that has only ever passed has not shown it can fail; the same
+      control later reported 12 findings on the old organization menu and
+      activity panel.
+    evidence: >-
+      14 of 14 dialogs and the menu before CL-71; 4 plus 8 before CL-75;
+      zero on the fixed code across three identical runs.
+
+  - kind: decision
+    what: The checker waits for finite animations and reports an axe finding only if a second look still sees it.
+    why: >-
+      Four pages in parallel produced contrast findings on half-faded
+      entrances that were gone a moment later, while a real ink-400 defect
+      stayed on every look.
+    evidence: >-
+      First full run, 7 findings, of which 6 were transient; settle plus a
+      second look left the real one (CL-73).
+
+  - kind: measurement
+    what: The first full run found a 406 px run table on a 390 px phone and text in ink-400.
+    why: >-
+      The overflow was English only, and no earlier audit had covered the
+      empty states, where axe named the ink.
+    evidence: >-
+      ui-check pages group, 160 loads; CL-73.
+
+  - kind: measurement
+    what: zod 4.6.6 only stops early on an array that is past its max.
+    why: >-
+      Read as upgrade and done, the advisory would have shipped a version
+      that cost twice the memory on the same hostile answer.
+    evidence: >-
+      2,097,152 wrong elements in a 4 MB answer, measured on Node. zod
+      3.23.8 cost 537 MB; 3.23.8 with max cost 540 MB; 4.6.7 without max
+      cost 1,072 MB; 4.6.7 with max returned one issue in 1 ms.
+
+  - kind: decision
+    what: zod 4.6.7 plus a ceiling from lib/engines/limits.ts on every array an engine answers.
+    why: >-
+      Both halves are needed, and one module keeps every adapter's ceilings
+      together and far above any real answer (ADR-077, SEC-45).
+    evidence: >-
+      app/src/lib/engines/limits.ts; five adapter tests; each ceiling
+      mutation-tested.
+
+  - kind: rejected
+    what: Staying on zod 3 and validating remote arrays item by item by hand.
+    why: >-
+      Every remote array would need the pattern, and the one that is missed
+      is the hole; zod 4 with max is one call and the library's guarantee.
+    evidence: >-
+      ADR-077, alternatives.
+
+  - kind: rejected
+    what: Counting values in the parsed JSON before zod sees it.
+    why: >-
+      It bounds memory only by refusing legitimate large documents, with a
+      number that is either too low for a real workflow or too high to
+      protect.
+    evidence: >-
+      ADR-077, alternatives.
+
+  - kind: mistake
+    what: The first 4 MB regression test sent a body 30 bytes over the cap and passed without the ceiling.
+    why: >-
+      The size guard refused the body before zod ran. Removing the ceiling
+      left the test green, which is how it was caught before the commit
+      (ME-27).
+    evidence: >-
+      With the body just under the cap the test takes 3.5 s and fails when
+      the ceiling is removed.
+
+  - kind: decision
+    what: zod left the browser; the password lengths moved to a module with no imports.
+    why: >-
+      Two client forms imported constants from the module that builds the
+      password schema, so three pages carried zod.
+    evidence: >-
+      /signup 202 to 188 kB, /account/password 197 to 183 kB, the design
+      preview 242 to 228 kB first load.
+
+  - kind: decision
+    what: Every popover and menu stands on lib/usePopover.ts, and a form inside a menu became a dialog.
+    why: >-
+      Three components each had a different subset of the keyboard contract;
+      the organization menu held two inputs inside role menu, which axe
+      reported as critical while the form was open (CL-75).
+    evidence: >-
+      usePopover and useMenu; the account menu, the organization menu and
+      the activity panel.
+
+  - kind: deviation
+    what: text-align match-parent was tried for names in the other direction and replaced.
+    why: >-
+      Chrome drops the unprefixed value and the rule reached the browser
+      empty, while the dead-class check passed because the class exists. A
+      utility aligned by the page's direction replaced it.
+    evidence: >-
+      getComputedStyle returned start; the CSSOM rule had no declarations;
+      align-page in globals.css (CL-76).
+
+  - kind: mistake
+    what: Fixed the run table's phone width and did not look at the desktop table.
+    why: >-
+      The flexible column took all the width and the short columns wrapped
+      onto two lines. The gate measures width and accessibility, not how a
+      page looks (ME-28).
+    evidence: >-
+      The Arabic 1440 screenshot after commit 9936940; whitespace-nowrap on
+      the short columns since.
+
+  - kind: deviation
+    what: The CAA record (INF-3) could not be checked from the sandbox.
+    why: >-
+      DNS over HTTPS to Cloudflare and Google returned nothing through the
+      session's proxy, so INF-3 stays as written rather than guessed.
+    evidence: >-
+      Empty answers from cloudflare-dns.com and dns.google.
+
+  - kind: measurement
+    what: The largest movable part of a dashboard page is the message table, 24 kB gzip with both languages.
+    why: >-
+      Recorded with its lever, sending only the reader's language from the
+      server layout, rather than done now, because it changes how useT gets
+      its table and needs a hydration measurement of its own.
+    evidence: >-
+      .next/static/chunks sizes; lab vitals on a 4x throttled phone, LCP 0.5
+      to 2.0 s, CLS 0.000, TBT 105 to 335 ms.
+```
