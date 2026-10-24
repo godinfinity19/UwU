@@ -2,8 +2,12 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { SITE_META } from '@/app/_site/content';
+import { JsonLd } from '@/app/_site/JsonLd';
+import { landingJsonLd } from '@/app/_site/jsonld';
 import { Landing } from '@/app/_site/Landing';
+import { sitePageMetadata } from '@/app/_site/metadata';
+import { readLocale } from '@/lib/locale-server';
+import { isDashboardHostName } from '@/lib/site-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,25 +19,22 @@ export const dynamic = 'force-dynamic';
  * the dashboard host redirects straight to `/overview`.
  *
  * The description names engines, so it is composed from the registry in
- * `content.ts` — a search snippet is the page too (ADR-058).
+ * `content.ts` — a search snippet is the page too (ADR-058). The share card
+ * keeps the hero's three short sentences.
  *
  * The visitor's language comes from `(site)/layout.tsx`, read on the server
- * like every other public page.
+ * like every other public page; the structured data is written in it too.
  */
-export const metadata: Metadata = {
-  title: SITE_META.title,
-  description: SITE_META.description,
-  openGraph: {
-    title: SITE_META.title,
-    description: SITE_META.ogDescription,
-    type: 'website',
-  },
-};
+export const metadata: Metadata = sitePageMetadata('/');
 
 export default async function RootPage() {
-  const host = (await headers()).get('host')?.toLowerCase() ?? '';
-  if (host.startsWith('dashboard.')) {
+  if (isDashboardHostName((await headers()).get('host') ?? '')) {
     redirect('/overview');
   }
-  return <Landing />;
+  return (
+    <>
+      <JsonLd data={landingJsonLd(await readLocale())} />
+      <Landing />
+    </>
+  );
 }

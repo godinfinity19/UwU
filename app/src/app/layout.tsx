@@ -3,10 +3,12 @@ import { IBM_Plex_Sans_Arabic } from 'next/font/google'
 import { headers } from 'next/headers'
 import Script from 'next/script'
 import { SITE_META } from '@/app/_site/content'
+import { OPEN_GRAPH_BASE, SITE_NAME, TWITTER_BASE } from '@/app/_site/metadata'
 import { MascotProvider } from '@/components/uwu/useMascot'
 import { DEFAULT_LOCALE } from '@/lib/i18n'
 import { NONCE_HEADER } from '@/lib/net/csp'
 import { PrefsProvider } from '@/lib/prefs'
+import { SITE_ORIGIN } from '@/lib/seo/crawlers'
 import './globals.css'
 
 /**
@@ -34,21 +36,20 @@ const arabic = IBM_Plex_Sans_Arabic({
   weight: ['400', '500', '600', '700'],
 })
 
+/**
+ * The defaults every page starts from. Each public page replaces the title,
+ * description, Open Graph and canonical with its own (`sitePageMetadata`,
+ * `app/_site/metadata.ts`); the canonical is deliberately absent here, or the
+ * 404 and the dashboard would inherit the landing's.
+ */
 export const metadata: Metadata = {
-  metadataBase: new URL('https://uwumat9.com'),
+  metadataBase: new URL(SITE_ORIGIN),
   title: { default: SITE_META.title, template: '%s' },
   description: SITE_META.description,
-  applicationName: 'UwUMat9',
+  applicationName: SITE_NAME,
   keywords: ['UwUMat9', 'automation broker', 'n8n', 'Make', 'Make.com', 'workflow automation', 'managed n8n server', 'no-code automation', 'Arabic automation'],
-  openGraph: {
-    title: SITE_META.title,
-    description: SITE_META.ogDescription,
-    type: 'website',
-    locale: 'en_US',
-    alternateLocale: ['ar_EG'],
-    siteName: 'UwUMat9',
-  },
-  twitter: { card: 'summary', title: SITE_META.title, description: SITE_META.ogDescription },
+  openGraph: { ...OPEN_GRAPH_BASE, title: SITE_META.title, description: SITE_META.ogDescription },
+  twitter: { ...TWITTER_BASE, title: SITE_META.title, description: SITE_META.ogDescription },
 }
 
 export const viewport: Viewport = {

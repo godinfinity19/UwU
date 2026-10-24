@@ -1,12 +1,10 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { engineNamesIn, joinNames } from '@/lib/engines/names'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-export const metadata: Metadata = {
-  title: 'Partners — UwUMat9',
-  description: 'Hosting providers, agencies and engine vendors who want to work with the UwUMat9 automation broker.',
-}
+export const metadata: Metadata = sitePageMetadata('/partners')
 
 const SOON = joinNames(engineNamesIn('soon'), 'en')
 const SOON_AR = joinNames(engineNamesIn('soon'), 'ar')

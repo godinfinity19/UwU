@@ -66,6 +66,10 @@ product, and nobody may flip it without his word.
 
 ## 2. ⚠️ The coordination fact that decides the order
 
+> **Resolved (2026-10-23 → 2026-10-24).** The apex is the Next.js app now: the public site
+> moved into `app/(site)/` (ADR-063) and `uwumat9-site/` left `main` (ADR-061). S3–S8 were
+> unblocked and done on 2026-10-24 (ADR-078). What follows is kept as it was written.
+
 **The public site is moving.** `www.uwumat9.com` is served today from the static
 folder `uwumat9-site/`, which still carries the **retired Vision UI** design
 (`#030c1d` navy). The same pages already exist, in the current persimmon design,
@@ -115,6 +119,16 @@ are on that list — the two companies the product is applying to.
 
 **A worker cannot do this** — it is a dashboard setting on the owner's account.
 Report it as `NEEDS-OWNER`.
+
+**Re-measured 2026-10-24 — probably nothing left to do.** Cloudflare's product changed under
+this step: the managed file is now written from the zone's *AI bot policies* ("Bot Preference
+Sync"), and today it disallows **training** crawlers only (GPTBot, ClaudeBot, Google-Extended,
+CCBot, Bytespider, meta-externalagent, Amazonbot, Applebot-Extended … 32 named) under
+`Content-Signal: search=yes,ai-train=no,use=reference`, while every other agent —
+Googlebot, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User,
+PerplexityBot — is allowed by `User-agent: *`. That is the owner's stance exactly
+(discovery yes, training no). Turning the managed block off now would *open training*,
+which is ب-٢'s decision, not this one. `OWNER_TASKS` ب-١ says so.
 
 ---
 
@@ -303,15 +317,15 @@ NEXT:      <the step you believe should run next, and why>
 
 | Step | What | State | Blocker |
 |---|---|---|---|
-| S1 | Unblock AI crawlers | **NEEDS-OWNER** | Cloudflare dashboard access |
-| S2 | Baseline scan | **READY** | — |
-| S3 | Real 404 | BLOCKED | site migration |
-| S4 | robots + sitemap | BLOCKED | site migration |
-| S5 | JSON-LD | BLOCKED | site migration |
-| S6 | Metadata sweep | BLOCKED | site migration |
-| S7 | llms.txt | BLOCKED | site migration |
-| S8 | Rendering check | **READY** | — |
-| S9 | Re-scan | BLOCKED | S3–S6 |
+| S1 | Unblock AI crawlers | **NOTHING TO DO** (re-measured 2026-10-24) | training stays the owner's call (ب-٢) |
+| S2 | Baseline scan | **NEEDS-OWNER** | `npx isreadyai` needs the open internet — the sandbox cannot reach the site |
+| S3 | Real 404 | **DONE** (measured) | — |
+| S4 | robots + sitemap | **DONE** (ADR-078) | live after the next deploy |
+| S5 | JSON-LD | **DONE** (ADR-078) | live after the next deploy |
+| S6 | Metadata sweep | **DONE** (ADR-078) | live after the next deploy |
+| S7 | llms.txt | **DONE** (ADR-078) | live after the next deploy |
+| S8 | Rendering check | **DONE** (measured) | — |
+| S9 | Re-scan | BLOCKED | the deploy, then S2's command from the owner's machine |
 
 ## 8. Findings
 
@@ -324,3 +338,27 @@ _(workers append here — one bullet per finding, dated, never edited by anyone 
   so `/llms.txt` and `/sitemap.xml` "exist" and serve HTML.
 - **2026-07-31** — `www.uwumat9.com` still serves the retired Vision UI design
   (`#030c1d`), two design systems behind the app.
+- **2026-10-24** — re-measured the live `robots.txt`: Cloudflare's managed block now
+  disallows training crawlers only (32 named) and allows search and assistant crawlers
+  under `User-agent: *` with `Content-Signal: search=yes,ai-train=no,use=reference`.
+  No `Sitemap:` line, and `/sitemap.xml` on the apex was forwarded to the dashboard and 404'd.
+- **2026-10-24** — S3: an unknown path answers **404** (the glass 404 page, in the visitor's
+  language). On the apex it is first sent to `dashboard.` (everything the apex does not serve
+  is), so a crawler sees `302 → 404` with `X-Robots-Tag: noindex` — a 404, not a soft 404.
+- **2026-10-24** — S8: every public page carries its content in the raw HTML, no script run
+  (`curl`, scripts and styles stripped): `/` 1 h1 · 8 h2 · 1,235 words; `/features` 826 words;
+  `/faq` 757 words with every answer (`<details>` keeps them in the HTML closed or open);
+  `/privacy` 1,022. One `h1` per page.
+- **2026-10-24** — S6: every page but the landing shared the landing's Open Graph card (Next
+  merges metadata one key deep), none had a canonical, none had a share image. Fixed with one
+  table + helper (`app/_site/metadata.ts`). And Next 15 streams a dynamic page's `<title>`/
+  `<meta>` into the **body** for readers off its bot list — the AI crawlers were off it;
+  `next.config.mjs` `htmlLimitedBots` adds them (on the Worker every reader got a full head
+  anyway; on `next start` only the listed ones do).
+- **2026-10-24** — S5: `Organization` + `WebSite` + `SoftwareApplication` on `/`, `FAQPage` (17
+  questions, the page's own list) on `/faq`, in the visitor's language. Validated by tests and
+  by parsing what the Worker serves; `validator.schema.org` was **not** run (the sandbox cannot
+  reach it) — paste a page's HTML there after the deploy.
+- **2026-10-24** — **Arabic is invisible to search:** one address serves both languages by
+  cookie, so a crawler (no cookie) only ever reads English. Making Arabic indexable needs its
+  own addresses (`/ar/…` or `?lang=ar`) plus `hreflang` — ISSUES `PRD-14`, the owner's call.

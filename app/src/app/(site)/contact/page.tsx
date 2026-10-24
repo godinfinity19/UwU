@@ -1,11 +1,9 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-export const metadata: Metadata = {
-  title: 'Contact — UwUMat9',
-  description: 'Reach UwUMat9 at Support@UwUMat9.com — support, managed servers, custom workflows, partnerships and data deletion.',
-}
+export const metadata: Metadata = sitePageMetadata('/contact')
 
 const mail = (subject: string): string => `mailto:Support@UwUMat9.com?subject=${encodeURIComponent(subject)}`
 

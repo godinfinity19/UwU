@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isProduction, isSupabaseConfigured } from '@/lib/env'
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/net/csp'
 import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
-import { APEX_ALLOWED, MARKETING_ONLY_PATHS } from '@/lib/site-paths'
+import { UNINDEXED, isUnindexed } from '@/lib/seo/crawlers'
+import { APEX_ALLOWED, MARKETING_ONLY_PATHS, isDashboardHostName } from '@/lib/site-paths'
 import { appUrl, dashboardUrl } from '@/lib/urls'
 import { updateSession } from '@/lib/supabase/middleware'
 
@@ -10,22 +11,17 @@ import { updateSession } from '@/lib/supabase/middleware'
  * Two hosts, one app, one container.
  *
  * The apex serves the public site — the landing and eleven company and legal
- * pages — and the sign-in callback. `dashboard.` serves sign-in and the dashboard. Anything asked of the wrong host is sent to
+ * pages — its crawler files and the sign-in callback. `dashboard.` serves sign-in and the dashboard. Anything asked of the wrong host is sent to
  * the right one, and the session cookie is widened (see lib/supabase/*) so the
  * hop keeps you signed in.
  *
- * Host is matched by the `dashboard.` PREFIX rather than a configured hostname:
- * `localhost` has to keep serving both halves for local work, and the apex is
- * only just moving onto this app, so there is no stable apex name to compare
- * against. "Is this the dashboard host?" answers correctly on every surface.
+ * Host is matched by the `dashboard.` PREFIX (`isDashboardHostName`) rather
+ * than a configured hostname: `localhost` has to keep serving both halves for
+ * local work.
  *
  * Which paths belong to which host is data, kept in `lib/site-paths.ts` and
  * tested against the `app/(site)/` folder.
  */
-function isDashboardHost(request: NextRequest): boolean {
-  const host = request.headers.get('host')?.toLowerCase() ?? ''
-  return host.startsWith('dashboard.')
-}
 
 /**
  * The five platform OAuth callbacks are registered in five external developer
@@ -67,13 +63,17 @@ async function refresh(request: NextRequest, forwarded: ForwardedHeaders): Promi
 /**
  * Every response leaves with this request's Content Security Policy; the page
  * behind it learns the nonce from the same policy on its request (ISSUES
- * `SEC-7`, `lib/net/csp.ts`).
+ * `SEC-7`, `lib/net/csp.ts`). A response no index should keep — the dashboard
+ * host, an invitation — says so in a header (`lib/seo/crawlers.ts`).
  */
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const nonce = createNonce()
   const policy = contentSecurityPolicy({ nonce, isDev: !isProduction() })
   const response = await route(request, { [NONCE_HEADER]: nonce, 'content-security-policy': policy })
   response.headers.set('Content-Security-Policy', policy)
+  if (isUnindexed(request.headers.get('host') ?? '', request.nextUrl.pathname)) {
+    response.headers.set('X-Robots-Tag', UNINDEXED)
+  }
   return response
 }
 
@@ -91,7 +91,7 @@ async function route(request: NextRequest, forwarded: ForwardedHeaders): Promise
 
   if (isPlatformCallback(pathname)) return refresh(request, forwarded)
 
-  const onDashboard = isDashboardHost(request)
+  const onDashboard = isDashboardHostName(host)
 
   if (onDashboard) {
     // The dashboard host has no landing page: its root is the overview. The
@@ -100,7 +100,7 @@ async function route(request: NextRequest, forwarded: ForwardedHeaders): Promise
     if (pathname === '/') {
       return NextResponse.redirect(new URL('/overview', request.url), 302)
     }
-    // Marketing/company pages belong on uwumat9.com, never on dashboard.uwumat9.com.
+    // Marketing/company pages (and the sitemap that lists them) belong on uwumat9.com, never on dashboard.uwumat9.com.
     if (MARKETING_ONLY_PATHS.has(pathname)) {
       const appHost = appUrl() || `https://${host.replace(/^dashboard\./, '')}`
       return NextResponse.redirect(

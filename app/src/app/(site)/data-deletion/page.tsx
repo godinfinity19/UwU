@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
@@ -12,10 +13,7 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * ⚠️ This URL is registered in the Meta app console. Editing the WORDING is
  * fine; changing the PATH means re-submitting.
  */
-export const metadata: Metadata = {
-  title: 'Data Deletion — UwUMat9',
-  description: 'What you can delete yourself in UwUMat9, what we delete on request, and how to ask.',
-}
+export const metadata: Metadata = sitePageMetadata('/data-deletion')
 
 const CONTENT_EN = `<h1>Data Deletion</h1>
 <p>Last updated: October 23, 2026</p>

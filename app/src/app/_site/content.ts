@@ -35,6 +35,9 @@ export const SITE_URLS = {
   email: 'Support@UwUMat9.com',
 } as const;
 
+/** The company behind the product — the footer's line and the structured data's `legalName`. */
+export const LEGAL_NAME = 'UwU Technologies LLC';
+
 /* ── composing engine names ─────────────────────────────────────────────── */
 
 const builtNames = (locale: Locale): string => joinNames(engineNamesIn('built'), locale);
@@ -255,7 +258,7 @@ const EN: SiteCopy = {
       { title: 'Company', links: [{ label: 'About', href: '/about' }, { label: 'Partners', href: '/partners' }, { label: 'Careers', href: '/careers' }, { label: 'Contact', href: '/contact' }, { label: 'FAQ', href: HREF.faq }] },
       { title: 'Legal', links: [{ label: 'Terms', href: '/terms' }, { label: 'Privacy', href: '/privacy' }, { label: 'Acceptable use', href: '/aup' }, { label: 'Data deletion', href: '/data-deletion' }] },
     ],
-    rights: '© 2026 UwU Technologies LLC',
+    rights: `© 2026 ${LEGAL_NAME}`,
   },
 };
 
@@ -390,7 +393,7 @@ const AR: SiteCopy = {
       { title: 'الشركة', links: [{ label: 'من نحن', href: '/about' }, { label: 'الشركاء', href: '/partners' }, { label: 'الوظائف', href: '/careers' }, { label: 'تواصل', href: '/contact' }, { label: 'الأسئلة', href: HREF.faq }] },
       { title: 'قانوني', links: [{ label: 'الشروط', href: '/terms' }, { label: 'الخصوصية', href: '/privacy' }, { label: 'الاستخدام المقبول', href: '/aup' }, { label: 'حذف البيانات', href: '/data-deletion' }] },
     ],
-    rights: '© ٢٠٢٦ UwU Technologies LLC',
+    rights: `© ٢٠٢٦ ${LEGAL_NAME}`,
   },
 };
 
@@ -398,6 +401,18 @@ const COPY: Record<Locale, SiteCopy> = { en: EN, ar: AR };
 
 export function siteCopy(locale: Locale): SiteCopy {
   return COPY[locale];
+}
+
+export type FaqSection = { readonly id: 'start' | FaqGroup; readonly title: string; readonly items: readonly Faq[] };
+
+/**
+ * The FAQ page, in order: the landing's five as "Getting started", then each
+ * topic. The page renders it and its structured data describes it — one list,
+ * so the answers a search engine reads are the answers on the page.
+ */
+export function faqSections(locale: Locale): readonly FaqSection[] {
+  const { faq } = COPY[locale];
+  return [{ id: 'start', title: faq.start, items: faq.items }, ...FAQ_GROUPS.map((id) => ({ id, ...faq.groups[id] }))];
 }
 
 /* ── metadata (English: the apex is indexed in its primary language) ───── */

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
@@ -11,7 +12,7 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * Pending the owner's review (OWNER_TASKS). The PATH is registered with
  * third parties and must not change.
  */
-export const metadata: Metadata = { title: 'Terms of Service — UwUMat9' }
+export const metadata: Metadata = sitePageMetadata('/terms')
 
 const CONTENT_EN = `<header>
     <h1>Terms of Service</h1>

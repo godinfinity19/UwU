@@ -1,12 +1,10 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { engineNamesIn, joinNames } from '@/lib/engines/names'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-export const metadata: Metadata = {
-  title: 'About — UwUMat9',
-  description: 'UwUMat9 is the automation broker built by UwU Technologies LLC: connect an engine, install a workflow, watch it run.',
-}
+export const metadata: Metadata = sitePageMetadata('/about')
 
 /* Engine names are registry constants, composed rather than typed (ADR-058). */
 const BUILT = joinNames(engineNamesIn('built'), 'en')

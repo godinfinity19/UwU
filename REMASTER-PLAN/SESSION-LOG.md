@@ -1627,3 +1627,152 @@ entries:
       The REST API answered that Dependabot alerts are disabled for this
       repository; OWNER_TASKS d-16.
 ```
+
+## 2026-10-24 · main · the site describes itself to crawlers and link previews (ADR-078)
+
+```yaml
+entries:
+  - kind: decision
+    what: Took the AI-readiness track (docs/ISREADY_SPEC.md S3 to S8) as the next chunk while every larger item waits on the owner.
+    why: >-
+      Its blocker, the site migration, had happened (ADR-063), so the spec's
+      table was stale; the work needs no owner decision except the training
+      policy, which it leaves alone; and a business that is shared by link and
+      found by search and by AI answers needs the site to describe itself.
+    evidence: >-
+      ISREADY_SPEC section 7 listed S3 to S7 as BLOCKED by a migration that
+      ADR-063 completed on 2026-10-23.
+
+  - kind: measurement
+    what: The live robots.txt is Cloudflare's managed file and already blocks training crawlers only.
+    why: >-
+      OWNER_TASKS b-1 told the owner to switch the block off, written in July
+      when it blocked every AI bot; following it today would open training,
+      the opposite of his stated wish, so the task was rewritten to nothing to
+      do.
+    evidence: >-
+      WebFetch of uwumat9.com/robots.txt listed 32 disallowed agents (GPTBot,
+      ClaudeBot, Google-Extended, CCBot, Bytespider, meta-externalagent and
+      others) and User-agent * allowed with search=yes, ai-train=no,
+      use=reference; Cloudflare's docs (updated 2026-10-22) say the managed
+      block is prepended to an origin robots.txt that answers 200.
+
+  - kind: rejected
+    what: Writing a Content-Signal or training line into our own robots.txt.
+    why: >-
+      The zone's settings already write that answer and Cloudflare prepends
+      it; a second answer in our file could disagree with the first, and the
+      choice is the owner's.
+    evidence: >-
+      robotsFor writes no Content-Signal; crawlers.test.ts checks that no
+      training crawler or signal appears in either host's file.
+
+  - kind: decision
+    what: Keep the dashboard and invitation links out of an index with an X-Robots-Tag header, not with Disallow alone.
+    why: >-
+      A crawler that may not fetch a page cannot read its noindex, and the
+      managed block's Allow slash for every agent outranks our Disallow slash
+      because RFC 9309 prefers the less restrictive of two equally long rules;
+      a header also covers redirects, the 404 and files.
+    evidence: >-
+      middleware.ts with isUnindexed; on next start and on the Worker every
+      dashboard response carried X-Robots-Tag noindex, nofollow.
+
+  - kind: decision
+    what: One table of every public page's title and description, typed as a Record over the page paths.
+    why: >-
+      Next merges metadata one key deep, so a page with a title and no
+      openGraph was shared as the landing, with no picture; one table feeds
+      the metadata, the share cards and llms.txt, and a missing row does not
+      compile.
+    evidence: >-
+      SITE_PAGE_META in app/_site/metadata.ts; metadata.test.ts checks each
+      page file calls sitePageMetadata with its own path.
+
+  - kind: decision
+    what: The share card is a static JPEG drawn from the hero's words, guarded by a test.
+    why: >-
+      next/og would render it per request with a WebAssembly renderer on the
+      Worker for an image that changes only when the copy changes; JPEG at
+      quality 88 is 65 kB against 435 kB as PNG, under the size past which
+      WhatsApp shows no picture.
+    evidence: >-
+      public/brand/og.jpg 1200 by 630; metadata.test.ts reads its frame size
+      and fails when the hero eyebrow or title changes.
+
+  - kind: decision
+    what: Structured data built from the copy on the page in the visitor's language, with no price, rating, review or sameAs.
+    why: >-
+      Structured data is a claim a machine reads as fact; nothing is sold, no
+      reviews exist, and no social profile has been confirmed, so those fields
+      are absent rather than approximated; the FAQ's questions come from the
+      same list the page renders.
+    evidence: >-
+      jsonld.test.ts searches every key at every depth; the Worker served
+      Organization, WebSite and SoftwareApplication on the landing and a
+      FAQPage of 17 questions on the faq page in both languages.
+
+  - kind: measurement
+    what: Next 15 streams a dynamic page's title and meta into the body for any reader off its bot list, and the AI crawlers were off it.
+    why: >-
+      Link-preview bots got a full head; ClaudeBot, OAI-SearchBot and
+      PerplexityBot got the tags after the head closed on next start, so
+      htmlLimitedBots now extends Next's own list with the AI readers.
+    evidence: >-
+      curl with each user agent; og image position against the end of head,
+      before and after the config change; on the Worker every reader got a
+      full head either way.
+
+  - kind: measurement
+    what: wrangler dev replaces the Host header with its first route's, so host-dependent behaviour cannot be seen through a Host header there.
+    why: >-
+      The dashboard's robots.txt, its noindex header and even the redirect of
+      slash to overview all looked like the apex under workerd while next
+      start showed them right; local-upstream dashboard.uwumat9.com made the
+      whole Worker the dashboard and proved them on the bundle that ships.
+    evidence: >-
+      Host dashboard.uwumat9.com on port 8787 returned 200 for slash; with
+      local-upstream on port 8788 robots said Disallow slash and every
+      response carried the header. Registered in ISSUES section 3.
+
+  - kind: mistake
+    what: Wrote backslash-u2028 escapes in a regex through the file tool, which decoded them into the raw line separator characters.
+    why: >-
+      The tool decodes a backslash-u sequence with one backslash before it
+      writes, so the regex split across two lines and tsc stopped; a probe
+      showed a double backslash arrives doubled and a backslash-n arrives as
+      written, so the escape was restored with a script.
+    evidence: >-
+      tsc reported an unterminated regular expression literal in jsonld.ts;
+      the probe file read back AAB for A, backslash-u0041, B. ME-29 and a
+      section 3 row in ISSUES.
+
+  - kind: rejected
+    what: Giving Arabic its own addresses with hreflang in this chunk.
+    why: >-
+      One address serves both languages by cookie and a crawler has no
+      cookie, so only English can be indexed; fixing it means choosing a URL
+      shape and changing the language switch, which is the owner's call.
+    evidence: >-
+      ISSUES PRD-14.
+
+  - kind: deviation
+    what: The CAA check for INF-3 and the schema.org validator were not run.
+    why: >-
+      Both need the open internet; the DNS-over-HTTPS lookup needed an
+      approval nobody was present to give, and the validator is unreachable
+      from the sandbox.
+    evidence: >-
+      WebFetch of the DNS lookup was withdrawn unanswered; ISREADY findings
+      ask for the validator after the deploy.
+
+  - kind: measurement
+    what: The UI gate found nothing on either build.
+    why: >-
+      Structured data travels in script elements under a nonce-based CSP, so
+      a console error from the policy would have shown here.
+    evidence: >-
+      next start 208 pages, 18 dialogs, 4 menus, zero findings; the Worker
+      bundle under workerd the same; 428 tests in 48 files; five mutations
+      each failed its test.
+```

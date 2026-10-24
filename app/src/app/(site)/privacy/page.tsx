@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 /**
@@ -13,10 +14,7 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * PATH must not change. The integrations those registrations describe were
  * retired with the clip factory, which section 7 says in plain words.
  */
-export const metadata: Metadata = {
-  title: 'Privacy Policy — UwUMat9',
-  description: 'What UwUMat9 stores, why, for how long, and how to delete it.',
-}
+export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p>Last updated: October 23, 2026 · Effective date: October 23, 2026</p>

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-export const metadata: Metadata = { title: 'Acceptable Use Policy — UwUMat9' }
+export const metadata: Metadata = sitePageMetadata('/aup')
 
 const CONTENT_EN = `<header>
   <h1>Acceptable Use Policy</h1>

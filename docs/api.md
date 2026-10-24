@@ -20,6 +20,11 @@
 | GET | `/api/health` | none | `{ status, service, commit, supabaseConfigured }`. `commit` is `NEXT_PUBLIC_BUILD_SHA`, stamped by `deploy.yml`; the deploy smoke fails unless it equals the deployed SHA |
 | GET · POST | `/api/auth/signout` | session (optional) | Signs out through Supabase and clears the session + org cookies host-only and zone-wide. `POST` → `{ ok, redirectTo }`; `GET` redirects to `/login` |
 | GET | `/auth/callback` | — | Supabase's own landing (magic link, Google) |
+| GET | `/robots.txt` | none | Per host (`app/robots.ts` → `robotsFor`, `lib/seo/crawlers.ts`): the apex allows everything but `/api/`, `/auth/`, `/invite/` and names the sitemap; the dashboard host says `Disallow: /`. No training policy — Cloudflare prepends the zone's (ADR-078) |
+| GET | `/sitemap.xml` | none | The landing and every page under `app/(site)/`, absolute on `https://uwumat9.com`, no `lastmod`. Apex only — the dashboard host sends it back |
+| GET | `/llms.txt` | none | `text/plain` in the llmstxt.org shape, every line a sentence the site already says (`app/_site/llms.ts`). Apex only |
+
+Every response on the dashboard host, and every `/invite/…` on any host, carries `X-Robots-Tag: noindex, nofollow` (the middleware, `isUnindexed`).
 
 ## Server Actions
 

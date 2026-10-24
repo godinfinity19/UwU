@@ -1,12 +1,10 @@
 import type { Metadata } from 'next'
 
+import { sitePageMetadata } from '@/app/_site/metadata'
 import { engineNamesIn, joinNames } from '@/lib/engines/names'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
-export const metadata: Metadata = {
-  title: 'Careers — UwUMat9',
-  description: 'UwU Technologies LLC is a one-person company today, with no open roles. How to reach us anyway.',
-}
+export const metadata: Metadata = sitePageMetadata('/careers')
 
 /* The stack names engines from the registry, so this page never claims an adapter that does not exist (ADR-058). */
 const BUILT = joinNames(engineNamesIn('built'), 'en')

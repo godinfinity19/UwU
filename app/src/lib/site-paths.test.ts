@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { APEX_ALLOWED, APEX_ENDPOINTS, MARKETING_ONLY_PATHS, SITE_PAGES } from './site-paths'
+import { APEX_ALLOWED, APEX_ENDPOINTS, CRAWLER_FILES, MARKETING_ONLY_PATHS, SITE_PAGES, isDashboardHostName } from './site-paths'
 
 /**
  * The middleware decides hosts from these lists; the pages live in folders. A
@@ -42,7 +42,31 @@ describe('site paths', () => {
     }
   })
 
-  it('allows nothing on the apex beyond the landing, the pages and those endpoints', () => {
-    expect(APEX_ALLOWED.size).toBe(1 + SITE_PAGES.length + APEX_ENDPOINTS.length)
+  it('names only crawler files that exist — a metadata file or a route', () => {
+    // `/robots.txt` is `app/robots.ts` and `/sitemap.xml` is `app/sitemap.ts` (Next's metadata
+    // routes); `/llms.txt` is an ordinary route, `app/llms.txt/route.ts`.
+    for (const path of CRAWLER_FILES) {
+      const metadataFile = join(APP, `${path.slice(1).replace(/\.(txt|xml)$/, '')}.ts`)
+      const route = join(APP, path, 'route.ts')
+      expect(existsSync(metadataFile) || existsSync(route), path).toBe(true)
+      expect(APEX_ALLOWED.has(path), path).toBe(true)
+    }
+    // Every host answers its own robots.txt; only the apex has pages to describe.
+    expect(MARKETING_ONLY_PATHS.has('/robots.txt')).toBe(false)
+    expect(MARKETING_ONLY_PATHS.has('/sitemap.xml')).toBe(true)
+    expect(MARKETING_ONLY_PATHS.has('/llms.txt')).toBe(true)
+  })
+
+  it('allows nothing on the apex beyond the landing, the pages, those endpoints and the crawler files', () => {
+    expect(APEX_ALLOWED.size).toBe(1 + SITE_PAGES.length + APEX_ENDPOINTS.length + CRAWLER_FILES.length)
+  })
+
+  it('tells the dashboard host by its prefix, whatever the case', () => {
+    expect(isDashboardHostName('dashboard.uwumat9.com')).toBe(true)
+    expect(isDashboardHostName('Dashboard.UwUMat9.com')).toBe(true)
+    expect(isDashboardHostName('dashboard.localhost:3000')).toBe(true)
+    expect(isDashboardHostName('uwumat9.com')).toBe(false)
+    expect(isDashboardHostName('localhost:3100')).toBe(false)
+    expect(isDashboardHostName('notdashboard.uwumat9.com')).toBe(false)
   })
 })

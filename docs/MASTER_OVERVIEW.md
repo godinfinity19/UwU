@@ -11,7 +11,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/app/                 routes
     page.tsx + _site/      the public site (uwumat9.com) — ADR-063: content.ts (site-only copy, both
                            voices behind one type) · sections/* (one component per section, composed
-                           by /, /pricing, /faq, /features) · SiteNav · SiteFooter · SitePageShell
+                           by /, /pricing, /faq, /features) · SiteNav · SiteFooter · SitePageShell ·
+                           metadata.ts (every page's title/description, canonical, cards — ADR-078) ·
+                           jsonld.ts + JsonLd.tsx (structured data from the copy) · llms.ts
+    robots.ts · sitemap.ts · llms.txt/   what crawlers read — per host, from the page list (ADR-078)
     (auth)/                login · signup · forgot — Server Actions, Supabase Auth
     (dashboard)/           the workspace (dashboard.uwumat9.com), one layout = one read
       overview engines workflows runs servers team billing settings account help
@@ -61,13 +64,14 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `platform/admins.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
 | `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/csp.ts` · `net/forward.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
+| `site-paths.ts` · `seo/crawlers.ts` | which host answers which path (`SITE_PAGES`, `CRAWLER_FILES`, `isDashboardHostName`); what crawlers are told — `SITE_ORIGIN`, `robotsFor(host)`, `sitemapEntries`, `isUnindexed` (ADR-078) | edge-safe and pure; `site-paths.test.ts` holds the lists to `app/(site)/`; no training policy here — the zone's managed `robots.txt` owns it |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |
 | `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, formatting, the pinned instant | |
 | `guardrails/rate-limit.ts` · `guardrails/edge-limiter.ts` | the sign-in limits: the isolate's window and the Workers Rate Limiting binding (`withinLimits`) | the binding is per Cloudflare location and approximate (`CL-64`) |
 
 ## 3. Request flow — the dashboard
 
-1. `middleware.ts` writes this request's CSP (a nonce, ADR-073) on the response and on the request the page reads, refreshes the Supabase session and routes by host.
+1. `middleware.ts` writes this request's CSP (a nonce, ADR-073) on the response and on the request the page reads, refreshes the Supabase session and routes by host; every response from the dashboard host, and every invitation link, leaves with `X-Robots-Tag: noindex, nofollow` (ADR-078).
 2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`. The public site (`(site)/layout.tsx`) and the sign-in frame (`(auth)/layout.tsx`) do the same with the language: rendered per request, they read `readLocale()` and nest a `PrefsProvider`, so the first byte is in the visitor's language; a switch made inside a nested provider is passed to the enclosing one (the mascot reads the root's). The static public pages still switch on the client (`PRD-13`).
 3. `DashboardShell` (client): `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
 4. A page action (`engines/actions.ts`, `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`; a workflow opens read-only through `engines/use-workflow-viewer.tsx`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).

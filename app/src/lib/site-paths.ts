@@ -31,8 +31,26 @@ export const SITE_PAGES = [
  */
 export const APEX_ENDPOINTS = ['/auth/callback', '/api/auth/signout', '/api/health'] as const
 
-/** Everything the apex serves; any other path is forwarded to `dashboard.`. */
-export const APEX_ALLOWED: ReadonlySet<string> = new Set<string>(['/', ...SITE_PAGES, ...APEX_ENDPOINTS])
+/**
+ * What a crawler asks a host for before any page — `app/robots.ts`,
+ * `app/sitemap.ts` and `app/llms.txt/route.ts`. Each host answers `robots.txt`
+ * for itself (the dashboard's says "nothing here"); the other two describe the
+ * apex's pages, so the dashboard sends them back.
+ */
+export const CRAWLER_FILES = ['/robots.txt', '/sitemap.xml', '/llms.txt'] as const
 
-/** Pages that belong on the apex only — asked of the dashboard host, they are sent back. */
-export const MARKETING_ONLY_PATHS: ReadonlySet<string> = new Set<string>(SITE_PAGES)
+/** Everything the apex serves; any other path is forwarded to `dashboard.`. */
+export const APEX_ALLOWED: ReadonlySet<string> = new Set<string>(['/', ...SITE_PAGES, ...APEX_ENDPOINTS, ...CRAWLER_FILES])
+
+/** Paths that belong on the apex only — asked of the dashboard host, they are sent back. */
+export const MARKETING_ONLY_PATHS: ReadonlySet<string> = new Set<string>([...SITE_PAGES, '/sitemap.xml', '/llms.txt'])
+
+/**
+ * "Is this the dashboard host?" — by the `dashboard.` prefix rather than a
+ * configured hostname: `localhost` has to keep serving both halves for local
+ * work, and the answer must be the same on every surface (the middleware, the
+ * landing's own guard, `robots.txt`).
+ */
+export function isDashboardHostName(host: string): boolean {
+  return host.toLowerCase().startsWith('dashboard.')
+}

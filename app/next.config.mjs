@@ -1,4 +1,29 @@
-/** @type {import('next').NextConfig} */
+import htmlBots from 'next/dist/shared/lib/router/utils/html-bots.js'
+
+// Readers that take a page's HTML as it arrives and run no script. Next 15
+// streams a dynamic page's <title> and <meta> into the BODY for everyone else
+// and gives these a complete <head>. Its own list knows the link previews
+// (WhatsApp, LinkedIn, X, Slack, Telegram…) but not the AI crawlers a model's
+// answer to "what is UwUMat9?" comes from (docs/ISREADY_SPEC.md S6). This
+// extends Next's list rather than copying it, so an upgrade that adds a bot
+// keeps it — and a Next that moves the file fails the build here, loudly.
+const AI_READERS = [
+  'GPTBot',
+  'ChatGPT-User',
+  'OAI-SearchBot',
+  'ClaudeBot',
+  'Claude-User',
+  'Claude-SearchBot',
+  'PerplexityBot',
+  'Perplexity-User',
+  'Amazonbot',
+  'meta-externalagent',
+  'MistralAI-User',
+  'DuckAssistBot',
+  'cohere-ai',
+  'CCBot',
+]
+const htmlLimitedBots = new RegExp(`${htmlBots.HTML_LIMITED_BOT_UA_RE.source}|${AI_READERS.join('|')}`, 'i')
 
 // Security headers applied to every response (professional hardening, §8/§9).
 //
@@ -17,10 +42,12 @@ const securityHeaders = [
   },
 ]
 
+/** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
+  htmlLimitedBots,
   experimental: {
     serverActions: {
       bodySizeLimit: '2mb',

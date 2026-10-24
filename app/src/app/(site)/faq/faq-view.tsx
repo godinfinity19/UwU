@@ -2,7 +2,7 @@
 
 import { CONTAINER, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
-import { FAQ_GROUPS, siteCopy } from '@/app/_site/content'
+import { faqSections, siteCopy } from '@/app/_site/content'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { FaqList } from '@/app/_site/sections/Faq'
 import { cn } from '@/lib/cn'
@@ -10,16 +10,14 @@ import { usePrefs } from '@/lib/prefs'
 
 /**
  * Every question, by topic: the landing's five open the page as "Getting
- * started", then the groups. One list component everywhere, so an answer
+ * started", then the groups (`faqSections` — the same list the page's
+ * structured data is built from). One list component everywhere, so an answer
  * edited in `content.ts` changes on every page that shows it.
  */
 export function FaqView() {
   const { locale } = usePrefs()
   const faq = siteCopy(locale).faq
-  const groups = [
-    { id: 'start', title: faq.start, items: faq.items },
-    ...FAQ_GROUPS.map((id) => ({ id, ...faq.groups[id] })),
-  ]
+  const groups = faqSections(locale)
 
   return (
     <SitePageShell body="sections">
