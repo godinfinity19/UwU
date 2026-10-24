@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import ts from 'typescript'
@@ -79,7 +79,8 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 }
 
 const FILES = sourceFiles(SRC).map((path) => ({
-  file: relative(SRC, path),
+  // forward slashes on every system: the lists below name files as `app/…`, and on Windows `relative` answers `app\…`
+  file: relative(SRC, path).split(sep).join('/'),
   source: ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS),
 }))
 

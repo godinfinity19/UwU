@@ -126,7 +126,7 @@ today's) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
   it). **New ids come from the banner at the top of `ISSUES.md`** (next free today: `SEC-46 ·
-  BUG-13 · INF-12 · PRD-17 · W-33 · ME-37 · CL-83 · ADR-085`).
+  BUG-14 · INF-12 · PRD-17 · W-33 · ME-37 · CL-84 · ADR-085`).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.

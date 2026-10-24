@@ -2515,3 +2515,18 @@ entries:
       Deploy workflow runs the whole gate on the bundle it ships.
     evidence: REMASTER-PLAN/HANDOFF.md section 3; condense.test.ts.
 ```
+
+## 2026-10-24 · main · the copy-rules test on Windows
+
+```yaml
+entries:
+  - kind: measurement
+    what: The copy-rules test failed on the owner's Windows machine and nowhere else (BUG-13, closed as CL-83).
+    why: >-
+      Its exemption lists name files with forward slashes and path.relative
+      answers with backslashes on Windows, so two tests reported eight strings
+      of the workflow preview fixture. Every earlier run was on Linux.
+    evidence: >-
+      The owner's npm test output at 21:31; the path is now joined with a
+      forward slash; the file's six tests pass.
+```
