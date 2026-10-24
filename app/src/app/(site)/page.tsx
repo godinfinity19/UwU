@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { JsonLd } from '@/app/_site/JsonLd';
+import { JsonLd } from '@/app/_site/JsonLdScript';
 import { landingJsonLd } from '@/app/_site/jsonld';
 import { Landing } from '@/app/_site/Landing';
 import { sitePageMetadata } from '@/app/_site/metadata';

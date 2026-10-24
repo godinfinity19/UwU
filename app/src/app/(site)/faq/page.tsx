@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 
-import { JsonLd } from '@/app/_site/JsonLd'
+import { JsonLd } from '@/app/_site/JsonLdScript'
 import { faqJsonLd } from '@/app/_site/jsonld'
 import { sitePageMetadata } from '@/app/_site/metadata'
 import { readLocale } from '@/lib/locale-server'
