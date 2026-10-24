@@ -2091,3 +2091,18 @@ entries:
       sheets and zero findings; 50 test files with 443 tests; typecheck, lint,
       Semgrep and the dead-class check clean; 15 session-log lint tests.
 ```
+
+## 2026-10-24 · main · deploy of 60ab3bd
+
+```yaml
+entries:
+  - kind: decision
+    what: Deployed 60ab3bd to production on the owner's explicit approval.
+    why: >-
+      Everything since d75c625 was green in CI and in the local browser gate;
+      the owner approved in chat, and the deploy workflow re-runs every gate on
+      the same commit before publishing.
+    evidence: >-
+      Deploy run 40088553137, all steps success including the UI checks on
+      the shipped bundle and the smoke step on both hosts.
+```

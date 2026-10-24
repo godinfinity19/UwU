@@ -42,7 +42,8 @@ interface without touching the core.
 - **The owner retired "broker" / «سمسار»:** the product is **"the automation control plane" / «طبقة التحكم في الأتمتة»** — the networking term for the layer that configures and observes while the data plane executes, which is what the product does: the runs and their data stay on the customer's engine. Changed everywhere it shows, in both languages, and in the code that named the product.
 - **One version, one language — a test now:** no Arabic letter in an English version, no English filler in an Arabic one (brands, standards, addresses, scopes, keys and «quoted» labels of another screen excepted). What is left in Arabic — "API" ×18, "Webhook" ×1 — is `PRD-15`, one pass with one Arabic term.
 - **The share card is English, from a template in the repo (`npm run og:card`)** — and, at the owner's direction, the mascot is part of the scene: no disc, no badge, dissolving into a white cloud on the right.
-- **Waiting on the owner:** the deploy (everything since `d75c625`); whether the Arabic term for "API" is «مفتاح الواجهة البرمجية» (`PRD-15`); a larger master of the mascot drawing if one exists (`W-30`).
+- **Deployed 2026-10-24 (`60ab3bd`, Deploy run `40088553137`, smoke green)** — everything since `d75c625` is live.
+- **Waiting on the owner:** whether the Arabic term for "API" is «مفتاح الواجهة البرمجية» (`PRD-15`); a larger master of the mascot drawing if one exists (`W-30`).
 
 **Earlier (2026-10-24, 05:00–06:00): 📐 tablets and glass — two defects nobody had looked for.**
 - **Found by looking at 768 and 1024:** the site's links collided on a tablet (`CL-79`), and four hanging panels — the activity panel, the organization menu, both phone sheets — sat inside their blurred bars and were not glass (`CL-80`); the two phone sheets had also been left off the popover hook (`ME-30`).
@@ -343,6 +344,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-24 — deployed `60ab3bd`** (Deploy run `40088553137`, every gate re-run, UI checks on the shipped bundle, smoke green).
 - **2026-10-24 — ADR-079 (`CL-81`): the automation control plane.** "Broker" / «سمسار» retired in both languages and in the code that named the product; one version, one language, held by `src/test/copy-rules.test.ts`; Arabic filler translated and other products' labels quoted (`PRD-15` keeps "API"); the share card English-only from `scripts/og-card/`, the mascot part of the scene; `ROLE_LABEL_AR` deleted. 50 test files, 443 tests.
 - **2026-10-24 — typography:** the hero heading breaks between sentences only; the overview's recent runs line their names up on one grid. The UI checks workflow ran the new gate on GitHub's Chrome: green (run `40055087665`, 11 minutes).
 - **2026-10-24 — `CL-79` + `CL-80`: tablets and glass.** The site's links move into the sheet below 1024 px; the activity panel, the organization menu and both phone sheets are portalled and hung under their bar (`lib/anchor.ts`) so their blur reaches the page; the phone sheets take and return focus. The UI gate now checks 1440/1024/768/390, spilled words, covered controls, stranded glass and the phone sheets — 416 page loads.
