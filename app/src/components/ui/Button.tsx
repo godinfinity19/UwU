@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 import { cn } from '@/lib/cn';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -88,7 +88,10 @@ export function ButtonLink({
   );
 }
 
-/** square icon-only control — topbar, carousel, modal close */
+/**
+ * square icon-only control — topbar, carousel, modal close. Takes a `ref`
+ * (React 19 passes it as a prop) so a popover can hand focus back to it.
+ */
 export function IconButton({
   name,
   label,
@@ -96,6 +99,7 @@ export function IconButton({
   tone = 'paper',
   className,
   badge,
+  ref,
   ...rest
 }: {
   name: IconName;
@@ -104,9 +108,11 @@ export function IconButton({
   tone?: 'paper' | 'ink';
   className?: string;
   badge?: number;
+  ref?: Ref<HTMLButtonElement>;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
       title={label}

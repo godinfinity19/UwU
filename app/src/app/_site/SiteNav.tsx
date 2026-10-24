@@ -2,15 +2,18 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
+import { hangUnder, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
 import { LOCALES, type Locale } from '@/lib/i18n';
 import { EASE } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
+import { usePopover } from '@/lib/usePopover';
 import { useReduce } from '@/components/motion/reduce';
 import { ButtonLink, IconButton } from '@/components/ui/Button';
 import { Logomark } from '@/components/ui/Icon';
+import { Portal } from '@/components/ui/Portal';
 
 import { CONTAINER } from './Section';
 import { SITE_URLS, siteCopy } from './content';
@@ -21,13 +24,16 @@ const LOCALE_LABEL: Record<Locale, string> = { en: 'EN', ar: 'عربي' };
  * A floating glass capsule. It never condenses — the site has no page title to
  * slide in — but it does gain a shadow once content scrolls under it, which is
  * the one cue a pane needs to read as *over* the page rather than part of it.
- * On phones the links move into a thick-glass sheet under the bar.
+ * Below 1024px the links move into a thick-glass sheet under the bar: five
+ * links, the language switch and two buttons do not fit one line at a tablet's
+ * 768px — they overlapped there, and the checks only looked at 1440 and 390.
  */
 export function SiteNav() {
   const { locale, setLocale } = usePrefs();
   const t = useT();
   const copy = siteCopy(locale);
   const [scrolled, setScrolled] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -40,6 +46,7 @@ export function SiteNav() {
     <header className="no-print sticky top-0 z-40 pt-3">
       <div className={CONTAINER}>
         <div
+          ref={bar}
           className={cn(
             'glass flex h-[58px] items-center gap-2 rounded-full border px-2.5 transition-[box-shadow] duration-240 ease-brand',
             scrolled && 'shadow-card',
@@ -54,7 +61,7 @@ export function SiteNav() {
             <span className="text-sub font-bold tracking-tight text-ink-900">UwUMat9</span>
           </Link>
 
-          <nav aria-label={t('a11y.navigate')} className="hidden items-center gap-1 ps-4 md:flex">
+          <nav aria-label={t('a11y.navigate')} className="hidden items-center gap-1 ps-4 lg:flex">
             {copy.nav.map((l) => (
               <Link
                 key={l.href}
@@ -74,7 +81,7 @@ export function SiteNav() {
             <ButtonLink href={SITE_URLS.signup} variant="solid" className="hidden sm:inline-flex">
               {copy.startFree}
             </ButtonLink>
-            <MobileMenu />
+            <MobileMenu bar={bar} />
           </div>
         </div>
       </div>
@@ -105,62 +112,71 @@ function LocaleSwitch({ locale, onChange }: { locale: Locale; onChange: (l: Loca
   );
 }
 
-function MobileMenu() {
+/**
+ * The links under a button, below 1024px. Focus moves to the first link as the
+ * sheet appears, Escape closes it and hands focus back to the button, and a
+ * click outside or focus leaving closes it — the shared popover rules
+ * (`lib/usePopover.ts`, `CL-75`); this sheet had kept its own Escape and
+ * outside click, without the focus. It hangs under the bar as wide as the bar,
+ * portalled out of it (`lib/anchor.ts`): inside the blurred bar it could not
+ * blur the page, and the hero's words showed through it.
+ */
+function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const { locale } = usePrefs();
   const t = useT();
   const copy = siteCopy(locale);
   const reduce = useReduce();
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
-    };
-  }, [open]);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const sheetId = useId();
+  const { panelRef, onPanelKey } = usePopover({ open, onClose: () => setOpen(false), trigger });
+  const rect = useAnchorRect(bar, open);
 
   return (
-    <div ref={root} className="md:hidden">
-      <IconButton name={open ? 'close' : 'rows'} label={t('a11y.menu')} aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+    <div className="lg:hidden">
+      <IconButton
+        ref={trigger}
+        name={open ? 'close' : 'rows'}
+        label={t('a11y.menu')}
+        aria-expanded={open}
+        aria-controls={open ? sheetId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      />
       <AnimatePresence>
-        {open ? (
-          <motion.nav
-            aria-label={t('a11y.menu')}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: EASE }}
-            className="sheet absolute inset-x-5 top-[74px] z-50 rounded-shell p-2 sm:inset-x-8"
-          >
-            {copy.nav.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className="block rounded-in px-3 py-[10px] text-card font-medium text-ink-800 transition-colors duration-150 ease-brand hover:bg-white/70"
-              >
-                {l.label}
-              </Link>
-            ))}
-            <div className="mt-2 flex gap-2 border-t border-ink-900/[0.06] p-2 pt-3 sm:hidden">
-              <ButtonLink href={SITE_URLS.login} variant="outline" className="flex-1">
-                {copy.signIn}
-              </ButtonLink>
-              <ButtonLink href={SITE_URLS.signup} variant="solid" className="flex-1">
-                {copy.startFree}
-              </ButtonLink>
-            </div>
-          </motion.nav>
+        {open && rect ? (
+          <Portal>
+            <motion.nav
+              ref={panelRef}
+              id={sheetId}
+              aria-label={t('a11y.menu')}
+              onKeyDown={onPanelKey}
+              style={hangUnder(rect)}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE }}
+              className="sheet rounded-shell p-2"
+            >
+              {copy.nav.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className="block rounded-in px-3 py-[10px] text-card font-medium text-ink-800 transition-colors duration-150 ease-brand hover:bg-white/70"
+                >
+                  {l.label}
+                </Link>
+              ))}
+              <div className="mt-2 flex gap-2 border-t border-ink-900/[0.06] p-2 pt-3 sm:hidden">
+                <ButtonLink href={SITE_URLS.login} variant="outline" className="flex-1">
+                  {copy.signIn}
+                </ButtonLink>
+                <ButtonLink href={SITE_URLS.signup} variant="solid" className="flex-1">
+                  {copy.startFree}
+                </ButtonLink>
+              </div>
+            </motion.nav>
+          </Portal>
         ) : null}
       </AnimatePresence>
     </div>

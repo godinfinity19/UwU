@@ -299,8 +299,11 @@ No half-features. No dead buttons. No silent skips.
   both languages at 1440 and 390 — zero findings is the bar, and it is not a WCAG claim.
 - **The UI gate is `npm run ui:check` (ADR-076)** — run it after any UI change, against `UWU_DESIGN_PREVIEW=1 next start -p 3100` (or
   `npm run ui:check:worker` after `cf:build`, which Deploy runs on the bundle it ships). It loads every preview page (active, empty, and as a viewer),
-  public page, sign-in page and the 404 in en/ar at 1440/390 — zero axe findings, no page wider than the window, no console error — opens
-  every dialog (focus inside, zero findings open, Escape returns focus) and walks the account menu. In the sandbox set
+  public page, sign-in page and the 404 in en/ar at **1440/1024/768/390** — zero axe findings, no page wider than the window, **no control's words
+  spilling out of it, no two controls covering each other, no blurred pane hanging outside its backdrop root**, no console error — opens
+  every dialog (focus inside, zero findings open, Escape returns focus), walks both menus and opens both phone sheets from the keyboard.
+  **A panel that hangs under a bar is portalled to `<body>` and placed with `lib/anchor.ts`** (`hangBelow` / `hangUnder` / `useAnchorRect`) —
+  inside a blurred bar it cannot be glass (`CL-80`); a non-menu panel passes `onPanelKey` so Tab out of it returns to its button. In the sandbox set
   `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is never
   `ink-400`** (≈3.4:1): on glass axe reports the background "incomplete", not a violation, so the ink is the check — `ink-500` is the
   smallest text ink, `ink-400` is for icons. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).

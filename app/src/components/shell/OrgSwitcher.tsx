@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useId, useRef, useState, useTransition } from 'react';
 
+import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { createOrg, switchOrg } from '@/lib/org/actions';
@@ -13,6 +14,10 @@ import { useMenu } from '@/lib/usePopover';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Field, inputClass, Modal } from '@/components/ui/Modal';
+import { Portal } from '@/components/ui/Portal';
+
+/** The menu's width before a phone narrows it. */
+const MENU_WIDTH = 286;
 
 /**
  * The organization switcher — the topbar's identity control.
@@ -49,8 +54,14 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
-  /* Focus on the first organization as it opens, the arrows, Escape and Tab back to the button, a click outside (W-29). */
+  /*
+   * Focus on the first organization as it opens, the arrows, Escape and Tab
+   * back to the button, a click outside (W-29). Portalled and hung under the
+   * button (`lib/anchor.ts`): inside the blurred top bar the menu could not blur
+   * the page, and the page's words showed through it.
+   */
   const { panelRef, closeToTrigger, onMenuKey } = useMenu({ open, onClose: () => setOpen(false), trigger });
+  const rect = useAnchorRect(trigger, open);
 
   function pick(id: string) {
     if (id === active.id) {
@@ -77,7 +88,7 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
   }
 
   return (
-    <div className="relative">
+    <div>
       <button
         ref={trigger}
         type="button"
@@ -96,77 +107,80 @@ export function OrgSwitcher({ active, orgs }: { active: OrgSummary; orgs: OrgSum
       </button>
 
       <AnimatePresence>
-        {open ? (
-          <motion.div
-            ref={panelRef}
-            id={listId}
-            role="menu"
-            aria-label={t('org.list')}
-            onKeyDown={onMenuKey}
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.16, ease: EASE }}
-            className="sheet absolute end-0 top-full z-50 mt-1 w-[286px] rounded-card p-2 shadow-pop"
-          >
-            <p aria-hidden className="eyebrow px-2 pb-1 pt-1">
-              {t('org.list')}
-            </p>
-
-            <div role="group" className="flex max-h-[240px] flex-col gap-px overflow-y-auto">
-              {orgs.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={o.id === active.id}
-                  disabled={pending}
-                  onClick={() => pick(o.id)}
-                  className={cn(
-                    'flex items-center gap-[10px] rounded-in px-2 py-[7px] text-start transition-colors duration-150 ease-brand disabled:opacity-60',
-                    o.id === active.id ? 'bg-ink-100' : 'hover:bg-ink-50',
-                  )}
-                >
-                  <OrgMark org={o} size={28} />
-                  <span className="min-w-0 flex-1">
-                    <span dir="auto" className="block truncate text-body font-medium text-ink-900 align-page">{o.name}</span>
-                    <span className="ltr-num block truncate font-mono text-mono-sm text-ink-500">
-                      @{o.slug} · {t('org.members', { n: o.memberCount })}
-                    </span>
-                  </span>
-                  <span className="shrink-0 rounded-full bg-ink-100 px-[7px] py-[1px] font-mono text-mono-xs text-ink-600">
-                    {t(`role.${o.role}`)}
-                  </span>
-                  {o.id === active.id ? <Icon name="check" size={13} className="shrink-0 text-brand-600" /> : null}
-                </button>
-              ))}
-            </div>
-
-            {error ? (
-              <p role="alert" className="mt-1 rounded-in bg-critical-wash px-2 py-[6px] text-xs text-critical-ink">
-                {error}
+        {open && rect ? (
+          <Portal>
+            <motion.div
+              ref={panelRef}
+              id={listId}
+              role="menu"
+              aria-label={t('org.list')}
+              onKeyDown={onMenuKey}
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.16, ease: EASE }}
+              style={hangBelow(rect, { width: MENU_WIDTH, dir: pageDirection(), viewport: window.innerWidth })}
+              className="sheet rounded-card p-2 shadow-pop"
+            >
+              <p aria-hidden className="eyebrow px-2 pb-1 pt-1">
+                {t('org.list')}
               </p>
-            ) : null}
 
-            <div role="separator" className="my-1 h-px bg-ink-150" />
+              <div role="group" className="flex max-h-[240px] flex-col gap-px overflow-y-auto">
+                {orgs.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={o.id === active.id}
+                    disabled={pending}
+                    onClick={() => pick(o.id)}
+                    className={cn(
+                      'flex items-center gap-[10px] rounded-in px-2 py-[7px] text-start transition-colors duration-150 ease-brand disabled:opacity-60',
+                      o.id === active.id ? 'bg-ink-100' : 'hover:bg-ink-50',
+                    )}
+                  >
+                    <OrgMark org={o} size={28} />
+                    <span className="min-w-0 flex-1">
+                      <span dir="auto" className="block truncate text-body font-medium text-ink-900 align-page">{o.name}</span>
+                      <span className="ltr-num block truncate font-mono text-mono-sm text-ink-500">
+                        @{o.slug} · {t('org.members', { n: o.memberCount })}
+                      </span>
+                    </span>
+                    <span className="shrink-0 rounded-full bg-ink-100 px-[7px] py-[1px] font-mono text-mono-xs text-ink-600">
+                      {t(`role.${o.role}`)}
+                    </span>
+                    {o.id === active.id ? <Icon name="check" size={13} className="shrink-0 text-brand-600" /> : null}
+                  </button>
+                ))}
+              </div>
 
-            <button
-              type="button"
-              role="menuitem"
-              onClick={startCreating}
-              className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
-            >
-              <Icon name="plus" size={14} /> {t('org.create')}
-            </button>
-            <Link
-              href="/team"
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
-            >
-              <Icon name="team" size={14} /> {t('org.membersLink')}
-            </Link>
-          </motion.div>
+              {error ? (
+                <p role="alert" className="mt-1 rounded-in bg-critical-wash px-2 py-[6px] text-xs text-critical-ink">
+                  {error}
+                </p>
+              ) : null}
+
+              <div role="separator" className="my-1 h-px bg-ink-150" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={startCreating}
+                className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
+              >
+                <Icon name="plus" size={14} /> {t('org.create')}
+              </button>
+              <Link
+                href="/team"
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-50 hover:text-ink-900"
+              >
+                <Icon name="team" size={14} /> {t('org.membersLink')}
+              </Link>
+            </motion.div>
+          </Portal>
         ) : null}
       </AnimatePresence>
 

@@ -1776,3 +1776,116 @@ entries:
       bundle under workerd the same; 428 tests in 48 files; five mutations
       each failed its test.
 ```
+
+## 2026-10-24 · main · tablets and glass — two defects the gate could not see (CL-79, CL-80)
+
+```yaml
+entries:
+  - kind: measurement
+    what: At 768 px the site's five links, the language switch and two buttons share one line and collide.
+    why: >-
+      The links shrink to about 40 px and their words run over the next link,
+      and How it works wraps to three lines out of the bar, in both languages
+      on every public page; found in a full-page screenshot taken while
+      looking for something else.
+    evidence: >-
+      A probe measured link boxes of 38 to 45 px with text up to 36 px wider;
+      the screenshot of the landing at 768 px.
+
+  - kind: measurement
+    what: The UI gate passed the colliding links at 208 and then at 416 page loads.
+    why: >-
+      It measured page width, axe and the console; overlapping links neither
+      widen the page nor break an axe rule, so adding widths alone was not
+      enough.
+    evidence: >-
+      UI_CHECK_WIDTHS 1024 and 768 on the old build reported zero findings.
+
+  - kind: decision
+    what: The gate now measures words that spill out of a control and controls that cover each other, at 1440, 1024, 768 and 390 px.
+    why: >-
+      The first version compared bounding boxes and reported 67 findings,
+      none of them the defect: a wrapped inline link's box spans both lines,
+      a dialog's backdrop button covers the dialog, and a show-password
+      button sits inside its field; per-line rectangles and skipping a
+      control that lies wholly inside another removed those, and the
+      spill measure found the collision itself.
+    evidence: >-
+      On the old build 108 findings, every one the nav at 768 px; on the
+      fixed build zero in 416 loads.
+
+  - kind: decision
+    what: Below 1024 px the site's links live in the sheet.
+    why: >-
+      At 1024 they fit with room in both languages; between 768 and 1023
+      they cannot, and the sheet already existed for phones.
+    evidence: >-
+      Screenshots at 768 and 1024 in English and Arabic; the gate at four
+      widths.
+
+  - kind: measurement
+    what: Four hanging panels were nested inside blurred bars, so their glass could not blur the page.
+    why: >-
+      backdrop-filter makes an element the backdrop root of its children; the
+      activity panel, the organization menu and both phone sheets blurred
+      only their bar's paint and the page's words showed through them
+      sharp.
+    evidence: >-
+      A probe walked each open panel's ancestors and found the blurred
+      header or bar; a screenshot of the open site sheet showed the hero's
+      words under its links.
+
+  - kind: decision
+    what: Hanging panels are portalled to the body and placed under their button or bar with lib/anchor.ts.
+    why: >-
+      The account menu already worked this way; one small module keeps the
+      placement in one place, follows resizes and scrolls, and aligns to the
+      inline end so Arabic hangs from the other edge.
+    evidence: >-
+      anchor.test.ts, six tests; screenshots of the activity panel in Arabic
+      and the organization menu in English.
+
+  - kind: rejected
+    what: Moving every material's blur onto a pseudo-element so a nested pane could blur again.
+    why: >-
+      It changes every material at once, needs a stacking context and a
+      positioned element on each, and changes the containing block of
+      absolute children; the design contract already says a pane does not
+      go inside a pane.
+    evidence: >-
+      globals.css materials; ADR-060.
+
+  - kind: decision
+    what: A portalled non-menu panel sends Tab past its edge back to its button.
+    why: >-
+      At the end of the body the next stop is the browser's own interface;
+      menus already send Tab back to their button, so the two behave alike.
+    evidence: >-
+      onPanelKey in lib/usePopover.ts.
+
+  - kind: decision
+    what: Both open menus run axe without only the region rule.
+    why: >-
+      A popup portalled to the body sits outside every landmark by design;
+      the account menu had skipped axe entirely for that one rule, which also
+      hid every other rule from it.
+    evidence: >-
+      OPEN_MENU_SKIPS in ui-check.mjs; both menus zero findings.
+
+  - kind: mistake
+    what: CL-75 claimed every popover and menu was on the shared hook, and the two phone sheets were not.
+    why: >-
+      The search was for the components remembered, not for the pattern; a
+      search for aria-expanded and document keydown listeners finds both in
+      a second.
+    evidence: >-
+      ME-30; the sheets group now opens both from the keyboard.
+
+  - kind: measurement
+    what: Each new check failed on the code from before its fix with exactly that defect.
+    why: >-
+      A check that has only ever passed has not been shown to see anything.
+    evidence: >-
+      Collisions 108 findings on the old nav; stranded glass four sheet,
+      two activity panel and two organization menu findings before the
+      portals; zero after.

@@ -39,6 +39,12 @@ export type PopoverControls = {
   readonly panelRef: (node: HTMLElement | null) => void;
   /** closes it and gives focus back to its button — for Escape, Tab and a choice made from the keyboard */
   readonly closeToTrigger: () => void;
+  /**
+   * for a panel portalled away from its button (`lib/anchor.ts`): Tab past its
+   * last control, or Shift+Tab before its first, closes it and goes back to the
+   * button — at the end of `<body>` the next stop would be the browser's own UI
+   */
+  readonly onPanelKey: (e: KeyboardEvent<HTMLElement>) => void;
 };
 
 /** A non-modal panel opened by a button: focus in on open, out to the button on Escape, closed on a click outside or focus leaving. */
@@ -85,7 +91,19 @@ export function usePopover({ open, onClose, trigger, firstFocus = FOCUSABLE }: P
     };
   }, [open, trigger, closeToTrigger]);
 
-  return { panelRef, closeToTrigger };
+  const onPanelKey = useCallback(
+    (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'Tab') return;
+      const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(firstFocus));
+      const edge = e.shiftKey ? items[0] : items[items.length - 1];
+      if (edge === undefined || document.activeElement !== edge) return;
+      e.preventDefault();
+      closeToTrigger();
+    },
+    [closeToTrigger, firstFocus],
+  );
+
+  return { panelRef, closeToTrigger, onPanelKey };
 }
 
 /** Where a key moves focus in an open menu, from the item at `at` (-1: none) of `count` — wrapping at both ends. */

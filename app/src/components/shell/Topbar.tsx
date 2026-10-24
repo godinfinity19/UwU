@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import Link from 'next/link';
 
@@ -12,11 +12,17 @@ import { EASE, T } from '@/lib/motion';
 import { ACCOUNT, HELP, NAV, isActive, titleKeyFor } from '@/lib/nav';
 import type { OrgSummary } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
+import { usePopover } from '@/lib/usePopover';
 import { useReduce } from '@/components/motion/reduce';
 import { ActivityIsland } from '@/components/shell/ActivityIsland';
 import { OrgSwitcher } from '@/components/shell/OrgSwitcher';
 import { IconButton } from '@/components/ui/Button';
 import { Icon, Logomark } from '@/components/ui/Icon';
+import { Portal } from '@/components/ui/Portal';
+import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
+
+/** The phone menu's width. */
+const SHEET_WIDTH = 240;
 
 /**
  * The chrome. A frosted bar that condenses past eighteen pixels of scroll and
@@ -98,63 +104,68 @@ export function Topbar({
 /**
  * The organisation group, help and the account, for screens without the rail.
  * The workspace group lives in the floating dock; everything else is here.
+ * Focus moves to the first link as the sheet appears, Escape closes it and
+ * hands focus back to the button, a click outside or focus leaving closes it —
+ * the shared popover rules (`lib/usePopover.ts`, `CL-75`), which this sheet
+ * had been left out of. Portalled and hung under the button (`lib/anchor.ts`):
+ * inside the blurred bar it could not blur the page behind it.
  */
 function MobileMenu() {
   const t = useT();
   const pathname = usePathname();
   const reduce = useReduce();
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const sheetId = useId();
+  const { panelRef, onPanelKey } = usePopover({ open, onClose: () => setOpen(false), trigger });
+  const rect = useAnchorRect(trigger, open);
   const items = [...(NAV[1]?.items ?? []), HELP, ACCOUNT];
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
-    };
-  }, [open]);
-
   return (
-    <div ref={root} className="relative lg:hidden">
-      <IconButton name={open ? 'close' : 'rows'} label={t('a11y.menu')} aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+    <div className="lg:hidden">
+      <IconButton
+        ref={trigger}
+        name={open ? 'close' : 'rows'}
+        label={t('a11y.menu')}
+        aria-expanded={open}
+        aria-controls={open ? sheetId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      />
       <AnimatePresence>
-        {open ? (
-          <motion.nav
-            aria-label={t('a11y.menu')}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: EASE }}
-            className="sheet absolute end-0 top-full z-50 mt-2 w-[240px] rounded-card p-2 shadow-pop"
-          >
-            {items.map((item) => {
-              const on = isActive(pathname, item);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={on ? 'page' : undefined}
-                  onClick={() => setOpen(false)}
-                  className={cn(
-                    'flex items-center gap-3 rounded-in px-3 py-[9px] text-body transition-colors duration-150 ease-brand',
-                    on ? 'bg-white/85 font-semibold text-ink-900 shadow-hair' : 'text-ink-700 hover:bg-white/60 hover:text-ink-900',
-                  )}
-                >
-                  <Icon name={item.icon} size={15} className={on ? 'text-brand-600' : 'text-ink-400'} />
-                  {t(item.labelKey)}
-                </Link>
-              );
-            })}
-          </motion.nav>
+        {open && rect ? (
+          <Portal>
+            <motion.nav
+              ref={panelRef}
+              id={sheetId}
+              aria-label={t('a11y.menu')}
+              onKeyDown={onPanelKey}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE }}
+              style={hangBelow(rect, { width: SHEET_WIDTH, dir: pageDirection(), viewport: window.innerWidth })}
+              className="sheet rounded-card p-2 shadow-pop"
+            >
+              {items.map((item) => {
+                const on = isActive(pathname, item);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={on ? 'page' : undefined}
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      'flex items-center gap-3 rounded-in px-3 py-[9px] text-body transition-colors duration-150 ease-brand',
+                      on ? 'bg-white/85 font-semibold text-ink-900 shadow-hair' : 'text-ink-700 hover:bg-white/60 hover:text-ink-900',
+                    )}
+                  >
+                    <Icon name={item.icon} size={15} className={on ? 'text-brand-600' : 'text-ink-400'} />
+                    {t(item.labelKey)}
+                  </Link>
+                );
+              })}
+            </motion.nav>
+          </Portal>
         ) : null}
       </AnimatePresence>
     </div>

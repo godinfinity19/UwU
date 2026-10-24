@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useRef } from 'react';
 
+import { hangBelow, pageDirection, useAnchorRect } from '@/lib/anchor';
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
@@ -12,6 +13,10 @@ import { useWorkspace } from '@/lib/workspace/provider';
 import { ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
+import { Portal } from '@/components/ui/Portal';
+
+/** The panel's width before a phone narrows it. */
+const PANEL_WIDTH = 380;
 
 /**
  * The one place the product reports what is running and what is blocked.
@@ -29,8 +34,14 @@ export function ActivityIsland() {
   const attention = view.alerts.length;
   const quiet = running === 0 && attention === 0;
 
-  /* A non-modal panel: focus in as it opens, Escape back to the button, closed by a click outside or focus leaving it (W-29). */
-  const { panelRef } = usePopover({ open: activityOpen, onClose: () => setActivityOpen(false), trigger });
+  /*
+   * A non-modal panel: focus in as it opens, Escape back to the button, closed
+   * by a click outside or focus leaving it (W-29). Portalled and placed under
+   * the button (`lib/anchor.ts`): inside the blurred top bar it could not blur
+   * the page, and the page's words showed through it.
+   */
+  const { panelRef, onPanelKey } = usePopover({ open: activityOpen, onClose: () => setActivityOpen(false), trigger });
+  const rect = useAnchorRect(trigger, activityOpen);
 
   const label = quiet
     ? t('act.quiet')
@@ -39,7 +50,7 @@ export function ActivityIsland() {
       : t('act.running', { n: running });
 
   return (
-    <div className="relative">
+    <>
       <button
         ref={trigger}
         type="button"
@@ -73,68 +84,74 @@ export function ActivityIsland() {
       </button>
 
       <AnimatePresence>
-        {activityOpen ? (
-          <motion.div
-            ref={panelRef}
-            role="dialog"
-            aria-label={t('act.title')}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: EASE }}
-            className="sheet absolute end-0 top-full z-50 mt-2 w-[min(380px,calc(100vw-2rem))] rounded-card p-2 shadow-pop"
-          >
-            <p className="eyebrow px-3 pb-1 pt-2">{t('act.title')}</p>
+        {activityOpen && rect ? (
+          <Portal>
+            <motion.div
+              ref={panelRef}
+              role="dialog"
+              aria-label={t('act.title')}
+              onKeyDown={onPanelKey}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: EASE }}
+              style={hangBelow(rect, { width: PANEL_WIDTH, dir: pageDirection(), viewport: window.innerWidth })}
+              className="sheet rounded-card p-2 shadow-pop"
+            >
+              <p className="eyebrow px-3 pb-1 pt-2">{t('act.title')}</p>
 
-            {quiet ? (
-              <p className="px-3 pb-3 pt-1 text-body text-ink-500">{t('act.empty')}</p>
-            ) : (
-              <ul className="flex flex-col gap-0.5">
-                {view.alerts.map((a) => (
-                  <li key={a.id}>
-                    <Link
-                      href={a.href ?? '/overview'}
-                      onClick={() => setActivityOpen(false)}
-                      className="flex items-start gap-3 rounded-in px-3 py-2 transition-colors duration-150 ease-brand hover:bg-white/70"
-                    >
-                      <Icon
-                        name={a.tone === 'bad' ? 'alert' : a.tone === 'warn' ? 'clock' : 'info'}
-                        size={14}
-                        className={cn('mt-[2px] shrink-0', a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-500')}
+              {quiet ? (
+                <p className="px-3 pb-3 pt-1 text-body text-ink-500">{t('act.empty')}</p>
+              ) : (
+                <ul className="flex flex-col gap-0.5">
+                  {view.alerts.map((a) => (
+                    <li key={a.id}>
+                      <Link
+                        href={a.href ?? '/overview'}
+                        onClick={() => setActivityOpen(false)}
+                        className="flex items-start gap-3 rounded-in px-3 py-2 transition-colors duration-150 ease-brand hover:bg-white/70"
+                      >
+                        <Icon
+                          name={a.tone === 'bad' ? 'alert' : a.tone === 'warn' ? 'clock' : 'info'}
+                          size={14}
+                          className={cn('mt-[2px] shrink-0', a.tone === 'bad' ? 'text-critical-ink' : a.tone === 'warn' ? 'text-warning-ink' : 'text-ink-500')}
+                        />
+                        <span className="min-w-0 flex-1 text-body text-ink-900">{t(a.key, a.params)}</span>
+                        <Icon name="chevron-right" size={12} className="mt-[3px] shrink-0 text-ink-400 rtl:rotate-180" />
+                      </Link>
+                    </li>
+                  ))}
+                  {view.runs.running.slice(0, 6).map((r) => (
+                    <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+                      <motion.span
+                        aria-hidden
+                        className="h-2 w-2 shrink-0 rounded-full bg-brand-500"
+                        animate={reduce ? {} : { opacity: [1, 0.35, 1] }}
+                        transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                       />
-                      <span className="min-w-0 flex-1 text-body text-ink-900">{t(a.key, a.params)}</span>
-                      <Icon name="chevron-right" size={12} className="mt-[3px] shrink-0 text-ink-400 rtl:rotate-180" />
-                    </Link>
-                  </li>
-                ))}
-                {view.runs.running.slice(0, 6).map((r) => (
-                  <li key={r.id} className="flex items-center gap-3 px-3 py-2">
-                    <motion.span
-                      aria-hidden
-                      className="h-2 w-2 shrink-0 rounded-full bg-brand-500"
-                      animate={reduce ? {} : { opacity: [1, 0.35, 1] }}
-                      transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                    />
-                    <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
-                    <EngineName engine={view.data.connections.find((c) => c.id === r.connectionId)?.engine} />
-                  </li>
-                ))}
-              </ul>
-            )}
+                      <span dir="auto" className="min-w-0 flex-1 truncate text-body text-ink-900 align-page">{r.workflowName ?? t('runs.unnamed')}</span>
+                      <EngineName engine={view.data.connections.find((c) => c.id === r.connectionId)?.engine} />
+                    </li>
+                  ))}
+                </ul>
+              )}
 
-            <div className="mt-1 border-t border-ink-900/[0.07] px-3 py-2">
-              <Link
-                href="/runs"
-                onClick={() => setActivityOpen(false)}
-                className="text-xs font-semibold text-brand-600 transition-colors duration-150 ease-brand hover:text-brand-700"
-              >
-                {t('action.viewAll')} →
-              </Link>
-            </div>
-          </motion.div>
+              <div className="mt-1 border-t border-ink-900/[0.07] px-3 py-2">
+                <Link
+                  href="/runs"
+                  onClick={() => setActivityOpen(false)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 transition-colors duration-150 ease-brand hover:text-brand-700"
+                >
+                  {t('action.viewAll')}
+                  {/* an arrow points the way the page reads — left in Arabic */}
+                  <Icon name="arrow-right" size={12} className="rtl:-scale-x-100" />
+                </Link>
+              </div>
+            </motion.div>
+          </Portal>
         ) : null}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 

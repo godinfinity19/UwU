@@ -38,7 +38,12 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-24, 04:00–05:00): 🔎 the site describes itself — to Google, to AI crawlers, to a WhatsApp preview (ADR-078).**
+**NOW (2026-10-24, 05:00–06:00): 📐 tablets and glass — two defects nobody had looked for.**
+- **Found by looking at 768 and 1024:** the site's links collided on a tablet (`CL-79`), and four hanging panels — the activity panel, the organization menu, both phone sheets — sat inside their blurred bars and were not glass (`CL-80`); the two phone sheets had also been left off the popover hook (`ME-30`).
+- **Fixed, and the gate learned both:** four widths, words that spill out of a control, controls that cover each other, glass hanging outside its backdrop root, the phone sheets from the keyboard. Each check failed on the old code with exactly its defect.
+- **Waiting on the owner:** the deploy — now everything since `d75c625`, the discoverability work included.
+
+**Earlier (2026-10-24, 04:00–05:00): 🔎 the site describes itself — to Google, to AI crawlers, to a WhatsApp preview (ADR-078).**
 - **Built, green, not live yet:** `robots.txt` per host, `sitemap.xml` and `llms.txt` from the page list the middleware already holds; one table of titles and descriptions for every public page with its own canonical, card and share image; structured data from the words on the page (the company, the site, the product, the FAQ's 17 questions) with no price, rating or invented profile; `noindex` by header on the whole dashboard host and on invitation links; AI crawlers get a complete `<head>`.
 - **Measured on the way:** Cloudflare's managed `robots.txt` already blocks training crawlers only and lets search and assistant crawlers in — `OWNER_TASKS` ب-١ is now "nothing to do" (turning it off would open training). Every page's content is in the raw HTML. **Arabic is invisible to search** (one address, language by cookie) — `PRD-14`, a URL decision for the owner.
 - **Waiting on the owner:** the deploy (everything since `d75c625`), then Search Console → submit the sitemap (ب-٣ step 6).
@@ -332,6 +337,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-24 — `CL-79` + `CL-80`: tablets and glass.** The site's links move into the sheet below 1024 px; the activity panel, the organization menu and both phone sheets are portalled and hung under their bar (`lib/anchor.ts`) so their blur reaches the page; the phone sheets take and return focus. The UI gate now checks 1440/1024/768/390, spilled words, covered controls, stranded glass and the phone sheets — 416 page loads.
 - **2026-10-24 — ADR-078 (`CL-78`): the site describes itself.** robots per host, sitemap, `llms.txt`, one metadata table with canonicals and a share card (`og.jpg`), JSON-LD from the page's own copy, `X-Robots-Tag: noindex` on the dashboard and invitation links, AI crawlers in `htmlLimitedBots`. ISREADY S3–S8 done; S1 re-measured to "nothing to do"; Arabic indexability filed (`PRD-14`).
 - **2026-10-24 — `CL-77`: every engine call is paced per person** (30 a minute — the isolate window plus a new `ENGINE_RATE_LIMITER` binding), before any key is decrypted or sent.
 - **2026-10-24 — `CL-76`: a name keeps its beginning in either language.** `dir="auto"` + `align-page` on names from customer data; the run history and the installed list wrap names instead of cutting them; the run table's short columns stay on one line (`ME-28`).
@@ -411,6 +417,8 @@ interface without touching the core.
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **A check sees only what it measures.** The UI gate passed 208 page loads while the site's links overlapped at 768 px: it measured width and accessibility at 1440 and 390, and overlapping links neither widen a page nor break a rule. The defect was found by a screenshot taken for another reason. When a class of defect slips past a gate, the fix includes the measurement that would have seen it — run on the old code first, to see it fail.
+- **Glass inside glass is not glass.** `backdrop-filter` makes an element the backdrop root of its children, so a panel nested in a blurred bar can only blur the bar; where it hangs below, the page shows through sharp. The design contract said "a pane inside a pane" and four panels broke it in a way no screenshot at rest shows — they had to be opened.
 - **The local runtime can hide the thing you are testing.** `wrangler dev` replaces the Host header with its first route's, so every host-dependent answer — the dashboard's `robots.txt`, the `noindex` header, even `/` → `/overview` — looked like the apex there, while `next start` showed them right. The check that proved them on the bundle that ships was `--local-upstream dashboard.uwumat9.com`. When a behaviour depends on the request's shape, first prove the harness delivers that shape.
 - **Metadata merges one level deep.** A page that set a title and no `openGraph` was shared as the landing — for months, with no error anywhere. A field that inherits by key needs one function that writes all of it, and a test that every page goes through it.
 - **"Fixed in version X" names where the fix is, not what it fixes for you.** The advisory said 4.6.6; on 4.6.7 the measured cost of the hostile answer doubled. Only a constrained array stops early — the upgrade was half the fix, and measuring the case before and after is what showed the other half.

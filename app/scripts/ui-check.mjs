@@ -9,14 +9,20 @@
  *
  *   pages    every design-preview page (active, empty, and as a viewer), the landing, every
  *            public page, the sign-in pages and the 404 — in English and
- *            Arabic, at 1440 and 390 px: axe-core finds nothing, nothing is
- *            wider than the viewport, nothing is logged as an error.
+ *            Arabic, at 1440, 1024, 768 and 390 px: axe-core finds nothing,
+ *            nothing is wider than the viewport, no two controls cover each
+ *            other, nothing is logged as an error.
  *   dialogs  every dialog the preview can open, in both languages: focus is
  *            inside it once it shows, axe finds nothing with it open, and
  *            Escape closes it and hands focus back to what opened it.
  *   menus    the account and organization menus by keyboard: Enter puts focus
  *            on the first item, ArrowUp wraps to the last, Escape gives focus
  *            back to the button.
+ *   sheets   the phone sheets (the site's links, the dashboard's menu) at 390 px:
+ *            Enter puts focus inside, axe finds nothing open, Escape gives focus
+ *            back to the button.
+ *   and on every page at rest, and with every dialog, menu and sheet open: no
+ *   pane of glass hangs outside the blurred pane that is its backdrop root.
  *
  * It needs the app served with the preview switched on:
  *   UWU_DESIGN_PREVIEW=1 npx next start -p 3100 &
@@ -26,7 +32,9 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | dialogs | menus — run one group
+ *   UI_CHECK_ONLY    pages | dialogs | menus | sheets — run one group
+ *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
+ *                    dialogs and menus use the first
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
  *                    (default: `.next/BUILD_ID`)
  *
@@ -47,7 +55,8 @@ const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 const BASE = (process.env.UI_CHECK_URL ?? 'http://localhost:3100').replace(/\/+$/, '');
 const ONLY = process.env.UI_CHECK_ONLY ?? '';
 const LOCALES = /** @type {const} */ (['en', 'ar']);
-const WIDTHS = [1440, 390];
+/** A desktop, the two tablet breakpoints (`lg` 1024, `md` 768 — where the site's links collided) and a phone; the first is the dialogs' and menus' width. */
+const WIDTHS = widthsFrom(process.env.UI_CHECK_WIDTHS) ?? [1440, 1024, 768, 390];
 const HEIGHT = 900;
 const PAGE_CONCURRENCY = 4;
 const NAVIGATION_TIMEOUT_MS = 90_000;
@@ -55,6 +64,8 @@ const FOCUS_TIMEOUT_MS = 3_000;
 const SETTLE_MS = 400;
 const SETTLE_TIMEOUT_MS = 4_000;
 const SECOND_LOOK_MS = 1_200;
+/** Two controls may touch; past this many pixels in both directions one covers the other. */
+const COLLISION_TOLERANCE_PX = 2;
 const LOCALE_COOKIE = 'rf_locale_v2';
 /** The organization the design preview shows (`design-preview/[page]/page.tsx`). */
 const PREVIEW_ORG = 'Acme Trading';
@@ -68,6 +79,16 @@ const BUILD_ID = process.env.UI_CHECK_BUILD ?? readFileSync(`${APP_DIR}/.next/BU
 
 /** @param {'en' | 'ar'} locale @param {keyof typeof MESSAGES.en} key */
 const label = (locale, key) => MESSAGES[locale][key];
+
+/** `"1024,768"` → `[1024, 768]`; anything else is refused aloud rather than ignored. @param {string | undefined} raw */
+function widthsFrom(raw) {
+  if (!raw) return null;
+  const widths = raw.split(',').map((part) => Number(part.trim()));
+  if (widths.length === 0 || widths.some((width) => !Number.isInteger(width) || width < 280 || width > 3840)) {
+    throw new Error(`UI_CHECK_WIDTHS must be whole pixel widths between 280 and 3840, comma-separated — got "${raw}"`);
+  }
+  return widths;
+}
 
 // ── what to look at ─────────────────────────────────────────────────────────
 
@@ -134,21 +155,31 @@ const DIALOGS = [
 ];
 
 /**
- * Each menu button: how to find it. axe is not run with the account menu open:
- * it is portalled out of the rail, outside every landmark, which axe's
- * best-practice `region` rule names — accepted and registered (`W-29`).
+ * Each menu button: how to find it. Both menus are portalled to the end of
+ * `<body>`, so axe runs on them open without its `region` rule only
+ * (`OPEN_MENU_SKIPS`) — the account menu used to skip axe altogether for that
+ * one rule (`W-29`).
  *
- * @typedef {{ name: string, find: (page: import('playwright-core').Page, l: 'en' | 'ar') => import('playwright-core').Locator, axe: boolean }} MenuCheck
+ * @typedef {{ name: string, find: (page: import('playwright-core').Page, l: 'en' | 'ar') => import('playwright-core').Locator }} MenuCheck
  */
 /** @type {MenuCheck[]} */
 const MENUS = [
-  {
-    name: 'account menu',
-    find: (page, l) => page.locator('button[aria-haspopup="menu"]').filter({ hasText: label(l, 'nav.account') }).first(),
-    axe: false,
-  },
-  { name: 'organization menu', find: (page, l) => locate(page, orgButton(l)), axe: true },
+  { name: 'account menu', find: (page, l) => page.locator('button[aria-haspopup="menu"]').filter({ hasText: label(l, 'nav.account') }).first() },
+  { name: 'organization menu', find: (page, l) => locate(page, orgButton(l)) },
 ];
+
+/**
+ * The sheets a phone opens from its bar: a button that shows links under it (a
+ * disclosure, not a menu — no arrows). Opened from the keyboard, focus is on a
+ * link inside; with it open axe finds nothing; Escape closes it with focus back
+ * on the button.
+ */
+const SHEETS = [
+  { name: 'site links sheet', path: () => '/' },
+  { name: 'dashboard menu sheet', path: (/** @type {'en' | 'ar'} */ l) => `/design-preview/overview?state=active&locale=${l}` },
+];
+/** A phone's width, where both sheets have their button. */
+const SHEET_WIDTH = 390;
 
 // ── answers for the server actions a dialog calls ───────────────────────────
 
@@ -239,14 +270,15 @@ async function revealAll(page) {
 }
 
 /** @param {import('playwright-core').Page} page @returns {Promise<string[]>} */
-function runAxe(page) {
-  return page.evaluate(async (tags) => {
+function runAxe(page, skip = /** @type {readonly string[]} */ ([])) {
+  return page.evaluate(async ({ tags, off }) => {
     const axe = /** @type {any} */ (window).axe;
-    const result = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] });
+    const rules = Object.fromEntries(off.map((id) => [id, { enabled: false }]));
+    const result = await axe.run(document, { runOnly: { type: 'tag', values: tags }, rules, resultTypes: ['violations'] });
     return result.violations.map(
       (v) => `axe ${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`,
     );
-  }, AXE_TAGS);
+  }, { tags: AXE_TAGS, off: [...skip] });
 }
 
 /**
@@ -256,12 +288,21 @@ function runAxe(page) {
  *
  * @param {import('playwright-core').Page} page
  */
-async function axeFindings(page) {
-  const first = await runAxe(page);
+async function axeFindings(page, skip = /** @type {readonly string[]} */ ([])) {
+  const first = await runAxe(page, skip);
   if (first.length === 0) return first;
   await page.waitForTimeout(SECOND_LOOK_MS);
-  return runAxe(page);
+  return runAxe(page, skip);
 }
+
+/**
+ * An open menu is portalled to the end of `<body>` — out of the blurred bar
+ * that would otherwise be its backdrop root (`CL-80`) — so it sits outside
+ * every landmark, which axe's best-practice `region` rule reports. A popup a
+ * keyboard reaches by focus and `aria-controls` is not page content left out
+ * of a landmark; every other rule still runs on it.
+ */
+const OPEN_MENU_SKIPS = ['region'];
 
 /** The page is no wider than the window; if it is, name the outermost elements past the edge. @param {import('playwright-core').Page} page */
 async function overflow(page) {
@@ -275,6 +316,130 @@ async function overflow(page) {
         outermost.slice(0, 3).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 3).join('.')}`).join(', '),
     ];
   });
+}
+
+/**
+ * No control's words spill out of it, and no two controls cover each other. A
+ * bar with more links than room does not make the page wider — the links
+ * shrink and their words run over the next link — so neither axe nor the width
+ * check saw the site's links colliding at 768px.
+ *
+ * Spilling is measured on the control itself (content wider than its box, with
+ * nothing clipping it). Covering is measured per line — a link that wraps is
+ * one box per line, not the rectangle around both — on the part of each box
+ * its scrolling ancestors leave visible, and only between controls in the same
+ * layer (the page, or one fixed or sticky bar: a bar floating over the content
+ * is meant to). A control lying wholly inside another is layered on purpose (a
+ * dialog's backdrop under its buttons, a "show password" button in its field).
+ *
+ * @param {import('playwright-core').Page} page
+ */
+async function collisions(page) {
+  return page.evaluate((tolerance) => {
+    const CONTROLS =
+      'a[href],button,input:not([type="hidden"]),select,textarea,[role="button"],[role="link"],[role="tab"],[role="switch"],[role="menuitem"],[tabindex]:not([tabindex="-1"])';
+    /** The ancestors that clip this element, as one visible window. */
+    const clipOf = (el) => {
+      let window_ = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+      for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+        const style = getComputedStyle(n);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const box = n.getBoundingClientRect();
+        window_ = {
+          left: Math.max(window_.left, box.left),
+          top: Math.max(window_.top, box.top),
+          right: Math.min(window_.right, box.right),
+          bottom: Math.min(window_.bottom, box.bottom),
+        };
+      }
+      return window_;
+    };
+    const cut = (r, w) => {
+      const box = { left: Math.max(r.left, w.left), top: Math.max(r.top, w.top), right: Math.min(r.right, w.right), bottom: Math.min(r.bottom, w.bottom) };
+      return box.right - box.left >= 1 && box.bottom - box.top >= 1 ? box : null;
+    };
+    const layerOf = (el) => {
+      for (let n = el.parentElement; n; n = n.parentElement) {
+        const { position } = getComputedStyle(n);
+        if (position === 'fixed' || position === 'sticky') return n;
+      }
+      return document.documentElement;
+    };
+    const name = (el) => {
+      const words = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24);
+      return `${el.tagName.toLowerCase()} "${words}"`;
+    };
+    const within = (inner, outer) =>
+      inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+
+    const controls = Array.from(document.querySelectorAll(CONTROLS))
+      .filter((el) => !el.closest('[aria-hidden="true"],[inert]') && getComputedStyle(el).visibility !== 'hidden')
+      .map((el) => {
+        const clip = clipOf(el);
+        const parts = Array.from(el.getClientRects()).map((r) => cut(r, clip)).filter((r) => r !== null);
+        return { el, parts, box: el.getBoundingClientRect(), layer: layerOf(el) };
+      })
+      .filter((c) => c.parts.length > 0);
+
+    const found = [];
+    const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']); // a field scrolls its own value
+    for (const { el } of controls) {
+      const style = getComputedStyle(el);
+      const spill = el.scrollWidth - el.clientWidth;
+      if (!FIELDS.has(el.tagName) && style.display !== 'inline' && style.overflowX === 'visible' && el.clientWidth > 0 && spill > tolerance) {
+        found.push(`the words of ${name(el)} spill ${spill}px out of it`);
+      }
+    }
+    for (const [i, a] of controls.entries()) {
+      for (const b of controls.slice(i + 1)) {
+        if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        if (within(a.box, b.box) || within(b.box, a.box)) continue;
+        const hit = a.parts.some((p) =>
+          b.parts.some((q) => {
+            const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+            const down = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+            return across > tolerance && down > tolerance;
+          }),
+        );
+        if (hit) found.push(`${name(a.el)} overlaps ${name(b.el)}`);
+      }
+    }
+    return found.slice(0, 5);
+  }, COLLISION_TOLERANCE_PX);
+}
+
+/**
+ * No pane of glass hangs outside the pane that blurs for it. An element with
+ * `backdrop-filter` is the backdrop root of everything inside it, so a blurred
+ * panel nested in a blurred bar blurs only the bar's own paint — where it hangs
+ * below the bar, the page's words show through it sharp (the activity panel and
+ * both phone sheets did, ADR-060's "a pane inside a pane"). Checked with every
+ * dialog, menu and sheet open, and on every page at rest.
+ *
+ * @param {import('playwright-core').Page} page
+ */
+async function strandedGlass(page) {
+  return page.evaluate((tolerance) => {
+    const blurred = (n) => {
+      const style = getComputedStyle(n);
+      const filter = style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter');
+      return Boolean(filter) && filter !== 'none';
+    };
+    const describe = (el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').filter(Boolean).slice(0, 2).join('.')}`;
+    const found = [];
+    for (const el of document.body.querySelectorAll('*')) {
+      if (!blurred(el)) continue;
+      let root = el.parentElement;
+      while (root && !blurred(root)) root = root.parentElement;
+      if (!root) continue;
+      const pane = el.getBoundingClientRect();
+      if (pane.width < 1 || pane.height < 1) continue;
+      const box = root.getBoundingClientRect();
+      const outside = Math.max(box.left - pane.left, pane.right - box.right, box.top - pane.top, pane.bottom - box.bottom);
+      if (outside > tolerance) found.push(`${describe(el)} hangs ${Math.round(outside)}px outside ${describe(root)}, the only thing it can blur`);
+    }
+    return found.slice(0, 5);
+  }, COLLISION_TOLERANCE_PX);
 }
 
 /** @param {import('playwright-core').Page} page @param {Locate} spec */
@@ -324,7 +489,7 @@ async function checkPages(browser) {
             await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
             await revealAll(page);
             const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-            const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...logged];
+            const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await strandedGlass(page)), ...logged];
             for (const finding of findings) failures.push(`${path} [${locale} ${width}] ${finding}`);
           } catch (error) {
             failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
@@ -361,7 +526,7 @@ async function checkDialogs(browser) {
         const focusedInside = await within(page, () => Boolean(document.activeElement?.closest('[role="dialog"]')));
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
         await settle(page);
-        for (const finding of await axeFindings(page)) failures.push(`${where}, open: ${finding}`);
+        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');
@@ -399,10 +564,8 @@ async function checkMenus(browser) {
         await page.keyboard.press('Enter');
         const onFirst = await within(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
         if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
-        if (menu.axe) {
-          await settle(page);
-          for (const finding of await axeFindings(page)) failures.push(`${where}, open: ${finding}`);
-        }
+        await settle(page);
+        for (const finding of [...(await axeFindings(page, OPEN_MENU_SKIPS)), ...(await strandedGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('ArrowUp');
         const onLast = await within(page, (items) => {
           const all = document.querySelector('[role="menu"]')?.querySelectorAll(items) ?? [];
@@ -425,9 +588,50 @@ async function checkMenus(browser) {
   return { name: 'menus', count, failures };
 }
 
+/** @param {import('playwright-core').Browser} browser */
+async function checkSheets(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  let count = 0;
+  for (const locale of LOCALES) {
+    for (const sheet of SHEETS) {
+      const where = `${sheet.name} [${locale}]`;
+      const context = await newContext(browser, locale, SHEET_WIDTH);
+      const page = await context.newPage();
+      const errors = collectErrors(page);
+      try {
+        await page.goto(`${BASE}${sheet.path(locale)}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        const trigger = page.locator(`button[aria-expanded][aria-label="${label(locale, 'a11y.menu')}"]`).filter({ visible: true }).first();
+        const handle = await trigger.elementHandle();
+        if (!handle) throw new Error('its button is not on the page');
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        const inside = await within(page, (el) => {
+          const id = el.getAttribute('aria-controls');
+          const panel = id ? document.getElementById(id) : null;
+          return Boolean(panel && panel !== document.activeElement && panel.contains(document.activeElement));
+        }, handle);
+        if (!inside) failures.push(`${where}: Enter opened it, but focus is on ${await focusNow(page)}, not inside it`);
+        await settle(page);
+        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page))]) failures.push(`${where}, open: ${finding}`);
+        await page.keyboard.press('Escape');
+        const back = await within(page, (el) => el.getAttribute('aria-expanded') === 'false' && document.activeElement === el, handle);
+        if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
+        for (const error of errors) failures.push(`${where}: ${error}`);
+      } catch (error) {
+        failures.push(`${where}: ${String(error).split('\n')[0]}`);
+      } finally {
+        count += 1;
+        await context.close();
+      }
+    }
+  }
+  return { name: 'sheets', count, failures };
+}
+
 // ── run ─────────────────────────────────────────────────────────────────────
 
-const GROUPS = { pages: checkPages, dialogs: checkDialogs, menus: checkMenus };
+const GROUPS = { pages: checkPages, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
 
 async function main() {
   const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);

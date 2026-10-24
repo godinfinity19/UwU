@@ -43,12 +43,13 @@ export function Engines() {
                     <SoonBadge id={engine.id} />
                   )}
                 </div>
-                <div className="mt-auto">
+                {/* Names and lines start at the same height in a row of four; the "Soon" note sits at the foot. */}
+                <div className="flex flex-1 flex-col">
                   <h3 className={cn('text-tile font-semibold', built ? 'text-ink-900' : 'text-ink-700')}>
                     <bdi>{engine.name}</bdi>
                   </h3>
                   <p className="mt-2 text-body leading-relaxed text-ink-600">{t(`eng.${engine.id}.desc`)}</p>
-                  {built ? null : <p className="mt-2 text-xs leading-relaxed text-ink-500">{t('eng.soonNote')}</p>}
+                  {built ? null : <p className="mt-auto pt-2 text-xs leading-relaxed text-ink-500">{t('eng.soonNote')}</p>}
                 </div>
               </Spotlight>
             </RevealItem>
