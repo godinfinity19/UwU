@@ -1565,3 +1565,65 @@ entries:
       .next/static/chunks sizes; lab vitals on a 4x throttled phone, LCP 0.5
       to 2.0 s, CLS 0.000, TBT 105 to 335 ms.
 ```
+
+## 2026-10-24 · main · engine calls paced, the viewer role checked, Dependabot alerts asked for
+
+```yaml
+entries:
+  - kind: decision
+    what: Every call to an engine passes a per-person limit of 30 a minute before a key is decrypted or sent.
+    why: >-
+      Signing up is open and an engine is any public address, so one account
+      could make the Worker knock on an address all day; a Make sync sends up
+      to about twelve requests and a network failure is retried six times
+      (CL-77).
+    evidence: >-
+      paced() in app/src/app/(dashboard)/engines/access.ts; three tests, each
+      paced call removed once and its test failed.
+
+  - kind: decision
+    what: The limit is per person, not per organization.
+    why: >-
+      Every signup owns an organization, so a per-organization key would
+      give one person as many budgets as organizations they create, and a
+      large team would share one budget it did not use up alone.
+    evidence: >-
+      The key is engine plus the session's user id.
+
+  - kind: rejected
+    what: The isolate's window alone, without a binding.
+    why: >-
+      On Workers memory belongs to one isolate, so an isolate limit is no
+      limit across the fleet, which is the lesson of SEC-6; the binding
+      already exists for the sign-in doors and wrangler dev registers a
+      second one without trouble.
+    evidence: >-
+      ENGINE_RATE_LIMITER, 30 per 60 s, namespace 260002; wrangler dev lists
+      both bindings.
+
+  - kind: rejected
+    what: Reusing AUTH_RATE_LIMITER for engine calls.
+    why: >-
+      A binding's limit is fixed in its configuration at five a minute, which
+      a person reading lists and opening workflows would hit in normal use.
+    evidence: >-
+      app/wrangler.jsonc ratelimits.
+
+  - kind: decision
+    what: The page checks also load every preview page as a viewer.
+    why: >-
+      The most restricted role sees locked groups and fewer controls, which
+      no check had loaded; 48 loads cost about 35 seconds.
+    evidence: >-
+      208 page loads, zero findings.
+
+  - kind: measurement
+    what: Dependabot alerts are disabled on the repository.
+    why: >-
+      The zod advisory behind SEC-45 was found by chance 23 days after it was
+      published; switching alerts on is a repository setting only the owner
+      can change, so it became an owner task rather than a guess.
+    evidence: >-
+      The REST API answered that Dependabot alerts are disabled for this
+      repository; OWNER_TASKS d-16.
+```
