@@ -38,7 +38,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            no "broker" in any string (ADR-079)
   scripts/                 ui-check (the UI gate, ADR-076; contrast on pixels + a motion pass, ADR-083) ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-still/ (the
-                           hero's still, rendered by its scene: `npm run eco:still`)
+                           hero's still, rendered by its scene: `npm run eco:still`) · eco-terrarium/
+                           (the hero's new picture in Blender, PRD-16: terrarium.py · render.py · oversky.py)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)

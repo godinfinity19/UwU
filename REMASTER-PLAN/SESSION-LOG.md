@@ -2430,3 +2430,88 @@ entries:
       typecheck, lint, Semgrep and the dead-class check clean; memory-check
       with no failure and 15 session-log lint tests.
 ```
+
+## 2026-10-24 · main · a handoff for OpenCode, and the hero's direction
+
+```yaml
+entries:
+  - kind: rejected
+    what: The first Blender draft of the terrarium, a toy town of shops, parcels, envelopes and trees under the glass.
+    why: >-
+      The owner judged it not professional at 20:28. A literal miniature reads
+      as clip art; the hero of a product site needs the restraint of a studio
+      photograph.
+    evidence: The owner in chat at 20:28; ISSUES PRD-16 update.
+
+  - kind: decision
+    what: The hero becomes a studio product shot of a precision instrument with an abstract system inside.
+    why: >-
+      It keeps the concept the owner chose, a glass dome holding a working
+      system with one control dial, while every element is a material and a
+      light rather than a toy. The dial on the base is the Controller; the core,
+      the nodes and the threads of light are the Eco.
+    evidence: >-
+      app/scripts/eco-terrarium/terrarium.py; docs/hero/terrarium-v3e.jpg, sent
+      at about 20:55 and awaiting the owner's verdict.
+
+  - kind: measurement
+    what: Five preview renders settled the look before anything was sent.
+    why: >-
+      The AgX view desaturated persimmon toward salmon and the white base and a
+      bright studio washed the picture out. The Standard view with lights at
+      half strength kept the token colours, a dim studio world drew the glass by
+      its dark edges and highlights, the gunmetal base anchored the picture on a
+      light page, and a composite over the site's sky showed the transparent
+      glass as the page will.
+    evidence: >-
+      Renders v3a to v3e at 640 px and 96 samples, about 90 s each on two CPU
+      cores; v3e again at 1120 px and 128 samples.
+
+  - kind: decision
+    what: opencode.json loads CLAUDE.md, and AGENTS.md points every agent to CLAUDE.md and the handoff.
+    why: >-
+      The owner moves the work to OpenCode with his own API key. OpenCode reads
+      AGENTS.md and ignores CLAUDE.md when both exist, and the repository's
+      AGENTS.md held only a lean-ctx stub, so an OpenCode session would never
+      have seen the project's rules.
+    evidence: >-
+      opencode.ai/docs/rules (AGENTS.md first, CLAUDE.md only as a fallback);
+      opencode.json; AGENTS.md.
+
+  - kind: measurement
+    what: The owner's checkout is on main at a4e27c2, 98 commits behind GitHub.
+    why: >-
+      A handoff that starts from his machine has to start from what is on it;
+      the setup now begins with git status and a fast-forward pull.
+    evidence: >-
+      His .git/refs/heads/main and .git/logs/HEAD read through the device link;
+      git rev-list --count a4e27c2..origin/main gave 98.
+
+  - kind: decision
+    what: Re-authored the two unpushed commits as Claude with the sandbox's signature, then pushed.
+    why: >-
+      The environment's stop hook reported that commits under the owner's
+      address and without a signature show as Unverified on GitHub, and gave
+      the fix. The trees were compared before and after and are identical.
+    evidence: >-
+      1052634 became 12388ad and 0c91065 became c4dd865, each pair with an empty
+      git diff; CI green on c4dd865.
+
+  - kind: decision
+    what: The terrarium's Blender scripts moved from the sandbox's scratch folder into the repository.
+    why: >-
+      The next agent works on another machine and cannot see the sandbox; the
+      script is the source of the hero's picture, as card.html is the share
+      card's.
+    evidence: >-
+      app/scripts/eco-terrarium/ (terrarium.py, render.py, oversky.py);
+      render.py smoke-tested from another directory.
+
+  - kind: deviation
+    what: The full UI gate was not run again after the BUG-12 fix; the handoff says so.
+    why: >-
+      The fix touched only the dashboard bar's threshold logic, a replay of the
+      contrast step on the four dashboard pages was clean three times, and the
+      Deploy workflow runs the whole gate on the bundle it ships.
+    evidence: REMASTER-PLAN/HANDOFF.md section 3; condense.test.ts.
+```

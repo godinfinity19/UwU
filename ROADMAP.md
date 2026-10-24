@@ -38,7 +38,11 @@ interface without touching the core.
 
 ## Current focus
 
-**NOW (2026-10-24, 17:30–19:30): 🌐 "Control the Eco" — the site as pages, a live 3D hero, clear glass (ADR-082, ADR-083, ADR-084).**
+**NOW (2026-10-24, 20:30–21:15): 🧭 a handoff, and the hero's direction.**
+- **The owner moves the work to OpenCode (or Claude Code) on his machine with his own API key:** `REMASTER-PLAN/HANDOFF.md` is the starting point for any tool and any model (Arabic setup for him, English for the agent). OpenCode reads `AGENTS.md` only, so `opencode.json` loads `CLAUDE.md`. His checkout was 98 commits behind: `git pull --ff-only` first.
+- **The hero (`PRD-16`):** the first Blender draft (a toy town) was "not professional" (20:28); the direction is now a studio product shot — a gunmetal base, a knurled persimmon dial with a lit gauge, a clear cloche, an abstract system of a glowing core, nodes and threads of light. Draft v3e (`docs/hero/terrarium-v3e.jpg`, source `app/scripts/eco-terrarium/`) awaits his verdict, then Blender MCP on his machine, the stills, the stamp, the live layer's decision, the full gate and his OK to deploy.
+
+**Earlier (2026-10-24, 17:30–19:30): 🌐 "Control the Eco" — the site as pages, a live 3D hero, clear glass (ADR-082, ADR-083, ADR-084).**
 - **The brand line (ADR-082):** "Control the Eco" on the hero, the share card and the footer, "Eco Controller" under the logo and in the title; Arabic «تحكّم في منظومتك · متحكّم المنظومة». The descriptions and the legal pages keep "the automation control plane".
 - **The site is pages (ADR-084):** Product, How it works, Workflows, Managed servers, Security, Pricing, FAQ, Support & community (Discord and a help centre marked Soon), a Legal centre with new cookie and refund policies, and a Whitepaper. The landing is their summary: nine blocks, one turn of the wheel each on a desktop, a live 3D scene in the hero (a still everywhere else), an example workspace of three invented businesses instead of the bakery, and one icon effect.
 - **Clear glass (ADR-083):** panes 90% see-through, legibility from the backdrop; the UI gate now measures contrast on the real pixels under every word, and runs the landing once with motion on.

@@ -116,3 +116,7 @@ Migration/
 
 # graphify: generated knowledge-graph artifacts (5MB+), rebuilt by /graphify
 graphify-out/
+
+# Python (the Blender scripts under app/scripts/eco-terrarium)
+__pycache__/
+*.pyc

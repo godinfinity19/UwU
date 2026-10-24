@@ -19,7 +19,9 @@ The project's long-term memory lives in five files. They are how this codebase
 1. Read `CLAUDE.md` (this file), `ROADMAP.md`, and `DECISIONS.md`.
 2. Skim the "Harvested notes" section below (architecture, conventions, security, design, OAuth) and `docs/MASTER_OVERVIEW.md` when touching code.
 3. State a short plan (bullets) before large changes.
-4. **Before assigning any new ADR or issue number,** read the id banner at the top of `ISSUES.md`. `phase0-security` was merged into `main` on 2026-10-22 and the two registers are now one, but some ids are burned (never used, never reused) and four rows were renumbered (`main`'s old `CL-11…14` are `CL-24…27`).
+4. **Before assigning any new ADR or issue number,** read the id banner at the top of `ISSUES.md`.
+5. **Another tool or model?** OpenCode reads `AGENTS.md`, not this file — `opencode.json` loads this file for it,
+   and `AGENTS.md` points every agent here and to `REMASTER-PLAN/HANDOFF.md` (where the work stands, how to run it). `phase0-security` was merged into `main` on 2026-10-22 and the two registers are now one, but some ids are burned (never used, never reused) and four rows were renumbered (`main`'s old `CL-11…14` are `CL-24…27`).
 
 **At the END of every task:**
 0. Update **`ISSUES.md`** — move what you closed (with the commit that closed it),
@@ -314,7 +316,8 @@ No half-features. No dead buttons. No silent skips.
   sit in `IconTile` (draw on arrival and hover, sheen, lift; tones brand · ink · onInk · muted); a hyphen-joined name
   in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is `_site/eco/scene.ts`
   (three.js, imported after idle on a fast desktop only; **its subject is being replaced** by a glass terrarium modelled in
-  Blender on the owner's machine through Blender MCP — `PRD-16`, the delivery stays); **after changing the scene run `npm run eco:still`** — the
+  Blender — source `app/scripts/eco-terrarium/`, a studio-product shot with an abstract system inside, never a toy town (the owner:
+  "not professional") — `PRD-16`, the delivery stays); **after changing the scene run `npm run eco:still`** — the
   still everyone else sees is the scene's own frame, the live scene starts at its moment (`_site/eco/still.ts`), and
   `still.test.ts` fails until the stamp (`scripts/eco-still/stamp.json`) matches the sources (`ME-36`). Copy rules from the UX skills: no long dashes in the site's
   sentences, no emoji, one thing leads per screen. **A site path never repeats a dashboard path — one URL space**
