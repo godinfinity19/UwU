@@ -295,7 +295,30 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   size), hover `brand-700`; secondary = glass capsule (`Button` `outline`); press =
   `active:scale-[0.97]`, never a translate. Fields: `inputClass` (white 70%, ink hairline).
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
-  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement.
+  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. An exit is the
+  one other curve, `EASE_EXIT` (accelerating away), and only on the site's stage.
+- **Two reveal modes, one component (ADR-088):** the dashboard is **quiet** (`Reveal*` arrive once, 12px, and stay); the
+  public site is a **stage** (`RevealStage` in `(site)/layout.tsx`): on a desktop with a pointer and motion allowed,
+  every object rises in (`STAGE.enter` 0.72s, 44px, 75ms apart) when it comes on stage and falls away (0.32s, up when
+  scrolling down, down when scrolling up) when it leaves, and comes back — `useStagePhase` gives `before`/`in`/`after`
+  from the object's own observer (band: 6% under the top, 2% over the bottom — a wider bottom
+  margin leaves the last line of a block that fills the window hidden, `ME-47`). Phones, touch screens and reduced motion: the entrance once. The hero
+  and `PageIntro` play on mount and leave and return the same way (`useStagePhase('in')`). A landing block's column
+  (`data-stage`) also moves with the scroll itself: CSS scroll-driven animations on the block's view timeline
+  (`--block`), rising from depth and receding (`stage-arrive`, `stage-leave` in `globals.css`) — **it moves and never
+  fades**, and its ends are plateaus, so a block at rest has no transform left.
+- **Nothing above glass animates `opacity` (ADR-089).** An element whose opacity is under 1, or that has any animation
+  on opacity (even holding at exactly 1), or `will-change: opacity`, is a backdrop root: every pane of glass inside it
+  blurs nothing and shows a flat, paler colour until it stops, then snaps to its colour (`BUG-17`, ISSUES §3). A reveal
+  animates `--reveal` (`lib/motion.ts` `REVEAL`) and is marked `data-reveal`; `globals.css` ("reveals fade their parts")
+  hands the fade to the whole reveal when nothing in it is glass, otherwise to each pane and each glass-free part. A box
+  inside a reveal that holds glass and paints must be glass itself. Anything else that appears with glass inside (a
+  menu, a dialog, the mascot's bubble) fades the pane itself or animates `--reveal`; the no-script net (`rv-off`) names
+  `transform` only. The gate's `fadingGlass` fades
+  every reveal halfway and fails on a pane under anything that fades and on a part left unfaded. Check glass with a
+  sensor — `backdrop-filter: brightness(0.25)` on the pane, then look at its pixels — never by reading styles (`ME-48`).
+  Under reduced motion every element carries a 0.01 ms transition: a probe that changes a style finishes the
+  transitions (`CSSTransition.finish()`) before it reads the result (`ME-49`).
 - **framer-motion loads with the page (`motion.*`), never lazily, on 11.x (ADR-072).** An async
   `LazyMotion` bundle (`m.*`) saves ~29 kB a route but leaves an element created after the page
   mounted on the props of a discarded render — the scroll entrances stayed invisible in about half
@@ -329,12 +352,19 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   white light under the text — give it the pane's own class (`className="card …"`), never wrap a
   `Card`. No price is printed while nothing is sold (`content.test.ts`). The `Logomark` is
   `public/brand/logo-96.png` + `unoptimized`: on Workers `/_next/image` returns the original file.
-- **The site is pages; the landing is nine screens (ADR-084).** A topic page opens with `PageIntro` and ends on
-  `CallToAction` (company and policy pages are prose: `SitePageShell` + `BilingualProse`); a section on the landing
-  ends in a `MoreLink` to its page. A landing block is `<Section block="id">`
-  (an id in `LANDING_BLOCKS`): one screen under the bar on a desktop and a stop for CSS scroll snapping
-  (`main[data-snap]`, desktop + fine pointer + motion allowed only) — **every block measures one screen at 1440×900**;
-  the last one sets `fill={false}` and shares its screen with the footer. Display type: `text-site-display` (hero) ·
+- **The site is pages; the landing is nine blocks that scroll freely (ADR-084, ADR-088).** A topic page opens with
+  `PageIntro` and ends on `CallToAction` (company and policy pages are prose: `SitePageShell` + `BilingualProse`); a
+  section on the landing ends in a `MoreLink` to its page. A landing block is `<Section block="id">` (an id in
+  `LANDING_BLOCKS`) inside `main[data-blocks]`, as tall as what it holds (`py-14 lg:py-16`); only the hero is one screen
+  under the bar. **Nothing snaps:** the owner removed block-by-block scrolling on 2026-10-25 ("it acts like a magnet");
+  bringing back `scroll-snap-type`, or a wheel handler that turns a notch into a block, is his call, not a design tweak.
+  On a bigger screen the whole site grows: `zoom: var(--site-z)` on its root (`data-site-scale`), steps of 0.05 up to
+  1.6 that the window allows at 1480 px wide and 700 px tall per step (ADR-088; 1.25 at the owner's 1920×950). Inside
+  the zoomed root a viewport unit is zoomed too — one screen under the bar is `.site-screen` (`100svh / --site-z −
+  88px`), not `min-h-[calc(100svh-88px)]` — and code that writes pointer or box pixels into a style divides by
+  `currentCSSZoom` (`Spotlight`). The UI gate's `motion` group scrolls every block to the top of the screen at
+  1440×900 and 1920×950: every object whose place is clear of the window's bottom eighth has arrived, and the column
+  is at rest. Display type: `text-site-display` (hero) ·
   `site-hero` (a page's title) · `site-title` (a section's) · `site-lede[-lg]`, fluid. Icons that stand for a section
   sit in `IconTile` (draw on arrival and hover, sheen, lift; tones brand · ink · onInk · muted); a hyphen-joined name
   in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is the owner's automation factory

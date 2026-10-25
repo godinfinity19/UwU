@@ -3040,3 +3040,239 @@ entries:
       npm warn install-scripts listing 15 packages; prebuild-install -r napi run
       by hand produced node_sqlite3.node; n8n healthy in 50 s.
 ```
+
+## 2026-10-25 · main · operator tools out of the customer's pages, the site as a stage that scrolls freely, and glass that no longer snaps
+
+```yaml
+entries:
+  - kind: decision
+    what: Moved the key-rotation and Contabo cards from Settings to a /platform page that is a 404 to anyone but a platform administrator.
+    why: >-
+      The owner saw installation tools on an organization's settings. They were
+      hidden from other roles, but their words were keys in lib/messages.ts, the
+      one table every browser loads on every route, the landing included, so the
+      Worker name, six secret names and the rotation procedure were readable by
+      any visitor.
+    evidence: >-
+      app-build-manifest.json listed 42 routes loading the chunk with those
+      words; after the change grep finds none of them in .next/static; ADR-087.
+  - kind: rejected
+    what: Keeping the operator copy in lib/messages.ts and splitting the table per audience.
+    why: >-
+      One table is ADR-057's design, and a server-only module for one page is
+      the smaller change; the actions now answer finished sentences instead of
+      keys.
+    evidence: lib/platform/copy.ts imports server-only; platform/actions.ts returns PlatformAnswer.
+  - kind: decision
+    what: Kept Supabase and Cloudflare named in the privacy and cookie policies while removing the stack from the whitepaper, careers and security pages.
+    why: >-
+      The policies name processors because the law asks for it; the other pages
+      described how the product is built, which the owner does not want public.
+    evidence: ADR-087; the owner was asked whether to use categories instead.
+  - kind: measurement
+    what: At the owner's 1920 by 950 window the snapped landing's content filled 24 to 38 percent of each screen before, and 49 to 63 percent with the scale and the denser blocks.
+    why: >-
+      The request was about empty space, so the answer is a number measured on
+      the built Worker, not a screenshot impression. This measured the design in
+      which every block was one screen; the owner removed snapping at 18:02, and
+      the measurement of the free-scrolling page is a later entry.
+    evidence: >-
+      space-probe on the bundle under workerd, before and after, at 1920x950,
+      1440x900, 1920x1080 and 2560x1300 (13 to 21 percent before at 2560x1300,
+      47 to 61 after).
+  - kind: decision
+    what: Scaled the public site with zoom on its root in 0.05 steps set by media queries.
+    why: >-
+      Every size in the Tailwind config is pixels and icons are sized by props,
+      so only zoom scales the whole composition; a script would shift the layout
+      after the first paint, and typed calc arithmetic is not in every browser.
+    evidence: globals.css --site-z steps; ADR-088 alternatives.
+  - kind: rejected
+    what: Widening the column alone to fill a wide screen.
+    why: >-
+      Wider cards wrap less and get shorter, so the empty space moves from the
+      sides to above and below every block.
+    evidence: ADR-088.
+  - kind: decision
+    what: Made the public site a stage where objects arrive and leave in the scroll's direction, with block columns moved by CSS scroll timelines.
+    why: >-
+      The owner asked for a visible timeline with exits and section transitions;
+      scroll timelines run on the compositor, and the dashboard keeps its quiet
+      reveal because a data screen should not perform.
+    evidence: components/motion/Reveal.tsx RevealStage; lib/motion.ts STAGE; motion.test.ts (6).
+  - kind: mistake
+    what: The stage's bottom margin was 10 percent, so the last line of a full block never arrived while the block was snapped.
+    why: >-
+      I carried the quiet reveal's margin over without checking it against a
+      block's padding; measuring the snapped blocks showed pricing and the FAQ
+      off-centre, and the hidden objects were the reason.
+    evidence: block-reveals probe; STAGE_MARGIN is now 6 percent top, 2 percent bottom; ME-47.
+  - kind: mistake
+    what: The scroll-driven keyframes rested at opacity 0.9997, which would have made every snapped block a backdrop root.
+    why: >-
+      A snapped block sits a fraction of a pixel short of its range's end; at
+      0.9997 the glass inside stops blurring the sky and its text loses the lift
+      its contrast was measured with.
+    evidence: scrub probe read matrix(0.999984) at rest; plateaus at 96 percent and 4 percent; ME-47.
+  - kind: decision
+    what: Added a stage check to the UI gate's motion group.
+    why: >-
+      Both mistakes above were invisible to the existing groups, which run with
+      motion reduced. As first written it snapped to every block at two sizes and
+      failed on a hidden object, a block taller than the screen or a column not
+      at rest; after the owner removed snapping it scrolls each block to the top
+      of the screen and keeps the other two rules.
+    evidence: >-
+      scripts/ui-check.mjs stageFindings; shown to fail on a 10 percent margin
+      and on keyframes without plateaus (10 findings).
+  - kind: measurement
+    what: In headless Chromium one 240-pixel wheel event snapped back to the previous block, while PageDown went to the next.
+    why: >-
+      ADR-084 promised one notch, one block; a synthetic wheel is not a real
+      notch, so it was recorded as unverified rather than as a bug. It became moot
+      an hour later, when the owner removed snapping.
+    evidence: scroll-test probe.
+  - kind: decision
+    what: Removed block-by-block snapping from the landing; blocks scroll freely at the height of what they hold, and only the hero keeps a screen.
+    why: >-
+      The owner's decision at 18:02, on the live site, which still had ADR-084's
+      snapping: the scroll acted like a magnet, a notch flipped a whole screen in
+      a second, so no animation could play gently in front of the reader.
+    evidence: >-
+      globals.css has no scroll-snap rule; Section.tsx BLOCK_PAD py-14 lg:py-16;
+      ADR-088 supersedes ADR-084's block-by-block scrolling.
+  - kind: rejected
+    what: Keeping snapping and tuning the transitions, for example a slower smooth scroll per notch.
+    why: >-
+      A notch that moves a whole screen cannot follow the hand however it is
+      eased, and the owner asked for the snapping to go, not to be softened.
+    evidence: the owner's 18:02 message; ADR-088 alternatives.
+  - kind: decision
+    what: Moved each block's column over the first 45 percent of its entry and from 55 percent of its exit.
+    why: >-
+      Without snapping a block is seen at every position the reader stops at, so
+      the depth has to be scrubbed by the scroll itself, finish before the block
+      reaches the middle of the window and start only after it has passed it, so
+      what is being read is always at rest.
+    evidence: globals.css animation-range entry 0% entry 45%, exit 55% exit 100%.
+  - kind: decision
+    what: Lowered the scale's height allowance from 780 to 700 pixels per step.
+    why: >-
+      The bound came from the tallest block, which had to fit one screen while
+      blocks snapped; without snapping only the hero's screen and the bar must
+      fit, so the owner's 1920 by 950 window gets 1.25 instead of 1.2.
+    evidence: globals.css media steps at 1480 by 700 per 0.05.
+  - kind: measurement
+    what: With free scrolling at 1920 by 950 the column is 1395 pixels wide, 73 percent of the window, and 160 pixels of sky separate one block's content from the next.
+    why: >-
+      The empty space the owner complained of was the sky between blocks and at
+      the sides; the snapped measurement no longer described the page, so the new
+      one is measured on the same bundle the gate checks.
+    evidence: >-
+      space probe under workerd; 349 to 508 pixels between blocks before at 1920
+      by 1080; 128 at 1440 by 900; the landing is 8.6 screens long at 1920 by 950.
+  - kind: deviation
+    what: The gate's stage check counts an object only once its place is clear of the window's bottom eighth.
+    why: >-
+      The first free-scrolling run flagged pricing at 1920 by 950, where an
+      object right at the bottom edge waits, by design, for a little more scroll;
+      the check exists to catch a stage margin wider than a block's padding, which
+      the eighth still catches.
+    evidence: scripts/ui-check.mjs inWindow uses innerHeight times 0.88.
+  - kind: measurement
+    what: A pane of glass reads the sky only when no ancestor has an opacity below 1, an animation on opacity even held at 1, or will-change opacity.
+    why: >-
+      The owner reported at 18:34 that cards appear in a different colour and
+      then snap to their own. A sensor settles which ancestors cut glass off,
+      where reading computed styles had already passed a case that was broken.
+    evidence: >-
+      backdrop-exp probe on the bundle, a card's backdrop-filter set to
+      brightness 0.25; cut off by a wrapper at 0.999, a wrapper animating
+      opacity at 1, will-change opacity and the scroll-driven column; not cut
+      off by the pane's own opacity, a transform animation or will-change
+      transform on any ancestor.
+  - kind: mistake
+    what: The landing's block columns faded with the scroll, which cut every pane of glass on the landing off from the sky for good.
+    why: >-
+      I believed the plateau that lands the column on exactly 1 made it safe,
+      and my check read opacity 1 and transform none and passed; the mere
+      existence of an opacity animation makes the column a backdrop root.
+      Caught before any commit or deploy.
+    evidence: backdrop-exp case A on the stage build; ME-48; the column now moves only (1550875).
+  - kind: measurement
+    what: The owner's glitch on the live site is the reveal wrapper's fade, about twenty colour levels in one frame at the end of the entrance.
+    why: >-
+      A fix needs the mechanism shown on the real element, before and after,
+      not a theory that fits the words of the report.
+    evidence: >-
+      reveal-frames probe on the n8n card at 1440 by 900; with each reveal
+      fading itself the patch holds 235 240 250 until 0.81 s then 255; as
+      built it rises smoothly from 237 to 255 and the largest step is 11,
+      mid-fade.
+  - kind: decision
+    what: Reveals animate a custom property, --reveal, and the stylesheet gives the fade to each pane of glass and each glass-free part.
+    why: >-
+      A pane's own opacity is safe and an ancestor's is not, so the fade has to
+      land below the boxes that hold glass. One rule in globals.css covers every
+      reveal at any depth without touching the pages, and the gate holds it.
+    evidence: lib/motion.ts REVEAL; globals.css reveals fade their parts; ADR-089.
+  - kind: rejected
+    what: Rebuilding every reveal so that the card itself is the motion element.
+    why: >-
+      Right for a single card, but six dashboard reveals hold grids or mixed
+      columns with glass two to five boxes down, each would need rebuilding,
+      and nothing would stop the next one.
+    evidence: glass-inventory probe over the site and the dashboard previews; ADR-089 alternatives.
+  - kind: rejected
+    what: Turning the blur off while a reveal plays and easing it back in afterwards.
+    why: >-
+      The pane would still change at the end, only more slowly, and every exit
+      on the stage would have to wait for the blur to leave first.
+    evidence: ADR-089 alternatives.
+  - kind: decision
+    what: Added a check to the UI gate that fades every reveal halfway and fails on glass under anything that fades or a part left unfaded.
+    why: >-
+      Both failures are invisible at rest and in reduced motion, where the
+      other groups run; halfway is a state the page really passes through on
+      every entrance.
+    evidence: >-
+      scripts/ui-check.mjs fadingGlass in pages, motion, dialogs, menus and
+      sheets; ten findings on the old bundle; motion.test.ts fails when a
+      reveal state animates opacity.
+  - kind: deviation
+    what: The hover glitch the owner also named was not reproduced in headless Chromium.
+    why: >-
+      Sampled frames of a card while the pointer enters and leaves show no
+      change; the likely cause is the same reveal, still arriving under the
+      pointer, but his GPU draws glass differently from the sandbox, so it is
+      recorded as unverified rather than closed.
+    evidence: hover-probe; W-37; OWNER_TASKS d-23 asks which card if it remains.
+  - kind: decision
+    what: Committed the stage first, with its columns already moving only, and the glass fix as its own commit.
+    why: >-
+      They are two logical changes, and the column fix belongs to the stage
+      that introduced the column; the fix for the reveal wrappers repairs the
+      live site as well and stands on its own.
+    evidence: 1550875, then b46c05c.
+  - kind: mistake
+    what: The new gate check read the faded parts' opacity in the same moment it set them, under the reduced-motion clamp, and reported 524 parts that never fade.
+    why: >-
+      Under reduced motion every element carries a 0.01 ms transition, and a
+      value read before the next frame is the transition's start value; I
+      wrote the check without trying it on one page with the gate's settings.
+    evidence: opacity-why probe (computed 1 at once, 0.5 after 400 ms, a running CSSTransition); ME-49; the check now finishes transitions first.
+  - kind: measurement
+    what: The no-script net gave every reveal a filled animation on opacity, so a page whose hydration took over 2.5 s kept its glass cut off.
+    why: >-
+      The 534 other findings of the same run looked like the same timing
+      noise, and were not; forcing the net on one page reproduced every one,
+      and a slow phone meets the net for real.
+    evidence: gate-repro with rv-off forced, a CSSAnimation rv-failsafe on every reveal holding glass; the net now animates transform only.
+  - kind: decision
+    what: Gave both fade rules zero specificity with where.
+    why: >-
+      A part with an opacity of its own, a disabled button at 0.45, would
+      otherwise be lifted to the fade's 1 and look enabled; keeping its own
+      value and skipping the fade is the smaller fault.
+    evidence: globals.css reveals fade their parts; ADR-089.
+```
