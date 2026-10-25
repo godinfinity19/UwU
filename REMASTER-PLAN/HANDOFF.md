@@ -100,8 +100,8 @@ nine-screen landing, the glass went 90% clear with contrast measured on real pix
 line became "Control the Eco", and the reseller path got a hosting port with a Contabo adapter.
 **Update 2026-10-25:** the hero is now the owner's own design — the automation factory from his
 production pack, built in Blender from code and published as a still plus a transparent loop
-(§4, ADR-086; `PRD-16` → `CL-84`). It **awaits his verdict, then his OK to deploy**. **Nothing
-deploys without his explicit OK.**
+(§4, ADR-086; `PRD-16` → `CL-84`). **It is live since 2026-10-25** (`6dfef8f`, on his OK).
+**Nothing deploys without his explicit OK.**
 
 ### 1 · Where things are
 
@@ -109,7 +109,7 @@ deploys without his explicit OK.**
 |---|---|
 | Repository | `github.com/godinfinity19/UwU` — default branch **`main`** |
 | `main` | includes ADR-085 and ADR-086 (2026-10-25, pushed from the owner's machine); check CI on GitHub |
-| Production | **`60ab3bd`**, deployed 2026-10-24 (Deploy run `40088553137`, smoke green). Everything after it — hosting port + Contabo (ADR-080/081), Control the Eco (ADR-082/083/084), the agent tooling (ADR-085), the factory hero (ADR-086) — is not live |
+| Production | **`6dfef8f`**, deployed 2026-10-25 (Deploy run `40173936242`, every gate and the smoke green): hosting port + Contabo (ADR-080/081), Control the Eco (ADR-082/083/084), the agent tooling (ADR-085) and the factory hero (ADR-086) are live. Before it: `60ab3bd` (2026-10-24) |
 | Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), up to date with `origin/main` as of 2026-10-25. Untracked there and his: `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables) |
 | Owner's git identity | `godinfinity19 <godinfinity19@gmail.com>`; `core.hooksPath = scripts/hooks` |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |
@@ -229,13 +229,12 @@ transparent video rendered in Blender, not a live GLB.
   `UwUMat9_Blender_Production_Pack/07_DELIVERY/`, outside git, all rendered from the factory code
   committed in `bc06ac9`.
 
-**Next steps.**
-1. **The owner's verdict** (`OWNER_TASKS` د-٢١). Changes go into `config.py` (sizes, timings),
+**Next steps.** It is live (`6dfef8f`).
+1. **Any change the owner asks for.** Changes go into `config.py` (sizes, timings),
    `moods/white.json` (colours, finishes, lights) or a part's module; then render White again
    (about an hour on his RTX 5060) and `npm run eco:hero`, or `still.test.ts` fails. A change to
    `moods/dark.json` alone needs only the pack's Dark renders.
-2. **The full UI gate, then his OK to deploy.**
-3. Optional: a HEVC-with-alpha loop for Safari needs a Mac (`W-33`).
+2. Optional: a HEVC-with-alpha loop for Safari needs a Mac (`W-33`).
 
 **Blender MCP** is set up on his machine, but a long build through it stopped the addon's server
 once (`ME-39`; Blender itself stayed open, with that build unsaved, and nothing has listened on
@@ -245,8 +244,6 @@ again he presses Start MCP Server in Blender's N panel.
 ### 5 · What is open, by priority
 
 **A. Waiting on the owner** (`docs/OWNER_TASKS.md`, in Arabic, holds the step-by-step):
-- **His verdict on the factory hero** (د-٢١), then **deploy approval** — everything after
-  `60ab3bd` waits on it.
 - **Contabo** (د-١٨): a business account, the API on, four Worker secrets, then the
   credentials check in Settings. Until then `lib/contabo/` is built from the reference, not a
   live account (`W-31`).

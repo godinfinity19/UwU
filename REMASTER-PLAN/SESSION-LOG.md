@@ -2946,3 +2946,26 @@ entries:
       parallel missed an injected colour, because a colour changed after load
       transitions only in the page in front, which the real gate never does.
 ```
+
+## 2026-10-25 · main · deployed 6dfef8f on the owner's OK
+
+```yaml
+entries:
+  - kind: decision
+    what: Ran the Deploy workflow on 6dfef8f after the owner's explicit instruction to fix the failure and deploy.
+    why: >-
+      The rule is deploy only with his explicit OK and only through the workflow,
+      which re-runs every gate on the commit it ships; his message gave the OK.
+    evidence: gh workflow run deploy.yml --ref main -f confirm=deploy; run 40173936242.
+  - kind: measurement
+    what: Every gate passed on the bundle that shipped and both hosts serve 6dfef8f.
+    why: >-
+      A green workflow is the claim; the hosts answering the new commit and the
+      hero behaving on the live page are the evidence.
+    evidence: >-
+      UI checks pages 488, contrast 244, motion 2, dialogs 18, menus 4, sheets 4,
+      all 0 findings; smoke green; /api/health on uwumat9.com and dashboard. both
+      answer 6dfef8f; the hero check against https://uwumat9.com passes every rule
+      (loop plays after idle, pauses off screen, no console error; reduced
+      motion, a phone and Safari keep the still).
+```
