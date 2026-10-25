@@ -18,6 +18,11 @@ import { ENGINE_RUN_STATUSES } from '@/lib/engines/port';
 
 const iso = z.string().datetime({ offset: true });
 const isoOrNull = iso.nullable();
+/* Postgres's `uuid` type is the authority on an id, and it takes any 8-4-4-4-12
+   hex — the seeded organisation's `00000000-…-000000000001` included. zod 4's
+   `.uuid()` also demands an RFC version digit and rejected every row of that
+   workspace (ISSUES BUG-17). */
+const pgUuid = z.guid();
 
 export const engineIdSchema = z.enum(ENGINE_ORDER);
 
@@ -26,8 +31,8 @@ export const connectionStatusSchema = z.enum(CONNECTION_STATUSES);
 export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
 
 export const engineConnectionSchema = z.object({
-  id: z.string().uuid(),
-  orgId: z.string().uuid(),
+  id: pgUuid,
+  orgId: pgUuid,
   engine: engineIdSchema,
   /** the customer's own name for the instance — "Shop server", "Cloud account" */
   label: z.string(),
@@ -49,9 +54,9 @@ export const installStatusSchema = z.enum(INSTALL_STATUSES);
 export type InstallStatus = z.infer<typeof installStatusSchema>;
 
 export const workflowInstallSchema = z.object({
-  id: z.string().uuid(),
-  orgId: z.string().uuid(),
-  connectionId: z.string().uuid(),
+  id: pgUuid,
+  orgId: pgUuid,
+  connectionId: pgUuid,
   templateId: z.string().min(1),
   templateVersion: z.number().int().positive(),
   /** the id the engine gave the installed workflow — null while installing */
@@ -67,11 +72,11 @@ export const runStatusSchema = z.enum(ENGINE_RUN_STATUSES);
 export type RunStatus = z.infer<typeof runStatusSchema>;
 
 export const workflowRunSchema = z.object({
-  id: z.string().uuid(),
-  orgId: z.string().uuid(),
-  connectionId: z.string().uuid(),
+  id: pgUuid,
+  orgId: pgUuid,
+  connectionId: pgUuid,
   /** set when the run belongs to a workflow we installed; null for the customer's own */
-  installId: z.string().uuid().nullable(),
+  installId: pgUuid.nullable(),
   engineRunId: z.string().min(1),
   engineWorkflowId: z.string().min(1),
   workflowName: z.string().nullable(),
@@ -88,14 +93,14 @@ export const serverStatusSchema = z.enum(SERVER_STATUSES);
 export type ServerStatus = z.infer<typeof serverStatusSchema>;
 
 export const managedServerSchema = z.object({
-  id: z.string().uuid(),
-  orgId: z.string().uuid(),
+  id: pgUuid,
+  orgId: pgUuid,
   provider: z.string(),
   region: z.string().nullable(),
   plan: z.string().nullable(),
   status: serverStatusSchema,
   hostname: z.string().nullable(),
-  connectionId: z.string().uuid().nullable(),
+  connectionId: pgUuid.nullable(),
   requestedAt: iso,
   readyAt: isoOrNull,
   lastError: z.string().nullable(),

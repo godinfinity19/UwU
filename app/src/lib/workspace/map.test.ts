@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mapAll, mapConnection, mapRun } from './map'
+import { mapAll, mapConnection, mapInstall, mapRun, mapServer } from './map'
 
 const row = {
   id: '22222222-2222-4222-8222-222222222222',
@@ -45,6 +45,43 @@ describe('mapConnection', () => {
     expect(mapConnection(null).ok).toBe(false)
     expect(mapConnection('x').ok).toBe(false)
     expect(mapConnection({}).ok).toBe(false)
+  })
+})
+
+describe('ids are what Postgres stores, not only RFC 4122 versions', () => {
+  /* The seeded organisation's id has no version digit. Postgres's `uuid` type
+     takes it; zod 4's `.uuid()` did not, so every row of that workspace was
+     dropped and a connected engine read "not connected yet". The shape below is
+     the production row's, microseconds and offset included. */
+  const SEEDED_ORG = '00000000-0000-0000-0000-000000000001'
+  const at = '2026-10-25T20:41:46.632943+00:00'
+  const connection = { ...row, org_id: SEEDED_ORG, created_at: at, updated_at: at, last_tested_at: at }
+
+  it('keeps every kind of row that belongs to the seeded organisation', () => {
+    expect(mapConnection(connection).ok).toBe(true)
+    expect(
+      mapInstall({
+        id: '33333333-3333-4333-8333-333333333333', org_id: SEEDED_ORG, connection_id: row.id, template_id: 'content-repost',
+        template_version: 1, engine_workflow_id: null, status: 'installing', last_error: null, installed_at: at, updated_at: at,
+      }).ok,
+    ).toBe(true)
+    expect(
+      mapRun({
+        id: '44444444-4444-4444-8444-000000000002', org_id: SEEDED_ORG, connection_id: row.id, install_id: null, engine_run_id: '1',
+        engine_workflow_id: '1', workflow_name: null, status: 'succeeded', started_at: at, finished_at: at, error: null, synced_at: at,
+      }).ok,
+    ).toBe(true)
+    expect(
+      mapServer({
+        id: '55555555-5555-4555-8555-555555555555', org_id: SEEDED_ORG, provider: 'contabo', region: null, plan: null,
+        status: 'requested', hostname: null, connection_id: null, requested_at: at, ready_at: null, last_error: null,
+      }).ok,
+    ).toBe(true)
+  })
+
+  it('still drops an id that is not a uuid at all', () => {
+    expect(mapConnection({ ...connection, org_id: 'not-a-uuid' }).ok).toBe(false)
+    expect(mapConnection({ ...connection, id: '00000000-0000-0000-0000-00000000000' }).ok).toBe(false)
   })
 })
 

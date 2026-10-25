@@ -126,7 +126,7 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
   it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-25:
-  `SEC-48 · BUG-17 · INF-12 · PRD-19 · W-36 · ME-47 · CL-91 · ADR-088`).
+  `SEC-48 · BUG-19 · INF-12 · PRD-21 · W-38 · ME-51 · CL-93 · ADR-090`).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
@@ -250,7 +250,7 @@ The owner's EC2 instance plays customer zero: **Windows Server 2025 Datacenter, 
 |---|---|
 | SSH from the owner's PC | `ssh -i C:\Users\MSi\.ssh\uwu_aws_ed25519 Administrator@<public IPv4>`. The key's private half never left that PC; the public IPv4 is in his EC2 console. Port 22 is open to his home IP only, in the security group **and** in the Windows Firewall rule `OpenSSH-Server-In-TCP` (his home IP `/32` and `100.64.0.0/10`); RDP likewise. If his IP changes, both rules change |
 | Tailscale | One tailnet (account `hawser122`): the server `100.71.70.59`, the owner's PC `100.69.127.8`, his Mac `100.107.123.26`, his iPhone `100.119.195.100`. A device moved between accounts gets a new IP (ISSUES §3) |
-| n8n | 2.44.6 on Node 24.22.1, `http://100.71.70.59:5678`, tailnet only (firewall rule `uwu n8n (tailnet only)`). Runs from the scheduled task `uwu-n8n` (`C:\uwu\n8n-start.cmd`, at startup, restarts on failure), data in `C:\uwu\n8n-data`, log `C:\uwu\logs\n8n.log`. **Owner account not created yet** (`OWNER_TASKS` د-٢٢). Native Windows, not Docker: deprecated by n8n (`W-35`) |
+| n8n | 2.44.6 on Node 24.22.1, public at **`https://n8n-zero.uwumat9.com`** through the Cloudflare Tunnel `customer-zero` (id `681ce89e-…`, the Windows service `cloudflared`, no inbound port; its route and token were set through the API with wrangler's OAuth login, which has `connectivity (admin)` but only reads DNS, so the CNAME was the owner's). Its token showed in a screenshot and was rotated the same day. n8n is set to that address (`N8N_HOST`, `WEBHOOK_URL`, `N8N_PROTOCOL=https`, secure cookie, `N8N_PROXY_HOPS=1`), so the tailnet address `http://100.71.70.59:5678` still answers but no longer takes a sign-in. Runs from the scheduled task `uwu-n8n` (`C:\uwu\n8n-start.cmd`, at startup, restarts on failure), data in `C:\uwu\n8n-data`, log `C:\uwu\logs\n8n.log`. The owner's account and API key exist; the platform's connection is his (`BUG-18`). Native Windows, not Docker: deprecated by n8n (`W-35`) |
 | Download tools | `C:\uwu\bin` (on the machine PATH): `yt-dlp` 2026.10.21, Deno 2.9.8, ffmpeg 9.0.2, gost 3.3.1 |
 | Open | `SEC-47`: a security-group rule from `0.0.0.0/0` whose port range reads "0" |
 
