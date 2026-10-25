@@ -70,7 +70,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `templates/catalog.ts` | the template registry + `BUILDERS` | six entries, all `soon`; `BUILDERS` typed over `BuiltTemplateId` (`never` today) |
 | `workspace/types.ts` | zod schemas: `EngineConnection` `WorkflowInstall` `WorkflowRun` `ManagedServer` `WorkspaceData` | the product's names (camelCase) |
 | `workspace/map.ts` | row → product, `unknown` in, dropped rows counted | a renamed column becomes a counted drop, not `undefined` in a card |
-| `workspace/load.ts` | **the one read** per request, on the user's client, `org_id`-scoped on top of RLS | absent table ⇒ `degraded`, other error ⇒ `failed`, never a 500 |
+| `workspace/load.ts` | **the one read** per request, on the user's client, `org_id`-scoped on top of RLS | absent table ⇒ `degraded`, other error ⇒ `failed`, never a 500 — both logged on the server; the client gets one flag, `incomplete` (ADR-087) |
 | `workspace/derive.ts` | pure rules with an explicit `now`: engines view, setup ladder, run counts/rate, alerts (as message keys), nav counts | `derive.test.ts` |
 | `workspace/provider.tsx` | `WorkspaceProvider` / `useWorkspace()` / `useView()`; `stateOf()` derived; overlays; toasts | `retry()` = `router.refresh()` |
 | `action-result.ts` | `ActionResult = { ok, key, params? }` | Server Actions speak keys (ADR-057) |
@@ -78,7 +78,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `secrets/` | the `org_secrets` vault (AES-256-GCM via `crypto/encryption.ts`) | no caller since ADR-061 (`W-18`) — kept for capability slots |
 | `crypto/encryption.ts` + `crypto/rotate.ts` | envelopes `v2.<keyId>.…`, key rotation over `ROTATION_TARGETS` | `rotate.test.ts` reads the migrations |
 | `auth/landing.ts` + `auth/password.ts` | `landingPath` / `callbackUrl` — where a sign-in returns (dashboard pages and `/invite`, via `net/safe-redirect.ts`); the password rules (8–72), `readNewPassword`, `passwordRefusal` | client-safe and pure; both tested (`BUG-9`, `BUG-10`) |
-| `platform/admins.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
+| `platform/admins.ts` · `platform/copy.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody); the platform page's words, server-only, both languages (ADR-087) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
 | `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/csp.ts` · `net/forward.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
 | `media/alpha-video.ts` | whether a browser keeps VP9's alpha (WebKit does not): the mascot's loops and the hero's loop play only where it does (ADR-086) | `alpha-video.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
