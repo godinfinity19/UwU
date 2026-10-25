@@ -268,10 +268,15 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `.on-ink` `.skeleton` `.legal-prose`), `app/tailwind.config.ts` (scales) and
   `components/ui/{Card,Button}.tsx`. Restyle there; never hand-paint a surface at a call site.
 - **The field is a sky** — `body::before` holds four tinted radial bodies (`--cloud-sky` ·
-  `--cloud-lilac` · `--cloud-peach` · `--cloud-mint`) with one 80 s `transform` drift;
+  `--cloud-lilac` · `--cloud-blush` · `--cloud-mint`) with one 80 s `transform` drift;
   `body::after` holds the white clouds. **Nothing between it and a card may be opaque.** The
-  tints are atmosphere only — never a fill, border or text colour; **persimmon is the one
-  accent** (`brand-600` for text and the primary, `brand-500` for marks).
+  tints are atmosphere only — never a fill, border or text colour; **rose is the one accent**
+  (ADR-090, the logo's pink in place of persimmon, each step at the old step's luminance):
+  `brand-600 #C0306A` for text, `brand-500 #E04B7E` for marks, `brand-700` for small links,
+  `brand-lift #FF94B8` on ink. **The living colour:** the one filled control wears `.brand-fill`
+  (the `--brand-flow` strip sliding inside it every 11 s, a shade on hover, a tight rose glow) —
+  a primary button painted by hand takes the class too; `.brand-ink` clips the flow to a word
+  (the hero's last); `.bg-brand-mark` paints a mark without words (a dot, a rail, a bar).
 - **Neutrals are cool now:** `paper #F7F8FC` · `canvas #EEF1F8` · `ink-200 #D9DBE3` · `ink-150
   #E4E6EE` · `ink-100 #ECEEF4` · `ink-50 #F4F5F9`; the ink text ladder is unchanged.
 - **Three weights — CLEAR since ADR-083:** regular 10% white / blur 24 (cards) · chrome 16% / blur 30
@@ -291,8 +296,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   14.5 · `sub` 15.5 · `lead` 16.5 · `stat` 18 · `tile` 20 · `page` 24 · `hero` 26 · `kpi` 32 ·
   `display` 38; mono `mono-xs|sm|lg`; `.eyebrow` for label caps (no tracking in Arabic).
   **Radii:** `in` 12 · `lg` 14 · `xl` 16 · `card` 20 · `shell` 24 · `canvas` 28 · `full`.
-- **Controls are capsules.** Primary = `bg-brand-600` (white on brand-500 fails AA at button
-  size), hover `brand-700`; secondary = glass capsule (`Button` `outline`); press =
+- **Controls are capsules.** Primary = `.brand-fill` (`Button` `solid`; every stop of the flow
+  holds white text at 4.6:1 or better); secondary = glass capsule (`Button` `outline`); press =
   `active:scale-[0.97]`, never a translate. Fields: `inputClass` (white 70%, ink hairline).
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
   same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. An exit is the
@@ -339,9 +344,9 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   an English page — every language in its own script, so its readers find it; never "fix" it (ISSUES §3).
 - **The mascot** (`components/uwu/`): its words are keys (`mascot.*`) chosen in `mascot-popup.ts`, only for the poses something
   raises; the popup is a glass `.sheet` and an `aside` landmark. Depend on its stable controls in effects
-  (`const { flash } = useMascot()`), never on the whole value — that loop is ISSUES §3. **On the site it has four places
-  only (ADR-084):** the landing's last block (`<CallToAction mascot />`), Support & community, sign-up and the 404; the
-  logo has three: the bar, the footer, the share card.
+  (`const { flash } = useMascot()`), never on the whole value — that loop is ISSUES §3. **On the site it has three places
+  only (ADR-084, ADR-090):** Support & community, sign-up and the 404; the logo has four: the bar, the footer, the last
+  ask of every page (`CallToAction`, the flat `logo-320.webp`, never the hero's 3D one) and the share card.
 - **Phones:** the rail disappears; the workspace group is the floating glass dock (`MobileNav`),
   the organisation group + help + account are behind the top-bar menu, search is a button.
 - **The public site (ADR-063) is built from the same parts.** `_site/content.ts` holds only what
@@ -355,18 +360,25 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
 - **The site is pages; the landing is nine blocks that scroll freely (ADR-084, ADR-088).** A topic page opens with
   `PageIntro` and ends on `CallToAction` (company and policy pages are prose: `SitePageShell` + `BilingualProse`); a
   section on the landing ends in a `MoreLink` to its page. A landing block is `<Section block="id">` (an id in
-  `LANDING_BLOCKS`) inside `main[data-blocks]`, as tall as what it holds (`py-14 lg:py-16`); only the hero is one screen
-  under the bar. **Nothing snaps:** the owner removed block-by-block scrolling on 2026-10-25 ("it acts like a magnet");
-  bringing back `scroll-snap-type`, or a wheel handler that turns a notch into a block, is his call, not a design tweak.
-  On a bigger screen the whole site grows: `zoom: var(--site-z)` on its root (`data-site-scale`), steps of 0.05 up to
-  1.6 that the window allows at 1480 px wide and 700 px tall per step (ADR-088; 1.25 at the owner's 1920×950). Inside
-  the zoomed root a viewport unit is zoomed too — one screen under the bar is `.site-screen` (`100svh / --site-z −
-  88px`), not `min-h-[calc(100svh-88px)]` — and code that writes pointer or box pixels into a style divides by
-  `currentCSSZoom` (`Spotlight`). The UI gate's `motion` group scrolls every block to the top of the screen at
+  `LANDING_BLOCKS`) inside `main[data-blocks]`, as tall as what it holds, **the hero too**: one block's padding under
+  the bar, so the next block's head shows on the first screen (no false floor). **Nothing snaps:** the owner removed
+  block-by-block scrolling on 2026-10-25 ("it acts like a magnet"); bringing back `scroll-snap-type`, or a wheel handler
+  that turns a notch into a block, is his call, not a design tweak. **Nothing scales:** the site renders at its own size
+  on every screen (ADR-090: he rejected `zoom` by name); a wider window is more sky around the 1180-px column.
+  **Spacing is roles** (`SPACE`, `CARD_PAD`, `PAD` in `_site/Section.tsx`, an 8-px grid where each role is twice the one
+  inside it): a head 12/16 · a card 24 inside, 16 between its parts · cards 16 apart · a column's groups 32 · a head to
+  its content 48 from `lg` · a split's columns 64, **its head at the top of its column** (where the eye enters, the
+  F-pattern), never centred against a taller one · block to block 96 from `lg` (64 below). A new section uses the roles,
+  never a fresh `mt-10` or `gap-14`. The UI gate's `motion` group scrolls every block to the top of the screen at
   1440×900 and 1920×950: every object whose place is clear of the window's bottom eighth has arrived, and the column
   is at rest. Display type: `text-site-display` (hero) ·
   `site-hero` (a page's title) · `site-title` (a section's) · `site-lede[-lg]`, fluid. Icons that stand for a section
-  sit in `IconTile` (draw on arrival and hover, sheen, lift; tones brand · ink · onInk · muted); a hyphen-joined name
+  sit in `IconTile` (draw on arrival in 2.2 s, stroke after stroke, so the eye follows the pen, and again in 1.5 s on
+  hover; sheen, lift; tones brand · ink · onInk · muted). Some panes carry `<Glint />` (light crossing the glass every
+  2.5–3.5 s, each pane on its own period from a hash of `useId`, under the words; `tone="ink"` on ink; gone under
+  reduced motion) — one or two a block, never every pane. An engine's mark is `EngineMark`: its official logo as a solid
+  shape in the rose with no box once the file is in `public/brand/engines/` and `ENGINE_GLYPHS`, its initial until then;
+  a logo is never redrawn (`W-38`). A hyphen-joined name
   in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is the owner's automation factory
   (ADR-086), built in Blender from code (`app/scripts/eco-factory/`, headless with `blender -b`, never as a long job through
   MCP in the open Blender, `ME-39`) and published as a still plus a transparent VP9 loop that a capable desktop plays over it
@@ -397,7 +409,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **Text is
   `ink-600` or darker since the glass went clear (ADR-083):** through a 10% pane the sky behind a word is about 0.6 luminance where it
   is tinted, and `ink-500` reads 3.4:1 there — `ink-500` is for icons, placeholders and disabled controls, `ink-400` for decorative
-  icons; a small link on glass is `brand-700` (`brand-600` is the button fill and the accent's large text); a lede on the bare sky is
+  icons; a small link on glass is `brand-700` (`brand-600` is the flow's base and the accent's large text); a lede on the bare sky is
   `ink-700`. axe calls glass "incomplete", so the `contrast` group, which measures the pixels, is the check. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
@@ -420,7 +432,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   recorded here after the fact because that commit shipped without an ADR: paper `#f8f7f4` · canvas
   `#efece6` · ink ladder `#121115` (text) → `#19181d` → `#424049` → `#6b6972` → `#8d8b95` → `#b5b3bc` →
   `#d8d5cf` → `#e4e1db` (hairline) → `#eceae4` (wash) · brand **persimmon** `#e04f26`, deep `#be3d18`,
-  lift `#ff8454`. (v1 was paper `#fbfaf7`, ink `#18171a`…`#f0eee9`, persimmon `#d9542b`/`#b8421f`/`#ff8a5c`.)
+  lift `#ff8454` — **the brand is rose since ADR-090** (`#e04b7e`/`#c0306a`/`#ff94b8`; the Liquid Glass section above).
+  (v1 was paper `#fbfaf7`, ink `#18171a`…`#f0eee9`, persimmon `#d9542b`/`#b8421f`/`#ff8a5c`.)
   `SERIES_HEX[0]` below still holds the v1 persimmon `#D9542B`.
   Charts use five FIXED categorical slots (`lib/series.ts` `SERIES_HEX`: `#D9542B` `#2C6EA8` `#B0810E`
   `#0E7C5A` `#7A4B8F`) — one slot per platform, assigned once, never cycled.

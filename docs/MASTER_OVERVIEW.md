@@ -11,8 +11,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/app/                 routes
     page.tsx + _site/      the public site (uwumat9.com) — ADR-063, ADR-084: content.ts (site-only copy,
                            both voices behind one type) · faq.ts · sections/* (one component per
-                           section; the landing composes nine of them as screens, the pages reuse
-                           them) · Section (`block` = a landing screen) · PageIntro (every page's
+                           section; the landing composes nine of them as blocks, the pages reuse
+                           them) · Section (`block` = a landing block; `SPACE` · `CARD_PAD` · `PAD`:
+                           the site's spacing roles, ADR-090) · PageIntro (every page's
                            head) · SiteNav (thick once scrolled, `.over-words`, ADR-083) · SectionRail ·
                            MoreLink · IconTile · ExampleWorkspace · eco/ (the hero: the factory's
                            still, and its transparent loop on a capable desktop — ADR-086) ·
@@ -32,7 +33,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            whitepaper, about, partners, careers, contact, the legal centre and its six
                            policies); one layout reads the language on the server, paths in
                            lib/site-paths.ts — one URL space with (dashboard) and (auth) (ME-33)
-  src/components/          shell/ (rail, chrome, palette, overlays) · ui/ (atoms) · motion/ (`Reveal`: quiet for the dashboard, a stage for the site — ADR-088) · uwu/ (mascot)
+  src/components/          shell/ (rail, chrome, palette, overlays) · ui/ (atoms; `EngineMark` + `engine-glyphs.ts`, an engine's logo with no box — ADR-090) · motion/ (`Reveal`: quiet for the dashboard, a stage for the site — ADR-088; `Glint`, light on glass — ADR-090) · uwu/ (mascot)
   src/lib/                 the domain — see §2
   src/types/db.ts          hand-written Database types for the LIVE tables only
   src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;

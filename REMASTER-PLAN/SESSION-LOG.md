@@ -3379,3 +3379,140 @@ entries:
       Every answer to him is in Egyptian Arabic, whatever language the commands are in.
     evidence: his reply asking whether I had started rambling.
 ```
+
+## 2026-10-26 · main · the site at its own size, on spacing the eye can follow, in the logo's rose (ADR-090)
+
+```yaml
+entries:
+  - kind: mistake
+    what: Answered the owner's "a large share of the page is empty" with a zoom that scaled the whole site.
+    why: >-
+      Scaling made the type, the panes and the empty space bigger together, so
+      the emptiness he saw grew with everything else. What he meant was
+      placement and rhythm: a hero centred against a picture that is two fifths
+      sky, heads centred against taller columns, one role spaced four ways. He
+      said so at 23:04 and named the scale as the thing to undo.
+    evidence: ISSUES ME-53; ADR-088's scale withdrawn by ADR-090; his message of 23:04.
+  - kind: measurement
+    what: Measured the landing at 1920 x 950 with the zoom taken out before deciding anything.
+    why: >-
+      The remedy had to come from where the space actually was. The badge sat
+      89 px under the bar, split blocks centred their heads 70 to 150 px below
+      their first card, and the same role used 24, 28, 32 and 40 px.
+    evidence: landing-shots.mjs rhythm dump (bar, hero chip, each block's painted extent and the sky between blocks).
+  - kind: decision
+    what: Spacing became roles on an 8 px grid, each at least twice the one inside it, used by every public page.
+    why: >-
+      Gestalt proximity: the eye groups what is close, so the gap inside a group
+      must be visibly smaller than the gap between groups; fixed roles are what a
+      design system can name, review and keep in sync, which was his complaint.
+    evidence: SPACE, CARD_PAD and PAD in app/src/app/_site/Section.tsx; NN/g on proximity; Atlassian's spacing system.
+  - kind: decision
+    what: Split blocks put their head at the top of the column, and the hero is as tall as what it holds.
+    why: >-
+      The F-pattern says the eye enters a block at its top start, so a head
+      centred against a taller column leaves that place empty; NN/g's scrolling
+      research says a screen-filling hero is a false floor, so the next block's
+      head must show on the first screen.
+    evidence: SPACE.split (lg:items-start); hero py-8 lg:py-12; rhythm dump after, badge 48 px under the bar and the engines head on the first screen at 1440 x 900 and 1920 x 950.
+  - kind: rejected
+    what: A wider column or fluid clamp() spacing on big screens.
+    why: >-
+      Both change sizes again, which he had just refused, and neither touches
+      the cause: centring and roles that disagreed.
+    evidence: ADR-090 alternatives.
+  - kind: decision
+    what: The rose palette keeps the luminance of each persimmon step it replaces.
+    why: >-
+      Every contrast the gate had measured stays valid by construction: white on
+      600 is 5.42 to 1 against 5.43 before, 700 on the bluest sky 5.44 against
+      5.34.
+    evidence: >-
+      luminance table in the session (node, WCAG relative luminance) for
+      #E04B7E, #C0306A, #98234F and #FF94B8.
+  - kind: decision
+    what: The living gradient slides a strip twice the button's width on the compositor instead of animating background-position.
+    why: >-
+      A transform on a pseudo-element costs a composite; background-position
+      repaints every frame. The strip is anchored with left, not
+      inset-inline-start, because in Arabic a strip anchored on the right that
+      slides left by half of itself leaves half the button bare.
+    evidence: .brand-fill in globals.css; ISSUES §3 trap on things that loop forever.
+  - kind: rejected
+    what: A flow that reaches light pink inside the buttons.
+    why: >-
+      White text fails on the light stops; the light pink went to the marks
+      without words and to the sky's blush instead.
+    evidence: >-
+      contrast table, #F99CB9 is 2.0 to 1 against white.
+  - kind: decision
+    what: Engine marks became a slot for the official logo as a CSS mask filled with the rose, with the initial until the files arrive.
+    why: >-
+      A logo is its company's mark and is not drawn from memory or taken from
+      an icon set; the owner downloads the official files, and whether a brand
+      allows recolouring is his call per brand.
+    evidence: components/ui/engine-glyphs.ts (empty), engine-glyphs.test.ts, ISSUES W-38, OWNER_TASKS د-٢٤.
+  - kind: mistake
+    what: The first hash for the glints' timings put neighbouring ids almost in step.
+    why: >-
+      FNV-1a alone barely moves the high bits when ids differ in their last
+      character, so twelve ids gave five periods; the test written for exactly
+      that failed, and MurmurHash3's finaliser fixed it before anything shipped.
+    evidence: Glint.test.ts, keeps panes out of step, 5 of 12 distinct before, all distinct after.
+  - kind: decision
+    what: The glint sits under the pane's words and is a tenth as bright on ink.
+    why: >-
+      A light that crosses white words on a dark pane would lower their
+      contrast for a moment; under the words it only lightens what is behind
+      dark text.
+    evidence: .glint z-index -1 in the pane's stacking context; .glint-ink.
+  - kind: decision
+    what: The flat logo signs the last ask on every page, not only the landing.
+    why: >-
+      The block before the footer is the same component on every page; one
+      sign-off keeps the pages in step and leaves the mascot its three places.
+    evidence: CallToAction.tsx; public/brand/logo-320.webp, 21 kB.
+  - kind: decision
+    what: Drew the share card again in rose.
+    why: >-
+      Its accent line was the last persimmon a visitor would see, in every link
+      preview; the template's fonts are local, so the sandbox can draw it.
+    evidence: npm run og:card, public/brand/og.jpg 1200 x 630, 75 kB.
+  - kind: measurement
+    what: The first full UI gate on the rose found four contrast findings, all the hero's living word at 1.03 to 1.
+    why: >-
+      A word read against its own colour is the probe photographing the word,
+      not the page: the photograph of what is behind the words made colours
+      transparent, but this word is painted by a background clipped to its
+      letters, and that paint stayed in the picture.
+    evidence: gate run 1, pages 512/0, contrast 256/4, motion 6/0, dialogs 18/0, menus 4/0, sheets 4/0.
+  - kind: decision
+    what: Taught the probe to drop a clipped background from the photograph and to measure such a word by its colour.
+    why: >-
+      The word's colour is set to the flow's lightest stop, so measuring it is
+      the conservative reading of every stop; exempting the word instead would
+      stop measuring real text.
+    evidence: >-
+      scripts/ui-check.mjs CLIPPED_TEXT_ATTR; a negative control painting
+      the word #F99CB9 failed at 1.71 and 1.74 to 1 in both languages.
+  - kind: measurement
+    what: The second full UI gate, on the bundle that is committed, found nothing in any group.
+    why: >-
+      Reported because it ran on the final bundle, after the probe fix, the
+      security cards' padding and the glint's WebKit clip, so it speaks for
+      what would ship.
+    evidence: gate run 2, pages 512/0, contrast 256/0, motion 6/0, dialogs 18/0, menus 4/0, sheets 4/0; typecheck, lint, 499 tests, dead classes 0, semgrep 0.
+  - kind: deviation
+    what: The parallel session had taken PRD-20 and ME-50 to ME-52 while this work was in progress.
+    why: >-
+      Its two commits landed on main before this push; this work's rows were
+      renumbered to PRD-21 and ME-53 on the rebase, both sides were kept, and
+      the banner moved to the next free ids.
+    evidence: origin/main f37e704 and 98e6ac2; ISSUES banner, next PRD-22, W-39, ME-54, CL-94, ADR-091.
+  - kind: decision
+    what: Did not deploy.
+    why: >-
+      A production deploy needs the owner's explicit word, and he has not given
+      it for this work.
+    evidence: CLAUDE.md, the standing rule; OWNER_TASKS د-٢٤ asks for it.
+```
