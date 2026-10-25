@@ -2850,3 +2850,44 @@ entries:
       npm 10.9.4 ci --dry-run on 94a1470's lock passes, on bc06ac9's fails with
       CI's message, on the new lock passes; typecheck, lint and 478 tests pass.
 ```
+
+## 2026-10-25 · main · ADR-086 follow-up — the pack's Dark loop, and Blender did not close (ME-39 corrected)
+
+```yaml
+entries:
+  - kind: mistake
+    what: Reported that the owner's Blender closed during the MCP build; it stayed open and only the addon's server stopped (ME-39 corrected).
+    why: >-
+      A failed handshake was read as a closed program, and nobody looked at the
+      process; the owner was told to reopen a Blender that was still open, with
+      the build unsaved in its window. The entry above that says it closed stays
+      as written, because this file is append only.
+    evidence: >-
+      Get-Process shows blender.exe 21168 running since 19.34 on 2026-10-24,
+      window title "* (Unsaved) - Blender 5.2.2 LTS"; Get-NetTCPConnection finds
+      nothing on port 9876; get_addon_status answers Not connected to Blender.
+  - kind: measurement
+    what: The pack's Dark loop closes and keeps clean edges at 32 samples.
+    why: >-
+      The Dark loop is a deliverable of its own, so it gets the same checks as the
+      White one rather than being assumed from it.
+    evidence: >-
+      qa.py count 720 frames plus validation; seam mean 0.000, max 2; halo at frame
+      168 median 0.020, p95 0.148 over 10359 edge pixels.
+  - kind: measurement
+    what: The retuned Dark still is closer to the pack's target but still darker and less saturated.
+    why: >-
+      The owner judges against DARK_final_target.png, so the report says where it
+      falls short instead of calling it matched.
+    evidence: >-
+      dark_compare.jpg (target beside Hero_DARK.png on the target's background);
+      the logo reads rose-copper, no longer maroon.
+  - kind: decision
+    what: Rendered the pack's White still and reference views again from the committed code.
+    why: >-
+      Every deliverable should come from one version of the code; it cost about a
+      minute on the GPU.
+    evidence: >-
+      Hero_WHITE.png differs from the earlier one by 0.0001 of 255 on average; the
+      views by 0.07 to 0.22, along edges only (sampling, not geometry).
+```

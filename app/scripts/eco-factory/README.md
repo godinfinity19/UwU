@@ -54,6 +54,6 @@ the same meshes), `-- blend --out UwUMat9_Automation_Factory.blend`. The pack's 
 
 Tests: `npm run eco:test` (encoder), `python -m unittest discover -s app/scripts/eco-factory -p "test_*.py"`.
 
-**Blender MCP:** build headless. A build run from MCP's timer took the open Blender down once
-(ISSUES `ME-39`); `run.py` no longer switches the window's scene, and `render.py` does it only
-in a background Blender.
+**Blender MCP:** build headless. A build run from MCP's timer stopped the addon's server in the
+open Blender once (ISSUES `ME-39`); `run.py` no longer switches the window's scene, and
+`render.py` does it only in a background Blender.

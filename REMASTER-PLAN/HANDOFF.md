@@ -222,9 +222,10 @@ transparent video rendered in Blender, not a live GLB.
 - `HeroVisual.tsx` shows the still; on a capable desktop, after idle, the paused loop covers it and
   then plays, pausing off screen and in a hidden tab. Safari, iOS, phones, data-saver and reduced
   motion keep the still (`W-33`).
-- The pack's deliverables that are not web assets (the `.blend`, 2400 px stills in both moods,
-  reference views, previews, the QA report) are in `UwUMat9_Blender_Production_Pack/07_DELIVERY/`,
-  outside git.
+- The pack's deliverables that are not web assets (the `.blend`, 2400 px stills and 60 fps frame
+  sequences in both moods, reference views, previews, the QA report) are in
+  `UwUMat9_Blender_Production_Pack/07_DELIVERY/`, outside git, all rendered from the factory code
+  committed in `bc06ac9`.
 
 **Next steps.**
 1. **The owner's verdict** (`OWNER_TASKS` د-٢١). Changes go into `config.py` (sizes, timings),
@@ -234,8 +235,10 @@ transparent video rendered in Blender, not a live GLB.
 2. **The full UI gate, then his OK to deploy.**
 3. Optional: a HEVC-with-alpha loop for Safari needs a Mac (`W-33`).
 
-**Blender MCP** is connected on his machine, but a long build through it closed his Blender once
-(`ME-39`): use MCP to look and for small edits, and build and render headless.
+**Blender MCP** is set up on his machine, but a long build through it stopped the addon's server
+once (`ME-39`; Blender itself stayed open, with that build unsaved, and nothing has listened on
+port 9876 since): use MCP to look and for small edits, and build and render headless. To use it
+again he presses Start MCP Server in Blender's N panel.
 
 ### 5 · What is open, by priority
 
