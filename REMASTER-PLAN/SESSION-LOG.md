@@ -3276,3 +3276,32 @@ entries:
       value and skipping the fade is the smaller fault.
     evidence: globals.css reveals fade their parts; ADR-089.
 ```
+
+## 2026-10-25 · main · deployed 2d0ddaf on the owner's OK
+
+```yaml
+entries:
+  - kind: decision
+    what: Ran the Deploy workflow on 2d0ddaf after the owner's explicit instruction to deploy.
+    why: >-
+      The rule is deploy only with his explicit OK and only through the
+      workflow, which re-runs every gate on the commit it ships; his message at
+      22:23 was the OK, and main had not moved since the push.
+    evidence: gh workflow run deploy.yml --ref main -f confirm=deploy; run 40225831794; origin/main at 2d0ddaf.
+  - kind: measurement
+    what: Every step of the Deploy run succeeded, the smoke step included.
+    why: >-
+      The smoke step fails unless the dashboard's health answer names the
+      commit that was shipped, so its success is the evidence that the new
+      bundle serves.
+    evidence: gh run view 40225831794, conclusion success on every step, Smoke and the UI checks on the shipped Worker among them.
+  - kind: deviation
+    what: Could not read the Deploy run's step logs or the live hosts from the sandbox.
+    why: >-
+      The log download redirects to a host outside the sandbox's allowlist,
+      the shell's proxy refuses uwumat9.com, and a fetch of the dashboard's
+      health page asks the owner for a permission he was not there to give; so
+      the gate's counts on GitHub are not quoted, and the live check rests on
+      the smoke step.
+    evidence: gh run view --log and the jobs logs API both 403 on the redirect; curl CONNECT 403; WebFetch refused.
+```
