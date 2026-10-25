@@ -126,7 +126,7 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
   it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-25:
-  `SEC-46 · BUG-17 · INF-12 · PRD-17 · W-35 · ME-44 · CL-87 · ADR-087`).
+  `SEC-46 · BUG-17 · INF-12 · PRD-17 · W-35 · ME-45 · CL-88 · ADR-087`).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
@@ -192,7 +192,9 @@ The UI gate's verdict at `c4dd865`:
 
 On 2026-10-25, with the factory hero, on the owner's Windows machine (`next start` with the design
 preview): pages 488, motion 2, dialogs 18, menus 4, sheets 4, all with 0 findings; contrast 244 loads
-with 119 findings, the same kinds as the commit before the hero, which found 120 (`BUG-15`).
+with 119 findings, which stopped the first Deploy too (run `40170642123`). None was the words: the
+group measured each run over the font's whole line box (`BUG-15` → `CL-87`). With the middle of the
+line box measured instead: contrast 244 loads, 0 findings.
 
 ### 4 · The hero: the automation factory (ADR-086)
 
@@ -253,11 +255,7 @@ again he presses Start MCP Server in Blender's N panel.
 - Also: key rotations (د-١), the platform-admin id (د-١٤), a password-reset and invitation test
   after the deploy (د-١٥), Dependabot alerts (د-١٦), Make on his own account (د-١١, `W-22`).
 
-**B. Open in `ISSUES.md`** (12 defects in §2, 0 in §1; 13 weak-logic rows in §4):
-- **`BUG-15`:** the UI gate's contrast group finds 119–120 runs on Windows Chrome, all on dashboard
-  preview pages (the sidebar count at 4.14:1, the phone badge at ~1.0:1); the commit before the
-  hero finds the same kinds (120), so they predate it. Linux, where Deploy runs the gate, found none at
-  `c4dd865`.
+**B. Open in `ISSUES.md`** (11 defects in §2, 0 in §1; 13 weak-logic rows in §4):
 - **Product and infrastructure:**
   - `INF-9`: no n8n server to play customer zero on. The first Contabo server can be it.
   - `PRD-11`: reselling and n8n's licence (ADR-080: managed versus self-managed).
@@ -298,7 +296,10 @@ again he presses Start MCP Server in Blender's N panel.
   `settledRuns` out of `app/scripts/ui-check.mjs`, ran the contrast step on chosen paths four at
   a time, and saved the photograph of every look that failed. It is how the bar-edge flaw and
   `BUG-12` were found; rebuild it the same way if a contrast finding looks wrong.
-  **A ~1.0:1 finding is almost always a measurement artefact, not the page.**
+  **A ~1.0:1 finding is almost always a measurement artefact, not the page.** On 2026-10-25 the
+  cause of a family of them was found and fixed (`CL-87`): the gate measured the font's whole line
+  box, whose empty top and bottom reach a chip's border or a badge's edge. To check a finding,
+  photograph the exact rectangle the gate read, with the words transparent, before explaining it.
 
 ### 7 · Today's decisions, in one line each
 

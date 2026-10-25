@@ -22,9 +22,9 @@
  *            Enter puts focus inside, axe finds nothing open, Escape gives focus
  *            back to the button.
  *   contrast every page again at the first and last width, in both languages: each
- *            text run's colour against the real pixels behind it — glass
- *            included, where axe can only say "incomplete" — reaches 4.5:1
- *            (3:1 for large text).
+ *            text run's colour against the real pixels behind the middle of its
+ *            line box, where the glyphs stand — glass included, where axe can only
+ *            say "incomplete" — reaches 4.5:1 (3:1 for large text).
  *   motion   the landing with motion allowed, at the first width: what a
  *            visitor without the reduced-motion setting gets (the live hero,
  *            block-by-block scrolling) loads with no error and no axe finding.
@@ -85,6 +85,13 @@ const CONTRAST_NORMAL = 4.5;
 const CONTRAST_LARGE = 3;
 /** The share of a run's pixels allowed under the bar: its worst 5%, so one stray pixel of a neighbouring icon does not decide. */
 const CONTRAST_PERCENTILE = 0.05;
+/**
+ * What is measured of each line box: its middle, without this share at the top and at the bottom.
+ * A line box is the font's whole ascent and descent — about 1.5em for IBM Plex Sans Arabic — and
+ * its empty top and bottom reached a count chip's border, rose above a 14px badge's circle, and
+ * caught the last row of the dock a line slid under: 120 findings, none of them the words (BUG-15).
+ */
+const CONTRAST_GLYPH_BAND_INSET = 0.2;
 /** How long a viewport rests after a scroll before its words are first read (sticky bars and scroll-linked transforms). */
 const CONTRAST_SCROLL_REST_MS = 160;
 /**
@@ -592,7 +599,7 @@ function textRuns(page) {
  */
 function contrastOf(page, runs, photo) {
   return page.evaluate(
-    async ({ runs: list, png, percentile, normal, large }) => {
+    async ({ runs: list, png, percentile, inset, normal, large }) => {
       const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -614,10 +621,12 @@ function contrastOf(page, runs, photo) {
         if (alpha < 0.05) continue;
         const ratios = [];
         for (const box of run.rects) {
+          // the band the glyphs stand in, on whole pixels inside it
+          const cut = (box.bottom - box.top) * inset;
           const x0 = Math.floor(box.left * scale);
-          const y0 = Math.floor(box.top * scale);
+          const y0 = Math.ceil((box.top + cut) * scale);
           const w = Math.max(1, Math.ceil(box.right * scale) - x0);
-          const h = Math.max(1, Math.ceil(box.bottom * scale) - y0);
+          const h = Math.max(1, Math.floor((box.bottom - cut) * scale) - y0);
           const data = context.getImageData(x0, y0, w, h).data;
           for (let i = 0; i < data.length; i += 8) {
             const [br, bg, bb] = [data[i], data[i + 1], data[i + 2]];
@@ -634,7 +643,7 @@ function contrastOf(page, runs, photo) {
       }
       return found;
     },
-    { runs, png: photo.toString('base64'), percentile: CONTRAST_PERCENTILE, normal: CONTRAST_NORMAL, large: CONTRAST_LARGE },
+    { runs, png: photo.toString('base64'), percentile: CONTRAST_PERCENTILE, inset: CONTRAST_GLYPH_BAND_INSET, normal: CONTRAST_NORMAL, large: CONTRAST_LARGE },
   );
 }
 

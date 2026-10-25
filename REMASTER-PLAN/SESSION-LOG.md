@@ -2891,3 +2891,58 @@ entries:
       Hero_WHITE.png differs from the earlier one by 0.0001 of 255 on average; the
       views by 0.07 to 0.22, along edges only (sampling, not geometry).
 ```
+
+## 2026-10-25 · main · the first Deploy with the contrast group, and the gate's line boxes (BUG-15)
+
+```yaml
+entries:
+  - kind: mistake
+    what: Wrote 119 contrast findings down as pre-existing and told the owner the deploy waited only on his OK (ME-44).
+    why: >-
+      A gate does not know which findings are new, so the Deploy stopped on them
+      after 24 minutes; and the cause written down (Windows font rendering) was a
+      theory, contradicted the moment the Linux runner found the same 120.
+    evidence: >-
+      Deploy run 40170642123 on fbbc2bf, step "UI checks on the Worker that
+      ships", contrast 244 checked, 120 findings; Deploy the Worker skipped.
+  - kind: measurement
+    what: Every finding was the font's empty line box, not the words.
+    why: >-
+      Photographs of the exact rectangles the gate read showed the count chip's
+      border, the sky above a 14px badge, and the dock's last row under a line
+      that slid beneath it; the glyphs sit on 5.32 to 1 and 5.90 to 1.
+    evidence: >-
+      probe_contrast.mjs crops with and without the words; IBM Plex Sans Arabic's
+      line box is about 1.5em (14px for 9px text, 13px for 8.5px).
+  - kind: decision
+    what: The gate measures the middle of each line box, without 20 percent at the top and the bottom.
+    why: >-
+      That band is where glyphs stand in this font, so it measures what the words
+      are read against and nothing a tight component puts beside them.
+    evidence: >-
+      app/scripts/ui-check.mjs CONTRAST_GLYPH_BAND_INSET; the full contrast group on
+      the owner's machine went from 119 findings to 0.
+  - kind: rejected
+    what: Taller chips, bigger badges and darker inks so the instrument would pass.
+    why: >-
+      The product already met the bar; changing it to suit a measuring error would
+      leave the error waiting for the next tight component.
+    evidence: the chip at 5.32 to 1 and the badge at 5.90 to 1, measured by the fixed gate.
+  - kind: rejected
+    what: A higher percentile, or masking the glyphs from a second photograph.
+    why: >-
+      A higher percentile blurs every measurement; a glyph mask is exact but nearly
+      empty for text with almost no contrast, the case the check exists for.
+    evidence: CONTRAST_PERCENTILE stays 0.05; ADR-083 update.
+  - kind: measurement
+    what: The new gate still catches low contrast where the false findings were.
+    why: >-
+      A check changed to stop false alarms has to be shown to still sound for real
+      ones, in the same places.
+    evidence: >-
+      A copy of the previous gate on the two pages reproduces seven findings, the
+      new one none; injected colours read 1.38 to 1 on the chip, 2.10 to 1 on the
+      badge and 1.43 to 1 on the lede, all reported. One run with two pages in
+      parallel missed an injected colour, because a colour changed after load
+      transitions only in the page in front, which the real gate never does.
+```
