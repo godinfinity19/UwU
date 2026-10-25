@@ -3305,3 +3305,77 @@ entries:
       the smoke step.
     evidence: gh run view --log and the jobs logs API both 403 on the redirect; curl CONNECT 403; WebFetch refused.
 ```
+
+## 2026-10-26 · main · the tunnel to customer zero, BUG-18, and the ClickHouse/Confluent research
+
+```yaml
+entries:
+  - kind: decision
+    what: Set the customer-zero tunnel's route and rotated its token through the Cloudflare API myself.
+    why: >-
+      wrangler's OAuth login on the owner's PC carries connectivity (admin), which
+      covers tunnel configuration, so the only step that needed him was the DNS
+      record, which that login can only read. The tunnel token had shown in his
+      screenshot, so it was replaced and the service reinstalled with the new one.
+    evidence: >-
+      PUT cfd_tunnel configurations returned version 1; POST dns_records returned
+      Authentication error; after rotation the tunnel lists one connector and
+      https://n8n-zero.uwumat9.com/healthz answers 200.
+  - kind: measurement
+    what: The owner's connected engine read "Not connected yet" because the mapper dropped every row of his workspace.
+    why: >-
+      The fastest red loop was the real mappers run on the real production rows,
+      printing only refused field paths; it named the cause on its first run.
+    evidence: >-
+      engine_connections rows=2 mapped=0, both orgId Invalid UUID; his organisation
+      id is the seeded 00000000-0000-0000-0000-000000000001, which zod 4 .uuid()
+      rejects for lacking an RFC version digit and Postgres accepts.
+  - kind: decision
+    what: The workspace schemas validate ids with z.guid(), what Postgres's uuid type accepts.
+    why: >-
+      Postgres is the authority on an id it stores. The other .uuid() checks in the
+      app read ids Postgres generates as v4, so they were left as they are.
+    evidence: >-
+      map.test.ts regression red before and green after; production rows map 2 of
+      2; 483 tests, typecheck and lint green; commit f37e704.
+  - kind: rejected
+    what: Deleting the stale July connection to the stopped Hostinger n8n from the database.
+    why: >-
+      Deleting is the owner's call, and the product has its own remove action; once
+      the fix is live he can remove it from the page, which also exercises that path.
+    evidence: >-
+      host n8n.srv1818288.hstgr.cloud does not resolve (ENOTFOUND) yet the row
+      says connected; removeEngineConnection exists in engines/actions.ts.
+  - kind: measurement
+    what: Neither ClickHouse nor Confluent pushes anything to a browser, so live statuses cannot come from either.
+    why: >-
+      The owner linked his credits to his wish for live statuses; the vendors' own
+      pages show an analytics database and a server-side event log.
+    evidence: docs/research/clickhouse-confluent-realtime.md, every fact linked to the vendor page.
+  - kind: rejected
+    what: Building on Confluent now.
+    why: >-
+      Our event volume is near zero, its Basic cluster costs about nothing even
+      without credits, a Worker cannot keep a Kafka consumer open, and consuming over
+      its REST API is only mentioned, not documented; it would add a vendor and keys.
+    evidence: >-
+      confluent.io pricing (Basic first eCKU free, $0 starting estimate); the Kafka
+      REST page documents produce only.
+  - kind: rejected
+    what: Supabase Realtime as the live-status channel.
+    why: >-
+      Subscribing needs the user's Supabase token in browser JavaScript, and the
+      browser never holds it today; a Durable Object behind our cookie keeps that rule.
+    evidence: CLAUDE.md security notes; Durable Objects pricing page on hibernated WebSockets.
+  - kind: mistake
+    what: Handed the owner a Cloudflare step before checking my own access to Cloudflare (ME-51).
+    why: >-
+      He had to ask why I did not do it myself; the access was there for the route
+      and the token all along.
+    evidence: wrangler whoami listed connectivity (admin); the route was then set by API.
+  - kind: mistake
+    what: Answered the owner in English twice in a row (ME-52).
+    why: >-
+      Every answer to him is in Egyptian Arabic, whatever language the commands are in.
+    evidence: his reply asking whether I had started rambling.
+```
