@@ -52,8 +52,6 @@ export function LoginCard({ supabaseConfigured = true, next }: { supabaseConfigu
           className="mt-4 rounded-in border border-warning-line bg-warning-wash p-3 text-xs leading-relaxed text-warning-ink"
         >
           {t('auth.notConfigured')}
-          <code dir="ltr" className="mt-1 block font-mono">NEXT_PUBLIC_SUPABASE_URL</code>
-          <code dir="ltr" className="block font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>
         </p>
       )}
 

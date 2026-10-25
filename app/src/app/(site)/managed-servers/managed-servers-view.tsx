@@ -37,7 +37,7 @@ const EN: ServersCopy = {
   eyebrow: 'Managed servers',
   title: 'A server for your automations, without running one.',
   lede: 'We run a server dedicated to your business, powered by n8n, and you watch it from your panel. Or you install n8n yourself and let us in. You choose who holds the keys.',
-  status: 'Not ordered automatically yet. Tell us what you need and we set it up with you.',
+  status: 'Tell us what you need and we set it up with you.',
   modes: {
     eyebrow: 'Two ways',
     title: 'Who runs the engine is the whole difference.',
@@ -50,7 +50,7 @@ const AR: ServersCopy = {
   eyebrow: 'الخوادم المُدارة',
   title: 'خادم لأتمتتك، دون أن تديره بنفسك.',
   lede: 'نشغّل خادمًا مخصّصًا لعملك يعمل بـ n8n، وتراقبه من لوحتك. أو تثبّت n8n بنفسك وتسمح لنا بالدخول. وأنت تختار من يحمل المفاتيح.',
-  status: 'لا يُطلب تلقائيًا بعد. أخبرنا بما تحتاجه ونجهّزه معك.',
+  status: 'أخبرنا بما تحتاجه ونجهّزه معك.',
   modes: {
     eyebrow: 'طريقتان',
     title: 'من يشغّل المحرّك هو كل الفرق.',

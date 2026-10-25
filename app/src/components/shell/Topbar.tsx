@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { cn } from '@/lib/cn';
 import { LOCALE_META, LOCALES } from '@/lib/i18n';
 import { EASE, T } from '@/lib/motion';
-import { ACCOUNT, HELP, NAV, isActive, titleKeyFor } from '@/lib/nav';
+import { ACCOUNT, HELP, NAV, PLATFORM, isActive, titleKeyFor } from '@/lib/nav';
 import type { OrgSummary } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
 import { usePopover } from '@/lib/usePopover';
@@ -36,10 +36,13 @@ export function Topbar({
   onOpenPalette,
   activeOrg,
   orgs,
+  platformAdmin = false,
 }: {
   onOpenPalette: () => void;
   activeOrg: OrgSummary;
   orgs: OrgSummary[];
+  /** the server's answer to "is this person a platform administrator" — adds the platform page to the menu (ADR-087) */
+  platformAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const reduce = useReduce();
@@ -98,7 +101,7 @@ export function Topbar({
         <ActivityIsland />
         <LocaleSwitch />
         <OrgSwitcher active={activeOrg} orgs={orgs} />
-        <MobileMenu />
+        <MobileMenu platformAdmin={platformAdmin} />
       </div>
     </header>
   );
@@ -113,7 +116,7 @@ export function Topbar({
  * had been left out of. Portalled and hung under the button (`lib/anchor.ts`):
  * inside the blurred bar it could not blur the page behind it.
  */
-function MobileMenu() {
+function MobileMenu({ platformAdmin }: { platformAdmin: boolean }) {
   const t = useT();
   const pathname = usePathname();
   const reduce = useReduce();
@@ -122,7 +125,7 @@ function MobileMenu() {
   const sheetId = useId();
   const { panelRef, onPanelKey } = usePopover({ open, onClose: () => setOpen(false), trigger });
   const rect = useAnchorRect(trigger, open);
-  const items = [...(NAV[1]?.items ?? []), HELP, ACCOUNT];
+  const items = [...(NAV[1]?.items ?? []), HELP, ACCOUNT, ...(platformAdmin ? [PLATFORM] : [])];
 
   return (
     <div className="lg:hidden">

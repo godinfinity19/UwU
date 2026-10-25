@@ -5,7 +5,9 @@ import { isLocale, type Locale } from '@/lib/i18n';
 import { MEMBER_ROLES, type MemberRole } from '@/lib/org/types';
 import { PrefsProvider } from '@/lib/prefs';
 import { ACTIVE_FIXTURE, EMPTY_FIXTURE } from '@/lib/workspace/fixtures';
+import { platformCopy } from '@/lib/platform/copy';
 import { DashboardShell } from '@/components/shell/DashboardShell';
+import { PlatformView } from '@/app/(dashboard)/platform/platform-view';
 
 import { isPreviewPage } from './pages';
 import { PreviewPageBody } from './preview-pages';
@@ -20,6 +22,7 @@ export const dynamic = 'force-dynamic';
  *
  *   /design-preview/overview?state=empty|active&locale=en|ar&role=owner|admin|member|viewer
  *   /design-preview/workflow — the workflow viewer open over Engines, on a fixture
+ *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
  * `role` shows what a less privileged member sees — controls their role may not
  * use are not offered (the server refuses them regardless).
@@ -41,8 +44,7 @@ export default async function DesignPreviewPage(props: {
       <DashboardShell
         data={data}
         dropped={0}
-        degraded={[]}
-        failed={[]}
+        incomplete={false}
         loadedAt="2026-10-23T08:15:00.000Z"
         userName="Zac"
         email="zac@example.com"
@@ -51,8 +53,13 @@ export default async function DesignPreviewPage(props: {
         activeOrg={org}
         orgs={[org]}
         role={role}
+        platformAdmin={params.page === 'platform'}
       >
-        <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} />
+        {params.page === 'platform' ? (
+          <PlatformView copy={platformCopy(locale)} />
+        ) : (
+          <PreviewPageBody page={params.page} empty={searchParams.state === 'empty'} />
+        )}
       </DashboardShell>
     </PrefsProvider>
   );

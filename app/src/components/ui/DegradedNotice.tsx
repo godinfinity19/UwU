@@ -5,29 +5,26 @@ import { useWorkspace } from '@/lib/workspace/provider';
 import { Callout } from '@/components/ui/Callout';
 
 /**
- * Says, on the page, when the snapshot is less than the whole truth: a table
- * that is not migrated yet, a read that failed, rows that did not match the
- * schema. Silence here is how a missing migration looks like an empty workspace.
+ * Says, on the page, when the snapshot is less than the whole truth — a part
+ * of the workspace that could not be read, or items that could not be shown —
+ * so an empty section is never mistaken for an empty workspace. It says it in
+ * the customer's terms: which table, which error and which migration are in
+ * the server log (`lib/workspace/load.ts`), never on the page (ADR-087).
  */
 export function DegradedNotice() {
   const t = useT();
-  const { degraded, failed, dropped } = useWorkspace();
-  if (degraded.length === 0 && failed.length === 0 && dropped === 0) return null;
+  const { incomplete, dropped } = useWorkspace();
+  if (!incomplete && dropped === 0) return null;
 
   return (
     <div className="flex flex-col gap-2">
-      {degraded.length > 0 ? (
-        <Callout icon="info" tone="warn" title={t('state.degraded.title')}>
-          {t('state.degraded.body', { tables: degraded.join(', ') })}
+      {incomplete ? (
+        <Callout icon="alert" tone="warn" title={t('state.incomplete.title')}>
+          {t('state.incomplete.body')}
         </Callout>
       ) : null}
-      {failed.map((f) => (
-        <Callout key={f.table} icon="alert" tone="bad" title={t('state.failed.title')}>
-          {t('state.failed.body', { table: f.table, message: f.message })}
-        </Callout>
-      ))}
       {dropped > 0 ? (
-        <Callout icon="info" tone="warn" title={t('state.failed.title')}>
+        <Callout icon="info" tone="warn" title={t('state.dropped.title')}>
           {t('state.dropped', { n: dropped })}
         </Callout>
       ) : null}

@@ -10,8 +10,6 @@ import { HelpView } from '@/app/(dashboard)/help/help-view';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 import { ServersView } from '@/app/(dashboard)/servers/servers-view';
-import { HostingProviderCard } from '@/app/(dashboard)/settings/hosting-provider';
-import { KeyRotationCard } from '@/app/(dashboard)/settings/key-rotation';
 import { OrgForm } from '@/app/(dashboard)/settings/org-form';
 import { TeamClient } from '@/app/(dashboard)/team/team-client';
 import { WorkflowsView } from '@/app/(dashboard)/workflows/workflows-view';
@@ -19,7 +17,7 @@ import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useT } from '@/lib/prefs';
 import { PageHeader } from '@/components/shell/PageHeader';
 
-import type { PreviewPage } from './pages';
+import type { ClientPreviewPage } from './pages';
 import { WorkflowPreview } from './workflow-preview';
 
 /** A roster as an owner sees it: every member, every pending invitation with its link. */
@@ -40,15 +38,13 @@ function TeamPreview(): JSX.Element {
   return <TeamClient org={ORG} myRole="owner" myUserId="u-owner" members={MEMBERS} invites={INVITES} pendingCount={INVITES.length} />;
 }
 
-/** Settings as a platform administrator sees it — the only person the rotation and hosting cards are rendered for. */
+/** Settings: the organization's own name, slug and picture — nothing of the installation's (ADR-087). */
 function SettingsPreview(): JSX.Element {
   const t = useT();
   return (
     <>
       <PageHeader title={t('set.title')} lede={t('set.lede')} />
       <OrgForm org={ORG} role="owner" />
-      <KeyRotationCard />
-      <HostingProviderCard />
     </>
   );
 }
@@ -76,7 +72,7 @@ function PasswordPreview(): JSX.Element {
 }
 
 /** `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead. */
-const VIEWS: Record<PreviewPage, (props: { empty: boolean }) => JSX.Element> = {
+const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
   workflows: WorkflowsView,
@@ -91,7 +87,7 @@ const VIEWS: Record<PreviewPage, (props: { empty: boolean }) => JSX.Element> = {
   workflow: WorkflowPreview,
 };
 
-export function PreviewPageBody({ page, empty }: { page: PreviewPage; empty: boolean }) {
+export function PreviewPageBody({ page, empty }: { page: ClientPreviewPage; empty: boolean }) {
   const View = VIEWS[page];
   return <View empty={empty} />;
 }

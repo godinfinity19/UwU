@@ -20,8 +20,9 @@ import type { Database } from '@/types/db';
  *
  * A table that does not exist yet is a degraded read, not a crash: the workspace
  * tables arrive in migration 0016, which the owner applies by hand (ISSUES §3),
- * so between the deploy and the paste every collection reads empty and the
- * page says why instead of 500ing.
+ * so between the deploy and the paste every collection reads empty, the page
+ * says part of the workspace could not be read instead of 500ing, and the
+ * server log says which table and why (ADR-087).
  */
 
 const LIMITS = { connections: 50, installs: 200, runs: 200, servers: 20 } as const;
@@ -35,9 +36,9 @@ export type WorkspaceLoad = {
   data: WorkspaceData;
   /** rows a mapper refused — a schema drift signal, surfaced to owners */
   dropped: number;
-  /** tables that are not migrated yet (read as empty) */
+  /** tables that are not migrated yet (read as empty) — logged; the page gets only a flag */
   degraded: WorkspaceTable[];
-  /** errors that were neither absence nor success — surfaced, never swallowed */
+  /** errors that were neither absence nor success — logged and flagged, never swallowed */
   failed: { table: WorkspaceTable; message: string }[];
   loadedAt: string;
 };
@@ -50,8 +51,16 @@ async function read(
 ): Promise<unknown[]> {
   const { data, error } = await run();
   if (error) {
-    if (error.code && ABSENT_CODES.has(error.code)) degraded.push(table);
-    else failed.push({ table, message: error.message });
+    /* the page says only that part of the workspace could not be read
+       (ADR-087); which table, which code and what the database said belong
+       here, in the server log, for whoever runs the installation */
+    if (error.code && ABSENT_CODES.has(error.code)) {
+      degraded.push(table);
+      console.warn('[workspace] table not migrated, read as empty:', table, error.code);
+    } else {
+      failed.push({ table, message: error.message });
+      console.error('[workspace] read failed:', table, error.code ?? '', error.message);
+    }
     return [];
   }
   return data ?? [];
@@ -129,9 +138,14 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
     memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
   };
 
+  const dropped = connections.dropped + installs.dropped + runs.dropped + servers.dropped;
+  if (dropped > 0) {
+    console.warn('[workspace] rows refused by the mappers:', { connections: connections.dropped, installs: installs.dropped, runs: runs.dropped, servers: servers.dropped });
+  }
+
   return {
     data,
-    dropped: connections.dropped + installs.dropped + runs.dropped + servers.dropped,
+    dropped,
     degraded,
     failed,
     loadedAt,

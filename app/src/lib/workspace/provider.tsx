@@ -7,7 +7,7 @@ import { emitMascotEvent } from '@/components/uwu/useMascot';
 import type { UwuState } from '@/components/uwu/Uwu';
 import { nowInstant, setNow } from '@/lib/now';
 import { deriveWorkspace, type WorkspaceView } from '@/lib/workspace/derive';
-import type { WorkspaceData, WorkspaceTable } from '@/lib/workspace/types';
+import type { WorkspaceData } from '@/lib/workspace/types';
 
 /**
  * The dashboard's client store — `useWorkspace()`.
@@ -45,8 +45,8 @@ type Store = {
   stateOf: (section: Section) => SectionState;
   retry: () => void;
   dropped: number;
-  degraded: WorkspaceTable[];
-  failed: { table: WorkspaceTable; message: string }[];
+  /** a read came back missing or failed — the details are in the server log, never on the page (ADR-087) */
+  incomplete: boolean;
 
   overlay: Overlay;
   openOverlay: (o: Overlay) => void;
@@ -70,15 +70,13 @@ const MASCOT_STATE: Record<ToastTone, UwuState> = { ok: 'success', bad: 'problem
 export function WorkspaceProvider({
   data,
   dropped = 0,
-  degraded = [],
-  failed = [],
+  incomplete = false,
   loadedAt,
   children,
 }: {
   data: WorkspaceData;
   dropped?: number;
-  degraded?: WorkspaceTable[];
-  failed?: { table: WorkspaceTable; message: string }[];
+  incomplete?: boolean;
   /** when the server took this snapshot — pins every relative label to it */
   loadedAt?: string;
   children: ReactNode;
@@ -138,8 +136,7 @@ export function WorkspaceProvider({
       stateOf,
       retry,
       dropped,
-      degraded,
-      failed,
+      incomplete,
       overlay,
       openOverlay: setOverlay,
       closeOverlay: () => setOverlay({ kind: 'none' }),
@@ -149,7 +146,7 @@ export function WorkspaceProvider({
       toast,
       dismissToast: (id: number) => setToasts((list) => list.filter((t) => t.id !== id)),
     }),
-    [view, stateOf, retry, dropped, degraded, failed, overlay, activityOpen, toasts, toast],
+    [view, stateOf, retry, dropped, incomplete, overlay, activityOpen, toasts, toast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

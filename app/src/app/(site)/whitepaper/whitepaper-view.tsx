@@ -11,11 +11,13 @@ import { usePrefs } from '@/lib/prefs'
 import { RevealBlock } from '@/components/motion/Reveal'
 
 /**
- * The whitepaper (ADR-084): how the control plane is built, what it keeps and
- * what it never touches, how it is secured, how servers are offered, and what
- * comes next. Every sentence about the product is checked against the code and
- * the ADRs it cites; anything not built says so. Engine names are composed from
- * the registry, so the paper changes the day an adapter ships.
+ * The whitepaper (ADR-084): what the control plane does for a business, what
+ * it keeps and what it never touches, how accounts are protected, how servers
+ * are offered, and what comes next. It speaks in commitments, not in our
+ * machinery (ADR-087): no stack, no vendor of ours, no class names, no
+ * internal status. Every sentence about the product is checked against the
+ * code; anything not available says so. Engine names are composed from the
+ * registry, so the paper changes the day an adapter ships.
  */
 
 type Chapter = { readonly id: string; readonly title: string; readonly html: string }
@@ -29,15 +31,15 @@ const SOON_AR = soonNames('ar')
 const PAPER_EN: Paper = {
   eyebrow: 'Whitepaper',
   title: 'The automation control plane',
-  lede: 'How UwUMat9 is built, what it keeps and what it never touches, how it is secured, and where it is going.',
+  lede: 'What UwUMat9 does for a business, what it keeps and what it never touches, how your accounts are protected, and where it is going.',
   contents: 'Contents',
-  version: 'Version 1.0 · October 24, 2026',
+  version: 'Version 1.1 · October 25, 2026',
   chapters: [
     {
       id: 'abstract',
       title: 'Abstract',
       html: `<p>Automation can run most of the routine in a business, and it still asks for a programmer. UwUMat9 is an automation control plane: a layer that connects the engines businesses already use (${BUILT_EN} today), installs and watches workflows on them, and gives the owner one panel to see everything run.</p>
-<p>This paper describes how it is built, what it stores and what it never touches, how it is secured, how servers are offered, and what comes next. What is described as built exists in the code today. Everything else is marked as planned.</p>`,
+<p>This paper describes what the control plane does, what it stores and what it never touches, how accounts are protected, how servers are offered, and what comes next. What is described as available exists today. Everything else is marked as planned.</p>`,
     },
     {
       id: 'problem',
@@ -49,14 +51,13 @@ const PAPER_EN: Paper = {
       id: 'control-plane',
       title: 'A control plane, not another engine',
       html: `<p>The idea is borrowed from networking: a data plane carries the traffic, and a control plane configures and observes it. In UwUMat9 the engines are the data plane. They run the workflows and carry the data. UwUMat9 is the control plane: it connects, installs, switches and watches.</p>
-<p>Three things follow. A customer’s data stays on the engine, because the control plane never asks for it. Workflows outlive us, because they are ordinary workflows in the engine. And a customer who moves to another engine keeps the same panel.</p>
-<p>The control plane itself is a web application on Cloudflare Workers, with its data in a Supabase Postgres database where every row belongs to an organization.</p>`,
+<p>Three things follow. A customer’s data stays on the engine, because the control plane never asks for it. Workflows outlive us, because they are ordinary workflows in the engine. And a customer who moves to another engine keeps the same panel.</p>`,
     },
     {
       id: 'engines',
-      title: 'Engines behind one port',
-      html: `<p>Every engine is reached through one interface, the <code>AutomationEnginePort</code>: test a connection, list workflows, read one as a shape, install it, switch it on or off, remove it, and list its runs. Two adapters are built: <strong>n8n</strong>, over its public REST API with the instance’s key, and <strong>Make</strong>, over its API with a token for one zone. ${SOON_EN} are planned.</p>
-<p>Every adapter follows the same rules. A remote failure is a result, not an exception. Credentials are passed for each call and never kept by the adapter. The adapter decides where a key may be sent before it is stored. And every request goes through one hardened function: a timeout, no redirect followed, an answer read no further than its size limit and checked against its expected shape.</p>`,
+      title: 'The engines you already use',
+      html: `<p>UwUMat9 works with an engine through its official API, with a key or token the customer creates in that engine and can revoke there at any time. Two engines are supported today: <strong>n8n</strong>, with the instance’s API key, and <strong>Make</strong>, with a token for one zone. ${SOON_EN} are planned.</p>
+<p>From one panel, the customer can check the connection, see their workflows, open one to see its steps, switch it on or off, and follow its runs. Every engine is handled the same way, so the panel stays the same when the engine changes, and a failed call is reported in plain words rather than hidden.</p>`,
     },
     {
       id: 'data',
@@ -66,14 +67,13 @@ const PAPER_EN: Paper = {
     },
     {
       id: 'security',
-      title: 'Security model',
+      title: 'How accounts are protected',
       html: `<ul>
-<li><strong>Keys.</strong> Encrypted with <span class="whitespace-nowrap">AES-256-GCM</span> in versioned envelopes. The key that seals them can be rotated by a platform administrator without downtime.</li>
-<li><strong>Tenancy.</strong> Row-level security in Postgres keeps each organization’s rows to its members. No client role writes to the database: the server checks the person’s role, then writes for the organization.</li>
-<li><strong>Network.</strong> An engine address is resolved and checked before it is saved or called; private, internal and local addresses are refused, and redirects are not followed. Answers are capped in size and in the length of every list.</li>
-<li><strong>Abuse.</strong> Sign-in, sign-up and recovery are limited per address, and every call to an engine is paced per person.</li>
-<li><strong>Browser.</strong> A content security policy with a fresh nonce for every request, HTTPS everywhere, and no framing by other sites.</li>
-<li><strong>Process.</strong> Secrets are scanned before a change is saved and again when it is pushed; every database migration runs against a real Postgres in the tests; every page is checked in a browser before a deploy.</li>
+<li><strong>Keys.</strong> Engine keys and tokens are encrypted with <span class="whitespace-nowrap">AES-256-GCM</span> before they are stored, used only on our servers for the request that needs them, and never shown again once saved.</li>
+<li><strong>Separation.</strong> Each organization’s records are visible to its members only, and every action is checked against the person’s role on our servers, never only hidden in the interface.</li>
+<li><strong>Addresses.</strong> A key is sent only to the address it was saved for, and private or internal network addresses are refused.</li>
+<li><strong>Abuse.</strong> Sign-in, sign-up and account recovery are rate-limited, and calls to an engine are paced for each person.</li>
+<li><strong>Pages.</strong> Every page is served over HTTPS and cannot be embedded in another site.</li>
 </ul>`,
     },
     {
@@ -81,17 +81,17 @@ const PAPER_EN: Paper = {
       title: 'Two ways to have a server',
       html: `<p><strong>Managed.</strong> A server dedicated to one customer, on our provider account, billed month by month. n8n is installed on it and kept closed: no editor, no key and no shell for the customer. The customer sees settings, status, insights and analytics in the panel, and we build the workflows.</p>
 <p><strong>Self-managed.</strong> The customer installs n8n on a fresh server, from us or from any provider, and connects it. The customer builds in the editor and can take our access away at any time.</p>
-<p>Status: the hosting layer and its first provider are in the code, and the connection to the provider can be checked from the dashboard. Ordering a server when a customer pays is not built yet, so servers are arranged by hand until it is.</p>`,
+<p>Today a managed server is arranged with each customer directly. Ordering one online, at checkout, is planned.</p>`,
     },
     {
       id: 'honesty',
-      title: 'Honest status, by construction',
-      html: `<p>One registry says which engines and features are built. The site and the dashboard both read it, and a test checks it against the code in both directions: an entry marked built must have code behind it, and an entry marked planned fails the test on the day its code appears. A page cannot sell what does not exist, and a feature cannot ship without its badge changing.</p>`,
+      title: 'Honest status',
+      html: `<p>Anything that is not available yet is shown on this site and in the panel, locked and marked Soon, and is never sold as working. The day it becomes available, its label changes in both places at once.</p>`,
     },
     {
       id: 'roadmap',
       title: 'Roadmap',
-      html: `<p>Planned, in no promised order: adapters for ${SOON_EN}; ordering managed servers on payment; capability slots, to connect Google, Microsoft, Meta or a store once for every workflow that needs them; a catalogue that installs in one step; an assistant that drafts a workflow from a description; a help centre; and a Discord community. No dates are published. Each item changes from planned to built on the day its code exists.</p>`,
+      html: `<p>Planned, in no promised order: adapters for ${SOON_EN}; ordering managed servers on payment; capability slots, to connect Google, Microsoft, Meta or a store once for every workflow that needs them; a catalogue that installs in one step; an assistant that drafts a workflow from a description; a help centre; and a Discord community. No dates are published. Each item changes from planned to available on the day it works.</p>`,
     },
     {
       id: 'company',
@@ -104,15 +104,15 @@ const PAPER_EN: Paper = {
 const PAPER_AR: Paper = {
   eyebrow: 'الورقة البيضاء',
   title: 'طبقة التحكم في الأتمتة',
-  lede: 'كيف بُني UwUMat9، وما يحتفظ به وما لا يلمسه أبدًا، وكيف يُحمى، وإلى أين يتّجه.',
+  lede: 'ما يفعله UwUMat9 لأي نشاط، وما يحتفظ به وما لا يلمسه أبدًا، وكيف تُحمى حساباتك، وإلى أين يتّجه.',
   contents: 'المحتويات',
-  version: 'الإصدار 1.0 · 24 أكتوبر 2026',
+  version: 'الإصدار 1.1 · 25 أكتوبر 2026',
   chapters: [
     {
       id: 'abstract',
       title: 'ملخّص',
       html: `<p>تستطيع الأتمتة أن تدير أغلب الأعمال المتكرّرة في أي نشاط، ولا تزال تحتاج مبرمجًا. UwUMat9 طبقة تحكّم في الأتمتة: طبقة تربط المحرّكات التي تستخدمها الأعمال بالفعل (${BUILT_AR} اليوم)، وتثبّت مسارات العمل عليها وتراقبها، وتعطي صاحب العمل لوحة واحدة يرى منها كل شيء يعمل.</p>
-<p>تصف هذه الورقة كيف بُني، وما يخزّنه وما لا يلمسه أبدًا، وكيف يُحمى، وكيف تُقدَّم الخوادم، وما الذي يأتي بعد ذلك. ما يوصف بأنه مبنيّ موجود في الكود اليوم، وكل ما عداه موسوم بأنه مخطَّط.</p>`,
+<p>تصف هذه الورقة ما تفعله طبقة التحكّم، وما تخزّنه وما لا تلمسه أبدًا، وكيف تُحمى الحسابات، وكيف تُقدَّم الخوادم، وما الذي يأتي بعد ذلك. ما يوصف بأنه متاح موجود اليوم، وكل ما عداه موسوم بأنه مخطَّط.</p>`,
     },
     {
       id: 'problem',
@@ -124,14 +124,13 @@ const PAPER_AR: Paper = {
       id: 'control-plane',
       title: 'طبقة تحكّم، لا محرّك آخر',
       html: `<p>الفكرة مستعارة من الشبكات: طبقة البيانات تنقل الحركة، وطبقة التحكّم تضبطها وتراقبها. وفي UwUMat9 المحرّكات هي طبقة البيانات: هي التي تشغّل المسارات وتحمل البيانات. وUwUMat9 هو طبقة التحكّم: يربط، ويثبّت، ويشغّل ويوقف، ويراقب.</p>
-<p>ويترتّب على ذلك ثلاثة أمور. بيانات العميل تبقى على المحرّك، لأن طبقة التحكّم لا تطلبها أبدًا. والمسارات تبقى بعدنا، لأنها مسارات عادية داخل المحرّك. والعميل الذي ينتقل إلى محرّك آخر يحتفظ باللوحة نفسها.</p>
-<p>وطبقة التحكّم نفسها تطبيق ويب على Cloudflare Workers، وبياناتها في قاعدة Supabase تعمل بـ Postgres، وكل صفّ فيها ينتمي إلى مؤسسة.</p>`,
+<p>ويترتّب على ذلك ثلاثة أمور. بيانات العميل تبقى على المحرّك، لأن طبقة التحكّم لا تطلبها أبدًا. والمسارات تبقى بعدنا، لأنها مسارات عادية داخل المحرّك. والعميل الذي ينتقل إلى محرّك آخر يحتفظ باللوحة نفسها.</p>`,
     },
     {
       id: 'engines',
-      title: 'المحرّكات خلف منفذ واحد',
-      html: `<p>يُوصَل إلى كل محرّك عبر واجهة واحدة: اختبار الاتصال، وسرد المسارات، وقراءة مسار كشكل، وتثبيته، وتشغيله وإيقافه، وإزالته، وسرد تشغيلاته. وهناك موصّلان مبنيّان: <strong>n8n</strong> عبر واجهته البرمجية العامة بمفتاح النسخة، و<strong>Make</strong> عبر واجهته البرمجية برمز لمنطقة واحدة. أما ${SOON_AR} فمخطّط لها.</p>
-<p>وكل موصّل يلتزم القواعد نفسها. الفشل البعيد نتيجة لا استثناء. والاعتمادات تُمرَّر مع كل طلب ولا يحتفظ بها الموصّل. والموصّل يقرّر إلى أين يجوز إرسال المفتاح قبل حفظه. وكل طلب يمرّ عبر دالة واحدة محصّنة: مهلة زمنية، ولا تحويل يُتّبع، وإجابة لا تُقرأ بعد حدّ حجمها وتُفحص على شكلها المتوقّع.</p>`,
+      title: 'المحرّكات التي تستخدمها بالفعل',
+      html: `<p>يعمل UwUMat9 مع المحرّك عبر واجهته البرمجية الرسمية، بمفتاح أو رمز ينشئه العميل في ذلك المحرّك ويستطيع إلغاءه منه في أي وقت. والمحرّكان المدعومان اليوم: <strong>n8n</strong> بمفتاح النسخة، و<strong>Make</strong> برمز لمنطقة واحدة. أما ${SOON_AR} فمخطّط لها.</p>
+<p>ومن لوحة واحدة يستطيع العميل أن يفحص الاتصال، ويرى مساراته، ويفتح أيًّا منها ليرى خطواته، ويشغّله أو يوقفه، ويتابع تشغيلاته. وكل محرّك يُعامل بالطريقة نفسها، فتبقى اللوحة كما هي حين يتغيّر المحرّك، وأي طلب يفشل يُقال بكلام واضح ولا يُخفى.</p>`,
     },
     {
       id: 'data',
@@ -141,14 +140,13 @@ const PAPER_AR: Paper = {
     },
     {
       id: 'security',
-      title: 'نموذج الأمان',
+      title: 'كيف تُحمى الحسابات',
       html: `<ul>
-<li><strong>المفاتيح.</strong> تُشفَّر بـ <span class="whitespace-nowrap">AES-256-GCM</span> في أغلفة لها إصدارات. ومفتاح الختم نفسه يدوّره مدير المنصّة بلا توقّف.</li>
-<li><strong>عزل المؤسسات.</strong> أمان الصفوف في قاعدة البيانات يحصر صفوف كل مؤسسة في أعضائها. ولا يكتب أي دور من المتصفّح في قاعدة البيانات: الخادم يفحص دور الشخص، ثم يكتب باسم المؤسسة.</li>
-<li><strong>الشبكة.</strong> عنوان المحرّك يُحلّ ويُفحص قبل حفظه أو الاتصال به؛ والعناوين الخاصة والداخلية والمحلية مرفوضة، والتحويلات لا تُتّبع. والإجابات محدودة في حجمها وفي طول كل قائمة فيها.</li>
-<li><strong>إساءة الاستخدام.</strong> تسجيل الدخول وإنشاء الحساب والاسترداد محدودة لكل عنوان، وكل اتصال بمحرّك له إيقاع محدود لكل شخص.</li>
-<li><strong>المتصفّح.</strong> سياسة محتوى بختم جديد لكل طلب، واتصال مشفّر في كل مكان، ولا تضمين للصفحات في مواقع أخرى.</li>
-<li><strong>طريقة العمل.</strong> الأسرار تُفحص قبل حفظ أي تغيير ومرة أخرى عند رفعه؛ وكل تعديل على قاعدة البيانات يُجرَّب على Postgres حقيقي في الاختبارات؛ وكل صفحة تُفحص في متصفّح قبل النشر.</li>
+<li><strong>المفاتيح.</strong> مفاتيح المحرّكات ورموزها تُشفَّر بـ <span class="whitespace-nowrap">AES-256-GCM</span> قبل حفظها، ولا تُستخدم إلا على خوادمنا للطلب الذي يحتاجها، ولا تُعرض مرة أخرى بعد حفظها.</li>
+<li><strong>الفصل بين المؤسسات.</strong> سجلّات كل مؤسسة لا يراها إلا أعضاؤها، وكل فعل يُفحص مقابل دور صاحبه على خوادمنا، ولا يكتفي بإخفائه في الواجهة.</li>
+<li><strong>العناوين.</strong> المفتاح لا يُرسل إلا إلى العنوان الذي حُفظ له، وعناوين الشبكات الخاصة والداخلية مرفوضة.</li>
+<li><strong>إساءة الاستخدام.</strong> تسجيل الدخول وإنشاء الحساب واسترداده محدودة العدد، والاتصالات بالمحرّك لها إيقاع محدود لكل شخص.</li>
+<li><strong>الصفحات.</strong> كل صفحة تُقدَّم عبر اتصال مشفّر، ولا يمكن تضمينها في موقع آخر.</li>
 </ul>`,
     },
     {
@@ -156,17 +154,17 @@ const PAPER_AR: Paper = {
       title: 'طريقتان لتملك خادمًا',
       html: `<p><strong>مُدار.</strong> خادم مخصّص لعميل واحد، على حسابنا لدى المزوّد، يُفوتَر شهرًا بشهر. يُثبَّت عليه n8n ويبقى مغلقًا: لا محرّر ولا مفتاح ولا سطر أوامر للعميل. ويرى العميل الإعدادات والحالة والمؤشّرات والتحليلات من لوحته، ونبني نحن المسارات.</p>
 <p><strong>بإدارتك.</strong> يثبّت العميل n8n على خادم جديد، منا أو من أي مزوّد، ويربطه. ويبني في المحرّر بنفسه، ويستطيع سحب صلاحيتنا في أي وقت.</p>
-<p>الحالة: طبقة الاستضافة وأول مزوّد لها موجودان في الكود، ويمكن فحص الاتصال بالمزوّد من لوحة التحكم. أما طلب الخادم تلقائيًا حين يدفع العميل فلم يُبنَ بعد، فتُرتَّب الخوادم يدويًا حتى يُبنى.</p>`,
+<p>والخادم المُدار يُرتَّب اليوم مع كل عميل مباشرة، أما طلبه من الموقع عند الدفع فمخطّط له.</p>`,
     },
     {
       id: 'honesty',
-      title: 'حالة صادقة، بالبناء',
-      html: `<p>سجلّ واحد يقول أي المحرّكات والمزايا مبنيّ. يقرؤه الموقع ولوحة التحكم معًا، ويفحصه اختبار مقابل الكود في الاتجاهين: ما وُسم مبنيًّا لا بد أن يكون خلفه كود، وما وُسم مخطّطًا يُفشل الاختبار يوم يظهر كوده. فلا تستطيع صفحة أن تبيع ما لا يوجد، ولا تصدر ميزة دون أن تتغيّر شارتها.</p>`,
+      title: 'حالة صادقة',
+      html: `<p>كل ما لم يتوفّر بعد يظهر على هذا الموقع وفي اللوحة مقفلًا وعليه «قريبًا»، ولا يُباع أبدًا على أنه يعمل. ويوم يتوفّر، تتغيّر علامته في المكانين معًا.</p>`,
     },
     {
       id: 'roadmap',
       title: 'خارطة الطريق',
-      html: `<p>مخطّط له، دون ترتيب نعِد به: موصّلات ${SOON_AR}؛ وطلب الخوادم المُدارة عند الدفع؛ وفتحات القدرات، لربط Google أو Microsoft أو Meta أو متجر مرة واحدة لكل مسار يحتاجها؛ وكتالوج يُثبَّت بخطوة واحدة؛ ومساعد يكتب مسودة مسار من وصف؛ ومركز للمساعدة؛ ومجتمع على Discord. لا ننشر مواعيد. وكل بند ينتقل من مخطّط إلى مبنيّ يوم يوجد كوده.</p>`,
+      html: `<p>مخطّط له، دون ترتيب نعِد به: موصّلات ${SOON_AR}؛ وطلب الخوادم المُدارة عند الدفع؛ وفتحات القدرات، لربط Google أو Microsoft أو Meta أو متجر مرة واحدة لكل مسار يحتاجها؛ وكتالوج يُثبَّت بخطوة واحدة؛ ومساعد يكتب مسودة مسار من وصف؛ ومركز للمساعدة؛ ومجتمع على Discord. لا ننشر مواعيد. وكل بند ينتقل من مخطّط إلى متاح يوم يعمل.</p>`,
     },
     {
       id: 'company',

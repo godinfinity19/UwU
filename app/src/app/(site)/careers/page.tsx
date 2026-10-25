@@ -6,7 +6,8 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 
 export const metadata: Metadata = sitePageMetadata('/careers')
 
-/* The stack names engines from the registry, so this page never claims an adapter that does not exist (ADR-058). */
+/* The engines are named from the registry, so this page never claims an adapter that does not exist (ADR-058).
+   The work is described by what it builds, not by our stack or our vendors (ADR-087). */
 const BUILT = joinNames(engineNamesIn('built'), 'en')
 const BUILT_AR = joinNames(engineNamesIn('built'), 'ar')
 const MAIL = 'mailto:Support@UwUMat9.com?subject=Working%20on%20UwUMat9'
@@ -19,8 +20,8 @@ const CONTENT_EN = `<h1>Careers</h1>
 
 <h2>What the work looks like</h2>
 <ul>
-  <li><span>Next.js</span> and strict <span>TypeScript</span> on <span>Cloudflare Workers</span>, with <span>Supabase</span> for data, auth and row-level security.</li>
-  <li>Engine adapters behind one port (<span>${BUILT}</span> today), and a workspace that never stores the data inside a run.</li>
+  <li>Strict <span>TypeScript</span>, where security is part of every change rather than a pass at the end.</li>
+  <li>Connections to the engines businesses already use (<span>${BUILT}</span> today), built so the data inside a customer’s workflows stays with the customer.</li>
   <li>An interface in two complete languages, right-to-left included.</li>
 </ul>
 
@@ -34,8 +35,8 @@ const CONTENT_AR = `<h1>الوظائف</h1>
 
 <h2>كيف يبدو العمل</h2>
 <ul>
-  <li><span>Next.js</span> و<span>TypeScript</span> بإعدادات صارمة على <span>Cloudflare Workers</span>، مع <span>Supabase</span> للبيانات والمصادقة وأمان مستوى الصفوف.</li>
-  <li>موصّلات محرّكات خلف منفذ واحد (<span>${BUILT_AR}</span> اليوم)، ومساحة عمل لا تخزّن أبدًا البيانات داخل التشغيل.</li>
+  <li><span>TypeScript</span> بإعدادات صارمة، والأمان فيه جزء من كل تغيير لا مرحلة في آخره.</li>
+  <li>ربط بالمحرّكات التي تستخدمها الأعمال بالفعل (<span>${BUILT_AR}</span> اليوم)، مبنيّ بحيث تبقى البيانات داخل مسارات العميل عند العميل.</li>
   <li>واجهة بلغتين كاملتين، بما في ذلك الاتجاه من اليمين إلى اليسار.</li>
 </ul>
 

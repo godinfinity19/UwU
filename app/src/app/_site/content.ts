@@ -339,7 +339,7 @@ const EN: SiteCopy = {
   servers: {
     eyebrow: 'Managed servers',
     title: 'Rather not run an engine? We run it for you.',
-    lede: 'Two ways to have a server of your own. Neither is ordered automatically yet, so today we set it up with you.',
+    lede: 'Two ways to have a server of your own. Either way, we set it up with you.',
     more: 'About managed servers',
     modes: {
       managed: {
@@ -566,7 +566,7 @@ const AR: SiteCopy = {
   servers: {
     eyebrow: 'الخوادم المُدارة',
     title: 'لا تريد تشغيل محرّك؟ نشغّله لك.',
-    lede: 'طريقتان لتملك خادمًا خاصًا بعملك. لا تُطلب أيّ منهما تلقائيًا بعد، فنجهّزها اليوم معك.',
+    lede: 'طريقتان لتملك خادمًا خاصًا بعملك، وفي الحالتين نجهّزه معك.',
     more: 'عن الخوادم المُدارة',
     modes: {
       managed: {

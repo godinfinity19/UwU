@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
-import { HELP, NAV, isActive, type NavItem } from '@/lib/nav';
+import { HELP, NAV, PLATFORM, isActive, type NavItem } from '@/lib/nav';
 import type { MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { useView } from '@/lib/workspace/provider';
@@ -26,12 +26,15 @@ export function Sidebar({
   handle,
   avatarUrl,
   role,
+  platformAdmin = false,
 }: {
   userName: string;
   email: string;
   handle: string | null;
   avatarUrl: string | null;
   role: MemberRole;
+  /** adds the platform page beside Help, for platform administrators only (ADR-087) */
+  platformAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const view = useView();
@@ -70,7 +73,7 @@ export function Sidebar({
       </div>
 
       <div className="mt-auto flex shrink-0 flex-col gap-3 pt-2">
-        <Group label="" items={[HELP]} pathname={pathname} counts={{}} tones={{}} reduce={reduce} />
+        <Group label="" items={platformAdmin ? [HELP, PLATFORM] : [HELP]} pathname={pathname} counts={{}} tones={{}} reduce={reduce} />
         <EngineCard online={view.connected.length} />
       </div>
     </aside>

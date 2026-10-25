@@ -37,7 +37,7 @@ const FAQ_EN: FaqCopy = {
     { q: `Do I need to understand ${builtOrNames('en')}?`, a: 'No. You connect your engine once, with its address and a key, and after that you pick workflows and read a status. If you know it well, nothing is hidden from you: the engine stays yours.' },
     { q: 'What do you store?', a: 'Your engine’s address and a sealed API key, the workflows we installed, and run metadata: status, start, end and name. Not the data that flowed through a run.' },
     { q: 'Which engines work today?', a: `Built today: ${builtNames('en')}. On the roadmap, shown locked with a Soon badge until their adapters ship: ${soonNames('en')}.` },
-    { q: 'Can you run the engine for me?', a: 'Yes, that is the managed server: a server dedicated to your business and run by us, powered by n8n. Ordering one is not automated yet, so talk to us and we set it up together.' },
+    { q: 'Can you run the engine for me?', a: 'Yes, that is the managed server: a server dedicated to your business and run by us, powered by n8n. Talk to us and we set it up with you.' },
     { q: 'What does it cost?', a: 'Nothing during launch. Paid plans are shown so you can plan around them, and are marked not live until they are.' },
   ],
   groups: {
@@ -88,7 +88,7 @@ const FAQ_AR: FaqCopy = {
     { q: `هل أحتاج أن أفهم ${builtOrNames('ar')}؟`, a: 'لا. تربط محرّكك مرة واحدة بعنوانه ومفتاح، وبعدها تختار مسارات وتقرأ حالة. وإن كنت تعرفه جيدًا فلا شيء مخفيّ عنك: المحرّك يبقى ملكك.' },
     { q: 'ماذا تخزّنون؟', a: 'عنوان محرّكك ومفتاح الواجهة البرمجية مختومًا، ومسارات العمل التي ثبّتناها، وبيانات التشغيل الوصفية: الحالة والبداية والنهاية والاسم. لا البيانات التي مرّت في التشغيل.' },
     { q: 'أي المحرّكات يعمل اليوم؟', a: `المبنيّ اليوم: ${builtNames('ar')}. وعلى خارطة الطريق، معروضة مقفلة بشارة «قريبًا» حتى تصدر موصّلاتها: ${soonNames('ar')}.` },
-    { q: 'هل تشغّلون المحرّك بدلًا مني؟', a: 'نعم، هذا هو الخادم المُدار: خادم مخصّص لعملك ونديره نحن، يعمل بـ n8n. طلبه غير مؤتمت بعد، فتواصل معنا ونجهّزه معًا.' },
+    { q: 'هل تشغّلون المحرّك بدلًا مني؟', a: 'نعم، هذا هو الخادم المُدار: خادم مخصّص لعملك ونديره نحن، يعمل بـ n8n. تواصل معنا ونجهّزه معك.' },
     { q: 'كم التكلفة؟', a: 'لا شيء خلال الإطلاق. الخطط المدفوعة معروضة لتخطّط حولها، وموسومة «غير متاح بعد» حتى تصبح كذلك.' },
   ],
   groups: {

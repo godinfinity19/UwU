@@ -39,13 +39,20 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/team', labelKey: 'nav.team', icon: 'team', owns: ['/team'], keywords: ['members', 'roles', 'invite', 'فريق', 'أدوار'] },
       { href: '/billing', labelKey: 'nav.billing', icon: 'credits', keywords: ['plan', 'invoice', 'price', 'فوترة', 'خطة'] },
-      { href: '/settings', labelKey: 'nav.settings', icon: 'settings', keywords: ['security', 'rotation', 'إعدادات', 'أمان'] },
+      { href: '/settings', labelKey: 'nav.settings', icon: 'settings', keywords: ['organization', 'slug', 'إعدادات', 'مؤسسة'] },
     ],
   },
 ];
 
 export const HELP: NavItem = { href: '/help', labelKey: 'nav.help', icon: 'help', keywords: ['docs', 'faq', 'شرح', 'مساعدة'] };
 export const ACCOUNT: NavItem = { href: '/account', labelKey: 'nav.account', icon: 'user', keywords: ['profile', 'password', 'حساب'] };
+
+/**
+ * The installation's own tools (ADR-087). Shown to platform administrators
+ * only — the shell is told by the server — and kept out of `ALL_NAV`, so the
+ * command palette never offers it to anyone else; the page is a 404 for them.
+ */
+export const PLATFORM: NavItem = { href: '/platform', labelKey: 'nav.platform', icon: 'shield' };
 
 export const ALL_NAV: NavItem[] = [...NAV.flatMap((g) => g.items), HELP, ACCOUNT];
 
@@ -60,5 +67,5 @@ export function isActive(pathname: string, item: NavItem): boolean {
 
 /** the key the condensed topbar renders, resolved from the same list */
 export function titleKeyFor(pathname: string): MessageKey {
-  return ALL_NAV.find((i) => isActive(pathname, i))?.labelKey ?? 'app.name';
+  return [...ALL_NAV, PLATFORM].find((i) => isActive(pathname, i))?.labelKey ?? 'app.name';
 }

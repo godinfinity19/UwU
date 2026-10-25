@@ -25,6 +25,8 @@ export const dynamic = 'force-dynamic';
 export default async function LoginPage(props: { searchParams: Promise<{ next?: string }> }) {
   const configured = isSupabaseConfigured();
   const landing = landingPath((await props.searchParams).next);
+  // the visitor reads only that signing in is unavailable; what is missing is the operator's to read
+  if (!configured) console.error('[auth] sign-in is off: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY were not set when the app was built.');
 
   if (configured) {
     const supabase = await createSupabaseServerClient();

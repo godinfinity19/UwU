@@ -3,6 +3,7 @@ import { isSupabaseConfigured } from '@/lib/env'
 import { readLocale } from '@/lib/locale-server'
 import { PrefsProvider } from '@/lib/prefs'
 import { getActiveOrg } from '@/lib/org/active'
+import { isPlatformAdmin } from '@/lib/platform/admins'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadWorkspace } from '@/lib/workspace/load'
 import { DashboardShell } from '@/components/shell/DashboardShell'
@@ -56,8 +57,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <DashboardShell
       data={data}
       dropped={dropped}
-      degraded={degraded}
-      failed={failed}
+      incomplete={degraded.length > 0 || failed.length > 0}
       loadedAt={loadedAt}
       userName={displayName}
       email={email}
@@ -66,6 +66,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       activeOrg={active.org}
       orgs={active.orgs}
       role={active.role}
+      platformAdmin={isPlatformAdmin(user.id)}
     >
       {children}
     </DashboardShell>

@@ -8,7 +8,7 @@ import { RoleProvider } from '@/lib/org/role-context';
 import type { MemberRole, OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { WorkspaceProvider } from '@/lib/workspace/provider';
-import type { WorkspaceData, WorkspaceTable } from '@/lib/workspace/types';
+import type { WorkspaceData } from '@/lib/workspace/types';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import { MobileNav } from '@/components/shell/MobileNav';
@@ -30,8 +30,7 @@ import { Topbar } from '@/components/shell/Topbar';
 export function DashboardShell({
   data,
   dropped,
-  degraded,
-  failed,
+  incomplete,
   loadedAt,
   userName,
   email,
@@ -40,12 +39,13 @@ export function DashboardShell({
   activeOrg,
   orgs,
   role,
+  platformAdmin = false,
   children,
 }: {
   data: WorkspaceData;
   dropped: number;
-  degraded: WorkspaceTable[];
-  failed: { table: WorkspaceTable; message: string }[];
+  /** some of the workspace could not be read; the server logged which part and why */
+  incomplete: boolean;
   loadedAt: string;
   userName: string;
   email: string;
@@ -54,13 +54,15 @@ export function DashboardShell({
   activeOrg: OrgSummary;
   orgs: OrgSummary[];
   role: MemberRole;
+  /** whether the signed-in person is a platform administrator — decided on the server (ADR-087) */
+  platformAdmin?: boolean;
   children: React.ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const t = useT();
 
   return (
-    <WorkspaceProvider data={data} dropped={dropped} degraded={degraded} failed={failed} loadedAt={loadedAt}>
+    <WorkspaceProvider data={data} dropped={dropped} incomplete={incomplete} loadedAt={loadedAt}>
       <RoleProvider role={role}>
         {/* one curve for every animation in the tree, set once */}
         <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
@@ -74,10 +76,10 @@ export function DashboardShell({
           </a>
 
           <div className="mx-auto flex min-h-dvh max-w-shell">
-            <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} />
+            <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} platformAdmin={platformAdmin} />
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} />
+              <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} platformAdmin={platformAdmin} />
               <main id="main" className="flex flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
                 {children}
               </main>
