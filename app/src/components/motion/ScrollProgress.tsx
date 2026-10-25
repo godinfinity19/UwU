@@ -29,7 +29,7 @@ export function ScrollProgress() {
   return (
     <motion.div
       aria-hidden
-      className="no-print pointer-events-none fixed inset-x-0 top-0 z-50 h-hair bg-brand-500"
+      className="no-print pointer-events-none fixed inset-x-0 top-0 z-50 h-hair bg-brand-mark"
       style={{
         opacity: scrolled ? 1 : 0,
         scaleX: reduce ? scrollYProgress : smooth,

@@ -118,8 +118,14 @@ const CONTRAST_SETTLE_TRIES = 10;
  */
 const CONTRAST_SECOND_LOOK_MS = 450;
 const NO_TEXT_CLASS = 'ui-check-no-text';
+/**
+ * Words painted by a background clipped to their letters (`background-clip: text`, the living colour's word, ADR-090)
+ * stay visible when their colour goes transparent, so the photograph would hold the words themselves and measure them
+ * against their own paint (1.03:1). `textRuns` marks the element that paints them, and the photograph drops its image.
+ */
+const CLIPPED_TEXT_ATTR = 'data-ui-check-clipped';
 /** Words made transparent, and nothing else changed: no layout moves, so the photograph shows exactly what sits behind them. */
-const CONTRAST_STYLE = `html{scroll-snap-type:none!important;scroll-behavior:auto!important}html.${NO_TEXT_CLASS} *,html.${NO_TEXT_CLASS} *::before,html.${NO_TEXT_CLASS} *::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important;caret-color:transparent!important}`;
+const CONTRAST_STYLE = `html{scroll-snap-type:none!important;scroll-behavior:auto!important}html.${NO_TEXT_CLASS} *,html.${NO_TEXT_CLASS} *::before,html.${NO_TEXT_CLASS} *::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;transition:none!important;caret-color:transparent!important}html.${NO_TEXT_CLASS} [${CLIPPED_TEXT_ATTR}]{background-image:none!important}`;
 
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const BUILD_ID = process.env.UI_CHECK_BUILD ?? readFileSync(`${APP_DIR}/.next/BUILD_ID`, 'utf8').trim();
@@ -635,7 +641,7 @@ function focusNow(page) {
  * @param {import('playwright-core').Page} page
  */
 function textRuns(page) {
-  return page.evaluate(() => {
+  return page.evaluate((clipped) => {
     const clipOf = (el) => {
       let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -698,10 +704,18 @@ function textRuns(page) {
         .filter((r) => r !== null);
       if (rects.length === 0) continue;
       const style = getComputedStyle(el);
+      // a word painted by a clipped background is measured by its `color`, the paint's lightest stop; its paint leaves the photograph
+      for (let n = el; n && n !== document.body; n = n.parentElement) {
+        const own = getComputedStyle(n);
+        if (own.backgroundClip === 'text' || own.webkitBackgroundClip === 'text') {
+          n.setAttribute(clipped, '');
+          break;
+        }
+      }
       runs.push({ text: text.slice(0, 40), where: describe(el), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight) || 400, opacity: opacityOf(el), rects });
     }
     return runs;
-  });
+  }, CLIPPED_TEXT_ATTR);
 }
 
 /**
@@ -883,12 +897,12 @@ async function checkContrast(browser) {
  *
  * @param {import('playwright-core').Browser} browser
  */
-/** A wide window, where the site's scale steps above 1 (`--site-z`, globals.css). */
+/** The owner's window: a wide one, where a block is short against the screen and the next one shows. */
 const STAGE_WIDE = { width: 1920, height: 950 };
 /** How long an arriving block's objects take to all be in place: the last one's delay plus its entrance. */
 const STAGE_SETTLE_MS = 1_800;
-/** How far below its place an object waits, in the window's pixels at the widest step (`STAGE.rise` × 1.6). */
-const STAGE_RISE_PX = 72;
+/** How far below its place an object waits (`STAGE.rise`, lib/motion.ts). */
+const STAGE_RISE_PX = 44;
 
 /**
  * Every landing block, scrolled to the top of the screen under the bar: every

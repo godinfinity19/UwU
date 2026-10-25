@@ -75,7 +75,7 @@ export function OrgForm({ org, role }: { org: OrgSummary; role: MemberRole }) {
               <button
                 type="submit"
                 disabled={pending}
-                className="h-[38px] rounded-full bg-brand-600 px-5 text-body font-medium text-white transition-colors duration-150 ease-brand hover:bg-brand-700 active:scale-[0.97] disabled:opacity-60"
+                className="h-[38px] brand-fill rounded-full px-5 text-body font-medium transition-transform duration-150 ease-brand active:scale-[0.97] disabled:opacity-60"
               >
                 {pending ? t('action.saving') : t('org.form.save')}
               </button>

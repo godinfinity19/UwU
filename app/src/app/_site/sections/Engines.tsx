@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/cn';
 import { usePrefs, useT } from '@/lib/prefs';
+import { Glint } from '@/components/motion/Glint';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Spotlight } from '@/components/motion/Spotlight';
 import { EngineMark } from '@/components/ui/EngineMark';
@@ -9,7 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { BuildChip, SoonBadge } from '@/components/ui/SoonBadge';
 
 import { MoreLink } from '../MoreLink';
-import { Section, SectionHead } from '../Section';
+import { CARD_PAD, SPACE, Section, SectionHead } from '../Section';
 import { SITE_ENGINES, SITE_SURFACES, registryItemName, siteCopy } from '../content';
 
 /**
@@ -30,11 +31,11 @@ export function Engines({ onward = true, block = false }: { onward?: boolean; bl
 
   return (
     <Section id="engines" block={block ? 'engines' : undefined}>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:gap-14">
-        <div>
+      <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]')}>
+        <div className={SPACE.column}>
           <SectionHead eyebrow={copy.engines.eyebrow} title={copy.engines.title} lede={copy.engines.lede} />
           {block ? null : (
-            <RevealBlock className="mt-7 flex flex-col gap-3">
+            <RevealBlock className="flex flex-col gap-3">
               <p className="eyebrow">{copy.engines.surfaces}</p>
               <ul className="flex flex-wrap gap-2">
                 {SITE_SURFACES.map((s) => (
@@ -46,23 +47,25 @@ export function Engines({ onward = true, block = false }: { onward?: boolean; bl
             </RevealBlock>
           )}
           {onward ? (
-            <RevealBlock className="mt-7">
+            <RevealBlock>
               <MoreLink href="/features">{copy.engines.more}</MoreLink>
             </RevealBlock>
           ) : null}
         </div>
 
-        <RevealGroup className="grid gap-3 sm:grid-cols-2">
+        <RevealGroup className={cn('grid sm:grid-cols-2', SPACE.cards)}>
           {SITE_ENGINES.map((engine) => {
             const built = engine.state === 'built';
             return (
               <RevealItem key={engine.id} className="flex">
                 <Spotlight
                   className={cn(
-                    'card group flex w-full flex-col gap-5 p-5 transition-[transform,box-shadow] duration-240 ease-brand hover:-translate-y-0.5 hover:shadow-card',
+                    'card group flex w-full flex-col gap-4 transition-[transform,box-shadow] duration-240 ease-brand hover:-translate-y-0.5 hover:shadow-card',
+                    CARD_PAD,
                     !built && 'border-dashed',
                   )}
                 >
+                  {built ? <Glint /> : null}
                   <div className="flex items-start justify-between gap-3">
                     <span className="transition-transform duration-240 ease-brand group-hover:scale-105">
                       <EngineMark id={engine.id} muted={!built} size={46} />

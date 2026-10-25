@@ -3,11 +3,12 @@
 import { IconTile } from '@/app/_site/IconTile'
 import { MoreLink } from '@/app/_site/MoreLink'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section, SectionHead } from '@/app/_site/Section'
+import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { COMMUNITY_SURFACES, SITE_URLS, registryItemName } from '@/app/_site/content'
 import { faqCopy } from '@/app/_site/faq'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
+import { cn } from '@/lib/cn'
 import { stateOf } from '@/lib/engines/registry'
 import type { Locale } from '@/lib/i18n'
 import { usePrefs, useT } from '@/lib/prefs'
@@ -110,7 +111,7 @@ export function CommunityView() {
       />
 
       <Section>
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-12">
+        <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]')}>
           <SectionHead eyebrow={copy.today.eyebrow} title={copy.today.title} lede={copy.today.body} />
           <RevealBlock className="card group p-6 sm:p-8">
             <div className="flex items-center gap-3">
@@ -134,10 +135,10 @@ export function CommunityView() {
 
       <Section>
         <SectionHead eyebrow={copy.coming.eyebrow} title={copy.coming.title} lede={copy.coming.lede} />
-        <RevealGroup className="mt-10 grid gap-3 lg:grid-cols-2">
+        <RevealGroup className={cn('grid lg:grid-cols-2', SPACE.content, SPACE.cards)}>
           {COMMUNITY_SURFACES.map((id) => (
             <RevealItem key={id} className="flex">
-              <article className="card group flex w-full flex-col gap-4 p-6 sm:flex-row sm:gap-5">
+              <article className="card group flex w-full flex-col gap-4 p-6 sm:flex-row sm:gap-6">
                 <IconTile name={SURFACE_ICON[id]} tone={stateOf(id) === 'built' ? 'brand' : 'muted'} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-3">

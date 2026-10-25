@@ -2,12 +2,13 @@
 
 import { cn } from '@/lib/cn';
 import { usePrefs, useT } from '@/lib/prefs';
+import { Glint } from '@/components/motion/Glint';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 
 import { MoreLink } from '../MoreLink';
-import { Section, SectionHead } from '../Section';
+import { CARD_PAD, SPACE, Section, SectionHead } from '../Section';
 import { LIVE_PLAN, PLAN_ORDER, SITE_URLS, siteCopy, type PlanId } from '../content';
 
 /**
@@ -21,10 +22,10 @@ export function Pricing({ as = 'section', block = false }: { as?: 'section' | 'p
   const copy = siteCopy(locale).pricing;
 
   return (
-    <Section id="pricing" block={block ? 'pricing' : undefined} pad={as === 'page' ? 'page' : 'default'}>
+    <Section id="pricing" block={block ? 'pricing' : undefined}>
       <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} align="center" level={as === 'page' ? 'h1' : 'h2'} />
 
-      <RevealGroup className="mx-auto mt-8 grid max-w-[1040px] gap-4 lg:grid-cols-3">
+      <RevealGroup className={cn('grid lg:grid-cols-3', SPACE.content, SPACE.cards)}>
         {PLAN_ORDER.map((plan) => (
           <RevealItem key={plan} className="flex">
             <PlanCard plan={plan} titleLevel={as === 'page' ? 'h2' : 'h3'} />
@@ -33,7 +34,7 @@ export function Pricing({ as = 'section', block = false }: { as?: 'section' | 'p
       </RevealGroup>
 
       {as === 'section' ? (
-        <RevealBlock className="mt-5 flex justify-center">
+        <RevealBlock className="mt-8 flex justify-center">
           <MoreLink href="/pricing">{copy.more}</MoreLink>
         </RevealBlock>
       ) : null}
@@ -50,10 +51,12 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
   return (
     <article
       className={cn(
-        'card flex w-full flex-col p-6',
+        'card relative isolate flex w-full flex-col',
+        CARD_PAD,
         live && 'shadow-card ring-2 ring-brand-500/70',
       )}
     >
+      {live ? <Glint /> : null}
       <div className="flex items-center justify-between gap-3">
         <Title className="text-sub font-semibold text-ink-900">{t(`bill.plan.${plan}`)}</Title>
         {live ? null : (

@@ -21,15 +21,15 @@ const sizes: Record<Size, string> = {
 };
 
 /* Liquid Glass (ADR-060). `solid` is the ONE filled control and it is the
-   accent — brand-600 rather than brand-500 because white text on #E04F26 is
-   3.9:1 and fails AA at this size (#BE3D18 is 5.3:1). `outline` is the glass
+   accent: the living rose (`.brand-fill`, ADR-090), whose every stop holds white
+   text at 4.6:1 or better, with a shade laid over it on hover. `outline` is the glass
    capsule: a translucent pane with a light hairline and a blur, which is what
    every secondary action in the product wears. Presses scale down instead of
    translating — a control that sinks under the finger is the one motion the
    system keeps when everything else is still. */
 const variants: Record<Variant, string> = {
   solid:
-    'border-transparent bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] hover:bg-brand-700 active:scale-[0.97]',
+    'brand-fill border-transparent active:scale-[0.97]',
   outline:
     'border-white/70 bg-white/55 text-ink-700 shadow-hair backdrop-blur-glass hover:bg-white/75 hover:text-ink-900 active:scale-[0.97]',
   ghost: 'border-transparent bg-transparent text-ink-700 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',

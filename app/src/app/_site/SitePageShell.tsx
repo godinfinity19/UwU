@@ -23,7 +23,7 @@ export function SitePageShell({ children, body = 'prose' }: { children: ReactNod
   const t = useT();
 
   return (
-    <div dir={dir} lang={locale} data-site-scale className="site-root text-ink-900">
+    <div dir={dir} lang={locale} className="min-h-dvh text-ink-900">
       <a
         href="#main"
         className="sheet fixed start-4 top-3 z-50 -translate-y-24 rounded-full px-4 py-2 text-body font-semibold text-ink-900 focus:translate-y-0"
@@ -31,7 +31,7 @@ export function SitePageShell({ children, body = 'prose' }: { children: ReactNod
         {t('a11y.skip')}
       </a>
       <SiteNav />
-      <main id="main" className={cn(body === 'prose' && cn(CONTAINER, 'py-10 lg:py-16'))}>
+      <main id="main" className={cn(body === 'prose' && cn(CONTAINER, 'py-8 lg:py-12'))}>
         {body === 'prose' ? <div className="card mx-auto max-w-[820px] px-6 py-10 sm:px-12 sm:py-14">{children}</div> : children}
       </main>
       <SiteFooter />

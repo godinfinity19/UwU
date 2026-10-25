@@ -2,11 +2,12 @@
 
 import { IconTile } from '@/app/_site/IconTile'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section, SectionHead } from '@/app/_site/Section'
+import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { SITE_URLS, siteCopy } from '@/app/_site/content'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { Templates } from '@/app/_site/sections/Templates'
+import { cn } from '@/lib/cn'
 import type { Locale } from '@/lib/i18n'
 import { usePrefs, useT } from '@/lib/prefs'
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal'
@@ -84,7 +85,7 @@ export function CatalogueView() {
       <Templates onward={false} />
       <Section>
         <SectionHead eyebrow={copy.custom.eyebrow} title={copy.custom.title} lede={copy.custom.lede} />
-        <RevealGroup className="mt-10 grid gap-3 lg:grid-cols-3">
+        <RevealGroup className={cn('grid lg:grid-cols-3', SPACE.content, SPACE.cards)}>
           {copy.custom.stages.map((stage, i) => (
             <RevealItem key={stage.title} className="flex">
               <article className="card group flex w-full flex-col p-6">
@@ -92,7 +93,7 @@ export function CatalogueView() {
                   <IconTile name={stage.icon} tone={i === 0 ? 'ink' : 'brand'} />
                   <span className="ltr-num font-mono text-mono-lg font-semibold text-ink-600">{`0${i + 1}`}</span>
                 </div>
-                <h3 className="mt-5 text-sub font-semibold text-ink-900">{stage.title}</h3>
+                <h3 className="mt-4 text-sub font-semibold text-ink-900">{stage.title}</h3>
                 <p className="mt-2 text-body leading-relaxed text-ink-600">{stage.body}</p>
               </article>
             </RevealItem>

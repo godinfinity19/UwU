@@ -1,7 +1,7 @@
 'use client'
 
 import { PageIntro } from '@/app/_site/PageIntro'
-import { CONTAINER } from '@/app/_site/Section'
+import { CONTAINER, SPACE } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { LEGAL_NAME, builtNames, soonNames } from '@/app/_site/content'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
@@ -184,8 +184,8 @@ export function WhitepaperView() {
   return (
     <SitePageShell body="sections">
       <PageIntro icon="library" eyebrow={paper.eyebrow} title={paper.title} lede={paper.lede} />
-      <div className={cn(CONTAINER, 'pb-16 lg:pb-24')}>
-        <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+      <div className={cn(CONTAINER, 'pb-8 lg:pb-12')}>
+        <div className={cn(SPACE.split, 'lg:grid-cols-[220px_minmax(0,1fr)]')}>
           <nav aria-label={paper.contents} className="lg:sticky lg:top-28 lg:self-start">
             <p className="eyebrow">{paper.contents}</p>
             <ol className="mt-3 flex flex-col gap-0.5">
@@ -198,7 +198,7 @@ export function WhitepaperView() {
                 </li>
               ))}
             </ol>
-            <p className="mt-5 px-2 text-xs text-ink-600">{paper.version}</p>
+            <p className="mt-4 px-2 text-xs text-ink-600">{paper.version}</p>
           </nav>
 
           <RevealBlock>

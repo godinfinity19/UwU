@@ -3,7 +3,7 @@
 import { IconTile } from '@/app/_site/IconTile'
 import { MoreLink } from '@/app/_site/MoreLink'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section, SectionHead } from '@/app/_site/Section'
+import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { keepNamesWhole } from '@/app/_site/keep-names-whole'
 import { SITE_URLS } from '@/app/_site/content'
@@ -11,6 +11,7 @@ import { faqCopy } from '@/app/_site/faq'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { Capabilities } from '@/app/_site/sections/Capabilities'
 import { FaqList } from '@/app/_site/sections/Faq'
+import { cn } from '@/lib/cn'
 import type { Locale } from '@/lib/i18n'
 import { usePrefs } from '@/lib/prefs'
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal'
@@ -112,10 +113,10 @@ export function SecurityView() {
 
       <Section>
         <SectionHead eyebrow={copy.measures.eyebrow} title={copy.measures.title} />
-        <RevealGroup className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <RevealGroup className={cn('grid sm:grid-cols-2 lg:grid-cols-4', SPACE.content, SPACE.cards)}>
           {copy.measures.items.map((item) => (
             <RevealItem key={item.title} className="flex">
-              <article className="card group flex w-full flex-col p-5">
+              <article className="card group flex w-full flex-col p-6">
                 <IconTile name={item.icon} size="sm" />
                 <h3 className="mt-4 text-card font-semibold text-ink-900">{item.title}</h3>
                 <p className="mt-2 text-body leading-relaxed text-ink-600">{keepNamesWhole(item.body)}</p>
@@ -127,7 +128,7 @@ export function SecurityView() {
 
       <Section>
         <SectionHead eyebrow={copy.ledger.eyebrow} title={copy.ledger.title} />
-        <RevealGroup className="mt-10 grid gap-3 lg:grid-cols-2">
+        <RevealGroup className={cn('grid lg:grid-cols-2', SPACE.content, SPACE.cards)}>
           <RevealItem className="flex">
             <Ledger title={copy.ledger.stored} items={copy.ledger.storedItems} icon="check" tone="text-success-ink" />
           </RevealItem>
@@ -137,11 +138,11 @@ export function SecurityView() {
         </RevealGroup>
       </Section>
 
-      <Section pad="tight">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <div>
+      <Section>
+        <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]')}>
+          <div className={SPACE.column}>
             <SectionHead eyebrow={faq.eyebrow} title={faq.groups.security.title} />
-            <RevealBlock className="card mt-8 p-6">
+            <RevealBlock className="card p-6">
               <h3 className="text-sub font-semibold text-ink-900">{copy.report.title}</h3>
               <p className="mt-2 text-body leading-relaxed text-ink-600">{copy.report.body}</p>
               <a

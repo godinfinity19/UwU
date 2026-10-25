@@ -4,9 +4,10 @@ import Link from 'next/link'
 
 import { IconTile } from '@/app/_site/IconTile'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section } from '@/app/_site/Section'
+import { SPACE, Section } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { LEGAL_NAME, SITE_URLS, type SiteHref } from '@/app/_site/content'
+import { cn } from '@/lib/cn'
 import type { Locale } from '@/lib/i18n'
 import { usePrefs } from '@/lib/prefs'
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal'
@@ -76,7 +77,7 @@ export function LegalView() {
     <SitePageShell body="sections">
       <PageIntro icon="file" eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} />
       <Section pad="tight">
-        <RevealGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <RevealGroup className={cn('grid sm:grid-cols-2 lg:grid-cols-3', SPACE.cards)}>
           {POLICIES.map((policy) => {
             const words = copy.policies[policy.href]
             return (

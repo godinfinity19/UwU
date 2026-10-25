@@ -30,7 +30,7 @@ function wordAt(state: HeroState, reduce: boolean): TargetAndTransition {
  * on a desktop, the words leave out of the top of their masks, faster than
  * they came, and rise again on the way back (ADR-088). Words wrap freely;
  * `text-balance` on the heading evens the lines. `accent` paints the line's
- * last word in the brand ink. Under reduced motion the words fade in together,
+ * last word in the living colour (`.brand-ink`, ADR-090). Under reduced motion the words fade in together,
  * with nothing travelling.
  */
 function RisingLine({ text, delay, state, className, accent = false }: { text: string; delay: number; state: HeroState; className?: string; accent?: boolean }) {
@@ -43,7 +43,7 @@ function RisingLine({ text, delay, state, className, accent = false }: { text: s
           {at > 0 ? ' ' : null}
           <span className="inline-block overflow-hidden pb-[0.1em] align-top">
             <motion.span
-              className={cn('inline-block', accent && at === words.length - 1 && 'text-brand-600')}
+              className={cn('inline-block', accent && at === words.length - 1 && 'brand-ink')}
               initial={reduce ? { opacity: 0, y: 0 } : { opacity: 0, y: '0.9em' }}
               animate={wordAt(state, reduce)}
               transition={
@@ -63,9 +63,13 @@ function RisingLine({ text, delay, state, className, accent = false }: { text: s
 
 /**
  * The first screen (ADR-084): the brand line, a two-line promise, one sentence
- * of how, two actions — and the Eco scene beside them. Nothing else: the
+ * of how, two actions, and the Eco scene beside them. Nothing else: the
  * security points that used to sit under the buttons live on the Security page,
  * and the example workspace has its own block below.
+ *
+ * As tall as what it holds (ADR-090), one block's padding under the bar, so the
+ * next block's head shows on the first screen: a hero that fills the screen
+ * reads as the whole page, and fewer visitors scroll past it.
  *
  * It animates on MOUNT, the one block that does, because it is on screen when
  * the page arrives; on a desktop it leaves when scrolled past and comes back
@@ -83,11 +87,11 @@ export function SiteHero() {
   const rest = others.join(' ');
 
   return (
-    <section ref={hero} id="hero" data-block="hero" className="site-screen relative pb-8 pt-10 lg:flex lg:flex-col lg:justify-center lg:pb-10 lg:pt-6">
-      <div data-stage className={cn(CONTAINER, 'grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8')}>
+    <section ref={hero} id="hero" data-block="hero" className="relative py-8 lg:py-12">
+      <div data-stage className={cn(CONTAINER, 'grid items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-16')}>
         <motion.div variants={heroParent} initial="hidden" animate={state} custom={HERO_LEAD} className="max-w-[40rem]">
           <motion.p data-reveal variants={child} className="chip gap-2 py-1 pe-3 ps-1.5 text-xs font-semibold text-ink-800">
-            <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
+            <span className="bg-brand-mark grid h-5 w-5 place-items-center rounded-full text-white" aria-hidden>
               <span className="h-1.5 w-1.5 rounded-full bg-white" />
             </span>
             {copy.hero.eyebrow}
@@ -103,7 +107,7 @@ export function SiteHero() {
             <span className="font-semibold text-ink-900">{lead}</span> {rest}
           </motion.p>
 
-          <motion.div data-reveal variants={child} className="mt-9 flex flex-wrap items-center gap-3">
+          <motion.div data-reveal variants={child} className="mt-8 flex flex-wrap items-center gap-3">
             <ButtonLink href={SITE_URLS.signup} variant="solid" size="lg" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {copy.startFree}
             </ButtonLink>

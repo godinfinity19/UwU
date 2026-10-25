@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/cn';
 import { usePrefs, useT } from '@/lib/prefs';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import type { IconName } from '@/components/ui/Icon';
@@ -7,7 +8,7 @@ import type { IconName } from '@/components/ui/Icon';
 import { ExampleWorkspace } from '../ExampleWorkspace';
 import { IconTile } from '../IconTile';
 import { MoreLink } from '../MoreLink';
-import { Section, SectionHead } from '../Section';
+import { SPACE, Section, SectionHead } from '../Section';
 import { siteCopy } from '../content';
 
 /** The titles are the dashboard's own setup ladder, so the promise and the product use the same words. */
@@ -28,15 +29,15 @@ export function HowItWorks() {
 
   return (
     <Section block="how">
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] lg:items-center lg:gap-12">
-        <div>
+      <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)]')}>
+        <div className={SPACE.column}>
           <SectionHead eyebrow={copy.eyebrow} title={copy.title} />
-          <RevealGroup className="mt-8 flex flex-col gap-7">
+          <RevealGroup className="flex flex-col gap-6">
             {STEPS.map((step, i) => (
               <RevealItem key={step.key}>
                 <div className="group relative flex gap-4">
                   {/* the line that joins one step to the next, across the gap between them */}
-                  {i < STEPS.length - 1 ? <span aria-hidden className="absolute -bottom-7 start-[21px] top-14 w-px bg-ink-900/10" /> : null}
+                  {i < STEPS.length - 1 ? <span aria-hidden className="absolute -bottom-6 start-[21px] top-14 w-px bg-ink-900/10" /> : null}
                   <IconTile name={step.icon} tone={i === 0 ? 'ink' : 'brand'} />
                   <div className="pt-1">
                     <h3 className="flex items-baseline gap-2 text-sub font-semibold text-ink-900">
@@ -49,7 +50,7 @@ export function HowItWorks() {
               </RevealItem>
             ))}
           </RevealGroup>
-          <RevealBlock className="mt-8">
+          <RevealBlock>
             <MoreLink href="/how-it-works">{copy.more}</MoreLink>
           </RevealBlock>
         </div>

@@ -29,6 +29,14 @@
   --dur-med: 240ms;
   --dur-swap: 300ms;
   --dur-enter: 420ms;
+  /* the slow clocks (ADR-090): the living colour slides by one button's width
+     in 11 s; an icon draws its line in 2.2 s, twice the 1.1 s the owner found
+     too fast to follow, and again in 1.5 s on a hover */
+  --dur-flow: 11s;
+  --dur-draw: 2200ms;
+  --dur-draw-again: 1500ms;
+  --dur-sheen: 1100ms;
+  --ease-draw: cubic-bezier(0.45, 0, 0.3, 1);
 
   /* ink ladder — cool neutrals so they sit on a sky without turning muddy */
   --paper: #f7f8fc;
@@ -46,16 +54,43 @@
   --ink-100: #eceef4;
   --ink-50: #f4f5f9;
 
-  /* the one accent */
-  --brand-500: #e04f26;
-  --brand-600: #be3d18;
-  --brand-700: #982e11;
-  --brand-lift: #ff8454;
+  /* the one accent: rose (ADR-090, the owner's call on 2026-10-25: pink, light
+     pink and rose after the logo, in place of persimmon). Each step keeps the
+     luminance of the persimmon step it replaced, so every contrast the product
+     measured still holds: white on 600 is 5.4:1, 700 reads 5.4:1 on the bluest
+     sky, `lift` 8.8:1 on ink. */
+  --brand-500: #e04b7e;
+  --brand-600: #c0306a;
+  --brand-700: #98234f;
+  --brand-lift: #ff94b8;
+  /* the flow's lightest stop: what a word in the flow is measured as (`.brand-ink`) */
+  --brand-flow-light: #d0386f;
+  /* the glow under the one filled control: tight, so it reads as the button's own colour, not a bloom */
+  --shadow-brand: 0 6px 16px -8px rgba(192, 48, 106, 0.55);
+  /* The living colour: deep rose, rose, hot rose, magenta rose, twice over, so a
+     strip twice an element's width tiles without a seam when it slides by half
+     of itself (`.brand-fill`, `.brand-ink`). Every stop holds white text at 4.6:1
+     or better and reads 3.2:1 or better as large type on the sky. */
+  --brand-flow: linear-gradient(
+    100deg,
+    #b5265e 0%,
+    #c0306a 8%,
+    #d0386f 22%,
+    #c2307a 36%,
+    #b5265e 50%,
+    #c0306a 58%,
+    #d0386f 72%,
+    #c2307a 86%,
+    #b5265e 100%
+  );
+  /* a mark without words (a glyph, a dot, a rail): from deep rose to the light pink of the logo's edge */
+  --brand-mark: linear-gradient(140deg, #b5265e 0%, #e04b7e 55%, #f17198 100%);
 
   /* the cloud field — atmosphere only; never a fill, border or text colour */
   --cloud-sky: 120 168 240;
   --cloud-lilac: 182 150 240;
-  --cloud-peach: 255 170 130;
+  /* the logo's edge, a blush, where a peach sat before the accent turned rose (ADR-090) */
+  --cloud-blush: 255 172 196;
   --cloud-mint: 140 214 206;
 
   /* glass — CLEAR (ADR-083): the content panes are ninety percent see-through,
@@ -114,7 +149,7 @@
   }
 
   /* ── the cloud field ───────────────────────────────────────────────────────
-     What every pane refracts: a soft sky — azure, lilac, peach, a touch of
+     What every pane refracts: a soft sky — azure, lilac, a blush, a touch of
      mint — under translucent white clouds, on paper. No image, no filter; a
      slow transform drift on the tinted layer only, so it costs a composite
      and nothing else. `nothing between it and a card may be opaque`. */
@@ -130,7 +165,7 @@
     background:
       radial-gradient(42% 36% at 12% 18%, rgb(var(--cloud-sky) / 0.52), transparent 70%),
       radial-gradient(38% 34% at 86% 12%, rgb(var(--cloud-lilac) / 0.46), transparent 70%),
-      radial-gradient(44% 40% at 78% 82%, rgb(var(--cloud-peach) / 0.4), transparent 72%),
+      radial-gradient(44% 40% at 78% 82%, rgb(var(--cloud-blush) / 0.4), transparent 72%),
       radial-gradient(34% 30% at 18% 84%, rgb(var(--cloud-mint) / 0.34), transparent 70%),
       radial-gradient(60% 50% at 50% 50%, rgb(var(--cloud-sky) / 0.16), transparent 75%);
     animation: cloud-drift 80s var(--ease) infinite alternate;
@@ -154,7 +189,7 @@
   }
 
   ::selection {
-    background: rgba(224, 79, 38, 0.18);
+    background: rgba(224, 75, 126, 0.2);
     color: var(--ink-900);
   }
 
@@ -362,6 +397,203 @@
     );
   }
 
+  /* ── the living colour (ADR-090) ───────────────────────────────────────────
+     The one filled control, and every button painted by hand in its place, wear
+     the rose flow: a strip twice the button's width that slides by half of
+     itself, once every eleven seconds, on the compositor. The strip is placed
+     with `left`, not `inset-inline-start`: a slide to the left by half of a
+     strip anchored on the right would leave the button's right half bare. A
+     hover lays a shade over it; a press scales the button (Button.tsx). Under
+     reduced motion the strip rests where its one short run ends, which tiles
+     the same colours. */
+  .brand-fill {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: white;
+    background-color: var(--brand-600);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      var(--shadow-brand);
+  }
+  .brand-fill::before,
+  .brand-fill::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .brand-fill::before {
+    width: 200%;
+    background-image: var(--brand-flow);
+    animation: brand-flow var(--dur-flow) linear infinite;
+  }
+  .brand-fill::after {
+    right: 0;
+    background-color: rgba(18, 17, 21, 0.16);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .brand-fill:hover::after {
+      opacity: 1;
+    }
+  }
+  @keyframes brand-flow {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  /* Words in the living colour (the hero's last word): the same flow, clipped
+     to the letters. `color` is the flow's lightest stop, what a contrast check
+     reads and what forced colours or a browser without clipped backgrounds show. */
+  .brand-ink {
+    color: var(--brand-flow-light);
+  }
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .brand-ink {
+      background-image: var(--brand-flow);
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: brand-ink-flow var(--dur-flow) linear infinite;
+    }
+  }
+  @keyframes brand-ink-flow {
+    from {
+      background-position: 0% 50%;
+    }
+    to {
+      background-position: 100% 50%;
+    }
+  }
+  @media (forced-colors: active) {
+    .brand-ink {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+
+  /* a mark without words (a dot, a rail, a bar): the rose from deep to the logo's light pink */
+  .bg-brand-mark {
+    background-color: var(--brand-500);
+    background-image: var(--brand-mark);
+  }
+  /* letters as a mark (an engine's initial until its logo is in): the same rose, still */
+  .brand-mark-ink {
+    color: var(--brand-600);
+  }
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .brand-mark-ink {
+      background-image: var(--brand-mark);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+  }
+  /* An engine's own logo, no box around it (EngineMark, ADR-090): its vector file
+     is the mask and the rose is the paint, so the shape is solid, the colour is
+     ours, and the file's own colours never show. */
+  .engine-glyph {
+    display: inline-block;
+    background-image: var(--brand-mark);
+    -webkit-mask: var(--glyph) center / contain no-repeat;
+    mask: var(--glyph) center / contain no-repeat;
+  }
+  .engine-glyph-muted {
+    background-image: none;
+    background-color: var(--ink-300);
+  }
+  @media (forced-colors: active) {
+    .brand-mark-ink {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+    }
+    .engine-glyph {
+      background: CanvasText;
+    }
+  }
+
+  /* ── light on glass (ADR-090) ──────────────────────────────────────────────
+     A band of light crosses the pane the way a moving light crosses a sheet of
+     glass: a soft white core, a faint fringe of pink before it and of blue after
+     it where the glass splits the light, and a small flare where the band meets
+     the top edge. Once every three seconds or so, each pane on a period and a
+     phase of its own (`components/motion/Glint.tsx`), so no two keep time. Under
+     the pane's words (z-index -1 in the pane's own stacking context), so a word
+     never washes out; on an ink pane, a tenth as bright. Only the transform
+     moves. Gone with reduced motion or reduced transparency. */
+  .glint {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    /* WebKit clips a moving child to rounded corners only when the clipping box is a layer of its own */
+    isolation: isolate;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .glint::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(56px 34px at 50% 0%, rgba(255, 255, 255, 0.75), transparent 72%), /* ds-allow-hardcode: the flare's own size, a property of the effect, not of the layout */
+      linear-gradient(
+        112deg,
+        transparent 38%,
+        rgba(255, 196, 218, 0.22) 45%,
+        rgba(255, 255, 255, 0.6) 50%,
+        rgba(196, 226, 255, 0.22) 55%,
+        transparent 62%
+      );
+    transform: translateX(-130%);
+    animation: glint var(--glint-period, 3s) var(--glint-delay, 0s) infinite;
+  }
+  .glint-ink::before {
+    background:
+      radial-gradient(56px 34px at 50% 0%, rgba(255, 255, 255, 0.16), transparent 72%), /* ds-allow-hardcode: the flare's own size, as above */
+      linear-gradient(
+        112deg,
+        transparent 38%,
+        rgba(255, 148, 184, 0.07) 45%,
+        rgba(255, 255, 255, 0.11) 50%,
+        rgba(150, 196, 255, 0.07) 55%,
+        transparent 62%
+      );
+  }
+  /* the sweep takes the first two fifths of the period; the rest is still glass */
+  @keyframes glint {
+    0% {
+      transform: translateX(-130%);
+      animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+    }
+    40%,
+    100% {
+      transform: translateX(130%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
+    .glint {
+      display: none;
+    }
+  }
+
+  /* the flat logo that signs the last ask (CallToAction): a soft rose light behind it, as if lit from the pane */
+  .cta-seal::before {
+    content: '';
+    position: absolute;
+    inset: 12%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 148, 184, 0.34), rgba(224, 75, 126, 0.12) 60%, transparent);
+    filter: blur(18px); /* ds-allow-hardcode: the glow's softness, a property of the effect */
+  }
+
   /* ── the icon tile (ADR-084): an icon on its own pane, drawn as it arrives ──
      Each stroke carries its own length as `--len` (IconTile measures it), so
      one dash runs it in end to end. At rest — before its block arrives, after
@@ -426,22 +658,27 @@
     .group:hover .icon-tile::after,
     .icon-tile:hover::after {
       transform: translateX(70%);
-      transition: transform 760ms var(--ease);
+      transition: transform var(--dur-sheen) var(--ease-draw);
     }
     .group:hover .icon-tile .icon-draw > *,
     .icon-tile:hover .icon-draw > * {
       animation-name: icon-draw-again;
-      animation-duration: 900ms;
-      animation-timing-function: var(--ease);
+      animation-duration: var(--dur-draw-again);
+      animation-timing-function: var(--ease-draw);
       animation-fill-mode: both;
     }
   }
+  /* The first draw (ADR-090: the owner found it too fast to follow). Slow and
+     even, so the eye rides the pen: an ease-in-out, not the interface's curve,
+     which is spent in its first third and would leave the stroke to crawl the
+     rest; a stroke drawn after another starts a little later (`--stroke`,
+     IconTile), so a glyph is drawn in the order it is read. */
   @media (prefers-reduced-motion: no-preference) {
     .icon-tile[data-drawn='in'] .icon-draw > * {
       animation-name: icon-draw;
-      animation-duration: 1100ms;
-      animation-delay: 120ms;
-      animation-timing-function: var(--ease);
+      animation-duration: var(--dur-draw);
+      animation-delay: calc(var(--dur-fast) + var(--stroke, 0) * var(--dur-fast));
+      animation-timing-function: var(--ease-draw);
       animation-fill-mode: both;
     }
   }
@@ -676,96 +913,6 @@
   80%,
   100% {
     transform: translate3d(0, -5vh, 0) scale(0.96);
-  }
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   THE SITE'S SCALE (ADR-088) — the public site is composed at 1440 x 900, and
-   on a bigger screen it grows as a whole instead of floating small in the
-   sky: type, panes, gaps and the bar together, through `zoom` on its root
-   (`data-site-scale`). A step is allowed once the window has 1480px of width
-   and 700px of height for each (the hero, its first screen, and the bar must
-   still fit). Quantised to 0.05 so the page never re-flows by a hair on a
-   resize. A length in viewport units inside the zoomed tree is zoomed too, so
-   those divide by the step (`.site-screen`, `.site-root`).
-   ══════════════════════════════════════════════════════════════════════════ */
-:root {
-  --site-z: 1;
-}
-@media (min-width: 1554px) and (min-height: 735px) {
-  :root {
-    --site-z: 1.05;
-  }
-}
-@media (min-width: 1629px) and (min-height: 771px) {
-  :root {
-    --site-z: 1.1;
-  }
-}
-@media (min-width: 1702px) and (min-height: 805px) {
-  :root {
-    --site-z: 1.15;
-  }
-}
-@media (min-width: 1776px) and (min-height: 840px) {
-  :root {
-    --site-z: 1.2;
-  }
-}
-@media (min-width: 1850px) and (min-height: 875px) {
-  :root {
-    --site-z: 1.25;
-  }
-}
-@media (min-width: 1924px) and (min-height: 910px) {
-  :root {
-    --site-z: 1.3;
-  }
-}
-@media (min-width: 1999px) and (min-height: 946px) {
-  :root {
-    --site-z: 1.35;
-  }
-}
-@media (min-width: 2072px) and (min-height: 980px) {
-  :root {
-    --site-z: 1.4;
-  }
-}
-@media (min-width: 2146px) and (min-height: 1015px) {
-  :root {
-    --site-z: 1.45;
-  }
-}
-@media (min-width: 2220px) and (min-height: 1050px) {
-  :root {
-    --site-z: 1.5;
-  }
-}
-@media (min-width: 2294px) and (min-height: 1085px) {
-  :root {
-    --site-z: 1.55;
-  }
-}
-@media (min-width: 2368px) and (min-height: 1120px) {
-  :root {
-    --site-z: 1.6;
-  }
-}
-[data-site-scale] {
-  zoom: var(--site-z);
-}
-.site-root {
-  min-height: calc(100dvh / var(--site-z));
-}
-html:has([data-site-scale]) {
-  scroll-padding-top: calc(88px * var(--site-z)); /* ds-allow-hardcode: the bar's height, the same 88px as `html` above */
-}
-/* One screen under the bar, whatever the step: 100svh is zoomed with the tree,
-   so it is divided back, and the bar's 88px is in the tree's own pixels. */
-@media (min-width: 1024px) {
-  .site-screen {
-    min-height: calc(100svh / var(--site-z) - 88px); /* ds-allow-hardcode: the bar's height in the tree's own pixels */
   }
 }
 

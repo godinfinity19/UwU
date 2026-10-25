@@ -1,13 +1,15 @@
 'use client';
 
+import { cn } from '@/lib/cn';
 import { usePrefs } from '@/lib/prefs';
+import { Glint } from '@/components/motion/Glint';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 
 import { IconTile } from '../IconTile';
 import { MoreLink } from '../MoreLink';
-import { Section, SectionHead } from '../Section';
+import { CARD_PAD, SPACE, Section, SectionHead } from '../Section';
 import { keepNamesWhole } from '../keep-names-whole';
 import { SITE_URLS } from '../content';
 import { faqCopy, type Faq as FaqItem } from '../faq';
@@ -19,16 +21,17 @@ export function Faq({ block = false }: { block?: boolean }) {
 
   return (
     <Section id="faq" block={block ? 'faq' : undefined}>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <div>
+      <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]')}>
+        <div className={SPACE.column}>
           <SectionHead eyebrow={copy.eyebrow} title={copy.title} />
-          <RevealBlock className="mt-6">
+          <RevealBlock>
             <MoreLink href="/faq">{copy.more}</MoreLink>
           </RevealBlock>
           {/* a pane of its own, not a tile: it holds a glass button, and a box that holds glass inside a reveal must be glass
               itself to fade with it (globals.css, "reveals fade their parts") */}
-          <RevealBlock className="mt-10" delay={0.08}>
-            <div className="card flex flex-col gap-4 p-6">
+          <RevealBlock delay={0.08}>
+            <div className={cn('card relative isolate flex flex-col gap-4', CARD_PAD)}>
+              <Glint />
               <div className="flex items-center gap-3">
                 <IconTile name="chat" tone="ink" />
                 <h3 className="text-sub font-semibold text-ink-900">{copy.ask.title}</h3>
@@ -54,7 +57,7 @@ export function Faq({ block = false }: { block?: boolean }) {
  */
 export function FaqList({ items, openFirst = false }: { items: readonly FaqItem[]; openFirst?: boolean }) {
   return (
-    <RevealGroup className="flex flex-col gap-3">
+    <RevealGroup className={cn('flex flex-col', SPACE.cards)}>
       {items.map((item, i) => (
         <RevealItem key={item.q}>
           <details open={openFirst && i === 0} className="group card overflow-hidden p-0 [&_summary::-webkit-details-marker]:hidden">

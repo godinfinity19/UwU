@@ -110,7 +110,7 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
             >
               <button
                 type="submit"
-                className="h-[40px] w-full rounded-full bg-brand-600 text-body font-medium text-white transition-colors duration-150 ease-brand hover:bg-brand-700 active:scale-[0.97]"
+                className="h-[40px] w-full brand-fill rounded-full text-body font-medium transition-transform duration-150 ease-brand active:scale-[0.97]"
               >
                 {t('invite.accept')}
               </button>

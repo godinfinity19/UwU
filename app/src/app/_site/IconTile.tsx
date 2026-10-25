@@ -34,29 +34,38 @@ const DASH_OVERRUN = 1;
  * Decorative: the words beside it name the thing.
  *
  * Each stroke's length is measured when the tile first comes into view, where it
- * is surely rendered, and handed to the stylesheet as `--len`; then `data-drawn`
- * starts the draw. Both are written on the element, not rendered, so nothing
- * re-renders and the icon is whole until the measure lands. `pathLength` was the
- * first try: it leaves a seam where a closed stroke's dash ends (ISSUES `ME-34`).
+ * is surely rendered, and handed to the stylesheet as `--len`, with its place in
+ * the glyph as `--stroke` (a later stroke starts a little later, so the glyph is
+ * drawn in the order it is read, ADR-090); then `data-drawn` starts the draw. All
+ * of it is written on the element, not rendered, so nothing re-renders and the
+ * icon is whole until the measure lands. `pathLength` was the first try: it
+ * leaves a seam where a closed stroke's dash ends (ISSUES `ME-34`).
  */
 export function IconTile({ name, size = 'md', tone = 'brand', className }: { name: IconName; size?: keyof typeof SIZE; tone?: keyof typeof TONE; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const lastStroke = useRef<Element | null>(null);
   const seen = useInView(ref, { once: true, margin: '0px 0px -10% 0px' });
 
   // before paint, so the draw starts on the frame the tile is seen, with no flash of the whole icon first
   useLayoutEffect(() => {
     const tile = ref.current;
     if (!seen || !tile) return;
+    let stroke = 0;
     for (const shape of tile.querySelectorAll('svg > *')) {
       if (!(shape instanceof SVGGeometryElement)) continue;
       const length = shape.getTotalLength();
-      if (length > 0) shape.style.setProperty('--len', String(Math.ceil(length) + DASH_OVERRUN));
+      if (length <= 0) continue;
+      shape.style.setProperty('--len', String(Math.ceil(length) + DASH_OVERRUN));
+      shape.style.setProperty('--stroke', String(stroke));
+      stroke += 1;
+      lastStroke.current = shape;
     }
     tile.dataset.drawn = 'in';
   }, [seen]);
 
-  // the first draw is over: from here only a hover draws it again
+  // the first draw is over once its last stroke is: from here only a hover draws it again
   const settle = (event: AnimationEvent<HTMLSpanElement>) => {
+    if (event.target !== lastStroke.current) return;
     event.currentTarget.dataset.drawn = 'done';
   };
 

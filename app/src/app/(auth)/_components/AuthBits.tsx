@@ -358,7 +358,7 @@ export function AuthSubmit({ label, pending }: { label: string; pending: string 
       type="submit"
       aria-busy={busy}
       disabled={busy}
-      className="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-full bg-brand-600 px-4 text-card font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-[background-color,transform] duration-150 ease-brand hover:bg-brand-700 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex h-[42px] w-full items-center justify-center gap-2 brand-fill rounded-full px-4 text-card font-semibold transition-transform duration-150 ease-brand active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {busy ? <Icon name="spinner" size={16} className="animate-spin text-brand-lift" /> : null}
       <span>{busy ? pending : label}</span>

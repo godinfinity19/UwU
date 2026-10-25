@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/cn';
 import { usePrefs, useT } from '@/lib/prefs';
+import { Glint } from '@/components/motion/Glint';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -9,7 +10,7 @@ import { SoonBadge } from '@/components/ui/SoonBadge';
 
 import { IconTile } from '../IconTile';
 import { MoreLink } from '../MoreLink';
-import { Section, SectionHead } from '../Section';
+import { CARD_PAD, SPACE, Section, SectionHead } from '../Section';
 import { SERVER_MODES, SITE_URLS, siteCopy, type ServerMode } from '../content';
 
 const MODE_ICON: Record<ServerMode, IconName> = { managed: 'server', selfManaged: 'key' };
@@ -27,13 +28,10 @@ export function Servers({ onward = true, block = false }: { onward?: boolean; bl
 
   return (
     <Section id="servers" block={block ? 'servers' : undefined}>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-14">
-        <div>
-          <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} />
-          <RevealBlock className="mt-6">
-            <SoonBadge id="managedServers" />
-          </RevealBlock>
-          <RevealBlock className="mt-7">
+      <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]')}>
+        <div className={SPACE.column}>
+          <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} badge={<SoonBadge id="managedServers" />} />
+          <RevealBlock>
             <p className="eyebrow">{copy.steps.title}</p>
             <ol className="mt-3 flex flex-col gap-2.5">
               {copy.steps.items.map((step, i) => (
@@ -44,7 +42,7 @@ export function Servers({ onward = true, block = false }: { onward?: boolean; bl
               ))}
             </ol>
           </RevealBlock>
-          <RevealBlock className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <RevealBlock className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <ButtonLink href={SITE_URLS.contact} variant="solid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {t('action.contactSales')}
             </ButtonLink>
@@ -52,7 +50,7 @@ export function Servers({ onward = true, block = false }: { onward?: boolean; bl
           </RevealBlock>
         </div>
 
-        <RevealGroup className="grid gap-3">
+        <RevealGroup className={cn('grid', SPACE.cards)}>
           {SERVER_MODES.map((mode) => (
             <RevealItem key={mode} className="flex">
               <ModeCard mode={mode} />
@@ -69,7 +67,8 @@ export function ModeCard({ mode }: { mode: ServerMode }) {
   const copy = siteCopy(locale).servers.modes[mode];
   const ink = mode === 'managed';
   return (
-    <article className={cn('group flex w-full flex-col gap-4 rounded-card p-6 sm:flex-row sm:gap-5', ink ? 'on-ink' : 'card')}>
+    <article className={cn('group relative isolate flex w-full flex-col gap-4 rounded-card sm:flex-row sm:gap-6', CARD_PAD, ink ? 'on-ink' : 'card')}>
+      <Glint tone={ink ? 'ink' : 'glass'} />
       <IconTile name={MODE_ICON[mode]} tone={ink ? 'onInk' : 'ink'} />
       <div className="min-w-0 flex-1">
         <p className={cn('font-mono text-mono-sm uppercase ltr:tracking-wide', ink ? 'text-white/70' : 'text-ink-600')}>{copy.name}</p>

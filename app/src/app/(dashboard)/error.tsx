@@ -21,7 +21,7 @@ import { useT } from '@/lib/prefs'
 import { isFromEarlierBuild } from '@/lib/stale-build'
 
 const BUTTON =
-  'mt-2 grid h-11 place-items-center rounded-full bg-brand-600 px-6 text-body font-medium text-white transition-colors duration-150 ease-brand hover:bg-brand-700 active:scale-[0.97]'
+  'mt-2 grid h-11 place-items-center brand-fill rounded-full px-6 text-body font-medium transition-transform duration-150 ease-brand active:scale-[0.97]'
 
 export default function DashboardError({
   error,

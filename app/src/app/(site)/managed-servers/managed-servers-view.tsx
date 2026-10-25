@@ -2,13 +2,14 @@
 
 import { IconTile } from '@/app/_site/IconTile'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section, SectionHead } from '@/app/_site/Section'
+import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { SERVER_MODES, SITE_URLS } from '@/app/_site/content'
 import { faqCopy } from '@/app/_site/faq'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { FaqList } from '@/app/_site/sections/Faq'
 import { ModeCard } from '@/app/_site/sections/Servers'
+import { cn } from '@/lib/cn'
 import type { Locale } from '@/lib/i18n'
 import { usePrefs, useT } from '@/lib/prefs'
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal'
@@ -90,7 +91,7 @@ export function ManagedServersView() {
 
       <Section>
         <SectionHead eyebrow={copy.modes.eyebrow} title={copy.modes.title} lede={copy.modes.lede} />
-        <RevealGroup className="mt-10 grid gap-3 lg:grid-cols-2">
+        <RevealGroup className={cn('grid lg:grid-cols-2', SPACE.content, SPACE.cards)}>
           {SERVER_MODES.map((mode) => (
             <RevealItem key={mode} className="flex">
               <ModeCard mode={mode} />
@@ -101,12 +102,12 @@ export function ManagedServersView() {
 
       <Section>
         <SectionHead eyebrow={copy.points.eyebrow} title={copy.points.title} />
-        <RevealGroup className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <RevealGroup className={cn('grid sm:grid-cols-2 lg:grid-cols-4', SPACE.content, SPACE.cards)}>
           {POINTS.map((point) => (
             <RevealItem key={point.key} className="flex">
               <article className="card group flex w-full flex-col p-6">
                 <IconTile name={point.icon} />
-                <h3 className="mt-5 text-sub font-semibold text-ink-900">{t(point.key)}</h3>
+                <h3 className="mt-4 text-sub font-semibold text-ink-900">{t(point.key)}</h3>
                 <p className="mt-2 text-body leading-relaxed text-ink-600">{t(`${point.key}.sub`)}</p>
               </article>
             </RevealItem>
@@ -114,8 +115,8 @@ export function ManagedServersView() {
         </RevealGroup>
       </Section>
 
-      <Section pad="tight">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+      <Section>
+        <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]')}>
           <SectionHead eyebrow={faq.eyebrow} title={faq.groups.servers.title} />
           <FaqList items={faq.groups.servers.items} />
         </div>

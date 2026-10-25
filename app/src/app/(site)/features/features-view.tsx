@@ -2,7 +2,7 @@
 
 import { ExampleWorkspace } from '@/app/_site/ExampleWorkspace'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section, SectionHead } from '@/app/_site/Section'
+import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { SITE_URLS, siteCopy } from '@/app/_site/content'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
@@ -10,6 +10,7 @@ import { Capabilities } from '@/app/_site/sections/Capabilities'
 import { Engines } from '@/app/_site/sections/Engines'
 import { Servers } from '@/app/_site/sections/Servers'
 import { Templates } from '@/app/_site/sections/Templates'
+import { cn } from '@/lib/cn'
 import type { Locale } from '@/lib/i18n'
 import { usePrefs } from '@/lib/prefs'
 import { RevealBlock } from '@/components/motion/Reveal'
@@ -74,7 +75,7 @@ export function FeaturesView() {
       <Capabilities />
       <Engines onward={false} />
       <Section>
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:items-center lg:gap-12">
+        <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]')}>
           <SectionHead eyebrow={copy.example.eyebrow} title={copy.example.title} lede={copy.example.lede} />
           <RevealBlock delay={0.06}>
             <ExampleWorkspace />

@@ -52,11 +52,8 @@ export function Spotlight({
     /* `currentTarget` is the wrapper itself; `target` could be any descendant, and
        measuring the descendant would put the light wherever a nested card starts */
     const r = el.getBoundingClientRect();
-    /* the pointer and the box are in the window's pixels, the light is drawn in
-       the element's own: on the public site's zoomed root (ADR-088) they differ */
-    const zoom = 'currentCSSZoom' in el && typeof el.currentCSSZoom === 'number' && el.currentCSSZoom > 0 ? el.currentCSSZoom : 1;
-    el.style.setProperty('--sx', `${(e.clientX - r.left) / zoom}px`);
-    el.style.setProperty('--sy', `${(e.clientY - r.top) / zoom}px`);
+    el.style.setProperty('--sx', `${e.clientX - r.left}px`);
+    el.style.setProperty('--sy', `${e.clientY - r.top}px`);
     el.style.setProperty('--sl', '1');
   };
 

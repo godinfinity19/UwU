@@ -176,7 +176,7 @@ export function TeamClient({
               <button
                 type="submit"
                 disabled={pending}
-                className="h-[38px] rounded-full bg-brand-600 px-4 text-body font-medium text-white transition-colors duration-150 ease-brand hover:bg-brand-700 disabled:opacity-60"
+                className="h-[38px] brand-fill rounded-full px-4 text-body font-medium transition-transform duration-150 ease-brand active:scale-[0.97] disabled:opacity-60"
               >
                 {pending ? t('action.working') : t('team.invite.submit')}
               </button>

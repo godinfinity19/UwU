@@ -22,7 +22,7 @@ export function SiteFooter() {
   const copy = siteCopy(locale);
 
   return (
-    <footer className="mt-10 pb-8">
+    <footer className="mt-8 pb-8 lg:mt-12">
       <div className={CONTAINER}>
         <div className="card px-6 py-10 sm:px-10">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">

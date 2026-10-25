@@ -116,37 +116,44 @@ export function HeroVisual() {
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative aspect-square w-full max-w-[300px] sm:max-w-[420px] lg:max-w-[560px]" aria-hidden>
-        {/* eslint-disable-next-line @next/next/no-img-element -- reason: a fixed still served as is; `/_next/image` returns the original file on Workers (CLAUDE.md, the Logomark note) */}
-        <img
-          src={ECO_STILL.large}
-          srcSet={`${ECO_STILL.small} 640w, ${ECO_STILL.large} ${ECO_STILL.size}w`}
-          sizes="(min-width: 1024px) 560px, (min-width: 640px) 420px, 300px"
-          width={ECO_STILL.size}
-          height={ECO_STILL.size}
-          alt=""
-          decoding="async"
-          draggable={false}
-          className={cn('absolute inset-0 h-full w-full select-none object-contain', layer === 'playing' && 'invisible')}
-        />
-        {/* the still stays opaque under the paused video until it is covered: fading both at once would thin the picture */}
-        <video
-          ref={video}
-          muted
-          loop
-          playsInline
-          preload="none"
-          disablePictureInPicture
-          width={ECO_STILL.size}
-          height={ECO_STILL.size}
-          className={cn(
-            'absolute inset-0 h-full w-full select-none object-contain opacity-0 transition-opacity duration-700 ease-brand',
-            layer !== 'still' && 'opacity-100',
-          )}
-        />
+      {/* The render is square, and its top and bottom fifths are empty sky (the scene spans 19.6% to 80.3% of it,
+          still and loop alike). The square keeps its size and overlaps the space around it by those bands, so the
+          words beside it align with the factory, not with the empty band above it, and the legend sits under the
+          factory. A margin in percent is a share of the width of the box it sits in: the wrapper is exactly the
+          square's width, so -18% is 18% of the square. */}
+      <div className="w-full max-w-[300px] sm:max-w-[420px] lg:max-w-[560px]">
+        <div className="pointer-events-none relative -my-[18%] aspect-square w-full" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element -- reason: a fixed still served as is; `/_next/image` returns the original file on Workers (CLAUDE.md, the Logomark note) */}
+          <img
+            src={ECO_STILL.large}
+            srcSet={`${ECO_STILL.small} 640w, ${ECO_STILL.large} ${ECO_STILL.size}w`}
+            sizes="(min-width: 1024px) 560px, (min-width: 640px) 420px, 300px"
+            width={ECO_STILL.size}
+            height={ECO_STILL.size}
+            alt=""
+            decoding="async"
+            draggable={false}
+            className={cn('absolute inset-0 h-full w-full select-none object-contain', layer === 'playing' && 'invisible')}
+          />
+          {/* the still stays opaque under the paused video until it is covered: fading both at once would thin the picture */}
+          <video
+            ref={video}
+            muted
+            loop
+            playsInline
+            preload="none"
+            disablePictureInPicture
+            width={ECO_STILL.size}
+            height={ECO_STILL.size}
+            className={cn(
+              'absolute inset-0 h-full w-full select-none object-contain opacity-0 transition-opacity duration-700 ease-brand',
+              layer !== 'still' && 'opacity-100',
+            )}
+          />
+        </div>
       </div>
 
-      <div className="mt-2 flex flex-col items-center gap-2">
+      <div className="mt-4 flex flex-col items-center gap-2">
         <p className="eyebrow">{copy.legend}</p>
         <ul className="flex flex-wrap justify-center gap-1.5">
           {SITE_ENGINES.map((engine) => (

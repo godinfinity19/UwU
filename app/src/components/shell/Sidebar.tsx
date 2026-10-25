@@ -118,12 +118,12 @@ function Group({
             >
               {on ? (
                 reduce ? (
-                  <span className="absolute inset-y-[9px] start-0 w-[3px] rounded-full bg-brand-500" />
+                  <span className="absolute inset-y-[9px] start-0 w-[3px] rounded-full bg-brand-mark" />
                 ) : (
                   <motion.span
                     layoutId="nav-rail"
                     transition={T.med}
-                    className="absolute inset-y-[9px] start-0 w-[3px] rounded-full bg-brand-500"
+                    className="absolute inset-y-[9px] start-0 w-[3px] rounded-full bg-brand-mark"
                   />
                 )
               ) : null}

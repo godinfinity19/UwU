@@ -53,7 +53,7 @@ export function SectionRail() {
                   aria-hidden
                   className={cn(
                     'h-[3px] w-6 rounded-full transition-[transform,background-color] duration-240 ease-brand ltr:origin-right rtl:origin-left',
-                    active ? 'bg-brand-500' : 'scale-x-50 bg-ink-300 group-hover/rail:bg-ink-500',
+                    active ? 'bg-brand-mark' : 'scale-x-50 bg-ink-300 group-hover/rail:bg-ink-500',
                   )}
                 />
               </a>

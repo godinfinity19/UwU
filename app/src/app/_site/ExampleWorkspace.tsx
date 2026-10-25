@@ -7,6 +7,7 @@ import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
+import { Glint } from '@/components/motion/Glint';
 import { useReduce } from '@/components/motion/reduce';
 import { EngineMark } from '@/components/ui/EngineMark';
 import { Icon } from '@/components/ui/Icon';
@@ -57,7 +58,8 @@ export function ExampleWorkspace({ className }: { className?: string }) {
   const business = copy.businesses[current];
 
   return (
-    <div className={cn('card relative overflow-hidden p-0 shadow-card', className)}>
+    <div className={cn('card relative isolate overflow-hidden p-0 shadow-card', className)}>
+      <Glint />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-900/[0.06] px-4 py-3 sm:px-5">
         <p className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700">
           <span className="rounded-full bg-ink-900 px-2 py-[3px] font-mono text-mono-sm uppercase text-white ltr:tracking-wide">{copy.label}</span>
@@ -162,7 +164,7 @@ function Business({ business }: { business: ExampleBusiness }) {
                   <p className="truncate text-body font-semibold text-ink-900">{flow.name}</p>
                   <div className="mt-1.5 flex items-center gap-2">
                     <span className="h-[4px] flex-1 overflow-hidden rounded-full bg-ink-900/[0.06]">
-                      <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(6, (flow.today / most) * 100)}%` }} />
+                      <span className="bg-brand-mark block h-full rounded-full" style={{ width: `${Math.max(6, (flow.today / most) * 100)}%` }} />
                     </span>
                     <span className="shrink-0 text-xs text-ink-600">
                       <bdi>{ENGINE_REGISTRY[flow.engine].name}</bdi>

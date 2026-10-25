@@ -1,6 +1,6 @@
 'use client'
 
-import { CONTAINER, SectionHead } from '@/app/_site/Section'
+import { CONTAINER, SPACE, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { faqCopy, faqSections } from '@/app/_site/faq'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
@@ -21,13 +21,14 @@ export function FaqView() {
 
   return (
     <SitePageShell body="sections">
-      <div className={cn(CONTAINER, 'pb-6 pt-12 lg:pt-20')}>
+      <div className={cn(CONTAINER, 'pt-8 lg:pt-12')}>
         <SectionHead eyebrow={faq.eyebrow} title={faq.title} level="h1" />
       </div>
 
-      <div className={cn(CONTAINER, 'flex flex-col gap-14 pb-10 pt-8')}>
+      {/* the groups are blocks of their own: a block's gap apart, and the page head's gap to its content above them (ADR-090) */}
+      <div className={cn(CONTAINER, 'flex flex-col gap-16 py-8 lg:gap-24 lg:py-12')}>
         {groups.map((group) => (
-          <section key={group.id} id={group.id} aria-labelledby={`faq-${group.id}`} className="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <section key={group.id} id={group.id} aria-labelledby={`faq-${group.id}`} className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]')}>
             <h2 id={`faq-${group.id}`} className="text-site-title font-semibold text-ink-900 lg:sticky lg:top-28 lg:self-start">
               {group.title}
             </h2>

@@ -3,7 +3,7 @@
 import { ExampleWorkspace } from '@/app/_site/ExampleWorkspace'
 import { IconTile } from '@/app/_site/IconTile'
 import { PageIntro } from '@/app/_site/PageIntro'
-import { Section, SectionHead } from '@/app/_site/Section'
+import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { SITE_URLS, builtNames, builtOrNames, siteCopy } from '@/app/_site/content'
 import { faqCopy } from '@/app/_site/faq'
@@ -141,7 +141,7 @@ export function HowItWorksView() {
 
       <Section>
         <SectionHead eyebrow={copy.steps.eyebrow} title={copy.steps.title} />
-        <RevealGroup className="mt-10 flex flex-col gap-3">
+        <RevealGroup className={cn('flex flex-col', SPACE.content, SPACE.cards)}>
           {STEPS.map((step, i) => {
             const detail = copy.steps.details[i]
             return (
@@ -173,9 +173,9 @@ export function HowItWorksView() {
 
       <Section>
         <SectionHead eyebrow={copy.where.eyebrow} title={copy.where.title} lede={copy.where.lede} />
-        <RevealGroup className="mt-10 grid gap-3 lg:grid-cols-2">
+        <RevealGroup className={cn('grid lg:grid-cols-2', SPACE.content, SPACE.cards)}>
           <RevealItem className="flex">
-            <article className="card group flex w-full flex-col gap-4 p-6 sm:flex-row sm:gap-5">
+            <article className="card group flex w-full flex-col gap-4 p-6 sm:flex-row sm:gap-6">
               <IconTile name="engine" tone="ink" />
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">{copy.where.own.name}</p>
@@ -205,7 +205,7 @@ export function HowItWorksView() {
       </Section>
 
       <Section>
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] lg:items-center lg:gap-12">
+        <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]')}>
           <SectionHead eyebrow={copy.example.eyebrow} title={copy.example.title} lede={copy.example.lede} />
           <RevealBlock delay={0.06}>
             <ExampleWorkspace />
@@ -213,8 +213,8 @@ export function HowItWorksView() {
         </div>
       </Section>
 
-      <Section pad="tight">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+      <Section>
+        <div className={cn(SPACE.split, 'lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]')}>
           <SectionHead eyebrow={faq.eyebrow} title={faq.groups.engines.title} />
           <FaqList items={faq.groups.engines.items} />
         </div>
