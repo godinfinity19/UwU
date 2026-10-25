@@ -10,9 +10,9 @@ import { LANDING_BLOCKS, siteCopy, type LandingBlock } from './content';
 /**
  * The landing's index, at the page's far edge on a wide screen (ADR-084): one
  * mark per block, the current one drawn long, its name shown on hover or focus.
- * It is how a visitor scrolling block by block knows where they are and how far
- * there is to go — and a way to jump. A `nav` with links, so the keyboard and a
- * screen reader use it like any other list of places.
+ * It is how a visitor knows where on the landing they are and how far there is
+ * to go, and a way to jump. A `nav` with links, so the keyboard and a screen
+ * reader use it like any other list of places.
  */
 export function SectionRail() {
   const { locale } = usePrefs();

@@ -20,7 +20,7 @@ export function CallToAction({ mascot = false, block = false }: { mascot?: boole
   const copy = siteCopy(locale);
 
   return (
-    <Section pad="tight" block={block ? 'start' : undefined} fill={false}>
+    <Section pad="tight" block={block ? 'start' : undefined}>
       <RevealBlock>
         <div className="on-ink relative isolate overflow-hidden rounded-canvas px-6 py-12 sm:px-12 lg:py-16">
           {/* the sky field, seen through the one dark pane — atmosphere, never a fill (ADR-062) */}

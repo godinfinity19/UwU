@@ -4,8 +4,9 @@ import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
-import { DUR, EASE, HERO_LEAD, heroChild, heroChildFlat, heroParent } from '@/lib/motion';
+import { DUR, EASE, EASE_EXIT, HERO_LEAD, STAGE, heroChild, heroChildFlat, heroParent, heroStateOf } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
+import { useStagePhase } from '@/components/motion/Reveal';
 import type { IconName } from '@/components/ui/Icon';
 
 import { IconTile } from './IconTile';
@@ -13,9 +14,10 @@ import { CONTAINER } from './Section';
 
 /**
  * The top of every page that is not the landing (ADR-084): its mark, its name,
- * one sentence, and what to do — arriving on mount like the landing's hero, in
- * the same clock. `aside` takes the end column on a wide screen (a fact, a
- * card); without it the head runs the whole width.
+ * one sentence, and what to do, arriving on mount like the landing's hero, in
+ * the same clock, and leaving and coming back with it on a desktop (ADR-088).
+ * `aside` takes the end column on a wide screen (a fact, a card); without it
+ * the head runs the whole width.
  */
 export function PageIntro({
   icon,
@@ -34,10 +36,12 @@ export function PageIntro({
 }) {
   const reduce = useReduce();
   const child = reduce ? heroChildFlat : heroChild;
+  const { ref, phase } = useStagePhase<HTMLElement>('in');
+  const state = heroStateOf(phase);
   return (
-    <header className={cn(CONTAINER, 'pb-6 pt-10 lg:pb-10 lg:pt-16')}>
+    <header ref={ref} className={cn(CONTAINER, 'pb-6 pt-10 lg:pb-10 lg:pt-16')}>
       <div className={cn('grid gap-10', aside !== undefined && 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:gap-12')}>
-        <motion.div variants={heroParent} initial="hidden" animate="shown" custom={HERO_LEAD} className="max-w-[44rem]">
+        <motion.div variants={heroParent} initial="hidden" animate={state} custom={HERO_LEAD} className="max-w-[44rem]">
           <motion.div variants={child} className="flex items-center gap-3">
             <IconTile name={icon} tone="ink" />
             <p className="eyebrow">{eyebrow}</p>
@@ -57,8 +61,8 @@ export function PageIntro({
         {aside ? (
           <motion.div
             initial={{ opacity: 0, y: reduce ? 0 : 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: DUR.enter, ease: EASE, delay: HERO_LEAD + 0.2 }}
+            animate={state === 'shown' ? { opacity: 1, y: 0 } : { opacity: 0, y: reduce ? 0 : state === 'gone' ? -STAGE.lift : 14 }}
+            transition={state === 'shown' ? { duration: DUR.enter, ease: EASE, delay: HERO_LEAD + 0.2 } : { duration: STAGE.exit, ease: EASE_EXIT }}
           >
             {aside}
           </motion.div>

@@ -24,7 +24,7 @@ export function Pricing({ as = 'section', block = false }: { as?: 'section' | 'p
     <Section id="pricing" block={block ? 'pricing' : undefined} pad={as === 'page' ? 'page' : 'default'}>
       <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} align="center" level={as === 'page' ? 'h1' : 'h2'} />
 
-      <RevealGroup className="mx-auto mt-10 grid max-w-[1040px] gap-4 lg:grid-cols-3">
+      <RevealGroup className="mx-auto mt-8 grid max-w-[1040px] gap-4 lg:grid-cols-3">
         {PLAN_ORDER.map((plan) => (
           <RevealItem key={plan} className="flex">
             <PlanCard plan={plan} titleLevel={as === 'page' ? 'h2' : 'h3'} />
@@ -33,7 +33,7 @@ export function Pricing({ as = 'section', block = false }: { as?: 'section' | 'p
       </RevealGroup>
 
       {as === 'section' ? (
-        <RevealBlock className="mt-6 flex justify-center">
+        <RevealBlock className="mt-5 flex justify-center">
           <MoreLink href="/pricing">{copy.more}</MoreLink>
         </RevealBlock>
       ) : null}
@@ -68,7 +68,7 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
       </p>
       <p className="mt-2 text-body leading-relaxed text-ink-600">{t(`bill.plan.${plan}.sub`)}</p>
 
-      <ul className="mb-8 mt-6 flex flex-col gap-2.5 border-t border-ink-900/[0.06] pt-5">
+      <ul className="mb-6 mt-5 flex flex-col gap-2 border-t border-ink-900/[0.06] pt-4">
         {copy.pricing.rows[plan].map((row) => (
           <li key={row} className="flex items-start gap-2.5 text-body text-ink-700">
             <Icon name="check" size={14} strokeWidth={2.4} className={cn('mt-[3px] shrink-0', live ? 'text-success-ink' : 'text-ink-400')} />

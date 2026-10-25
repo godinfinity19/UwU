@@ -620,23 +620,152 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   BLOCK BY BLOCK (ADR-084) — the landing scrolls one screen at a time on a
-   desktop: one turn of the wheel, one block, its entrance with it. The browser
-   does it (scroll snapping), not a script: the keyboard, the scroll bar, find
-   in page and a trackpad's fling all keep working, and a block taller than the
-   window scrolls inside itself before it lets go. Phones, touch screens and
-   the reduced-motion setting scroll as usual.
+   SECTIONS ENTER AND LEAVE (ADR-088) — the landing scrolls freely: the owner
+   removed block-by-block snapping (2026-10-25: "the scroll acts like a
+   magnet"). Each block's column moves with the scroll itself instead: it
+   rises out of depth as it comes up from the bottom edge and recedes as it
+   goes under the bar, scrubbed by the browser on the compositor, exactly as
+   fast or as slowly as the reader scrolls. Objects arrive and leave on their
+   own clock (`components/motion/Reveal.tsx`). A desktop with a pointer and
+   motion allowed; elsewhere, and in a browser without scroll-driven
+   animations, the objects' clock alone.
+
+   The column only moves: it never fades. An element with an animation on
+   `opacity` is a backdrop root for as long as the animation exists, even
+   while the value is exactly 1, so every pane of glass in the block would
+   blur nothing and show a flat, paler colour for good (ISSUES §3, `ME-48`).
+   The fading is the objects' own.
    ══════════════════════════════════════════════════════════════════════════ */
-@media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html:has(main[data-snap]) {
-    scroll-snap-type: y mandatory;
+@supports (animation-timeline: view()) {
+  @media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    main[data-blocks] [data-block] {
+      view-timeline: --block block;
+    }
+    /* The block's own box is the timeline. It has arrived once a little under
+       half of it is in, and starts to leave only once more than half of it
+       has gone above the window: the middle of the screen is always at rest. */
+    main[data-blocks] [data-stage] {
+      animation-name: stage-arrive, stage-leave;
+      animation-duration: auto, auto;
+      animation-timing-function: linear, linear;
+      animation-fill-mode: both, forwards;
+      animation-timeline: --block, --block;
+      animation-range: entry 0% entry 45%, exit 55% exit 100%;
+    }
   }
-  main[data-snap] [data-block] {
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
+}
+/* Both ends rest a little before the range does: a block a fraction of a
+   pixel short of its range's end would keep a scale of 0.9999, enough to
+   soften its type. The plateau makes rest exactly no transform. */
+@keyframes stage-arrive {
+  from {
+    transform: translate3d(0, 6vh, 0) scale(0.96);
   }
-  html:has(main[data-snap]) [data-snap-end] {
-    scroll-snap-align: end;
+  96%,
+  to {
+    transform: none;
+  }
+}
+/* gone from its place by four fifths of its range; its objects have already
+   left on their own clock by then */
+@keyframes stage-leave {
+  0%,
+  4% {
+    transform: none;
+  }
+  80%,
+  100% {
+    transform: translate3d(0, -5vh, 0) scale(0.96);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE SITE'S SCALE (ADR-088) — the public site is composed at 1440 x 900, and
+   on a bigger screen it grows as a whole instead of floating small in the
+   sky: type, panes, gaps and the bar together, through `zoom` on its root
+   (`data-site-scale`). A step is allowed once the window has 1480px of width
+   and 700px of height for each (the hero, its first screen, and the bar must
+   still fit). Quantised to 0.05 so the page never re-flows by a hair on a
+   resize. A length in viewport units inside the zoomed tree is zoomed too, so
+   those divide by the step (`.site-screen`, `.site-root`).
+   ══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --site-z: 1;
+}
+@media (min-width: 1554px) and (min-height: 735px) {
+  :root {
+    --site-z: 1.05;
+  }
+}
+@media (min-width: 1629px) and (min-height: 771px) {
+  :root {
+    --site-z: 1.1;
+  }
+}
+@media (min-width: 1702px) and (min-height: 805px) {
+  :root {
+    --site-z: 1.15;
+  }
+}
+@media (min-width: 1776px) and (min-height: 840px) {
+  :root {
+    --site-z: 1.2;
+  }
+}
+@media (min-width: 1850px) and (min-height: 875px) {
+  :root {
+    --site-z: 1.25;
+  }
+}
+@media (min-width: 1924px) and (min-height: 910px) {
+  :root {
+    --site-z: 1.3;
+  }
+}
+@media (min-width: 1999px) and (min-height: 946px) {
+  :root {
+    --site-z: 1.35;
+  }
+}
+@media (min-width: 2072px) and (min-height: 980px) {
+  :root {
+    --site-z: 1.4;
+  }
+}
+@media (min-width: 2146px) and (min-height: 1015px) {
+  :root {
+    --site-z: 1.45;
+  }
+}
+@media (min-width: 2220px) and (min-height: 1050px) {
+  :root {
+    --site-z: 1.5;
+  }
+}
+@media (min-width: 2294px) and (min-height: 1085px) {
+  :root {
+    --site-z: 1.55;
+  }
+}
+@media (min-width: 2368px) and (min-height: 1120px) {
+  :root {
+    --site-z: 1.6;
+  }
+}
+[data-site-scale] {
+  zoom: var(--site-z);
+}
+.site-root {
+  min-height: calc(100dvh / var(--site-z));
+}
+html:has([data-site-scale]) {
+  scroll-padding-top: calc(88px * var(--site-z)); /* ds-allow-hardcode: the bar's height, the same 88px as `html` above */
+}
+/* One screen under the bar, whatever the step: 100svh is zoomed with the tree,
+   so it is divided back, and the bar's 88px is in the tree's own pixels. */
+@media (min-width: 1024px) {
+  .site-screen {
+    min-height: calc(100svh / var(--site-z) - 88px); /* ds-allow-hardcode: the bar's height in the tree's own pixels */
   }
 }
 

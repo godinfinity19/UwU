@@ -14,8 +14,7 @@ const ENGINES = tally(ENGINE_ORDER);
 
 /**
  * Every page of the site, by group — the product, the company, support and the
- * legal centre — under the logo and the brand line. On the landing it is the
- * last stop of block-by-block scrolling (`data-snap-end`).
+ * legal centre — under the logo and the brand line.
  */
 export function SiteFooter() {
   const { locale } = usePrefs();
@@ -23,7 +22,7 @@ export function SiteFooter() {
   const copy = siteCopy(locale);
 
   return (
-    <footer data-snap-end className="mt-10 pb-8">
+    <footer className="mt-10 pb-8">
       <div className={CONTAINER}>
         <div className="card px-6 py-10 sm:px-10">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">

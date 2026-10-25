@@ -24,6 +24,8 @@ export type FaqCopy = {
   more: string;
   /** the landing's five — and the FAQ page's first group */
   start: string;
+  /** beside the landing's questions: the way to a person */
+  ask: { title: string; body: string; action: string };
   items: readonly Faq[];
   groups: Record<FaqGroup, { title: string; items: readonly Faq[] }>;
 };
@@ -33,6 +35,7 @@ const FAQ_EN: FaqCopy = {
   title: 'Direct answers before you sign up.',
   more: 'All questions',
   start: 'Getting started',
+  ask: { title: 'Still have a question?', body: 'Write to us. The person who builds UwUMat9 reads every message and answers it.', action: 'Write to support' },
   items: [
     { q: `Do I need to understand ${builtOrNames('en')}?`, a: 'No. You connect your engine once, with its address and a key, and after that you pick workflows and read a status. If you know it well, nothing is hidden from you: the engine stays yours.' },
     { q: 'What do you store?', a: 'Your engine’s address and a sealed API key, the workflows we installed, and run metadata: status, start, end and name. Not the data that flowed through a run.' },
@@ -84,6 +87,7 @@ const FAQ_AR: FaqCopy = {
   title: 'إجابات مباشرة قبل أن تسجّل.',
   more: 'كل الأسئلة',
   start: 'البداية',
+  ask: { title: 'ما زال لديك سؤال؟', body: 'راسلنا. من يبني UwUMat9 يقرأ كل رسالة ويجيب عنها.', action: 'راسل الدعم' },
   items: [
     { q: `هل أحتاج أن أفهم ${builtOrNames('ar')}؟`, a: 'لا. تربط محرّكك مرة واحدة بعنوانه ومفتاح، وبعدها تختار مسارات وتقرأ حالة. وإن كنت تعرفه جيدًا فلا شيء مخفيّ عنك: المحرّك يبقى ملكك.' },
     { q: 'ماذا تخزّنون؟', a: 'عنوان محرّكك ومفتاح الواجهة البرمجية مختومًا، ومسارات العمل التي ثبّتناها، وبيانات التشغيل الوصفية: الحالة والبداية والنهاية والاسم. لا البيانات التي مرّت في التشغيل.' },

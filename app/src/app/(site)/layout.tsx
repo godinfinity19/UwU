@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { readLocale } from '@/lib/locale-server';
 import { PrefsProvider } from '@/lib/prefs';
+import { RevealStage } from '@/components/motion/Reveal';
 
 /**
  * Every public page on the apex — the landing, the company pages and the legal
@@ -19,7 +20,15 @@ import { PrefsProvider } from '@/lib/prefs';
  * A path here is also a path the middleware must keep on the apex
  * (`APEX_ALLOWED`, `MARKETING_ONLY_PATHS`) — `site-paths.test.ts` holds the
  * two lists to this folder.
+ *
+ * Every page here is on the stage (`RevealStage`, ADR-088): on a desktop its
+ * objects arrive and leave as they come into view and go, where the
+ * dashboard's arrive once and stay.
  */
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  return <PrefsProvider initialLocale={await readLocale()}>{children}</PrefsProvider>;
+  return (
+    <PrefsProvider initialLocale={await readLocale()}>
+      <RevealStage>{children}</RevealStage>
+    </PrefsProvider>
+  );
 }

@@ -27,7 +27,12 @@
  *            say "incomplete" — reaches 4.5:1 (3:1 for large text).
  *   motion   the landing with motion allowed, at the first width: what a
  *            visitor without the reduced-motion setting gets (the live hero,
- *            block-by-block scrolling) loads with no error and no axe finding.
+ *            block-by-block scrolling) loads with no error and no axe finding;
+ *            then the stage (ADR-088), at the first width and at a wide window
+ *            where the site scales: every block, scrolled to the top of the
+ *            screen under the bar, shows every object of it that is in the
+ *            window (nothing left waiting below the stage, at opacity 0), and
+ *            its column is at rest (opacity 1, no transform).
  *   and on every page at rest, and with every dialog, menu and sheet open: no
  *   pane of glass hangs outside the blurred pane that is its backdrop root.
  *
@@ -763,11 +768,63 @@ async function checkContrast(browser) {
  * The landing as a visitor without the reduced-motion setting gets it — every
  * other group runs with motion reduced, which is the still hero and ordinary
  * scrolling. Here the live hero may start (or fall back to its still when the
- * browser has no fast WebGL, as a headless one does) and the blocks snap: no
- * error, no axe finding, nothing wider than the window, in both languages.
+ * browser has no fast WebGL, as a headless one does) and the blocks move with
+ * the scroll: no error, no axe finding, nothing wider than the window, in both
+ * languages.
  *
  * @param {import('playwright-core').Browser} browser
  */
+/** A wide window, where the site's scale steps above 1 (`--site-z`, globals.css). */
+const STAGE_WIDE = { width: 1920, height: 950 };
+/** How long an arriving block's objects take to all be in place: the last one's delay plus its entrance. */
+const STAGE_SETTLE_MS = 1_800;
+/** How far below its place an object waits, in the window's pixels at the widest step (`STAGE.rise` × 1.6). */
+const STAGE_RISE_PX = 72;
+
+/**
+ * Every landing block, scrolled to the top of the screen under the bar: every
+ * object of it whose place is clear of the window's bottom eighth has arrived,
+ * and its column is at rest. An object the stage still holds below (`before`)
+ * is invisible, so a block whose last line sits under the stage's bottom margin
+ * reads as cut short; a column left a hair short of its place keeps a scale
+ * that softens its type.
+ *
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<string[]>}
+ */
+async function stageFindings(page) {
+  /** @type {string[]} */
+  const findings = [];
+  const blocks = await page.evaluate(() => Array.from(document.querySelectorAll('main [data-block]')).map((b) => /** @type {HTMLElement} */ (b).dataset.block ?? ''));
+  for (const block of blocks) {
+    await page.evaluate((id) => {
+      const el = document.querySelector(`[data-block="${id}"]`);
+      if (!el) return;
+      const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - pad, behavior: 'instant' });
+    }, block);
+    await page.waitForTimeout(STAGE_SETTLE_MS);
+    const seen = await page.evaluate(({ id, rise }) => {
+      const el = document.querySelector(`[data-block="${id}"]`);
+      if (!el) return { hidden: 0, restless: '' };
+      // An object waiting below the stage is drawn `rise` pixels low, so one whose place is right at the
+      // bottom edge waits for a little more scroll, by design. One whose place is clear of the bottom
+      // eighth must have arrived: that is where a stage margin wider than a block's padding shows.
+      const inWindow = (r) => r.top - rise < window.innerHeight * 0.88;
+      const hidden = Array.from(el.querySelectorAll('[data-reveal]')).filter((r) => inWindow(r.getBoundingClientRect()) && Number(getComputedStyle(r).opacity) < 0.99).length;
+      const stage = el.querySelector('[data-stage]');
+      const rest = stage ? getComputedStyle(stage) : null;
+      return {
+        hidden,
+        restless: rest && (rest.opacity !== '1' || rest.transform !== 'none') ? `${rest.opacity} ${rest.transform}` : '',
+      };
+    }, { id: block, rise: STAGE_RISE_PX });
+    if (seen.hidden > 0) findings.push(`block "${block}": ${seen.hidden} object(s) in the window still hidden`);
+    if (seen.restless) findings.push(`block "${block}": its column is not at rest at the top of the screen (${seen.restless})`);
+  }
+  return findings;
+}
+
 async function checkMotion(browser) {
   /** @type {string[]} */
   const failures = [];
@@ -789,6 +846,23 @@ async function checkMotion(browser) {
     } finally {
       count += 1;
       await context.close();
+    }
+  }
+  for (const locale of LOCALES) {
+    for (const size of [{ width: WIDTHS[0], height: HEIGHT }, STAGE_WIDE]) {
+      const context = await browser.newContext({ viewport: size, reducedMotion: 'no-preference' });
+      await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
+      const page = await context.newPage();
+      const where = `/ [${locale} ${size.width}x${size.height}, stage]`;
+      try {
+        await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        for (const finding of await stageFindings(page)) failures.push(`${where} ${finding}`);
+      } catch (error) {
+        failures.push(`${where} did not load: ${String(error).split('\n')[0]}`);
+      } finally {
+        count += 1;
+        await context.close();
+      }
     }
   }
   return { name: 'motion', count, failures };

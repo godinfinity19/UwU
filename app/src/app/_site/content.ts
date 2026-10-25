@@ -127,7 +127,15 @@ export type SiteCopy = {
   /** the side index of the landing's blocks, for a screen reader */
   blocks: { label: string; names: Record<LandingBlock, string> };
   hero: { eyebrow: string; title: readonly [string, string]; lede: string; legend: string };
-  engines: { eyebrow: string; title: string; lede: string; surfaces: string; more: string };
+  engines: {
+    eyebrow: string;
+    title: string;
+    lede: string;
+    surfaces: string;
+    /** what the panel does with a built engine today, in each built engine's card */
+    today: { title: string; items: readonly [string, string, string, string] };
+    more: string;
+  };
   how: { eyebrow: string; title: string; bodies: readonly [string, string, string]; more: string };
   example: {
     label: string;
@@ -157,6 +165,8 @@ export type SiteCopy = {
     title: string;
     lede: string;
     more: string;
+    /** how a server starts, either way */
+    steps: { title: string; items: readonly [string, string, string] };
     modes: Record<ServerMode, { name: string; title: string; body: string; points: readonly [string, string, string] }>;
   };
   pricing: { eyebrow: string; title: string; lede: string; notLive: string; announced: string; more: string; rows: Record<PlanId, readonly string[]> };
@@ -229,6 +239,10 @@ const EN: SiteCopy = {
     title: 'One panel. Every engine you run.',
     lede: `Workflows run on ${builtNames('en')} today, on your own account or, soon, on a server we run for you. Each engine plugs in through its official API, so your panel stays the same when the engine changes.`,
     surfaces: 'Also in the control plane',
+    today: {
+      title: 'In your panel today',
+      items: ['See every workflow on the engine', 'Switch a workflow on or off', 'Open a workflow to see its steps', 'Follow each run, its status and timing'],
+    },
     more: 'See the product',
   },
   how: {
@@ -306,7 +320,7 @@ const EN: SiteCopy = {
   capabilities: {
     eyebrow: 'What you get',
     title: 'Built for people who run a business, not a server.',
-    lede: 'Every tile says whether it works today. This page and the product read the same list, so they cannot disagree.',
+    lede: 'Every tile says whether it works today, here and inside the product.',
     more: 'How we keep it safe',
     flow: {
       engine: 'Your engine',
@@ -341,6 +355,7 @@ const EN: SiteCopy = {
     title: 'Rather not run an engine? We run it for you.',
     lede: 'Two ways to have a server of your own. Either way, we set it up with you.',
     more: 'About managed servers',
+    steps: { title: 'How it starts', items: ['Tell us which way suits you', 'We prepare the server with you', 'It joins your panel like any engine'] },
     modes: {
       managed: {
         name: 'Managed',
@@ -456,6 +471,10 @@ const AR: SiteCopy = {
     title: 'لوحة واحدة. لكل محرّك تشغّله.',
     lede: `تعمل مسارات العمل اليوم على ${builtNames('ar')}، على حسابك أنت، أو قريبًا على خادم نديره لك. كل محرّك يتّصل عبر واجهته البرمجية الرسمية، فتبقى لوحتك كما هي حين يتغيّر المحرّك.`,
     surfaces: 'وفي طبقة التحكم أيضًا',
+    today: {
+      title: 'في لوحتك اليوم',
+      items: ['ترى كل مسارات العمل على المحرّك', 'تشغّل أي مسار أو توقفه', 'تفتح أي مسار لترى خطواته', 'تتابع كل تشغيل، حالته وتوقيته'],
+    },
     more: 'تعرّف على المنتج',
   },
   how: {
@@ -533,7 +552,7 @@ const AR: SiteCopy = {
   capabilities: {
     eyebrow: 'ماذا تحصل عليه',
     title: 'مبنيّ لمن يدير عملًا، لا خادمًا.',
-    lede: 'كل بطاقة تقول إن كانت تعمل اليوم. هذه الصفحة والمنتج يقرآن القائمة نفسها، فلا يمكن أن يختلفا.',
+    lede: 'كل بطاقة تقول إن كانت تعمل اليوم، هنا وداخل المنتج.',
     more: 'كيف نحميها',
     flow: {
       engine: 'محرّكك',
@@ -568,6 +587,7 @@ const AR: SiteCopy = {
     title: 'لا تريد تشغيل محرّك؟ نشغّله لك.',
     lede: 'طريقتان لتملك خادمًا خاصًا بعملك، وفي الحالتين نجهّزه معك.',
     more: 'عن الخوادم المُدارة',
+    steps: { title: 'كيف نبدأ', items: ['تخبرنا أيّ الطريقتين تناسبك', 'نجهّز الخادم معك', 'ينضمّ إلى لوحتك مثل أي محرّك'] },
     modes: {
       managed: {
         name: 'مُدار',

@@ -1,7 +1,6 @@
 'use client';
 
-import { motion, useScroll, useTransform } from 'framer-motion';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { canPlayAlphaWebm } from '@/lib/media/alpha-video';
@@ -53,19 +52,12 @@ function whenIdle(run: () => void): () => void {
  * hidden from assistive tech; the engines are listed under it in words, with the
  * registry's state.
  */
-export function HeroVisual({ hero }: { hero: RefObject<HTMLElement | null> }) {
+export function HeroVisual() {
   const { locale } = usePrefs();
   const copy = siteCopy(locale).hero;
   const reduce = useReduce();
   const video = useRef<HTMLVideoElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
   const [layer, setLayer] = useState<Layer>('still');
-
-  // the picture settles back as the hero leaves: smaller, lower, fainter
-  const { scrollYProgress } = useScroll({ target: hero, offset: ['start start', 'end start'] });
-  const scale = useTransform(scrollYProgress, [0, 1], [1, 0.86]);
-  const y = useTransform(scrollYProgress, [0, 1], [0, 70]);
-  const opacity = useTransform(scrollYProgress, [0, 0.9], [1, 0.35]);
 
   useEffect(() => {
     const element = video.current;
@@ -124,12 +116,7 @@ export function HeroVisual({ hero }: { hero: RefObject<HTMLElement | null> }) {
 
   return (
     <div className="flex flex-col items-center">
-      <motion.div
-        ref={frame}
-        style={reduce ? undefined : { scale, y, opacity }}
-        className="relative aspect-square w-full max-w-[300px] sm:max-w-[420px] lg:max-w-[560px]"
-        aria-hidden
-      >
+      <div className="relative aspect-square w-full max-w-[300px] sm:max-w-[420px] lg:max-w-[560px]" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element -- reason: a fixed still served as is; `/_next/image` returns the original file on Workers (CLAUDE.md, the Logomark note) */}
         <img
           src={ECO_STILL.large}
@@ -157,7 +144,7 @@ export function HeroVisual({ hero }: { hero: RefObject<HTMLElement | null> }) {
             layer !== 'still' && 'opacity-100',
           )}
         />
-      </motion.div>
+      </div>
 
       <div className="mt-2 flex flex-col items-center gap-2">
         <p className="eyebrow">{copy.legend}</p>

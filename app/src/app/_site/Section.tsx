@@ -9,10 +9,13 @@ import type { LandingBlock } from './content';
 
 /**
  * The public site's rhythm, decided once: a 1180px column with a 20/32px gutter,
- * 80px between sections (112px from `lg`), and one head shape — eyebrow, title,
+ * 128px between sections (160px from `lg`), and one head shape — eyebrow, title,
  * lede — so the sections read as one site rather than a row of landings.
  */
 export const CONTAINER = 'mx-auto w-full max-w-[1180px] px-5 sm:px-8';
+
+/** a landing block: 128px between blocks from `lg` (112px below), a little tighter than a page's sections, since nine follow each other */
+const BLOCK_PAD = 'py-14 lg:py-16';
 
 const PAD = {
   default: 'py-16 lg:py-20',
@@ -22,36 +25,33 @@ const PAD = {
   page: 'pb-16 pt-10 lg:pb-20 lg:pt-14',
 } as const;
 
-/** a landing block is centred in a screen of its own, so its padding is only a floor for a short screen */
-const BLOCK_PAD = 'py-16 lg:py-12';
-const SCREEN = 'lg:flex lg:min-h-[calc(100svh-88px)] lg:flex-col lg:justify-center';
-
 /**
- * `block` makes the section one of the landing's screens (ADR-084): a stop for
- * block-by-block scrolling (`globals.css`, the `data-snap` rule — desktop only,
- * never under reduced motion) and, on a desktop, at least one viewport tall
- * under the bar with its content centred in it. The last block sets `fill`
- * off: the footer shares its screen, and a screen-tall ask would leave a band
- * of empty sky above the footer.
+ * `block` makes the section one of the landing's blocks (ADR-084, ADR-088):
+ * an id in `LANDING_BLOCKS`, a stop on the side index, and a column
+ * (`data-stage`) that rises out of depth as the block comes up and recedes as
+ * it goes, with the scroll itself (`globals.css`, "sections enter and leave").
+ * The landing scrolls freely: a block is as tall as what it holds, on the same
+ * rhythm as every other section — only the hero takes a screen of its own.
  */
 export function Section({
   id,
   block,
-  fill = true,
   children,
   className,
   pad = 'default',
 }: {
   id?: string;
   block?: LandingBlock;
-  fill?: boolean;
   children: ReactNode;
   className?: string;
   pad?: keyof typeof PAD;
 }) {
   return (
-    <section id={id ?? block} data-block={block} className={cn(block ? BLOCK_PAD : PAD[pad], block && fill && SCREEN, className)}>
-      <div className={CONTAINER}>{children}</div>
+    <section id={id ?? block} data-block={block} className={cn(block && pad === 'default' ? BLOCK_PAD : PAD[pad], className)}>
+      {/* `data-stage` is what moves when a landing block enters and leaves (globals.css, ADR-088) */}
+      <div data-stage={block ? '' : undefined} className={CONTAINER}>
+        {children}
+      </div>
     </section>
   );
 }

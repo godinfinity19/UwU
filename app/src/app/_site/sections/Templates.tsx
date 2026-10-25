@@ -18,8 +18,9 @@ import { SITE_TEMPLATES, SITE_URLS, siteCopy } from '../content';
  * walked from `lib/templates/catalog`. The ink card is the honest path while
  * every entry is locked: ask, and we build it with you.
  *
- * On the landing a row of three and the ask, with the way to the Workflows
- * page; on that page, the whole catalogue (`limit` unset, `onward` off).
+ * On the landing, two rows of three that end in the ask, with the way to the
+ * Workflows page; on that page, the whole catalogue with the ask beside it
+ * (`limit` unset, `onward` off).
  */
 export function Templates({ limit, onward = true, block = false }: { limit?: number; onward?: boolean; block?: boolean }) {
   const { locale } = usePrefs();
@@ -31,49 +32,58 @@ export function Templates({ limit, onward = true, block = false }: { limit?: num
     <Section id="workflows" block={block ? 'workflows' : undefined}>
       <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} aside={onward ? <MoreLink href="/catalogue">{copy.more}</MoreLink> : undefined} />
 
-      <RevealGroup className={cn('mt-10 grid gap-3 md:grid-cols-2', whole ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
+      <RevealGroup className={cn('mt-8 grid gap-3 md:grid-cols-2', whole ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
         {entries.map((entry) => (
           <RevealItem key={entry.id} className="flex">
             <TemplateCard entry={entry} />
           </RevealItem>
         ))}
 
-        {/* the whole catalogue keeps the ask beside it; a row of three ends in it as a band */}
-        <RevealItem className={cn('flex md:col-span-2', whole ? 'lg:col-span-1 lg:col-start-4 lg:row-span-2 lg:row-start-1' : 'lg:col-span-3')}>
-          <CustomCard band={!whole} />
+        {/* the whole catalogue keeps the ask beside it; the landing's grid ends in it, one tile among the cards */}
+        <RevealItem className={cn('flex', whole && 'md:col-span-2 lg:col-span-1 lg:col-start-4 lg:row-span-2 lg:row-start-1')}>
+          {whole ? <CustomCard /> : <AskTile />}
         </RevealItem>
       </RevealGroup>
     </Section>
   );
 }
 
-/** The honest path while the catalogue is locked: ask, and we build it with you. A column beside the catalogue, or a band under a row. */
-function CustomCard({ band = false }: { band?: boolean }) {
+/** The honest path while the catalogue is locked: ask, and we build it with you. A column beside the whole catalogue. */
+function CustomCard() {
   const { locale } = usePrefs();
   const t = useT();
   const copy = siteCopy(locale).templates;
   return (
-    <article className={cn('on-ink flex w-full flex-col rounded-card p-6', band && 'lg:flex-row lg:items-center lg:gap-10 lg:px-8')}>
-      <div className={cn(band && 'lg:max-w-[22rem]')}>
-        <h3 className="text-tile font-semibold text-white">{t('wf.custom.title')}</h3>
-        <p className="mt-3 text-body leading-relaxed text-white/80">{t('wf.custom.body')}</p>
-      </div>
-      <ol className={cn('mt-6 flex flex-col gap-2', band && 'lg:mt-0 lg:flex-1 lg:flex-row')}>
+    <article className="on-ink flex w-full flex-col rounded-card p-6">
+      <h3 className="text-tile font-semibold text-white">{t('wf.custom.title')}</h3>
+      <p className="mt-3 text-body leading-relaxed text-white/80">{t('wf.custom.body')}</p>
+      <ol className="mt-6 flex flex-col gap-2">
         {copy.custom.map((step, i) => (
-          <li key={step} className={cn('flex items-center gap-3 rounded-in bg-white/[0.06] px-3 py-2.5 text-body text-white/90', band && 'lg:flex-1')}>
+          <li key={step} className="flex items-center gap-3 rounded-in bg-white/[0.06] px-3 py-2.5 text-body text-white/90">
             <span className="ltr-num grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/15 font-mono text-mono-lg font-semibold">{i + 1}</span>
             {step}
           </li>
         ))}
       </ol>
-      <ButtonLink
-        href={SITE_URLS.contact}
-        variant="onInkSolid"
-        iconAfter="arrow-right"
-        className={cn('mt-6 self-start rtl:[&>svg]:-scale-x-100', band ? 'lg:mt-0 lg:self-center' : 'lg:mt-auto')}
-      >
+      <ButtonLink href={SITE_URLS.contact} variant="onInkSolid" iconAfter="arrow-right" className="mt-6 self-start rtl:[&>svg]:-scale-x-100 lg:mt-auto">
         {t('action.contactSales')}
       </ButtonLink>
+    </article>
+  );
+}
+
+/** The same ask as one tile of the landing's grid: the promise and the way to a person. */
+function AskTile() {
+  const t = useT();
+  return (
+    <article className="on-ink flex w-full flex-col rounded-card p-6">
+      <h3 className="text-tile font-semibold text-white">{t('wf.custom.title')}</h3>
+      <p className="mt-3 text-body leading-relaxed text-white/80">{t('wf.custom.body')}</p>
+      <div className="mt-auto pt-5">
+        <ButtonLink href={SITE_URLS.contact} variant="onInkSolid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
+          {t('action.contactSales')}
+        </ButtonLink>
+      </div>
     </article>
   );
 }

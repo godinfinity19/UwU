@@ -60,7 +60,7 @@ export function Capabilities({
     <Section block={block ? 'capabilities' : undefined}>
       <SectionHead eyebrow={c.eyebrow} title={c.title} lede={c.lede} aside={onward ? <MoreLink href="/security">{c.more}</MoreLink> : undefined} />
 
-      <RevealGroup className={cn('mt-10 grid gap-3 sm:grid-cols-2', bento.grid)}>
+      <RevealGroup className={cn('mt-8 grid gap-3 sm:grid-cols-2', bento.grid)}>
         <RevealItem className={cn('flex sm:col-span-2', bento.lead)}>
           <LeadTile />
         </RevealItem>
@@ -109,14 +109,14 @@ function LeadTile() {
   const item = copy.capabilities.items.payloads;
   const flow = copy.capabilities.flow;
   return (
-    <Spotlight className="card group flex w-full flex-col p-6 sm:p-7">
+    <Spotlight className="card group flex w-full flex-col p-6">
       <div className="flex items-center gap-4">
         <IconTile name={ICONS.payloads} tone="ink" size="lg" />
         <h3 className="max-w-[22ch] text-balance text-page font-semibold text-ink-900">{item.title}</h3>
       </div>
       <p className="mt-4 max-w-[56ch] text-body leading-relaxed text-ink-600 sm:text-card">{keepNamesWhole(item.body)}</p>
 
-      <div className="mt-auto pt-6">
+      <div className="mt-auto pt-5">
         <div className="glass-tile rounded-card p-4 sm:p-5">
           <div className="flex items-center gap-3">
             <span className="flex shrink-0 items-center gap-2 rounded-in bg-white/70 px-3 py-2 text-sm font-semibold text-ink-900 shadow-hair">
@@ -159,7 +159,7 @@ function LeadTile() {
             </div>
           </div>
         </div>
-        <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-success-ink">
+        <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-success-ink">
           <Icon name="check-circle" size={13} />
           {copy.built}
         </p>

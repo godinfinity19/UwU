@@ -23,7 +23,7 @@ export function SitePageShell({ children, body = 'prose' }: { children: ReactNod
   const t = useT();
 
   return (
-    <div dir={dir} lang={locale} className="min-h-dvh text-ink-900">
+    <div dir={dir} lang={locale} data-site-scale className="site-root text-ink-900">
       <a
         href="#main"
         className="sheet fixed start-4 top-3 z-50 -translate-y-24 rounded-full px-4 py-2 text-body font-semibold text-ink-900 focus:translate-y-0"

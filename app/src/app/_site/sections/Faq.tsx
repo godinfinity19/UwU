@@ -2,14 +2,17 @@
 
 import { usePrefs } from '@/lib/prefs';
 import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 
+import { IconTile } from '../IconTile';
 import { MoreLink } from '../MoreLink';
 import { Section, SectionHead } from '../Section';
 import { keepNamesWhole } from '../keep-names-whole';
+import { SITE_URLS } from '../content';
 import { faqCopy, type Faq as FaqItem } from '../faq';
 
-/** The landing's five questions, with a way into the rest. */
+/** The landing's five questions, the first one answered, with a way into the rest and a way to a person. */
 export function Faq({ block = false }: { block?: boolean }) {
   const { locale } = usePrefs();
   const copy = faqCopy(locale);
@@ -22,8 +25,20 @@ export function Faq({ block = false }: { block?: boolean }) {
           <RevealBlock className="mt-6">
             <MoreLink href="/faq">{copy.more}</MoreLink>
           </RevealBlock>
+          <RevealBlock className="mt-10" delay={0.08}>
+            <div className="glass-tile flex flex-col gap-4 rounded-card p-6">
+              <div className="flex items-center gap-3">
+                <IconTile name="chat" tone="ink" />
+                <h3 className="text-sub font-semibold text-ink-900">{copy.ask.title}</h3>
+              </div>
+              <p className="text-body leading-relaxed text-ink-700">{copy.ask.body}</p>
+              <ButtonLink href={`mailto:${SITE_URLS.email}`} variant="outline" iconAfter="arrow-right" className="self-start rtl:[&>svg]:-scale-x-100">
+                {copy.ask.action}
+              </ButtonLink>
+            </div>
+          </RevealBlock>
         </div>
-        <FaqList items={copy.items} />
+        <FaqList items={copy.items} openFirst />
       </div>
     </Section>
   );
@@ -32,13 +47,15 @@ export function Faq({ block = false }: { block?: boolean }) {
 /**
  * Native `<details>`: keyboard, screen readers and find-in-page work with no
  * script, and every answer is in the HTML for a crawler whether or not it is open.
+ * `openFirst` shows one answer from the start, so the block reads as answers,
+ * not as a list of closed doors.
  */
-export function FaqList({ items }: { items: readonly FaqItem[] }) {
+export function FaqList({ items, openFirst = false }: { items: readonly FaqItem[]; openFirst?: boolean }) {
   return (
     <RevealGroup className="flex flex-col gap-3">
-      {items.map((item) => (
+      {items.map((item, i) => (
         <RevealItem key={item.q}>
-          <details className="group card overflow-hidden p-0 [&_summary::-webkit-details-marker]:hidden">
+          <details open={openFirst && i === 0} className="group card overflow-hidden p-0 [&_summary::-webkit-details-marker]:hidden">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-card font-semibold text-ink-900 transition-colors duration-150 ease-brand hover:bg-white/40">
               {item.q}
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/70 text-ink-600 shadow-hair transition-transform duration-240 ease-brand group-open:rotate-45">

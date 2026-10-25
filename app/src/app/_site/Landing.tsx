@@ -22,9 +22,10 @@ import { Templates } from './sections/Templates';
  * the message table — so "the site looks like the app" stays true after the
  * next change to either.
  *
- * Nine blocks, one screen each on a desktop, scrolled block by block
- * (`data-snap`; desktop only, never under reduced motion). The order is an
- * argument, not a menu:
+ * Nine blocks, scrolled freely: the owner removed block-by-block snapping
+ * (2026-10-25, ADR-088), so each block is as tall as what it holds and moves
+ * with the scroll (`data-blocks`, the section transitions in globals.css). The
+ * order is an argument, not a menu:
  *   the promise → where it runs → how it works, shown → what you get → what is
  *   ready → who runs it for you → what it costs → what you still ask → the ask.
  * Each block ends in a way to its own page, so the landing is a summary of the
@@ -39,7 +40,7 @@ export function Landing() {
   const t = useT();
 
   return (
-    <div dir={dir} lang={locale} className="min-h-dvh text-ink-900">
+    <div dir={dir} lang={locale} data-site-scale className="site-root text-ink-900">
       <a
         href="#main"
         className="sheet fixed start-4 top-3 z-50 -translate-y-24 rounded-full px-4 py-2 text-body font-semibold text-ink-900 focus:translate-y-0"
@@ -48,12 +49,12 @@ export function Landing() {
       </a>
       <SiteNav />
       <SectionRail />
-      <main id="main" data-snap>
+      <main id="main" data-blocks>
         <SiteHero />
         <Engines block />
         <HowItWorks />
         <Capabilities block ids={LANDING_CAPABILITY_IDS} />
-        <Templates block limit={3} />
+        <Templates block limit={5} />
         <Servers block />
         <Pricing block />
         <Faq block />

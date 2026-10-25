@@ -73,6 +73,100 @@ export const revealChildFlat: Variants = {
  */
 export const VIEWPORT = { once: true, amount: 'some', margin: '0px 0px -8% 0px' } as const;
 
+/* ── the public site's stage (ADR-088) ──────────────────────────────────────
+ *
+ * The dashboard keeps the quiet reveal above: content arrives once, 12px, and
+ * stays. The public site is a stage. On a desktop every object enters as it
+ * comes into view and leaves as it goes, on a clock the reader can see: it
+ * rises in over most of a second, one after another, and falls away in a third
+ * of one, faster than it came, so a block clears before the next one settles.
+ * Direction is part of it: scrolling down, objects leave upwards and arrive
+ * from below; scrolling up, the other way round.
+ *
+ * `before` is below the stage (and where everything starts, server-rendered),
+ * `in` is on it, `after` is above it. Phones, touch screens and the
+ * reduced-motion setting get the entrance once and no exit
+ * (`components/motion/Reveal.tsx`).
+ */
+export type StagePhase = 'before' | 'in' | 'after';
+
+/** What an observer reports about an object, as far as the stage needs it. */
+export type StageSighting = {
+  readonly isIntersecting: boolean;
+  readonly boundingClientRect: { readonly bottom: number };
+  readonly rootBounds: { readonly top: number } | null;
+};
+
+/**
+ * Where an object is from what its observer saw: on the stage, or above it or
+ * below it. Without exits (a phone, a touch screen, reduced motion) an object
+ * keeps where it is until it comes on stage, and stays there.
+ */
+export function stagePhaseOf(sighting: StageSighting, exits: boolean, current: StagePhase): StagePhase {
+  if (sighting.isIntersecting) return 'in';
+  if (!exits) return current;
+  return sighting.boundingClientRect.bottom <= (sighting.rootBounds?.top ?? 0) ? 'after' : 'before';
+}
+
+/** An exit accelerates away: the mirror of `EASE`, which decelerates into place. */
+export const EASE_EXIT = [0.55, 0, 0.9, 0.42] as const;
+
+export const STAGE = {
+  /** how long one object takes to arrive */
+  enter: 0.72,
+  /** how long one object takes to leave — under half its entrance */
+  exit: 0.32,
+  /** between two objects arriving */
+  beat: 0.075,
+  /** between two objects leaving */
+  exitBeat: 0.03,
+  /** where an object rises from, below its place */
+  rise: 44,
+  /** where an object sinks to, above its place, when it leaves upwards */
+  lift: 28,
+} as const;
+
+const STAGE_IN: Transition = { duration: STAGE.enter, ease: EASE };
+const STAGE_OUT: Transition = { duration: STAGE.exit, ease: EASE_EXIT };
+
+/** A group spaces its objects' entrances and lets them leave almost together, the last to arrive first to go. */
+export const stageGroup: Variants = {
+  before: { transition: { staggerChildren: STAGE.exitBeat, staggerDirection: -1 } },
+  in: { transition: { staggerChildren: STAGE.beat, delayChildren: 0.04 } },
+  after: { transition: { staggerChildren: STAGE.exitBeat } },
+};
+
+/**
+ * Every state names `y` as well as `opacity`, for the reason `revealChildFlat`
+ * gives: a state that leaves `y` out would keep whatever the last one wrote.
+ */
+export const stageItem: Variants = {
+  before: { opacity: 0, y: STAGE.rise, transition: STAGE_OUT },
+  in: { opacity: 1, y: 0, transition: STAGE_IN },
+  after: { opacity: 0, y: -STAGE.lift, transition: STAGE_OUT },
+};
+
+/**
+ * The stage with nothing travelling: the reduced-motion entrance (it never
+ * exits). `y` lands at once: the server wrote the travelling `before` before
+ * the preference was known, and the object is still invisible when it jumps.
+ */
+function flatEntrance(delay = 0): Transition {
+  return { opacity: { duration: DUR.enter, ease: EASE, delay }, y: { duration: 0 } };
+}
+
+export const stageItemFlat: Variants = {
+  before: { opacity: 0, y: 0, transition: STAGE_OUT },
+  in: { opacity: 1, y: 0, transition: flatEntrance() },
+  after: { opacity: 0, y: 0, transition: STAGE_OUT },
+};
+
+/** One object's own entrance, `delay` seconds after its stage cue; it leaves without waiting. */
+export function stageItemAfter(delay: number, flat = false): Variants {
+  if (flat) return { ...stageItemFlat, in: { opacity: 1, y: 0, transition: flatEntrance(delay) } };
+  return { ...stageItem, in: { opacity: 1, y: 0, transition: { ...STAGE_IN, delay } } };
+}
+
 /* ── the hero's first paint ────────────────────────────────────────────────
  *
  * The rest of the product enters on scroll (`revealParent` + `VIEWPORT`), which
@@ -110,15 +204,25 @@ export const heroParent: Variants = {
   shown: (delay: number = HERO_LEAD) => ({
     transition: { staggerChildren: HERO_BEAT, delayChildren: delay },
   }),
+  /** scrolled past, on the public site's stage (ADR-088): the lines leave almost together */
+  gone: { transition: { staggerChildren: STAGE.exitBeat } },
 };
 
 export const heroChild: Variants = {
   hidden: { opacity: 0, y: 14 },
   shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  gone: { opacity: 0, y: -STAGE.lift, transition: STAGE_OUT },
 };
+
+/** The hero's three states from the stage's phase: a first block can only leave upwards and come back down. */
+export function heroStateOf(phase: StagePhase): 'hidden' | 'shown' | 'gone' {
+  if (phase === 'in') return 'shown';
+  return phase === 'after' ? 'gone' : 'hidden';
+}
 
 /** the same two states with the travel removed — see the note above `revealChildFlat` */
 export const heroChildFlat: Variants = {
   hidden: { opacity: 0, y: 0 },
   shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  gone: { opacity: 0, y: 0, transition: STAGE_OUT },
 };
