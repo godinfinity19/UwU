@@ -2969,3 +2969,74 @@ entries:
       (loop plays after idle, pauses off screen, no console error; reduced
       motion, a phone and Safari keep the still).
 ```
+
+## 2026-10-25 · main · customer zero on AWS, and the YouTube egress pilot (PRD-18)
+
+```yaml
+entries:
+  - kind: decision
+    what: Gave the agent SSH by key to the owner's AWS server, open to his home IP and the tailnet only.
+    why: >-
+      He granted full control to install n8n and run the pilot; a key that never
+      leaves his PC, behind two allow-lists (the security group and the Windows
+      Firewall), is the smallest door that does the job.
+    evidence: >-
+      C:\Users\MSi\.ssh\uwu_aws_ed25519; rule OpenSSH-Server-In-TCP scoped to his
+      home IP /32 and 100.64.0.0/10; SSH timed out until the rule's profile was Any.
+  - kind: measurement
+    what: From the AWS datacenter IP, YouTube refused every client with a sign-in demand.
+    why: >-
+      Every egress plan discussed for an hour rested on this one claim, so it was
+      measured on the real server before anything was bought.
+    evidence: >-
+      yt-dlp 2026.10.21 with Deno 2.9.8 from eu-north-1, playability LOGIN_REQUIRED
+      for tv_samsung, visionos and web, then "Sign in to confirm you're not a bot".
+  - kind: measurement
+    what: Through the owner's home line the same download needed no login, no cookies and no PO token.
+    why: >-
+      It isolates the block to the IP, which reframes the whole login problem as an
+      egress problem.
+    evidence: >-
+      A reverse SSH tunnel from his PC (ssh -R 127.0.0.1:1081) as the server's
+      proxy, egress his home WE address; Deno solved the JS challenge; the file merged;
+      heatmap 100 points; 30 s of 1080p in 26 s.
+  - kind: measurement
+    what: ffmpeg cannot use a SOCKS proxy, so section downloads through SOCKS fail with 403.
+    why: >-
+      yt-dlp hands section downloads to ffmpeg, which then connects from the
+      server's own IP while the googlevideo URL is bound to the IP that asked.
+    evidence: >-
+      yt-dlp warning "ffmpeg does not support SOCKS proxies", the home address in
+      the URL's ip= parameter, HTTP 403; fixed by gost as an HTTP front to the SOCKS
+      tunnel.
+  - kind: rejected
+    what: Building a home exit-node box or a mobile modem farm before measuring.
+    why: >-
+      The owner rightly refused anything a customer must run, and none of it was
+      needed to answer the question; the pilot did it with what was on the table.
+    evidence: the conversation's plans before the pilot; ROADMAP lesson of 2026-10-25.
+  - kind: mistake
+    what: Gave security-group steps without saying touch nothing else, and the owner revoked RDP by accident (ME-46).
+    why: >-
+      An edit on a live access path needs the one rule named, everything else
+      declared off-limits, and a second door confirmed open first.
+    evidence: >-
+      AWS console notice, revoke TCP 80, 3389 and 443 from 0.0.0.0/0; access came
+      back after he added RDP from his IP.
+  - kind: mistake
+    what: Configured n8n with the server's old Tailscale IP after it moved to another account.
+    why: >-
+      A device that changes Tailscale account gets a new address; the IP was read
+      before the move and used after it.
+    evidence: >-
+      N8N_HOST 100.77.137.106 unreachable from the tailnet; tailscale status showed
+      100.71.70.59; fixed in C:\uwu\n8n-start.cmd and the task restarted.
+  - kind: measurement
+    what: npm 11 installed n8n globally without sqlite3's binary.
+    why: >-
+      npm 11 skips install scripts not covered by allowScripts, and sqlite3
+      downloads its prebuilt binary in one.
+    evidence: >-
+      npm warn install-scripts listing 15 packages; prebuild-install -r napi run
+      by hand produced node_sqlite3.node; n8n healthy in 50 s.
+```

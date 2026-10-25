@@ -126,7 +126,7 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
   it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-25:
-  `SEC-46 · BUG-17 · INF-12 · PRD-17 · W-35 · ME-45 · CL-88 · ADR-087`).
+  `SEC-48 · BUG-17 · INF-12 · PRD-19 · W-36 · ME-47 · CL-91 · ADR-088`).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
@@ -241,6 +241,26 @@ once (`ME-39`; Blender itself stayed open, with that build unsaved, and nothing 
 port 9876 since): use MCP to look and for small edits, and build and render headless. To use it
 again he presses Start MCP Server in Blender's N panel.
 
+### 4b · Customer zero: the AWS server (2026-10-25, `CL-90`)
+
+The owner's EC2 instance plays customer zero: **Windows Server 2025 Datacenter, `eu-north-1`
+(Stockholm), 2 vCPU, 7.7 GB RAM, 100 GB disk**. He gave the agent full control.
+
+| What | Where |
+|---|---|
+| SSH from the owner's PC | `ssh -i C:\Users\MSi\.ssh\uwu_aws_ed25519 Administrator@<public IPv4>`. The key's private half never left that PC; the public IPv4 is in his EC2 console. Port 22 is open to his home IP only, in the security group **and** in the Windows Firewall rule `OpenSSH-Server-In-TCP` (his home IP `/32` and `100.64.0.0/10`); RDP likewise. If his IP changes, both rules change |
+| Tailscale | One tailnet (account `hawser122`): the server `100.71.70.59`, the owner's PC `100.69.127.8`, his Mac `100.107.123.26`, his iPhone `100.119.195.100`. A device moved between accounts gets a new IP (ISSUES §3) |
+| n8n | 2.44.6 on Node 24.22.1, `http://100.71.70.59:5678`, tailnet only (firewall rule `uwu n8n (tailnet only)`). Runs from the scheduled task `uwu-n8n` (`C:\uwu\n8n-start.cmd`, at startup, restarts on failure), data in `C:\uwu\n8n-data`, log `C:\uwu\logs\n8n.log`. **Owner account not created yet** (`OWNER_TASKS` د-٢٢). Native Windows, not Docker: deprecated by n8n (`W-35`) |
+| Download tools | `C:\uwu\bin` (on the machine PATH): `yt-dlp` 2026.10.21, Deno 2.9.8, ffmpeg 9.0.2, gost 3.3.1 |
+| Open | `SEC-47`: a security-group rule from `0.0.0.0/0` whose port range reads "0" |
+
+**The YouTube egress pilot (`PRD-18`):**
+- From the AWS IP: every client answered `LOGIN_REQUIRED` ("Sign in to confirm you're not a bot").
+- Through the owner's home WE line: a reverse SSH tunnel from his PC (`ssh -N -R 127.0.0.1:1081 …`, a SOCKS proxy on the server's loopback whose traffic leaves from his house), with `gost -L http://127.0.0.1:8081 -F socks5://127.0.0.1:1081` in front of it. Download worked with **no login, no cookies and no PO token**; the "most replayed" heatmap came back (100 points); 30 s of 1080p downloaded in 26 s.
+- A full clip from the heatmap's peak: 13 s to download the section, 60 s to render 1080×1920 on 2 vCPU.
+- **ffmpeg does not speak SOCKS** (ISSUES §3): section downloads need an HTTP proxy.
+- Still to run: the mobile path (his Mac running gost on its tailnet IP, online through the iPhone's Vodafone hotspot). It needs the gost credentials he set.
+
 ### 5 · What is open, by priority
 
 **A. Waiting on the owner** (`docs/OWNER_TASKS.md`, in Arabic, holds the step-by-step):
@@ -252,9 +272,10 @@ again he presses Start MCP Server in Blender's N panel.
 - Also: key rotations (د-١), the platform-admin id (د-١٤), a password-reset and invitation test
   after the deploy (د-١٥), Dependabot alerts (د-١٦), Make on his own account (د-١١, `W-22`).
 
-**B. Open in `ISSUES.md`** (11 defects in §2, 0 in §1; 13 weak-logic rows in §4):
+**B. Open in `ISSUES.md`** (11 defects in §2, 1 in §1; 14 weak-logic rows in §4):
 - **Product and infrastructure:**
-  - `INF-9`: no n8n server to play customer zero on. The first Contabo server can be it.
+  - `PRD-18`: how the clip workflow downloads from YouTube (pilot results in §4b; the owner's decision on the production egress plan).
+  - `SEC-47`: a security-group rule on the customer-zero server from `0.0.0.0/0` with an unclear port range.
   - `PRD-11`: reselling and n8n's licence (ADR-080: managed versus self-managed).
   - `PRD-10`: the legal review.
   - `PRD-14`: the Arabic version is invisible to search engines; one URL serves both languages
