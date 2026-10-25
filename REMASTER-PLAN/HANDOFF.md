@@ -126,7 +126,7 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
   it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-25:
-  `SEC-46 · BUG-16 · INF-12 · PRD-17 · W-35 · ME-43 · CL-86 · ADR-087`).
+  `SEC-46 · BUG-17 · INF-12 · PRD-17 · W-35 · ME-44 · CL-87 · ADR-087`).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
@@ -151,6 +151,9 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   - **Measure a token change on every surface that reads it** (`ME-35`).
   - **A generated still is stamped with the hashes of its sources** (`ME-36`):
     `scripts/eco-factory/stamp.json`, checked by `still.test.ts`.
+  - **The owner's npm is 11, CI's is 10, and they write different lockfiles** (`CL-86`): before
+    committing a lockfile from his machine, run `npx -y npm@10.9.4 ci --dry-run --ignore-scripts`
+    on a copy of `app/package.json` and `app/package-lock.json`.
   - **Run `gitleaks git --staged` on what a long render will stamp, before it starts** (`ME-41`):
     a file named like a key beside its hash in the stamp blocks the commit, and renaming it means
     rendering again.

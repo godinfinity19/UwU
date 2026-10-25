@@ -2805,3 +2805,48 @@ entries:
       1440, phone badge about 1.0 to 1 at 390, one empty state); pages, motion,
       dialogs, menus and sheets found nothing.
 ```
+
+## 2026-10-25 · main · ADR-086 follow-up — CI's npm ci (BUG-16)
+
+```yaml
+entries:
+  - kind: mistake
+    what: Committed the lockfile npm 11 wrote and claimed npm 10 in CI reads it unchanged, without running npm 10 on it (ME-43).
+    why: >-
+      npm 11 had also removed a copy of @types/node nested under vite-node that
+      npm 10 places there, so the first push after it went red at npm ci. The
+      claim was a prediction written as a measurement.
+    evidence: >-
+      CI run 40144575104, job verify, step Install, "Missing @types/node@26.6.5
+      from lock file"; reproduced with npx npm@10.9.4 ci --dry-run on a copy.
+  - kind: decision
+    what: Raised @types/node from 20.17.6 to 20.19.43 instead of patching the lockfile.
+    why: >-
+      The nested copy existed only because 20.17.6 is below vite 7.3.7's optional
+      peer range; once the root satisfies it, npm 10 and npm 11 build the same
+      tree and the lockfile stops depending on who ran npm last.
+    evidence: >-
+      npm 10.9.4 ci --dry-run passes on the new lock (added 814 packages); npm
+      10's own rewrite of it differs only by 27 dev flags on sharp's optional
+      packages, which npm ci accepts.
+  - kind: rejected
+    what: Restoring the two nested entries by hand.
+    why: >-
+      npm 11 on the owner's machine would strip them again on the next install
+      and CI would break the same way.
+    evidence: the entries vanished in 9412605, written by npm 11.16.
+  - kind: rejected
+    what: Moving CI and Deploy to npm 11.
+    why: >-
+      It changes every workflow and the deploy path for a problem one
+      devDependency inside its own major fixes.
+    evidence: .github/workflows use setup-node with Node 22, which bundles npm 10.9.
+  - kind: measurement
+    what: The harness tells the locks apart before anything is pushed.
+    why: >-
+      A check that passes on everything proves nothing; it had to fail on the
+      lock CI refused and pass on the one CI accepted.
+    evidence: >-
+      npm 10.9.4 ci --dry-run on 94a1470's lock passes, on bc06ac9's fails with
+      CI's message, on the new lock passes; typecheck, lint and 478 tests pass.
+```
