@@ -25,6 +25,21 @@ export const T = {
   enter: { duration: DUR.enter, ease: EASE },
 } satisfies Record<string, Transition>;
 
+/* ── what a reveal fades (ADR-089) ──────────────────────────────────────────
+ *
+ * A reveal never animates `opacity`. An element whose opacity is below 1, or
+ * has an animation on opacity at all, is a backdrop root: every pane of glass
+ * inside it blurs only what is painted inside that element, never the sky, so
+ * the pane shows a flat, paler colour while the reveal plays and snaps to its
+ * real one when it ends (ISSUES §3, `BUG-17`). A reveal animates this custom
+ * property instead, and `globals.css` ("reveals fade their parts") turns it
+ * into the opacity of what may carry it: the whole element when nothing in it
+ * blurs, otherwise each pane of glass (its own opacity is safe) and each part
+ * beside it with no glass inside. An element that animates this variable is
+ * marked `data-reveal`, which is what the stylesheet reads.
+ */
+export const REVEAL = '--reveal';
+
 /* ── scroll reveal ─────────────────────────────────────────────────────── */
 
 export const revealParent: Variants = {
@@ -33,8 +48,8 @@ export const revealParent: Variants = {
 };
 
 export const revealChild: Variants = {
-  hidden: { opacity: 0, y: 12 },
-  shown: { opacity: 1, y: 0, transition: T.enter },
+  hidden: { [REVEAL]: 0, y: 12 },
+  shown: { [REVEAL]: 1, y: 0, transition: T.enter },
 };
 
 /* ── the same, with the travel taken out ───────────────────────────────────
@@ -46,15 +61,15 @@ export const revealChild: Variants = {
  * be is nothing at all: the reduced path used to render a plain `<div>`, which
  * meant the entrance simply did not exist for anyone with the OS toggle on.
  *
- * Every state names **`y` as well as `opacity`**, and that is load-bearing.
+ * Every state names **`y` as well as the fade**, and that is load-bearing.
  * `useReduce()` returns false on the render that mounts and flips one commit
  * later, so framer's `initial` is *always* the travelling variant — it has already
  * written `y: 12` inline. A flat `shown` that omits `y` leaves it pinned there
  * forever.
  */
 export const revealChildFlat: Variants = {
-  hidden: { opacity: 0, y: 0 },
-  shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  hidden: { [REVEAL]: 0, y: 0 },
+  shown: { [REVEAL]: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
 };
 
 /**
@@ -64,7 +79,7 @@ export const revealChildFlat: Variants = {
  * correctness requirement, not a preference. A fractional threshold is a
  * proportion *of the observed element*: give it a block taller than the viewport
  * and the fraction can never be satisfied, so the entrance never fires and the
- * content sits at `opacity: 0` forever. It fails silently, only below the fold,
+ * content stays faded out forever. It fails silently, only below the fold,
  * and only on shorter screens — which is the worst possible combination for
  * catching it.
  *
@@ -137,13 +152,13 @@ export const stageGroup: Variants = {
 };
 
 /**
- * Every state names `y` as well as `opacity`, for the reason `revealChildFlat`
+ * Every state names `y` as well as the fade, for the reason `revealChildFlat`
  * gives: a state that leaves `y` out would keep whatever the last one wrote.
  */
 export const stageItem: Variants = {
-  before: { opacity: 0, y: STAGE.rise, transition: STAGE_OUT },
-  in: { opacity: 1, y: 0, transition: STAGE_IN },
-  after: { opacity: 0, y: -STAGE.lift, transition: STAGE_OUT },
+  before: { [REVEAL]: 0, y: STAGE.rise, transition: STAGE_OUT },
+  in: { [REVEAL]: 1, y: 0, transition: STAGE_IN },
+  after: { [REVEAL]: 0, y: -STAGE.lift, transition: STAGE_OUT },
 };
 
 /**
@@ -152,19 +167,19 @@ export const stageItem: Variants = {
  * the preference was known, and the object is still invisible when it jumps.
  */
 function flatEntrance(delay = 0): Transition {
-  return { opacity: { duration: DUR.enter, ease: EASE, delay }, y: { duration: 0 } };
+  return { [REVEAL]: { duration: DUR.enter, ease: EASE, delay }, y: { duration: 0 } };
 }
 
 export const stageItemFlat: Variants = {
-  before: { opacity: 0, y: 0, transition: STAGE_OUT },
-  in: { opacity: 1, y: 0, transition: flatEntrance() },
-  after: { opacity: 0, y: 0, transition: STAGE_OUT },
+  before: { [REVEAL]: 0, y: 0, transition: STAGE_OUT },
+  in: { [REVEAL]: 1, y: 0, transition: flatEntrance() },
+  after: { [REVEAL]: 0, y: 0, transition: STAGE_OUT },
 };
 
 /** One object's own entrance, `delay` seconds after its stage cue; it leaves without waiting. */
 export function stageItemAfter(delay: number, flat = false): Variants {
-  if (flat) return { ...stageItemFlat, in: { opacity: 1, y: 0, transition: flatEntrance(delay) } };
-  return { ...stageItem, in: { opacity: 1, y: 0, transition: { ...STAGE_IN, delay } } };
+  if (flat) return { ...stageItemFlat, in: { [REVEAL]: 1, y: 0, transition: flatEntrance(delay) } };
+  return { ...stageItem, in: { [REVEAL]: 1, y: 0, transition: { ...STAGE_IN, delay } } };
 }
 
 /* ── the hero's first paint ────────────────────────────────────────────────
@@ -208,10 +223,11 @@ export const heroParent: Variants = {
   gone: { transition: { staggerChildren: STAGE.exitBeat } },
 };
 
+/** Its elements are marked `data-reveal` like any reveal: the hero's action row is glass. */
 export const heroChild: Variants = {
-  hidden: { opacity: 0, y: 14 },
-  shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
-  gone: { opacity: 0, y: -STAGE.lift, transition: STAGE_OUT },
+  hidden: { [REVEAL]: 0, y: 14 },
+  shown: { [REVEAL]: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  gone: { [REVEAL]: 0, y: -STAGE.lift, transition: STAGE_OUT },
 };
 
 /** The hero's three states from the stage's phase: a first block can only leave upwards and come back down. */
@@ -222,7 +238,7 @@ export function heroStateOf(phase: StagePhase): 'hidden' | 'shown' | 'gone' {
 
 /** the same two states with the travel removed — see the note above `revealChildFlat` */
 export const heroChildFlat: Variants = {
-  hidden: { opacity: 0, y: 0 },
-  shown: { opacity: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
-  gone: { opacity: 0, y: 0, transition: STAGE_OUT },
+  hidden: { [REVEAL]: 0, y: 0 },
+  shown: { [REVEAL]: 1, y: 0, transition: { duration: DUR.enter, ease: EASE } },
+  gone: { [REVEAL]: 0, y: 0, transition: STAGE_OUT },
 };

@@ -25,8 +25,10 @@ export function Faq({ block = false }: { block?: boolean }) {
           <RevealBlock className="mt-6">
             <MoreLink href="/faq">{copy.more}</MoreLink>
           </RevealBlock>
+          {/* a pane of its own, not a tile: it holds a glass button, and a box that holds glass inside a reveal must be glass
+              itself to fade with it (globals.css, "reveals fade their parts") */}
           <RevealBlock className="mt-10" delay={0.08}>
-            <div className="glass-tile flex flex-col gap-4 rounded-card p-6">
+            <div className="card flex flex-col gap-4 p-6">
               <div className="flex items-center gap-3">
                 <IconTile name="chat" tone="ink" />
                 <h3 className="text-sub font-semibold text-ink-900">{copy.ask.title}</h3>

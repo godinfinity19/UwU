@@ -794,20 +794,49 @@ html:has([data-site-scale]) {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   THE REVEAL NET — scroll-revealed blocks render at opacity 0 on the server;
-   if React never mounts, the inline timer in layout.tsx adds `rv-off` and
-   everything becomes readable. `[data-reveal]` is what Reveal.tsx marks.
+   REVEALS FADE THEIR PARTS (ADR-089) — a reveal (`[data-reveal]`) animates
+   `--reveal`, never `opacity` (`lib/motion.ts` `REVEAL`). An element whose
+   opacity is below 1, or has any animation on opacity, is a backdrop root:
+   every pane of glass inside it blurs only what is painted inside that
+   element, never the sky, so the pane shows a flat, paler colour while the
+   reveal plays and snaps to its real one when it ends (ISSUES §3, `BUG-17`).
+   A pane's OWN opacity is safe. So the fade lands on the parts that may carry
+   it: the whole reveal when nothing in it is glass; otherwise every outermost
+   part inside it that is glass or holds no glass at all, at any depth, while
+   the boxes that only hold glass stay at 1 and pass the fade through. "Glass"
+   is whatever blurs what is behind it, and the opaque ink pane, which is all
+   its insides ever read. Both rules weigh nothing (`:where`): a part with an
+   opacity of its own, a disabled button at 0.45, keeps it rather than being
+   lifted to 1. The UI gate fades every reveal halfway and checks that no pane
+   sits under a fading box and that nothing is left unfaded.
+   ══════════════════════════════════════════════════════════════════════════ */
+:where([data-reveal]:not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))) {
+  opacity: var(--reveal, 1);
+}
+:where([data-reveal]:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur']))
+  :is(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur']), :not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))):not([data-reveal]:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])) :is(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur']), :not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))) *)) {
+  opacity: var(--reveal, 1);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE REVEAL NET — scroll-revealed blocks render faded out on the server
+   (`--reveal: 0`); if React never mounts, the inline timer in layout.tsx adds
+   `rv-off` and everything becomes readable. `[data-reveal]` is what the
+   reveals mark.
    ══════════════════════════════════════════════════════════════════════════ */
 html.rv-off [data-reveal] {
-  /* an animation, not static properties: framer-motion writes inline styles
-     and `!important` on opacity alone would still lose to a later `filter`.
-     1ms rather than 0s so the reduced-motion clamp above cannot zero it. */
+  /* the fade the rules above hand to its parts: `!important` beats the value
+     framer writes inline */
+  --reveal: 1 !important;
+  /* the travel: an animation, because framer writes `transform` inline too.
+     1ms rather than 0s so the reduced-motion clamp above cannot zero it. It
+     names `transform` and nothing else: a filled animation on opacity or
+     filter would make every reveal a backdrop root for good, and the net
+     lands on exactly the slow devices that need their glass (ADR-089). */
   animation: rv-failsafe 1ms linear both !important;
 }
 @keyframes rv-failsafe {
   to {
-    opacity: 1;
     transform: none;
-    filter: none;
   }
 }

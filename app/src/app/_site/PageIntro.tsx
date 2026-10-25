@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
-import { DUR, EASE, EASE_EXIT, HERO_LEAD, STAGE, heroChild, heroChildFlat, heroParent, heroStateOf } from '@/lib/motion';
+import { DUR, EASE, EASE_EXIT, HERO_LEAD, REVEAL, STAGE, heroChild, heroChildFlat, heroParent, heroStateOf } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
 import { useStagePhase } from '@/components/motion/Reveal';
 import type { IconName } from '@/components/ui/Icon';
@@ -42,26 +42,27 @@ export function PageIntro({
     <header ref={ref} className={cn(CONTAINER, 'pb-6 pt-10 lg:pb-10 lg:pt-16')}>
       <div className={cn('grid gap-10', aside !== undefined && 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:gap-12')}>
         <motion.div variants={heroParent} initial="hidden" animate={state} custom={HERO_LEAD} className="max-w-[44rem]">
-          <motion.div variants={child} className="flex items-center gap-3">
+          <motion.div data-reveal variants={child} className="flex items-center gap-3">
             <IconTile name={icon} tone="ink" />
             <p className="eyebrow">{eyebrow}</p>
           </motion.div>
-          <motion.h1 variants={child} className="mt-6 text-balance text-site-hero font-semibold text-ink-900">
+          <motion.h1 data-reveal variants={child} className="mt-6 text-balance text-site-hero font-semibold text-ink-900">
             {title}
           </motion.h1>
-          <motion.p variants={child} className="mt-5 max-w-[38rem] text-pretty text-site-lede-lg text-ink-600">
+          <motion.p data-reveal variants={child} className="mt-5 max-w-[38rem] text-pretty text-site-lede-lg text-ink-600">
             {lede}
           </motion.p>
           {actions ? (
-            <motion.div variants={child} className="mt-8 flex flex-wrap items-center gap-3">
+            <motion.div data-reveal variants={child} className="mt-8 flex flex-wrap items-center gap-3">
               {actions}
             </motion.div>
           ) : null}
         </motion.div>
         {aside ? (
           <motion.div
-            initial={{ opacity: 0, y: reduce ? 0 : 14 }}
-            animate={state === 'shown' ? { opacity: 1, y: 0 } : { opacity: 0, y: reduce ? 0 : state === 'gone' ? -STAGE.lift : 14 }}
+            data-reveal
+            initial={{ [REVEAL]: 0, y: reduce ? 0 : 14 }}
+            animate={state === 'shown' ? { [REVEAL]: 1, y: 0 } : { [REVEAL]: 0, y: reduce ? 0 : state === 'gone' ? -STAGE.lift : 14 }}
             transition={state === 'shown' ? { duration: DUR.enter, ease: EASE, delay: HERO_LEAD + 0.2 } : { duration: STAGE.exit, ease: EASE_EXIT }}
           >
             {aside}

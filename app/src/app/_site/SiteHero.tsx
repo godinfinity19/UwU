@@ -86,7 +86,7 @@ export function SiteHero() {
     <section ref={hero} id="hero" data-block="hero" className="site-screen relative pb-8 pt-10 lg:flex lg:flex-col lg:justify-center lg:pb-10 lg:pt-6">
       <div data-stage className={cn(CONTAINER, 'grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8')}>
         <motion.div variants={heroParent} initial="hidden" animate={state} custom={HERO_LEAD} className="max-w-[40rem]">
-          <motion.p variants={child} className="chip gap-2 py-1 pe-3 ps-1.5 text-xs font-semibold text-ink-800">
+          <motion.p data-reveal variants={child} className="chip gap-2 py-1 pe-3 ps-1.5 text-xs font-semibold text-ink-800">
             <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-white" aria-hidden>
               <span className="h-1.5 w-1.5 rounded-full bg-white" />
             </span>
@@ -99,11 +99,11 @@ export function SiteHero() {
           </h1>
 
           {/* the lede leads with its instruction: the first sentence in ink, the rest in the softer ink */}
-          <motion.p variants={child} className="mt-6 max-w-[34rem] text-pretty text-site-lede-lg text-ink-600">
+          <motion.p data-reveal variants={child} className="mt-6 max-w-[34rem] text-pretty text-site-lede-lg text-ink-600">
             <span className="font-semibold text-ink-900">{lead}</span> {rest}
           </motion.p>
 
-          <motion.div variants={child} className="mt-9 flex flex-wrap items-center gap-3">
+          <motion.div data-reveal variants={child} className="mt-9 flex flex-wrap items-center gap-3">
             <ButtonLink href={SITE_URLS.signup} variant="solid" size="lg" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {copy.startFree}
             </ButtonLink>

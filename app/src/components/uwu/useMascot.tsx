@@ -13,7 +13,7 @@ import {
 } from 'react'
 
 import { cn } from '@/lib/cn'
-import { EASE } from '@/lib/motion'
+import { EASE, REVEAL } from '@/lib/motion'
 import { useT } from '@/lib/prefs'
 
 import { popupFor, poseFor, type MascotEvent, type MascotPopup, type MascotTone, type Network } from './mascot-popup'
@@ -151,12 +151,15 @@ function MascotPopupView({ popup, onDismiss }: { popup: MascotPopup | null; onDi
   return (
     <AnimatePresence>
       {popup ? (
+        /* `--reveal`, never `opacity`, on the aside: the bubble is glass, and a pane inside an
+           element whose opacity animates blurs nothing until it ends (lib/motion.ts REVEAL, ADR-089) */
         <motion.aside
           key={popup.key}
+          data-reveal
           aria-label={t('a11y.notification')}
-          initial={{ opacity: 0, y: 28, scale: 0.88 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 18, scale: 0.92 }}
+          initial={{ [REVEAL]: 0, y: 28, scale: 0.88 }}
+          animate={{ [REVEAL]: 1, y: 0, scale: 1 }}
+          exit={{ [REVEAL]: 0, y: 18, scale: 0.92 }}
           transition={{ duration: 0.32, ease: EASE }}
           className="no-print pointer-events-none fixed bottom-5 end-5 z-[95] flex flex-col items-center sm:bottom-7 sm:end-7"
         >

@@ -27,14 +27,17 @@
  *            say "incomplete" — reaches 4.5:1 (3:1 for large text).
  *   motion   the landing with motion allowed, at the first width: what a
  *            visitor without the reduced-motion setting gets (the live hero,
- *            block-by-block scrolling) loads with no error and no axe finding;
- *            then the stage (ADR-088), at the first width and at a wide window
- *            where the site scales: every block, scrolled to the top of the
- *            screen under the bar, shows every object of it that is in the
- *            window (nothing left waiting below the stage, at opacity 0), and
- *            its column is at rest (opacity 1, no transform).
+ *            the blocks moving with the scroll) loads with no error and no axe
+ *            finding; then the stage (ADR-088), at the first width and at a
+ *            wide window where the site scales: every block, scrolled to the
+ *            top of the screen under the bar, shows every object of it that is
+ *            in the window (nothing left waiting below the stage, faded out),
+ *            and its column is at rest (no transform).
  *   and on every page at rest, and with every dialog, menu and sheet open: no
- *   pane of glass hangs outside the blurred pane that is its backdrop root.
+ *   pane of glass hangs outside the blurred pane that is its backdrop root, and
+ *   none sits under something that fades — with every reveal faded halfway,
+ *   nothing over a pane has an opacity under 1 or an animation on opacity, and
+ *   nothing inside a reveal is left out of its fade (ADR-089).
  *
  * It needs the app served with the preview switched on:
  *   UWU_DESIGN_PREVIEW=1 npx next start -p 3100 &
@@ -486,6 +489,112 @@ async function strandedGlass(page) {
   }, COLLISION_TOLERANCE_PX);
 }
 
+/**
+ * No pane of glass sits under something that fades (ADR-089, `BUG-17`). An
+ * element whose opacity is below 1, or that has an animation on opacity at all,
+ * is the backdrop root of everything inside it: a pane under it blurs nothing
+ * while it fades, then snaps to its real colour. Every reveal is faded halfway
+ * (`--reveal: 0.5`, what `lib/motion.ts` animates), and then:
+ *   · no pane has an ancestor, up to the pane that blurs for it, whose opacity
+ *     is under 1, that has an animation on opacity, an opacity a script writes
+ *     inline, or `will-change: opacity`;
+ *   · nothing visible inside a reveal is left at full opacity — its words, and
+ *     every box that paints — or it would appear at once while the rest fades.
+ *
+ * @param {import('playwright-core').Page} page
+ */
+async function fadingGlass(page) {
+  return page.evaluate(() => {
+    const blurred = (n) => {
+      const style = getComputedStyle(n);
+      const filter = style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter');
+      return Boolean(filter) && filter !== 'none';
+    };
+    // the ink pane is opaque: what is inside it reads only the pane, at any opacity
+    const boundary = (n) => blurred(n) || n.classList.contains('on-ink');
+    const describe = (el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').filter(Boolean).slice(0, 2).join('.')}`;
+    const animatesOpacity = (n) =>
+      n.getAnimations().some((a) => {
+        const effect = /** @type {KeyframeEffect | null} */ (a.effect);
+        return Boolean(effect) && effect.getKeyframes().some((frame) => 'opacity' in frame);
+      });
+    const fadesWhy = (n) => {
+      const style = getComputedStyle(n);
+      if (Number(style.opacity) < 1) return `fades (opacity ${style.opacity} with every reveal halfway)`;
+      if (n.style.opacity !== '') return 'has its opacity written by a script';
+      if (style.willChange.includes('opacity')) return 'declares will-change: opacity';
+      if (animatesOpacity(n)) return 'has an animation on opacity';
+      return '';
+    };
+    const paints = (el) => {
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden') return false;
+      const alpha = (color) => {
+        const m = color.match(/rgba?\(([^)]+)\)/);
+        if (!m) return 0;
+        const parts = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+        return parts.length > 3 ? parts[3] : 1;
+      };
+      if (alpha(style.backgroundColor) > 0 || style.backgroundImage !== 'none' || style.boxShadow !== 'none') return true;
+      if (parseFloat(style.borderTopWidth) > 0 && alpha(style.borderTopColor) > 0) return true;
+      return ['IMG', 'SVG', 'svg', 'VIDEO', 'CANVAS', 'PICTURE'].includes(el.tagName);
+    };
+    const reveals = Array.from(document.querySelectorAll('[data-reveal]')).filter((el) => el.getClientRects().length > 0);
+    const saved = reveals.map((el) => /** @type {const} */ ([el, el.style.getPropertyValue('--reveal'), el.style.getPropertyPriority('--reveal')]));
+    for (const el of reveals) /** @type {HTMLElement} */ (el).style.setProperty('--reveal', '0.5', 'important');
+    // the reduced-motion clamp gives every element a 0.01ms transition, and a transition reads its start value
+    // until it has run: finish them, so what is measured is the half-faded page
+    for (const animation of document.getAnimations()) if (animation instanceof CSSTransition) animation.finish();
+    const found = [];
+    try {
+      for (const pane of document.body.querySelectorAll('*')) {
+        if (!blurred(pane)) continue;
+        const box = pane.getBoundingClientRect();
+        if (box.width < 1 || box.height < 1) continue;
+        for (let n = pane.parentElement; n && n !== document.body; n = n.parentElement) {
+          if (boundary(n)) break;
+          const why = fadesWhy(n);
+          if (why) {
+            found.push(`${describe(pane)} sits inside ${describe(n)}, which ${why}: the pane blurs nothing while it does`);
+            break;
+          }
+        }
+      }
+      // what a reveal shows, faded from inside the reveal only: an ancestor's own fade must not hide a part left out
+      const fadeWithin = (el, reveal) => {
+        let opacity = 1;
+        for (let n = el; n; n = n.parentElement) {
+          opacity *= Number(getComputedStyle(n).opacity);
+          if (n === reveal) break;
+        }
+        return opacity;
+      };
+      for (const reveal of reveals) {
+        const walker = document.createTreeWalker(reveal, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : /** @type {Element} */ (node);
+          if (!el) continue;
+          const visible = node.nodeType === Node.TEXT_NODE ? (node.textContent ?? '').trim() !== '' : paints(el);
+          const box = el.getBoundingClientRect();
+          // a 1px box is the screen-reader-only kind, which nobody sees appear
+          if (!visible || box.width <= 1 || box.height <= 1) continue;
+          if (fadeWithin(el, reveal) > 0.99) {
+            const what = node.nodeType === Node.TEXT_NODE ? `the words "${(node.textContent ?? '').trim().slice(0, 30)}"` : describe(el);
+            found.push(`${what} inside ${describe(reveal)} never fade: they appear at once while the rest of it fades`);
+            break;
+          }
+        }
+      }
+    } finally {
+      for (const [el, value, priority] of saved) {
+        if (value) /** @type {HTMLElement} */ (el).style.setProperty('--reveal', value, priority);
+        else /** @type {HTMLElement} */ (el).style.removeProperty('--reveal');
+      }
+    }
+    return found.slice(0, 5);
+  });
+}
+
 /** @param {import('playwright-core').Page} page @param {Locate} spec */
 function locate(page, spec) {
   if (spec.css) return page.locator(spec.css).filter({ visible: true }).first();
@@ -715,7 +824,7 @@ async function checkPages(browser) {
             await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
             await revealAll(page);
             const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-            const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await strandedGlass(page)), ...logged];
+            const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
             for (const finding of findings) failures.push(`${path} [${locale} ${width}] ${finding}`);
           } catch (error) {
             failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
@@ -839,7 +948,7 @@ async function checkMotion(browser) {
       await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
       await page.waitForTimeout(SECOND_LOOK_MS);
       await revealAll(page);
-      const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...errors];
+      const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await fadingGlass(page)), ...errors];
       for (const finding of findings) failures.push(`/ [${locale} ${WIDTHS[0]}, motion] ${finding}`);
     } catch (error) {
       failures.push(`/ [${locale} ${WIDTHS[0]}, motion] did not load: ${String(error).split('\n')[0]}`);
@@ -888,7 +997,7 @@ async function checkDialogs(browser) {
         const focusedInside = await within(page, () => Boolean(document.activeElement?.closest('[role="dialog"]')));
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
         await settle(page);
-        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page))]) failures.push(`${where}, open: ${finding}`);
+        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');
@@ -927,7 +1036,7 @@ async function checkMenus(browser) {
         const onFirst = await within(page, (items) => document.activeElement === document.querySelector('[role="menu"]')?.querySelector(items), MENU_ITEM);
         if (!onFirst) failures.push(`${where}: Enter did not put focus on the first item — it is on ${await focusNow(page)}`);
         await settle(page);
-        for (const finding of [...(await axeFindings(page, OPEN_MENU_SKIPS)), ...(await strandedGlass(page))]) failures.push(`${where}, open: ${finding}`);
+        for (const finding of [...(await axeFindings(page, OPEN_MENU_SKIPS)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('ArrowUp');
         const onLast = await within(page, (items) => {
           const all = document.querySelector('[role="menu"]')?.querySelectorAll(items) ?? [];
@@ -975,7 +1084,7 @@ async function checkSheets(browser) {
         }, handle);
         if (!inside) failures.push(`${where}: Enter opened it, but focus is on ${await focusNow(page)}, not inside it`);
         await settle(page);
-        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page))]) failures.push(`${where}, open: ${finding}`);
+        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         await page.keyboard.press('Escape');
         const back = await within(page, (el) => el.getAttribute('aria-expanded') === 'false' && document.activeElement === el, handle);
         if (!back) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);

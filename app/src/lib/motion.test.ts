@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import { stageItemAfter, stagePhaseOf } from '@/lib/motion'
+import type { Variants } from 'framer-motion'
+
+import {
+  REVEAL,
+  heroChild,
+  heroChildFlat,
+  revealChild,
+  revealChildFlat,
+  stageItem,
+  stageItemAfter,
+  stageItemFlat,
+  stagePhaseOf,
+} from '@/lib/motion'
 
 /**
  * The public site's stage (ADR-088): an object is on stage, above it or below
@@ -40,12 +52,38 @@ describe('stagePhaseOf', () => {
 describe('stageItemAfter', () => {
   it('holds an entrance back without holding back its exit', () => {
     const variants = stageItemAfter(0.08)
-    expect(variants.in).toMatchObject({ opacity: 1, y: 0, transition: { delay: 0.08 } })
+    expect(variants.in).toMatchObject({ [REVEAL]: 1, y: 0, transition: { delay: 0.08 } })
     expect((variants.after as { transition: { delay?: number } }).transition.delay).toBeUndefined()
   })
 
   it('lands the travel at once under reduced motion, so only the fade is seen', () => {
     const variants = stageItemAfter(0.08, true)
-    expect(variants.in).toMatchObject({ opacity: 1, y: 0, transition: { opacity: { delay: 0.08 }, y: { duration: 0 } } })
+    expect(variants.in).toMatchObject({ [REVEAL]: 1, y: 0, transition: { [REVEAL]: { delay: 0.08 }, y: { duration: 0 } } })
+  })
+})
+
+/**
+ * ADR-089: an element with an animation on opacity is a backdrop root, so a
+ * pane of glass inside a reveal would blur nothing until the reveal ended and
+ * then snap to its colour. Reveals fade through `--reveal`, which the
+ * stylesheet hands to the parts that may carry it.
+ */
+describe('the reveal variants', () => {
+  const all: Record<string, Variants> = {
+    revealChild,
+    revealChildFlat,
+    stageItem,
+    stageItemFlat,
+    stageItemAfter: stageItemAfter(0.1),
+    stageItemAfterFlat: stageItemAfter(0.1, true),
+    heroChild,
+    heroChildFlat,
+  }
+
+  it.each(Object.entries(all))('%s never animates opacity, and fades through --reveal', (_, variants) => {
+    for (const state of Object.values(variants)) {
+      expect(state).not.toHaveProperty('opacity')
+      expect(state).toHaveProperty([REVEAL])
+    }
   })
 })

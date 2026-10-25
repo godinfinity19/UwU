@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import {
   DUR,
   EASE,
+  REVEAL,
   revealChild,
   revealChildFlat,
   revealParent,
@@ -116,7 +117,7 @@ function useRevealNets(ref: RefObject<HTMLElement | null>, waiting: boolean, sho
  * Drives one quiet entrance, and refuses to be the reason content is invisible.
  *
  * A scroll entrance is the only thing in this product that makes content start
- * out hidden, and the hiding is server-rendered: `opacity: 0` is in the HTML
+ * out hidden, and the hiding is server-rendered: `--reveal: 0` is in the HTML
  * before any JavaScript exists. That makes the reveal a *dependency of the page
  * being readable at all*, and it fails in the worst possible way, silently. A
  * hydration error, a bundle that never arrives, an IntersectionObserver that
@@ -240,9 +241,11 @@ function StageGroup({ children, className, stagger }: { children: ReactNode; cla
 }
 
 /**
- * `data-reveal` is the handle the CSS failsafe grabs. It marks *every* element
- * that starts at `opacity: 0`, and nothing else, the group above is not
- * marked, because it hides nothing itself.
+ * `data-reveal` marks *every* element that starts faded out, and nothing else
+ * (the group above is not marked, because it hides nothing itself). Two rules
+ * read it: the CSS failsafe, and the one that turns the element's `--reveal`
+ * into the opacity of its parts, so a pane of glass inside it never sits under
+ * an element whose opacity animates (`lib/motion.ts` `REVEAL`, ADR-089).
  */
 export function RevealItem({
   children,
@@ -298,8 +301,8 @@ function QuietBlock({ children, className, delay }: { children: ReactNode; class
       className={cn(className)}
       /* `initial` is written on the render that mounts, where `useReduce()` is still
          false, so the resting target has to name `y` explicitly to unpin the 12px */
-      initial={{ opacity: 0, y: 12 }}
-      animate={shown ? { opacity: 1, y: 0 } : { opacity: 0, y: reduce ? 0 : 12 }}
+      initial={{ [REVEAL]: 0, y: 12 }}
+      animate={shown ? { [REVEAL]: 1, y: 0 } : { [REVEAL]: 0, y: reduce ? 0 : 12 }}
       transition={{ duration: reduce ? 0.34 : DUR.enter, ease: EASE, delay }}
     >
       {children}
