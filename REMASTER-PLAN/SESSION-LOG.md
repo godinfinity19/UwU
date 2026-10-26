@@ -3709,3 +3709,41 @@ entries:
       28 minutes, which the old 25-minute timeout would have cut off.
     evidence: Deploy run 40289247211, annotation "UI check" with pages 512, contrast 256, motion 6, dialogs 18, menus 4, sheets 4 and no finding; Smoke step success.
 ```
+
+## 2026-10-26 · main · The claude.ai Project's context moves into the repository
+
+```yaml
+entries:
+  - kind: decision
+    what: The owner's standing brief, a company summary and the two Project research docs are now repository files, in English.
+    why: >-
+      The owner works on this project from several tools (claude.ai, OpenCode
+      and Claude Code with an API key), and only claude.ai could see the
+      Project's instructions and its two research docs; files in the
+      repository are read by every tool and model. He chose English for the
+      files and no personal data from the company record.
+    evidence: docs/PROJECT_BRIEF.md, docs/research/reseller-servers.md, docs/research/n8n-licence-two-modes.md; AGENTS.md links them.
+  - kind: rejected
+    what: A separate owner-decisions file and a docs/context folder, as first drafted.
+    why: >-
+      The repository already keeps decisions in DECISIONS.md and the state of
+      things in ISSUES.md under one writer each (ADR-047); a second list of
+      the owner's decisions would drift from them. Only what the repository
+      lacked was added, and the two statements no ADR records yet (a USD 12
+      price idea, a fine-tuned platform model) sit in the brief as undecided.
+    evidence: ADR-079, ADR-080 and ADR-081 already held the language, licence and Contabo decisions.
+  - kind: decision
+    what: The research's DigitalOcean recommendation is kept but marked superseded by ADR-081.
+    why: >-
+      It is the reasoning the Contabo choice was made against; deleting it
+      would hide why the others were passed over, and leaving it unmarked
+      would read as current advice.
+    evidence: docs/research/reseller-servers.md header and section 1.
+  - kind: decision
+    what: Older CHANGELOG, DECISIONS and WORKLOG lines naming the Project doc were left as written; OWNER_TASKS was repointed.
+    why: >-
+      Those lines are dated history of what was true then; OWNER_TASKS is a
+      live to-do list the owner acts on, so it must point at a file he can
+      open from the repository.
+    evidence: docs/OWNER_TASKS.md, two links changed; a new CHANGELOG entry names where the files went.
+```

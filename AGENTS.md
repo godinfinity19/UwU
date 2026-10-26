@@ -8,6 +8,11 @@ ROADMAP.md → DECISIONS.md).
 **A new environment or a new model starts at `REMASTER-PLAN/HANDOFF.md`** — where the work
 stands, what is open, how to run and check everything, and the rules that are easy to miss.
 
+**The owner's standing brief is `docs/PROJECT_BRIEF.md`** — how he wants the work thought about
+(accuracy, research, architecture, code, UX, security, AI), the company in brief, and what he has
+said but not yet decided. The research behind the server and licence decisions is in
+`docs/research/` (`reseller-servers.md`, `n8n-licence-two-modes.md`).
+
 The owner reads Arabic: report to him in simple Egyptian Arabic. Code, identifiers and the
 project's docs stay in English unless a file is already Arabic.
 
