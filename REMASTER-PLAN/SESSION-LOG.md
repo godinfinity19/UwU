@@ -3516,3 +3516,63 @@ entries:
       it for this work.
     evidence: CLAUDE.md, the standing rule; OWNER_TASKS د-٢٤ asks for it.
 ```
+
+## 2026-10-26 · main · live statuses measured at 1000 customers (ADR-091), and a Deploy stopped by an intermittent gate finding
+
+```yaml
+entries:
+  - kind: decision
+    what: Measured the live-status design on Cloudflare itself with a temporary Worker, then deleted it.
+    why: >-
+      The owner approved the design only on condition of a measurement at 1000
+      customers. Local workerd on one machine could not carry 2,000 connections
+      and its timings say nothing about billing; Cloudflare's tail reports the CPU
+      and wall time it bills. The test was sized to stay inside the free allowance
+      of either plan so it could not touch the live site's usage.
+    evidence: >-
+      uwumat9-live-proto deployed, tailed (3,789 invocations), deleted (404 after);
+      results and code on the branch proto/live-statuses.
+  - kind: measurement
+    what: 2,000 pages and up to 300 events a second lost nothing that a connected page should have received.
+    why: >-
+      Every event the rooms sent was received; the shortfall against the expected
+      count matched the connections that had closed.
+    evidence: >-
+      cloud-1000.json 9,452 of 9,452 and 9,196 of 9,196 sent-and-received;
+      aws-500.json median 17 ms, p95 38 ms publish to page.
+  - kind: measurement
+    what: Connections drop in bursts on Cloudflare's side, not on the client's network.
+    why: >-
+      The same test run from home and from AWS at once dropped 3% and 6.5%,
+      clustered at the same seconds, both pages of a customer together, and the
+      rooms received the 1006 closes; a home-network cause would not do that from
+      a datacenter.
+    evidence: home-500.json and aws-500.json; tail close events code 1006.
+  - kind: decision
+    what: Health checks run in a Cron and Queue path, never in the rooms.
+    why: >-
+      A room waiting on a customer's server pays wall time and never sleeps; a
+      Worker pays only CPU, measured at 0.225 ms a check.
+    evidence: tail cpuTime 9 ms for 40 checks; DO pricing bills wall time while active.
+  - kind: rejected
+    what: Presence tracking to skip publishing into rooms with no page open.
+    why: >-
+      A KV read per event costs $0.50 a million past the included 10 M, more than
+      the $0.15 a million the skipped publish would have cost.
+    evidence: Workers KV and DO prices on the Workers pricing page of 2026-10-02.
+  - kind: measurement
+    what: The first Deploy of the BUG-18 fix stopped on one intermittent UI-gate finding on a site page.
+    why: >-
+      Text that cannot fail contrast unless faded was measured mid-reveal; on the
+      same Worker locally it appeared in one run of four, so the deploy was retried
+      and the finding registered rather than chased into another session's code.
+    evidence: >-
+      Deploy 40276638631 managed-servers ar 768 axe color-contrast; local cold
+      run 2 findings, then 0, 0; next start 0. BUG-19.
+  - kind: mistake
+    what: Started the app's Worker on a port the prototype's workerd still held, and probed localhost (ME-54).
+    why: >-
+      Stopping wrangler left its workerd children alive, and workerd listened on
+      127.0.0.1 only; the gate then ran 20 minutes against a server that never answered.
+    evidence: four workerd processes found and stopped; Get-NetTCPConnection showed the port clear only after.
+```
