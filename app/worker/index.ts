@@ -32,7 +32,7 @@ async function internalApp(
   return {
     // made here, not received, so it carries no `cf` details; the app's internal route reads none
     fetch: async (request) => next.fetch(request as Parameters<typeof next.fetch>[0], env, ctx),
-    // the dashboard's host: the middleware sends `/api/*` asked of the apex to it
+    // the dashboard's host, which `internalRequest` also names in the Host header the middleware routes by
     origin: env.DASHBOARD_URL || 'http://localhost',
     token: await internalToken(secret),
   }

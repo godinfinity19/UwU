@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { INTERNAL_HEALTH_PATH, internalToken, isInternalCall } from './internal'
+import { INTERNAL_HEALTH_PATH, internalRequest, internalToken, isInternalCall } from './internal'
 
 /** The Worker's own calls into the app carry a token only the Worker can derive. */
 
@@ -25,6 +25,12 @@ describe('internal calls', () => {
     await expect(isInternalCall(call(`Bearer ${await internalToken(OTHER)}`), SECRET)).resolves.toBe(false)
     await expect(isInternalCall(call(`Bearer ${real.slice(0, -1)}x`), SECRET)).resolves.toBe(false)
     await expect(isInternalCall(call(real), SECRET)).resolves.toBe(false)
+  })
+
+  it('reach the app as the host they are addressed to, because the middleware routes by Host', () => {
+    const request = internalRequest('https://dashboard.uwumat9.com', 'token', INTERNAL_HEALTH_PATH, { op: 'plan' })
+
+    expect(request.headers.get('host')).toBe('dashboard.uwumat9.com')
   })
 
   it('derive a token that is not the key and differs from the live tickets', async () => {

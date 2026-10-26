@@ -30,11 +30,16 @@ export async function isInternalCall(request: Request, secret: Uint8Array): Prom
   return sameText(request.headers.get('authorization') ?? '', `Bearer ${await internalToken(secret)}`)
 }
 
-/** A request from the Worker to the app's internal route, signed with the token. */
+/**
+ * A request from the Worker to the app's internal route, signed with the token. It is handed
+ * to Next in process and never sent, so nothing adds a Host header for it; without one the
+ * middleware takes it for the apex and redirects it (ISSUES BUG-21).
+ */
 export function internalRequest(origin: string, token: string, path: string, body: unknown): Request {
-  return new Request(new URL(path, origin), {
+  const url = new URL(path, origin)
+  return new Request(url, {
     method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    headers: { host: url.host, authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
 }

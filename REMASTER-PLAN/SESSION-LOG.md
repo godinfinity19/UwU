@@ -3947,3 +3947,73 @@ entries:
       logo's hues run from 3 to 39 degrees and the rose sat at 340.
     evidence: ME-56; ADR-093.
 ```
+
+## 2026-10-26 · main · Deploy babe3b9 — the Worker's typecheck on CI, the queue, live statuses live
+
+```yaml
+entries:
+  - kind: mistake
+    what: The handoff called the Worker typecheck green on c5c6cd3, and Deploy run 17 stopped at it on GitHub.
+    why: >-
+      wrangler types writes secrets into Env from any local env file it finds; the laptop
+      has app/.env.local, GitHub has none, so readVaultKey(env) met an Env with no
+      TOKEN_ENCRYPTION_KEY there (TS2559).
+    evidence: ME-58; Deploy run 17 annotation; reproduced in a clean clone with the same message.
+  - kind: rejected
+    what: Declaring the secret in wrangler.jsonc with secrets.required.
+    why: >-
+      Read in wrangler 4.151.1's own code, it makes wrangler dev load only the listed
+      secrets and makes a deploy fail on any listed secret missing from the Worker, a
+      second inventory to keep in step for a type that one function needs.
+    evidence: node_modules/wrangler/wrangler-dist/cli.js, the dev secrets filter and handleMissingSecretsError.
+  - kind: decision
+    what: readVaultKey takes any object and reads TOKEN_ENCRYPTION_KEY by name.
+    why: >-
+      The function already validates the value as unknown at the boundary; taking object
+      makes the Worker compile whatever secrets the generated Env happens to list.
+    evidence: app/src/lib/live/worker-config.ts; babe3b9.
+  - kind: measurement
+    what: The fix type-checks with the CI-like Env and with the laptop's Env, and the app's tsc is green.
+    why: >-
+      Tests and lint could not run in this VM (Windows-native rollup and resolution), so
+      the Deploy workflow's own gates were left to judge them, and they passed.
+    evidence: wrangler types in /tmp clone plus tsc -p worker; health answered babe3b9 at 18:19 Cairo.
+  - kind: measurement
+    what: The deployed Worker answers as built, and the queue is wired.
+    why: >-
+      Checked from the dashboard origin in the built-in browser because the VM's egress
+      blocks uwumat9.com; Cloudflare's pages give the cron and the queue's bindings.
+    evidence: socket 426, ticket 401, internal 404, unsigned run 401; cron every minute; producer and consumer uwumat9-app; 0 messages at 18:29.
+  - kind: mistake
+    what: Ran git status and memory-check on the mounted repository from the VM, which left .git/index.lock behind.
+    why: >-
+      The VM may not delete files in the owner's folder, so git could not remove its own
+      lock; I then asked for delete permission without explaining it, and the owner said no.
+    evidence: ME-59; the owner removed the lock from PowerShell after the explanation.
+  - kind: mistake
+    what: Gave the owner a command block whose deploy line ran after the push had failed.
+    why: >-
+      The lines were not gated on the previous exit code, so a Deploy started on the old
+      commit on GitHub (it could only stop at the same typecheck).
+    evidence: ME-60; the second block gated gh on LASTEXITCODE.
+  - kind: measurement
+    what: Every cron run on the deployed Worker throws "the health plan answered 302".
+    why: >-
+      Queue metrics stayed at zero and the cron events page lags up to 30 minutes, so the
+      dashboard's real-time logs were opened; the version's metrics showed 11 uncaught
+      exceptions in 20 invocations, none on earlier versions.
+    evidence: Cloudflare real-time logs, cron event 18:40:58, stack health-dispatch.ts:36 via worker/index.ts:53.
+  - kind: decision
+    what: internalRequest sets the host header from the address it is built for.
+    why: >-
+      The request is handed to Next in process and never sent, so nothing adds Host; the
+      middleware routes by Host and sent the empty host to the apex branch, which redirects.
+      Fixing the producer keeps the middleware's rule for every real request unchanged.
+    evidence: middleware run on the Worker's request in a /tmp clone, no host gives 302, the fix gives 200; BUG-21.
+  - kind: rejected
+    what: Falling back to the URL's host in the middleware when Host is missing.
+    why: >-
+      It would change how every request is routed to serve one internal caller, and
+      OpenNext may build the URL from the Host header itself, so it might not even help.
+    evidence: app/src/middleware.ts route(); lib/live/internal.ts.
+```
