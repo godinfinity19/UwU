@@ -108,8 +108,8 @@ production pack, built in Blender from code and published as a still plus a tran
 | | |
 |---|---|
 | Repository | `github.com/godinfinity19/UwU` — default branch **`main`** |
-| `main` | includes ADR-085 and ADR-086 (2026-10-25, pushed from the owner's machine); check CI on GitHub |
-| Production | **`6dfef8f`**, deployed 2026-10-25 (Deploy run `40173936242`, every gate and the smoke green): hosting port + Contabo (ADR-080/081), Control the Eco (ADR-082/083/084), the agent tooling (ADR-085) and the factory hero (ADR-086) are live. Before it: `60ab3bd` (2026-10-24) |
+| `main` | includes ADR-090 and ADR-091 (2026-10-26); check CI on GitHub |
+| Production | **`0c7794b`**, deployed 2026-10-26 (Deploy run `40289247211`, every gate and the smoke green): the site at its own size in the rose (ADR-090), `BUG-18`'s fix, and the UI gate that measures a page once it is ready (`CL-94`). Before it: `2d0ddaf` (2026-10-25, run `40225831794`) and `6dfef8f` (2026-10-25, run `40173936242`) |
 | Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), up to date with `origin/main` as of 2026-10-25. Untracked there and his: `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables) |
 | Owner's git identity | `godinfinity19 <godinfinity19@gmail.com>`; `core.hooksPath = scripts/hooks` |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |

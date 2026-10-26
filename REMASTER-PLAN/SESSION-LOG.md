@@ -3589,3 +3589,123 @@ entries:
       on the reply itself before it is sent, the short lines between tool calls included.
     evidence: his reply saying I had answered him in the wrong language a third time.
 ```
+
+## 2026-10-26 · main · the deploy that waited on the UI gate, and a gate that waits for the page (CL-94, CL-95)
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner's "أنشر" for ADR-090 stopped in the Deploy's UI checks, and nothing about why could be read.
+    why: >-
+      The step ran 18 minutes and failed, and the only output the sandbox can
+      reach, the job's annotations, said "Process completed with exit code 1";
+      the Actions log store is denied by the sandbox's proxy.
+    evidence: Deploy run 40276638631 on 096dd1e; gh api check-runs/121420672686/annotations.
+  - kind: decision
+    what: Cancelled the second, identical Deploy that this session had dispatched 11 seconds after another one.
+    why: >-
+      Two runs of the same commit in the deploy-production group would queue,
+      and the second could only repeat the first.
+    evidence: Deploy run 40276656435, cancelled.
+  - kind: measurement
+    what: Rebuilt the bundle with the real typeface and ran the whole gate here; every group found nothing.
+    why: >-
+      The last Deploy that failed in this step (BUG-15) failed on fonts the
+      sandbox did not have, so the first suspect was the typeface; it was not.
+    evidence: >-
+      @fontsource/ibm-plex-sans-arabic 5.3.0 behind NEXT_FONT_GOOGLE_MOCKED_RESPONSES;
+      pages 512/0, contrast 256/0, motion 6/0, dialogs 18/0, menus 4/0, sheets 4/0.
+  - kind: decision
+    what: Made the gate write each group's findings, the summary and a crash as job annotations before trying again.
+    why: >-
+      Guessing at a failure that cannot be read costs twenty minutes a guess;
+      annotations come through the REST API, the way the Cloudflare steps
+      already report.
+    evidence: e4cad70; ui-check.mjs annotate(), ui-check-worker.sh fail().
+  - kind: rejected
+    what: Re-running the Deploy unchanged in the hope it was a flake.
+    why: >-
+      Even a pass would have left the cause unknown, and a second failure would
+      have said nothing more than the first.
+    evidence: the decision above.
+  - kind: measurement
+    what: The second Deploy named its one failure, /legal in Arabic at 1024, two cards over the e-mail link under them.
+    why: >-
+      The cards were the legal centre's second row and the link sat 32 px
+      below it, so the cards had to be 44 px low, the rise the server writes
+      for a reveal on the site: the page was measured before it was ready.
+    evidence: Deploy run 40282281736, annotation "UI check · pages"; legal-probe.mjs, cards end at 798 and the link starts at 829 at rest.
+  - kind: measurement
+    what: Reproduced the race at the gate's own timing, four loads at a time.
+    why: >-
+      Three loads in eight were measured with every reveal on the page still
+      faded and lowered, React having only just hydrated it, about one and a
+      half seconds after networkidle.
+    evidence: legal-race.mjs; fiber-probe.mjs, React's fibre keys appear on main with window.__rv cleared.
+  - kind: decision
+    what: The gate waits for states, not times, before it measures a page.
+    why: >-
+      networkidle, 40 ms a scroll step and document.getAnimations() each held
+      on the sandbox and failed on a busier machine; hydration, a painted
+      frame and a reveal at rest are what the measurement actually needs.
+    evidence: revealAll, isHydrated, scrollThrough, unsettledReveals, cueUnsettled in app/scripts/ui-check.mjs.
+  - kind: measurement
+    what: Waiting for hydration alone still left reveals faded after two scroll-throughs, eleven findings in the pages group at 1024.
+    why: >-
+      An observer looks only when the page paints, and a page busy with its own
+      entrances let a scroll position pass without a frame.
+    evidence: UI_CHECK_ONLY=pages UI_CHECK_WIDTHS=1024, 11 findings; with two painted frames a step, 3.
+  - kind: measurement
+    what: Some arrivals were lost inside the product, not only in the gate.
+    why: >-
+      An observer delivered an arrival and the departure after it in one batch,
+      and useStagePhase read only the last entry, so where nothing leaves
+      (phones, touch screens, reduced motion) a whole FAQ group stayed faded.
+    evidence: an IntersectionObserver wrapper counting mixed batches, 2 to 6 per landing load.
+  - kind: decision
+    what: stagePhaseAfter counts any arrival in a batch where nothing leaves, and the latest sighting where things do.
+    why: >-
+      An object that was on stage at any moment has arrived, which is the
+      stage's own rule; framer's useInView already reads every entry.
+    evidence: app/src/lib/motion.ts stagePhaseAfter; three tests in motion.test.ts.
+  - kind: decision
+    what: Any reveal the scroll-through still missed is brought to the middle of the window on its own, and one that does not arrive even there is a finding.
+    why: >-
+      A timer can still run before a frame on a busy page; the middle of the
+      window is where a reader would see it, so failing there is a real defect.
+    evidence: cueUnsettled; the pages group at 1024 went to 0 findings.
+  - kind: mistake
+    what: Told the owner the work was verified and the deploy waited only on his word, from a green gate on the sandbox.
+    why: >-
+      The gate had a race with timing since the site became a stage, and the
+      runner is another machine; two Deploys stopped where the sandbox passed.
+    evidence: ISSUES ME-55; runs 40276638631 and 40282281736.
+  - kind: measurement
+    what: The whole gate on the rebuilt bundle, with the real typeface, found nothing in any group.
+    why: >-
+      It ran on the code that would ship, after both fixes, so it speaks for
+      the bundle the next Deploy builds from the same commit.
+    evidence: pages 512/0, contrast 256/0, motion 6/0, dialogs 18/0, menus 4/0, sheets 4/0, 27 minutes on the sandbox.
+  - kind: deviation
+    what: The other session had registered the first run's failure as BUG-19 and taken ME-54 while this work was in progress.
+    why: >-
+      It read run 40276638631's log on the owner's machine, a contrast finding
+      on /managed-servers in Arabic at 768 for cards still revealing; that is
+      the same defect, so its row was merged into CL-94 with both runs'
+      evidence rather than filed twice, and this mistake became ME-55.
+    evidence: origin/main 0ee5a89 and 1d32708; ISSUES CL-94, ME-54, ME-55; banner next BUG-21, ME-56, CL-96, ADR-092.
+  - kind: decision
+    what: Dispatched the Deploy while the local gate was still running.
+    why: >-
+      The runner's gate is the gate of record and re-runs everything on the
+      commit it ships, the owner had approved the deploy, and running both at
+      once saved half an hour; a finding here alone would have been a sandbox
+      artefact to study, not a reason to hold production.
+    evidence: Deploy run 40289247211 dispatched at 07:59 UTC; the local gate finished green before it.
+  - kind: measurement
+    what: The Deploy shipped 0c7794b, with every step green and the smoke naming that commit.
+    why: >-
+      The UI checks found nothing in any group on the runner, and the job took
+      28 minutes, which the old 25-minute timeout would have cut off.
+    evidence: Deploy run 40289247211, annotation "UI check" with pages 512, contrast 256, motion 6, dialogs 18, menus 4, sheets 4 and no finding; Smoke step success.
+```
