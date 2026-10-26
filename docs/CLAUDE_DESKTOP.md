@@ -9,9 +9,8 @@
 | Setting | Value | Why |
 | --- | --- | --- |
 | `inferenceProvider`, key | `anthropic`, a static key | API billing from the organization's credits |
-| `inferenceModels` | Sonnet 5.5 (cap `high`), Opus 5.5 (cap `xhigh`), Haiku 5.5 | The first is the default. Fable 5.1 ($10 / $50 per million tokens) is left out, and the caps stop `max` |
-| `defaultModelEffort` | `medium` | Effort is the main cost dial; raise it per conversation |
-| `alwaysStartWithDefaultModel` | `true` | An expensive choice lasts one conversation, not every one after it |
+| `inferenceModels` | Sonnet 5.5, Opus 5.5, Fable 5.1, Haiku 5.5, with no effort cap | The first is the default; every effort level is offered (the owner, 2026-10-26) |
+| `defaultModelEffort` | `medium` | Where the default model starts; the owner's own choice of model and effort then carries over to new conversations |
 | `inferenceModelPricingEnabled` | `true` | The Usage page shows an estimated cost at list price |
 | `allowedPluginMarketplaces` | `godinfinity19/uwumat9-claude-plugins` at a pinned commit, `auto_install`, `userGit` | Matt Pocock's skills and the house skills on every device |
 | `organizationInstructions` | the text below, 2,350 of 3,000 characters | House rules in Chat, Cowork and Code, sub-agents included |
@@ -22,6 +21,7 @@
 - Building and debugging code: Sonnet 5.5 at high.
 - Architecture, security, a hard bug: Opus 5.5 at high or Extra (`xhigh`).
 - Short mechanical work (renames, summaries, translations): Haiku 5.5.
+- The hardest, longest work, where cost matters least: Fable 5.1, the most expensive ($10 / $50 per million tokens).
 
 ## Batch
 
@@ -45,13 +45,8 @@ the app after setting it.
 {
   "inferenceProvider": "anthropic",
   "inferenceCredentialKind": "static",
-  "inferenceModels": [
-    { "name": "claude-sonnet-5-5", "maxEffort": "high" },
-    { "name": "claude-opus-5-5", "maxEffort": "xhigh" },
-    { "name": "claude-haiku-5-5" }
-  ],
+  "inferenceModels": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-haiku-5-5"],
   "defaultModelEffort": "medium",
-  "alwaysStartWithDefaultModel": true,
   "inferenceModelPricingEnabled": true,
   "modelPrefer1mContext": false,
   "allowedPluginMarketplaces": [

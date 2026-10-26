@@ -3845,3 +3845,25 @@ entries:
       git log --all -S ADR-092 finds only next-id banners; no claude-api-design in
       any ref; marketplace README names both.
 ```
+
+## 2026-10-26 · main · the owner lifts Claude Desktop's model and effort limits (ADR-092 amended)
+
+```yaml
+entries:
+  - kind: decision
+    what: Removed every effort cap and the per-conversation reset, and offered Fable 5.1 again, on the owner's word.
+    why: >-
+      He wants to choose model and effort himself, and to keep his choice in the
+      next conversations. The default (Sonnet 5.5 at medium) stays as the starting
+      point because he did not ask to change it.
+    evidence: >-
+      The applied config lists four models with no maxEffort and no
+      alwaysStartWithDefaultModel; the API key's hash is unchanged; no token cap was ever set.
+  - kind: rejected
+    what: Removing the model list altogether so that model discovery fills the picker.
+    why: >-
+      With discovery the first model the provider lists becomes the default, possibly
+      the most expensive one, which he did not ask for; the explicit list of the four
+      current models lifts every limit he named and keeps his default.
+    evidence: Models and effort levels page, on discovery and the default model.
+```
