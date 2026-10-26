@@ -38,7 +38,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
   src/types/db.ts          hand-written Database types for the LIVE tables only
   src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;
                            no "broker" in any string (ADR-079)
-  scripts/                 ui-check (the UI gate, ADR-076; contrast on pixels + a motion pass, ADR-083) ·
+  scripts/                 ui-check (the UI gate, ADR-076; contrast on pixels + a motion pass, ADR-083;
+                           measures a page once it is ready, findings as annotations on GitHub, CL-94) ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
@@ -85,7 +86,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `site-paths.ts` · `seo/crawlers.ts` | which host answers which path (`SITE_PAGES`, `CRAWLER_FILES`, `isDashboardHostName`); what crawlers are told — `SITE_ORIGIN`, `robotsFor(host)`, `sitemapEntries`, `isUnindexed` (ADR-078) | edge-safe and pure; `site-paths.test.ts` holds the lists to `app/(site)/`; no training policy here — the zone's managed `robots.txt` owns it |
 | `messages.ts` · `i18n.ts` · `prefs.tsx` | the two tables, the translator, the client prefs | `messages.test.ts` placeholder parity |
-| `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, what a reveal fades (`REVEAL`, never `opacity`: ADR-089) and the site's stage (`STAGE`, `stageItem`, `stagePhaseOf`, ADR-088), formatting, the pinned instant | `motion.test.ts` — where an object is from what its observer saw; no reveal state animates `opacity` |
+| `nav.ts` · `motion.ts` · `format.ts` · `now.ts` · `cn.ts` | navigation (one list), easing/durations, what a reveal fades (`REVEAL`, never `opacity`: ADR-089) and the site's stage (`STAGE`, `stageItem`, `stagePhaseOf`, and `stagePhaseAfter` for one observer delivery, ADR-088), formatting, the pinned instant | `motion.test.ts` — where an object is from what its observer saw; no reveal state animates `opacity` |
 | `usePopover.ts` · `useDialog.ts` · `anchor.ts` | the keyboard rules of popovers, menus and dialogs; where a panel hanging under a bar goes once it is portalled out of it (`hangBelow`, `hangUnder`, `useAnchorRect`) | `anchor.test.ts`; a panel nested in a blurred bar cannot be glass (`CL-80`) |
 | `guardrails/rate-limit.ts` · `guardrails/edge-limiter.ts` | the sign-in limits: the isolate's window and the Workers Rate Limiting binding (`withinLimits`) | the binding is per Cloudflare location and approximate (`CL-64`) |
 

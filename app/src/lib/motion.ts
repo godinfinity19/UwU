@@ -123,6 +123,20 @@ export function stagePhaseOf(sighting: StageSighting, exits: boolean, current: S
   return sighting.boundingClientRect.bottom <= (sighting.rootBounds?.top ?? 0) ? 'after' : 'before';
 }
 
+/**
+ * Where an object is after one delivery of its observer's sightings, oldest first. A page busy with its own
+ * entrances can deliver an arrival and the departure after it together; where nothing leaves (a phone, a touch
+ * screen, reduced motion) the arrival is what counts, because an object that was on stage at any moment has
+ * arrived and stays. Taking only the latest sighting left a whole group faded out until the reader scrolled
+ * back to it. Where objects leave, the latest sighting is where the object is now.
+ */
+export function stagePhaseAfter(sightings: readonly StageSighting[], exits: boolean, current: StagePhase): StagePhase {
+  const latest = sightings[sightings.length - 1];
+  if (!latest) return current;
+  if (!exits && sightings.some((sighting) => sighting.isIntersecting)) return 'in';
+  return stagePhaseOf(latest, exits, current);
+}
+
 /** An exit accelerates away: the mirror of `EASE`, which decelerates into place. */
 export const EASE_EXIT = [0.55, 0, 0.9, 0.42] as const;
 

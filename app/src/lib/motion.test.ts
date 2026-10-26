@@ -11,6 +11,7 @@ import {
   stageItem,
   stageItemAfter,
   stageItemFlat,
+  stagePhaseAfter,
   stagePhaseOf,
 } from '@/lib/motion'
 
@@ -46,6 +47,24 @@ describe('stagePhaseOf', () => {
   it('never lets an object leave where exits are off — a phone, a touch screen, reduced motion', () => {
     expect(stagePhaseOf(seen(false, 40), false, 'in')).toBe('in')
     expect(stagePhaseOf(seen(false, 1200), false, 'before')).toBe('before')
+  })
+})
+
+describe('stagePhaseAfter', () => {
+  it('keeps an arrival delivered together with the departure after it, where nothing leaves', () => {
+    expect(stagePhaseAfter([seen(true, 400), seen(false, 40)], false, 'before')).toBe('in')
+    expect(stagePhaseAfter([seen(true, 400), seen(false, 1200)], false, 'before')).toBe('in')
+  })
+
+  it('goes by the latest sighting where objects leave', () => {
+    expect(stagePhaseAfter([seen(true, 400), seen(false, 40)], true, 'before')).toBe('after')
+    expect(stagePhaseAfter([seen(true, 400), seen(false, 1200)], true, 'before')).toBe('before')
+    expect(stagePhaseAfter([seen(false, 1200), seen(true, 400)], true, 'before')).toBe('in')
+  })
+
+  it('keeps the phase when a delivery says nothing new', () => {
+    expect(stagePhaseAfter([], true, 'in')).toBe('in')
+    expect(stagePhaseAfter([seen(false, 1200)], false, 'before')).toBe('before')
   })
 })
 

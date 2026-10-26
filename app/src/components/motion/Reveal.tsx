@@ -15,7 +15,7 @@ import {
   stageItem,
   stageItemAfter,
   stageItemFlat,
-  stagePhaseOf,
+  stagePhaseAfter,
   VIEWPORT,
   type StagePhase,
 } from '@/lib/motion';
@@ -160,12 +160,11 @@ export function useStagePhase<T extends HTMLElement>(initial: StagePhase = 'befo
     const exits = window.matchMedia(STAGE_MEDIA).matches;
     const observer = new IntersectionObserver(
       (entries) => {
-        const entry = entries[entries.length - 1];
-        if (!entry) return;
+        if (entries.length === 0) return;
         setHeard(true);
-        setPhase((current) => stagePhaseOf(entry, exits, current));
+        setPhase((current) => stagePhaseAfter(entries, exits, current));
         // an object that has arrived where nothing leaves needs no more watching
-        if (entry.isIntersecting && !exits) observer.disconnect();
+        if (!exits && entries.some((entry) => entry.isIntersecting)) observer.disconnect();
       },
       { rootMargin: STAGE_MARGIN },
     );

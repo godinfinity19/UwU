@@ -80,6 +80,10 @@ const NAVIGATION_TIMEOUT_MS = 90_000;
 const FOCUS_TIMEOUT_MS = 3_000;
 const SETTLE_MS = 400;
 const SETTLE_TIMEOUT_MS = 4_000;
+/** How long a page may take to hydrate, or its reveals to come to rest, before it is measured as it is. */
+const READY_TIMEOUT_MS = 8_000;
+/** The entrances after a scroll-through: a group's last one ends about a second after its first begins (75 ms apart, 0.42 s each); a busy page gets three times that. */
+const ENTRANCES_MS = 3_000;
 const SECOND_LOOK_MS = 1_200;
 /** Two controls may touch; past this many pixels in both directions one covers the other. */
 const COLLISION_TOLERANCE_PX = 2;
@@ -312,16 +316,124 @@ async function settle(page) {
   await page.waitForTimeout(SETTLE_MS);
 }
 
-/** Scroll through once so every entrance has run, then come back up. @param {import('playwright-core').Page} page */
-async function revealAll(page) {
-  await page.evaluate(async () => {
+/**
+ * React has hydrated the page and its reveals have mounted. `networkidle` is not that: four pages at a time on
+ * two CPUs, a page hydrated about a second and a half after its last request, and until then every reveal is
+ * as the server wrote it, faded out and lowered (44 px on the site). React keys a fibre on every element it
+ * hydrates, and the reveals' first effect cancels the no-JS net (`window.__rv`, armed in the root layout); a
+ * page without reveals, or one the net has already shown, has nothing more to wait for.
+ */
+function isHydrated() {
+  const root = document.querySelector('main') ?? document.body;
+  if (!Object.keys(root).some((key) => key.startsWith('__reactFiber$'))) return false;
+  if (!document.querySelector('[data-reveal]')) return true;
+  return /** @type {any} */ (window).__rv === undefined || document.documentElement.classList.contains('rv-off');
+}
+
+/**
+ * The reveals that should be showing and are not: still faded, or still out of place. Under reduced motion that
+ * is every rendered reveal, since the scroll-through brought each one on screen and nothing leaves; with motion,
+ * an object off screen on the site's stage has left by design, so only the ones on screen count. Their entrances
+ * are framer's own frames, which `document.getAnimations()` (and so `settle`) never sees. Runs in the page.
+ *
+ * @param {boolean} asWait true for `waitForFunction`: answers whether there are none
+ * @returns {string[] | boolean}
+ */
+function unsettledReveals(asWait) {
+  const everywhere = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const unsettled = Array.from(document.querySelectorAll('[data-reveal]')).filter((el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) return false;
+    if (!everywhere && (box.bottom <= 0 || box.top >= window.innerHeight)) return false;
+    const style = getComputedStyle(el);
+    return style.transform !== 'none' || style.getPropertyValue('--reveal').trim() !== '1';
+  });
+  if (asWait) return unsettled.length === 0;
+  return unsettled.map((el) => `${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 32)}"`);
+}
+
+/**
+ * Scroll through the page once, so every entrance has its cue, and come back up. Each position is held until
+ * the page has painted it twice, since an observer looks only when the page paints: four pages at a time on two
+ * CPUs, 40 ms often passed without a frame. Bounded, so a page that paints nothing still moves on.
+ *
+ * @param {import('playwright-core').Page} page
+ */
+function scrollThrough(page) {
+  return page.evaluate(async () => {
+    const painted = () =>
+      new Promise((resolve) => {
+        const fallback = setTimeout(resolve, 500);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(fallback);
+            resolve(undefined);
+          }),
+        );
+      });
     for (let y = 0; y < document.body.scrollHeight; y += 600) {
       window.scrollTo(0, y);
+      await painted();
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
     window.scrollTo(0, 0);
   });
+}
+
+/**
+ * Under reduced motion, brings each reveal still faded or out of place to the middle of the window and holds it
+ * there until the page has painted. A page busy with its own entrances can still let a position pass unpainted
+ * (its timer runs before its frame), and a reveal seen only at that position missed its cue: a link one line tall
+ * under a section's head did, about one load in eight. With motion an object off screen has left by design, so
+ * there is nothing to cue. Runs in the page.
+ */
+async function cueUnsettled() {
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const painted = () =>
+    new Promise((resolve) => {
+      const fallback = setTimeout(resolve, 1000);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          clearTimeout(fallback);
+          resolve(undefined);
+        }),
+      );
+    });
+  const unsettled = Array.from(document.querySelectorAll('[data-reveal]')).filter((el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) return false;
+    const style = getComputedStyle(el);
+    return style.transform !== 'none' || style.getPropertyValue('--reveal').trim() !== '1';
+  });
+  for (const el of unsettled) {
+    el.scrollIntoView({ block: 'center' });
+    await painted();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  window.scrollTo(0, 0);
+}
+
+/**
+ * Once the page is hydrated, scroll through so every entrance has run, come back up, and wait for the reveals to
+ * come to rest, cueing one by one any the scroll-through missed. Measured mid-entrance, the legal centre's last
+ * row of cards lay 44 px low, over the line under it (Deploy run 40282281736, `/legal [ar 1024]`): a page that was
+ * not ready yet, not a page that was wrong. Answers what still is not showing, which is a finding: an object that
+ * does not arrive even in the middle of the window stays invisible to a reader too (ME-47).
+ *
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<string[]>}
+ */
+async function revealAll(page) {
+  await within(page, isHydrated, undefined, READY_TIMEOUT_MS);
+  await scrollThrough(page);
+  if (!(await within(page, unsettledReveals, true, ENTRANCES_MS))) {
+    await page.evaluate(cueUnsettled);
+    await within(page, unsettledReveals, true, READY_TIMEOUT_MS);
+  }
   await settle(page);
+  const unsettled = /** @type {string[]} */ (await page.evaluate(unsettledReveals, false));
+  if (unsettled.length === 0) return [];
+  return [`${unsettled.length} reveal(s) still faded or out of place, even held in the middle of the window: ${unsettled.slice(0, 3).join(', ')}`];
 }
 
 /** @param {import('playwright-core').Page} page @returns {Promise<string[]>} */
@@ -838,9 +950,9 @@ async function checkPages(browser) {
           const errors = collectErrors(page);
           try {
             await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
-            await revealAll(page);
+            const unsettled = await revealAll(page);
             const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-            const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
+            const findings = [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
             for (const finding of findings) failures.push(`${path} [${locale} ${width}] ${finding}`);
           } catch (error) {
             failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);
@@ -963,8 +1075,8 @@ async function checkMotion(browser) {
     try {
       await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
       await page.waitForTimeout(SECOND_LOOK_MS);
-      await revealAll(page);
-      const findings = [...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await fadingGlass(page)), ...errors];
+      const unsettled = await revealAll(page);
+      const findings = [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await fadingGlass(page)), ...errors];
       for (const finding of findings) failures.push(`/ [${locale} ${WIDTHS[0]}, motion] ${finding}`);
     } catch (error) {
       failures.push(`/ [${locale} ${WIDTHS[0]}, motion] did not load: ${String(error).split('\n')[0]}`);
