@@ -1,0 +1,318 @@
+{
+  "params": {
+    "BASE": "https://uwumat9-live-proto.godinfinity19.workers.dev",
+    "ORGS": 500,
+    "TABS": 2,
+    "RATE": 20,
+    "ACTIVE_S": 60,
+    "BURST_RATE": 20,
+    "BURST_S": 1,
+    "IDLE_S": 240,
+    "COLD_SHARE": 0.2,
+    "BATCH": 10,
+    "PING_S": 30,
+    "NOPING": 20
+  },
+  "sockets": {
+    "opened": 1000,
+    "failed": 0,
+    "stillOpenAtEnd": 970,
+    "connectMs": {
+      "n": 1000,
+      "p50": 551,
+      "p95": 737,
+      "p99": 1010,
+      "max": 6562
+    }
+  },
+  "unexpectedCloses": [
+    {
+      "code": 1006,
+      "org": 40,
+      "tab": 0,
+      "atS": 150,
+      "afterS": 150,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 131,
+      "tab": 1,
+      "atS": 150,
+      "afterS": 147,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 449,
+      "tab": 1,
+      "atS": 190,
+      "afterS": 181,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 331,
+      "tab": 1,
+      "atS": 190,
+      "afterS": 183,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 449,
+      "tab": 0,
+      "atS": 190,
+      "afterS": 181,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 331,
+      "tab": 0,
+      "atS": 190,
+      "afterS": 183,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 309,
+      "tab": 1,
+      "atS": 274,
+      "afterS": 267,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 309,
+      "tab": 0,
+      "atS": 274,
+      "afterS": 267,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 162,
+      "tab": 1,
+      "atS": 274,
+      "afterS": 270,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 162,
+      "tab": 0,
+      "atS": 274,
+      "afterS": 270,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 258,
+      "tab": 1,
+      "atS": 274,
+      "afterS": 268,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 258,
+      "tab": 0,
+      "atS": 274,
+      "afterS": 268,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 95,
+      "tab": 1,
+      "atS": 274,
+      "afterS": 272,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 95,
+      "tab": 0,
+      "atS": 274,
+      "afterS": 272,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 154,
+      "tab": 1,
+      "atS": 309,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 154,
+      "tab": 0,
+      "atS": 309,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 214,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 214,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 96,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 308,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 248,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 65,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 308,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 327,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 303,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 248,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 42,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 309,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 65,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 308,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 96,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 308,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 42,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 309,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 218,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 305,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 327,
+      "tab": 0,
+      "atS": 310,
+      "afterS": 303,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "org": 218,
+      "tab": 1,
+      "atS": 310,
+      "afterS": 305,
+      "pings": true
+    }
+  ],
+  "pongs": 9764,
+  "pongRttMs": {
+    "n": 9764,
+    "p50": 65,
+    "p95": 128,
+    "p99": 146,
+    "max": 390
+  },
+  "phases": {
+    "active": {
+      "expected": 1886,
+      "received": 1886,
+      "serverDelivered": 1886,
+      "latencyMs": {
+        "n": 1886,
+        "p50": 104,
+        "p95": 427,
+        "p99": 589,
+        "max": 1026
+      }
+    },
+    "burst": {
+      "expected": 30,
+      "received": 30,
+      "serverDelivered": 30,
+      "latencyMs": {
+        "n": 30,
+        "p50": 96,
+        "p95": 443,
+        "p99": 450,
+        "max": 450
+      }
+    },
+    "wake": {
+      "expected": 200,
+      "received": 191,
+      "serverDelivered": 192,
+      "latencyMs": {
+        "n": 191,
+        "p50": 629,
+        "p95": 1105,
+        "p99": 1229,
+        "max": 1230
+      }
+    }
+  },
+  "publishErrors": [],
+  "publishErrorCount": 0
+}

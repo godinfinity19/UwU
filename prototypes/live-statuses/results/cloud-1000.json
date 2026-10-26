@@ -1,0 +1,372 @@
+{
+  "params": {
+    "BASE": "https://uwumat9-live-proto.godinfinity19.workers.dev",
+    "ORGS": 1000,
+    "TABS": 2,
+    "RATE": 50,
+    "ACTIVE_S": 120,
+    "BURST_RATE": 300,
+    "BURST_S": 20,
+    "IDLE_S": 150,
+    "COLD_SHARE": 0.2,
+    "BATCH": 10,
+    "PING_S": 30,
+    "NOPING": 20
+  },
+  "sockets": {
+    "opened": 2000,
+    "failed": 0,
+    "stillOpenAtEnd": 1951,
+    "connectMs": {
+      "n": 2000,
+      "p50": 552,
+      "p95": 927,
+      "p99": 1464,
+      "max": 2617
+    }
+  },
+  "unexpectedCloses": [
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 58,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 58,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 73,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 73,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 85,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 79,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 85,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 71,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 73,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 85,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 82,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 80,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 82,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 73,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 80,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 71,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 85,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 79,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 85,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 85,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 135,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 137,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 134,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 138,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 201,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 195,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 192,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 195,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 204,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 202,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 204,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 190,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 204,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 198,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 202,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 195,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 201,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 190,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 195,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 198,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 192,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 204,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 198,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 229,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 228,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 221,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 233,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 251,
+      "pings": true
+    },
+    {
+      "code": 1006,
+      "reason": "",
+      "afterS": 261,
+      "pings": true
+    }
+  ],
+  "pongs": 19547,
+  "pongRttMs": {
+    "n": 19547,
+    "p50": 59,
+    "p95": 175,
+    "p99": 199,
+    "max": 679
+  },
+  "phases": {
+    "active": {
+      "expected": 9506,
+      "received": 9452,
+      "serverDelivered": 9452,
+      "latencyMs": {
+        "n": 9452,
+        "p50": 101,
+        "p95": 431,
+        "p99": 583,
+        "max": 6210
+      }
+    },
+    "burst": {
+      "expected": 9308,
+      "received": 9196,
+      "serverDelivered": 9196,
+      "latencyMs": {
+        "n": 9196,
+        "p50": 83,
+        "p95": 285,
+        "p99": 414,
+        "max": 904
+      }
+    },
+    "wake": {
+      "expected": 400,
+      "received": 396,
+      "serverDelivered": 396,
+      "latencyMs": {
+        "n": 396,
+        "p50": 814,
+        "p95": 1193,
+        "p99": 1301,
+        "max": 1433
+      }
+    }
+  },
+  "publishErrors": [],
+  "publishErrorCount": 0
+}

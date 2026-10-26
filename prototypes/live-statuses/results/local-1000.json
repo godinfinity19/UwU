@@ -1,0 +1,88 @@
+{
+  "params": {
+    "BASE": "http://127.0.0.1:8787",
+    "ORGS": 1000,
+    "TABS": 2,
+    "RATE": 50,
+    "ACTIVE_S": 20,
+    "BURST_RATE": 300,
+    "BURST_S": 10,
+    "IDLE_S": 20,
+    "COLD_SHARE": 0.2,
+    "BATCH": 10,
+    "PING_S": 10,
+    "NOPING": 10
+  },
+  "sockets": {
+    "opened": 1887,
+    "failed": 113,
+    "stillOpenAtEnd": 1887,
+    "connectMs": {
+      "n": 1887,
+      "p50": 8258,
+      "p95": 19270,
+      "p99": 23362,
+      "max": 23663
+    }
+  },
+  "unexpectedCloses": [],
+  "pongs": 15130,
+  "pongRttMs": {
+    "n": 15130,
+    "p50": 945,
+    "p95": 7194,
+    "p99": 7197,
+    "max": 7199
+  },
+  "phases": {
+    "active": {
+      "expected": 1554,
+      "received": 1448,
+      "serverDelivered": 1448,
+      "latencyMs": {
+        "n": 1448,
+        "p50": 121,
+        "p95": 622,
+        "p99": 830,
+        "max": 892
+      }
+    },
+    "burst": {
+      "expected": 3556,
+      "received": 3168,
+      "serverDelivered": 3168,
+      "latencyMs": {
+        "n": 3168,
+        "p50": 6155,
+        "p95": 9446,
+        "p99": 10093,
+        "max": 10324
+      }
+    },
+    "wake": {
+      "expected": 400,
+      "received": 400,
+      "serverDelivered": 400,
+      "latencyMs": {
+        "n": 400,
+        "p50": 2002,
+        "p95": 2007,
+        "p99": 2012,
+        "max": 2012
+      }
+    }
+  },
+  "publishErrors": [
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500",
+    "Error: HTTP 500"
+  ],
+  "publishErrorCount": 12
+}
