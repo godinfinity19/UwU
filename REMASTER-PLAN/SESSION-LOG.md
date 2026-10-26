@@ -3576,3 +3576,16 @@ entries:
       127.0.0.1 only; the gate then ran 20 minutes against a server that never answered.
     evidence: four workerd processes found and stopped; Get-NetTCPConnection showed the port clear only after.
 ```
+
+## 2026-10-26 · main · a third reply to the owner in English (ME-52)
+
+```yaml
+entries:
+  - kind: mistake
+    what: Explained the owner's strange email (a PRISMA research prompt pasted into a religious reminder) entirely in English, the third English reply in two days (ME-52).
+    why: >-
+      Every answer to him is in Egyptian Arabic. Writing the lesson down after the
+      second time did not change how the answers were written; the check has to be
+      on the reply itself before it is sent, the short lines between tool calls included.
+    evidence: his reply saying I had answered him in the wrong language a third time.
+```
