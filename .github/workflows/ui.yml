@@ -9,8 +9,9 @@ name: UI checks
 #
 # The same checks run inside Deploy, on the exact build that ships. This
 # workflow exists to run them on demand — after a UI change, or to try the gate
-# itself — without deploying. It is not on every push: about three minutes of
-# runner time a push is a cost; before a deploy is where it must hold.
+# itself — without deploying. It is not on every push: about eighteen minutes
+# of runner time a push is a cost; before a deploy is where it must hold. Each
+# group's findings also come back as job annotations, readable from the sandbox.
 on:
   workflow_dispatch:
 
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
 
     env:
       NEXT_TELEMETRY_DISABLED: '1'

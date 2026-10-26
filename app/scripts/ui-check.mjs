@@ -29,7 +29,7 @@
  *            visitor without the reduced-motion setting gets (the live hero,
  *            the blocks moving with the scroll) loads with no error and no axe
  *            finding; then the stage (ADR-088), at the first width and at a
- *            wide window where the site scales: every block, scrolled to the
+ *            wide window (1920 × 950, the owner's): every block, scrolled to the
  *            top of the screen under the bar, shows every object of it that is
  *            in the window (nothing left waiting below the stage, faded out),
  *            and its column is at rest (no transform).
@@ -52,6 +52,8 @@
  *                    dialogs and menus use the first
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
  *                    (default: `.next/BUILD_ID`)
+ *   GITHUB_ACTIONS   set by GitHub's runners: each group's findings are also
+ *                    written as a job annotation, the one output the sandbox can read
  *
  * The axe rule set is the one the register's audits use (WCAG 2.0–2.2 A/AA and
  * best practice), and "zero" is the bar — not a WCAG claim.
@@ -1118,24 +1120,68 @@ async function checkSheets(browser) {
 
 const GROUPS = { pages: checkPages, contrast: checkContrast, motion: checkMotion, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
 
+/**
+ * On GitHub's runners every group's findings are repeated as a job annotation.
+ * The step's log is out of reach from the sandbox this repository is kept from
+ * (its proxy denies the Actions log store, ISSUES §3), while annotations come
+ * through the ordinary REST API: without them a failed Deploy says only "exit
+ * code 1" (run 40276638631).
+ */
+const ON_GITHUB = process.env.GITHUB_ACTIONS === 'true';
+/** About what an annotation shows; the rest of a long list is counted, never cut mid-line. */
+const ANNOTATION_CHARS = 3_500;
+
+/** A workflow command's value, escaped the way the runner reads it back (a property also escapes `:` and `,`). */
+function escapeCommand(/** @type {string} */ text, property = false) {
+  const escaped = text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  return property ? escaped.replace(/:/g, '%3A').replace(/,/g, '%2C') : escaped;
+}
+
+/** @param {'error' | 'notice'} level @param {string} title @param {string[]} lines */
+function annotate(level, title, lines) {
+  if (!ON_GITHUB || lines.length === 0) return;
+  /** @type {string[]} */
+  const shown = [];
+  let length = 0;
+  for (const line of lines) {
+    if (length + line.length + 1 > ANNOTATION_CHARS) break;
+    shown.push(line);
+    length += line.length + 1;
+  }
+  if (shown.length === 0) shown.push(lines[0].slice(0, ANNOTATION_CHARS));
+  if (shown.length < lines.length) shown.push(`and ${lines.length - shown.length} more (${lines.length} in all)`);
+  console.log(`::${level} title=${escapeCommand(title, true)}::${escapeCommand(shown.join('\n'))}`);
+}
+
 async function main() {
   const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);
   if (chosen.length === 0) throw new Error(`UI_CHECK_ONLY must be one of ${Object.keys(GROUPS).join(', ')}`);
   const browser = await launch();
   let failed = 0;
+  /** @type {string[]} */
+  const summary = [];
   try {
     for (const [, run] of chosen) {
       const started = Date.now();
       const { name, count, failures } = await run(browser);
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
-      console.log(`${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)`);
+      const line = `${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)`;
+      console.log(line);
       for (const failure of failures) console.log(`    ${failure}`);
+      annotate('error', `UI check · ${name}`, failures);
+      summary.push(line);
       failed += failures.length;
     }
   } finally {
     await browser.close();
   }
+  annotate('notice', 'UI check', summary);
   if (failed > 0) process.exitCode = 1;
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  annotate('error', 'UI check stopped', String(error instanceof Error ? (error.stack ?? error.message) : error).split('\n').slice(0, 8));
+  throw error;
+}

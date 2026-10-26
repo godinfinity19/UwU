@@ -31,7 +31,9 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The UI checks alone take 16 to 19 minutes on the runner (runs 40225831794,
+    # 40276638631); the whole job took 20.5 of the 25 minutes this used to allow.
+    timeout-minutes: 40
     environment:
       name: production
       url: https://uwumat9.com
@@ -105,8 +107,10 @@ jobs:
       # workerd serves it on this runner with the design preview switched on for
       # that process only, and Chrome loads every preview and public page and
       # opens every dialog — axe-core, page width at 390 px, console errors, and
-      # where focus goes (CL-71). About three minutes; a finding stops the deploy
-      # before anything is uploaded.
+      # where focus goes (CL-71), contrast, the stage, the menus and sheets. About
+      # eighteen minutes; a finding stops the deploy before anything is uploaded,
+      # and each group's findings come back as job annotations (the sandbox cannot
+      # read this log).
       - name: UI checks on the Worker that ships
         working-directory: app
         run: npm run ui:check:worker
