@@ -2,7 +2,7 @@ import type { EngineId } from '@/lib/engines/registry';
 
 /**
  * The engines whose own logo is in the repository, as a vector file under
- * `public/brand/engines/`, used as a solid shape filled with the brand's rose
+ * `public/brand/engines/`, used as a solid shape filled with the logo's salmon (ADR-093)
  * (`EngineMark`, ADR-090). An engine left out wears its initial instead.
  *
  * Only official files go here, taken from each company's brand or press page

@@ -28,7 +28,7 @@ const FONT = fileURLToPath(
 
 const WIDTH = 1200;
 const HEIGHT = 630;
-/** Sharp enough for the small rose line; the card lands near 80 kB. */
+/** Sharp enough for the small pink line; the card lands near 80 kB. */
 const JPEG_QUALITY = 90;
 /** Past about 300 kB WhatsApp shows the link with no picture. */
 const SIZE_LIMIT = 300 * 1024;

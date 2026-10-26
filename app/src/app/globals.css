@@ -54,43 +54,51 @@
   --ink-100: #eceef4;
   --ink-50: #f4f5f9;
 
-  /* the one accent: rose (ADR-090, the owner's call on 2026-10-25: pink, light
-     pink and rose after the logo, in place of persimmon). Each step keeps the
-     luminance of the persimmon step it replaced, so every contrast the product
-     measured still holds: white on 600 is 5.4:1, 700 reads 5.4:1 on the bluest
-     sky, `lift` 8.8:1 on ink. */
-  --brand-500: #e04b7e;
-  --brand-600: #c0306a;
-  --brand-700: #98234f;
-  --brand-lift: #ff94b8;
-  /* the flow's lightest stop: what a word in the flow is measured as (`.brand-ink`) */
-  --brand-flow-light: #d0386f;
+  /* the one accent: the logo's own colours (ADR-093, the owner on 2026-10-26: "the
+     same colour as our logo and its gradient", not ADR-090's rose). The logo,
+     measured: pink #f6ada9 at its edges, salmon #fac4b2, peach #fcdac0 and a cream
+     #fdeed2 heart; its 3D render adds salmon #f1a18b. A pastel carries no words on
+     a light page, so the logo's colours fill (buttons, marks, the sky) with ink on
+     them, and words take the logo's pink deepened and dusted: 600 sits at the
+     luminance the accent always had (white on it 5.4:1, so every measured contrast
+     holds), muted on purpose because critical red #c0281c has nearly its hue. */
+  --brand-500: #e9806f;
+  --brand-600: #a2524e;
+  --brand-700: #823e3b;
+  /* the logo's pink: words on ink (11:1), and the filled control's base under its flow */
+  --brand-lift: #f7b6ad;
   /* the glow under the one filled control: tight, so it reads as the button's own colour, not a bloom */
-  --shadow-brand: 0 6px 16px -8px rgba(192, 48, 106, 0.55);
-  /* The living colour: deep rose, rose, hot rose, magenta rose, twice over, so a
-     strip twice an element's width tiles without a seam when it slides by half
-     of itself (`.brand-fill`, `.brand-ink`). Every stop holds white text at 4.6:1
-     or better and reads 3.2:1 or better as large type on the sky. */
+  --shadow-brand: 0 6px 16px -8px rgba(210, 102, 90, 0.5);
+  /* The living colour: the logo's gradient, pink to salmon to peach to its cream
+     heart and back, twice over, so a strip twice an element's width tiles without
+     a seam when it slides by half of itself (`.brand-fill`, `.brand-ink`). It is a
+     fill: the words on it are ink, 10:1 or better on every stop, never white. */
   --brand-flow: linear-gradient(
     100deg,
-    #b5265e 0%,
-    #c0306a 8%,
-    #d0386f 22%,
-    #c2307a 36%,
-    #b5265e 50%,
-    #c0306a 58%,
-    #d0386f 72%,
-    #c2307a 86%,
-    #b5265e 100%
+    #f6ada9 0%,
+    #fac4b2 11%,
+    #fcdac0 22%,
+    #fdeed2 30%,
+    #fcdac0 38%,
+    #fac4b2 44%,
+    #f6ada9 50%,
+    #fac4b2 61%,
+    #fcdac0 72%,
+    #fdeed2 80%,
+    #fcdac0 88%,
+    #fac4b2 94%,
+    #f6ada9 100%
   );
-  /* a mark without words (a glyph, a dot, a rail): from deep rose to the light pink of the logo's edge */
-  --brand-mark: linear-gradient(140deg, #b5265e 0%, #e04b7e 55%, #f17198 100%);
+  /* a mark without words (a glyph, a dot, a rail): the logo's salmon, deepened at its start so it shows on glass */
+  --brand-mark: linear-gradient(140deg, #d2665a 0%, #e9806f 50%, #f1a18b 100%);
+  /* letters as a mark (an engine's initial): the deep pink, legible at every stop */
+  --brand-ink-flow: linear-gradient(140deg, #823e3b 0%, #a2524e 100%);
 
   /* the cloud field — atmosphere only; never a fill, border or text colour */
   --cloud-sky: 120 168 240;
   --cloud-lilac: 182 150 240;
-  /* the logo's edge, a blush, where a peach sat before the accent turned rose (ADR-090) */
-  --cloud-blush: 255 172 196;
+  /* the logo's pink edge, a blush in the sky (ADR-093) */
+  --cloud-blush: 247 182 173;
   --cloud-mint: 140 214 206;
 
   /* glass — CLEAR (ADR-083): the content panes are ninety percent see-through,
@@ -189,12 +197,13 @@
   }
 
   ::selection {
-    background: rgba(224, 75, 126, 0.2);
+    background: rgba(247, 182, 173, 0.55);
     color: var(--ink-900);
   }
 
   :focus-visible {
-    outline: 2px solid var(--brand-500);
+    /* the deep pink: 5.4:1 on white, where the logo's salmon would show 2.7:1 */
+    outline: 2px solid var(--brand-600);
     outline-offset: 2px;
     border-radius: 6px;
   }
@@ -397,9 +406,9 @@
     );
   }
 
-  /* ── the living colour (ADR-090) ───────────────────────────────────────────
+  /* ── the living colour (ADR-090, the logo's colours since ADR-093) ─────────
      The one filled control, and every button painted by hand in its place, wear
-     the rose flow: a strip twice the button's width that slides by half of
+     the logo's flow: a strip twice the button's width that slides by half of
      itself, once every eleven seconds, on the compositor. The strip is placed
      with `left`, not `inset-inline-start`: a slide to the left by half of a
      strip anchored on the right would leave the button's right half bare. A
@@ -410,10 +419,11 @@
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    color: white;
-    background-color: var(--brand-600);
+    color: var(--ink-900);
+    background-color: var(--brand-lift);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 1px rgba(210, 102, 90, 0.2),
       var(--shadow-brand);
   }
   .brand-fill::before,
@@ -433,7 +443,8 @@
   }
   .brand-fill::after {
     right: 0;
-    background-color: rgba(18, 17, 21, 0.16);
+    /* a hover deepens the pastel toward the logo's salmon; grey would muddy it */
+    background-color: rgba(210, 102, 90, 0.18);
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease);
   }
@@ -448,21 +459,27 @@
     }
   }
 
-  /* Words in the living colour (the hero's last word): the same flow, clipped
-     to the letters. `color` is the flow's lightest stop, what a contrast check
-     reads and what forced colours or a browser without clipped backgrounds show. */
+  /* A word in the living colour (the hero's last word): the logo's flow laid under
+     the letters like a highlighter, because pastel letters would vanish on the sky
+     (ADR-093). The word itself is ink; its band slides as the buttons' strip does.
+     Forced colours drop the band. */
   .brand-ink {
-    color: var(--brand-flow-light);
+    position: relative;
+    isolation: isolate;
+    color: var(--ink-900);
   }
-  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
-    .brand-ink {
-      background-image: var(--brand-flow);
-      background-size: 200% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-      animation: brand-ink-flow var(--dur-flow) linear infinite;
-    }
+  .brand-ink::before {
+    content: '';
+    position: absolute;
+    inset-inline: -0.08em;
+    bottom: 0.1em;
+    height: 0.38em;
+    z-index: -1;
+    border-radius: 0.14em;
+    background-image: var(--brand-flow);
+    background-size: 200% 100%;
+    animation: brand-ink-flow var(--dur-flow) linear infinite;
+    pointer-events: none;
   }
   @keyframes brand-ink-flow {
     from {
@@ -473,31 +490,30 @@
     }
   }
   @media (forced-colors: active) {
-    .brand-ink {
-      background-image: none;
-      -webkit-text-fill-color: currentColor;
+    .brand-ink::before {
+      display: none;
     }
   }
 
-  /* a mark without words (a dot, a rail, a bar): the rose from deep to the logo's light pink */
+  /* a mark without words (a dot, a rail, a bar): the logo's salmon, from deep to light */
   .bg-brand-mark {
     background-color: var(--brand-500);
     background-image: var(--brand-mark);
   }
-  /* letters as a mark (an engine's initial until its logo is in): the same rose, still */
+  /* letters as a mark (an engine's initial until its logo is in): the deep pink, still */
   .brand-mark-ink {
     color: var(--brand-600);
   }
   @supports ((-webkit-background-clip: text) or (background-clip: text)) {
     .brand-mark-ink {
-      background-image: var(--brand-mark);
+      background-image: var(--brand-ink-flow);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
     }
   }
   /* An engine's own logo, no box around it (EngineMark, ADR-090): its vector file
-     is the mask and the rose is the paint, so the shape is solid, the colour is
+     is the mask and the logo's salmon is the paint, so the shape is solid, the colour is
      ours, and the file's own colours never show. */
   .engine-glyph {
     display: inline-block;
@@ -547,7 +563,7 @@
       linear-gradient(
         112deg,
         transparent 38%,
-        rgba(255, 196, 218, 0.22) 45%,
+        rgba(252, 210, 192, 0.24) 45%,
         rgba(255, 255, 255, 0.6) 50%,
         rgba(196, 226, 255, 0.22) 55%,
         transparent 62%
@@ -561,7 +577,7 @@
       linear-gradient(
         112deg,
         transparent 38%,
-        rgba(255, 148, 184, 0.07) 45%,
+        rgba(247, 182, 173, 0.08) 45%,
         rgba(255, 255, 255, 0.11) 50%,
         rgba(150, 196, 255, 0.07) 55%,
         transparent 62%
@@ -584,13 +600,13 @@
     }
   }
 
-  /* the flat logo that signs the last ask (CallToAction): a soft rose light behind it, as if lit from the pane */
+  /* the flat logo that signs the last ask (CallToAction): a soft light of its own pink and peach behind it, as if lit from the pane */
   .cta-seal::before {
     content: '';
     position: absolute;
     inset: 12%;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(255, 148, 184, 0.34), rgba(224, 75, 126, 0.12) 60%, transparent);
+    background: radial-gradient(closest-side, rgba(247, 182, 173, 0.5), rgba(252, 218, 192, 0.2) 60%, transparent);
     filter: blur(18px); /* ds-allow-hardcode: the glow's softness, a property of the effect */
   }
 

@@ -7,10 +7,10 @@ import { ENGINE_GLYPHS } from './engine-glyphs';
 
 /**
  * An engine's mark, with no box around it (ADR-090, the owner's call on
- * 2026-10-25): the engine's own logo as a solid shape, filled with the rose
+ * 2026-10-25): the engine's own logo as a solid shape, filled with the logo's salmon (ADR-093)
  * (`.engine-glyph` in globals.css), once its vector file is in
  * `public/brand/engines/` and named in `ENGINE_GLYPHS`; until then the engine's
- * initial, set in the same rose. Shared by the dashboard and the public site so
+ * initial, set in the deep pink. Shared by the dashboard and the public site so
  * the same engine wears the same mark on both. `muted` is the not-built look:
  * the same shape in a quiet ink. Decorative: the engine's name is always
  * written beside it.

@@ -21,8 +21,8 @@ const sizes: Record<Size, string> = {
 };
 
 /* Liquid Glass (ADR-060). `solid` is the ONE filled control and it is the
-   accent: the living rose (`.brand-fill`, ADR-090), whose every stop holds white
-   text at 4.6:1 or better, with a shade laid over it on hover. `outline` is the glass
+   accent: the logo's living gradient (`.brand-fill`, ADR-090, ADR-093) with ink
+   words on it, 10:1 or better on every stop, and a deeper salmon laid over it on hover. `outline` is the glass
    capsule: a translucent pane with a light hairline and a blur, which is what
    every secondary action in the product wears. Presses scale down instead of
    translating — a control that sinks under the finger is the one motion the

@@ -190,25 +190,26 @@ const config: Config = {
         50: '#F4F5F9',
       },
 
-      /* rose (ADR-090): pink, light pink and rose after the logo, each step at the
-         luminance of the persimmon step it replaced, so every measured contrast holds.
-         The same values are `--brand-*` in globals.css. */
+      /* the logo's own colours (ADR-093): its cream heart, peach, pink edge and the
+         3D render's salmon as the light steps; the steps that carry words are its pink
+         deepened and dusted, each at the luminance the accent always had, so every
+         measured contrast holds. The same values are `--brand-*` in globals.css. */
       brand: {
-        50: '#FFF1F5',
-        100: '#FFE2EB',
-        200: '#FDC4D6',
-        300: '#F99CB9', // the light pink
-        400: '#F17198',
-        500: '#E04B7E', // marks + fills
-        600: '#C0306A', // text + links, white text on it 5.4:1
-        700: '#98234F',
-        800: '#701A3C',
-        lift: '#FF94B8', // on ink surfaces
+        50: '#FEF4EC',
+        100: '#FDEED2', // the logo's cream heart
+        200: '#FCDAC0', // the logo's peach
+        300: '#F7B6AD', // the logo's pink
+        400: '#F1A18B', // the 3D logo's salmon
+        500: '#E9806F', // marks (dots, bars), never words
+        600: '#A2524E', // text + links, white on it 5.4:1
+        700: '#823E3B',
+        800: '#642E2C',
+        lift: '#F7B6AD', // on ink surfaces
 
-        DEFAULT: '#C0306A',
-        soft: '#FFF1F5',
-        focus: '#E04B7E',
-        dark: '#C0306A',
+        DEFAULT: '#A2524E',
+        soft: '#FEF4EC',
+        focus: '#A2524E',
+        dark: '#A2524E',
         violet: '#7A4B8F',
         sky: '#2C6EA8',
       },
@@ -392,8 +393,8 @@ const config: Config = {
         product: '0 14px 28px -10px rgba(18,17,21,0.18)',
       },
       backgroundImage: {
-        'gradient-brand': 'linear-gradient(104deg, #E04B7E 0%, #FF94B8 100%)',
-        'gradient-info': 'linear-gradient(104deg, #C0306A 0%, #E04B7E 100%)',
+        'gradient-brand': 'linear-gradient(104deg, #F6ADA9 0%, #FCDAC0 100%)',
+        'gradient-info': 'linear-gradient(104deg, #A2524E 0%, #E9806F 100%)',
         'gradient-card': 'linear-gradient(145deg, #FFFFFF 0%, #F7F8FC 100%)',
         'gradient-menu': 'linear-gradient(145deg, #FFFFFF 0%, #F4F5F9 100%)',
         'gradient-cover': 'linear-gradient(159deg, #F7F8FC 14%, #F4F5F9 56%, #ECEEF4 88%)',
