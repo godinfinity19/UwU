@@ -3867,3 +3867,83 @@ entries:
       current models lifts every limit he named and keeps his default.
     evidence: Models and effort levels page, on discovery and the default model.
 ```
+
+## 2026-10-26 · main · the logo's own colours (ADR-093) and live statuses built (ADR-091 amended)
+
+```yaml
+entries:
+  - kind: measurement
+    what: Measured the logo's colours from its pixels before choosing any token.
+    why: >-
+      The owner refused ADR-090's rose ("I did not ask for pink; I asked for the same
+      colour as our logo and its gradient"), and the logo had never been measured.
+    evidence: >-
+      Haiku helper, Pillow over app/public/brand/logo.png, 562,858 interior pixels at
+      alpha 250 or more (the body is stored at 252-253); stops pink #F6ADA9, salmon
+      #FAC4B2, peach #FCDAC0, cream #FDEED2, identical on 3x3 and 5x5 interiors.
+  - kind: decision
+    what: The logo's gradient fills the controls with ink words, and words take its pink deepened to the accent's old luminance.
+    why: >-
+      Every logo colour reads 1.2 to 2.1 against white, so none can carry words; ink on
+      the pastel reads 10 or better, and #A2524E keeps every contrast the product had
+      measured (white on it 5.4).
+    evidence: >-
+      UI gate on a local production build, 0 findings in all six groups (pages 512,
+      contrast 256, motion 6, dialogs 18, menus 4, sheets 4).
+  - kind: rejected
+    what: White words on a deepened logo gradient, the shape ADR-090 had.
+    why: >-
+      At a luminance that holds white text the logo's pink turns brick red, the hue of
+      critical red #C0281C, so the owner would see neither his logo nor a distinct accent.
+    evidence: critical ink in tailwind.config.ts sits at hue 4 degrees, the logo's pink at 3 to 7.
+  - kind: decision
+    what: The hero's accent word is ink with the logo's flow laid under it like a highlighter.
+    why: >-
+      Pastel letters vanish on the sky; a band under the word shows the exact gradient
+      and leaves the word legible.
+    evidence: screenshots of the hero in English and Arabic at 1440 by 900, sent to the owner.
+  - kind: decision
+    what: The live socket opens with a one-minute ticket minted behind the page's own gate.
+    why: >-
+      Reading the session at the Worker means decoding the auth cookies outside Next,
+      and refreshing an expired session there rotates the refresh token without writing
+      the cookies, which logs the person out at their next refresh.
+    evidence: ADR-091 amended; lib/live/ticket.ts and gate.ts tests; the workerd smoke passed 12 of 12.
+  - kind: rejected
+    what: Checking the Supabase session cookie inside the Worker's entry, as ADR-091 first said.
+    why: >-
+      It would duplicate the membership gate, tie the entry to the cookie format and risk
+      revoking sessions; the ticket keeps one gate and needs no new secret.
+    evidence: getActiveOrg in lib/org/active.ts stays the single audited gate.
+  - kind: decision
+    what: The health check runs through the app's internal route, called in process by the cron and the queue.
+    why: >-
+      The adapters, the network check and the decryption are server-only and cannot be
+      bundled into the entry; an in-process call reuses them and adds no second copy of zod.
+    evidence: lib/live/health.ts and health-dispatch.ts tests; /api/internal/health is a 404 without the derived token.
+  - kind: deviation
+    what: Events carry no data, and a page re-reads its whole state through the gate.
+    why: >-
+      A topic and a time cannot show more than the page may see, and the re-read is the
+      same server read as a page load; patching state in place can come later if the
+      read load asks for it.
+    evidence: lib/live/protocol.ts; LiveUpdates re-reads at most once every 1.5 s.
+  - kind: decision
+    what: Delegated four narrow tasks to one Haiku helper at maximum effort and reviewed each result here.
+    why: >-
+      The owner asked for it, with complete briefs; the measurement, the gate runs, the
+      workerd smoke and a production build with the UI gate are mechanical and long.
+    evidence: four reports matched what was checked here (og.jpg viewed, dead classes and typecheck run again).
+  - kind: mistake
+    what: Gave the helper a command to run from app/ for a script that lives at the repository root.
+    why: >-
+      The brief named the command without its directory; the helper rightly refused to
+      guess and reported the missing module.
+    evidence: ME-57; scripts/check-dead-classes.mjs sits at the root.
+  - kind: mistake
+    what: ADR-090 chose a rose for the logo's colour without measuring the logo.
+    why: >-
+      The owner's words were taken for the colour instead of the asset he named; the
+      logo's hues run from 3 to 39 degrees and the rose sat at 340.
+    evidence: ME-56; ADR-093.
+```

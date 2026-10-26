@@ -26,6 +26,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
       overview engines workflows runs servers team billing settings account help
     api/health             liveness + the live commit
     api/auth/signout       clears the session on both hosts
+    api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)
+    api/internal/health    the minute's health check — called in process by the Worker's entry only (404 from outside)
+    api/hooks/runs/[connectionId]  signed run events from the workflows we install (ADR-091)
     auth/callback          Supabase's own OAuth/magic-link landing
     invite/[token]         accept an invitation
     (site)/                the public site on the apex — the landing and twenty pages (product, how it
@@ -33,8 +36,11 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            whitepaper, about, partners, careers, contact, the legal centre and its six
                            policies); one layout reads the language on the server, paths in
                            lib/site-paths.ts — one URL space with (dashboard) and (auth) (ME-33)
-  src/components/          shell/ (rail, chrome, palette, overlays) · ui/ (atoms; `EngineMark` + `engine-glyphs.ts`, an engine's logo with no box — ADR-090) · motion/ (`Reveal`: quiet for the dashboard, a stage for the site — ADR-088; `Glint`, light on glass — ADR-090) · uwu/ (mascot)
+  src/components/          live/ (`LiveUpdates`, keeps the real dashboard live — ADR-091) · shell/ (rail, chrome, palette, overlays) · ui/ (atoms; `EngineMark` + `engine-glyphs.ts`, an engine's logo with no box — ADR-090) · motion/ (`Reveal`: quiet for the dashboard, a stage for the site — ADR-088; `Glint`, light on glass — ADR-090) · uwu/ (mascot)
   src/lib/                 the domain — see §2
+  worker/                  the Worker's own entry, `main` in wrangler.jsonc (ADR-091): the live socket and the
+                           rooms' Durable Object (`room.ts`), the minute's cron and the health queue, in front
+                           of OpenNext's generated handler; own tsconfig, generated types (not committed)
   src/types/db.ts          hand-written Database types for the LIVE tables only
   src/test/                fake-supabase · sql/ (PGlite) · copy-rules.test.ts — one version, one language;
                            no "broker" in any string (ADR-079)
@@ -51,7 +57,9 @@ GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering s
 ```
 
 Hosting: one Cloudflare Worker (`uwumat9-app`) answers `uwumat9.com`, `www.`
-and `dashboard.`; `middleware.ts` splits the hosts. Supabase holds the database,
+and `dashboard.`; `middleware.ts` splits the hosts. Its entry is `app/worker/index.ts`
+(ADR-091): one Durable Object class (`Room`, a room per organisation), a Cron Trigger
+each minute and a Queue (`uwumat9-engine-health`). Supabase holds the database,
 auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 
 ## 2. The domain (`app/src/lib`)
@@ -63,6 +71,8 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `engines/index.ts` | composition root `engineFor(id)` | typed over `BuiltEngineId`: a `built` entry without an adapter does not compile |
 | `engines/limits.ts` | the ceiling for every array in an engine's answer — a page, a workflow's steps, a step's outputs, an output's targets (ADR-077, `SEC-45`) | plain constants; adapters and `make/blueprint.ts` read them |
 | `engines/http.ts` | the one request function every adapter uses (`server-only`) | timeout; `redirect: 'manual'`; results not throws; zod-checked body; error line from JSON `detail`/`message`; a body read no further than 4 MB, measured on the stream (ADR-075) |
+| `engines/probe-record.ts` | `probeRecord` — the columns a probe writes (status, `last_tested_at`, `last_error`, `workflow_count`), the same for a connect, a re-test and the health check | pure |
+| `live/*` (ADR-091) | `protocol` (paths, topics, `parseLiveEvent`) · `ticket` + `gate` + `worker-config` (the socket's gate) · `room-core` (`broadcast`, `closeQuietly`) · `client` (reconnect, keepalive) · `publish` (`publishLive`, after every write) · `internal` + `health-dispatch` + `health` (the minute's check) · `run-signature` + `run-ingest` (signed run events) · `base64url` · `compare` | everything the Worker's entry imports is framework-free; `publish`, `health` and `run-ingest` are server-only |
 | `engines/graph.ts` · `engines/outline.ts` | a workflow's shape: `boundedGraph` (≤ 200 steps, links between kept steps), `humanize` (an engine identifier in words); `outlineOf` — the graph as lanes of numbered steps, forks with named ways, jumps and parts (ADR-075) | pure; `outline.ts` is client-safe (the viewer draws with it) |
 | `engines/errors.ts` · `engines/error-codec.ts` | `engineErrorMessage` (an engine error → key + params, the engine's words isolated), `storedErrorMessage`, `encodeEngineError` — and, apart, `decodeEngineError` / `storedEngineErrorSchema` (`last_error` holds the error as JSON; an old sentence reads back as `{ kind: 'text' }`) | the wording is client-safe and zod-free; the codec carries zod and is used by the loader and the workspace schema — importing a schema into a client component ships the parser (+14 kB on `/engines`). The toast and the card use the same words (ADR-070) |
 | `engines/names.ts` | engine lists inside sentences: `joinNames` (and/or, en/ar), `engineNameParams` → `{built}` `{builtOr}` `{soon}` | client-safe; `messages.test.ts` refuses hand-typed lists |
@@ -81,7 +91,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 | `crypto/encryption.ts` + `crypto/rotate.ts` | envelopes `v2.<keyId>.…`, key rotation over `ROTATION_TARGETS` | `rotate.test.ts` reads the migrations |
 | `auth/landing.ts` + `auth/password.ts` | `landingPath` / `callbackUrl` — where a sign-in returns (dashboard pages and `/invite`, via `net/safe-redirect.ts`); the password rules (8–72), `readNewPassword`, `passwordRefusal` | client-safe and pure; both tested (`BUG-9`, `BUG-10`) |
 | `platform/admins.ts` · `platform/copy.ts` | `isPlatformAdmin(userId)` — the installation's operators, from `PLATFORM_ADMIN_USER_IDS` (ids, not emails; unset = nobody); the platform page's words, server-only, both languages (ADR-087) | server-only; the gate for anything that crosses organizations, never an org role (ADR-067) |
-| `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/csp.ts` · `net/forward.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
+| `net/safe-url.ts` · `net/safe-redirect.ts` · `net/resilient-fetch.ts` · `net/csp.ts` · `net/forward.ts` · `net/capped-body.ts` | SSRF guard (DoH; an IPv6 literal judged by its eight groups, `ipv6Groups`; refusals as codes → `url.refused.*`), internal-redirect allow-list, retrying fetch | `safe-url.test.ts` (`SEC-44`), `safe-redirect.test.ts` |
 | `media/alpha-video.ts` | whether a browser keeps VP9's alpha (WebKit does not): the mascot's loops and the hero's loop play only where it does (ADR-086) | `alpha-video.test.ts` |
 | `env.ts` · `urls.ts` · `locale-server.ts` | every env variable spelled once; the two origins; the locale cookie on the server | |
 | `site-paths.ts` · `seo/crawlers.ts` | which host answers which path (`SITE_PAGES`, `CRAWLER_FILES`, `isDashboardHostName`); what crawlers are told — `SITE_ORIGIN`, `robotsFor(host)`, `sitemapEntries`, `isUnindexed` (ADR-078) | edge-safe and pure; `site-paths.test.ts` holds the lists to `app/(site)/`; no training policy here — the zone's managed `robots.txt` owns it |
@@ -94,7 +104,7 @@ auth and the encrypted vault. See CLAUDE.md "CURRENT hosting".
 
 1. `middleware.ts` writes this request's CSP (a nonce, ADR-073) on the response and on the request the page reads, refreshes the Supabase session and routes by host; every response from the dashboard host, and every invitation link, leaves with `X-Robots-Tag: noindex, nofollow` (ADR-078).
 2. `(dashboard)/layout.tsx` (Server Component): auth gate → `getActiveOrg()` picks the org from the cookie **among the caller's memberships** → `loadWorkspace(supabase, orgId)` once → `readLocale()` → `<PrefsProvider>` + `<DashboardShell>`. The public site (`(site)/layout.tsx`) and the sign-in frame (`(auth)/layout.tsx`) do the same with the language: rendered per request, they read `readLocale()` and nest a `PrefsProvider`, so the first byte is in the visitor's language; a switch made inside a nested provider is passed to the enclosing one (the mascot reads the root's). The static public pages still switch on the client (`PRD-13`).
-3. `DashboardShell` (client): `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
+3. `DashboardShell` (client): `LiveUpdates` on the real dashboard (a ticket, then a socket to the organisation's room; `router.refresh()` for an event newer than `loadedAt` or after a gap — ADR-091) + `WorkspaceProvider` + `RoleProvider` (the active role, for `useRole()` — controls a role may not use are not rendered, ADR-069) + `MotionConfig` + rail/chrome/palette/overlays; pages read `useWorkspace()`.
 4. A page action (`engines/actions.ts`, `engines/workflow-actions.ts`, on the shared steps in `engines/access.ts`; a workflow opens read-only through `engines/use-workflow-viewer.tsx`): re-derives the org, checks `can(role, capability)`, validates with zod, vets the host, calls the adapter, reads with the user's client (RLS) and **writes with the service role, scoped by `org_id`** — since `0018` no client role writes these tables (ADR-068) — `revalidatePath`, returns `{ ok, key, params }`. The engine's own workflows are read and switched the same way and never stored (`listEngineWorkflows` / `setEngineWorkflowActive`, ADR-069).
 
 ## 4. Data (migration 0016)

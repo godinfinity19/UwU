@@ -271,13 +271,16 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
 - **The field is a sky** — `body::before` holds four tinted radial bodies (`--cloud-sky` ·
   `--cloud-lilac` · `--cloud-blush` · `--cloud-mint`) with one 80 s `transform` drift;
   `body::after` holds the white clouds. **Nothing between it and a card may be opaque.** The
-  tints are atmosphere only — never a fill, border or text colour; **rose is the one accent**
-  (ADR-090, the logo's pink in place of persimmon, each step at the old step's luminance):
-  `brand-600 #C0306A` for text, `brand-500 #E04B7E` for marks, `brand-700` for small links,
-  `brand-lift #FF94B8` on ink. **The living colour:** the one filled control wears `.brand-fill`
-  (the `--brand-flow` strip sliding inside it every 11 s, a shade on hover, a tight rose glow) —
-  a primary button painted by hand takes the class too; `.brand-ink` clips the flow to a word
-  (the hero's last); `.bg-brand-mark` paints a mark without words (a dot, a rail, a bar).
+  tints are atmosphere only — never a fill, border or text colour; **the logo's own colours are
+  the one accent** (ADR-093, measured from `logo.png`: pink `#F6ADA9`, salmon `#FAC4B2`, peach
+  `#FCDAC0`, cream `#FDEED2`): they fill, with ink on them; words take the logo's pink deepened
+  and dusted — `brand-600 #A2524E` for text and the focus ring, `brand-700 #823E3B` for small
+  links; marks take its salmon (`brand-500 #E9806F`, never words); `brand-lift #F7B6AD` on ink.
+  **The living colour:** the one filled control wears `.brand-fill` (the logo's gradient sliding
+  inside it every 11 s, ink words, a salmon hover and glow) — a primary button painted by hand
+  takes the class too; `.brand-ink` lays the flow under a word like a highlighter (the hero's
+  last); `.bg-brand-mark` paints a mark without words (a dot, a rail, a bar). A colour named
+  after a brand asset is measured from its pixels first (`ME-56`).
 - **Neutrals are cool now:** `paper #F7F8FC` · `canvas #EEF1F8` · `ink-200 #D9DBE3` · `ink-150
   #E4E6EE` · `ink-100 #ECEEF4` · `ink-50 #F4F5F9`; the ink text ladder is unchanged.
 - **Three weights — CLEAR since ADR-083:** regular 10% white / blur 24 (cards) · chrome 16% / blur 30
@@ -297,8 +300,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   14.5 · `sub` 15.5 · `lead` 16.5 · `stat` 18 · `tile` 20 · `page` 24 · `hero` 26 · `kpi` 32 ·
   `display` 38; mono `mono-xs|sm|lg`; `.eyebrow` for label caps (no tracking in Arabic).
   **Radii:** `in` 12 · `lg` 14 · `xl` 16 · `card` 20 · `shell` 24 · `canvas` 28 · `full`.
-- **Controls are capsules.** Primary = `.brand-fill` (`Button` `solid`; every stop of the flow
-  holds white text at 4.6:1 or better); secondary = glass capsule (`Button` `outline`); press =
+- **Controls are capsules.** Primary = `.brand-fill` (`Button` `solid`; ink words, 10:1 or
+  better on every stop of the flow); secondary = glass capsule (`Button` `outline`); press =
   `active:scale-[0.97]`, never a translate. Fields: `inputClass` (white 70%, ink hairline).
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
   same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. An exit is the
@@ -410,7 +413,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `UI_CHECK_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. A new dialog gets a line in its `DIALOGS` list. **It measures a page once it is ready** (`revealAll`: React has hydrated it, each scroll position painted twice, every `[data-reveal]` at rest, a missed one cued on its own); a new check measures after that, never after a fixed wait, and on GitHub each group's findings come back as job annotations (`CL-94`). **Text is
   `ink-600` or darker since the glass went clear (ADR-083):** through a 10% pane the sky behind a word is about 0.6 luminance where it
   is tinted, and `ink-500` reads 3.4:1 there — `ink-500` is for icons, placeholders and disabled controls, `ink-400` for decorative
-  icons; a small link on glass is `brand-700` (`brand-600` is the flow's base and the accent's large text); a lede on the bare sky is
+  icons; a small link on glass is `brand-700` (`brand-600` is the accent's text); a lede on the bare sky is
   `ink-700`. axe calls glass "incomplete", so the `contrast` group, which measures the pixels, is the check. A table's flexible column is `w-full max-w-0` and its short columns `whitespace-nowrap`, or the table widens to its longest line (or squeezes the others). **A name from a customer's data is `dir="auto"` + `align-page`** (cut at its own end, aligned by the page — `match-parent` does not work in Chrome); where people find things by name it wraps, in compact lists it truncates (`CL-76`).
 - **Visual QA is a screenshot, not a build.** `UWU_DESIGN_PREVIEW=1 next dev -p 3100`, then
   `node shot.mjs http://localhost:3100/design-preview/<page>?state=active|empty&locale=en|ar <png>`
@@ -433,7 +436,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   recorded here after the fact because that commit shipped without an ADR: paper `#f8f7f4` · canvas
   `#efece6` · ink ladder `#121115` (text) → `#19181d` → `#424049` → `#6b6972` → `#8d8b95` → `#b5b3bc` →
   `#d8d5cf` → `#e4e1db` (hairline) → `#eceae4` (wash) · brand **persimmon** `#e04f26`, deep `#be3d18`,
-  lift `#ff8454` — **the brand is rose since ADR-090** (`#e04b7e`/`#c0306a`/`#ff94b8`; the Liquid Glass section above).
+  lift `#ff8454` — **the brand is the logo's own colours since ADR-093** (rose `#e04b7e`/`#c0306a`/`#ff94b8` between ADR-090 and it; the Liquid Glass section above).
   (v1 was paper `#fbfaf7`, ink `#18171a`…`#f0eee9`, persimmon `#d9542b`/`#b8421f`/`#ff8a5c`.)
   `SERIES_HEX[0]` below still holds the v1 persimmon `#D9542B`.
   Charts use five FIXED categorical slots (`lib/series.ts` `SERIES_HEX`: `#D9542B` `#2C6EA8` `#B0810E`
@@ -582,7 +585,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
 - **Servers are ordered through the hosting port (ADR-081), never through a provider:** `lib/hosting/port.ts`; the first adapter is `lib/contabo/adapter.ts` (an OAuth password grant per operation, a fresh `x-request-id` per call, `period: 1`, products and regions allowlisted in `lib/contabo/products.ts`, on the shared `requestEngine`, which sends a `form` for token endpoints). The four credentials are Worker secrets named once in `lib/contabo/secrets.ts` and read by `contaboSettings()`; the platform page only checks them (`checkHostingProviderAction`, platform administrators, ADR-087). Built from Contabo's reference, not a live account (`W-31`).
 
 ### ⚡ CURRENT hosting — Cloudflare Workers (ADR-054, 2026-10-16; checked 2026-10-22)
-- `app/` (public site **and** dashboard, one Worker named `uwumat9-app`) runs on **Cloudflare Workers** through `@opennextjs/cloudflare` (`app/open-next.config.ts`, `app/wrangler.jsonc`). Routes: `uwumat9.com/*`, `www.uwumat9.com/*`, `dashboard.uwumat9.com/*` on zone `uwumat9.com`. Plain vars in `wrangler.jsonc`: `APP_URL=https://uwumat9.com`, `APP_DOMAIN`, `DASHBOARD_URL=https://dashboard.uwumat9.com`, `COOKIE_DOMAIN=.uwumat9.com`. Secrets are Worker secrets (nine uploaded on 2026-10-16, per WORKLOG) — write-only once set, so keep an offline copy. Local dev secrets live in `app/.dev.vars`.
+- `app/` (public site **and** dashboard, one Worker named `uwumat9-app`) runs on **Cloudflare Workers** through `@opennextjs/cloudflare` (`app/open-next.config.ts`, `app/wrangler.jsonc`). **Its entry is `app/worker/index.ts`** (ADR-091): it answers the live socket (`/api/live/socket`), refuses `/api/internal/*` from outside, runs the minute's health check (a Cron Trigger and the Queue `uwumat9-engine-health`, which must exist on the account before a deploy, `INF-12`), exports the rooms' Durable Object (`Room`) and hands everything else to `.open-next/worker.js`; what it imports from `src/` is framework-free, and `npm run typecheck` checks it too (`typecheck:worker`, generated types not committed). **Publish after every write that changes a status** (`publishLive`, ISSUES §3). Routes: `uwumat9.com/*`, `www.uwumat9.com/*`, `dashboard.uwumat9.com/*` on zone `uwumat9.com`. Plain vars in `wrangler.jsonc`: `APP_URL=https://uwumat9.com`, `APP_DOMAIN`, `DASHBOARD_URL=https://dashboard.uwumat9.com`, `COOKIE_DOMAIN=.uwumat9.com`. Secrets are Worker secrets (nine uploaded on 2026-10-16, per WORKLOG) — write-only once set, so keep an offline copy. Local dev secrets live in `app/.dev.vars`.
 - **The Worker runs in the sandbox for checks** (never for deploys): `cd app && npm run cf:build` with the font-mock env, then `npx wrangler dev --local --port 8787 --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1` — the OpenNext bundle under workerd. Use it when a change leans on the adapter (middleware headers, caching).
 - **Deploy = the `Deploy` workflow on `main`** (`.github/workflows/deploy.yml`, ADR-059): `workflow_dispatch` with a typed `confirm=deploy`, re-runs every gate on that commit, `cf:build` + `cf:deploy` on a GitHub runner, then smokes both hosts. Needs four repository secrets (OWNER_TASKS د-٦). The laptop path (`cd app && npm run cf:build && npm run cf:deploy`) still works but ships the working tree, committed or not — fallback only. **Never deploy from the cloud sandbox:** Google Fonts is unreachable there and `next build` only passes with `NEXT_FONT_GOOGLE_MOCKED_RESPONSES`, so its bundle carries fake font files.
 - Host split (`app/src/middleware.ts`, paths in `lib/site-paths.ts`): the apex serves the public site (`app/(site)/`) and `/auth/callback`; `/login`, `/signup`, `/forgot` and every dashboard path redirect to `dashboard.`; the dashboard sends marketing paths back to the apex. Platform OAuth callbacks (`/auth/<platform>/callback`) are exempt on every host.
