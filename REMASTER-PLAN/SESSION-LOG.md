@@ -3787,3 +3787,61 @@ entries:
       chat it would be lost to the next model, which is exactly what it governs.
     evidence: docs/PROJECT_BRIEF.md section 3; ISSUES section 3 row on one working copy.
 ```
+
+## 2026-10-26 · main · Claude tooling at the lowest cost with a professional bar (ADR-092)
+
+```yaml
+entries:
+  - kind: measurement
+    what: Claude Desktop cannot run a conversation on the Message Batches API.
+    why: >-
+      The owner asked to make sure Batch works on Claude Desktop. Batches are
+      asynchronous, and none of the app's 126 configuration keys concerns them, so
+      the honest answer is that only bulk side-work in a Code session can use one.
+    evidence: >-
+      Batch processing docs (most batches within an hour, 24 hours at most); the
+      configuration reference's key list grepped for batch, cache and token keys.
+  - kind: decision
+    what: Sonnet 5.5 at medium effort as Claude Desktop's default, Opus 5.5 capped at xhigh, Fable 5.1 left out, every conversation starting on the default.
+    why: >-
+      The owner put cost first with a professional bar and accepted slower work.
+      Sonnet costs half of Opus per token, the effort docs call effort the better
+      lever, and alwaysStartWithDefaultModel keeps an expensive choice to one
+      conversation.
+    evidence: >-
+      Models and effort levels page; pricing (Opus 5.5 4 and 20, Sonnet 5.5 2 and
+      10 dollars per million tokens); the config written with the key's hash unchanged.
+  - kind: decision
+    what: Wrote the house rules into organizationInstructions (2,350 of 3,000 characters).
+    why: >-
+      It is appended in Chat, Cowork and Code, sub-agents included, which is where
+      the owner wants his style and Matt Pocock's principles applied every time; a
+      parallel session's marketplace README had already named it the home of these rules.
+    evidence: configuration reference for organizationInstructions; marketplace README.
+  - kind: decision
+    what: Renamed the batch key to ANTHROPIC_BATCH_API_KEY with ANTHROPIC_API_KEY as a fallback.
+    why: >-
+      Claude Code and other agents sign in with ANTHROPIC_API_KEY when it is set, so
+      the batch key under that name would move their sign-in and billing to it.
+    evidence: batch.mjs and both SKILL.md copies; 12 of 12 tests pass in both repositories.
+  - kind: rejected
+    what: A .claude/skills pointer in this repository for the anthropic-batch skill.
+    why: >-
+      The parallel session's marketplace plugin already delivers the skill to Code
+      sessions; the pointer would have loaded it twice. Removed before any commit.
+    evidence: marketplace tree at ef33779 lists plugins/uwumat9-house/skills/anthropic-batch.
+  - kind: rejected
+    what: Managed Agents, credential vaults and memory stores.
+    why: >-
+      The owner declined them; they serve agents running in Anthropic's cloud, and
+      Claude Desktop reads neither vaults nor memory stores.
+    evidence: Managed Agents vault docs (vault ids are a session parameter).
+  - kind: measurement
+    what: The parallel session's marketplace referred to an ADR-092 and a skill source in .agents/skills that never reached this repository.
+    why: >-
+      Continuing after it, by the owner's rule, meant writing that ADR and adding the
+      source, so the README's promises hold.
+    evidence: >-
+      git log --all -S ADR-092 finds only next-id banners; no claude-api-design in
+      any ref; marketplace README names both.
+```

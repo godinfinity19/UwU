@@ -48,7 +48,7 @@ const USAGE = `Usage: node batch.mjs <command> [options]
   cancel <id>       Stop a batch that is still running
   list              Recent batches  [--limit <n>=20]
 
-Needs ANTHROPIC_API_KEY in the environment.`
+Needs ANTHROPIC_BATCH_API_KEY (or ANTHROPIC_API_KEY) in the environment.`
 
 const OPTIONS = {
   model: { type: 'string' },
@@ -70,9 +70,11 @@ function fail(message) {
 }
 
 function apiKey() {
-  const key = process.env.ANTHROPIC_API_KEY
+  /* A name of its own: Claude Code and other agents sign in with ANTHROPIC_API_KEY when it is set,
+     so putting the batch key there would move their sign-in and their billing to it. */
+  const key = process.env.ANTHROPIC_BATCH_API_KEY || process.env.ANTHROPIC_API_KEY
   if (!key) {
-    fail('ANTHROPIC_API_KEY is not set. Create a key in the Claude Console and set it as a user environment variable; the key OpenCode stores is not visible to scripts.')
+    fail('ANTHROPIC_BATCH_API_KEY is not set. Create a key in the Claude Console and set it as a user environment variable under that name; the key OpenCode stores is not visible to scripts.')
   }
   return key
 }

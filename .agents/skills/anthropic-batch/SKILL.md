@@ -17,7 +17,7 @@ A batch request can still use Anthropic's server tools (web search, web fetch, c
 
 ## Requirements
 
-- `ANTHROPIC_API_KEY` set in the environment, a key from the Claude Console. The key OpenCode stores is not visible to scripts; never write a key into a file.
+- `ANTHROPIC_BATCH_API_KEY` set in the environment, a key from the Claude Console. It has its own name because Claude Code and other agents sign in with `ANTHROPIC_API_KEY` when it is set; that name is still read as a fallback. The key OpenCode stores is not visible to scripts; never write a key into a file.
 - Node 22 or newer. No install step.
 
 ## Workflow

@@ -73,6 +73,9 @@ the automation platform to that field.
   meets the real need and what it does to operations and maintenance.
 - Respect existing authorisation. Ask before publishing, sending, paying or making a sensitive
   change that the existing authorisation does not cover.
+- Cost is a requirement: the fewest tokens that still give correct, professional work; slower is
+  acceptable, waste is not (the owner, 2026-10-26). In practice: `CLAUDE.md` §15, and the
+  `claude-api-design` skill for code that calls the Claude API.
 - When more than one session or model works on the project, each continues after the others and
   never deletes their work; where two decisions conflict, the later one in time wins (the owner,
   2026-10-26). Several of them share one working copy on his machine: a commit that is not on
@@ -233,7 +236,9 @@ Recorded so they are not lost; none is an ADR yet, and none is built.
   Claude API"). His machine has 3.6556.2. Chat, Cowork and Code keep working; conversations stay on the
   device and new features reach this mode later; some Claude Code features need a subscription. Billing
   is per token (Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50 per million input /
-  output tokens), so a workspace spend limit comes first. Not done yet: `OWNER_TASKS` د-٢٦.
+  output tokens), so a workspace spend limit comes first. **Decided the same day (`ADR-092`):** he
+  switched it himself, its configuration is versioned in `docs/CLAUDE_DESKTOP.md`, and he declined
+  Managed Agents and credential vaults, which serve agents in Anthropic's cloud, not Claude Desktop.
 
 ## The company
 
