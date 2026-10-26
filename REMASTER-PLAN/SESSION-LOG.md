@@ -3747,3 +3747,43 @@ entries:
       open from the repository.
     evidence: docs/OWNER_TASKS.md, two links changed; a new CHANGELOG entry names where the files went.
 ```
+
+## 2026-10-26 · main · after another model's reset: the owner's rule for parallel sessions, and Claude Desktop on API billing
+
+```yaml
+entries:
+  - kind: measurement
+    what: The BUG-18 fix and everything before it were already live when the owner asked for a deploy.
+    why: >-
+      The other session deployed 0c7794b (Deploy run 40289247211) after fixing the
+      UI gate; every commit since is documentation, which the site does not ship.
+    evidence: >-
+      git diff --stat 0c7794b HEAD touches no file under app/; the live CSS carries
+      ADR-090's rose (C0306A, E04B7E); dashboard /api/health answers 200.
+  - kind: decision
+    what: Did not run another production Deploy; pushed the conversation's information to GitHub instead.
+    why: >-
+      A Deploy now would publish the identical bundle after twenty minutes of gates;
+      what the owner asked to put live was the information, and that lives on GitHub.
+      If he still wants a Deploy it is one command and changes nothing on the site.
+    evidence: the diff above; his request to put the information here on GitHub.
+  - kind: measurement
+    what: Another model on the same machine reset the working copy to origin/main and dropped my unpushed commit.
+    why: >-
+      Several sessions share D:\n8n ERP ZAC CODES; a commit held back by the pre-push
+      gate was not on GitHub, so a reset removed it from the branch.
+    evidence: >-
+      The reflog entry "reset: moving to origin/main" sits between b83cbad and 92fcb85.
+  - kind: rejected
+    what: Restoring the dropped commit b83cbad with cherry-pick.
+    why: >-
+      By the owner's rule the later decision wins, and the other session's later
+      CL-94 already records both failed Deploys, the /legal overlap included.
+    evidence: ISSUES CL-94 names runs 40276638631 and 40282281736.
+  - kind: decision
+    what: Recorded the owner's rule for parallel sessions in the brief and as an ISSUES trap.
+    why: >-
+      He said it in this conversation as a standing instruction; written only in a
+      chat it would be lost to the next model, which is exactly what it governs.
+    evidence: docs/PROJECT_BRIEF.md section 3; ISSUES section 3 row on one working copy.
+```

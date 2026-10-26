@@ -653,6 +653,20 @@ git push origin archive/reels-factory-2026-10-23
 
 ---
 
+### د-٢٦ · (اختياري) شغّل Claude Desktop على الـAPI بدل الاشتراك ⭐ *(أُضيفت 2026-10-26)*
+
+**ليه؟** طلبتها 2026-10-26. فيه طريقة رسمية من Anthropic، ونسختك (3.6556.2) أحدث من المطلوبة (3.1623.1). التفاصيل والمصادر في `docs/PROJECT_BRIEF.md` («Stated by the owner»).
+
+**الخطوات:**
+1. في `platform.claude.com`: **Billing** واشحن رصيد، وبعدها **Settings ← API keys ← Create key** باسم `claude-desktop` لوحده.
+2. **قبل أي استعمال:** **Workspaces** ← اختار الـworkspace ← **Spend limits** وحط حد شهري وتنبيه إيميل.
+3. في Claude Desktop: سجّل خروج من حسابك ← في شاشة الدخول دوس **Use your Claude API account** ← حط المفتاح، أو **Sign in with Claude Console**.
+4. لو الرابط ماظهرش: القائمة ☰ ← **Help ← Troubleshooting ← Enable Developer Mode**، وبعدين **Developer ← Configure Third-Party Inference…** ← المزوّد **Anthropic** ← خانة **Claude API key** ← **Apply Changes**.
+
+**خلّي بالك:** المحادثات بتتحفظ على جهازك بس (مش على claude.ai ولا الموبايل)، والدفع على كل توكن، فالاستعمال التقيل ممكن يطلع أغلى من الاشتراك. ترجع للاشتراك في أي وقت بتسجيل خروج ودخول بحساب claude.ai. **ماتبعتش المفتاح في الشات.**
+
+---
+
 ### ~~د-١-ج · الصق ميجريشن `0015` في Supabase~~ — **مش محتاجه بعد `ADR-061`** *(أُضيفت 2026-10-22، اتلغت 2026-10-23)*
 
 > `0015` بيضيف عمود لجدول `posts` بتاع منتج الكليبات اللي اتأرشف. مفيش كود بيقراه، و`0016`–`0018` مش محتاجينه (مُثبَت). لو عملته قبل كده، مش بيضر.

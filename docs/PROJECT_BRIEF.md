@@ -73,6 +73,10 @@ the automation platform to that field.
   meets the real need and what it does to operations and maintenance.
 - Respect existing authorisation. Ask before publishing, sending, paying or making a sensitive
   change that the existing authorisation does not cover.
+- When more than one session or model works on the project, each continues after the others and
+  never deletes their work; where two decisions conflict, the later one in time wins (the owner,
+  2026-10-26). Several of them share one working copy on his machine: a commit that is not on
+  GitHub is not safe there (ISSUES §3).
 
 ### 4. Architecture
 
@@ -222,6 +226,14 @@ Recorded so they are not lost; none is an ADR yet, and none is built.
   on n8n we host. No price is printed on the site while nothing is sold (`content.test.ts`).
 - **The platform's own model**, which the owner intends to fine-tune on automation know-how. The brief
   (§10 above) asks for evaluation evidence before fine-tuning is adopted.
+- **Claude Desktop on API billing instead of his subscription** (asked 2026-10-26). There is an official
+  path: since Claude Desktop 3.1623.1 the sign-in screen links to **Use your Claude API account**
+  (sign in with a Claude Console organization, or enter an API key); otherwise **Developer → Configure
+  Third-Party Inference…** with the Anthropic provider (Anthropic, "Deploy Claude Desktop on 3P with the
+  Claude API"). His machine has 3.6556.2. Chat, Cowork and Code keep working; conversations stay on the
+  device and new features reach this mode later; some Claude Code features need a subscription. Billing
+  is per token (Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50 per million input /
+  output tokens), so a workspace spend limit comes first. Not done yet: `OWNER_TASKS` د-٢٦.
 
 ## The company
 
