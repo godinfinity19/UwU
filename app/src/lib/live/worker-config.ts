@@ -26,9 +26,13 @@ function decodeKey(raw: unknown): Uint8Array | null {
   }
 }
 
-/** The vault key alone, for the Worker's own calls into the app; null when missing or malformed. */
-export function readVaultKey(env: { TOKEN_ENCRYPTION_KEY?: unknown }): Uint8Array | null {
-  return decodeKey(env.TOKEN_ENCRYPTION_KEY)
+/**
+ * The vault key alone, for the Worker's own calls into the app; null when missing or malformed.
+ * Takes any object: a secret is in the generated `Env` only where `wrangler types` found a local
+ * env file, so on CI `Env` has no such key and a typed parameter fails the build (ISSUES ME-58).
+ */
+export function readVaultKey(env: object): Uint8Array | null {
+  return decodeKey('TOKEN_ENCRYPTION_KEY' in env ? env.TOKEN_ENCRYPTION_KEY : undefined)
 }
 
 /** The vault key and the dashboard's origin; null when the key is missing or malformed. */
