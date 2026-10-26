@@ -67,6 +67,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       orgs={active.orgs}
       role={active.role}
       platformAdmin={isPlatformAdmin(user.id)}
+      live
     >
       {children}
     </DashboardShell>

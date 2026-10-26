@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   role: 'owner' as MemberRole,
   hostVerdict: { ok: true } as { ok: true } | { ok: false; reason: UrlRefusal },
   engine: 'n8n' as 'n8n' | 'make',
+  /* what was published to the organisation's room, and how many writes had happened by then */
+  published: [] as Array<{ orgId: string; topic: string; writesBefore: number }>,
   adapter: {
     resolveBaseUrl: vi.fn(),
     probe: vi.fn(),
@@ -35,6 +37,11 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
+vi.mock('@/lib/live/publish', () => ({
+  publishLive: async (orgId: string, topic: string) => {
+    state.published.push({ orgId, topic, writesBefore: state.db.queries.filter((q) => q.op !== 'select').length })
+  },
+}))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }))
@@ -51,7 +58,7 @@ vi.mock('@/lib/engines', async (importOriginal) => {
   return { ...real, engineFor: () => ({ engine: state.engine, ...state.adapter }) }
 })
 
-const { connectEngine, replaceEngineKey, syncEngineRuns } = await import('./actions')
+const { connectEngine, removeEngineConnection, replaceEngineKey, syncEngineRuns, testEngineConnection } = await import('./actions')
 const { setEngineWorkflowActive, viewEngineWorkflow } = await import('./workflow-actions')
 
 function form(fields: Record<string, string>): FormData {
@@ -81,6 +88,7 @@ beforeEach(() => {
   state.role = 'owner'
   state.engine = 'n8n'
   state.hostVerdict = { ok: true }
+  state.published = []
   for (const fn of Object.values(state.adapter)) fn.mockReset()
   state.adapter.resolveBaseUrl.mockImplementation((input: string) =>
     /^https?:\/\//.test(input) ? { ok: true, baseUrl: input.replace(/\/+$/, '') } : { ok: false, reason: 'notHttp' },
@@ -338,5 +346,42 @@ describe('pacing — every engine call counts against the person (CL-77)', () =>
     const res = await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'new-key' }))
     expect(res).toEqual({ ok: false, key: 'eng.err.tooMany' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
+  })
+})
+
+describe("telling the organisation's open pages, after the write (ADR-091)", () => {
+  const runOne = { id: 'r-1', workflowId: 'wf-1', workflowName: 'One', status: 'succeeded', startedAt: '2026-10-23T08:00:00.000Z', finishedAt: null, error: null }
+
+  it('announces a saved connection once it is written, and nothing when the save was refused', async () => {
+    state.adapter.probe.mockResolvedValue(accepted(2))
+    await connectEngine(null, form({ engine: 'n8n', label: 'Second', base_url: 'https://n8n.other.example.com/', api_key: 'live-key' }))
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'connections', writesBefore: 1 }])
+
+    state.published = []
+    await connectEngine(null, form({ engine: 'n8n', label: 'Again', base_url: STORED_HOST, api_key: 'live-key' }))
+    expect(state.published).toEqual([])
+  })
+
+  it('announces a re-test, a new key and a removal, and not a key the engine refused', async () => {
+    state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
+    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'typo' }))
+    expect(state.published).toEqual([])
+
+    state.adapter.probe.mockResolvedValue(accepted(3))
+    await replaceEngineKey(null, form({ connection_id: CONN, api_key: 'good' }))
+    await testEngineConnection(CONN)
+    await removeEngineConnection(CONN)
+    expect(state.published.map((p) => p.topic)).toEqual(['connections', 'connections', 'connections'])
+    expect(state.published.every((p) => p.orgId === ORG && p.writesBefore > 0)).toBe(true)
+  })
+
+  it('announces synced runs, and nothing when the engine refused', async () => {
+    state.adapter.listRuns.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } })
+    await syncEngineRuns(CONN)
+    expect(state.published).toEqual([])
+
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [runOne] })
+    await syncEngineRuns(CONN)
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs', writesBefore: 1 }])
   })
 })

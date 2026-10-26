@@ -9,6 +9,7 @@ import type { MemberRole, OrgSummary } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { WorkspaceProvider } from '@/lib/workspace/provider';
 import type { WorkspaceData } from '@/lib/workspace/types';
+import { LiveUpdates } from '@/components/live/LiveUpdates';
 import { ScrollProgress } from '@/components/motion/ScrollProgress';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import { MobileNav } from '@/components/shell/MobileNav';
@@ -40,6 +41,7 @@ export function DashboardShell({
   orgs,
   role,
   platformAdmin = false,
+  live = false,
   children,
 }: {
   data: WorkspaceData;
@@ -56,6 +58,8 @@ export function DashboardShell({
   role: MemberRole;
   /** whether the signed-in person is a platform administrator — decided on the server (ADR-087) */
   platformAdmin?: boolean;
+  /** keep the page live (ADR-091): only a signed-in person's real dashboard, never a design preview */
+  live?: boolean;
   children: React.ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -67,6 +71,7 @@ export function DashboardShell({
         {/* one curve for every animation in the tree, set once */}
         <MotionConfig transition={{ ease: EASE, duration: 0.24 }} reducedMotion="user">
           <ScrollProgress />
+          {live ? <LiveUpdates orgId={activeOrg.id} loadedAt={loadedAt} /> : null}
 
           <a
             href="#main"

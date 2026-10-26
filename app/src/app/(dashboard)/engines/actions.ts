@@ -7,8 +7,9 @@ import { z } from 'zod';
 import { fail, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
-import { encodeEngineError } from '@/lib/engines/errors';
+import { probeRecord } from '@/lib/engines/probe-record';
 import { ENGINE_ORDER, ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
+import { publishLive } from '@/lib/live/publish';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
@@ -60,17 +61,6 @@ const connectSchema = z.object({
   apiKey: z.string().trim().min(1).max(4000),
 });
 
-/** What a probe wrote down: the columns a connect and a re-test both set. */
-function probeColumns(probe: EngineResult<EngineProbe>, fallbackCount: number | null) {
-  return {
-    status: probe.ok ? ('connected' as const) : ('error' as const),
-    last_tested_at: new Date().toISOString(),
-    // the error itself, not a sentence: the card words it in the reader's language (`lib/engines/errors.ts`)
-    last_error: probe.ok ? null : encodeEngineError(probe.error),
-    workflow_count: probe.ok ? probe.value.workflowCount : fallbackCount,
-  };
-}
-
 type NewConnection = {
   engine: EngineId;
   label: string;
@@ -99,7 +89,7 @@ async function findConnection(s: Session, engine: EngineId, baseUrl: string): Pr
  * overwritten; the `status = 'error'` guard holds even against a concurrent re-test.
  */
 async function saveConnection(s: Session, c: NewConnection, failingId: string | null): Promise<ActionResult | null> {
-  const columns = { label: c.label, api_key_ciphertext: encryptSecret(c.apiKey), ...probeColumns(c.probe, null) };
+  const columns = { label: c.label, api_key_ciphertext: encryptSecret(c.apiKey), ...probeRecord(c.probe, null) };
   const db = createSupabaseAdminClient();
 
   if (failingId) {
@@ -160,6 +150,7 @@ export async function connectEngine(_prev: ActionState, formData: FormData): Pro
   const probe = await adapter.probe({ baseUrl, apiKey });
   const saved = await saveConnection(s, { engine, label: label || name, baseUrl, apiKey, probe }, existing?.id ?? null);
   if (saved) return saved;
+  await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');
   revalidatePath('/overview');
@@ -180,9 +171,10 @@ export async function testEngineConnection(connectionId: string): Promise<Action
   const db = createSupabaseAdminClient();
   await db
     .from('engine_connections')
-    .update(probeColumns(probe, row.workflow_count))
+    .update(probeRecord(probe, row.workflow_count))
     .eq('org_id', s.orgId)
     .eq('id', row.id);
+  await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');
   revalidatePath('/overview');
@@ -223,11 +215,12 @@ export async function replaceEngineKey(_prev: ActionState, formData: FormData): 
   const db = createSupabaseAdminClient();
   const { error, count } = await db
     .from('engine_connections')
-    .update({ api_key_ciphertext: encryptSecret(parsed.data.apiKey), ...probeColumns(probe, row.workflow_count) }, { count: 'exact' })
+    .update({ api_key_ciphertext: encryptSecret(parsed.data.apiKey), ...probeRecord(probe, row.workflow_count) }, { count: 'exact' })
     .eq('org_id', s.orgId)
     .eq('id', row.id);
   if (error) return saveFailed(error);
   if (!count) return fail('err.notFound');
+  await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');
   revalidatePath('/overview');
@@ -250,6 +243,7 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
     .eq('id', id.data);
   if (error) return saveFailed(error);
   if (!count) return fail('err.notFound');
+  await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');
   revalidatePath('/runs');
@@ -305,6 +299,7 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
     // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
     const { error } = await db.from('workflow_runs').upsert(rows, { onConflict: 'connection_id,engine_run_id' });
     if (error) return saveFailed(error);
+    await publishLive(s.orgId, 'runs');
   }
 
   revalidatePath('/runs');

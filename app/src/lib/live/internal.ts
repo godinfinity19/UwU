@@ -1,0 +1,40 @@
+import { toBase64Url } from './base64url'
+import { sameText } from './compare'
+
+/**
+ * The Worker's own calls into the app (ADR-091 rule 5): the minute's cron and
+ * the health queue reach Next in process, through `/api/internal/*`. Two locks:
+ * the Worker's entry answers that path with a 404 from outside, and the route
+ * asks for this token, derived from the vault key with an `info` of its own, so
+ * a deployment without the entry in front still leaves it shut.
+ * Framework-free: the Worker's entry bundles it too.
+ */
+
+export const INTERNAL_PATH_PREFIX = '/api/internal/'
+export const INTERNAL_HEALTH_PATH = '/api/internal/health'
+
+const INFO = 'uwumat9 internal calls v1'
+
+export async function internalToken(secret: Uint8Array): Promise<string> {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode(INFO) },
+    base,
+    256,
+  )
+  return toBase64Url(new Uint8Array(bits))
+}
+
+/** Whether a request carries the internal token. */
+export async function isInternalCall(request: Request, secret: Uint8Array): Promise<boolean> {
+  return sameText(request.headers.get('authorization') ?? '', `Bearer ${await internalToken(secret)}`)
+}
+
+/** A request from the Worker to the app's internal route, signed with the token. */
+export function internalRequest(origin: string, token: string, path: string, body: unknown): Request {
+  return new Request(new URL(path, origin), {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}

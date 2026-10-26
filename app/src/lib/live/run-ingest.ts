@@ -1,0 +1,122 @@
+import 'server-only'
+
+import { z } from 'zod'
+
+import { decryptSecret } from '@/lib/crypto/encryption'
+import { ENGINE_RUN_STATUSES } from '@/lib/engines/port'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { oneLine } from '@/lib/text'
+
+import { publishLive } from './publish'
+import { isFreshRunTimestamp, verifyRunSignature } from './run-signature'
+
+/**
+ * Runs reach us from the workflows we install (ADR-091 rule 6): each event is
+ * signed with its connection's webhook secret (`run-signature.ts`), stored for
+ * that connection's organisation — never one the body names — and told to the
+ * organisation's open pages. The customer's own workflows keep the sync.
+ */
+
+/** A run event is a few hundred bytes; anything past this is refused before it is read. */
+export const RUN_EVENT_MAX_BYTES = 16 * 1024
+
+const runEventSchema = z.object({
+  runId: z.string().trim().min(1).max(200),
+  workflowId: z.string().trim().min(1).max(200),
+  workflowName: z.string().trim().max(200).nullish(),
+  status: z.enum(ENGINE_RUN_STATUSES),
+  startedAt: z.iso.datetime({ offset: true }),
+  finishedAt: z.iso.datetime({ offset: true }).nullish(),
+  error: z.string().max(2000).nullish(),
+})
+
+export type RunIngestResult = 'stored' | 'ignored' | 'not-found' | 'unsigned' | 'stale' | 'invalid'
+
+export type RunEventDelivery = {
+  connectionId: string
+  timestamp: string | null
+  signature: string | null
+  body: string
+  now?: number
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    // not JSON: the schema refuses it
+    return null
+  }
+}
+
+/** Store one run event, or say why not. Throws only when the database refuses the write. */
+export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIngestResult> {
+  const now = delivery.now ?? Date.now()
+  // any id Postgres accepts: the seeded organisation's ids carry no RFC version (BUG-18)
+  const id = z.guid().safeParse(delivery.connectionId)
+  if (!id.success) return 'not-found'
+  if (!delivery.timestamp || !delivery.signature) return 'unsigned'
+  if (!isFreshRunTimestamp(delivery.timestamp, now)) return 'stale'
+
+  const db = createSupabaseAdminClient()
+  // nosemgrep: no-admin-client-query-without-org-filter — the signed event names its connection, and the connection names the organisation; nothing read here is returned to the caller
+  const { data: connection } = await db
+    .from('engine_connections')
+    .select('id, org_id, webhook_secret_ciphertext')
+    .eq('id', id.data)
+    .maybeSingle()
+  if (!connection?.webhook_secret_ciphertext) return 'not-found'
+
+  const verdict = await verifyRunSignature(
+    decryptSecret(connection.webhook_secret_ciphertext),
+    delivery.timestamp,
+    delivery.signature,
+    delivery.body,
+    now,
+  )
+  if (verdict === 'stale') return 'stale'
+  if (verdict !== 'valid') return 'unsigned'
+
+  const parsed = runEventSchema.safeParse(parseJson(delivery.body))
+  if (!parsed.success) return 'invalid'
+  const run = parsed.data
+
+  // a finished run is never taken back to an unfinished state by an event that arrived late
+  const { data: stored } = await db
+    .from('workflow_runs')
+    .select('finished_at')
+    .eq('org_id', connection.org_id)
+    .eq('connection_id', connection.id)
+    .eq('engine_run_id', run.runId)
+    .maybeSingle()
+  if (stored?.finished_at && !run.finishedAt) return 'ignored'
+
+  const { data: install } = await db
+    .from('workflow_installs')
+    .select('id')
+    .eq('org_id', connection.org_id)
+    .eq('connection_id', connection.id)
+    .eq('engine_workflow_id', run.workflowId)
+    .maybeSingle()
+
+  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; the row carries the connection's own org_id
+  const { error } = await db.from('workflow_runs').upsert(
+    {
+      org_id: connection.org_id,
+      connection_id: connection.id,
+      install_id: install?.id ?? null,
+      engine_run_id: run.runId,
+      engine_workflow_id: run.workflowId,
+      workflow_name: run.workflowName ?? null,
+      status: run.status,
+      started_at: run.startedAt,
+      finished_at: run.finishedAt ?? null,
+      error: run.error ? oneLine(run.error) : null,
+      synced_at: new Date(now).toISOString(),
+    },
+    { onConflict: 'connection_id,engine_run_id' },
+  )
+  if (error) throw error
+  await publishLive(connection.org_id, 'runs')
+  return 'stored'
+}

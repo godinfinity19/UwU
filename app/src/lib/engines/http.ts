@@ -3,6 +3,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { engineFail, engineOk, type EngineResult } from '@/lib/engines/port';
+import { readCappedText, type CappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
 import { oneLine } from '@/lib/text';
 
@@ -48,39 +49,9 @@ export type EngineRequest = {
   readonly form?: Readonly<Record<string, string>>;
 };
 
-type Body = { ok: true; text: string } | { ok: false; reason: 'tooLarge' | 'cutOff' };
-
-/**
- * The body as text, read no further than `MAX_BODY_BYTES`: refused unread when
- * it declares more, and abandoned the moment it streams past the limit — a
- * missing or false `content-length` must not be what decides.
- */
-async function readBody(res: Response): Promise<Body> {
-  const declared = Number(res.headers.get('content-length') ?? '');
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    await res.body?.cancel().catch(() => undefined);
-    return { ok: false, reason: 'tooLarge' };
-  }
-  if (!res.body) return { ok: true, text: '' };
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return { ok: true, text: text + decoder.decode() };
-      size += value.byteLength;
-      if (size > MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return { ok: false, reason: 'tooLarge' };
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-  } catch {
-    return { ok: false, reason: 'cutOff' };
-  }
+/** The body as text, read no further than `MAX_BODY_BYTES` (`lib/net/capped-body.ts`). */
+function readBody(res: Response): Promise<CappedText> {
+  return readCappedText(res, MAX_BODY_BYTES);
 }
 
 /** An error body's most useful line, or `''` when it could not be read. */

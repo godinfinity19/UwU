@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { INTERNAL_HEALTH_PATH, internalToken } from '@/lib/live/internal'
+
+/**
+ * The health route at its boundary: it exists only for the Worker's token,
+ * plans the sweep or checks one batch, and answers 503 so the queue retries
+ * when the database cannot be read.
+ */
+
+const KEY = new Uint8Array(32).fill(6)
+const IDS = ['22222222-2222-4222-8222-222222222222', '00000000-0000-0000-0000-000000000001']
+
+const state = vi.hoisted(() => ({
+  plan: vi.fn(async (): Promise<string[][]> => []),
+  check: vi.fn(async (ids: readonly string[]) => ids.map((id) => ({ id, result: 'unchanged' }))),
+}))
+
+vi.mock('@/lib/live/health', () => ({
+  HEALTH_BATCH_SIZE: 50,
+  planHealthChecks: () => state.plan(),
+  checkConnections: (ids: readonly string[]) => state.check(ids),
+}))
+
+const { POST } = await import('./route')
+
+async function call(body: unknown, token?: string): Promise<Response> {
+  return POST(
+    new Request(`https://dashboard.uwumat9.com${INTERNAL_HEALTH_PATH}`, {
+      method: 'POST',
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  )
+}
+
+describe('POST /api/internal/health', () => {
+  beforeEach(() => {
+    vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'))
+    state.plan.mockReset().mockResolvedValue([IDS])
+    state.check.mockReset().mockImplementation(async (ids) => ids.map((id) => ({ id, result: 'unchanged' })))
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('does not exist without the Worker’s token, and touches nothing', async () => {
+    expect((await call({ op: 'plan' })).status).toBe(404)
+    expect((await call({ op: 'plan' }, 'guess')).status).toBe(404)
+    expect(state.plan).not.toHaveBeenCalled()
+  })
+
+  it('plans the sweep', async () => {
+    const response = await call({ op: 'plan' }, await internalToken(KEY))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ batches: [IDS] })
+  })
+
+  it('checks one batch, any id Postgres accepts', async () => {
+    const response = await call({ op: 'check', ids: IDS }, await internalToken(KEY))
+
+    expect(response.status).toBe(200)
+    expect(state.check).toHaveBeenCalledWith(IDS)
+  })
+
+  it('refuses a malformed body or a batch over fifty', async () => {
+    const token = await internalToken(KEY)
+    const tooMany = Array.from({ length: 51 }, () => IDS[0])
+
+    for (const body of ['{', { op: 'drop' }, { op: 'check', ids: [] }, { op: 'check', ids: ['x'] }, { op: 'check', ids: tooMany }]) {
+      expect((await call(body, token)).status).toBe(400)
+    }
+    expect(state.check).not.toHaveBeenCalled()
+  })
+
+  it('answers 503 and logs when the database cannot be read, so the queue retries', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    state.check.mockRejectedValue(new Error('database unreachable'))
+
+    expect((await call({ op: 'check', ids: IDS }, await internalToken(KEY))).status).toBe(503)
+    expect(logged).toHaveBeenCalled()
+  })
+})
