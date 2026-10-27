@@ -1,4 +1,5 @@
 import type { EngineId } from '@/lib/engines/registry';
+import type { UrlRefusal } from '@/lib/net/url-refusal';
 
 /**
  * ── The engine port ──────────────────────────────────────────────────────────
@@ -39,6 +40,8 @@ export type BaseUrlVerdict = { ok: true; baseUrl: string } | { ok: false; reason
 
 export type EngineError =
   | { kind: 'unreachable'; detail: string }
+  /** The stored address stopped passing the network check (`lib/net/safe-url.ts`), so nothing was sent to it. */
+  | { kind: 'refused'; reason: UrlRefusal }
   /** 401: the engine does not accept the key — mistyped, expired or revoked. */
   | { kind: 'unauthorized' }
   /**

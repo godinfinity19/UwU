@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { StoredEngineError } from '@/lib/engines/errors';
 import type { EngineError } from '@/lib/engines/port';
+import { URL_REFUSALS } from '@/lib/net/url-refusal';
 
 /**
  * Reading a stored engine error back: the schema of the port's error union,
@@ -14,6 +15,7 @@ const text = z.string();
 
 const engineErrorVariants = [
   z.object({ kind: z.literal('unreachable'), detail: text }),
+  z.object({ kind: z.literal('refused'), reason: z.enum(URL_REFUSALS) }),
   z.object({ kind: z.literal('unauthorized') }),
   z.object({ kind: z.literal('forbidden'), detail: text }),
   z.object({ kind: z.literal('rejected'), status: z.number().int(), detail: text }),

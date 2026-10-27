@@ -31,6 +31,8 @@ export const RECENT_FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
  */
 const CONNECTION_ALERT: Record<StoredEngineError['kind'], MessageKey> = {
   unreachable: 'alert.engine.unreachable',
+  // never asked: its address stopped passing the network check, so "not responding" would be a guess
+  refused: 'alert.engine.failed',
   unauthorized: 'alert.engine.keyRefused',
   forbidden: 'alert.engine.requestRefused',
   elsewhere: 'alert.engine.elsewhere',

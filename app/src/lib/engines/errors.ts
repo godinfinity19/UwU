@@ -1,5 +1,6 @@
 import type { EngineError } from '@/lib/engines/port';
 import type { MessageKey, Params } from '@/lib/messages';
+import { urlRefusalKey } from '@/lib/net/url-refusal';
 import { isolate } from '@/lib/text';
 
 /**
@@ -28,6 +29,8 @@ export function engineErrorMessage(error: EngineError): EngineMessage {
   switch (error.kind) {
     case 'unreachable':
       return { key: 'engine.err.unreachable', params: { detail: isolate(error.detail) } };
+    case 'refused':
+      return { key: urlRefusalKey(error.reason) };
     case 'unauthorized':
       return { key: 'engine.err.unauthorized' };
     case 'forbidden':

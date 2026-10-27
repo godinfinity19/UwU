@@ -2,6 +2,7 @@ import 'server-only'
 
 import { decryptSecret } from '@/lib/crypto/encryption'
 import { engineFor, isEngineId, type EngineProbe, type EngineResult } from '@/lib/engines'
+import { engineFail } from '@/lib/engines/port'
 import { probeRecord } from '@/lib/engines/probe-record'
 import { assertPublicHttpUrl } from '@/lib/net/safe-url'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -47,16 +48,17 @@ export async function planHealthChecks(): Promise<string[][]> {
 }
 
 /**
- * Ask the engine, or null when it must not be asked: an engine without an
- * adapter, or a stored address that no longer passes the network check — the
- * key is never sent there, and a person's re-test shows why.
+ * Ask the engine, or null for an engine without an adapter. A stored address
+ * that no longer passes the network check is answered here, never asked: the
+ * key is not sent there, and the card says why (an address whose server is gone
+ * stops resolving, which is how such a connection kept reading "connected").
  */
 async function probeRow(row: HealthRow): Promise<EngineResult<EngineProbe> | null> {
   if (!isEngineId(row.engine)) return null
   const adapter = engineFor(row.engine)
   if (!adapter) return null
   const target = await assertPublicHttpUrl(row.base_url)
-  if (!target.ok) return null
+  if (!target.ok) return engineFail({ kind: 'refused', reason: target.reason })
   return adapter.probe({ baseUrl: row.base_url, apiKey: decryptSecret(row.api_key_ciphertext) })
 }
 

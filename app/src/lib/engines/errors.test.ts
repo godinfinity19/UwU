@@ -10,6 +10,7 @@ import type { EngineError } from './port'
 /** One of every kind an adapter can return — typed over all of them, so a new kind does not compile until it is here. */
 const EVERY_KIND: Record<EngineError['kind'], EngineError> = {
   unreachable: { kind: 'unreachable', detail: 'fetch failed' },
+  refused: { kind: 'refused', reason: 'unresolvable' },
   unauthorized: { kind: 'unauthorized' },
   forbidden: { kind: 'forbidden', detail: 'Permission denied' },
   rejected: { kind: 'rejected', status: 500, detail: 'Internal error' },

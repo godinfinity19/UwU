@@ -4017,3 +4017,46 @@ entries:
       OpenNext may build the URL from the Host header itself, so it might not even help.
     evidence: app/src/middleware.ts route(); lib/live/internal.ts.
 ```
+
+## 2026-10-26 · main · f7f6fee live — the minute's health check verified in production
+
+```yaml
+entries:
+  - kind: measurement
+    what: After f7f6fee the cron passes and the queue carries the health check.
+    why: >-
+      BUG-21 could only close on production evidence, because the cron cannot run locally
+      without writing to the production database.
+    evidence: health answered f7f6fee at 22:35; version ca088ed5 13 invocations 0 errors; queue 4 ingested, 4 acknowledged, 0 retried, lag 3.1 s; n8n-zero 6 subrequests 2xx.
+  - kind: rejected
+    what: Starting Cloudflare's live log stream a second time to watch a cron pass.
+    why: >-
+      The dashboard warned that streaming restarts the Worker's Durable Objects and drops
+      every open page's live socket; the Worker metrics and the queue metrics gave the same
+      answer without touching production.
+    evidence: Cloudflare "Begin log stream?" dialog, cancelled; ISSUES §3 row on real-time logs.
+  - kind: deviation
+    what: The Hostinger connection flipping to error is left for the owner to confirm on Engines.
+    why: >-
+      The built-in browser is not signed in to the dashboard, so the status page could not be
+      read from this session; PRD-20 stays open until he sees it.
+    evidence: GET /engines from the browser redirected to /login.
+  - kind: measurement
+    what: The stale Hostinger connection still read connected after the health check started working.
+    why: >-
+      Its name returns NXDOMAIN, so assertPublicHttpUrl refuses it as unresolvable, and the
+      health check skipped refused addresses without writing; a test asserted exactly that.
+    evidence: owner's Engines screenshot (connected, tested 88 days ago); DoH Status 3 for n8n.srv1818288.hstgr.cloud; health.ts probeRow.
+  - kind: decision
+    what: A refused address is recorded as an error of a new kind, refused with its reason, still without sending the key.
+    why: >-
+      Skipping kept a removed server reading connected forever, the exact case PRD-20 names;
+      the form's own url.refused messages already say each reason in both languages.
+    evidence: BUG-22; ADR-091 amended (b); fake-database run, skipped before and a scoped refused record after.
+  - kind: rejected
+    what: Recording the refusal as unreachable with an English detail sentence.
+    why: >-
+      Fewer files, but it would print English inside Arabic cards and call an engine that was
+      never asked unreachable.
+    evidence: lib/engines/errors.ts wording of unreachable; CLAUDE.md one version, one language.
+```

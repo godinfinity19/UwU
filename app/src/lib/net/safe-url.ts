@@ -1,7 +1,10 @@
 import 'server-only'
 
 import { isProduction } from '@/lib/env'
-import type { MessageKey } from '@/lib/messages'
+
+import type { UrlRefusal } from './url-refusal'
+
+export { urlRefusalKey, type UrlRefusal } from './url-refusal'
 
 /**
  * Server-side request forgery guard for URLs the *user* supplies.
@@ -39,32 +42,7 @@ import type { MessageKey } from '@/lib/messages'
  * (`engines/actions.ts`, `engines/access.ts`).
  */
 
-/** Why an address was refused — a code, so the form can say it in either language (`urlRefusalKey`). */
-export type UrlRefusal =
-  | 'invalid'
-  | 'credentials'
-  | 'notHttps'
-  | 'internalName'
-  | 'privateAddress'
-  | 'unresolvable'
-  | 'resolvesPrivate'
-
 export type UrlVerdict = { ok: true; url: URL } | { ok: false; reason: UrlRefusal }
-
-const REFUSAL_KEY: Record<UrlRefusal, MessageKey> = {
-  invalid: 'url.refused.invalid',
-  credentials: 'url.refused.credentials',
-  notHttps: 'url.refused.notHttps',
-  internalName: 'url.refused.internalName',
-  privateAddress: 'url.refused.privateAddress',
-  unresolvable: 'url.refused.unresolvable',
-  resolvesPrivate: 'url.refused.resolvesPrivate',
-}
-
-/** The message key a form renders for a refused address. */
-export function urlRefusalKey(reason: UrlRefusal): MessageKey {
-  return REFUSAL_KEY[reason]
-}
 
 /** Hostnames that only resolve to something on the inside of a network. */
 const INTERNAL_SUFFIXES = ['.local', '.internal', '.localhost', '.home.arpa']

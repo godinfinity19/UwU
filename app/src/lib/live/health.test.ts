@@ -122,12 +122,25 @@ describe('checkConnections', () => {
     ])
   })
 
-  it('sends no key to an address that no longer passes the network check, and changes nothing', async () => {
+  it('sends no key to an address that no longer passes the network check, and records why', async () => {
     state.db.tables.engine_connections = [connection(UP)]
     state.refused.add(connection(UP).base_url as string)
 
-    await expect(checkConnections([UP])).resolves.toEqual([{ id: UP, result: 'skipped' }])
+    await expect(checkConnections([UP])).resolves.toEqual([{ id: UP, result: 'changed' }])
     expect(state.probe).not.toHaveBeenCalled()
+    expect(writes().map((w) => w.values)).toEqual([
+      expect.objectContaining({ status: 'error', last_error: '{"kind":"refused","reason":"resolvesPrivate"}', workflow_count: 3 }),
+    ])
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'connections' }])
+  })
+
+  it('writes nothing again for an address it already recorded as refused', async () => {
+    state.db.tables.engine_connections = [
+      connection(UP, { status: 'error', last_error: '{"kind":"refused","reason":"resolvesPrivate"}' }),
+    ]
+    state.refused.add(connection(UP).base_url as string)
+
+    await expect(checkConnections([UP])).resolves.toEqual([{ id: UP, result: 'unchanged' }])
     expect(writes()).toHaveLength(0)
   })
 
