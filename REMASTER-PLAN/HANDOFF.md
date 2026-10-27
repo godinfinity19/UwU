@@ -1,4 +1,4 @@
-# HANDOFF — UwUMat9, 2026-10-24 (21:15 Cairo), updated 2026-10-25 (the factory hero)
+# HANDOFF — UwUMat9, 2026-10-24 (21:15 Cairo), updated 2026-10-25 (the factory hero) and 2026-10-27 (live statuses, the machine's tools)
 
 > Written by the Claude session that worked on 2026-10-24 in a cloud sandbox (claude.ai), so
 > the work continues **in any environment and with any model**: OpenCode or Claude Code on the
@@ -9,6 +9,9 @@
 > This file is **not** one of the canonical docs (`CLAUDE.md` §11). It is a starting point.
 > `ISSUES.md` is the living register and always wins. When this goes stale, rewrite or delete it.
 > (It replaces the handoff of 2026-08-05, which described the `phase0-security` worktree era.)
+>
+> **The latest master handoff is `REMASTER-PLAN/HANDOFF-2026-10-27.md`** (Claude Desktop to Claude
+> Code, after live statuses reached production). Read it first; this file keeps the durable facts.
 
 ---
 
@@ -108,31 +111,33 @@ production pack, built in Blender from code and published as a still plus a tran
 | | |
 |---|---|
 | Repository | `github.com/godinfinity19/UwU` — default branch **`main`** |
-| `main` | includes ADR-090 and ADR-091 (2026-10-26); check CI on GitHub |
-| Production | **`0c7794b`**, deployed 2026-10-26 (Deploy run `40289247211`, every gate and the smoke green): the site at its own size in the rose (ADR-090), `BUG-18`'s fix, and the UI gate that measures a page once it is ready (`CL-94`). Before it: `2d0ddaf` (2026-10-25, run `40225831794`) and `6dfef8f` (2026-10-25, run `40173936242`) |
-| Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), up to date with `origin/main` as of 2026-10-25. Untracked there and his: `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables) |
+| `main` | includes ADR-093 (the logo's own colours) and ADR-091 (live statuses, amended twice); check CI on GitHub |
+| Production | **`https://dashboard.uwumat9.com/api/health` names the live commit.** On 2026-10-27 it was **`3331b05`** (Deploy run `40475684491`): ADR-093's colours and ADR-091's live statuses, seen working (`CL-99`). Before it: `f7f6fee` (run `40383685956`), `babe3b9`, `0c7794b` (run `40289247211`), `2d0ddaf` (run `40225831794`) and `6dfef8f` (run `40173936242`) |
+| Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), up to date with `origin/main` as of 2026-10-27. Untracked there and his, never to be committed: his personal and company PDFs, `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables). Stage files by name |
 | Owner's git identity | `godinfinity19 <godinfinity19@gmail.com>`; `core.hooksPath = scripts/hooks` |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |
 
-The last two commits were authored as `Claude <noreply@anthropic.com>` and signed by the cloud
-sandbox. Commits made on the owner's machine carry his identity, as all earlier ones do.
+Commits made on the owner's machine carry his identity (Claude Code adds a `Co-Authored-By`
+trailer); two from 2026-10-24 were authored as `Claude <noreply@anthropic.com>` in a cloud sandbox.
 
 ### 2 · Read order, and the rules that are easy to miss
 
-`ISSUES.md` → `CLAUDE.md` → `ROADMAP.md` (Current focus) → `DECISIONS.md` (ADR-079 to ADR-086 are
+`ISSUES.md` → `CLAUDE.md` → `ROADMAP.md` (Current focus) → `DECISIONS.md` (ADR-091 to ADR-093 are
 the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
 
 - **The memory loop (`CLAUDE.md` §0).** Close every task by updating `ISSUES.md`, `ROADMAP.md`,
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
   `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
-  it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-25:
-  `SEC-48 · BUG-21 · INF-12 · PRD-22 · W-39 · ME-56 · CL-96 · ADR-093`).
+  it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-27:
+  `SEC-48 · BUG-23 · INF-13 · PRD-22 · W-44 · ME-61 · CL-100 · ADR-094`; it moves, so re-read it).
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
 - **In Claude Code on his machine, run `powershell -File C:\Users\MSi\.claude\fix-rtl-bidi.ps1`
   first** (idempotent; he has asked for it many times, `ME-5`). Whether it matters in OpenCode is
-  not known: ask him.
+  not known: ask him. **On 2026-10-27 lean-ctx's shell allowlist refused `powershell`** in both
+  `ctx_shell` and Claude Code's Bash: the script runs only once he allows it
+  (`lean-ctx allow powershell`, his security setting) or runs it himself. Never route around it.
 - **Deploy only with his explicit OK**, and only through the `Deploy` workflow
   (`gh workflow run deploy.yml --ref main -f confirm=deploy`, or the Actions page). Never deploy a
   build made in a sandbox without Google Fonts (`CLAUDE.md`, hosting).
@@ -166,6 +171,32 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
   - The UI gate's `contrast` group is the check (axe calls glass "incomplete").
 
 ### 3 · Running and checking everything (owner's Windows machine)
+
+**The machine's tools (2026-10-27).** Claude Code here can do the work itself, so it does; it asks
+the owner only for a sign-in, a secret, a paid or destructive approval, or a product decision.
+
+- **Shell:** Claude Code's tools run Git Bash; the owner's own terminal is PowerShell. lean-ctx gates
+  the commands, and its allowlist refuses `powershell` and `tasklist`.
+- **git:** remote `https://github.com/godinfinity19/UwU.git` (private), credentials working.
+  `pre-commit` runs `gitleaks git --staged` and fails closed; `pre-push` runs `memory-check`, which
+  fails when the graph is older than `HEAD`. So: commit, then `graphify update .`, then push, each
+  step gated on the one before (`&&` in Bash, `if ($LASTEXITCODE -eq 0) { … }` in PowerShell; `ME-60`).
+- **gh:** signed in as `godinfinity19` (`repo`, `workflow`). It dispatches and watches deploys:
+  `gh workflow run deploy.yml --ref main -f confirm=deploy`, `gh run watch <id> --exit-status`,
+  `gh run view <id> --log-failed`.
+- **wrangler:** signed in to the Cloudflare account (the owner says with full permissions). Use it to
+  read (`npx wrangler deployments list`, `npx wrangler queues list`); never `wrangler deploy` by hand.
+  Ask before `wrangler tail` or the dashboard's "Begin log stream": it restarts the Worker's Durable
+  Objects and drops every open page's live socket (ISSUES §3).
+- **Local Worker checks:** `npm run cf:build`, then `wrangler dev` with
+  `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`. Never run the scheduled or queue handler, nor sign
+  an internal call, locally: `app/.env.local` holds the production Supabase keys. A Worker typecheck
+  counts only from a clean clone without env files (`ME-58`).
+- **graphify:** `graphify update .` is incremental and free; `graphify label` calls an LLM, so ask
+  first; `graphify-out/` is gitignored (`ME-3`).
+- **Browsers:** the owner uses Brave. Ask before signing in anywhere; never type a password.
+- **Secrets on disk:** never read `app/.dev.vars`, `app/.env.local` or `R2-CREDENTIALS.txt` into the
+  context, and never print a key.
 
 Node **22** (`.nvmrc`), npm. From the repo root:
 

@@ -4078,3 +4078,36 @@ entries:
       the Tested label are refinements that would keep a finished item open forever.
     evidence: CL-99; W-43 opened; W-21, W-40, W-42 already open.
 ```
+
+## 2026-10-27 · main · Claude Code takes the work back from Claude Desktop
+
+```yaml
+entries:
+  - kind: measurement
+    what: Production, git and the memory gate were confirmed before any change.
+    why: >-
+      The handoff asked for it, and a takeover that starts from an unverified state
+      repeats the last session's assumptions.
+    evidence: >-
+      /api/health named 3331b05; main matched origin/main at b920aed; memory-check was
+      green on the push.
+  - kind: deviation
+    what: The owner's RTL patch script did not run.
+    why: >-
+      lean-ctx's shell allowlist refuses powershell in ctx_shell and in Claude Code's Bash
+      alike. It is the owner's security setting, so it was not routed around; he decides
+      whether to allow it or to run the script himself.
+    evidence: Both calls came back BLOCKED because powershell is not in the shell allowlist.
+  - kind: decision
+    what: Committed the handoff with its exact subject plus the Co-Authored-By trailer, rebuilt the graph after the commit, then pushed.
+    why: >-
+      The pre-push gate compares the graph's stamp with HEAD, so the graph has to be built
+      from the commit being pushed.
+    evidence: 1da0a5e pushed; the GRAPH_REPORT stamp read 1da0a5e0.
+  - kind: decision
+    what: Folded the handoff's durable facts into HANDOFF.md and replaced its pinned production commit with a pointer to the health endpoint.
+    why: >-
+      A production commit written into a starting-point file goes stale with the next
+      deploy, while the health endpoint always names the live one.
+    evidence: REMASTER-PLAN/HANDOFF.md sections 1 to 3.
+```
