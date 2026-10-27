@@ -4060,3 +4060,21 @@ entries:
       never asked unreachable.
     evidence: lib/engines/errors.ts wording of unreachable; CLAUDE.md one version, one language.
 ```
+
+## 2026-10-27 · main · 3331b05 live — the first status that changed by itself
+
+```yaml
+entries:
+  - kind: measurement
+    what: The old Hostinger connection turned to error by itself after 3331b05, and the owner removed it.
+    why: >-
+      This was the case PRD-20 was opened for, a removed server reading connected, so seeing
+      it change in production without anyone testing it is what closes PRD-20.
+    evidence: owner's Engines screenshots (ERROR, tested 21 min ago, the unresolvable message; then 1 CONNECTION and Done); health answered 3331b05 at 12:15; version 0c41f489 0 errors.
+  - kind: decision
+    what: PRD-20 closes now, and its unmeasured remainder becomes rows of its own.
+    why: >-
+      The requirement was live statuses and they are seen working; the rooms' drop rate and
+      the Tested label are refinements that would keep a finished item open forever.
+    evidence: CL-99; W-43 opened; W-21, W-40, W-42 already open.
+```
