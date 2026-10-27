@@ -4111,3 +4111,55 @@ entries:
       deploy, while the health endpoint always names the live one.
     evidence: REMASTER-PLAN/HANDOFF.md sections 1 to 3.
 ```
+
+## 2026-10-27 · main · W-40, the connection card says when the engine was last checked
+
+```yaml
+entries:
+  - kind: decision
+    what: An unchanged answer is recorded once its last record is a quarter of an hour old, with no publish.
+    why: >-
+      The card said Tested 37 hr ago for a connection checked every minute. The owner chose
+      this of three options; it keeps the card true within fifteen minutes at about 1.7 writes
+      a second for the model's 1,500 connections.
+    evidence: ADR-091 amended; lib/live/health.ts confirmIfDue; health.test.ts.
+  - kind: rejected
+    what: Writing every check.
+    why: >-
+      About 25 extra writes a second at the model's expected load, more than twice the
+      expected run writes, and the database is the first limit.
+    evidence: docs/research/live-statuses-load.md, health checks and run writes a second.
+  - kind: rejected
+    what: No new write, with the card reworded to monitored every minute.
+    why: >-
+      A status-since time needs a new column the owner would apply to production, and the
+      words would keep promising checks after the checks stopped.
+    evidence: engine_connections in migration 0016 has no such column.
+  - kind: decision
+    what: The card calls the checks late after half an hour without a record, and an open page re-reads after a quiet quarter hour.
+    why: >-
+      Two missed records mean the checks themselves stopped, the one thing the card must not
+      hide. A page left open learns of heartbeats only by reading again, so it re-reads once a
+      quarter hour instead of the room publishing every heartbeat.
+    evidence: lib/live/freshness.ts and quiet-refresh.ts with their tests.
+  - kind: mistake
+    what: The first question put to the owner was worded in database terms and he understood nothing.
+    why: >-
+      Columns, a migration and writes a second describe the machine, not what the customer
+      sees; the same options as a guard and his logbook, with the card before and after, were
+      answered at once.
+    evidence: ME-61.
+  - kind: deviation
+    what: The test seams were chosen here, not confirmed with the owner as the tdd skill asks.
+    why: >-
+      The owner asked to start the tests right after agreeing the behaviour, and his standing
+      rule is to bring him product decisions only. The seams are the exported functions of the
+      agreed behaviour and are listed in the report.
+    evidence: freshness, quiet refresh and the health check tested at their exported functions.
+  - kind: measurement
+    what: The whole suite and the UI gate ran on the owner's machine before anything was pushed.
+    why: The card changed, and a UI change is not done until the gate passes on a production build.
+    evidence: >-
+      600 tests in 76 files; typecheck, lint and dead classes clean; UI gate 0 findings in
+      pages 512, contrast 256, motion 6, dialogs 18, menus 4, sheets 4.
+```
