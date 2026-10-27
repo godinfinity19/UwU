@@ -4353,3 +4353,75 @@ entries:
       new folder with one inbound read, the logo outline from eco-factory, found by reading world.py.
     evidence: which graphify returned nothing; memory-check's graph warning.
 ```
+
+## 2026-10-27 · claude/wonderful-mayer-d73bs4 · CHANNELS goes photoreal, the master prompt
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner rejected the second cut's look, saying it is a Lego world and not a professional ad
+      from a company like OpenAI.
+    why: >-
+      His objection is the miniature itself, so no amount of render quality on the same maquette
+      would answer it; the picture has to become photoreal.
+    evidence: the owner's message after UwUMat9_Channels_demo_v2.mp4; ADR-094 amended.
+  - kind: decision
+    what: >-
+      Kept the idea, the voice-over, the score and the effects, and cut the new nineteen shots on
+      the words of the existing voice-over.
+    why: >-
+      They were paid for with credits that are running out, the owner judged the voice and the idea
+      good, and a picture cut on word boundaries fits the old mix without a new take.
+    evidence: word times from channels/audio/vo/vo_report.json placed on the cue sheet; the page's screenplay table.
+  - kind: decision
+    what: >-
+      The owner generates the pictures in ElevenLabs' Image and Video, with Nano Banana Pro for
+      stills and Kling 3.0, Veo 3.1 or Seedance 2.0 for motion.
+    why: >-
+      The Creator plan's web app runs them on the same expiring credits, while the API needs Pro,
+      and those models take character references and start and end frames.
+    evidence: >-
+      elevenlabs.io/docs/overview/capabilities/image-video read on 2026-10-27; its credit cost per
+      generation is not documented, which the page says.
+  - kind: decision
+    what: Every generated image is 16:9 and composed for the 2.39:1 crop.
+    why: >-
+      Kling and Veo animate 16:9 only, so one aspect ratio serves a still and its video, and a 4K
+      frame cropped to 2.39:1 still holds 3840 by 1607 pixels.
+    evidence: the page's rules and style line.
+  - kind: decision
+    what: >-
+      Product screens are never generated; laptops and phones are asked for with blank white screens
+      and the real screens go in afterwards.
+    why: >-
+      An image model invents interfaces, and a film may show only what is built and only as it is
+      (ADR-058); the earlier cut already captured the real screens.
+    evidence: shots 15 and 16 in the page; channels/capture.cjs.
+  - kind: decision
+    what: >-
+      The logo island comes from a guide map drawn from the logo's traced outline, with the channel
+      network and the star lake, which the image model turns into an aerial photograph.
+    why: >-
+      Text alone cannot make a model follow an exact silhouette, while a structure reference can,
+      and the silhouette doubles as the compositing mask.
+    evidence: S18c_guide_map.png and S18c_silhouette.png sent to the owner; eco-factory/logo_outline.json.
+  - kind: rejected
+    what: Rendering the maquette again on a GPU with subsurface scattering and more samples.
+    why: The owner's verdict was on the miniature look, not on noise or detail.
+    evidence: ADR-094 amendment.
+  - kind: rejected
+    what: A Docs document for the brief.
+    why: >-
+      It is a prompt pack that is used by copying one prompt at a time into another tool, which a
+      page with a copy button on each prompt does in one tap.
+    evidence: https://claude.ai/artifact/LnTW3FWfoPACtKxCTYPjSv
+  - kind: mistake
+    what: >-
+      Built two full cuts in a clay-maquette look before the owner had approved a single frame of
+      it, although his first message asked to see a reference before the start.
+    why: >-
+      A look is approved on one graded still, which takes minutes, before any render queue or edit;
+      the rejected look cost hours.
+    evidence: ME-69.
+```
