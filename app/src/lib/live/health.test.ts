@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase'
 
@@ -6,8 +6,13 @@ import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from
  * The minute's health check at its boundary (ADR-091 rule 5): every connection
  * is planned in batches of fifty; a batch asks each engine whether it answers,
  * and writes and publishes only what changed, to the connection's own
- * organisation. A key never goes to an address that stopped passing the check.
+ * organisation; an unchanged answer is recorded once a quarter of an hour, and
+ * the pages are not told. A key never goes to an address that stopped passing
+ * the check.
  */
+
+const NOW = Date.UTC(2026, 9, 27, 12, 0, 0)
+const minutesAgo = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString()
 
 const ORG = '11111111-1111-4111-8111-111111111111'
 const OTHER_ORG = '00000000-0000-0000-0000-000000000001'
@@ -52,6 +57,7 @@ const connection = (id: string, overrides: Row = {}): Row => ({
   status: 'connected',
   last_error: null,
   workflow_count: 3,
+  last_tested_at: minutesAgo(5),
   ...overrides,
 })
 
@@ -60,11 +66,17 @@ const down: Probe = { ok: false, error: { kind: 'unreachable', detail: 'timeout'
 const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select')
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   state.db = fakeDatabase()
   state.probes = new Map()
   state.refused = new Set()
   state.published = []
   state.probe = vi.fn(async ({ baseUrl }: { baseUrl: string }) => state.probes.get(baseUrl) ?? up())
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('planHealthChecks', () => {
@@ -80,11 +92,25 @@ describe('planHealthChecks', () => {
 })
 
 describe('checkConnections', () => {
-  it('writes and publishes nothing when every engine answers as before', async () => {
+  it('writes and publishes nothing when every engine answers as it did a few minutes ago', async () => {
     state.db.tables.engine_connections = [connection(UP)]
 
     await expect(checkConnections([UP])).resolves.toEqual([{ id: UP, result: 'unchanged' }])
     expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
+  it('records an unchanged answer once its last record is a quarter of an hour old, and tells no page (W-40)', async () => {
+    state.db.tables.engine_connections = [connection(UP, { last_tested_at: minutesAgo(15) })]
+
+    await expect(checkConnections([UP])).resolves.toEqual([{ id: UP, result: 'confirmed' }])
+
+    const [update] = writes()
+    expect(update?.values).toEqual({ last_tested_at: new Date(NOW).toISOString() })
+    expect(update?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', UP],
+    ])
     expect(state.published).toEqual([])
   })
 

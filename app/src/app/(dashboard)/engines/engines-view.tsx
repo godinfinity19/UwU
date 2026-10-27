@@ -7,6 +7,8 @@ import { cn } from '@/lib/cn';
 import { storedErrorMessage, type StoredEngineError } from '@/lib/engines/errors';
 import { ENGINE_REGISTRY, isBuiltEngine, type BuiltEngineId } from '@/lib/engines/registry';
 import { since } from '@/lib/format';
+import { checkFreshness } from '@/lib/live/freshness';
+import { nowInstant } from '@/lib/now';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
@@ -199,10 +201,7 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
       </div>
 
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-600">
-        <div className="flex items-center gap-1.5">
-          <Icon name="clock" size={12} />
-          <dd>{connection.lastTestedAt ? t('eng.lastTested', { when: since(connection.lastTestedAt, locale) }) : t('eng.neverTested')}</dd>
-        </div>
+        <LastChecked at={connection.lastTestedAt} />
         {connection.workflowCount !== null ? (
           <div className="flex items-center gap-1.5">
             <Icon name="branch" size={12} />
@@ -253,6 +252,26 @@ function ConnectionRow({ connection }: { connection: EngineConnection }) {
         <ReplaceKeyForm connection={connection} engine={builtEngine} host={host} onClose={() => setReplacingKey(false)} />
       ) : null}
     </li>
+  );
+}
+
+/**
+ * When the connection was last checked (W-40). The health check records a
+ * check at least once a quarter hour, so half an hour without one means the
+ * checks themselves stopped, and the card says so instead of looking current.
+ */
+function LastChecked({ at }: { at: string | null }) {
+  const t = useT();
+  const locale = useLocale();
+  const late = checkFreshness(at, nowInstant().getTime()) === 'late';
+  return (
+    <div className={cn('flex items-center gap-1.5', late && 'text-warning-ink')}>
+      <Icon name={late ? 'alert' : 'clock'} size={12} />
+      <dd>
+        {at ? t('eng.lastChecked', { when: since(at, locale) }) : t('eng.notChecked')}
+        {late ? ` · ${t('eng.checksLate')}` : null}
+      </dd>
+    </div>
   );
 }
 
