@@ -1,0 +1,17 @@
+{"chunks": [
+ {"text": "[Intro]\n{a single felt piano note, then a slow sparse four-note motif; soft low string harmonics; room air}", "duration_ms": 11167,
+  "positive_styles": ["solo intimate felt piano", "sparse and unhurried", "soft sustained low string harmonics", "72 BPM", "D major", "close-mic'd, bone-dry small wooden room", "leaves space for a voiceover", "premium brand film score, great production quality"],
+  "negative_styles": ["vocals", "choir", "drums", "EDM", "trailer braams", "busy melody"], "context_adherence": "high"},
+ {"text": "[Verse]\n{a gentle pulse of plucked nylon guitar and soft marimba in steady eighth notes joins the piano, light and flowing like water}", "duration_ms": 10750,
+  "positive_styles": ["gentle flowing pulse", "plucked nylon guitar and soft marimba ostinato", "felt piano motif", "hopeful and light", "builds very slightly"],
+  "negative_styles": ["vocals", "drums", "busy melody in the 1-4 kHz range", "distortion"], "context_adherence": "high"},
+ {"text": "[Break]\n{everything drops away; one soft sustained low cello note and air}", "duration_ms": 3791,
+  "positive_styles": ["near silence", "one sustained low cello note", "suspended, intimate"],
+  "negative_styles": ["vocals", "percussion", "melody", "new elements"], "context_adherence": "high"},
+ {"text": "[Rise]\n{the piano motif returns, warm strings swell, a soft heartbeat kick on the downbeats, rising and certain}", "duration_ms": 12000,
+  "positive_styles": ["warm strings swell", "felt piano motif returns stronger", "soft heartbeat kick on downbeats", "uplifting, certain, cinematic but restrained", "leaves space for a voiceover"],
+  "negative_styles": ["vocals", "aggressive drums", "cymbal crash wash", "EDM"], "context_adherence": "high"},
+ {"text": "[Resolve]\n{full warm resolution, then one sustained D major chord on felt piano and strings that rings out and decays naturally}", "duration_ms": 8292,
+  "positive_styles": ["warm full resolution", "one sustained D major chord", "felt piano and soft strings", "rings out with a gentle natural decay"],
+  "negative_styles": ["vocals", "new elements", "abrupt cut", "drums"], "context_adherence": "high"}
+]}

@@ -1,0 +1,5 @@
+# downloaded by fetch_assets.py (fonts, HDRI): free to fetch, too heavy to keep
+assets/
+# renders, screens, type, the mix and the encodes: rebuilt from the code
+work/
+__pycache__/

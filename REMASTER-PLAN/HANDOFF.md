@@ -339,6 +339,10 @@ The owner's EC2 instance plays customer zero: **Windows Server 2025 Datacenter, 
 
 - **Google Fonts mock** (`NEXT_FONT_GOOGLE_MOCKED_RESPONSES`). The sandbox could not reach Google
   Fonts. Locally you do not need it; never deploy a build made with it.
+- **ElevenLabs** answers from the sandbox: the environment's network secret adds `xi-api-key` for
+  `api.elevenlabs.io`, so the film scripts send no key (`app/scripts/film/engine/eleven.py`). Locally,
+  set `ELEVENLABS_API_KEY`. The sandbox also had Blender 5.2.3 itself (Linux build, headless Cycles on
+  four CPU cores), which rendered the first film (ADR-094).
 - **Blender** was the `bpy` wheel in a virtualenv (bpy 5.2.3 on Python 3.13). Locally: real
   Blender, or `pip install bpy` in the Python version the wheel targets.
 - **A contrast replay tool** was a scratch script. It lifted `textRuns`, `contrastOf` and

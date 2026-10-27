@@ -421,6 +421,12 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   MEASURE: `document.documentElement.scrollWidth` must equal the viewport; if not, list the outermost elements whose
   `getBoundingClientRect().right` passes it. A wider page only shows up as a wider screenshot. `CardHead`'s `sub` is
   a nowrap count label, never a sentence. `?role=viewer|member|admin|owner` shows a page as that role.
+- **Brand films are made from code (ADR-094):** `app/scripts/film/` — `engine/` cuts, grades, mixes and checks from
+  JSON; each film is a folder (`channels/`: the clay world in Blender, `cut.py` writing the picture's edit list and the
+  sound's cue sheet from one list of cuts). The ElevenLabs takes in the cut live in `channels/audio/` and are replaced
+  only after someone listens; renders and masters are rebuilt, never committed. A film says only what the site may
+  (ADR-058, the logo's colours, the name said "Oo-woo-mate"). Grade and measure every shot's key frames before a full
+  assembly (`ME-67`). The score is Eleven Music: online use only (`W-44`).
 
 ### persimmon-on-paper (ADR-036 + ADR-037, 2026-07-30) — tokens, type, bridge, data spine: STILL BINDING; materials SUPERSEDED by Liquid Glass above
 > **Binding except where the Liquid Glass section above says otherwise. SUPERSEDES Vision UI and everything below** (kept only as history). Unlike every earlier

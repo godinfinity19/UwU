@@ -1,0 +1,7 @@
+{"transfer": "srgb", "exposure": 0.12, "white_balance": [1.0, 0.995, 0.985],
+ "slope": [1.0, 1.0, 1.0], "offset": [0.0, 0.0, 0.0], "power": [1.0, 1.0, 1.0],
+ "contrast": 1.09, "pivot": 0.42, "saturation": 1.04, "density": 0.06,
+ "shadow_tint": [-0.008, 0.002, 0.014], "highlight_tint": [0.012, 0.004, -0.008],
+ "halation": {"threshold": 0.62, "sigma": 7, "strength": 0.10, "tint": [1.0, 0.52, 0.48]},
+ "bloom": {"threshold": 0.78, "sigma": 26, "strength": 0.05},
+ "vignette": 0.14, "grain": {"amount": 0.011, "size": 1.15, "chroma": 0.18, "seed": 11}}

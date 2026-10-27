@@ -49,6 +49,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
+                           · film/ (brand films, ADR-094: engine/ cuts, grades, mixes and QCs from JSON;
+                           channels/ is CHANNELS — the clay world in Blender, the timeline, the paid
+                           ElevenLabs takes in audio/; renders and masters are rebuilt, never committed)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
 scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
 .agents/skills/            anthropic-batch/ — the Message Batches CLI and its tests (`npm run batch`, ADR-085)
