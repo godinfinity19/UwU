@@ -478,6 +478,7 @@ def give_flow_rising(objs, arrival, rise_m):
     """Like give_flow for parts that fill from the bottom up (the oven's fire): the arrival grows
     by `rise_m` from the lowest vertex of all the parts to the highest, so the light front climbs
     them instead of lighting them at once; `rise` (0 to 1) lets their material shade by height."""
+    bpy.context.view_layer.update()            # parts placed a moment ago have no world matrix yet
     heights = [[(o.matrix_world @ v.co).z for v in o.data.vertices] for o in objs]
     lo, hi = min(map(min, heights)), max(map(max, heights))
     for o, zs in zip(objs, heights):
