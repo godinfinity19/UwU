@@ -4163,3 +4163,21 @@ entries:
       600 tests in 76 files; typecheck, lint and dead classes clean; UI gate 0 findings in
       pages 512, contrast 256, motion 6, dialogs 18, menus 4, sheets 4.
 ```
+
+## 2026-10-27 · main · W-40 deployed
+
+```yaml
+entries:
+  - kind: measurement
+    what: W-40 was deployed with 0cc0213 and production answers as expected.
+    why: The owner approved the deploy, and a deploy is checked from outside before it is called done.
+    evidence: >-
+      Deploy run 40514322219 green; /api/health names 0cc0213; Worker version 82c64eb0 live
+      at 14:03 UTC; the site 200, the live socket 426 without an upgrade, internal health 404.
+  - kind: decision
+    what: W-40 stays open until the owner's Engines page shows a check under a quarter hour old.
+    why: >-
+      The heartbeat writes a production row that only a signed-in page shows, and nobody but
+      the owner is signed in; closing it on the deploy alone would claim what was not seen.
+    evidence: ISSUES W-40 row; PRD-20 was closed the same way.
+```
