@@ -4181,3 +4181,26 @@ entries:
       the owner is signed in; closing it on the deploy alone would claim what was not seen.
     evidence: ISSUES W-40 row; PRD-20 was closed the same way.
 ```
+
+## 2026-10-27 · main · W-40 closed
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner saw the Manual N8N card read Last checked under a quarter hour old in production.
+    why: >-
+      The heartbeat's write shows only on a signed-in page, so his eyes were the one check left
+      before W-40 could close.
+    evidence: The owner's reply on 2026-10-27; ISSUES CL-100.
+  - kind: decision
+    what: W-40 closed as CL-100, and the ISSUES counters moved to 21 weak and 100 closed.
+    why: The fix is built, deployed and seen working, which is what the row asked for.
+    evidence: memory-check reports 13 open, 100 closed and 21 weak.
+  - kind: mistake
+    what: I took ISSUES.md for a CRLF file from a grep count and added a carriage return by hand to the new row.
+    why: >-
+      The repository stores LF and git normalizes on commit, so nothing reached a commit, but a
+      later count disagreed with the first; git ls-files --eol is the one reading of line
+      endings to trust.
+    evidence: ME-62.
+```
