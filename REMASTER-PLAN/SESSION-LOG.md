@@ -4204,3 +4204,152 @@ entries:
       endings to trust.
     evidence: ME-62.
 ```
+
+## 2026-10-27 · claude/wonderful-mayer-d73bs4 · CHANNELS, the first brand film made from code
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Made the commercial in the sandbox from code, Blender for the world and an engine of our
+      own for the cut, grade, mix and QC, instead of a video model or an editing suite.
+    why: >-
+      The owner's rule is no stray frame and no imprecise pixel, which a generated shot cannot
+      promise and cannot be corrected frame by frame; the Image and Video API is not on the
+      Creator plan; no editor or DAW runs in the sandbox, and a film kept as code can be made
+      again on the owner's GPU and diffed.
+    evidence: ADR-094; app/scripts/film/.
+  - kind: decision
+    what: >-
+      Animated the light in the comp from three plates per shot (lit, unlit, and a flow pass of
+      each pixel's distance along the channels) instead of rendering every frame.
+    why: >-
+      The first render settings cost about twenty minutes a frame on four cores, so 1,128 frames
+      were out of reach; three stills per shot gave every frame of the light arriving.
+    evidence: >-
+      Thirteen shots rendered in 170 to 383 seconds each (renders/progress.txt in the sandbox);
+      engine/sources.py Flow.
+  - kind: rejected
+    what: The cloned Arabic voice the owner offered for the first cut.
+    why: >-
+      The owner judged its articulation wrong; the English cut uses the premade voice George on
+      eleven_v4, which he picked from the casting reel.
+    evidence: the owner's message on the casting reel; channels/vo.py.
+  - kind: decision
+    what: The name is spelled Oo-woo-mate for the voice and written UwUMat9 on screen.
+    why: >-
+      The owner's ruling, UwU plus mate with the 9 standing for the e; the take he chose was the
+      last in the pronunciation reel.
+    evidence: channels/vo.py block b8; the owner's two messages on the pronunciation.
+  - kind: measurement
+    what: >-
+      The first cut came out at 1,128 frames and 47.0 s, web mix at -14.0 LUFS with a -1.3 dBTP
+      peak and LRA 5.6, broadcast mix at -23.0 LUFS.
+    why: >-
+      Delivery specs are numbers, and a master that only sounds right has not been checked.
+    evidence: ffprobe and ffmpeg ebur128 on the H.264; mix.py's own report.
+  - kind: measurement
+    what: Speech recognition heard all eight VO lines exactly as written.
+    why: >-
+      A generated voice can drop or add a word that the ear forgives on the tenth listen, so
+      every take is transcribed before it is picked.
+    evidence: channels/audio/vo/vo_report.json, exact true for every pick.
+  - kind: decision
+    what: >-
+      Sent the first cut to the owner at once with its one known defect named, and fixed the
+      defect while he watched.
+    why: >-
+      He asked to see the demo as soon as it was done; his notes on the story, the voice and the
+      music could arrive while the fix rendered, and naming the defect first keeps the report true.
+    evidence: UwUMat9_Channels_demo_v1.mp4 sent with the caption about the night oven shot.
+  - kind: mistake
+    what: >-
+      Checked the shots only after the 23-minute assembly, so the first cut carried two flawed
+      shots, the opening lake 16 percent clipped and the night oven a second of near black before
+      a two-frame pop to white.
+    why: >-
+      The comp's glow and fresh-edge light were tuned for thin channels and double a wide lake's
+      light; the oven's fire lit at one arrival value and its night exposure was never measured.
+      Grading and measuring each shot's key frames after its plates render would have caught both.
+    evidence: ME-67; qc.json spikes at frames 342 to 344; the clipping scan, 13 to 16 percent in s01.
+  - kind: decision
+    what: >-
+      The fire got its own material and a flow that climbs from its foot to its crown; the night
+      got an exposure of 1.4 and a wider frame; the lake got per-shot glow and edge values.
+    why: >-
+      A fire that catches from the embers reads as bread before dawn, a flat white blob reads as a
+      fault; the wider frame shows the dome, the loaves and the baker, so the shot says oven.
+    evidence: world.py fire_material and give_flow_rising; cut.py s01 and s05; sources.py glow, edge and flicker.
+  - kind: rejected
+    what: The first fire flicker at 3.1, 5.7 and 8.9 Hz with a 10 percent amount.
+    why: >-
+      At 24 fps it changed the fire about 15 percent from one frame to the next, which reads as a
+      strobe, the very glitch the owner forbade; 1.3, 2.9 and 4.7 Hz at 6 percent breathes.
+    evidence: median frame change 0.0094 before, 0.0017 after the climb with the slower flicker.
+  - kind: decision
+    what: The cut between the two glass panes became an eight-frame dissolve.
+    why: >-
+      A pane fades in from nothing, so the hard cut left one frame with no pane between two shots
+      that both have one, a flash.
+    evidence: frames 803 to 814 of the first cut; cut.py s12 transition_in.
+  - kind: mistake
+    what: Killed my own shell twice with pkill -f while stopping Blender.
+    why: >-
+      The pattern also matched the command line of the shell running pkill; a process is stopped
+      by its PID from ps, filtered on the program's exact name.
+    evidence: ME-63; exit code 144 twice.
+  - kind: mistake
+    what: >-
+      Trusted pedalboard's Limiter as a ceiling, and the first masters came out near -9 LUFS and
+      over 0 dBTP.
+    why: >-
+      It applies make-up gain, so it is not a ceiling; the mix now ends in a look-ahead limiter
+      that only turns down, with a test that fails without it.
+    evidence: ME-64; engine/test_engine.py Limiter.
+  - kind: mistake
+    what: >-
+      Lost the flow-pass material from the saved scene, and two flow passes rendered without it
+      had to be rendered again.
+    why: >-
+      A Blender datablock used only as a view layer's material override has no users and is not
+      saved; it is now made at render time.
+    evidence: ME-65; world.py render, flow_override.
+  - kind: mistake
+    what: Committed to SSS, 2400 pixels and 64 samples before timing one frame.
+    why: >-
+      Twenty minutes a frame on the sandbox's cores; one preview frame timed first would have set
+      the quality to the time available from the start.
+    evidence: ME-66.
+  - kind: decision
+    what: >-
+      Committed the takes in the cut (3.3 MB) and the code, not the renders, masters or fetched
+      assets.
+    why: >-
+      The takes were paid for with credits that expire and never come out the same twice; renders
+      and masters are rebuilt from the code and the free assets are fetched and checked by hash.
+    evidence: app/scripts/film/.gitignore; fetch_assets.py; channels/audio/.
+  - kind: measurement
+    what: >-
+      The second cut kept 1,128 frames, 47.0 s and -14.0 LUFS, and its only frame-change spikes
+      are the god's-eye pull-out's steady motion.
+    why: >-
+      A fix that moves a cut, a level or a frame count would be a new defect; the spikes inside s05
+      and s12 are gone and the clipped share of the lake and the oven is 0 percent.
+    evidence: >-
+      qc.json of the second cut, 43 spikes all in s13 between 0.020 and 0.024; the clipping scan
+      every twelfth frame; ffprobe and ebur128.
+  - kind: mistake
+    what: >-
+      give_flow_rising read the fire parts' world matrices right after placing them, which a fresh
+      build would not yet have evaluated.
+    why: >-
+      Blender updates matrix_world only when the scene is evaluated; the film's saved scene hid the
+      fault, and a fresh build of the parts showed it before anyone rebuilt the world.
+    evidence: ME-68; d10c3fb; a fresh build of the two parts gives flow 0.3424 to 0.3564 and rise 0 to 1.
+  - kind: deviation
+    what: No knowledge graph was consulted.
+    why: >-
+      graphify is not installed in this container and graphify-out does not exist; the film is a
+      new folder with one inbound read, the logo outline from eco-factory, found by reading world.py.
+    evidence: which graphify returned nothing; memory-check's graph warning.
+```
