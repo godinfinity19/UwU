@@ -398,6 +398,7 @@ interface without touching the core.
 - [ ] Load the animation engine after the page (`LazyMotion` + `m.*`, about −29 kB first-load JS per route) — only on a framer-motion release that compares props in the insertion effect (≥ 14.6.0) once it is old enough to adopt; verify with repeated loads, not one (ADR-072) — S
 
 ## Done log (newest first)
+- **2026-10-27 — `BUG-18` closed (`CL-101`).** Its fix (`0c7794b`) waited only on the owner's page showing the connection: his Engines page shows the `Manual N8N` card, and he removed the old Hostinger row from it that morning (`CL-99`). `ISSUES.md` now counts 12 open and 101 closed.
 - **2026-10-27 — `W-40` seen working and closed (`CL-100`).** The owner's Engines page showed "Last checked" under a quarter hour on `0cc0213`; `ISSUES.md` now counts 13 open, 21 weak and 100 closed.
 - **2026-10-27 — Deployed `W-40` (`0cc0213`, Deploy run `40514322219`).** On the owner's "انشر": every step green, the health answer names `0cc0213`, Worker version `82c64eb0` live at 17:03 Cairo.
 - **2026-10-27 — The connection card says when the engine was last checked (`W-40`, `9b85734`; not deployed).** The health check records an unchanged answer every quarter hour without telling the pages; the card shows "Last checked …" and "checks are late" after half an hour without a record; an open page re-reads after a quiet quarter hour. The owner chose the shape after a grilling round (ADR-091 amended).

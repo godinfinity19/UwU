@@ -4204,3 +4204,16 @@ entries:
       endings to trust.
     evidence: ME-62.
 ```
+
+## 2026-10-27 · main · BUG-18 closed
+
+```yaml
+entries:
+  - kind: decision
+    what: BUG-18 closed as CL-101 on the same evidence that closed W-40.
+    why: >-
+      Its row asked only that the Engines page show the connection once the fix was deployed;
+      the owner's page shows the Manual N8N card, and he removed the old Hostinger row from
+      that page in the morning (CL-99).
+    evidence: ISSUES CL-101.
+```
