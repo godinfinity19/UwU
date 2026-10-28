@@ -4545,3 +4545,45 @@ entries:
       generations, and the page is read on a phone.
     evidence: a parse of the built page; Playwright at 1440 and 390 with a stubbed clipboard.
 ```
+
+## 2026-10-28 · claude/wonderful-mayer-d73bs4 · CHANNELS, which image and video model the tools should reach
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      ElevenLabs' Image & Video API answers 402 paid_plan_required on the owner's Creator plan, even
+      for a free list call.
+    why: >-
+      The owner's expiring credits would have been the cheapest source of pictures, so the door was
+      tried before anything else was proposed; it opens only on Pro or above.
+    evidence: GET https://api.elevenlabs.io/v1/flows/image returned HTTP 402, "This endpoint requires a Pro plan or above."
+  - kind: measurement
+    what: >-
+      The Gemini and OpenAI API hosts both answer from the sandbox without a key (403 and 401), so a
+      key needs no change to the network policy.
+    why: A secret is useless if the environment denies its host, and the owner should change one setting, not two.
+    evidence: curl to generativelanguage.googleapis.com/v1beta/models and api.openai.com/v1/models.
+  - kind: decision
+    what: >-
+      Recommended a Gemini API key, added as a network secret like ElevenLabs', for both the stills
+      and the motion of the film.
+    why: >-
+      One key reaches the newest image model, Nano Banana 2.1, which ElevenLabs' API does not offer,
+      and a video model, Gemini Omni Flash 1.1, that takes a first and a last frame and a timeline in
+      the prompt, so every shot can start and end on approved frames; images cost about five cents at
+      2K and video about ten cents a second at 720p.
+    evidence: ai.google.dev/gemini-api/docs/models, /pricing, /image-generation and /omni, read 2026-10-28.
+  - kind: rejected
+    what: Connecting the owner's ChatGPT subscription, or an OpenAI API key, as the main source.
+    why: >-
+      A ChatGPT subscription has no API; an OpenAI API key is a separate account and its pricing page
+      lists image models only, so it would cover the stills and not the motion.
+    evidence: developers.openai.com/api/docs/pricing lists gpt-image-2.5 and no video model.
+  - kind: decision
+    what: The Gemini client is written once the key exists, beside eleven.py, and proven on one 1K image first.
+    why: >-
+      Its request and answer shapes can only be checked against the live API, and a client nobody can
+      run is dead code; the first call costs about three cents.
+    evidence: app/scripts/film/engine/eleven.py is the pattern; nothing was added to app/.
+```
