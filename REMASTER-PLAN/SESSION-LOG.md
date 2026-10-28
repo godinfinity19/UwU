@@ -4425,3 +4425,49 @@ entries:
       the rejected look cost hours.
     evidence: ME-69.
 ```
+
+## 2026-10-27 · claude/wonderful-mayer-d73bs4 · CHANNELS, three visions to choose from
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Wrote three visions instead of one: Nile Light (warm naturalism), Quiet Geometry
+      (architectural minimalism) and Liquid Light (warm light that flows like water).
+    why: >-
+      The owner asked for three different professional visions, and after ME-69 the look is his
+      choice, made on prototype images, before any frame is produced.
+    evidence: https://claude.ai/artifact/J6WCsjvzCt9LkbFgjMUSo9
+  - kind: decision
+    what: >-
+      Each vision has a prototype prompt for one look-development board, holding the hero frame,
+      the five characters, six key frames and six swatches.
+    why: >-
+      He asked for a single image to judge the place, the cast, the rhythm and the style together,
+      and a board shows all of them for the price of one generation.
+    evidence: the prototype well of each vision on the page.
+  - kind: decision
+    what: >-
+      The master prompts are written for a chat image model and drive it frame by frame with the
+      words next, again, more, closer, wider, fix and go to.
+    why: >-
+      He wants an unlimited number of images per frame from one prompt, which only a model that keeps
+      the conversation can give; ElevenLabs' prompt box makes one image per prompt, so each frame
+      also has its own copy button that adds the vision's style and the cast in it.
+    evidence: the PROTOCOL block in content.py; 120 copy buttons, each checked against a prompt.
+  - kind: decision
+    what: >-
+      The three visions keep the same story, the nineteen shots, the cut points on the voice-over and
+      the five characters, and change only the treatment.
+    why: >-
+      The voice and score are paid for and stay, and three different stories could not be compared
+      fairly; three treatments of one story can.
+    evidence: the shot lists in content.py share timecodes and beats.
+  - kind: decision
+    what: Recommended Liquid Light, with Nile Light as the safer alternative.
+    why: >-
+      Its light is the logo's own colours flowing through every life, a signature no one else owns;
+      Nile Light is the nearest to the human films the owner named, and Quiet Geometry keeps its look
+      most consistently across generated frames.
+    evidence: the comparison table on the page.
+```
