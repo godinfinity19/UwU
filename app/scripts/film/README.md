@@ -13,6 +13,7 @@ The script, shot list, look and sound plan are in `channels/BIBLE.md`.
 | `engine/grade.py` | The look as a colourist's node tree: ACEScct contrast, split tone, saturation, density, halation, bloom, vignette and grain; per-channel steps baked into 16-bit tables |
 | `engine/mix.py` | Cue sheet → VO, music, effects and ambience stems, ducking, and masters at −14 LUFS / −1 dBTP (web) and −23 LUFS / −2 dBTP (broadcast), with its own true-peak limiter |
 | `engine/eleven.py` | The one door to ElevenLabs (the key comes from `ELEVENLABS_API_KEY`, never a file) |
+| `engine/google_check.py` | Which door to Google's image and video models opens, with free calls: AI Studio's Gemini API (a network secret adding `x-goog-api-key`, or `GEMINI_API_KEY`) and Vertex AI (a network secret of type "GCP access token" holding a service-account key; `--project`). Each refusal becomes the one thing to fix |
 | `channels/world.py` | The clay world: the island is the logo's traced outline (`../eco-factory/logo_outline.json`), the star is the lake, the channels carry light to five lives; shots and passes |
 | `channels/render_all.py` | Every plate the cut needs, one Blender session per shot |
 | `channels/capture.cjs` · `replace.json` | The two product screens, from the app's design preview, with the fixtures' sample names replaced by the film's story names |

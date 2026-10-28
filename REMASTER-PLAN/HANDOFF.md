@@ -346,7 +346,14 @@ The owner's EC2 instance plays customer zero: **Windows Server 2025 Datacenter, 
   runs in the web app or from a Gemini API key, added the same way (a network secret for
   `generativelanguage.googleapis.com`, header `x-goog-api-key`; the host answers from the sandbox).
   Gemini's Veo 3.1 previews shut down on 2026-10-22; its video model is `gemini-omni-1.1-flash`
-  (first and last frame, 16:9 or 9:16), its newest image model `gemini-nano-banana-2.1`. The sandbox also had Blender 5.2.3 itself (Linux build, headless Cycles on
+  (first and last frame, 16:9 or 9:16), its newest image model `gemini-nano-banana-2.1`. Vertex AI
+  (renamed Gemini Enterprise Agent Platform, still `aiplatform.googleapis.com`) is the other door: a
+  network secret of type **GCP access token (with Service Account Key)** holds the service account's
+  JSON and the proxy mints the tokens, with explicit hosts (`aiplatform.googleapis.com`,
+  `us-central1-aiplatform.googleapis.com`), never `*.googleapis.com`, which overlaps the AI Studio
+  secret and leaves the proxy sending only one. `app/scripts/film/engine/google_check.py` tries both
+  doors with free calls and says what to fix. Google rejects an unrestricted Cloud API key on the
+  Gemini API, and Cloud welcome credits from after 2026-03-02 do not pay for it. The sandbox also had Blender 5.2.3 itself (Linux build, headless Cycles on
   four CPU cores), which rendered the first film (ADR-094).
 - **Blender** was the `bpy` wheel in a virtualenv (bpy 5.2.3 on Python 3.13). Locally: real
   Blender, or `pip install bpy` in the Python version the wheel targets.

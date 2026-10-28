@@ -4587,3 +4587,49 @@ entries:
       run is dead code; the first call costs about three cents.
     evidence: app/scripts/film/engine/eleven.py is the pattern; nothing was added to app/.
 ```
+
+## 2026-10-28 · claude/wonderful-mayer-d73bs4 · CHANNELS, two doors to Google and a check that names the fault
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Wrote the owner two separate ways to connect Google, AI Studio (an API key as a network secret
+      adding x-goog-api-key) and Vertex AI (a service-account key in a network secret of type GCP
+      access token), each click by click.
+    why: >-
+      He uses AI Studio, Vertex AI and Google Cloud, suspects a fault on his side, and asked for each way
+      on its own so that whichever works can be kept; the network-secret form offers a GCP access token
+      type, so the service-account key never enters the VM and the proxy mints the tokens.
+    evidence: code.claude.com/docs/en/cloud-environments (Add network secrets); claude.com/docs/claude-tag/admins/connections/custom.md.
+  - kind: decision
+    what: >-
+      Built google_check.py, which tries both doors with free calls and turns each refusal into the one
+      thing to fix, before any key exists.
+    why: >-
+      Google's error text already says what is wrong (no key, a key sent as a bearer token, an API
+      switched off, a missing role), and a check that can run the moment a secret is saved settles
+      which door works without spending anything.
+    evidence: app/scripts/film/engine/google_check.py; 9 tests; each rule removed once fails its test.
+  - kind: decision
+    what: >-
+      The Vertex secret lists explicit hosts, aiplatform.googleapis.com and
+      us-central1-aiplatform.googleapis.com, and not *.googleapis.com.
+    why: >-
+      Two secrets whose hosts overlap without matching exactly make the proxy send only one of them,
+      so a wildcard would starve the AI Studio secret on generativelanguage.googleapis.com.
+    evidence: the overlap note under Add network secrets in the cloud-environments docs.
+  - kind: rejected
+    what: A Vertex express-mode API key, and a service-account JSON pasted into an environment variable.
+    why: >-
+      Express mode's support for the image and video models could not be confirmed from Google's docs,
+      and an environment variable is readable by every session in the environment, where a network
+      secret keeps the key outside the VM.
+    evidence: the express-mode pages fetched 2026-10-28 did not list its models; the docs' warning under Set environment variables.
+  - kind: measurement
+    what: >-
+      Run live with no secret, the check reported AI Studio as "no key arrived" and a made-up Vertex
+      project as "no token arrived", from Google's real answers.
+    why: The classifier was built from documented error shapes; the live run shows it reads the real ones.
+    evidence: python app/scripts/film/engine/google_check.py --project uwu-film-test-000.
+```
