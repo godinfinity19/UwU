@@ -4471,3 +4471,77 @@ entries:
       most consistently across generated frames.
     evidence: the comparison table on the page.
 ```
+
+## 2026-10-28 · claude/wonderful-mayer-d73bs4 · CHANNELS, the three visions move to London
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      All three visions of the previous block were set in the same world, Egyptian fields, farmers
+      and the Nile, and differed only in camera, light and colour.
+    why: >-
+      The owner's references from the first message were modern and urban, and the brand is a
+      technology company; three treatments of one world are one option, and the world is the first
+      thing a viewer sees. He answered that he wants something modern and creative like the Astra
+      film, in London's streets in 2026, not fields and farmers.
+    evidence: ME-70; his message of 2026-10-28.
+  - kind: decision
+    what: >-
+      Redid the three visions in London in 2026 and kept the story, the nineteen shots, their cut
+      points and the paid voice-over and score.
+    why: >-
+      The voice is George, a British voice, which suits London; the script never names a place, so
+      every line still lands on a London picture, and nothing paid is thrown away.
+    evidence: content_london.py shares the timecodes of content.py; VO list unchanged.
+  - kind: decision
+    what: >-
+      The opening channel carved in clay became the Regent's Canal lock at King's Cross, and the five
+      lives became a grandmother's pills in Islington, a railway-arch bakery, a dental clinic, the
+      sprinklers of Hackney Marshes and a town-hall wedding.
+    why: >-
+      London's canals were dug by hand and lined with clay, and a lock lifts boats with water alone,
+      so the first line is literally true there; King's Cross is also where Google DeepMind works,
+      the home of the reference the owner named.
+    evidence: the FILM text and the shot lists in content_london.py.
+  - kind: decision
+    what: >-
+      Every vision ends on the Thames' U-shaped bend around the Isle of Dogs at sunrise, with the
+      right half of the frame left for the title.
+    why: >-
+      The island-shaped-like-the-logo ending of the Egyptian visions needed a drawn guide map; a real
+      U in London's own river winks at UwU without any drawing, and the map step is gone.
+    evidence: frames 18C and 19A of each vision; no map section on the page.
+  - kind: rejected
+    what: Keeping the island guide map or any invented landform in the London visions.
+    why: >-
+      The owner asked for a real city, and a made-up shape in the middle of a real London would read
+      as the fantasy he just turned down.
+    evidence: the page's sections; build_london.py checks that no map text is left.
+  - kind: decision
+    what: >-
+      Recommended A Day in London (handheld, documentary, technology as it already is) over Canal
+      Light and Night to First Light.
+    why: >-
+      It is the nearest to the Astra film he named: real streets, a camera walking with one person,
+      technology present and never the subject. Night to First Light carries the brand hardest,
+      because the logo's colours arrive with the dawn, but its night faces vary more between
+      generated frames.
+    evidence: the comparison table on the page.
+  - kind: decision
+    what: >-
+      Nour's bakery stays under a railway arch and she lives in a flat round the corner, whose roof
+      holds the rooftop shots.
+    why: >-
+      A railway arch has a railway on top, so a flat above the bakery or a bakery rooftop would have
+      been a continuity error that a viewer from London would see at once.
+    evidence: frames 10A, 16A and 18A of visions 1 and 3.
+  - kind: measurement
+    what: >-
+      The page has 120 copy buttons and each points at a prompt; no prompt holds an Arabic letter;
+      the page is as wide as the window at 390 px with every frame list open, in light and dark.
+    why: >-
+      A copy button that copies the wrong text or a prompt with Arabic in it would cost the owner
+      generations, and the page is read on a phone.
+    evidence: a parse of the built page; Playwright at 1440 and 390 with a stubbed clipboard.
+```
