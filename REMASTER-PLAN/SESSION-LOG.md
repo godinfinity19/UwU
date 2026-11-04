@@ -4292,3 +4292,24 @@ entries:
     why: The old zone's full list was available and is the only complete comparison.
     evidence: ME-72.
 ```
+
+## 2026-11-05 · main · the CI secrets job and a test name
+
+```yaml
+entries:
+  - kind: measurement
+    what: The first CI run since the film branch reached GitHub failed in the secrets job on a test name.
+    why: >-
+      TruffleHog scans every branch in the clone, and its Lob detector took a 40-character
+      Python test name for a Lob test key that Lob's API then accepted.
+    evidence: >-
+      Run 41936385371; detector Lob, commit 2011e54, test_google_check.py line 42; the raw
+      result compared with that line without printing it, equal, all lowercase letters and
+      underscores, starting with test_.
+  - kind: deviation
+    what: The CI change that skips the Lob detector was not made.
+    why: >-
+      Claude Code's permission classifier refused it as a security weakening, and a block
+      is the owner's decision; three ways out are written in INF-15 for him.
+    evidence: ISSUES INF-15.
+```
