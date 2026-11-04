@@ -4313,3 +4313,21 @@ entries:
       is the owner's decision; three ways out are written in INF-15 for him.
     evidence: ISSUES INF-15.
 ```
+
+## 2026-11-05 · main · INF-15 corrected
+
+```yaml
+entries:
+  - kind: measurement
+    what: The next push passed the secrets job, so the false positive does not fail every push.
+    why: >-
+      INF-15 had been written from one run as a failure on every push; the run that
+      followed answered it.
+    evidence: >-
+      Run 41937204346 on b63365a, secrets success; INF-15 rewritten as a one-time failure
+      that a full-history scan (npm run scan:live) would raise again.
+  - kind: mistake
+    what: Claimed a repeating CI failure from a single run.
+    why: One run is one measurement; the claim needed the next run or the tool's exact scope.
+    evidence: ME-73.
+```
