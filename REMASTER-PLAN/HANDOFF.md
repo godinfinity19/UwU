@@ -133,11 +133,11 @@ the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
 - **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
   `graphify-out/`; the cloud sandbox had none and said so.
 - **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
-- **In Claude Code on his machine, run `powershell -File C:\Users\MSi\.claude\fix-rtl-bidi.ps1`
-  first** (idempotent; he has asked for it many times, `ME-5`). Whether it matters in OpenCode is
-  not known: ask him. **On 2026-10-27 lean-ctx's shell allowlist refused `powershell`** in both
-  `ctx_shell` and Claude Code's Bash: the script runs only once he allows it
-  (`lean-ctx allow powershell`, his security setting) or runs it himself. Never route around it.
+- **Editor and display set-up is not project work** (the owner, 2026-11-05): a VS Code setting he
+  once asked for in this project's chat was recorded here by mistake and has been removed. Keep
+  such requests out of the repository and out of project reports.
+- **A tool or security setting that blocks you is his decision** (lean-ctx's shell allowlist,
+  Claude Code's permission classifier): say what was blocked and ask; never route around it.
 - **Deploy only with his explicit OK**, and only through the `Deploy` workflow
   (`gh workflow run deploy.yml --ref main -f confirm=deploy`, or the Actions page). Never deploy a
   build made in a sandbox without Google Fonts (`CLAUDE.md`, hosting).

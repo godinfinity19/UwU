@@ -10,6 +10,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **Production's account, and what the move left behind (2026-11-05, ADR-095):** `app/wrangler.jsonc` names the account (`account_id` `453f163f…`, Support@uwumat9.com's Account). Checked read-only from both accounts:
+  - the new account holds one Worker, one Queue and one Durable Object namespace;
+  - the old account's Worker still runs the minute's check (2,880 invocations in 24 h, 0 errors);
+  - the new Worker has no secrets;
+  - of the old zone's 14 DNS records, the site, mail, DKIM, DMARC and verification records all came across, but `n8n-zero` did not (`INF-13`, `INF-14`);
+  - the `.env.local` vault key (fingerprint `32ee2c26`) opens production's `engine_connections` ciphertext.
+- **YouTube egress decided (2026-11-05, ADR-096):** the owner's home line at run time, through an outbound reverse tunnel and an HTTP front on the engine server. `PRD-18` stays open until the first `content-repost` run downloads that way.
+- **The cloud session's film work archived (2026-11-05):** branch `archive/channels-film` (`2011e54`), never merged. What matters from it is in `docs/ARCHIVE_CHANNELS_FILM.md`, and `ADR-094`, `W-44` and `ME-63`–`ME-70` are burned on `main`.
+- **Editor set-up left the project (2026-11-05):** the RTL script line in ISSUES §3 and the start-up steps in both HANDOFF files are gone (the owner: a VS Code request made in this chat by mistake). `ME-5` keeps a note.
+
 ### Security
 - **Everything since `3331b05` is live (2026-10-27):** deployed with `0cc0213` on the owner's approval ("انشر W-40 على الموقع الحقيقي"; Deploy run `40514322219`, every step green, the UI checks on the bundle that shipped included). The dashboard's health answer names `0cc0213`, and Worker version `82c64eb0` has served since 17:03 Cairo. Checked from outside: the site 200, the live socket 426 without an upgrade, the internal health route 404. `W-40` closes once the owner's Engines page shows a check under a quarter hour old.
 - **Everything since `f7f6fee` is live, and the statuses are live (2026-10-27):** deployed with `3331b05` (Deploy run `40475684491`). The health answer named it at 12:15 Cairo, and its version `0c41f489` had 15 invocations and 0 errors in its first four minutes. The night before, `ca088ed5` had about 2,000 invocations with 0 errors and probed `n8n-zero` about once a minute (798 times, all 2xx). **The first status changed by itself in production:** the owner's Engines page showed the old Hostinger connection as ERROR, "Tested 21 min ago", "That name does not resolve. Check the spelling of the address.", while `Manual N8N` stayed Connected. He then removed it (`د-٢٥`). `BUG-22` → `CL-98`, `PRD-20` → `CL-99`. What is left of the live statuses has rows of its own: `W-21`, `W-40`, `W-42` and the new `W-43` (the rooms' drop rate in production, unmeasured).

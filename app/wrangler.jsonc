@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "uwumat9-app",
+  "account_id": "453f163f870a488f15968e131648c1c2",
   /* our own entry in front of OpenNext's handler (ADR-091): it answers the live
      socket and exports the rooms' Durable Object; everything else goes to
      `.open-next/worker.js`, which `npm run cf:build` generates */

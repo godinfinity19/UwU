@@ -4217,3 +4217,78 @@ entries:
       that page in the morning (CL-99).
     evidence: ISSUES CL-101.
 ```
+
+## 2026-11-04 to 2026-11-05 · main · the company's account, customer zero's address, the home egress
+
+```yaml
+entries:
+  - kind: measurement
+    what: The vault key in app/.env.local opens production's engine_connections ciphertext.
+    why: >-
+      The new Worker's secrets come from that file, so a different key would have broken
+      every stored engine key the moment the Worker went live.
+    evidence: >-
+      A read-only script on the one table the owner allowed; one row, its API key and its
+      webhook secret both open; key fingerprint 32ee2c26.
+  - kind: measurement
+    what: The move to the company's account is half done.
+    why: >-
+      Production was read on the account wrangler is logged in to; the old account had to be
+      read too before any state could be reported (ME-71).
+    evidence: >-
+      Old account, workersInvocationsAdaptive, 2,880 invocations of the old uwumat9-app in
+      24 h with 0 errors and its cron still set; new account, uwumat9-app with no secrets,
+      /api/live/socket 503, 36 subrequests in 30 h; GitHub secrets dated 2026-10-22.
+  - kind: measurement
+    what: n8n-zero.uwumat9.com has answered NXDOMAIN since the zone move, so Manual N8N reads error.
+    why: >-
+      Its Tunnel stayed on the old account, and a Tunnel serves only DNS records on its own
+      account, so recreating the record alone would not bring it back.
+    evidence: >-
+      The old zone's 14 records read through the API and each compared with public DoH answers;
+      Tunnel customer-zero 681ce89e healthy with 4 connections from arn; the row's status error,
+      refused unresolvable, at 23:16 UTC; Cloudflare's tunnel DNS page.
+  - kind: measurement
+    what: The R2 bucket reels-clips is empty.
+    why: >-
+      The owner keeps it to take ideas from it; it holds no files, so those ideas are in
+      archive/reels-factory and in the dormant clip tables, not in the bucket.
+    evidence: >-
+      List Objects on the old account returned 0 objects; the lifecycle rule expire-clips-10d
+      (864000 s) is enabled.
+  - kind: decision
+    what: Recorded the owner's two decisions as ADR-095 and ADR-096.
+    why: >-
+      Production on the company's account, compact, came from his message of 2026-11-04;
+      the home line at run time for YouTube came from his message of 2026-11-05.
+    evidence: DECISIONS ADR-095 and ADR-096; ISSUES PRD-18, INF-13, INF-14, SEC-48.
+  - kind: decision
+    what: The cloud session's branch was pushed as archive/channels-film, and its ids are burned on main.
+    why: >-
+      The owner asked to isolate it or keep its important information and delete it; an
+      archive branch does both, and the paid voice takes stay reachable.
+    evidence: >-
+      refs/heads/archive/channels-film at 2011e54; docs/ARCHIVE_CHANNELS_FILM.md; the ISSUES
+      banner.
+  - kind: decision
+    what: The editor's RTL start-up step left the project's files.
+    why: >-
+      The owner said it was a VS Code request made in this chat by mistake, and that having it
+      recorded with the project annoys him.
+    evidence: ISSUES section 3 row removed and ME-5 noted; HANDOFF.md; HANDOFF-2026-10-27.md.
+  - kind: deviation
+    what: The production secrets were not set and the old cron was not emptied in this session.
+    why: >-
+      Claude Code's permission classifier refused the secrets, and refused SSH to the
+      customer-zero server; per the owner's rule a block is his decision, so both wait for
+      his explicit yes.
+    evidence: ISSUES INF-14 and INF-13; OWNER_TASKS د-٢٨ and د-٢٩.
+  - kind: mistake
+    what: Reported the minute's check as stopped after reading only the new account.
+    why: In a move between two accounts, both must be read before a state is reported.
+    evidence: ME-71.
+  - kind: mistake
+    what: Checked the moved zone with remembered names and missed n8n-zero.
+    why: The old zone's full list was available and is the only complete comparison.
+    evidence: ME-72.
+```
