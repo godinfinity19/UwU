@@ -4331,3 +4331,29 @@ entries:
     why: One run is one measurement; the claim needed the next run or the tool's exact scope.
     evidence: ME-73.
 ```
+
+## 2026-11-05 · main · egress options priced, customer zero to Contabo
+
+```yaml
+entries:
+  - kind: decision
+    what: Customer zero moves to a Contabo server, and the owner granted the agent SSH to it.
+    why: >-
+      The owner's message of 2026-11-05; the new Tunnel on the company's account will serve
+      that server instead of the AWS one.
+    evidence: ISSUES INF-13 note; ROADMAP current focus.
+  - kind: decision
+    what: The owner sets the five Worker secrets himself, from a precise guide.
+    why: >-
+      The permission classifier refused the scripted upload; he chose to do it by hand rather
+      than approve the script.
+    evidence: The owner's message of 2026-11-05.
+  - kind: measurement
+    what: Priced every egress the owner asked about and the official path that needs none.
+    why: >-
+      He asked whether a paid proxy or ISP would be cheaper than a phone network on a data
+      package at home, and what companies offer around the gap.
+    evidence: >-
+      docs/research/youtube-egress-options.md, with vendor pages, Egyptian carrier prices,
+      yt-dlp issues 13336 and 16870, and two October 2026 pull requests from other projects.
+```

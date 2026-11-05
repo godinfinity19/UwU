@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - the new Worker has no secrets;
   - of the old zone's 14 DNS records, the site, mail, DKIM, DMARC and verification records all came across, but `n8n-zero` did not (`INF-13`, `INF-14`);
   - the `.env.local` vault key (fingerprint `32ee2c26`) opens production's `engine_connections` ciphertext.
+- **YouTube egress priced (2026-11-05):** `docs/research/youtube-egress-options.md` compares, with sources:
+  - the home line, a second home line and phones on mobile data;
+  - residential, ISP and mobile proxies;
+  - the official path (YouTube Analytics' audience retention report and the customer's own file), which needs no egress.
 - **YouTube egress decided (2026-11-05, ADR-096):** the owner's home line at run time, through an outbound reverse tunnel and an HTTP front on the engine server. `PRD-18` stays open until the first `content-repost` run downloads that way.
 - **The cloud session's film work archived (2026-11-05):** branch `archive/channels-film` (`2011e54`), never merged. What matters from it is in `docs/ARCHIVE_CHANNELS_FILM.md`, and `ADR-094`, `W-44` and `ME-63`–`ME-70` are burned on `main`.
 - **Editor set-up left the project (2026-11-05):** the RTL script line in ISSUES §3 and the start-up steps in both HANDOFF files are gone (the owner: a VS Code request made in this chat by mistake). `ME-5` keeps a note.
