@@ -4380,3 +4380,47 @@ entries:
       stable by construction.
     evidence: docs/research/youtube-egress-options.md, revised section; ISSUES PRD-18.
 ```
+
+## 2026-11-05 · claude/akhbar-360b68 · secrets on, cron moved, ISP address chosen
+
+```yaml
+entries:
+  - kind: measurement
+    what: Confirmed the old account's cron is empty and the new one runs.
+    why: >-
+      The owner said he had finished and asked to stop the old cron; it was already empty, so
+      nothing was changed, only measured.
+    evidence: >-
+      Old account schedules empty, its last invocations in the 14:00 UTC hour; wrangler tail on
+      Support@ saw the minute's cron and the queue end ok around 20:01 UTC; socket 426; ISSUES INF-14.
+  - kind: measurement
+    what: Read where the next Deploy lands from wrangler 4.151.1's own source.
+    why: >-
+      The registers said a Deploy might go to the old account; getActiveAccountId returns the
+      config's account_id before the environment's, so only the token's scope decides.
+    evidence: app/node_modules/wrangler/wrangler-dist/cli.js getActiveAccountId; ISSUES INF-14; OWNER_TASKS d-29.
+  - kind: mistake
+    what: Told the owner to paste the SSH key into a field on the Contabo VPS page that does not exist.
+    why: >-
+      A vendor panel path was given from memory; Contabo takes keys through Secrets at reinstall,
+      or through authorized_keys after a password login. Check the vendor's help page first.
+    evidence: ME-74; OWNER_TASKS d-30.
+  - kind: decision
+    what: YouTube egress becomes one bought, dedicated static ISP address; ADR-097 supersedes ADR-096.
+    why: >-
+      The owner chose a professional ISP service that must be dedicated and high quality, not
+      necessarily guaranteed for YouTube.
+    evidence: DECISIONS ADR-097; ISSUES PRD-18.
+  - kind: measurement
+    what: Checked seven vendors against his criteria and ranked IPRoyal first and Oxylabs as backup.
+    why: >-
+      Only IPRoyal sells exactly one dedicated IP with a 24-hour test; none of the seven guarantees
+      in writing that an IP was never used before, so the gap is told to him plainly.
+    evidence: docs/research/youtube-egress-options.md "Vendors checked"; OWNER_TASKS d-31.
+  - kind: rejected
+    what: Bright Data, Decodo, Rayobyte, NetNut and SOAX as the address vendor.
+    why: >-
+      Bright Data blocks youtube.com; Decodo blocks streaming on ISP proxies; Rayobyte has a 5-IP
+      minimum and poor third-party uptime; NetNut's domains were seized; SOAX has no static product.
+    evidence: DECISIONS ADR-097 alternatives.
+```

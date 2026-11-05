@@ -25,6 +25,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
     - static ISP addresses checked on the vendors' own pages (IPRoyal $2.70 a month, Decodo $9.99 for 3);
     - ready-made download services priced at $0.015–0.25 a video;
     - the recommendation is now the official path as the base, and one static ISP address as the fallback.
+- **YouTube egress re-decided (2026-11-05 evening, ADR-097, supersedes ADR-096):** a bought, dedicated static ISP address.
+  - Seven vendors were checked on their own pages: Bright Data, Oxylabs, Decodo, NetNut, IPRoyal, Rayobyte and SOAX. The table and the acceptance protocol are in `docs/research/youtube-egress-options.md`.
+  - Pick: IPRoyal Germany, 1 IP. Backup: Oxylabs.
+  - The owner's purchase steps are `OWNER_TASKS` د-٣١, and the server key is د-٣٠.
+- **The move, measured again (2026-11-05 evening, `INF-14` 🔴→🟠):** the five secrets are on the new Worker, the old cron is empty, and the new cron and queue run ok. The next Deploy's destination was read from wrangler's source: the config's `account_id` wins over the environment.
 - **YouTube egress decided (2026-11-05, ADR-096):** the owner's home line at run time, through an outbound reverse tunnel and an HTTP front on the engine server. `PRD-18` stays open until the first `content-repost` run downloads that way.
 - **The cloud session's film work archived (2026-11-05):** branch `archive/channels-film` (`2011e54`), never merged. What matters from it is in `docs/ARCHIVE_CHANNELS_FILM.md`, and `ADR-094`, `W-44` and `ME-63`–`ME-70` are burned on `main`.
 - **Editor set-up left the project (2026-11-05):** the RTL script line in ISSUES §3 and the start-up steps in both HANDOFF files are gone (the owner: a VS Code request made in this chat by mistake). `ME-5` keeps a note.

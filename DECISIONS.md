@@ -1062,3 +1062,50 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   6. **The home device is on at run time:** today the owner's PC; a small always-on box on the same line is his call.
 - Alternatives considered: **residential proxies by the gigabyte** and **dedicated mobile proxy ports** (a bill per run, and a third party in the path; the earlier proposal in `PRD-18`); **cookies and a PO token from the datacenter address** (an account at risk, and the pilot showed the home line needs neither); **a proxy listening at home over the tailnet** (works, but a listener at home that any tailnet device could reach; the outbound tunnel has none); **the customer's own home line** (refused: nothing for the customer to run).
 - Consequences: a run needs the home device online, and the dashboard says so while a run waits. The worker gains the code `EGRESS_DOWN` beside ADR-048's five. Each further engine server gets its own tunnel from home. Growing past one home line (more lines, or the mobile path that was never run) is a later decision, measured first.
+- **Superseded by ADR-097** the same evening: the egress is a bought, dedicated static ISP address, not the home line.
+
+## ADR-097: YouTube downloads leave through one bought, dedicated static ISP address
+- Date: 2026-11-05
+- Status: accepted. The owner, 2026-11-05 evening: "we will buy an ISP service, but it must be 100% professional and guaranteed; it need not guarantee YouTube, but it must be a dedicated residential IP that not many others used before us, of high quality." Supersedes ADR-096. `PRD-18` closes when the first `content-repost` run downloads through this address. The vendor is bought by the owner after written answers from its support (`OWNER_TASKS` د-٣١).
+- Context: the owner had already ruled out mobile lines and an Egyptian quota. Seven vendors were checked on their own pages on 2026-11-05: Bright Data, Oxylabs, Decodo, NetNut, IPRoyal, Rayobyte and SOAX (`docs/research/youtube-egress-options.md`, "Vendors checked").
+  - Three sell a dedicated static ISP IP that fits: IPRoyal, Oxylabs and Decodo.
+  - All three say in writing that the IP is used by us alone **while the order runs**.
+  - None promises that it was never assigned before.
+  - All three describe their ISP IPs as hosted in a data centre and registered to an ISP. So "residential" can only mean registered to and announced by a consumer ISP, never a household line.
+  - Bright Data blocks youtube.com.
+  - Decodo's FAQ says streaming targets cannot be reached on ISP proxies.
+  - NetNut's domains were seized.
+  - SOAX has no static product.
+- Decision:
+  1. **One dedicated static ISP address**, bought by the company, never shared, never a rotating pool. One fixed exit per download, because the media URL is bound to the address that asked for it.
+  2. **Vendor:** IPRoyal, Dedicated ISP, Germany (near the Contabo server), 1 IP. First 24 hours as the test, then the same order extended to 30 days with auto-renew. **Backup:** Oxylabs Dedicated ISP, Germany.
+  3. **Before paying,** the owner gets written support answers to five questions:
+     - the exact single-IP price;
+     - whether this IP was assigned to another customer before, and when it was released;
+     - the ISP and ASN it comes from;
+     - whether youtube.com and *.googlevideo.com are allowed under the vendor's AUP for downloading our own channel's public videos;
+     - whether the 24-hour order extends to 30 days keeping the same IP.
+  4. **Access by IP allow-list** of the engine server (`13.140.173.48`), so no proxy password lives in a script or a log (yt-dlp `-v` prints the full `--proxy` value).
+  5. **Acceptance before keeping it,** run from the engine server within the refund window, under 400 MB of traffic. Three checks:
+     - the exit ASN is a consumer ISP's, matching the vendor's named ISP, in RIPEstat, bgp.tools and IPinfo, and the route is not new;
+     - the reputation is clean in Spamhaus, AbuseIPDB, IPQS, Scamalytics and GreyNoise;
+     - YouTube accepts metadata, the heatmap and short downloads, with no cookies and no PO token.
+
+     A failure means a replacement or a refund inside 24 hours.
+  6. **Kept from ADR-096:**
+     - only YouTube traffic takes the proxy, as an **HTTP** proxy (ffmpeg cannot use SOCKS);
+     - no silent fallback to the datacenter address: a run answers `EGRESS_DOWN` and waits;
+     - sections, not whole videos.
+- Alternatives considered:
+  - **The home line (ADR-096):** replaced at the owner's word.
+  - **Bright Data:** the tool's own FAQ blocks youtube.com.
+  - **Decodo:** it has the longest refund (14 days), but streaming is blocked on ISP proxies and it says publicly it does not sell never-used IPs.
+  - **Rayobyte:** 5-IP minimum; a third-party test found 18% of proxies offline.
+  - **NetNut:** seized.
+  - **SOAX:** no fixed exit.
+  - **The official path as the base:** the retention report plus the customer's own file. It was recommended earlier the same day as the only path that is stable by construction, and is still open as a product decision. The owner chose to buy an address.
+- Consequences:
+  - The owner's words "never used by others" and "100% residential" **cannot be bought in writing from any vendor checked**. What we get instead: the address is dedicated during our term, verified clean on delivery by our own checks, plus the vendor's written statement about prior assignment.
+  - The vendors' AUPs bar circumventing a platform's technical restrictions (IPRoyal §3.2–3.3), so a breach can mean suspension without refund; the support answer in step 3 is the guard.
+  - IPRoyal slows an IP beyond about 100 GB a month, so the expected 70–210 GB a month at 100 customers needs 1–3 addresses.
+  - A second address at the backup vendor is added only after the first passes.

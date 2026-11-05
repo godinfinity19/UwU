@@ -129,3 +129,55 @@ is involved, and it stays inside YouTube's terms.
    - Add addresses only as the volume grows.
 3. **The home line:** an optional last fallback, or dropped.
 4. **Mobile lines:** no (the owner's view, and the numbers agree).
+
+## Vendors checked (2026-11-05 evening, after the owner chose to buy an ISP address, ADR-097)
+
+The owner's requirement: a professional vendor, a 100% dedicated residential IP that not many used
+before us, of high quality. YouTube access itself is not required as a guarantee.
+
+All prices were read on 2026-11-05 on the vendors' own pages. A judge re-read the key pages.
+
+| Vendor | Dedicated? | Price, 1 IP a month | Use for YouTube | Refund |
+|---|---|---|---|---|
+| **IPRoyal** | Yes, during the order ("no one else can use the same IP addresses as you") | from $2.70 (30 d), $1.80 for 24 h; 1-IP orders allowed; third parties report about $4 for a single IP | AUP v7 §3.2–3.3 bars circumventing a platform's technical restrictions; YouTube not named | 24 h, ≤ 500 MB, never for crypto |
+| **Oxylabs** | Yes ("your IPs aren't shared with anyone else") | $3.30; Starter plan $15 credit; pages conflict on a 1-IP vs 5-IP minimum | Streaming is a restricted category; "contact support before purchasing" | Self-service purchases non-refundable |
+| **Decodo** | Yes ("100% dedicated IPs") | 3 IPs minimum, $9.99 | FAQ: streaming targets "can't be accessed" on ISP proxies | 14 days, < 20% or 1 GB used |
+| **Rayobyte** | Yes, during the lease | $5.00, 5 IPs minimum | AUP makes YouTube's terms binding | 2 days |
+| **Bright Data** | Yes (Dedicated unlimited zones) | $3.50, 10 IPs minimum | Blocks youtube.com | Non-refundable |
+| **NetNut** | Unclear | Not purchasable | Domains seized | — |
+| **SOAX** | No static product | Per GB only | — | — |
+
+**What no vendor guarantees, in writing:**
+- that the IP was never assigned to an earlier customer;
+- that it is a real household line. IPRoyal, Oxylabs and Decodo all describe their ISP IPs as hosted
+  in a data centre and only registered to an ISP;
+- that YouTube accepts it;
+- a free replacement after day one;
+- an uptime SLA with credits. Only Bright Data and Rayobyte have one, and neither fits.
+
+**Recommendation:**
+- **Primary:** IPRoyal Dedicated ISP, Germany, 1 IP. Test for 24 h, then extend to 30 days.
+- **Backup:** Oxylabs Dedicated ISP, Germany.
+- **Before paying:** written support answers on prior assignment, the ASN, and YouTube under the AUP
+  (`OWNER_TASKS` د-٣١).
+
+**Acceptance protocol, from the engine server, under 400 MB:**
+- **ASN:**
+  - the exit's origin ASN is a consumer ISP's in RIPEstat network-info, bgp.tools whois and IPinfo
+    Lite;
+  - it is not in bgp.tools' `vpsh` tag;
+  - the RIPEstat whois holder matches;
+  - the route is older than 90 days.
+- **Reputation:**
+  - not in Spamhaus SBL, CSS, XBL or DROP (a PBL listing is expected);
+  - AbuseIPDB score 0 with no report in 365 days;
+  - IPQS fraud_score under 75 with connection_type Residential;
+  - Scamalytics low;
+  - GreyNoise 404.
+- **YouTube:**
+  - metadata for 30 of our own videos, the heatmap, and short 360p downloads;
+  - no cookies and no PO token, with the yt-dlp nightly build plus deno;
+  - one fixed exit;
+  - any TLS error is a failure.
+- **Control:** our own Contabo address (AS51167, prefix first announced 2026-05-31, in `vpsh`) shows
+  what a failure looks like.
