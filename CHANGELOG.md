@@ -21,6 +21,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - the home line, a second home line and phones on mobile data;
   - residential, ISP and mobile proxies;
   - the official path (YouTube Analytics' audience retention report and the customer's own file), which needs no egress.
+  - Revised the same day after the owner's follow-up (no mobile lines, no Egyptian quota, a paid static address or a ready service):
+    - static ISP addresses checked on the vendors' own pages (IPRoyal $2.70 a month, Decodo $9.99 for 3);
+    - ready-made download services priced at $0.015–0.25 a video;
+    - the recommendation is now the official path as the base, and one static ISP address as the fallback.
 - **YouTube egress decided (2026-11-05, ADR-096):** the owner's home line at run time, through an outbound reverse tunnel and an HTTP front on the engine server. `PRD-18` stays open until the first `content-repost` run downloads that way.
 - **The cloud session's film work archived (2026-11-05):** branch `archive/channels-film` (`2011e54`), never merged. What matters from it is in `docs/ARCHIVE_CHANNELS_FILM.md`, and `ADR-094`, `W-44` and `ME-63`–`ME-70` are burned on `main`.
 - **Editor set-up left the project (2026-11-05):** the RTL script line in ISSUES §3 and the start-up steps in both HANDOFF files are gone (the owner: a VS Code request made in this chat by mistake). `ME-5` keeps a note.

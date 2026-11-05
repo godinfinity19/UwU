@@ -75,21 +75,57 @@ That path needs no proxy and no egress at all, and it stays inside YouTube's ter
 YouTube sign-in per customer (Google's OAuth verification for that scope) and a source file
 they must provide. It is a product decision.
 
-## Recommendation (for the owner's decision)
+## Follow-up, same day: "a respectable ISP, static, 100% guaranteed, paid normally"
 
-1. **Now:** keep ADR-096 (the home line), which is free and proven. Add **one** paid
-   pay-as-you-go residential account as an automatic fallback, with a fresh sticky session per
-   attempt and a few dollars of credit. It runs only when the home line is down, so the plan's
-   gap ("the home device must be on at run time") closes for about $1–10 a month. **Never the
-   datacenter address.**
-2. **A 20-video pilot from the Contabo server, before buying more:**
-   - the home line;
-   - one ISP static IP ($1–5);
-   - the residential fallback.
+The owner rejected mobile lines and the Egyptian quota. He asked for one of two things: a paid,
+static, guaranteed ISP address, or a ready service that solves this now and stays cheap at scale.
 
-   Keep what succeeds, and price it per successful clip. If an ISP IP passes, it can become the
-   primary egress, with no home device needed.
-3. **For customers:** build the official path (retention report plus the customer's file) as
-   the default for their own channels. Keep the egress for the cases with no file.
-4. **Phones at home:** not now. Revisit only if the volume passes what the home line and one or
-   two ISP IPs can carry.
+**Static ISP addresses ("ISP proxies"), checked on the vendors' own pages:**
+- **IPRoyal:** $2.70 per IP for 30 days (dedicated, "keeps the same IP for as long as your plan
+  lasts"); $1.80 for a 24-hour test. Traffic is included under a fair-usage policy that the page
+  does not quantify ([IPRoyal](https://iproyal.com/isp-proxies/)).
+- **Decodo:** dedicated ISP from $9.99 for 3 IPs. Fair use is up to 100 GB per IP and 10 TB per
+  billing cycle ([Decodo fair usage](https://decodo.com/faq/getting-started/fair-usage-policy)).
+- **Oxylabs:** dedicated ISP about $3.20 per IP (5 for $16), per a third-party snapshot.
+- **Webshare:** static residential from $0.30 per proxy, "up to unlimited" under fair use
+  ([Webshare](https://www.webshare.io/static-residential-proxy)). Webshare's *datacenter*
+  addresses were 69 of 100 refused by YouTube on 2026-10-28
+  ([tale-project/tale#5066](https://github.com/tale-project/tale/pull/5066)).
+- **The traffic is the provider's,** abroad. A static ISP address uses none of the owner's
+  Egyptian quota.
+
+**One fixed address per video is a requirement, and a static ISP address meets it by nature:**
+- The same October 2026 project found that through a rotating endpoint, 3 of 4 downloads got a
+  403, because the media came from a different address than the extraction.
+- Through fixed addresses, 4 of 4 downloaded.
+
+**Nothing that downloads from YouTube is 100%, whatever the address:**
+- YouTube decides which addresses it accepts, and refused part of every pool tested above.
+- yt-dlp itself breaks when YouTube changes. In late October 2026 audio downloads answered 403
+  from every network, home lines included, until yt-dlp 2026.10.26 (reported on GitHub).
+- The providers' own rules forbid getting around a platform's restrictions. IPRoyal's policy
+  (§3.2–3.3) bars circumventing "contractual or technical restrictions imposed by third-party
+  platforms" and asks users to respect those platforms' terms
+  ([IPRoyal AUP](https://iproyal.com/acceptable-use-policy/)).
+
+**Ready-made download services:** Apify actors list $0.015 to $0.25 per video
+([example](https://apify.com/khadinakbar/youtube-video-downloader)). At 100 customers posting
+three videos a day (about 9,000 videos a month) that is about $135 to $2,250 a month, and a third
+party handles every customer's video. They break when YouTube changes, too.
+
+**The only path that is stable by construction** is the official one above: the retention report
+plus the customer's own file. It downloads nothing from YouTube, so no address, quota or bot check
+is involved, and it stays inside YouTube's terms.
+
+## Recommendation (revised 2026-11-05, for the owner's decision)
+
+1. **Base, for every customer:** the official path, meaning Google's retention report and the
+   customer's own file (an upload, or a file picked from their Drive). It costs nothing per
+   customer and stays the same at scale.
+2. **Fallback, only for a video with no file:** one dedicated static ISP address, about $3 a
+   month.
+   - Test it first for 24 hours ($1.80 at IPRoyal) on 20 videos from the Contabo server.
+   - Then keep a second address at another provider for an automatic switch.
+   - Add addresses only as the volume grows.
+3. **The home line:** an optional last fallback, or dropped.
+4. **Mobile lines:** no (the owner's view, and the numbers agree).

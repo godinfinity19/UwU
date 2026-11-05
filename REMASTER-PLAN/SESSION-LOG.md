@@ -4357,3 +4357,26 @@ entries:
       docs/research/youtube-egress-options.md, with vendor pages, Egyptian carrier prices,
       yt-dlp issues 13336 and 16870, and two October 2026 pull requests from other projects.
 ```
+
+## 2026-11-05 · main · a static ISP address, checked
+
+```yaml
+entries:
+  - kind: measurement
+    what: Checked the owner's idea of a paid, static, guaranteed ISP address against vendor pages and field reports.
+    why: >-
+      He rejected mobile lines and the Egyptian quota, and asked for a respectable paid address
+      or a ready service that stays cheap at scale, verified before he buys.
+    evidence: >-
+      IPRoyal ISP $2.70 for 30 days, $1.80 for 24 hours; Decodo dedicated ISP $9.99 for 3, fair
+      use 100 GB per IP; tale-project PR 5066 (a fixed address per video, 4 of 4 against 1 of 4
+      through a rotating endpoint); IPRoyal's use policy sections 3.2 and 3.3; Apify actors at
+      $0.015 to $0.25 a video.
+  - kind: decision
+    what: The recommendation moved to the official path as the base and one static ISP address as the fallback.
+    why: >-
+      No address makes a YouTube download certain, because YouTube and yt-dlp both change and the
+      providers' rules forbid circumvention; only the path that downloads nothing from YouTube is
+      stable by construction.
+    evidence: docs/research/youtube-egress-options.md, revised section; ISSUES PRD-18.
+```
