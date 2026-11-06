@@ -9,9 +9,10 @@
  *
  * Two states, on purpose:
  *   · built — the code exists in this repository. It does NOT mean "running for
- *             you right now": the n8n adapter is built and no n8n host of ours
- *             exists today (ISSUES `INF-9`), and the Make adapter is built
- *             against Make's reference, not yet against a live account.
+ *             you right now": the n8n adapter is built, and whether an n8n host
+ *             of ours is up is a fact about a server (customer zero's, ISSUES
+ *             `INF-13`), and the Make adapter is built against Make's
+ *             reference, not yet against a live account.
  *             Whether something is up is a runtime question the Engines page
  *             answers from real rows; this file only answers whether it is
  *             written.

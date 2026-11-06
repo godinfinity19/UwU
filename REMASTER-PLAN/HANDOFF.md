@@ -338,10 +338,15 @@ The owner's EC2 instance played customer zero: Windows Server 2025 Datacenter, `
   exact price, prior assignment, the ISP and ASN, YouTube under the AUP (IPRoyal §3.2–3.3) and extending
   24 h to 30 days with the same IP. Access by IP allow-list of `13.140.173.48`, never a proxy password.
 - **Acceptance, from the engine server, within the refund window and under 400 MB:** the ASN, the
-  reputation, YouTube (`docs/research/youtube-egress-options.md`). The steps there are written for Linux
-  (`iptables` counters, `dig`, `whois`); the ADR-097 amendment of 2026-11-06 names the Windows
-  equivalents (the vendor's own traffic counter, `Resolve-DnsName`, RIPEstat's whois API), and they still
-  have to be written out step by step before the purchase.
+  reputation, YouTube. The command-level steps live only in the research run's output, outside the repo,
+  in Linux commands (`iptables` counters, `dig`, `whois`, `jq`, `/usr/bin/time`, `sed`);
+  `docs/research/youtube-egress-options.md` names the services only. The ADR-097 amendment of 2026-11-06
+  names a Windows equivalent for each (the vendor's own traffic counter, `Resolve-DnsName`, bgp.tools'
+  whois over TCP 43 from a PowerShell `TcpClient`, `ConvertFrom-Json`, `Measure-Command`, `-replace`),
+  and they still have to be written into that file step by step before the purchase. A sixth support
+  question (2026-11-06): is the one-day order refunded or replaced if the address fails our test? IPRoyal
+  refunds only an unresolved connectivity problem (within 24 h, under 500 MB), and one of its pages says
+  one-day plans are not refundable (ADR-097, amended).
 - **Kept from ADR-096:** only YouTube traffic takes the proxy, as an **HTTP** proxy; no silent fallback
   to the datacenter address (a run answers `EGRESS_DOWN` and waits); sections, not whole videos. None of
   this is code yet (no `EGRESS_DOWN` in `app/`, no clip worker).

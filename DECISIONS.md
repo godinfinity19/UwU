@@ -1120,7 +1120,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The vendors' AUPs bar circumventing a platform's technical restrictions (IPRoyal §3.2–3.3), so a breach can mean suspension without refund; the support answer in step 3 is the guard.
   - IPRoyal slows an IP beyond about 100 GB a month, so the expected 70–210 GB a month at 100 customers needs 1–3 addresses.
   - A second address at the backup vendor is added only after the first passes.
-- **Amended 2026-11-06:** the engine server runs Windows. The owner installed it himself over Contabo's Linux image (ISSUES `INF-13`). The command-level protocol exists only in the research run's output, outside the repo; `docs/research/youtube-egress-options.md` names the services, not the commands. So before the test, the protocol is written into that file with a Windows equivalent for every Linux-only step:
+- **Amended 2026-11-06:** the engine server runs Windows. The owner installed it himself over Contabo's Linux image (ISSUES `INF-13`). The command-level protocol exists only in the research run's output, outside the repo; `docs/research/youtube-egress-options.md` names the services, not the commands. So before the purchase (the 24-hour test window is no time to write commands in), the protocol is written into that file with a Windows equivalent for every Linux-only step:
   - the vendor's own traffic counter is the meter, instead of `iptables` counting rules;
   - `Resolve-DnsName` replaces `dig`;
   - bgp.tools' whois (TCP 43) is asked from PowerShell with a `TcpClient`, since Windows has no `whois`. RIPEstat's API does not replace it: the exit's origin ASN needs three independent sources that agree (RIPEstat network-info, bgp.tools, IPinfo Lite), and RIPEstat's whois is a different check (who holds the block);
@@ -1130,3 +1130,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - the common yt-dlp arguments live in a PowerShell array, not a bash array.
 
   yt-dlp (its Windows executable), deno and curl run as they are.
+- **Amended 2026-11-06, refunds:** the research run's reading of IPRoyal's own pages (2026-11-05, not re-read since) is narrower than "a replacement or a refund inside 24 hours" in step 5:
+  - its help centre refunds an ISP proxy only for an **unresolved connectivity problem**, asked within 24 hours, with total traffic at or under 500 MB;
+  - its terms (§6.9.1) refund a service that is down or defective in the first 24 hours and cannot be fixed;
+  - its llm-info page says one-day plans are not refundable.
+
+  A bad ASN, a dirty reputation or a YouTube refusal is not a connectivity problem. So step 3 gains a sixth written question: is a one-day order that fails our acceptance test refunded or replaced? Without a written yes, the test risks the one-day price (about $1.80), and the YouTube part stays well under 500 MB (`OWNER_TASKS` د-٣١).

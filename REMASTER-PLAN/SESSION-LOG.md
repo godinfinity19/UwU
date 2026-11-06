@@ -4503,3 +4503,31 @@ entries:
       stays the source, and the Notion pages say which commit they were made from.
     evidence: WORKLOG entry 54; REMASTER-PLAN/HANDOFF.md; ROADMAP current focus.
 ```
+
+## 2026-11-06 · claude/akhbar-360b68 · the Notion snapshot, and a refund question for the ISP test
+
+```yaml
+entries:
+  - kind: measurement
+    what: Wrote eight Notion pages from the repo at 7817fe2 and reviewed them together.
+    why: >-
+      The owner asked for the project recorded in Notion under the name UwU; one writer per page kept
+      each page's sources narrow, and one reviewer read all eight to catch cross-page contradictions
+      and leaks.
+    evidence: >-
+      Eight pages under the private page UwU; review found no leaked address, e-mail or key, made five
+      cross-page fixes, and reported four stale repo lines, fixed in the next commit.
+  - kind: decision
+    what: Added a sixth written support question before buying the ISP address, about refunds.
+    why: >-
+      Re-reading the research output showed IPRoyal refunds only an unresolved connectivity problem
+      within 24 hours and under 500 MB, and one of its pages says one-day plans are not refundable;
+      a failed ASN, reputation or YouTube check is not covered, so step 5's refund is not assured.
+    evidence: DECISIONS ADR-097 amended; OWNER_TASKS d-31.
+  - kind: decision
+    what: The PowerShell acceptance protocol is written before the purchase, not during the test.
+    why: >-
+      The one-day test window is too short to write and debug commands in; ISSUES PRD-18 already said
+      before the purchase, and the ADR-097 amendment now agrees.
+    evidence: DECISIONS ADR-097 amended; ISSUES PRD-18.
+```
