@@ -11,6 +11,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Changed
+- **Customer zero's server measured (2026-11-06):** `vmi3719217` runs Windows; the owner installed it himself over the Linux image. Measured from his line at 09:18 UTC:
+  - port 22 answers `OpenSSH_for_Windows_10.4` (publickey, password, keyboard-interactive), so there is no `root`;
+  - port 3389 (RDP) accepts connections, and 5678 times out.
+
+  Windows locked his account at 00:11:03 UTC after too many logon attempts (`0xd07`). `OWNER_TASKS` د-٣٠ was rewritten for Windows: the panel firewall first, then the agent's key into `administrators_authorized_keys` from an elevated PowerShell, then the username only. New rows: `SEC-49`, `ME-75`, and a §3 trap on Windows OpenSSH. ADR-097 gained a Windows equivalent for every Linux-only step of the egress acceptance test.
+- **The record brought up to date (2026-11-06):** a read-only audit compared every state-describing `.md` file with the code, the registers and git. 138 fixes, each checked a second time, went into 20 files: `CLAUDE.md`, `README.md`, `AGENTS.md`, `supabase/README.md`, `REMASTER-PLAN/README.md`, the master plan, `docs/MASTER_OVERVIEW.md`, `docs/PRD.md`, `docs/api.md`, `docs/ISREADY_SPEC.md`, three history docs, three research docs and the four registers. Three proposed fixes were dropped, with reasons.
+  - `WORKLOG.ar.md` caught up from 2026-10-24 to 2026-11-06 (entries ٤٧–٥٤; ٥٤ is the full record of the 2026-11-05/06 chat). `REMASTER-PLAN/HANDOFF.md` was rewritten for 2026-11-06.
+  - `W-4` closed as `CL-102`: its own condition, `0018` applied, was met on 2026-10-23.
+  - `BUG-23`, measured on PGlite: `supabase/seed.sql` fails on a fresh database after the 18 migrations (`23503`, `content_profile_org_fk`). `supabase/README.md` now says to skip it.
+  - `CLAUDE.md` names its six memory files, `ISSUES.md` included.
+  - ADR-096's supersession line is dated correctly: the next evening, not the same one.
 - **Production's account, and what the move left behind (2026-11-05, ADR-095):** `app/wrangler.jsonc` names the account (`account_id` `453f163f…`, Support@uwumat9.com's Account). Checked read-only from both accounts:
   - the new account holds one Worker, one Queue and one Durable Object namespace;
   - the old account's Worker still runs the minute's check (2,880 invocations in 24 h, 0 errors);

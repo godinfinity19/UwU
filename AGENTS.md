@@ -11,7 +11,9 @@ stands, what is open, how to run and check everything, and the rules that are ea
 **The owner's standing brief is `docs/PROJECT_BRIEF.md`** — how he wants the work thought about
 (accuracy, research, architecture, code, UX, security, AI), the company in brief, and what he has
 said but not yet decided. The research behind the server and licence decisions is in
-`docs/research/` (`reseller-servers.md`, `n8n-licence-two-modes.md`).
+`docs/research/` (`reseller-servers.md`, `n8n-licence-two-modes.md`); the YouTube egress research behind
+ADR-097 is `youtube-egress-options.md`, and the live-status load study behind ADR-091 is
+`live-statuses-load.md`.
 
 The owner reads Arabic: report to him in simple Egyptian Arabic. Code, identifiers and the
 project's docs stay in English unless a file is already Arabic.

@@ -4,6 +4,12 @@
 > لسه بيشاور على القديم. فمش هنعيد بناء ديزاين؛ هنحوّل الدومين ونمسح القديم.
 > وبعدها المدونة بتبقى صفحة عادية في نفس التطبيق، مش مشروع تاني.
 
+> **Status (2026-11-06).** Phase A is done another way: the apex is the Next.js app, on the same Worker
+> as the dashboard, in `app/(site)/` (ADR-063), and `uwumat9-site/` left `main` (ADR-061). Phase B, the
+> blog, is not built (`PRD-6`). Re-read it against today's code first (the next migration is `0019`;
+> `lib/plans/` and `useStudio()` are archived; the design is Liquid Glass, ADR-060). What follows is kept
+> as it was written.
+
 ---
 
 ## 1. The finding this plan is built on

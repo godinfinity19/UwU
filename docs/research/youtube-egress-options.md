@@ -119,6 +119,10 @@ is involved, and it stays inside YouTube's terms.
 
 ## Recommendation (revised 2026-11-05, for the owner's decision)
 
+> **Superseded the same evening (`ADR-097`, 2026-11-05):** the owner chose to buy one dedicated
+> static ISP address ("Vendors checked" below). The official path in point 1 did not become the
+> base; it stays an open product idea, not decided. The home line in point 3 (`ADR-096`) was replaced.
+
 1. **Base, for every customer:** the official path, meaning Google's retention report and the
    customer's own file (an upload, or a file picked from their Drive). It costs nothing per
    customer and stays the same at scale.
@@ -159,9 +163,17 @@ All prices were read on 2026-11-05 on the vendors' own pages. A judge re-read th
 - **Primary:** IPRoyal Dedicated ISP, Germany, 1 IP. Test for 24 h, then extend to 30 days.
 - **Backup:** Oxylabs Dedicated ISP, Germany.
 - **Before paying:** written support answers on prior assignment, the ASN, and YouTube under the AUP
-  (`OWNER_TASKS` د-٣١).
+  (`OWNER_TASKS` د-٣١); `ADR-097` asks two more: the exact single-IP price, and whether the 24-hour
+  order extends to 30 days with the same IP.
 
 **Acceptance protocol, from the engine server, under 400 MB:**
+
+> **2026-11-06:** the engine server runs Windows now; the owner installed it over the Linux image it
+> was bought with (ISSUES `INF-13`). The commands behind these checks come from the research run and
+> are not in this file; they assume Linux (`iptables` counters as the traffic meter, `dig -x`,
+> `whois -h bgp.tools`, yt-dlp's Linux build) and need Windows equivalents before the test runs there
+> (`ADR-097` as amended 2026-11-06, `PRD-18`).
+
 - **ASN:**
   - the exit's origin ASN is a consumer ISP's in RIPEstat network-info, bgp.tools whois and IPinfo
     Lite;

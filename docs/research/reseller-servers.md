@@ -82,6 +82,12 @@ the providers above meet it. The cheapest 8 GB tier here is ~$37–48. See open 
 - The owner's target (2–4 vCPU, 8–16 GB RAM, 50 GB SSD, well under USD 20 a month, no 12-month
   term) fits none of the providers above. Contabo, researched next, is the choice in `ADR-081`:
   reselling allowed with no programme, an ordering API, monthly terms.
+- **2026-11-05 (noted 2026-11-06):** the owner reports the company is a verified Contabo reseller,
+  and the first server was bought: customer zero's, a Cloud VPS 6 (2026) in the EU. It was ordered
+  outside the product: the adapter has no API values yet and has never met a live account (`W-31`,
+  `OWNER_TASKS` د-١٨). The owner then installed Windows on it in place of the Linux image, so n8n
+  will run on Windows directly, as on the AWS server (`W-35`, د-٣٠), not in the Docker and cloud-init
+  shape of §3.
 
 ---
 

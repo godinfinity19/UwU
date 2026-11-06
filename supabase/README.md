@@ -1,11 +1,18 @@
 # Supabase — schema, RLS & seed
 
 Apply order: **every file in `migrations/` in numeric order** (`0001_schema.sql`
-→ … → `0014_roles_enforced.sql`), then `seed.sql`. Do not hand-pick a subset —
+→ … → `0018_broker_server_writes.sql`), then `seed.sql`. Do not hand-pick a subset —
 later migrations amend earlier ones (e.g. 0003 adds `n8n_connections`, 0005 the
-`org_secrets` vault, 0013 organizations, 0014 row-level role enforcement).
+`org_secrets` vault, 0013 organizations, 0014 row-level role enforcement, 0016 the
+workspace tables, 0017–0018 server-only writes). `checks/after-0018.sql` confirms the
+last three: one row of five `true`. Production may lack `0015` (a column on the clip-era
+`posts`, `docs/OWNER_TASKS.md` د-٧): since ADR-061 nothing needs it, and applying it is harmless.
 ⚠️ The owner applies migrations by pasting them into Supabase SQL Editor —
 no automation runs DDL.
+⚠️ **On a fresh database `seed.sql` fails today** (`23503` on `content_profile_org_fk`, measured
+2026-11-06 on PGlite after all 18 migrations; ISSUES `BUG-23`): it writes rows for the demo org, and
+nothing creates that org on an empty database. Skip it until `BUG-23` closes; nothing on `main` reads
+the tables it fills.
 
 ## Option A — Supabase Cloud (default, easiest)
 1. Create a free project at [supabase.com](https://supabase.com).
@@ -17,8 +24,8 @@ no automation runs DDL.
    - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (server-only!)
 4. Put them in `app/.env.local` (see `app/.env.example`).
 5. Create your owner user: **Authentication → Users → Add user** (email + password),
-   or just sign up via the app's login page. A `profiles` row is created
-   automatically and linked to the demo org, so the seeded data appears.
+   or just sign up via the app's login page. Since 0013 the signup trigger
+   (`handle_new_user`) gives every new user an organization of their own, as its owner.
 
 ## Option B — Supabase CLI (self-host / local)
 ```bash
@@ -27,11 +34,18 @@ psql "$DATABASE_URL" -f seed.sql
 ```
 
 ## Notes
-- **RLS is on for every table.** Rows are scoped by `org_id`; a signed-in user only
-  sees their org's rows. `auth_org_id()` resolves the caller's org from `profiles`.
-- **Single-tenant v1:** the `handle_new_user` trigger assigns every new user to the
-  demo org `00000000-0000-0000-0000-000000000001` so seeded ideas/tools show up.
+- **RLS is on for every table.** Rows are scoped by `org_id` through membership
+  (`is_org_member`, 0013), so a signed-in user only sees the rows of organizations they
+  belong to; `auth_org_id()` is only their default org. Since 0017–0018 no client role
+  writes any table: the server writes with the service role, scoped by `org_id`.
+- **Multi-tenant since 0013:** `handle_new_user` creates an organization for every new
+  user. The demo org `00000000-0000-0000-0000-000000000001`, which every account shared
+  before 0013, became a real organization in that migration's backfill wherever it
+  already had rows.
 - Re-running `seed.sql` is safe: profile/settings are left untouched; ideas, tools
-  and cost scenarios are cleared for the demo org and re-inserted.
+  and cost scenarios are cleared for the demo org and re-inserted. It seeds only
+  clip-era tables, which no code on `main` has read since ADR-061.
 - Platform tokens in `platform_accounts` are stored **encrypted at the app layer**
-  (Phase 3) — the columns hold ciphertext only.
+  (Phase 3) — the columns hold ciphertext only. That table is clip-era since ADR-061;
+  the live secrets, an engine's key and webhook secret, are sealed the same way in
+  `engine_connections` (0016).

@@ -15,6 +15,10 @@
   `main`. Take what you need by path (`git checkout archive/channels-film -- app/scripts/film`).
 - **Ids it used, burned on `main`:** `ADR-094`, `W-44`, `ME-63` to `ME-70`. They come back with
   the work if it returns.
+- **A known false alarm (ISSUES `INF-15`):** TruffleHog (`--only-verified`) reports a 40-character
+  test function name in `app/scripts/film/engine/test_google_check.py` (line 42, commit `2011e54`)
+  as a working Lob key; the project never used Lob. It turned one CI run red on 2026-11-05 and comes
+  back in any full-history scan (`npm run scan:live`). How to silence it is the owner's call.
 - **Outside git:**
   - the 38-frame storyboard of "A Day in London", made by Codex on 2026-10-28 in
     `D:\UwU Ads\CHANNELS_London_v1`;

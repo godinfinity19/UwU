@@ -176,3 +176,8 @@ Supabase token in the browser's JavaScript, which today never holds it.
 - When was each grant made, and what expiry date does each console show? (Decides whether
   ClickHouse's 12 months are already running.)
 - The live-status design in §3 is a proposal until he approves it; then it becomes an ADR.
+
+> **Answered (2026-10-26):** both grants arrived around 2026-10-12, so ClickHouse's run until about
+> 2027-10-12 (`live-statuses-load.md`, "Credits, answered"). The design in §3 was measured, approved
+> as `ADR-091` with a one-minute ticket for the socket instead of the cookie on the upgrade, and seen
+> working in production on 2026-10-27 (`CL-99`).

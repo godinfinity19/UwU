@@ -30,6 +30,8 @@
 - The **database tables** of that era (`ideas`, `clips`, `posts`, `sources`, `platform_accounts`, `settings`, … and `n8n_connections`) — dormant and untyped; dropping them is OWNER_TASKS د-٨, after a backup.
 - The **lessons**: every ISSUES §3 trap and every CLAUDE.md "Harvested notes" bullet about tokens in execution data, cookie scope across hosts, SSRF on user URLs, tenant filters on the service-role client. They were learned on that code and apply to every engine server we touch next.
 - `lib/secrets` (the vault), `lib/storage` (R2), `lib/crypto` — infrastructure the broker reuses.
+  (2026-11-06: `lib/storage` left `main` later that day, in `86a9bdc`; the vault and `lib/crypto` are
+  still here.)
 
 ## Why a branch and not a folder
 

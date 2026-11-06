@@ -4424,3 +4424,82 @@ entries:
       minimum and poor third-party uptime; NetNut's domains were seized; SOAX has no static product.
     evidence: DECISIONS ADR-097 alternatives.
 ```
+
+## 2026-11-06 · claude/akhbar-360b68 · customer zero is Windows, the record brought up to date
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read the Contabo server's SSH banner and found it runs Windows, not Linux.
+    why: >-
+      Every root password and key attempt had been refused; ssh -v showed OpenSSH for Windows and
+      no root user, which explained all of them at once.
+    evidence: >-
+      Banner OpenSSH_for_Windows_10.4 Win32-OpenSSH-GitHub at about 09:18 UTC from the owner's line;
+      ports 22 and 3389 accept, 5678 times out; ISSUES INF-13, SEC-49.
+  - kind: mistake
+    what: Asked the owner for the root password over several replies before reading the server's banner.
+    why: >-
+      One ssh -v would have shown Windows in the first minute; the operating system was assumed from
+      the image the server was ordered with, and the repeated attempts went on while his account
+      ended up locked.
+    evidence: ISSUES ME-75; a section 3 trap on Windows OpenSSH.
+  - kind: decision
+    what: The owner installed Windows on customer zero's Contabo server himself, over the Linux image.
+    why: >-
+      His words on 2026-11-06; customer zero now runs n8n natively on Windows as on AWS, which is
+      still not the shape the product sells (W-35).
+    evidence: ISSUES INF-13, W-35; OWNER_TASKS d-30.
+  - kind: decision
+    what: Limit RDP and SSH to the owner's address in Contabo's firewall first, then close them behind Tailscale.
+    why: >-
+      A public RDP port draws password-guessing bots that lock the account and probe weak passwords;
+      the panel firewall is free and needs no access to the server; Tailscale Business is already bought.
+    evidence: ISSUES SEC-49; OWNER_TASKS d-30 step 1.
+  - kind: rejected
+    what: Contabo's Reset Credentials and a reinstall with a key from Secrets, for this server.
+    why: >-
+      Both act on Contabo's own images; on a self-installed Windows the reset most likely does nothing
+      (inferred, not tried), and a reinstall would wipe the Windows the owner set up.
+    evidence: OWNER_TASKS d-30 note; ISSUES INF-13.
+  - kind: measurement
+    what: Audited every state-describing Markdown file against the code, the registers and git.
+    why: >-
+      The owner asked for every .md file to be current and complete; each proposed fix was checked a
+      second time before it was applied, and reserved rows stayed with the main session.
+    evidence: >-
+      138 fixes applied in 20 files, none failed; 3 dropped with reasons; WORKLOG entries 47 to 54
+      and HANDOFF rewritten; CHANGELOG 2026-11-06.
+  - kind: rejected
+    what: Three proposed doc fixes, a new label on a historical README row and two glossary entries.
+    why: >-
+      History only gets dated notes, never a new label; glossary gaps go to the domain-modeling
+      skill per docs/agents/domain.md, and one entry would have frozen a decision already reversed once.
+    evidence: Audit group constitution, dropped items 28, 33 and 34.
+  - kind: measurement
+    what: Ran supabase/seed.sql on a fresh PGlite database after all 18 migrations, and it failed.
+    why: >-
+      The audit inferred the failure from the SQL; a real run turns an inference into a fact before it
+      becomes a register row.
+    evidence: >-
+      SQLSTATE 23503 on content_profile_org_fk; ISSUES BUG-23; supabase/README.md now says to skip
+      the seed.
+  - kind: deviation
+    what: Ran that probe from a scratch script against the main checkout's installed PGlite.
+    why: >-
+      The worktree has no node_modules, and installing them only for one probe was not worth it; the
+      script mirrors the SQL harness's baseline and touched nothing in the main checkout.
+    evidence: app/src/test/sql/harness.ts freshDatabase; ISSUES BUG-23.
+  - kind: decision
+    what: Closed W-4 as CL-102.
+    why: >-
+      Its own closing condition, migration 0018 applied, was met on 2026-10-23; the row stayed open
+      only because nobody had read it again.
+    evidence: ISSUES CL-102, CL-65.
+  - kind: decision
+    what: The record of this session goes to WORKLOG, HANDOFF and a private Notion snapshot named UwU.
+    why: >-
+      The owner asked for everything recorded and also in Notion under the project's name; the repo
+      stays the source, and the Notion pages say which commit they were made from.
+    evidence: WORKLOG entry 54; REMASTER-PLAN/HANDOFF.md; ROADMAP current focus.
+```

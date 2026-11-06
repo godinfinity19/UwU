@@ -1,14 +1,14 @@
 # UwUMat9 · the automation control plane
 
-An **engine-agnostic automation control plane** («طبقة التحكم في الأتمتة», ADR-079), in English and Arabic — English primary, Arabic complete (ADR-057). A business owner connects the automation engine they already run (**n8n** or **Make** today; **Zapier** and **Albato** when their adapters land) or takes a server through us that they own and we administer (ADR-056); we install a workflow from the catalogue — or build one with them — ask for exactly the permissions it needs, and show them a simple control panel while it runs.
+An **engine-agnostic automation control plane** («طبقة التحكم في الأتمتة», ADR-079), in English and Arabic — English primary, Arabic complete (ADR-057). A business owner connects the automation engine they already run (**n8n** or **Make** today; **Zapier** and **Albato** when their adapters land) or takes a server through us, rented for them alone from our own hosting account, where we run the engine closed (managed) or they install it themselves and can revoke our access (self-managed) (ADR-080, ADR-081); we install a workflow from the catalogue — or build one with them — ask for exactly the permissions it needs, and show them a simple control panel while it runs.
 
 > **Core architectural law:** the platform (`app/`) is **100% independent of `n8n`**. Engines are external targets behind one port (`lib/engines/port.ts`); heavy media tooling is an on-demand add-on on a customer's server, never part of the base stack.
 
-> **Status (2026-10-23, ADR-061):** the code is the product (named the control plane by ADR-079). Built: the control plane on Cloudflare Workers + Supabase; the workspace tables (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`, migration 0016); the `AutomationEnginePort` with two adapters, n8n and Make (ADR-065); the template catalogue (six entries, all **Soon**); a dashboard of engines, workflows, runs, servers, team, billing, settings. Not built, shown locked (ADR-058): Zapier/Albato adapters, any template builder, capability slots, server provisioning, billing. The clip factory this repository used to be lives on branch `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`. No engine server of our own exists yet (`INF-9`) — a Make account needs none, which makes it the first end-to-end test (`OWNER_TASKS` د-١١).
+> **Status (2026-10-23, ADR-061):** the code is the product (named the control plane by ADR-079). Built: the control plane on Cloudflare Workers + Supabase; the workspace tables (`engine_connections` · `workflow_installs` · `workflow_runs` · `managed_servers`, migration 0016); the `AutomationEnginePort` with two adapters, n8n and Make (ADR-065); the template catalogue (six entries, all **Soon**); a dashboard of engines, workflows, runs, servers, team, billing, settings. Not built, shown locked (ADR-058): Zapier/Albato adapters, any template builder, capability slots, server provisioning, billing. The clip factory this repository used to be lives on branch `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`. Customer zero, the owner's own channel, has had an engine server since 2026-10-25 (`INF-9` → `CL-90`): n8n on his AWS server, reached through a Cloudflare Tunnel until its name stopped resolving with the zone move of 2026-11-03 (`INF-13`); it is moving to a Contabo server bought on 2026-11-05, with no n8n on it yet. A Make account needs no server and is still untried on a live account (`W-22`, `OWNER_TASKS` د-١١).
 
 | | what | where it runs |
 |---|---|---|
-| `app/` | Next.js 15.5 · React 19 — public site **and** dashboard | **Cloudflare Workers** (`uwumat9.com` & `dashboard.uwumat9.com`) |
+| `app/` | Next.js 15.5 · React 19 — public site **and** dashboard | **Cloudflare Workers**: the Worker `uwumat9-app` on the company's account since 2026-11-03, ADR-095 (`uwumat9.com` & `dashboard.uwumat9.com`) |
 | `supabase/` | schema + RLS + the `org_secrets` vault | Supabase project |
 
 Supporting: `REMASTER-PLAN/UWUMAT3-BROKER-MASTER-PLAN.ar.md` (the master plan), `scripts/` (the gates and git hooks), `docs/` (PRD, overview, API, owner tasks).
@@ -43,7 +43,7 @@ cd app && npm test && npm run typecheck && npm run lint && npm run build
 node scripts/check-dead-classes.mjs        # from the repo root
 ```
 
-**The fourth one is not optional and is easy to skip.** `app/tailwind.config.ts`
+**The fifth one is not optional and is easy to skip.** `app/tailwind.config.ts`
 *replaces* Tailwind's `spacing`, `fontSize`, `colors`, `borderRadius` and
 `letterSpacing` scales, so a class outside a replaced scale emits **zero CSS**
 while `tsc`, `eslint` and `next build` all report success and the element renders
@@ -60,11 +60,16 @@ hosts answer. From a terminal: `gh workflow run deploy.yml --ref main -f confirm
 
 It needs four repository secrets, set once (`docs/OWNER_TASKS.md` د-٦): `CLOUDFLARE_API_TOKEN`
 (template "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`, `NEXT_PUBLIC_SUPABASE_URL`,
-`NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`. The Worker lands on the account named by `account_id` in
+`app/wrangler.jsonc` (the company's account, ADR-095), whatever `CLOUDFLARE_ACCOUNT_ID` says
+(read in wrangler's code, not yet seen in a run). The token set on 2026-10-22 predates that move,
+so a token scoped to that account replaces it first (`docs/OWNER_TASKS.md` د-٢٩), and no Deploy
+runs before then (`ISSUES.md` `INF-14`).
 
-A deploy from a laptop still works — `cd app && npm run cf:build && npm run cf:deploy` with a
-`wrangler login` — but it ships whatever is on that disk, committed or not, so it is the fallback,
-not the path. Never deploy from the cloud sandbox: it cannot reach Google Fonts and its builds carry
+A deploy from a laptop still runs — `cd app && npm run cf:build && npm run cf:deploy` with a
+`wrangler login` — but it ships whatever is on that disk, committed or not, and OpenNext bakes the
+local `.env*` files into the bundle (`ISSUES.md` `SEC-48`), so since ADR-095 production is never
+deployed that way. Never deploy from the cloud sandbox: it cannot reach Google Fonts and its builds carry
 mocked font files (`ISSUES.md` §3).
 
 Secrets are Worker secrets (`wrangler secret put …`); local ones live in `app/.dev.vars`, which
@@ -80,24 +85,28 @@ This repository documents *why*, not only *what*. Read in this order:
 | file | what it holds |
 |---|---|
 | **`CLAUDE.md`** | the engineering constitution — architecture rules, conventions, the binding design contract, security model. Start here. |
-| **`DECISIONS.md`** | every architectural decision as an ADR, newest first, each with the alternatives that were rejected and why |
+| **`ISSUES.md`** | the living register — what is broken now, the traps that recur, weak logic, and the mistakes already made; every session reads it before touching anything (`CLAUDE.md` §0) |
+| **`DECISIONS.md`** | every architectural decision as an ADR, the newest at the bottom, each with the alternatives that were rejected and why |
 | **`ROADMAP.md`** | current focus, done log, lessons learned, and an honest tech-debt list |
 | **`CHANGELOG.md`** | what changed, under `[Unreleased]` |
 | `docs/PRD.md` | the design-free product spec — what each page must do |
 | `docs/MASTER_OVERVIEW.md` | the system map |
-| `docs/api.md` · `docs/agent.md` | HTTP surface · the AI agent's tools and guardrails |
+| `docs/api.md` | the HTTP surface (`docs/agent.md` retired with the content assistant, ADR-061) |
 
 ---
 
 ## Security, briefly
 
 Only bootstrap credentials live in the environment (Supabase URL + keys,
-`TOKEN_ENCRYPTION_KEY`). Every other secret — platform tokens, API keys — lives
-AES-256-GCM encrypted in the `org_secrets` vault, which is service-role only and
-readable through exactly one module (`app/src/lib/secrets/`).
+`TOKEN_ENCRYPTION_KEY`). A customer's secrets are stored
+AES-256-GCM encrypted and written by the server only: an engine's API key and webhook
+secret in `engine_connections` (migration 0016), the clip era's platform tokens in the
+`org_secrets` vault, which is service-role only, readable through exactly one module
+(`app/src/lib/secrets/`), and without a caller since ADR-061 (`ISSUES.md` `W-18`).
 
 The master key is rotatable: ciphertext names the key that sealed it
-(`v2.<keyId>.…`), and Settings carries the four-step runbook (ADR-044).
+(`v2.<keyId>.…`); its button is on the platform administrators' page `/platform` (ADR-087),
+and the four-step runbook is in `docs/OWNER_TASKS.md` د-١٤ (ADR-044).
 
 **Never commit a real secret.** Two gates enforce that, and they are deliberately
 different from each other:

@@ -284,7 +284,7 @@ All three must be green. `check-dead-classes.mjs` is the only gate that catches 
 Tailwind class emitting zero CSS — typecheck, lint and build all stay green while
 the element renders unstyled. See `CLAUDE.md`.
 
-Do **not** run `deploy.ps1`. Deployment is the main session's call.
+Do **not** deploy. Deployment is the `Deploy` workflow on `main`, the main session's call with the owner's OK (ADR-059); a hand deploy bakes the local `.env*` files into the bundle (`SEC-48`).
 
 ---
 
@@ -318,14 +318,14 @@ NEXT:      <the step you believe should run next, and why>
 | Step | What | State | Blocker |
 |---|---|---|---|
 | S1 | Unblock AI crawlers | **NOTHING TO DO** (re-measured 2026-10-24) | training stays the owner's call (ب-٢) |
-| S2 | Baseline scan | **NEEDS-OWNER** | `npx isreadyai` needs the open internet — the sandbox cannot reach the site |
+| S2 | Baseline scan | **NEEDS-OWNER** | `npx isreadyai` needs the open internet — the sandbox cannot reach the site. *(2026-11-06: sessions now run on the owner's PC with the open internet, so the reach is no longer the blocker; `npx isreadyai` downloads a third-party package, so running it stays his call.)* |
 | S3 | Real 404 | **DONE** (measured) | — |
-| S4 | robots + sitemap | **DONE** (ADR-078) | live after the next deploy |
-| S5 | JSON-LD | **DONE** (ADR-078) | live after the next deploy |
-| S6 | Metadata sweep | **DONE** (ADR-078) | live after the next deploy |
-| S7 | llms.txt | **DONE** (ADR-078) | live after the next deploy |
+| S4 | robots + sitemap | **DONE** (ADR-078) | — (live since the deploy of `60ab3bd`, 2026-10-24) |
+| S5 | JSON-LD | **DONE** (ADR-078) | — (live since the deploy of `60ab3bd`, 2026-10-24) |
+| S6 | Metadata sweep | **DONE** (ADR-078) | — (live since the deploy of `60ab3bd`, 2026-10-24) |
+| S7 | llms.txt | **DONE** (ADR-078) | — (live since the deploy of `60ab3bd`, 2026-10-24) |
 | S8 | Rendering check | **DONE** (measured) | — |
-| S9 | Re-scan | BLOCKED | the deploy, then S2's command from the owner's machine |
+| S9 | Re-scan | BLOCKED | S2's command from the owner's machine (the deploy it waited for was `60ab3bd`, 2026-10-24) |
 
 ## 8. Findings
 

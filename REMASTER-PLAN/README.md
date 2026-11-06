@@ -25,17 +25,19 @@
 |---|---|
 | `SESSION-BRIEF.md` | موجز الاستئناف — اقرأه أولًا في كل جلسة phase0 |
 | `PHASE0-COMPLETION.en.md` | خطة الإكمال STEP 1–9 (بنية WHY/AGREED/NEED/ROUTE/NOT) |
-| `STOP3-isolation.en.md` | بريف STOP ③ الحالي (العزل) |
+| `STOP3-isolation.en.md` | بريف STOP ③ (العزل) — قواعده (شبكة مجزّأة، لا مفتاح كوني، لا `root`) هي اللي أي سيرفر n8n نديره لعميل يتبني بيها (`ISSUES` `CL-39`) |
 | `STOP2-security-scanners.en.md` | ريبورت STOP ② — مكتمل، مرجع فقط |
 | `PHASE0-LOGIC-SPEC.md` | قبل/بعد لكل عيب — أرقامه SEC محلية (شاهد لافتة الأعلى) |
 | `PHASE0-CH2-CH3-DESIGN.en.md` | تصميم الفصلين ٢ و٣ (التذاكر + إزالة المفتاح الكوني) |
 | `PHASE0-EXECUTION-CONTRACT.en.md` | العقد التنفيذي: القيود والممنوعات |
-| `HANDOFF.md` | تسليم بلا سياق — يُمسح حين يصبح قديمًا، لا يُصان |
+| `HANDOFF.md` | نقطة البداية لأي بيئة أو موديل جديد (`AGENTS.md`): الشغل واقف فين، والمفتوح، وإزاي يتشغّل ويتفحص كل حاجة. مش من الوثائق المعتمدة (`CLAUDE.md` §11)، و`ISSUES.md` بيكسب لو اختلفوا؛ بيتكتب من جديد لما يقدم |
+| `HANDOFF-2026-10-27.md` | تسليم كامل من Claude Desktop لـClaude Code يوم 2026-10-27 — مرجع بتاريخه |
 | `SESSION-LOG.md` | سجل إلحاقي: كل entry له why + evidence |
 | `MASTER-EXEC-phase0.md` | خطة التنفيذ المُصحَّحة (تنسخ MASTER-PLAN) |
 | `MASTER-PROMPT-phase0.md` | الدستور + قوانين Graphify لهذه المرحلة |
 | `MASTER-PLAN-phase0.md` | ⚠️ مهجور تاريخيًا — بقيت خططه سارية فقط عبر EXEC؛ لا تنفّذ منه مباشرة |
 | `PROMPT-security-tooling.md` | بريف أدوات الفحص — جزئيًا سبقته STOP2 (Sentry: لا الآن) |
+| `UWUMAT3-BROKER-MASTER-PLAN.ar.md` | الخطة الهندسية الشاملة للمنتج (`CLAUDE.md` §0.1) — حالتها مكتوبة يوم 2026-10-22، والحالة النهارده في `ISSUES.md` و`ROADMAP.md` |
 
 **قاعدة التحديث:** عدِّل في المعتمد فقط، ثم انسخ للمرآة:
 ```powershell

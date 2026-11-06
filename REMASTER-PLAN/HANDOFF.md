@@ -1,94 +1,95 @@
-# HANDOFF — UwUMat9, 2026-10-24 (21:15 Cairo), updated 2026-10-25 (the factory hero) and 2026-10-27 (live statuses, the machine's tools)
+# HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> Written by the Claude session that worked on 2026-10-24 in a cloud sandbox (claude.ai), so
-> the work continues **in any environment and with any model**: OpenCode or Claude Code on the
-> owner's Windows machine, with his own Anthropic API key.
-> Every fact below was measured at `c4dd865` or later, not remembered; where something is not
-> verified, it says so.
+> **Rewritten on 2026-11-06** by the Claude Code session on the owner's Windows machine (worktree
+> `claude/akhbar-360b68`), from the registers, the record of the 2026-11-05/06 session and live probes.
+> Present-tense facts come from the registers, the record of that session and probes on 2026-11-05 and
+> 2026-11-06; anything older or not checked again is dated or marked as not verified.
+> History: first written on 2026-10-24 (21:15 Cairo) in a cloud sandbox, so the work could continue in
+> any environment and with any model; updated on 2026-10-25 (the factory hero) and 2026-10-27 (live
+> statuses, the machine's tools). It replaced the handoff of 2026-08-05.
 >
 > This file is **not** one of the canonical docs (`CLAUDE.md` §11). It is a starting point.
 > `ISSUES.md` is the living register and always wins. When this goes stale, rewrite or delete it.
-> (It replaces the handoff of 2026-08-05, which described the `phase0-security` worktree era.)
 >
-> **The latest master handoff is `REMASTER-PLAN/HANDOFF-2026-10-27.md`** (Claude Desktop to Claude
-> Code, after live statuses reached production). Read it first; this file keeps the durable facts.
+> `REMASTER-PLAN/HANDOFF-2026-10-27.md` (Claude Desktop to Claude Code) is a snapshot of 2026-10-27.
+> Its git state (`b920aed`), its production commit (`3331b05`), its "n8n-zero Connected" and its next
+> step (`W-40`, closed as `CL-100` that day) are all out of date: read it for history only. The owner's
+> own log, in Arabic, is `WORKLOG.ar.md`; its entry ٥٤ is the full record of the 2026-11-05/06 session.
 
 ---
 
-## الجزء أ · للمالك (زاك): تشغيل المشروع من OpenCode بمفتاح Anthropic
+## الجزء أ · للمالك (زاك)
 
-**ليه المفتاح مش شغّال هنا؟** تطبيق Claude (الشات على الويب أو الكمبيوتر) بيشتغل بحسابك واشتراكك،
-مش بمفتاح API. المفتاح بيشتغل في أدوات زي **OpenCode** أو **Claude Code** في الترمينال. الاتنين
-بيشتغلوا على نفس فولدر المشروع اللي على جهازك.
-
-### ١) حدّث نسخة المشروع على جهازك (مرة واحدة)
-المشروع على جهازك في `D:\n8n ERP ZAC CODES`، على الفرع `main`، وكان **متأخر ٩٨ كوميت** عن GitHub
-(اتقاس 21:05 من ملفات `.git`). افتح PowerShell:
+### ١) حدّث نسخة المشروع على جهازك
+نسختك في `D:\n8n ERP ZAC CODES` على الفرع `main` عند `10496cf`، يعني ورا GitHub بكوميت واحد (`3535091`)، وهتتأخر
+أكتر بكوميت التوثيق اللي بعده (اتقاس ٦ نوفمبر). افتح PowerShell:
 ```powershell
 cd "D:\n8n ERP ZAC CODES"
-git status                       # لازم يقول: nothing to commit, working tree clean
+git status                       # مفيش ملف متعدّل (modified)؛ الملفات اللي مش متتبَّعة بتاعتك عادي
 git pull --ff-only origin main
 npm run setup                    # بيسطّب حزم app وبيركّب الـhooks
 ```
 لو `git status` طلّع ملفات متعدّلة: **ماتعملش pull**، وابعت النتيجة للموديل يقرّر معاك.
 
-### ٢) OpenCode بمفتاحك
-1. **التثبيت:** `npm install -g opencode-ai` (أو `scoop install opencode` أو `choco install opencode`).
-   موقعهم بينصح بـ WSL على الويندوز عشان أحسن أداء، بس الويندوز العادي شغّال.
-2. **افتحه في المشروع:**
-   ```powershell
-   cd "D:\n8n ERP ZAC CODES"
-   opencode
-   ```
-3. **المفتاح:** جوّه OpenCode اكتب `/connect` ← اختار **Anthropic** ← الصق مفتاحك. المفتاح بيتعمل من
-   Claude Console (`platform.claude.com` ← API keys). OpenCode بيحفظه على جهازك في
-   `~/.local/share/opencode/auth.json`. **ماتحطّوش في أي ملف جوّه المشروع، ولا تبعته في أي شات.**
-4. **الموديل:** اكتب `/models` واختار:
-   - `anthropic/claude-opus-5-5`: الأقوى، ومناسب للمشروع ده (قرارات معمارية وأمان وتصميم).
-   - `anthropic/claude-sonnet-5-5`: أرخص، للمهام الصغيرة.
-5. **قواعد المشروع بتتحمّل لوحدها:** المشروع فيه `opencode.json` بيخلّي OpenCode يقرا `CLAUDE.md`
-   (دستور المشروع) مع كل جلسة. وكمان `AGENTS.md` بيوجّه أي موديل للملف ده الأول.
-6. **أول رسالة تبعتها للموديل:**
-   > اقرأ `REMASTER-PLAN/HANDOFF.md` ثم `ISSUES.md` و`ROADMAP.md`. قولّي بالعربي البسيط وصلنا لفين
-   > والخطوة الجاية إيه. ماتعدّلش أي ملف لسه.
+### ٢) الأدوات اللي بتشتغل بيها
+- **Claude Code جوّه تطبيق Claude** (تبويب Code): ده اللي اشتغلنا بيه ٥ و٦ نوفمبر. بيقرا `CLAUDE.md` لوحده، وإعدادات Claude Desktop
+  على الـAPI مكتوبة في `docs/CLAUDE_DESKTOP.md` (`ADR-092`). ولو عايزه في الترمينال: `winget install Anthropic.ClaudeCode`، وبعدين
+  `cd "D:\n8n ERP ZAC CODES"` ثم `claude`.
+- **OpenCode بمفتاحك** (بديل؛ الخطوات دي اتكتبت ٢٤ أكتوبر ومااتراجعتش من ساعتها):
+  1. **التثبيت:** `npm install -g opencode-ai` (أو `scoop install opencode` أو `choco install opencode`).
+  2. **افتحه في المشروع:** `cd "D:\n8n ERP ZAC CODES"` ثم `opencode`.
+  3. **المفتاح:** جوّه OpenCode اكتب `/connect` ← اختار **Anthropic** ← الصق مفتاحك. المفتاح بيتعمل من Claude Console
+     (`platform.claude.com` ← API keys)، وOpenCode بيحفظه على جهازك في `~/.local/share/opencode/auth.json`. **ماتحطّوش في أي ملف
+     جوّه المشروع، ولا تبعته في أي شات.**
+  4. **الموديل:** اكتب `/models`: `anthropic/claude-opus-5-5` للقرارات الكبيرة (معمارية وأمان وتصميم)، و`anthropic/claude-sonnet-5-5`
+     أرخص للمهام الصغيرة.
+  5. **قواعد المشروع بتتحمّل لوحدها:** `opencode.json` بيخلّي OpenCode يقرا `CLAUDE.md` مع كل جلسة، و`AGENTS.md` بيوجّه أي موديل للملف ده.
+  6. **التكلفة:** `CLAUDE.md` بقى حوالي ٩٩ كيلوبايت (اتقاس ٦ نوفمبر)، وبيتبعت مع كل رسالة. لو التكلفة عالية، شيل سطر `instructions`
+     من `opencode.json`، وقول للموديل يقرا `CLAUDE.md` بنفسه أول كل جلسة.
+- **أول رسالة لأي موديل جديد:**
+  > اقرأ `REMASTER-PLAN/HANDOFF.md` ثم `ISSUES.md` و`ROADMAP.md`. قولّي بالعربي البسيط وصلنا لفين والخطوة الجاية إيه.
+  > ماتعدّلش أي ملف لسه.
 
-**التكلفة:** الدفع بالتوكن من رصيد الـConsole. `CLAUDE.md` حوالي ٥٣ كيلوبايت (تقريبًا ١٤ ألف توكن)،
-وبيتبعت مع كل رسالة. لو التكلفة عالية، شيل سطر `instructions` من `opencode.json`، وقول للموديل يقرا
-`CLAUDE.md` بنفسه أول كل جلسة.
-
-### ٣) Blender MCP مع OpenCode (عشان صورة البطل)
-- اعمل خطوات `docs/OWNER_TASKS.md` د-١٩ من **١ لـ٣** زي ما هي: بلندر، وuv، والإضافة جوّه بلندر.
-- **بدل خطوة ٤** (اللي كانت لتطبيق Claude) حط ده في ملف الإعدادات العام بتاع OpenCode
-  `C:\Users\MSi\.config\opencode\opencode.json` (في مجلد المستخدم بتاعك؛ لو الملف فيه حاجة، ضيف `mcp` جنبها):
-  ```json
-  {
-    "$schema": "https://opencode.ai/config.json",
-    "mcp": {
-      "blender": {
-        "type": "local",
-        "command": ["cmd", "/c", "uvx", "mcp-for-blender"],
-        "enabled": true,
-        "environment": { "DISABLE_TELEMETRY": "true" }
-      }
+### ٣) Blender MCP (لو رجعت لصورة البطل)
+مش محتاجه دلوقتي: البطل خلص واتنشر (`ADR-086`)، ود-١٩ اتعمل. لو احتجته: خطوات `docs/OWNER_TASKS.md` د-١٩ من ١ لـ٣، وبدل خطوة ٤
+حط ده في ملف الإعدادات العام بتاع OpenCode `C:\Users\MSi\.config\opencode\opencode.json` (لو الملف فيه حاجة، ضيف `mcp` جنبها):
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "blender": {
+      "type": "local",
+      "command": ["cmd", "/c", "uvx", "mcp-for-blender"],
+      "enabled": true,
+      "environment": { "DISABLE_TELEMETRY": "true" }
     }
   }
-  ```
-- افتح بلندر ← اضغط **N** ← تبويب **MCP for Blender** ← **Start MCP Server** ← وبعدها افتح `opencode`.
-- **احفظ شغلك في بلندر الأول.** الإضافة بتشغّل كود بايثون من غير كلمة سر على `localhost:9876`،
-  فماتفتحش البورت ده لبرّه جهازك.
+}
+```
+وبعدها: افتح بلندر ← **N** ← تبويب **MCP for Blender** ← **Start MCP Server**، وبعدين `opencode`. **احفظ شغلك في بلندر الأول.**
+الإضافة بتشغّل كود بايثون من غير كلمة سر على `localhost:9876`، فماتفتحش البورت ده لبرّه جهازك.
 
-### ٤) بديل أسهل: Claude Code بنفس المفتاح
-المشروع متبني على Claude Code أصلًا: `CLAUDE.md`، و`.claude/settings.json`، وإضافة UX skills.
-- **التثبيت:** `winget install Anthropic.ClaudeCode` (أو في PowerShell: `irm https://claude.ai/install.ps1 | iex`).
-- **التشغيل:** `cd "D:\n8n ERP ZAC CODES"` ثم `claude`. اختار الدخول بحساب **Claude Console** (رصيد API)،
-  أو حط المفتاح في متغير البيئة `ANTHROPIC_API_KEY` وهو هيسألك توافق عليه.
-- بيقرا `CLAUDE.md` لوحده، ومش محتاج `opencode.json`.
-
-### ٥) حدود ثابتة مهما كان البرنامج أو الموديل
-- **النشر بموافقتك بس.** بيتعمل من GitHub ← Actions ← **Deploy** ← اكتب `deploy` في خانة التأكيد.
-  الخطوة دي بتعيد كل الفحوصات قبل ما تنشر.
+### ٤) حدود ثابتة مهما كان البرنامج أو الموديل
+- **النشر بموافقتك الصريحة بس**، ومن GitHub ← Actions ← **Deploy** ← اكتب `deploy` في خانة التأكيد. الخطوة دي بتعيد كل الفحوصات قبل
+  ما تنشر. **ودلوقتي مفيش نشر قبل د-٢٩** (توكن لحساب Support@).
+- **مفيش نشر من الجهاز أبدًا** (`npm run cf:deploy`): بيحط مفاتيح `app/.env.local` جوّه كود الـWorker، وده اللي حصل في نشرة ٣ نوفمبر
+  (`SEC-48`، `ADR-095`).
+- **الباسوردات بتكتبها إنت بس** (في التيرمنال أو الـRDP أو اللوحات)، والموديل بياخد اسم المستخدم بس، أبدًا الباسورد ولا التوكن.
 - **الموديل مايقراش ملفات الأسرار:** `app/.dev.vars`، `app/.env.local`، `R2-CREDENTIALS.txt`.
-- **مفيش توليد صور أو فيديو مدفوع** غير بموافقتك.
+- **مفيش مسح** لأي حاجة غير بعد ما الموديل يشرحها (هي إيه، وليه، وإيه اللي يحصل لو اتمسحت أو فضلت) وإنت توافق. و`reels-clips`
+  مايتمسحش.
+- **مفيش شرا، ولا توليد صور أو فيديو مدفوع،** غير بموافقتك.
+
+### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`)
+1. **د-٣٠:** فايروول Contabo يسمح بـ3389 و22 من عنوان بيتك بس، وبعدين مفتاح الموديل في `administrators_authorized_keys` من
+   PowerShell كأدمن (بالـRDP، أو من شاشة VNC لو الحساب لسه مقفول)، وتبعت اسم المستخدم بس. ورخصة Windows اللي سطّبته قرارك.
+2. **Tailscale:** توافق على السيرفر مرة واحدة من اللينك، بعد ما المفتاح يشتغل.
+3. **د-٢٨:** سجل CNAME واحد لـ`n8n-zero` في زون Support@، بعد ما يوصلك معرّف الـTunnel.
+4. **د-٢٩:** توكن Cloudflare لحساب Support@ في GitHub، وتأكيد إن الحساب على Workers Paid، وموافقة صريحة على النشر.
+5. **د-٣١:** خمس أسئلة مكتوبة لدعم IPRoyal، وبعدها (لو الردود مناسبة) شرا IP واحد مخصّص في ألمانيا بالكارت.
+6. **د-١:** تغيير المفاتيح المكشوفة بعد أول نشرة.
+7. **قرارات:** أيوه أو لأ على كل حاجة في الحساب القديم بعد الشرح؛ والطريق الرسمي ليوتيوب (تقرير الاحتفاظ وملف العميل)؛ وهل تشغيل
+   «ultracode» إذن بالمساعدين الفرعيين. **ومفتوح من قبل:** د-٢٢ ود-٢٤ ود-١٨ ود-٢٠ ود-١٦ ود-١-ب، وإيميل ترخيص n8n (`PRD-11`).
 
 ---
 
@@ -97,103 +98,134 @@ npm run setup                    # بيسطّب حزم app وبيركّب الـ
 ### 0 · The ninety-second version
 
 UwUMat9 is an **engine-agnostic automation control plane** (Next.js 15.5 + React 19 on Cloudflare
-Workers through OpenNext, Supabase for DB/Auth/vault). Read `CLAUDE.md` §0 and §0.1 before
-anything; it is the law of the project. Today (2026-10-24) the site became twenty pages with a
-nine-screen landing, the glass went 90% clear with contrast measured on real pixels, the brand
-line became "Control the Eco", and the reseller path got a hosting port with a Contabo adapter.
-**Update 2026-10-25:** the hero is now the owner's own design — the automation factory from his
-production pack, built in Blender from code and published as a still plus a transparent loop
-(§4, ADR-086; `PRD-16` → `CL-84`). **It is live since 2026-10-25** (`6dfef8f`, on his OK).
-**Nothing deploys without his explicit OK.**
+Workers through OpenNext; Supabase for the database, auth and the vault). Read `CLAUDE.md` §0 and §0.1
+before anything; it is the law of the project. The product runs: the public site, the dashboard, the
+n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` page (ADR-087). The work of
+2026-11-05/06 is infrastructure, not features:
 
-### 1 · Where things are
+1. **Production moved to the company's Cloudflare account** ("Support@uwumat9.com's Account", ADR-095),
+   by hand: the zone and a hand-built bundle on 2026-11-03, the five Worker secrets on 2026-11-05. The
+   bundle that serves is still that hand build (`/api/health` answers `"commit":null`), and it carries
+   the values of `app/.env.local` (`SEC-48`). One Deploy replaces it, and that waits on a token scoped to
+   the new account (`OWNER_TASKS` د-٢٩).
+2. **Customer zero** moves from the AWS server to the Contabo VPS `vmi3719217`, which the owner turned
+   into a Windows server himself. n8n is not installed on it yet, the agent's key is not on it (د-٣٠), and
+   `n8n-zero.uwumat9.com` does not resolve (`INF-13`).
+3. **YouTube egress** for the first template (`content-repost`) is one bought, dedicated static ISP
+   address (ADR-097): IPRoyal Germany first, Oxylabs as the backup, bought only after written support
+   answers (د-٣١).
+
+**Nothing deploys, is bought or is deleted without the owner's explicit OK.**
+
+### 1 · Where things are (2026-11-06)
 
 | | |
 |---|---|
-| Repository | `github.com/godinfinity19/UwU` — default branch **`main`** |
-| `main` | includes ADR-093 (the logo's own colours) and ADR-091 (live statuses, amended twice); check CI on GitHub |
-| Production | **`https://dashboard.uwumat9.com/api/health` names the live commit.** On 2026-10-27 it was **`3331b05`** (Deploy run `40475684491`): ADR-093's colours and ADR-091's live statuses, seen working (`CL-99`). Before it: `f7f6fee` (run `40383685956`), `babe3b9`, `0c7794b` (run `40289247211`), `2d0ddaf` (run `40225831794`) and `6dfef8f` (run `40173936242`) |
-| Owner's checkout | `D:\n8n ERP ZAC CODES` (Windows), up to date with `origin/main` as of 2026-10-27. Untracked there and his, never to be committed: his personal and company PDFs, `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables). Stage files by name |
-| Owner's git identity | `godinfinity19 <godinfinity19@gmail.com>`; `core.hooksPath = scripts/hooks` |
+| Repository | `github.com/godinfinity19/UwU` (private), default branch **`main`** |
+| `origin/main` | `3535091` (docs; pushed 2026-11-05 22:31 UTC; CI run `42122161110` green). Since `0cc0213`, the last deployed commit, the only change under `app/` is the `account_id` line in `app/wrangler.jsonc`. The register edits of 2026-11-06 and this file go into the next docs commit |
+| Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
+| Last Deploy | run `40514322219`, 2026-10-27 13:41 UTC, shipped `0cc0213` to the **old** account. None since |
+| Old account | the personal account `3a2f73a9…`. Its cron is empty (`schedules: []`); its last invocations were in the 14:00 UTC hour of 2026-11-05. It still holds the UwU leftovers: the old Worker with 10 secrets, its Queue, its Durable Object namespace, the Tunnel `customer-zero`, and the R2 bucket `reels-clips` (empty, kept on the owner's word). Each leftover is deleted only after an explanation and his yes; `reels-clips` never |
+| Customer zero | Contabo `vmi3719217`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
+| Owner's checkout | `D:\n8n ERP ZAC CODES` on `main` at `10496cf`, one commit behind `origin/main` (`git worktree list`, 2026-11-06). Untracked there and his, never to be committed (as listed on 2026-10-27; the 2026-11-05 sweep saw the same kind of files): his personal and company PDFs, `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables). Stage files by name. Claude Code sessions also work in worktrees under `.claude/worktrees/` (2026-11-05/06: `claude/akhbar-360b68`, pushed with `git push origin HEAD:main`) |
+| Owner's git identity | `godinfinity19`; `core.hooksPath = scripts/hooks`, the hooks of the main checkout |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |
+| Notion | a page "UwU" (`410dc3ed-41de-810f-ab46-e36da4374b61`) was created on 2026-11-06 as a draft, to mirror the project for the owner; its sub-pages come after the push (not verified when this was written) |
 
 Commits made on the owner's machine carry his identity (Claude Code adds a `Co-Authored-By`
 trailer); two from 2026-10-24 were authored as `Claude <noreply@anthropic.com>` in a cloud sandbox.
 
 ### 2 · Read order, and the rules that are easy to miss
 
-`ISSUES.md` → `CLAUDE.md` → `ROADMAP.md` (Current focus) → `DECISIONS.md` (ADR-091 to ADR-093 are
-the latest) → `docs/MASTER_OVERVIEW.md` when you touch code. Then:
+`ISSUES.md` → `CLAUDE.md` → `ROADMAP.md` (Current focus) → `DECISIONS.md` (ADR-095 to ADR-097 are the
+latest) → `docs/OWNER_TASKS.md` (Arabic, what only the owner can do; د-٢٨ to د-٣١ are the current ones)
+→ `docs/MASTER_OVERVIEW.md` when you touch code. Then:
 
 - **The memory loop (`CLAUDE.md` §0).** Close every task by updating `ISSUES.md`, `ROADMAP.md`,
   `CHANGELOG.md` and, when a shape was chosen, `DECISIONS.md`. Then append one block to
-  `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints
-  it). **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-10-27:
-  `SEC-48 · BUG-23 · INF-13 · PRD-22 · W-44 · ME-61 · CL-100 · ADR-094`; it moves, so re-read it).
-- **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's machine has
-  `graphify-out/`; the cloud sandbox had none and said so.
-- **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes.
-- **Editor and display set-up is not project work** (the owner, 2026-11-05): a VS Code setting he
-  once asked for in this project's chat was recorded here by mistake and has been removed. Keep
-  such requests out of the repository and out of project reports.
-- **A tool or security setting that blocks you is his decision** (lean-ctx's shell allowlist,
-  Claude Code's permission classifier): say what was blocked and ask; never route around it.
-- **Deploy only with his explicit OK**, and only through the `Deploy` workflow
-  (`gh workflow run deploy.yml --ref main -f confirm=deploy`, or the Actions page). Never deploy a
-  build made in a sandbox without Google Fonts (`CLAUDE.md`, hosting).
-- **Secrets:** never read `app/.dev.vars`, `app/.env.local` or `R2-CREDENTIALS.txt` into your
-  context; never print a key; the Supabase `service_role` key is never the anon key. Contabo's
-  four credentials go only into Cloudflare Worker secrets (`lib/contabo/secrets.ts` names them).
-- **Copy:** every string is a key in `lib/messages.ts` (English primary, Arabic complete). One
-  version, one language (`copy-rules.test.ts`). No long dashes in the site's sentences.
-  Hyphen-joined names go through `keepNamesWhole`. No price printed while nothing is sold.
-- **Built or Soon has one source:** `lib/engines/registry.ts` and `lib/templates/catalog.ts`
-  (ADR-058). Unbuilt things are shown locked with a Soon badge, never as working, never hidden.
-- **Today's traps** (all in `ISSUES.md`):
-  - **One URL space for sites and dashboards** (`ME-33`). A site path must never repeat a
-    dashboard path: route groups share one URL space.
-  - **Judge an animation by samples on the page's clock** (`ME-34`), not by one screenshot.
-  - **Measure a token change on every surface that reads it** (`ME-35`).
-  - **A generated still is stamped with the hashes of its sources** (`ME-36`):
-    `scripts/eco-factory/stamp.json`, checked by `still.test.ts`.
-  - **The owner's npm is 11, CI's is 10, and they write different lockfiles** (`CL-86`): before
-    committing a lockfile from his machine, run `npx -y npm@10.9.4 ci --dry-run --ignore-scripts`
-    on a copy of `app/package.json` and `app/package-lock.json`.
-  - **Run `gitleaks git --staged` on what a long render will stamp, before it starts** (`ME-41`):
-    a file named like a key beside its hash in the stamp blocks the commit, and renaming it means
-    rendering again.
-  - **The dashboard bar needs two thresholds** (`BUG-12` → `CL-82`): it condenses past 18 px and
-    opens only under 6, or it flickers at the bottom of a short page.
-- **Glass and contrast (ADR-083):**
-  - Text on glass is `ink-600` or darker; small links are `brand-700`.
-  - A bar is clear over sky and takes `.over-words` once the page scrolls under it.
-  - Never dim a pane with `opacity`.
-  - The UI gate's `contrast` group is the check (axe calls glass "incomplete").
+  `REMASTER-PLAN/SESSION-LOG.md` (append only, English, valid YAML; `npm run memory:strict` lints it).
+  **New ids come from the banner at the top of `ISSUES.md`** (next free on 2026-11-06, after the docs
+  commit: `SEC-50 · BUG-24 · INF-16 · PRD-22 · W-45 · ME-76 · CL-103 · ADR-098`; it moves, so re-read
+  it). `ADR-094`, `W-44` and `ME-63` to `ME-70` are burned by `archive/channels-film`.
+- **Every report carries a "Graph findings" section** (`CLAUDE.md` §0). The owner's main checkout has
+  `graphify-out/`; worktrees have none, and lean-ctx refuses to read the main checkout's from a worktree.
+  Say so when it applies.
+- **Report to the owner in simple Egyptian Arabic.** Short, no jargon, no long dashes, and that includes
+  the buttons and the progress notes: on 2026-11-05 several came out in English, and he answered with
+  English button labels.
+- **Editor and display set-up is not project work** (the owner, 2026-11-05): a VS Code setting he once
+  asked for in this project's chat was recorded here by mistake and has been removed. Keep such requests
+  out of the repository and out of project reports.
+- **A tool or security setting that blocks you is his decision** (lean-ctx's shell allowlist, Claude
+  Code's permission classifier). The classifier refused the scripted upload of the production secrets,
+  SSH to customer zero and the CI change for `INF-15` (2026-11-04/05). Say what was blocked and ask; never
+  route around it.
+- **Deploy only with his explicit OK, only through the `Deploy` workflow, and not before د-٢٩**
+  (`gh workflow run deploy.yml --ref main -f confirm=deploy`, or the Actions page). **Never
+  `npm run cf:deploy` from a machine:** OpenNext bakes the local `.env*` files into the bundle (`SEC-48`).
+  `README.md`, ISSUES §3 "النشر", `docs/OWNER_TASKS.md` د-٦ and `CLAUDE.md`'s hosting notes still call the
+  laptop path a fallback; ADR-095 forbids it. Never deploy a build made in a sandbox without Google Fonts.
+- **Ask before `wrangler tail` or the dashboard's "Begin log stream"**: the dashboard's stream restarts
+  the Worker's Durable Objects and drops every open page's live socket (ISSUES §3), and a tail likely does
+  the same. A tail ran on production at about 20:01 UTC on 2026-11-05 without asking; its effect was not
+  measured.
+- **Servers:** read the server before you ask for anything. `ssh -v` shows the SSH banner, the OS and the
+  login methods (`ME-75`: rounds were spent on a `root` password for a server that runs Windows). Check
+  every vendor panel path on the vendor's own help page and give a second way (`ME-74`). The owner types
+  passwords himself, in a terminal tab or a panel; ask him for a username, never a password.
+- **Deletes:** say what it is, why, and what happens if it is deleted or kept; then wait for his yes.
+- **Subagents only when he grants them.** On 2026-11-05 the agent took "ultracode" being on as the grant
+  and asked him to confirm; no answer yet.
+- **Secrets:** never read `app/.dev.vars`, `app/.env.local` or `R2-CREDENTIALS.txt` into your context;
+  never print a key; the Supabase `service_role` key is never the anon key. A public SSH key is named by
+  its fingerprint. Contabo's four API credentials go only into Worker secrets on Support@
+  (`lib/contabo/secrets.ts` names them).
+- **Copy:** every string is a key in `lib/messages.ts` (English primary, Arabic complete). One version,
+  one language (`copy-rules.test.ts`). No long dashes in the site's sentences. Hyphen-joined names go
+  through `keepNamesWhole`. No price printed while nothing is sold.
+- **Built or Soon has one source:** `lib/engines/registry.ts` and `lib/templates/catalog.ts` (ADR-058).
+  Unbuilt things are shown locked with a Soon badge, never as working, never hidden. `content-repost` is
+  still `soon`, and no template builder exists.
 
 ### 3 · Running and checking everything (owner's Windows machine)
 
-**The machine's tools (2026-10-27).** Claude Code here can do the work itself, so it does; it asks
-the owner only for a sign-in, a secret, a paid or destructive approval, or a product decision.
+**The machine's tools.** Claude Code here can do the work itself, so it does; it asks the owner only for
+a sign-in, a secret, a paid or destructive approval, or a product decision.
 
-- **Shell:** Claude Code's tools run Git Bash; the owner's own terminal is PowerShell. lean-ctx gates
-  the commands, and its allowlist refuses `powershell` and `tasklist`.
-- **git:** remote `https://github.com/godinfinity19/UwU.git` (private), credentials working.
-  `pre-commit` runs `gitleaks git --staged` and fails closed; `pre-push` runs `memory-check`, which
-  fails when the graph is older than `HEAD`. So: commit, then `graphify update .`, then push, each
-  step gated on the one before (`&&` in Bash, `if ($LASTEXITCODE -eq 0) { … }` in PowerShell; `ME-60`).
-- **gh:** signed in as `godinfinity19` (`repo`, `workflow`). It dispatches and watches deploys:
-  `gh workflow run deploy.yml --ref main -f confirm=deploy`, `gh run watch <id> --exit-status`,
-  `gh run view <id> --log-failed`.
-- **wrangler:** signed in to the Cloudflare account (the owner says with full permissions). Use it to
-  read (`npx wrangler deployments list`, `npx wrangler queues list`); never `wrangler deploy` by hand.
-  Ask before `wrangler tail` or the dashboard's "Begin log stream": it restarts the Worker's Durable
-  Objects and drops every open page's live socket (ISSUES §3).
+- **Claude Code** (2.1.317 in the Claude desktop app on 2026-11-05) runs Git Bash and PowerShell tools;
+  the owner's own terminal is PowerShell. It can open tabs in the owner's Terminal panel and read them:
+  that is how he typed a password into tab `c2` on 2026-11-05 (`c1` was left at its prompt), and never
+  in the chat.
+- **lean-ctx** gates the commands. Refused between 2026-10-27 and 2026-11-06: `powershell`, `tasklist`,
+  `tailscale`, `node -e`, `bash -c`, `timeout`, `eval`, sourcing a file (`. /etc/os-release`), and paths
+  outside the worktree (the main checkout's `graphify-out/`). Write a script file and run `node <file>`.
+  `lean-ctx allow tailscale` and `lean-ctx allow-path "D:/n8n ERP ZAC CODES"` would lift two of these;
+  that is the owner's call.
+- **git:** remote `https://github.com/godinfinity19/UwU.git` (private), credentials working. `pre-commit`
+  runs `gitleaks git --staged` and fails closed; `pre-push` runs `memory-check`, which fails when the
+  graph is older than `HEAD` (in a worktree with no `graphify-out/` it only warns). So: commit, then
+  `graphify update .`, then push, each step gated on the one before (`&&` in Bash,
+  `if ($LASTEXITCODE -eq 0) { … }` in PowerShell; `ME-60`).
+- **gh:** signed in as `godinfinity19` (it listed the CI and Deploy runs on 2026-11-06). It dispatches and
+  watches deploys: `gh workflow run deploy.yml --ref main -f confirm=deploy`, `gh run watch <id>
+  --exit-status`, `gh run view <id> --log-failed`. `gh secret list` shows names and dates only; whether
+  the agent may set a repository secret from here (`CLOUDFLARE_ACCOUNT_ID` after د-٢٩) is not verified.
+- **wrangler** 4.151.1 (`app/node_modules`): OAuth login on Support@ (`workers` write, `connectivity`
+  admin, `zone` read; it warns that some scopes are missing), as of 2026-11-05 20:00 UTC. It can create
+  Tunnels but not DNS records. Use it to read (`npx wrangler deployments list`, `npx wrangler secret list`,
+  `npx wrangler queues list`); never `wrangler deploy` by hand; ask before `wrangler tail`.
+- **Claude's own connectors** (2026-11-05/06): the Cloudflare tool reaches only the personal account
+  (17 Workers, most of them other projects); the Supabase tool sees two unrelated projects, not this one;
+  Notion is the owner's personal workspace with no teams.
+- **SSH keys on the owner's PC** (`~/.ssh`): `contabo_ed25519` (the agent's key for Contabo, created
+  2026-11-02, `SHA256:YAwks5J4h6q11dddMWCSsK5Qs/GQub45dvgps55rdw4`), `uwu_aws_ed25519` (the AWS server)
+  and `rf_deploy`. Never read a private key.
 - **Local Worker checks:** `npm run cf:build`, then `wrangler dev` with
-  `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`. Never run the scheduled or queue handler, nor sign
-  an internal call, locally: `app/.env.local` holds the production Supabase keys. A Worker typecheck
-  counts only from a clean clone without env files (`ME-58`).
-- **graphify:** `graphify update .` is incremental and free; `graphify label` calls an LLM, so ask
-  first; `graphify-out/` is gitignored (`ME-3`).
+  `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`. Never run the scheduled or queue handler, nor sign an
+  internal call, locally: `app/.env.local` holds the production Supabase keys and the production vault key
+  (measured 2026-11-05). A Worker typecheck counts only from a clean clone without env files (`ME-58`).
+- **graphify:** `graphify update .` is incremental and free; `graphify label` calls an LLM, so ask first;
+  `graphify-out/` is gitignored (`ME-3`).
 - **Browsers:** the owner uses Brave. Ask before signing in anywhere; never type a password.
 - **Secrets on disk:** never read `app/.dev.vars`, `app/.env.local` or `R2-CREDENTIALS.txt` into the
   context, and never print a key.
@@ -204,28 +236,17 @@ Node **22** (`.nvmrc`), npm. From the repo root:
 |---|---|
 | Install + hooks | `npm run setup` |
 | Dev server | `npm run dev`. It reads `app/.env.local`, which the owner keeps; never print it |
-| Type check · lint · unit tests | `npm run typecheck` · `npm run lint` · `npm test` (55 files, 478 tests on 2026-10-25, with the factory hero) |
+| Type check · lint · unit tests | `npm run typecheck` · `npm run lint` · `npm test` (600 tests on 2026-10-27, per ROADMAP). CI runs the unit tests, the typecheck, lint, the build and the dead-class gate on every push; green on `3535091` |
 | Production build | `npm run build`, or the Worker bundle: `cd app && npm run cf:build` |
 | **UI gate** (ADR-076) | `cd app && npm run cf:build && npm run ui:check:worker`. It is a bash script: run it from **Git Bash**. It uses the installed Google Chrome and takes 20 to 40 minutes. One group: `UI_CHECK_ONLY=contrast` (also `pages`, `dialogs`, `menus`, `sheets`, `motion`) |
 | Dead Tailwind classes | `node scripts/check-dead-classes.mjs` (the only gate for classes outside the replaced scales) |
-| Memory files | `npm run memory:strict` · `npm run memory:test` (it also runs as `pre-push`) |
+| Memory files | `npm run memory:strict` · `npm run memory:test` (it also runs as `pre-push`). On 2026-11-06 09:25 UTC: 0 failures, 1 warning (no graph in the worktree) |
 | Secrets in a commit | the `pre-commit` hook runs `gitleaks` and **fails closed** without it (`GITLEAKS_BIN=…` to point at it) |
 | Semgrep | `npm run scan:code:diff`, or leave it to CI |
 | Share card · hero | `cd app && npm run og:card` · the hero: render headless, then `npm run eco:hero -- --frames <dir>` (`app/scripts/eco-factory/README.md`; then `still.test.ts` passes). Its tools' own tests, which CI does not run (`W-34`): `npm run eco:test` and `python -m unittest discover -s scripts/eco-factory -p "test_*.py"` from `app/` |
 
-The UI gate's verdict at `c4dd865`:
-- **Pages:** 488 loads, 0 findings.
-- **Dialogs, menus, sheets, motion:** 18, 4, 4 and 2 checked, 0 findings.
-- **Contrast:** 244 loads, 1 finding. It was the `BUG-12` flicker. After the fix, a replay of the
-  contrast step on the four dashboard pages came back clean three times.
-- **The full gate was not run again after that fix.** The Deploy workflow runs it on the bundle it
-  ships; run it yourself first if you touch UI.
-
-On 2026-10-25, with the factory hero, on the owner's Windows machine (`next start` with the design
-preview): pages 488, motion 2, dialogs 18, menus 4, sheets 4, all with 0 findings; contrast 244 loads
-with 119 findings, which stopped the first Deploy too (run `40170642123`). None was the words: the
-group measured each run over the font's whole line box (`BUG-15` → `CL-87`). With the middle of the
-line box measured instead: contrast 244 loads, 0 findings.
+The UI gate last ran inside Deploy run `40514322219` (`0cc0213`, 2026-10-27) on the bundle it shipped,
+green. Run it yourself first if you touch UI; the Deploy workflow runs it again on what it ships.
 
 ### 4 · The hero: the automation factory (ADR-086)
 
@@ -234,7 +255,7 @@ line box measured instead: contrast 244 loads, 0 findings.
 sent his own production pack (`UwUMat9_Blender_Production_Pack/`, untracked: the approved reference,
 White and Dark targets, element sheets, a 12 s loop specification, an acceptance checklist,
 `scene_spec.json`) to be built in Blender and put in the hero. For the moving part he chose a
-transparent video rendered in Blender, not a live GLB.
+transparent video rendered in Blender, not a live GLB. It is live since `6dfef8f` (2026-10-25).
 
 **What exists** (`app/scripts/eco-factory/`; its README has the commands):
 - `factory/` builds the scene "UwU Automation Factory" from `config.py`'s numbers: the logo slab
@@ -260,82 +281,194 @@ transparent video rendered in Blender, not a live GLB.
   `UwUMat9_Blender_Production_Pack/07_DELIVERY/`, outside git, all rendered from the factory code
   committed in `bc06ac9`.
 
-**Next steps.** It is live (`6dfef8f`).
-1. **Any change the owner asks for.** Changes go into `config.py` (sizes, timings),
-   `moods/white.json` (colours, finishes, lights) or a part's module; then render White again
-   (about an hour on his RTX 5060) and `npm run eco:hero`, or `still.test.ts` fails. A change to
-   `moods/dark.json` alone needs only the pack's Dark renders.
-2. Optional: a HEVC-with-alpha loop for Safari needs a Mac (`W-33`).
+**If the owner asks for a change:** it goes into `config.py` (sizes, timings), `moods/white.json`
+(colours, finishes, lights) or a part's module; then render White again (about an hour on his RTX 5060)
+and `npm run eco:hero`, or `still.test.ts` fails. A change to `moods/dark.json` alone needs only the
+pack's Dark renders. A HEVC-with-alpha loop for Safari needs a Mac (`W-33`).
 
-**Blender MCP** is set up on his machine, but a long build through it stopped the addon's server
-once (`ME-39`; Blender itself stayed open, with that build unsaved, and nothing has listened on
-port 9876 since): use MCP to look and for small edits, and build and render headless. To use it
-again he presses Start MCP Server in Blender's N panel.
+**Blender MCP** is set up on his machine (د-١٩), but a long build through it stopped the addon's server
+once (`ME-39`): use MCP to look and for small edits, and build and render headless. To use it again he
+presses Start MCP Server in Blender's N panel (state as of 2026-10-25).
 
-### 4b · Customer zero: the AWS server (2026-10-25, `CL-90`)
+### 4b · Customer zero
 
-The owner's EC2 instance plays customer zero: **Windows Server 2025 Datacenter, `eu-north-1`
-(Stockholm), 2 vCPU, 7.7 GB RAM, 100 GB disk**. He gave the agent full control.
+**Now: the Contabo VPS `vmi3719217`** (bought 2026-11-05).
 
-| What | Where |
+| What | State |
 |---|---|
-| SSH from the owner's PC | `ssh -i C:\Users\MSi\.ssh\uwu_aws_ed25519 Administrator@<public IPv4>`. The key's private half never left that PC; the public IPv4 is in his EC2 console. Port 22 is open to his home IP only, in the security group **and** in the Windows Firewall rule `OpenSSH-Server-In-TCP` (his home IP `/32` and `100.64.0.0/10`); RDP likewise. If his IP changes, both rules change |
-| Tailscale | One tailnet (account `hawser122`): the server `100.71.70.59`, the owner's PC `100.69.127.8`, his Mac `100.107.123.26`, his iPhone `100.119.195.100`. A device moved between accounts gets a new IP (ISSUES §3) |
-| n8n | 2.44.6 on Node 24.22.1, public at **`https://n8n-zero.uwumat9.com`** through the Cloudflare Tunnel `customer-zero` (id `681ce89e-…`, the Windows service `cloudflared`, no inbound port; its route and token were set through the API with wrangler's OAuth login, which has `connectivity (admin)` but only reads DNS, so the CNAME was the owner's). Its token showed in a screenshot and was rotated the same day. n8n is set to that address (`N8N_HOST`, `WEBHOOK_URL`, `N8N_PROTOCOL=https`, secure cookie, `N8N_PROXY_HOPS=1`), so the tailnet address `http://100.71.70.59:5678` still answers but no longer takes a sign-in. Runs from the scheduled task `uwu-n8n` (`C:\uwu\n8n-start.cmd`, at startup, restarts on failure), data in `C:\uwu\n8n-data`, log `C:\uwu\logs\n8n.log`. The owner's account and API key exist; the platform's connection is his (`BUG-18`). Native Windows, not Docker: deprecated by n8n (`W-35`) |
+| Server | "Cloud VPS 6 (2026)", region EU, `13.140.173.48`. Ordered with a Linux image (the panel showed user `root`); the owner then installed Windows on it himself, replacing Linux (his words, 2026-11-06). Edition and licence unknown: a VPS ordered with Linux carries no Windows licence from Contabo, and that is his call. It sits in the owner's Contabo account; our Contabo adapter did not order it, since its four API values are not set yet (د-١٨, `W-31`) |
+| Ports | Measured 2026-11-06 09:18 UTC from the owner's line: 22 answers `OpenSSH_for_Windows_10.4 Win32-OpenSSH-GitHub` (methods publickey, password, keyboard-interactive); 3389 (RDP) accepts TCP; 5678 times out. Whether 22 and 3389 are open to the whole internet or only to his address is unknown, because the probe ran from his line |
+| Access | There is no `root` on Windows, which is why every root password and key attempt was refused (`ME-74`, `ME-75`). The agent's key (§3) is not on the server. His Windows account was locked when he tried RDP at 00:11:03 UTC on 2026-11-06 (`0xd07`, too many logon attempts; who made them is unknown; `SEC-49`) |
+| The way in (د-٣٠; guidance given, not confirmed done) | 1) Contabo's network firewall allows TCP 3389 and 22 from his address only, attached to `vmi3719217` (his panel shows NETWORK → Firewall; Contabo's help calls it Network Services → Firewall). A public RDP port draws password-guessing bots that lock the account. 2) The lockout: wait it out (a Windows default is often about 10 minutes; not verified on this server) or use Contabo's VNC console (VNC Control on the VPS: enable, reboot, set a VNC password, connect with TightVNC or RealVNC; whether a console logon escapes the lockout is not verified). 3) In an elevated PowerShell, append the agent's public key to `C:\ProgramData\ssh\administrators_authorized_keys` (an administrator's key goes there, not in `~/.ssh/authorized_keys`), then `icacls` it with `/inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`, because Windows ignores the file when others can write it. 4) He sends the Windows username only (probably `Administrator`; not verified). Contabo's "Reset Credentials" is meant for Contabo's own images and likely does not apply to his install (inference) |
+| After the key works (the agent) | Turn off password SSH. Install Tailscale (he bought Tailscale Business for one year on 2026-11-05) and have him approve the device once from the link; then close 22 and 3389 to the internet. Install n8n natively on Windows as on AWS (`W-35`: n8n warns that native installs are deprecated, and customer servers are meant to be Linux + Docker; he kept Windows), cloudflared, and a new Tunnel `customer-zero` on Support@ with ingress `n8n-zero.uwumat9.com → http://localhost:5678`. Send him the Tunnel id for the CNAME (د-٢٨). Check `https://n8n-zero.uwumat9.com/healthz` and the `Manual N8N` card. Likely, though no register records it: a new n8n owner account and API key on this n8n (his, as on AWS), then "Replace key" on the card (ADR-071). The n8n settings that worked on AWS: `N8N_HOST`, `WEBHOOK_URL`, `N8N_PROTOCOL=https`, a secure cookie, `N8N_PROXY_HOPS=1` |
+| `n8n-zero.uwumat9.com` | NXDOMAIN (2026-11-05 20:19 UTC and 2026-11-06 09:48 UTC). Its old CNAME pointed at the Tunnel on the old account, and a `cfargotunnel.com` target serves DNS records on its own account only. `Manual N8N` read error at its check of 2026-11-04 23:16 UTC (`INF-13`, high) |
+
+**Before: the AWS server** (2026-10-25, `CL-90`), as recorded then and not re-checked since 2026-11-04.
+The owner's EC2 instance played customer zero: Windows Server 2025 Datacenter, `eu-north-1` (Stockholm),
+2 vCPU, 7.7 GB RAM, 100 GB disk. Whether it still runs is not verified, and what happens to it is his call.
+
+| What | As recorded |
+|---|---|
+| SSH from the owner's PC | `ssh -i C:\Users\MSi\.ssh\uwu_aws_ed25519 Administrator@<public IPv4>` (the IPv4 is in his EC2 console). Port 22 was open to his home IP only, in the security group **and** in the Windows Firewall rule `OpenSSH-Server-In-TCP` (his home IP `/32` and `100.64.0.0/10`); RDP likewise |
+| Tailscale | the server was `100.71.70.59` in the owner's tailnet. A device moved between accounts gets a new IP (ISSUES §3) |
+| n8n | 2.44.6 on Node 24.22.1, published through the Tunnel `customer-zero` (`681ce89e-…`, the Windows service `cloudflared`, no inbound port) at `https://n8n-zero.uwumat9.com`, which stopped resolving with the zone move. Set to that address (`N8N_HOST`, `WEBHOOK_URL`, `N8N_PROTOCOL=https`, secure cookie, `N8N_PROXY_HOPS=1`). Ran from the scheduled task `uwu-n8n` (`C:\uwu\n8n-start.cmd`, at startup, restarts on failure), data in `C:\uwu\n8n-data`, log `C:\uwu\logs\n8n.log`. The owner created its account and API key himself |
 | Download tools | `C:\uwu\bin` (on the machine PATH): `yt-dlp` 2026.10.21, Deno 2.9.8, ffmpeg 9.0.2, gost 3.3.1 |
-| Open | `SEC-47`: a security-group rule from `0.0.0.0/0` whose port range reads "0" |
+| Open | `SEC-47`: a security-group rule from `0.0.0.0/0` whose port range reads "0" (د-٢٢) |
 
-**The YouTube egress pilot (`PRD-18`):**
-- From the AWS IP: every client answered `LOGIN_REQUIRED` ("Sign in to confirm you're not a bot").
-- Through the owner's home WE line: a reverse SSH tunnel from his PC (`ssh -N -R 127.0.0.1:1081 …`, a SOCKS proxy on the server's loopback whose traffic leaves from his house), with `gost -L http://127.0.0.1:8081 -F socks5://127.0.0.1:1081` in front of it. Download worked with **no login, no cookies and no PO token**; the "most replayed" heatmap came back (100 points); 30 s of 1080p downloaded in 26 s.
-- A full clip from the heatmap's peak: 13 s to download the section, 60 s to render 1080×1920 on 2 vCPU.
-- **ffmpeg does not speak SOCKS** (ISSUES §3): section downloads need an HTTP proxy.
-- Still to run: the mobile path (his Mac running gost on its tailnet IP, online through the iPhone's Vodafone hotspot). It needs the gost credentials he set.
+**YouTube egress (`PRD-18`, high):**
+- **The pilot (2026-10-25):** from the AWS IP every client answered `LOGIN_REQUIRED` ("Sign in to confirm
+  you're not a bot"). Through the owner's home WE line (a reverse SSH tunnel from his PC, with
+  `gost -L http://127.0.0.1:8081 -F socks5://127.0.0.1:1081` in front of it) the download needed no login,
+  no cookies and no PO token; the "most replayed" heatmap came back (100 points); a clip from its peak took
+  13 s to download and 60 s to render 1080×1920 on 2 vCPU. **ffmpeg does not speak SOCKS** (ISSUES §3).
+- **ADR-096** (the home line at run time, committed in `a0bbf1d` at 23:45 UTC on 2026-11-04) was
+  superseded the next evening by **ADR-097** (the owner's word at 19:56 UTC on 2026-11-05): one bought,
+  dedicated static ISP address. The owner's words: buy a professional ISP service; it need not
+  guarantee YouTube, but it must be a 100% dedicated residential IP that not many used before us, of high
+  quality. Mobile lines and an Egyptian quota were ruled out the same day.
+- **Seven vendors were read on their own pages** (Bright Data, Oxylabs, Decodo, NetNut, IPRoyal, Rayobyte,
+  SOAX; `docs/research/youtube-egress-options.md`, "Vendors checked"). None guarantees in writing that an
+  IP was never used before or that it is a real household line. IPRoyal, Oxylabs and Decodo say their ISP
+  IPs are hosted in data centres and registered to ISPs, and dedicated only while the order runs. Bright
+  Data blocks youtube.com; Decodo's FAQ says streaming targets cannot be reached on ISP proxies; NetNut's
+  domains were seized; SOAX has no static product; Rayobyte has a 5-IP minimum.
+- **The pick:** IPRoyal Dedicated ISP, Germany, 1 IP: a 24 h test from about $1.80, then 30 days from
+  about $2.70 (a single IP may cost about $4). **Backup:** Oxylabs Dedicated ISP Germany ($3.30 per IP;
+  self-service purchases are non-refundable). **Before paying** (د-٣١): written support answers on the
+  exact price, prior assignment, the ISP and ASN, YouTube under the AUP (IPRoyal §3.2–3.3) and extending
+  24 h to 30 days with the same IP. Access by IP allow-list of `13.140.173.48`, never a proxy password.
+- **Acceptance, from the engine server, within the refund window and under 400 MB:** the ASN, the
+  reputation, YouTube (`docs/research/youtube-egress-options.md`). The steps there are written for Linux
+  (`iptables` counters, `dig`, `whois`); the ADR-097 amendment of 2026-11-06 names the Windows
+  equivalents (the vendor's own traffic counter, `Resolve-DnsName`, RIPEstat's whois API), and they still
+  have to be written out step by step before the purchase.
+- **Kept from ADR-096:** only YouTube traffic takes the proxy, as an **HTTP** proxy; no silent fallback
+  to the datacenter address (a run answers `EGRESS_DOWN` and waits); sections, not whole videos. None of
+  this is code yet (no `EGRESS_DOWN` in `app/`, no clip worker).
+- **The official path** (YouTube Analytics' audience retention report plus the customer's own file) is an
+  open product idea, not decided. `PRD-18` stays high until the first `content-repost` run downloads
+  through the bought address.
 
-### 5 · What is open, by priority
+### 5 · Next steps, in order (2026-11-06)
+
+1. **Close the memory loop for 2026-11-06** (the main session, in progress): commit the register edits
+   (ISSUES `SEC-49`, `INF-13`, `ME-75`, `PRD-18` and the banner; OWNER_TASKS د-٣٠ for Windows and its
+   summary row; the ROADMAP current focus; the ADR-095 status note and the ADR-097 amendment), this file
+   and `WORKLOG.ar.md`, with a CHANGELOG entry and a SESSION-LOG block; `memory-check --strict`; push.
+   Then fill the Notion page "UwU" and send the owner its link.
+2. **Close `INF-14`:** د-٢٩ → a Deploy on his explicit OK → accept it only when `/api/health` names the
+   commit → the rotation list (د-١ #1, #4, #5 and #9; #2 any time) → an explained inventory of the old
+   account's leftovers, deleted item by item on his yes, never `reels-clips`. The Deploy lands on Support@
+   whatever `CLOUDFLARE_ACCOUNT_ID` says, because wrangler 4.151.1 reads the config's `account_id` first
+   (read in `wrangler-dist/cli.js`, `getActiveAccountId`; not measured by a run). If the 2026-10-22 token
+   cannot act on Support@, the run fails at "Deploy the Worker" after about half an hour of gates and
+   production does not change. The secret `CLOUDFLARE_ACCOUNT_ID` then chooses nothing (the
+   workflow hands it to `wrangler whoami` and to the deploy step, and wrangler prefers the config); it
+   must stay non-empty, because the workflow's first check refuses to run without it. The Deploy ships `0cc0213`'s app code; it closes `SEC-48`'s bundle half, and the
+   rotations close the rest.
+3. **Close `INF-13` and `SEC-49`:** د-٣٠ (the owner) → the agent hardens the server, installs Tailscale,
+   n8n, cloudflared and the Tunnel → د-٢٨ (the owner's CNAME) → `/healthz` and the card. Creating the
+   Tunnel before the key, so د-٢٨ can run beside د-٣٠, was suggested by the 2026-11-05 sweep and not
+   taken: د-٣٠ keeps the Tunnel after the key.
+4. **The ISP address:** write the Windows acceptance steps → د-٣١ (support's written answers, then his
+   purchase by card with `13.140.173.48` allow-listed) → the acceptance test from the Contabo server
+   within 24 h and under 400 MB → extend to 30 days with auto-renew, or ask for the replacement or the
+   refund inside 24 h.
+5. **`content-repost` v1:** draft the spec and its open questions, then a grilling session with the owner
+   (which platform first, which AI provider picks the moments and at what cost). Then build it: a thin n8n
+   workflow, a clip worker on the engine server, our own AI endpoint, run events to the Runs page → the
+   first run on his channel (it closes `PRD-18`) → publishing (platform OAuth back from
+   `archive/reels-factory`, one platform first).
+
+**While blocked, needing nothing from the owner:** `W-39` (close a removed member's live sockets),
+`W-42` (a lighter health probe) and `W-21` (a periodic Make sync), test-first, shipped with the next
+Deploy; `W-43` (measure the rooms' drop rate for a week after that Deploy, with no tail); `W-32`;
+`W-34`; and `BUG-23` once the owner picks a fix (`seed.sql` fails on a fresh database; one way is a
+deletion, so explain first). `W-4` closed as `CL-102`, and the stale lines that offered the laptop
+deploy or put the Contabo check in Settings were fixed in the 2026-11-06 docs commit.
+Remind the owner of `PRD-11`'s licence e-mail to n8n and of د-١٨.
+
+### 6 · What is open (`ISSUES.md` on 2026-11-06: 18 open, 20 weak, 102 closed)
 
 **A. Waiting on the owner** (`docs/OWNER_TASKS.md`, in Arabic, holds the step-by-step):
-- **Contabo** (د-١٨): a business account, the API on, four Worker secrets, then the
-  credentials check in Settings. Until then `lib/contabo/` is built from the reference, not a
-  live account (`W-31`).
-- **Legal review** (د-١٠, `PRD-10`): the terms, privacy and acceptable-use pages, plus the new
-  cookie and refund policies and the whitepaper.
-- Also: key rotations (د-١), the platform-admin id (د-١٤), a password-reset and invitation test
-  after the deploy (د-١٥), Dependabot alerts (د-١٦), Make on his own account (د-١١, `W-22`).
+- **Now:** د-٣٠ (the key, for Windows), the Tailscale approval, د-٢٨ (the CNAME), د-٢٩ (the token, Workers
+  Paid, then his OK for a Deploy), د-٣١ (support's answers, then the ISP address), د-١ (rotations, after
+  the first Deploy).
+- **Decisions:** each old-account leftover; the Windows licence; the official YouTube path; whether
+  "ultracode" grants subagents; one of four ways out of `INF-15`; the URL shape for Arabic (`PRD-14`);
+  the Arabic word for "API" (`PRD-15`, د-١٧).
+- **Still open from before:** د-٢٢ (`SEC-47`), د-٢٤ (official engine logos, `W-38`), د-١٨ (the four
+  Contabo API values as Worker secrets on Support@, then "Check connection" on `/platform`, `W-31`),
+  د-٢٠ (`ANTHROPIC_BATCH_API_KEY`), د-١٦ (Dependabot alerts), د-١-ب (protect `main`), the licence e-mail to
+  n8n (`PRD-11`), the legal review (د-١٠, `PRD-10`), د-١٥ (password reset and invitation trials), د-١١
+  (Make on his own account, `W-22`), د-١٤ (his platform-administrator id: `PLATFORM_ADMIN_USER_IDS` is now
+  one of the five secrets he set, so it may be done; not verified).
 
-**B. Open in `ISSUES.md`** (11 defects in §2, 1 in §1; 14 weak-logic rows in §4):
-- **Product and infrastructure:**
-  - `PRD-18`: how the clip workflow downloads from YouTube (pilot results in §4b; the owner's decision on the production egress plan).
-  - `SEC-47`: a security-group rule on the customer-zero server from `0.0.0.0/0` with an unclear port range.
-  - `PRD-11`: reselling and n8n's licence (ADR-080: managed versus self-managed).
-  - `PRD-10`: the legal review.
-  - `PRD-14`: the Arabic version is invisible to search engines; one URL serves both languages
-    by cookie.
-  - `PRD-15`: "API" ×18 and "Webhook" ×1 are still in the Arabic copy, waiting for the owner's term.
-  - `INF-8`: every deploy replaces the previous build's assets.
-  - Lower priority: `PRD-5`, `PRD-6`, `PRD-7`, `INF-3`, `INF-7`.
-- **Weak logic:**
-  - `W-33`: the hero's loop plays on Chromium and Firefox desktops only; Safari keeps the still.
-  - `W-34`: CI runs none of the factory's tooling tests (`npm run eco:test`, the Python
-    `unittest`s); run them by hand after any change under `app/scripts/eco-factory/` or to
-    `still.ts`.
-  - `W-32`: 50 dashboard keys (93 strings) still hold long dashes.
-  - `W-27`: n8n 2.x deprecates `activate`/`deactivate`.
-  - `W-21`, `W-22`: Make (sync reads 10 scenarios at most; never tried on a live account).
-  - `W-28`: way names in the workflow viewer are inferred.
-  - `W-30`: the mascot is upscaled on the share card.
-  - `W-31`: Contabo, built from the reference.
-  - `W-18`, `W-4`, `W-9`, `W-26`: see their rows.
+**B. Open in `ISSUES.md`:**
+- **Security:** `SEC-47` 🟠 (the AWS rule from `0.0.0.0/0`), `SEC-48` 🟠 (the hand bundle carries
+  `.env.local`), `SEC-49` 🟠 (RDP and SSH on the Contabo server, the locked account).
+- **Product and infrastructure:** `PRD-18` 🔴 (YouTube egress), `PRD-11` 🔴 (reselling and n8n's
+  licence), `INF-13` 🔴 (n8n-zero), `INF-14` 🟠 (the account move), `PRD-14` 🟠, `PRD-7` 🟠 (deletion
+  leaves no durable record), `PRD-5` 🟠 (our own privacy and use policy), `INF-15` 🟡 (the CI false
+  positive), `PRD-10` 🟡, `PRD-15` 🟡, `PRD-6` (the blog, planned), `INF-3` 🟡 (no CAA, re-checked
+  2026-11-06), `INF-8` 🟡 (a deploy replaces the previous assets), `INF-7` (SPF `?all`; deferred, but
+  the zone has MX and DMARC now, so the deferral is back with the owner), `BUG-23` 🟡 (`seed.sql` fails
+  on a fresh database, measured on PGlite 2026-11-06).
+- **Weak logic:** `W-9`, `W-18`, `W-21`, `W-22`, `W-26`, `W-27`, `W-28`, `W-30`, `W-31`, `W-32`,
+  `W-33`, `W-34`, `W-35`, `W-36`, `W-37`, `W-38`, `W-39`, `W-41`, `W-42`, `W-43`. The ones next to the
+  current work: `W-35` (n8n natively on Windows), `W-31` (Contabo adapter never tried live), `W-39`,
+  `W-42`, `W-43`.
 
 **C. Not built yet** (shown locked with Soon, ADR-058):
 - the button that orders a server through the hosting port (ADR-081; `lib/hosting/port.ts` exists);
-- installing a catalogue template;
-- capability slots;
-- billing;
-- the Zapier and Albato adapters;
-- the RAG builder.
+- installing a catalogue template (`content-repost` first);
+- the egress code and the clip worker of ADR-097;
+- capability slots, billing, the Zapier and Albato adapters, the RAG builder.
 
-### 6 · What exists only in the cloud sandbox (and how to redo it locally)
+### 7 · Traps that bite next (ISSUES §3 and §5)
+
+- **Deploy and Cloudflare:**
+  - wrangler 4.151.1 takes `account_id` from `wrangler.jsonc` before `CLOUDFLARE_ACCOUNT_ID`.
+  - OpenNext bakes `.env*` into the bundle: never deploy from a machine (`SEC-48`).
+  - A Tunnel serves DNS records only on its own account, so every Tunnel moves with the zone; wrangler's
+    OAuth login creates Tunnels but only reads DNS, so a new hostname needs the owner's CNAME (ADR-095).
+  - "Begin log stream" restarts the Durable Objects, and `wrangler tail` likely does too: ask first.
+  - The Worker's entry is `app/worker/index.ts`; `/api/internal/*` is answered only inside the Worker,
+    and `internalRequest` must set the Host (`BUG-21`); publish after every status write (`publishLive`);
+    the Queue `uwumat9-engine-health` must exist before a Deploy (`INF-12`).
+  - `wrangler dev --local` replaces the Host header; check host-dependent behaviour with
+    `--local-upstream dashboard.uwumat9.com`.
+- **Servers and egress:**
+  - `ssh -v` before any login step (`ME-75`); vendor panel paths from the vendor's help page, with a
+    second way (`ME-74`).
+  - ffmpeg cannot use SOCKS: YouTube egress is an HTTP proxy. A googlevideo URL is bound to the address
+    that asked for it: one fixed exit per download. `yt-dlp -v` prints the full `--proxy` value: allow-list
+    the server's IP instead of a password (ADR-097).
+  - `npm install -g n8n` with npm 11 skips `sqlite3`'s install script, and n8n does not start (ISSUES §3).
+  - Moving a device between Tailscale accounts changes its IP: read `tailscale ip -4` before configuring.
+  - PowerShell 5.1's `-Encoding utf8` writes a BOM (`ME-40`).
+  - After a zone move, compare every record of the old zone (`ME-72`); in a move between two accounts,
+    read both before reporting a state (`ME-71`); one run is one measurement (`ME-73`).
+- **git and the memory files:**
+  - Run `graphify update .` after the commit, not before (ISSUES §3).
+  - Two sessions share the owner's folder: an unpushed commit is not safe. Before starting, read
+    `git reflog` and `git log origin/main..HEAD`; never leave a commit unpushed without saying so.
+  - The memory files live at the root: run `git status` before every commit (`ME-15`).
+  - `core.hooksPath` is one setting for every worktree; `npm run hooks:verify` says whether the hooks run.
+- **UI (when you touch it):**
+  - One URL space for site and dashboard paths (`ME-33`).
+  - Judge an animation by samples on the page's clock, not one screenshot (`ME-34`); measure a token
+    change on every surface that reads it (`ME-35`).
+  - A generated still is stamped with its sources' hashes (`ME-36`, `still.test.ts`); run
+    `gitleaks git --staged` on what a long render will stamp before it starts (`ME-41`).
+  - The owner's npm is 11 and CI's is 10: check a lockfile with `npx -y npm@10.9.4 ci --dry-run
+    --ignore-scripts` on a copy before committing it (`CL-86`).
+  - The dashboard bar condenses past 18 px and opens only under 6 (`BUG-12` → `CL-82`).
+  - Glass (ADR-083, ADR-089): text on glass is `ink-600` or darker, small links `brand-700`; a bar takes
+    `.over-words` once the page scrolls under it; never dim a pane with `opacity`, and a reveal animates
+    `--reveal`; the UI gate's `contrast` group is the check.
+
+### 8 · What exists only in the cloud sandbox (and how to redo it locally)
 
 - **Google Fonts mock** (`NEXT_FONT_GOOGLE_MOCKED_RESPONSES`). The sandbox could not reach Google
   Fonts. Locally you do not need it; never deploy a build made with it.
@@ -350,21 +483,44 @@ The owner's EC2 instance plays customer zero: **Windows Server 2025 Datacenter, 
   box, whose empty top and bottom reach a chip's border or a badge's edge. To check a finding,
   photograph the exact rectangle the gate read, with the words transparent, before explaining it.
 
-### 7 · Today's decisions, in one line each
+### 9 · Decisions since 2026-10-24, one line each
 
-- **ADR-079:** the product is "the automation control plane". No "broker" in any string. One
-  version, one language.
-- **ADR-080:** two server modes. *Managed*: we host n8n closed. *Self-managed*: the customer
-  installs n8n and can revoke us.
-- **ADR-081:** a hosting port, with Contabo as the first adapter, month by month, from the
-  company's account.
+- **ADR-079:** the product is "the automation control plane". No "broker" in any string. One version,
+  one language.
+- **ADR-080:** two server modes. *Managed*: we host n8n closed. *Self-managed*: the customer installs n8n
+  and can revoke us.
+- **ADR-081:** a hosting port, with Contabo as the first adapter, month by month, from the company's
+  account. Nothing orders a server yet.
 - **ADR-082:** the brand line "Control the Eco" and "Eco Controller" (Arabic «تحكّم في منظومتك» ·
   «متحكّم المنظومة»). The descriptions keep "the automation control plane".
-- **ADR-083:** clear glass and contrast measured on pixels. Bars are clear over sky and thick
-  over words. The success ink is `#08613F`.
-- **ADR-084:**
-  - The site is pages, and the landing is nine one-screen blocks snapped one at a time on a desktop.
-  - Its hero delivery: the still first, the live scene after idle. Its subject is reopened (`PRD-16`).
+- **ADR-083:** clear glass and contrast measured on pixels. Bars are clear over sky and thick over words.
+  The success ink is `#08613F`.
+- **ADR-084:** the site is pages. Its block-by-block landing was withdrawn by ADR-088, and its live 3D
+  hero was replaced by ADR-086.
+- **ADR-085:** agent tooling that lowers the bill: a batch skill (`ANTHROPIC_BATCH_API_KEY`, د-٢٠),
+  skills first, lean-ctx in Code Mode, per-message effort.
+- **ADR-086:** the hero is the owner's automation factory, built in Blender from code: a still plus a
+  transparent loop.
+- **ADR-087:** operator tools live on `/platform` (platform administrators only), and no customer or
+  visitor reads how we are built.
+- **ADR-088:** the public site is a stage: objects arrive and leave with the scroll, and nothing snaps.
+  Its whole-site scaling was withdrawn by ADR-090.
+- **ADR-089:** a reveal never animates opacity; it animates `--reveal`.
+- **ADR-090:** the site at its own size, on spacing roles. Its rose was replaced by ADR-093.
+- **ADR-091:** live statuses: a Durable Object room per organisation, pages that reconnect and re-read,
+  the minute's health check through a Queue, signed run events. Amended for `W-40`: an unchanged answer is
+  recorded every quarter hour.
+- **ADR-092:** Claude tooling: house rules in Claude Desktop's organization instructions, skills in one
+  private plugin marketplace; Claude Desktop on the API (`docs/CLAUDE_DESKTOP.md`).
+- **ADR-093:** the accent is the logo's own colours, measured from its pixels.
+- **ADR-094:** burned on `main`; it is the archived film work (`docs/ARCHIVE_CHANNELS_FILM.md`).
+- **ADR-095:** production lives on Support@'s account, compact: one Worker, one Queue, a Tunnel per engine
+  server, five Worker secrets, deploys only through `Deploy`, and the old account cleaned on his yes,
+  except `reels-clips`.
+- **ADR-096:** YouTube from the home line at run time. Superseded by ADR-097.
+- **ADR-097:** YouTube downloads leave through one bought, dedicated static ISP address: IPRoyal Germany,
+  Oxylabs as the backup, written support answers first, an IP allow-list, an acceptance test, an HTTP
+  proxy, `EGRESS_DOWN`. Amended on 2026-11-06 for the Windows server.
 
 ---
 
