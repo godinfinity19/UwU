@@ -18,6 +18,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - 64 tests, none on the network, run in CI's `memory` job (`npm run egress:test`).
   - Tried on our own server address as the control: `REFUND`, for the right reason (a hosting network).
   - The runbook, for Windows and for Linux, is in `docs/research/youtube-egress-options.md`.
+- **A proposed plan for `content-repost`, and the research behind it (2026-11-10):** the owner set out twelve requirements and strict rules, and asked for a plan before any code.
+  - `docs/research/content-repost-publishing-apis.md`: what each platform's official API allows (scopes, review, upload by URL or by bytes, post fields, native scheduling, quotas, metrics) and what its terms say about automation, data and reused content.
+  - `docs/research/content-repost-ai-stack.md`: Arabic speech recognition, language-model prices and terms, vision on CPU with usable licences, reframing, upscaling, burst GPUs, caption rendering, and a worked cost for one long video under three designs.
+  - Both were gathered by two read-only researchers on Opus 5.5 from primary pages; the main session re-read the load-bearing claims on their sources and removed one table whose two readings disagreed.
+  - `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`: the proposal, point by point, with phases, limits, what cannot be promised, and ten first-round questions. Not accepted yet.
 
 ### Changed
 - **Customer zero is on Linux again, and the first bought address is under test (2026-11-10):**

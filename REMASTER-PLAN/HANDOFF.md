@@ -39,8 +39,10 @@
 >   Re-run `node egress/egress.mjs verdict --dir /opt/uwu/runs/iproyal-de-1` in `/opt/uwu` to read it.
 > - **Sub-agents:** the owner's rule since the evening of 2026-11-10 is two at most, on Opus 5.5, never
 >   nested, their work reviewed in the main session (`ME-77`).
-> - **Next:** the verdict and د-٣١; then the `content-repost` plan, which the owner asked for in twelve
->   points and wants grilled before any code (ROADMAP, current focus).
+> - **Next:** the verdict and د-٣١; then the `content-repost` plan. The owner asked for it in twelve
+>   points; it is proposed in `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md` (research in
+>   `docs/research/content-repost-*.md`), and its ten first-round questions wait for his answers. No code
+>   before them; after them come the ADRs, the glossary terms, a spec and tickets.
 > - `CLAUDE.md` §0.1 still says the Contabo server runs Windows; that line is fixed at the end of the
 >   session (§15).
 

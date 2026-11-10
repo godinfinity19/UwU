@@ -4664,3 +4664,114 @@ entries:
       names the stale line.
     evidence: CLAUDE.md section 15; ISSUES INF-13.
 ```
+
+## 2026-11-10 · claude/akhbar-360b68 · the content-repost plan: research first, then a proposal
+
+```yaml
+entries:
+  - kind: decision
+    what: Researched the platform rules and the AI costs before writing any part of the plan.
+    why: >-
+      The plan promises unattended publishing and a cost per video, and both rest on facts that
+      change monthly: quotas, review rules, prices and terms. A plan written from memory would have
+      promised a fully automatic TikTok and a YouTube audit that is no longer needed.
+    evidence: docs/research/content-repost-publishing-apis.md; docs/research/content-repost-ai-stack.md.
+
+  - kind: decision
+    what: Used exactly two read-only researchers on Opus 5.5 that cannot start agents, and reviewed their work.
+    why: >-
+      The owner set that rule the same evening. The agent type has no Agent or Workflow tool, so
+      nesting is impossible by construction rather than by instruction.
+    evidence: Workflow wf_07824e67-fbf, 2 agents, 154 tool uses; ISSUES ME-77 for the earlier five-agent run.
+
+  - kind: measurement
+    what: Re-read the load-bearing claims on their primary pages, and all but one table held.
+    why: >-
+      A researcher's summary is a claim, not a measurement. The checks covered YouTube's upload
+      bucket and the end of the private lock, TikTok's per-post privacy rule, Facebook Reels' 90
+      seconds and scheduling, Instagram's limits, Claude's prices, ElevenLabs' price, Gemini's
+      YouTube-URL preview, DeepSeek's distillation clause and Cohere's Arabic model.
+    evidence: >-
+      Twelve fetches by the main session on 2026-11-10; the per-dialect WER table was removed
+      because two readings of the same page disagreed on its columns.
+
+  - kind: decision
+    what: Proposed a thin n8n workflow, a media service on the engine server, and the truth in the control plane.
+    why: >-
+      The owner asked that the workflow keep working even if it is altered, and in managed mode the
+      customer never sees inside it. Logic that lives in tested services survives an edited node;
+      logic in nodes does not, and it would have to be rebuilt for Make and Zapier.
+    evidence: REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md sections 1 and 2; ADR-080.
+
+  - kind: decision
+    what: Proposed that platform tokens and AI keys never reach the customer's server.
+    why: >-
+      They are the most valuable secrets in the system and the server is the least trusted place in
+      it. The server asks the control plane to publish or to transcribe; for byte uploads it is
+      handed an upload session, not a token.
+    evidence: Plan section 1; SECURITY notes in CLAUDE.md on the vault.
+
+  - kind: decision
+    what: Proposed the egress as a gateway of its own, with layers that each hold alone.
+    why: >-
+      The owner's first rule is that the bought address cannot be reached or changed from the
+      workflow. An interface that takes only a provider and a video id, separate system users, kernel
+      rules and a fail-closed downloader mean one mistake does not open the address.
+    evidence: Plan section 3, point 1; ADR-097 kept rules (YouTube only, no silent fallback).
+
+  - kind: rejected
+    what: Serving clips to the browser from the customer's server through its Tunnel.
+    why: >-
+      It would cost nothing, but Cloudflare's terms ask for its paid storage products to serve video,
+      and a download would depend on the engine server being up. R2 with short-lived links has free
+      egress and keeps the server out of the path.
+    evidence: Plan section 3, point 7.
+
+  - kind: rejected
+    what: Publishing from n8n nodes with the platforms' tokens stored in n8n.
+    why: >-
+      It is the fastest to build, and it puts every customer's tokens on a server we treat as
+      untrusted. It also ties publishing to one engine.
+    evidence: Plan section 3, point 9.
+
+  - kind: rejected
+    what: Running every model locally on the 6-vCPU server, and the opposite, sending everything to APIs.
+    why: >-
+      All-local costs nothing per video but takes one to two and a half hours of CPU and is clearly
+      weaker in Arabic. All-API is the best quality at about $0.75 to $1.40 a long video. A hybrid
+      keeps local what is free and good (faces, shots, rendering) and pays only for language on the
+      twelve minutes that will be published, at an estimated $0.17 to $0.45.
+    evidence: docs/research/content-repost-ai-stack.md section 12 (the researcher's estimates, not measured).
+
+  - kind: rejected
+    what: One model of our own, fine-tuned on the whole platform, as the first step.
+    why: >-
+      It needs data we do not have yet and a GPU that runs all month, about $580 by one estimate,
+      which pays only at thousands of long videos a month. Small models on our own signals come
+      first; a general fine-tune is revisited when approved examples reach the tens of thousands.
+    evidence: Plan section 4.
+
+  - kind: deviation
+    what: The plan does not promise fully unattended TikTok publishing, although the owner asked for it everywhere.
+    why: >-
+      TikTok's content sharing guidelines require the user to pick each post's privacy with no
+      default and to consent before each upload. The official way is a one-tap approval per clip, or
+      a draft the user finishes in the app.
+    evidence: developers.tiktok.com/doc/content-sharing-guidelines, updated 2026-08-04, read twice.
+
+  - kind: deviation
+    what: The learning loop is limited to each customer's own metrics plus our own review signals.
+    why: >-
+      The owner asked to learn from customers the way AI companies do. YouTube forbids aggregating
+      API data and asks for refresh or deletion after 30 days, Meta requires each client's data kept
+      separate, and TikTok forbids building databases about content; Anthropic and Google forbid
+      training competing models on their services.
+    evidence: docs/research/content-repost-publishing-apis.md, policy sections; the AI stack file, section 2.
+
+  - kind: decision
+    what: Ended the plan with ten questions, each worded so that yes accepts the recommendation.
+    why: >-
+      The decisions are the owner's and the facts are ours to find. No code is written before his
+      answers, and the plan file says so in its first lines.
+    evidence: Plan section 9; the grilling skill.
+```
