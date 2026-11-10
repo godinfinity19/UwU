@@ -16,6 +16,34 @@
 > step (`W-40`, closed as `CL-100` that day) are all out of date: read it for history only. The owner's
 > own log, in Arabic, is `WORKLOG.ar.md`; its entry ٥٤ is the full record of the 2026-11-05/06 session.
 
+> ## Update, 2026-11-10 — read this first
+>
+> Where this file and the block below differ, the block wins; `ISSUES.md` wins over both.
+>
+> - **Customer zero is Linux again.** The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu
+>   24.04.5 with Contabo's n8n app: n8n (stable) behind Caddy, both in Docker, files in `/opt/n8n`, served
+>   as `vmi3719217.contaboserver.net`. §4b's Windows rows are history. `SEC-49` closed as `CL-103`.
+> - **Access:** `ssh -i ~/.ssh/contabo_ed25519 root@13.140.173.48` (key only; `00-uwu-hardening.conf`).
+>   Contabo's firewall "MY Home" admits TCP 22 and 3389 from the owner's address only, so ports 80 and 443
+>   do not answer from outside and n8n opens only from a browser on the server. The owner has a desktop
+>   (XFCE, xrdp, user `uwu`). VNC Control in Contabo's panel is the way in when his address changes.
+> - **Still open on that server (`INF-13`):** n8n's first sign-in and password (د-٣٢), a new Tunnel on
+>   Support@ and its CNAME (د-٢٨), the API key into the platform, and the tailnet.
+> - **The egress test is running (`PRD-18`, ADR-097 amended 2026-11-10).** The protocol is a tool,
+>   `scripts/egress/` (64 tests, `npm run egress:test`); a copy is on the server in `/opt/uwu/egress`, with
+>   Node, yt-dlp, deno and ffmpeg under `/opt/uwu`. The owner bought a dedicated IPRoyal address (Germany,
+>   one day). The run folder is `/opt/uwu/runs/iproyal-de-1`; the meter and the sampler are the systemd
+>   units `egress-relay` and `egress-sampler`; the timer `egress-finish` runs round 2, the end lookups and
+>   the verdict at 05:30 UTC on 2026-11-11. Round 1 passed. The decision is `HOLD` until the vendor's
+>   written AUP answer is recorded (`manual --aup yes|no`), plus the vendor's counter (`--vendor-mb`).
+>   Re-run `node egress/egress.mjs verdict --dir /opt/uwu/runs/iproyal-de-1` in `/opt/uwu` to read it.
+> - **Sub-agents:** the owner's rule since the evening of 2026-11-10 is two at most, on Opus 5.5, never
+>   nested, their work reviewed in the main session (`ME-77`).
+> - **Next:** the verdict and د-٣١; then the `content-repost` plan, which the owner asked for in twelve
+>   points and wants grilled before any code (ROADMAP, current focus).
+> - `CLAUDE.md` §0.1 still says the Contabo server runs Windows; that line is fixed at the end of the
+>   session (§15).
+
 ---
 
 ## الجزء أ · للمالك (زاك)
@@ -80,16 +108,17 @@ npm run setup                    # بيسطّب حزم app وبيركّب الـ
   مايتمسحش.
 - **مفيش شرا، ولا توليد صور أو فيديو مدفوع،** غير بموافقتك.
 
-### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`)
-1. **د-٣٠:** فايروول Contabo يسمح بـ3389 و22 من عنوان بيتك بس، وبعدين مفتاح الموديل في `administrators_authorized_keys` من
-   PowerShell كأدمن (بالـRDP، أو من شاشة VNC لو الحساب لسه مقفول)، وتبعت اسم المستخدم بس. ورخصة Windows اللي سطّبته قرارك.
-2. **Tailscale:** توافق على السيرفر مرة واحدة من اللينك، بعد ما المفتاح يشتغل.
+### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`) *(اتحدّثت 2026-11-10)*
+1. **د-٣١:** رد IPRoyal المكتوب على سؤال يوتيوب في سياسة الاستخدام، ورقم الاستهلاك من لوحتهم يوم ١١ نوفمبر الصبح، وبعد
+   القرار تمديد العنوان ٣٠ يوم، وتغيير باسورد البروكسي.
+2. **د-٣٢:** أول دخول على n8n في سيرفر Contabo وتغيير الباسورد، وبعدين مفتاح الـAPI لما الـTunnel يشتغل.
 3. **د-٢٨:** سجل CNAME واحد لـ`n8n-zero` في زون Support@، بعد ما يوصلك معرّف الـTunnel.
-4. **د-٢٩:** توكن Cloudflare لحساب Support@ في GitHub، وتأكيد إن الحساب على Workers Paid، وموافقة صريحة على النشر.
-5. **د-٣١:** خمس أسئلة مكتوبة لدعم IPRoyal، وبعدها (لو الردود مناسبة) شرا IP واحد مخصّص في ألمانيا بالكارت.
+4. **Tailscale:** توافق على السيرفر مرة واحدة من اللينك.
+5. **د-٢٩:** توكن Cloudflare لحساب Support@ في GitHub، وتأكيد إن الحساب على Workers Paid، وموافقة صريحة على النشر.
 6. **د-١:** تغيير المفاتيح المكشوفة بعد أول نشرة.
-7. **قرارات:** أيوه أو لأ على كل حاجة في الحساب القديم بعد الشرح؛ والطريق الرسمي ليوتيوب (تقرير الاحتفاظ وملف العميل)؛ وهل تشغيل
-   «ultracode» إذن بالمساعدين الفرعيين. **ومفتوح من قبل:** د-٢٢ ود-٢٤ ود-١٨ ود-٢٠ ود-١٦ ود-١-ب، وإيميل ترخيص n8n (`PRD-11`).
+7. **قرارات:** أيوه أو لأ على كل حاجة في الحساب القديم بعد الشرح؛ وأسئلة خطة `content-repost` لما توصلك.
+   **ومفتوح من قبل:** د-٢٢ ود-٢٤ ود-١٨ ود-٢٠ ود-١٦ ود-١-ب، وإيميل ترخيص n8n (`PRD-11`).
+   *(د-٣٠ اتعمل يوم 2026-11-10: السيرفر بقى Ubuntu ومفتاح الموديل عليه.)*
 
 ---
 

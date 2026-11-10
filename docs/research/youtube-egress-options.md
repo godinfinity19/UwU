@@ -173,6 +173,8 @@ All prices were read on 2026-11-05 on the vendors' own pages. A judge re-read th
 > are not in this file; they assume Linux (`iptables` counters as the traffic meter, `dig -x`,
 > `whois -h bgp.tools`, yt-dlp's Linux build) and need Windows equivalents before the test runs there
 > (`ADR-097` as amended 2026-11-06, `PRD-18`).
+>
+> **2026-11-10:** done as a tool. The steps are in "Acceptance on Windows" below.
 
 - **ASN:**
   - the exit's origin ASN is a consumer ISP's in RIPEstat network-info, bgp.tools whois and IPinfo
@@ -193,3 +195,251 @@ All prices were read on 2026-11-05 on the vendors' own pages. A judge re-read th
   - any TLS error is a failure.
 - **Control:** our own Contabo address (AS51167, prefix first announced 2026-05-31, in `vpsh`) shows
   what a failure looks like.
+
+## Acceptance on Windows (2026-11-10)
+
+The protocol is now a tool: `scripts/egress/egress.mjs`, Node 22 or later, with no dependencies. It
+runs on the engine server from PowerShell; Node is there for n8n. Its rules, parsers, meter and
+decision are tested in CI (`npm run egress:test`, 64 tests, none on the network).
+
+> **The same evening** the owner reinstalled the server as Ubuntu 24.04, and the tool ran there
+> unchanged. "The run on the Linux server" below has what ran and what it measured; the PowerShell
+> steps in this section stay as the Windows form of the same test.
+
+**Measured on 2026-11-10** against our own address, 13.140.173.48. The tool gives the shape of a
+failure, so a bought address must look the opposite:
+
+| Check | Control result |
+|---|---|
+| A2 | FAIL: ipinfo AS type Hosting, Scamalytics datacenter (the remedy is a refund) |
+| A4 | AMBER: routed 163 days |
+| A5 | FAIL: `vmi3719217.contaboserver.net` |
+| A6 | AMBER: ipinfo says FR |
+| R6 | FAIL: Hosting detected |
+| A1, A3, R4 (score 16), R5 (404) | PASS |
+
+The decision: REFUND.
+
+### Who reads what
+
+| Check | Source | Needs |
+|---|---|---|
+| A1 origin ASN | RIPEstat network-info, bgp.tools whois on TCP 43, ipinfo | nothing |
+| A2 access ISP | votes: ipinfo AS type, Scamalytics datacenter flag, AbuseIPDB usageType, IPQS connection_type. Supporting: bgp.tools `vpsh`/`dsl`, PeeringDB | three votes need the two keys |
+| A3, A4, A5 | RIPEstat whois, routing-history, reverse-dns; the OS resolver | nothing |
+| A6 geolocation | ipinfo, Scamalytics, AbuseIPDB, IPQS | nothing |
+| R1 Spamhaus | `check.spamhaus.org` | **the owner, in a browser** (its pages refuse scripts with a bot check) |
+| R2 AbuseIPDB | its API | `ABUSEIPDB_KEY` (a free account) |
+| R3 IPQS | its API (the key goes in the URL path, never logged) | `IPQS_KEY` (a free account) |
+| R4 Scamalytics, R6 ipinfo, E1 | their public pages | nothing |
+| R5 GreyNoise | community API | nothing (10 lookups a day) |
+
+AbuseIPDB's and Spamhaus's pages answer with a bot check, which the agent may not pass. Scamalytics'
+and ipinfo's pages are read by the tool itself.
+
+### How each Linux step became a Windows one
+
+| Linux (research) | Windows (tool) |
+|---|---|
+| `iptables` counters | `relay`: a local TCP relay between yt-dlp and the proxy. It counts every byte both ways and drops everything at 400 MB. A restart continues the count. The vendor's counter is compared with it at the end. |
+| `whois -h bgp.tools` | TCP 43 from Node |
+| `dig -x` | RIPEstat reverse-dns plus Node's resolver |
+| `curl -x` exit samples | `sample`: HTTPS through HTTP CONNECT, in Node. A certificate error is a TLS failure, never bypassed. |
+| `jq` + `grep -oE` on `-j` | yt-dlp's `--print` lines (availability, heights, URLs, heatmap). The signed URLs are reduced to their `ip=` values in memory and never stored. |
+| `/usr/bin/time` | measured by the tool |
+| `sed` redaction | `redact()`: a proxy credential and any googlevideo URL leave every stored line |
+| a bash array | argument arrays: yt-dlp is spawned without a shell |
+
+**bgp.tools refuses clients that fetch too often.** It refused this machine after a few runs on
+2026-11-10. So its two tag lists are downloaded once per run folder and day. An answer that is not a
+real list reads as "unknown", which keeps A2 AMBER, and never as "not listed".
+
+### Before the purchase (`OWNER_TASKS` د-٣١)
+
+- Support's written answers: price, prior assignment, ISP and ASN, YouTube under the AUP, extending
+  24 h to 30 days with the same IP, and the refund question added 2026-11-06.
+- **The owner:** two free accounts, AbuseIPDB and IPQS, with the keys typed on the server himself over
+  RDP (never in chat):
+
+```powershell
+[Environment]::SetEnvironmentVariable('ABUSEIPDB_KEY', 'the-key', 'User')
+```
+
+```powershell
+[Environment]::SetEnvironmentVariable('IPQS_KEY', 'the-key', 'User')
+```
+
+- **The agent, on the server:** yt-dlp's nightly build, deno and ffmpeg in `C:\uwu\bin`, and the tool
+  copied to `C:\uwu\egress-tool\`. The tasks below name all three by path (`--ytdlp`, `--deno`,
+  `--ffmpeg`), because a scheduled task may not see a PATH changed after the Task Scheduler started.
+  The PATH line is for interactive shells only:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+New-Item -ItemType Directory -Force C:\uwu\bin | Out-Null
+Invoke-WebRequest -UseBasicParsing https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe -OutFile C:\uwu\bin\yt-dlp.exe
+Invoke-WebRequest -UseBasicParsing https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile $env:TEMP\deno.zip
+Expand-Archive -Force $env:TEMP\deno.zip C:\uwu\bin
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';C:\uwu\bin', 'Machine')
+```
+
+  ffmpeg is the essentials build from gyan.dev, with `ffmpeg.exe` copied into `C:\uwu\bin`. Then
+  check with `yt-dlp --version` and `deno --version` in a new shell.
+
+### The test day (IPRoyal: 24 hours, at most 500 MB, decide by T+18 h)
+
+Every file of one test goes into one run folder outside the repo, because it holds the purchased
+address. The background steps run as scheduled tasks under SYSTEM, so they survive the SSH session.
+
+```powershell
+$Tool = 'C:\uwu\egress-tool\egress.mjs'
+$Node = (Get-Command node).Source
+$Run = "C:\uwu\egress\$(Get-Date -Format yyyyMMdd-HHmm)"
+& $Node $Tool init --dir $Run --ip <purchased IP> --country DE --asn <the ASN support named> --vendor IPRoyal --order <order id>
+```
+
+1. **T0, the lookups (no proxy traffic).** Run `& $Node $Tool lookup --dir $Run`. The owner reads
+   Spamhaus by hand. Record his reading and the support answers:
+   `& $Node $Tool manual --dir $Run --spamhaus clean --dedicated yes --aup yes`.
+2. **The meter**, for the whole window. The proxy is set to allow-list `13.140.173.48`, so its URL
+   carries no password:
+
+```powershell
+$a = New-ScheduledTaskAction -Execute $Node -Argument "`"$Tool`" relay --dir `"$Run`" --upstream <proxy host>:<port> --listen 18080 --budget-mb 400"
+Register-ScheduledTask -TaskName uwu-egress-meter -Action $a -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(10)) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 30)) -User SYSTEM -RunLevel Highest
+```
+
+3. **The background sampler**, every 5 minutes for 24 hours:
+
+```powershell
+$a = New-ScheduledTaskAction -Execute $Node -Argument "`"$Tool`" sample --dir `"$Run`""
+Register-ScheduledTask -TaskName uwu-egress-sampler -Action $a -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Hours 24)) -User SYSTEM
+```
+
+4. **Step 1, the exit identity.** Run `& $Node $Tool sample --dir $Run --count 20 --every 30`, then
+   `--ipv6` once. "IPv6 egress: YES" means the `ip=` values of step 3 decide which address YouTube saw.
+5. **The videos:** `& $Node $Tool pick --dir $Run --channel <our channel URL>`. This goes straight from
+   the server; if YouTube refuses, add `--via proxy`, and the listing is metered.
+6. **The negative control:**
+   `& $Node $Tool control --dir $Run --ytdlp C:\uwu\bin\yt-dlp.exe --deno C:\uwu\bin\deno.exe`.
+   A bot check is the expected answer.
+7. **Round 1, now (T+1 to 4 h), and round 2 at T+13 h**, both as tasks:
+
+```powershell
+foreach ($r in @(@{ N = 1; At = (Get-Date).AddMinutes(2) }, @{ N = 2; At = (Get-Date).AddHours(13) })) {
+  $a = New-ScheduledTaskAction -Execute $Node -Argument "`"$Tool`" round --dir `"$Run`" --n $($r.N) --ytdlp C:\uwu\bin\yt-dlp.exe --deno C:\uwu\bin\deno.exe --ffmpeg C:\uwu\bin\ffmpeg.exe"
+  Register-ScheduledTask -TaskName "uwu-egress-round$($r.N)" -Action $a -Trigger (New-ScheduledTaskTrigger -Once -At $r.At) -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 4)) -User SYSTEM
+}
+```
+
+8. **The end (T+16 to 18 h):** `& $Node $Tool lookup --dir $Run --phase end`. Read the vendor's
+   counter in its dashboard and record it with `manual --dir $Run --vendor-mb <n>`. Then run
+   `& $Node $Tool verdict --dir $Run`.
+9. **Act on the decision before the window closes:**
+   - KEEP or KEEP_WITH_NOTES: extend to 30 days.
+   - REPLACE: ask for the one replacement, then start a new run folder with `init … --attempt 2`.
+   - REFUND: ask for the refund.
+   - HOLD: read what it holds on. A missing key, reading or round can still be fixed.
+10. **Clean up:** `Get-ScheduledTask uwu-egress-* | Unregister-ScheduledTask -Confirm:$false`. Delete
+    the folder's `dl\`.
+
+**The positive control** is optional. It is run only when a round fails, to tell the address from the
+tooling. It is the `control` command on a home-line machine with yt-dlp and deno, using the same
+`ids.json`, recorded with `manual --dir $Run --home-control pass|fail`. The owner's PC has yt-dlp but
+no deno (2026-11-10).
+
+**What the decision weighs.** It applies the research's VERDICT, worst outcome first:
+- **REFUND:** a vendor-level defect: a hosting ASN, an exit that is not the address or that moves, a
+  sampler under 99%, recurring proxy errors, no written "dedicated", the AUP. Also any defect on the
+  replacement.
+- **REPLACE:** an IP-level defect: a listing, an abuse report, a reassigned or fresh block, a failed
+  YouTube round while the home line is not known to fail.
+- **HOLD:** something missing, or AMBER in A1 to A3.
+- **KEEP_WITH_NOTES:** only AMBER elsewhere.
+- **KEEP.**
+
+## The run on the Linux server (2026-11-10, evening)
+
+The engine server changed under the plan: the owner reinstalled it as Ubuntu 24.04 that afternoon
+(ISSUES `INF-13`). The tool is plain Node, so only the wrapping changed.
+
+| Windows form above | What ran on Ubuntu |
+|---|---|
+| tools in `C:\uwu\bin` | `/opt/uwu/bin`: yt-dlp nightly 2026.11.04.232659 and deno 2.9.8. Node 22.23.4 in `/opt/uwu/node`, ffmpeg 6.1.1 from apt. Each download was checked against its publisher's SHA-256 file before it was installed. |
+| scheduled tasks under SYSTEM | transient systemd units: `egress-relay` (the meter), `egress-sampler` (288 samples, 5 minutes apart), `egress-round1`, and a timer `egress-finish` that runs round 2, the end lookups and the verdict at 05:30 UTC on 2026-11-11 |
+| keys in the user's environment | `/opt/uwu/egress.env` (mode 600), written by a prompt the owner runs himself (`/opt/uwu/set-key.sh NAME`; the value is never echoed) |
+| a run folder under `C:\uwu\egress\` | `/opt/uwu/runs/iproyal-de-1` (mode 700) |
+
+**The order.** IPRoyal, dedicated ISP, Germany, 1 IP, 24 hours, with the vendor's "Premium, IP
+Quality Score" option. The owner paid on 2026-11-10; the exact time was not recorded. Access is by
+allow-listing the server's address. The allow-list took about 90 seconds to apply, and before that
+the proxy answered 407.
+
+**T0 lookups.** The purchased address is not written in this repository.
+
+| Check | Result |
+|---|---|
+| A1 origin ASN | PASS: AS8881 (1&1 Versatel) in RIPEstat, bgp.tools and ipinfo |
+| A2 access ISP | AMBER: 2 of 3 votes (ipinfo's AS type "ISP", AbuseIPDB's usage type "Fixed Line ISP"), supported by PeeringDB (Cable/DSL/ISP). The owner accepted it (`manual --accept A2`). |
+| A3 block holder | PASS: 1&1 Versatel holds the block |
+| A4 route age | PASS: routed for 511 days without a break |
+| A5 reverse DNS | AMBER: no PTR record |
+| A6 geolocation | PASS: DE in ipinfo, Scamalytics and AbuseIPDB |
+| R1 Spamhaus | PASS: "has no issues" (the owner's reading) |
+| R2 AbuseIPDB | PASS: score 0, no report in 365 days |
+| R3 IPQS | PASS by hand: its free lookup page says low risk, with no VPN, proxy or Tor flag (the owner's reading; that page shows no score and no connection type) |
+| R4 Scamalytics | PASS: score 0 |
+| R5 GreyNoise | PASS: not observed |
+| R6 ipinfo privacy, E1 | PASS |
+
+**YouTube.**
+- **The negative control,** straight from the server: 3 of 3 probes answered with the bot check. The
+  server's own address is refused, as the AWS address was on 2026-10-25.
+- **Round 1** (17:52 to 18:24 UTC), through the purchased address:
+  - 10 of 10 probes passed, each media URL bound to the purchased address, with heights up to 2160;
+  - three downloads at 360p, about 45 s each;
+  - one long audio throttled to 20 KB/s: 33 MB in 26 minutes, never cut;
+  - one download at 1080p: 152 MB in 67 s, about 2.3 MB/s;
+  - the exit was the purchased address in every sample taken around the downloads;
+  - the meter read 218 MB at the end of the round, of a 400 MiB budget.
+- The proxy gives no IPv6 egress.
+
+**The decision so far is HOLD,** for what has not happened yet: the vendor's written answer on
+YouTube under its AUP, the end lookups, round 2, and 50 background samples. Support told the owner
+that the address is dedicated to him (his report in chat, recorded with `manual --dedicated yes`).
+
+**What the run taught the tool,** each with a test (64 tests now):
+- `manual --ipqs-page low|risky`. IPQS closed the owner's new free account as a duplicate and gave
+  it no credits. Its free lookup page still shows the risk band and the VPN, proxy and Tor flags, so
+  R3 can be read by hand. The API's answer wins when a key exists.
+- `manual --accept A2`. An AMBER that the owner looked at and accepted becomes a note instead of a
+  hold. A FAIL can never be accepted this way.
+- Scamalytics printed "Unknown" beside "Datacenter" for this address. The parser reads only Yes or
+  No, so it gave no vote, as designed.
+- bgp.tools answered the server's request for its tag lists with an HTML page and status 200.
+  `isTagList` refused it, and A2 stayed AMBER.
+
+**Vendors re-read on 2026-11-10,** on their own pages, because the owner asked to compare again
+before buying:
+
+| Vendor | Smallest order | Price | Trial or refund |
+|---|---|---|---|
+| IPRoyal | 1 IP | $2.70 for 30 days, $1.80 for 24 hours | as in "Vendors checked" |
+| Decodo | 3 IPs | $9.99 a month | 14-day money back |
+| Oxylabs | **5 IPs** (its FAQ), at $3.30 an IP | about $16.50 a month | self-service purchases are non-refundable; a $5 welcome credit |
+| Rayobyte | 5 IPs | $5 an IP a month | static IPs are outside the self-serve trial, and sales may arrange a test; a support article describes a 2-day refund on one 5-proxy package |
+| Webshare | 20 proxies | $6 a month | 2 days, under 1 GB; its own FAQ says a "private" static proxy may be shared with a few users |
+
+So Oxylabs is a weaker backup than ADR-097 assumed: five addresses, and no refund. Decodo or
+Rayobyte would need a written answer on YouTube first. The owner wrote to Rayobyte's sales on
+2026-11-10 asking for a test of one dedicated German address; no answer is recorded. Rayobyte's
+Scraping API ($0.0018 a request, self-serve) returns pages, not media, and its Web Unblocker bills
+$2.50 to $6 per GB, so neither replaces a fixed address for downloads.
+
+Sources: [IPRoyal](https://iproyal.com/isp-proxies/),
+[Oxylabs](https://oxylabs.io/products/dedicated-isp-proxies),
+[Decodo](https://decodo.com/proxies/isp-proxies/pricing),
+[Rayobyte ISP](https://rayobyte.com/products/isp-proxies/),
+[Rayobyte pricing](https://www.rayobyte.com/pricing/),
+[Rayobyte refunds](https://portal.rayobyte.com/en/support/solutions/articles/64000256601-proxy-cancellation-refunds),
+[Webshare](https://www.webshare.io/static-residential-proxy).

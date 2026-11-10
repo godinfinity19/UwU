@@ -10,7 +10,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Added
+- **An acceptance tool for a bought egress address (2026-11-10, ADR-097 amended):** `scripts/egress/egress.mjs`, plain Node with no dependencies, one command per step of the test: `init`, `lookup`, `manual`, `relay`, `sample`, `pick`, `control`, `round`, `verdict`.
+  - `lib/rules.mjs` holds the thirteen checks (A1–A6, R1–R6, E1) as pure functions, and `lib/verdict.mjs` the decision: `REFUND`, `REPLACE`, `HOLD`, `KEEP_WITH_NOTES` or `KEEP`. A missing key, reading or round holds the decision and never reads as a pass.
+  - `lib/relay.mjs` is the traffic meter: a relay in front of the proxy that counts both ways, stops at the budget and carries its count across restarts.
+  - yt-dlp is spawned with argument arrays and no shell; stored lines lose proxy credentials and signed media URLs.
+  - 64 tests, none on the network, run in CI's `memory` job (`npm run egress:test`).
+  - Tried on our own server address as the control: `REFUND`, for the right reason (a hosting network).
+  - The runbook, for Windows and for Linux, is in `docs/research/youtube-egress-options.md`.
+
 ### Changed
+- **Customer zero is on Linux again, and the first bought address is under test (2026-11-10):**
+  - The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu 24.04.5 with Contabo's n8n app (n8n and Caddy in Docker). The Windows account had stayed locked for days behind an RDP port open to the internet; `SEC-49` closed as `CL-103`.
+  - Contabo's firewall admits TCP 22 and 3389 from his address only. SSH takes keys only (`00-uwu-hardening.conf`, checked with `sshd -T`). The kernel was updated with a restart.
+  - He asked for a Windows-like way in: XFCE and xrdp, with a user of his own.
+  - He bought a dedicated ISP address from IPRoyal (Germany, one day). From the server itself YouTube refused 3 of 3 probes; through the bought address round 1 passed: 10 of 10 probes, five downloads up to 1080p, the exit never changed, 218 MB of the 400 MiB budget. The decision is `HOLD` until the vendor's written AUP answer, round 2 and the end lookups (`PRD-18`).
+  - `OWNER_TASKS`: د-٣٠ done, د-٣١ rewritten for the running test, د-٣٢ new (n8n's first sign-in and API key). `ME-77` (a five-agent review started without the owner's grant) and `ME-78` (a command sent without saying which machine it runs on).
 - **Customer zero's server measured (2026-11-06):** `vmi3719217` runs Windows; the owner installed it himself over the Linux image. Measured from his line at 09:18 UTC:
   - port 22 answers `OpenSSH_for_Windows_10.4` (publickey, password, keyboard-interactive), so there is no `root`;
   - port 3389 (RDP) accepts connections, and 5678 times out.

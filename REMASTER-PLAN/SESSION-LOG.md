@@ -4531,3 +4531,136 @@ entries:
       before the purchase, and the ADR-097 amendment now agrees.
     evidence: DECISIONS ADR-097 amended; ISSUES PRD-18.
 ```
+
+## 2026-11-10 · claude/akhbar-360b68 · an acceptance tool, customer zero on Ubuntu, round 1 of the bought address
+
+```yaml
+entries:
+  - kind: decision
+    what: Wrote the ISP-address acceptance protocol as a Node tool instead of a list of PowerShell commands.
+    why: >-
+      The server ran Windows that morning, and PowerShell 5.1 turns curl into an alias, wraps a native
+      program's stderr in error records and makes quoting yt-dlp's templates fragile. Node was going
+      to be on the server for n8n anyway, and plain Node can be tested in CI with no network.
+    evidence: scripts/egress/ (64 tests, npm run egress:test); DECISIONS ADR-097 amended 2026-11-10.
+
+  - kind: rejected
+    what: Pure PowerShell for the protocol, as the 2026-11-06 amendment had planned.
+    why: >-
+      It could not be tested before the 24-hour window opened, and the window is no place to debug
+      quoting. The tool also survived the server changing to Linux the same day, which a PowerShell
+      script would not have.
+    evidence: The same tool ran on Ubuntu 24.04 under systemd units with no code change.
+
+  - kind: decision
+    what: The traffic meter is our own relay in front of the proxy, not the vendor's counter.
+    why: >-
+      The refund limit is 500 MB and the vendor's counter is read by hand in a dashboard, so it
+      cannot stop a download. The relay counts both directions, cuts everything at the budget and
+      carries its count across restarts, so a restart cannot reset the budget.
+    evidence: scripts/egress/lib/relay.mjs; its restart test; meter.json read 218107132 bytes after round 1.
+
+  - kind: decision
+    what: A missing key, reading or round holds the decision; it never reads as a pass.
+    why: >-
+      Three sources answered in an unexpected shape during the day. A check that silently passes on
+      an unreadable answer would have reported a hosting network as clean.
+    evidence: lib/verdict.mjs HOLD; isTagList; the Scamalytics boolean guard, proven by breaking it once.
+
+  - kind: measurement
+    what: The tool judged our own server address as REFUND, for a hosting network.
+    why: >-
+      A control with a known answer was needed before trusting the tool on a bought address; the
+      research had already described this address as the shape of a failure.
+    evidence: run-control in the scratchpad; A2 FAIL (ipinfo AS type Hosting), R6 FAIL, A5 FAIL.
+
+  - kind: mistake
+    what: Asked bgp.tools several times within an hour from the owner's home line until it refused the line.
+    why: >-
+      The tag lists were downloaded on every trial run, and the first odd answer was read as "not
+      listed". A free service has a limit even when none is written.
+    evidence: ECONNREFUSED from bgp.tools on 2026-11-10; ISSUES ME-76; the per-day cache and isTagList.
+
+  - kind: mistake
+    what: Started a five-agent review of the tool without the owner granting sub-agents.
+    why: >-
+      A question put to him on 2026-11-05 about whether ultracode grants sub-agents was never
+      answered, and silence was treated as consent. He stopped the run and capped reviewers at one,
+      then that evening set the rule at two Opus 5.5 sub-agents, never nested, reviewed by the main session.
+    evidence: Workflow w516elr29 killed by the owner; ISSUES ME-77; the memory file on sub-agents.
+
+  - kind: measurement
+    what: Five vendors re-read on their own pages; Oxylabs now needs five addresses and refunds nothing.
+    why: >-
+      The owner asked to compare again before paying. The backup named in ADR-097 assumed a
+      single-address order at Oxylabs, which its FAQ no longer allows.
+    evidence: docs/research/youtube-egress-options.md, "Vendors re-read on 2026-11-10".
+
+  - kind: rejected
+    what: Rayobyte's Scraping API as a cheaper replacement for a fixed address.
+    why: >-
+      It returns a page's HTML for a URL, on rotating exits. A YouTube media URL is bound to the
+      address that asked for it, and the product's bandwidth-billed alternative costs $2.50 to $6 a GB.
+    evidence: rayobyte.com/pricing read 2026-11-10; the 3-of-4 failures on rotating exits in the research.
+
+  - kind: decision
+    what: Advised against Contabo's "Reset credentials" on the Windows install, and for the firewall first.
+    why: >-
+      Contabo documents the reset for Linux root and says a Windows reset needs a cloud-init image,
+      otherwise the remedy is a reinstall. The account lockout itself came from a public RDP port, so
+      unlocking without the firewall would have locked it again.
+    evidence: help.contabo.com article 103000271632; the owner's screenshot of an empty firewall page.
+
+  - kind: decision
+    what: Recommended Ubuntu Server 24.04 with XFCE and xrdp when the owner asked for an open-source Windows.
+    why: >-
+      There is no open-source Windows fit for a server (ReactOS is alpha). Ubuntu gives him the same
+      Remote Desktop client and a taskbar, uses about 1 GB of 12, and is what n8n, cloudflared, yt-dlp
+      and ffmpeg are built for; customer servers are meant to be Linux with Docker.
+    evidence: free -h after install showed 1.0 GiB used of 11 GiB; ISSUES W-35, INF-13.
+
+  - kind: measurement
+    what: The reinstalled server was closed to the internet before anything was installed on it.
+    why: >-
+      Before the firewall was attached, ports with no listener answered "refused" at once, which
+      showed nothing was filtering. n8n's first sign-in would have been open to whoever reached it first.
+    evidence: 80, 443 and 5678 went from refused to no answer from the owner's line; sshd -T shows passwordauthentication no.
+
+  - kind: measurement
+    what: From the server's own address YouTube refused 3 of 3 probes; through the bought address round 1 passed.
+    why: >-
+      The negative control is what gives the pass its meaning. Round 1 was 10 of 10 probes with
+      media URLs bound to the bought address, three 360p downloads, a 26-minute throttled audio
+      download that was never cut, and a 1080p download of 152 MB in 67 seconds.
+    evidence: /opt/uwu/runs/iproyal-de-1/run.jsonl on the server; meter 218 MB of a 400 MiB budget.
+
+  - kind: deviation
+    what: R3 was read by the owner on IPQS's free lookup page instead of through its API.
+    why: >-
+      IPQS closed his new free account as a duplicate and gave it no credits. The free page shows
+      the risk band and the VPN, proxy and Tor flags but no score and no connection type, so a hand
+      reading can pass R3 and leaves the connection type to A2.
+    evidence: manual --ipqs-page low; the test "R3 IPQS read by hand" written first and seen failing.
+
+  - kind: deviation
+    what: The owner accepted A2 at two ISP votes of three, and the tool records it as a note.
+    why: >-
+      No source called the network hosting, AbuseIPDB calls it a fixed-line ISP, and the third vote
+      needed IPQS's paid data. The protocol's rule would otherwise hold the decision forever.
+    evidence: manual --accept A2; verdict.mjs keeps a FAIL unacceptable; his words "نقبل مصدرين من ثلاثة عادي".
+
+  - kind: mistake
+    what: Sent the owner an ssh command without saying on the same line that it runs on his own machine.
+    why: >-
+      He had a desktop session on the server by then and ran it in the server's terminal, where the
+      key file does not exist. The place a command runs belongs beside the command.
+    evidence: Permission denied (publickey) in his paste; ISSUES ME-78; a sudo form for the server was sent next.
+
+  - kind: decision
+    what: The CLAUDE.md line that says customer zero runs Windows is left for the end of the session.
+    why: >-
+      The constitution's own cost rule says an instruction file is not edited mid-session, because
+      the next request then pays for the whole prefix again. ISSUES INF-13 carries the truth and
+      names the stale line.
+    evidence: CLAUDE.md section 15; ISSUES INF-13.
+```

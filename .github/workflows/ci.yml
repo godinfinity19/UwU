@@ -149,6 +149,11 @@ jobs:
       - name: Batch skill tests
         run: npm run batch:test
 
+      # Node-only as well: the egress acceptance tool's rules, parsers, meter and decision
+      # (ADR-097), against local servers and recorded answers. Nothing here touches the network.
+      - name: Egress acceptance tests
+        run: npm run egress:test
+
       - name: Memory freshness
         run: npm run memory:strict
 

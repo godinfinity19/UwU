@@ -50,7 +50,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README)
 supabase/migrations/       0001 … 0018 — 0016 is the workspace core (its migration calls them the broker tables)
-scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/
+scripts/                   gates: check-dead-classes · memory-check (+ session-log-lint) · semgrep selftest · hooks/ ·
+                           egress/ — the acceptance test of a bought egress address (ADR-097; `npm run egress`,
+                           tests in `npm run egress:test`; it runs on an engine server, not in the app)
 .agents/skills/            anthropic-batch/ — the Message Batches CLI and its tests (`npm run batch`, ADR-085)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
