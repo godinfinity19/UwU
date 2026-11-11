@@ -1,0 +1,3 @@
+{
+  "check": ["tools", "space", "encode", "decode", "save"]
+}

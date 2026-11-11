@@ -1,0 +1,345 @@
+"""The runs this service works on: taken one at a time, each told about as it goes.
+
+One run at a time is the rule the clip era paid for: three encodes at once on a small server starved
+each other until none finished. A second run waits its turn and says so.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import re
+import threading
+import time
+import traceback
+from contextlib import contextmanager
+from datetime import datetime
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterator, Mapping, Protocol
+
+from .progress import Plan, PlanError, Stage
+from .reporting import utc
+
+RUN_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+ERROR_CODE = re.compile(r'^[a-z0-9-]{1,40}$')
+MAX_WAITING = 20
+MAX_REMEMBERED = 200
+"""How many finished runs the service keeps in mind. The same run id again is answered from memory only
+while its run is among them; the engine's ids never repeat, so an older one is never asked for."""
+BEAT_SECONDS = 5.0
+"""A running run speaks at least this often. The control plane calls a run quiet after six missed beats."""
+FINISHED = ('succeeded', 'failed')
+
+
+class Refused(Exception):
+    """A request this service will not take. `code` is safe to answer with."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class Failed(Exception):
+    """A stage could not do its work. `code` is a short plain word, never a path or a tool's own output."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code if ERROR_CODE.match(code) else 'unexpected'
+
+
+class Kind(Protocol):
+    """One kind of run: how it is planned on this server, and how it is done."""
+
+    def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]: ...
+
+    def do(self, work: 'Work') -> dict[str, object]: ...
+
+
+@dataclass
+class Run:
+    id: str
+    kind: str
+    workflow_id: str
+    workflow_name: str | None
+    resume_url: str | None
+    given: dict[str, object]
+    plan: Plan
+    accepted_at: float
+    status: str = 'queued'
+    started_at: float | None = None
+    finished_at: float | None = None
+    error: str | None = None
+    result: dict[str, object] = field(default_factory=dict)
+
+    def event(self) -> dict[str, object]:
+        """The run as the control plane's run event names it (`docs/api.md`). A new report every call."""
+        return {
+            'runId': self.id,
+            'workflowId': self.workflow_id,
+            'workflowName': self.workflow_name,
+            'status': self.status,
+            'startedAt': utc(self.started_at or self.accepted_at),
+            'finishedAt': utc(self.finished_at) if self.finished_at else None,
+            'error': self.error,
+            'progress': self.plan.report(),
+        }
+
+    def summary(self) -> dict[str, object]:
+        """What the waiting workflow is woken with."""
+        return {'runId': self.id, 'outcome': self.status, 'error': self.error, 'result': self.result}
+
+
+class Work:
+    """What a kind is handed to do one run: what was asked, a folder of its own, and a way to say how far it is."""
+
+    def __init__(self, run: Run, folder: Path, home: Path, tell: Callable[[], None]) -> None:
+        self.given, self.folder, self.home = run.given, folder, home
+        self._plan, self._tell = run.plan, tell
+
+    @contextmanager
+    def stage(self, stage_id: str) -> Iterator[None]:
+        """Work one stage: it is running inside the block, done after it, failed when the block raises."""
+        self._plan.start(stage_id)
+        self._tell()
+        try:
+            yield
+        except BaseException:
+            self._plan.failed()
+            raise
+        self._plan.done()
+        self._tell()
+
+    def at(self, fraction: float) -> None:
+        """How far the running stage is. Only noted here: the run's beat is the one voice that reports it,
+        so a stage may call this a thousand times a second and the control plane still hears one report a beat."""
+        self._plan.at(fraction)
+
+    def skip(self, stage_id: str) -> None:
+        self._plan.skip(stage_id)
+
+
+def _text(value: object, limit: int) -> str | None:
+    """A text of a sane length that can be written down, or None. JSON can carry half a character pair, which cannot."""
+    if not isinstance(value, str) or not 0 < len(value) <= limit:
+        return None
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        return None
+    return value
+
+
+def _events(folder: Path) -> list[dict[str, object]]:
+    """Every event in a run's log that can be read, in the order written. A line a crash cut short is passed over."""
+    try:
+        lines = (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return []
+    events = []
+    for line in lines:
+        try:
+            event = json.loads(line)['event']
+            int(event['progress']['seq'])
+            list(event['progress']['stages'])
+        except (ValueError, LookupError, TypeError):
+            continue
+        events.append(event)
+    return events
+
+
+def _moment(text: object) -> float | None:
+    try:
+        return datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return None
+
+
+def _cut_short(about_file: Path, clock: Callable[[], float], kinds: Mapping[str, Kind], measured: Mapping[str, object]) -> Run | None:
+    """The run a folder holds, ended as failed, unless its log shows it had ended. None when there is no run to end."""
+    events = _events(about_file.parent)
+    last = events[-1] if events else None
+    try:
+        about = json.loads(about_file.read_text(encoding='utf-8'))
+        if last is not None and last.get('status') in FINISHED:
+            return None
+        if last is not None:
+            # newer than every report the log holds, whatever order they were written in
+            stages = [Stage.cut_short(said) for said in last['progress']['stages']]
+            seq = max(int(event['progress']['seq']) for event in events)
+        else:
+            # accepted and never told about: its stages are the ones its kind plans, none begun
+            stages, seq = kinds[str(about['kind'])].plan({}, measured), 0
+        plan = Plan(stages, clock, seq=seq)
+        run = Run(
+            id=str(about['id']),
+            kind=str(about['kind']),
+            workflow_id=str(about['workflowId']),
+            workflow_name=_text(about.get('workflowName'), 200),
+            resume_url=_text(about.get('resumeUrl'), 2000),
+            given={},
+            plan=plan,
+            accepted_at=float(about['acceptedAt']),
+        )
+    except (OSError, ValueError, LookupError, TypeError, PlanError):
+        return None  # a folder that cannot be read is left as it is: there is no run to end
+    run.status, run.error = 'failed', f'{plan.stopped_in() or "run"}: interrupted'
+    # its start is the one it reported, so the control plane's record of it does not move
+    run.started_at = (_moment(last.get('startedAt')) if last else None) or run.accepted_at
+    run.finished_at = time.time()
+    return run
+
+
+class Runs:
+    def __init__(
+        self,
+        home: Path,
+        kinds: Mapping[str, Kind],
+        tell: Callable[[Run], None],
+        ended: Callable[[Run], None],
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._home, self._kinds, self._tell, self._ended, self._clock = home, kinds, tell, ended, clock
+        self._runs: dict[str, Run] = {}
+        self._waiting: queue.Queue[Run] = queue.Queue()
+        self._lock = threading.Lock()
+        self._worker = threading.Thread(target=self._work, name='runs', daemon=True)
+
+    def start(self) -> None:
+        self._worker.start()
+
+    def measured(self) -> dict[str, object]:
+        """What the last server check measured here; empty before the first one."""
+        try:
+            data = json.loads((self._home / 'measured.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def accept(self, body: object) -> tuple[Run, bool]:
+        """Take a run, or hand back the one already known by that id: starting twice starts once."""
+        if not isinstance(body, dict) or not isinstance(body.get('run'), dict):
+            raise Refused('bad-request')
+        about, given = body['run'], body.get('input') or {}
+        run_id, workflow_id, kind_name = _text(about.get('id'), 64), _text(about.get('workflowId'), 200), _text(body.get('kind'), 40)
+        if not run_id or not RUN_ID.match(run_id) or not workflow_id or not isinstance(given, dict):
+            raise Refused('bad-request')
+        with self._lock:
+            known = self._runs.get(run_id)
+            if known is not None:
+                return known, False
+            kind = self._kinds.get(kind_name or '')
+            if kind is None:
+                raise Refused('unknown-kind')
+            if self._waiting.qsize() >= MAX_WAITING:
+                raise Refused('busy')
+            run = Run(
+                id=run_id,
+                kind=kind_name or '',
+                workflow_id=workflow_id,
+                workflow_name=_text(about.get('workflowName'), 200),
+                resume_url=_text(about.get('resumeUrl'), 2000),
+                given=given,
+                plan=Plan(kind.plan(given, self.measured()), self._clock),
+                accepted_at=time.time(),
+            )
+            try:
+                self._remember(run)
+            except OSError:
+                # nothing of the run is kept: the engine asks again and must not be told the run is known
+                raise Refused('unavailable') from None
+            self._runs[run_id] = run
+        self._say(run)
+        self._waiting.put(run)
+        return run, True
+
+    def _say(self, run: Run) -> None:
+        """Tell about a run. Telling never stops the work: what could not be told is noted in this service's log."""
+        try:
+            self._tell(run)
+        except Exception:  # noqa: BLE001 - a full disk or a broken link is not the run's failure
+            traceback.print_exc()
+
+    def _close(self, run: Run) -> None:
+        """Hand a finished run to whoever waits for it. A failure there never stops the next run."""
+        try:
+            self._ended(run)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+    def _remember(self, run: Run) -> None:
+        """What is needed to end the run properly if a restart cuts it short. Never what was asked for."""
+        folder = self._home / 'runs' / run.id
+        folder.mkdir(parents=True, exist_ok=True)
+        about = {'id': run.id, 'kind': run.kind, 'workflowId': run.workflow_id, 'workflowName': run.workflow_name, 'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at}
+        (folder / 'run.json').write_text(json.dumps(about, ensure_ascii=False), encoding='utf-8')
+
+    def recover(self) -> int:
+        """End, as failed, every run a restart cut short, and say so: nothing is left looking alive."""
+        ended = 0
+        for about_file in sorted((self._home / 'runs').glob('*/run.json')):
+            run = _cut_short(about_file, self._clock, self._kinds, self.measured())
+            if run is None:
+                continue
+            with self._lock:
+                self._runs[run.id] = run
+            self._say(run)
+            self._close(run)
+            ended += 1
+        return ended
+
+    def view(self, run_id: str) -> dict[str, object] | None:
+        with self._lock:
+            run = self._runs.get(run_id)
+        if run is None:
+            return None
+        return {**run.event(), 'kind': run.kind, 'result': run.result if run.status in FINISHED else {}}
+
+    def _work(self) -> None:
+        while True:
+            run = self._waiting.get()
+            try:
+                self._do(run)
+            except Exception:  # noqa: BLE001 - nothing one run does may stop the next
+                traceback.print_exc()
+
+    def _beat(self, run: Run, stop: threading.Event) -> None:
+        while not stop.wait(BEAT_SECONDS):
+            self._say(run)
+
+    def _do(self, run: Run) -> None:
+        folder = self._home / 'runs' / run.id
+        folder.mkdir(parents=True, exist_ok=True)
+        run.status, run.started_at = 'running', time.time()
+        self._say(run)
+        stop = threading.Event()
+        beat = threading.Thread(target=self._beat, args=(run, stop), name='beat', daemon=True)
+        result: dict[str, object] = {}
+        status, error = 'failed', 'run: unexpected'
+        try:
+            beat.start()  # inside the try: a thread that cannot start ends the run as failed, never leaves it running
+            result = self._kinds[run.kind].do(Work(run, folder, self._home, lambda: self._say(run)))
+            status, error = 'succeeded', None
+        except Failed as failure:
+            error = f'{run.plan.stopped_in() or "run"}: {failure.code}'
+        except Exception:  # noqa: BLE001 - whatever a stage raises, the run ends as failed and says where
+            traceback.print_exc()
+            error = f'{run.plan.stopped_in() or "run"}: unexpected'
+        finally:
+            stop.set()
+            if beat.ident is not None:
+                beat.join()
+            # The beat is silent now, so the end is set in one piece and said once: no event shows a run
+            # ended without its end time, or failed without its error.
+            run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
+            run.given = {}  # what was asked for is not kept once the work is over
+            self._say(run)
+            self._close(run)
+            self._forget_old()
+
+    def _forget_old(self) -> None:
+        """Keep the newest finished runs in mind and let the older go: a service runs for months."""
+        with self._lock:
+            finished = [run_id for run_id, run in self._runs.items() if run.status in FINISHED]
+            for run_id in finished[:-MAX_REMEMBERED]:
+                del self._runs[run_id]

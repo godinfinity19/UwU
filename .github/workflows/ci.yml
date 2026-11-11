@@ -154,6 +154,12 @@ jobs:
       - name: Egress acceptance tests
         run: npm run egress:test
 
+      # The media service (addons/media, ADR-098): Python's standard library only, so nothing
+      # is installed first. Its one test that needs ffmpeg skips itself where there is none,
+      # and runs on the engine's server.
+      - name: Media service tests
+        run: npm run media:test
+
       - name: Memory freshness
         run: npm run memory:strict
 

@@ -74,3 +74,17 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  # The media service's base image (addons/media/Dockerfile, ADR-098) is pinned
+  # by digest, so a rebuild is the same image; this proposes the next digest,
+  # once a month, a week after it was published.
+  - package-ecosystem: docker
+    directory: /addons/media
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+      include: scope
