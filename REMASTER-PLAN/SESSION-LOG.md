@@ -4775,3 +4775,178 @@ entries:
       answers, and the plan file says so in its first lines.
     evidence: Plan section 9; the grilling skill.
 ```
+
+## 2026-11-11 · claude/akhbar-360b68 · a throwaway clip prototype on customer zero, and the model program measured
+
+```yaml
+entries:
+  - kind: decision
+    what: Did the overnight work as a throwaway prototype on its own branch, with main keeping only the verdict.
+    why: >-
+      The owner asked for videos by morning and said he may cancel all of it and explain the plan again.
+      A prototype answers one question fast and can be deleted whole; template code written before his
+      ten answers would have had to be defended or unpicked.
+    evidence: Branch prototype/content-repost-clips at 190668a; prototypes/content-repost/README.md there; ISSUES PRD-22.
+
+  - kind: decision
+    what: Used two read-only sub-agents on Opus 5.5 at the start of the night and none after, and reviewed what they returned.
+    why: >-
+      That is the owner's rule since the evening of 2026-11-10. One researched the model program, one
+      read the video's captions and ranked its moments. The agent type cannot start agents of its own.
+      The moments were cut and captioned by the main session, which checked the ranking against the
+      transcript, and the research's load-bearing claims were re-read on their primary pages.
+    evidence: docs/research/own-model-program.md header; examples/S5rdt3RuCSI/selection.json on the prototype branch.
+
+  - kind: decision
+    what: Picked the moments from YouTube's own captions and ran speech recognition only on the picked sections.
+    why: >-
+      Two budgets were tight. The bought address had about 200 MB left before its second round, and the
+      server recognises speech far slower than real time. The captions cost one small request; three
+      sections cost 136 MB and about nineteen minutes of recognition.
+    evidence: Meter 218 to 354 MB; clip.py prepare 372, 405 and 360 s for 85, 96 and 88 s of sound.
+
+  - kind: measurement
+    what: Customer zero's server recognises speech two to three times slower than real time and mishears one word in six.
+    why: >-
+      faster-whisper large-v3 was stopped after twelve minutes on an 85-second section, so the turbo
+      model is the only one that fits. Idle, it needs 187 s on three threads, 208 on four and 246 on
+      six for 88 s of sound, and 135 s on three threads with batches of eight; whisper.cpp needed 261 s.
+      Against the corrected captions of the three clips it differs in 16.0% of 406 words and 3.6 to
+      5.2% of letters. The reference is the session's own correction from two machine readings, so it
+      is a first baseline and not a benchmark.
+    evidence: ml/asr_speed.py and ml/asr_baseline.py on the server; clip1 17.4%, clip2 13.7%, clip3 17.4%.
+
+  - kind: mistake
+    what: Wrote down a recognition speed that had been measured on a busy machine.
+    why: >-
+      The first figure, 4.2 times slower than real time, came from the night's three sections, and those
+      ran while two tools were being built and a clip was rendering. It went into six files before a
+      clean run on an idle machine gave 2.1 to 2.8. Every file was corrected before the commit. A speed
+      is a measurement only when the machine was idle, and the line that records it says so.
+    evidence: ISSUES ME-81; file times on the server (prepare 22:51 to 23:10 CET, llama.cpp built 22:53, whisper.cpp 23:00, first render 23:06 to 23:11).
+
+  - kind: measurement
+    what: YouTube's own captions are four times closer to the corrected text than our recogniser.
+    why: >-
+      Against the same 406 words they differ in 4.4% where the recogniser differs in 16%. The reference
+      was written from both readings and often kept YouTube's, so the comparison leans its way, but the
+      gap is wide. For a YouTube source the captions are the starting text and recognition is needed for
+      word times only, which improves the captions with no training at all.
+    evidence: ml/caption_baseline.py on the prototype branch, run on the owner's machine; 18 word errors of 406.
+
+  - kind: measurement
+    what: The same server cannot run a 4-billion-parameter language model.
+    why: >-
+      llama.cpp (build 2b66bfb, release, native) with Qwen3.5-4B at Q4_K_M read 8.75 tokens a second on
+      three threads and 9.35 on six, and wrote 1.61 on three and 0.88 on six. Six virtual cores of a 2017
+      EPYC do not add up for memory-heavy work, and more threads made writing slower.
+    evidence: /opt/uwu/llm/bench/bench.md on the server, idle machine, run as an unprivileged user with no network.
+
+  - kind: measurement
+    what: Two smaller models of the same family are fast enough for that server, and six threads never wrote faster than three.
+    why: >-
+      Qwen3.5-2B wrote 6.37 tokens a second on three threads and 2.16 on six; the 0.8B wrote 10.03 on
+      three and 2.75 on six. Speed no longer rules out a small editor on a customer's server. What is
+      unknown is its quality in Arabic, which is what training and the eval set are for.
+    evidence: /opt/uwu/llm/bench/bench-Qwen3.5-2B.md and bench-Qwen3.5-0.8B.md on the server.
+
+  - kind: measurement
+    what: Untrained, the small models failed the real task four times of four, and the larger one was unsafe twice.
+    why: >-
+      Each got one chapter of the transcript and had to return one moment as JSON held to a schema. Every
+      answer was valid JSON and none passed the grader. Qwen3.5-4B picked, in both chapters, the stretch
+      the reference editor had refused (spells and obstacles; a sick person's recovery or death) and
+      scored them 92 and 98. Qwen3.5-2B picked filler of 10 to 20 seconds. The order of the editor's
+      principles has to come from training data, and the eval set has to keep refused stretches in it.
+    evidence: ml/evals/answers-qwen35-4b-untrained.jsonl and answers-qwen35-2b-untrained.jsonl with grade_moments.py; 136 to 275 s an answer.
+
+  - kind: decision
+    what: Rewrote the model program before the owner saw it, so that it starts with the speech model.
+    why: >-
+      The first draft put the language model on each customer's server. The measurement removed that
+      option, and the same night measured the speech gap. The proposal now trains the listener first and
+      keeps the editor on one central machine or on a hosted model until volume justifies it.
+    evidence: REMASTER-PLAN/MODEL-PROGRAM.ar.md sections 0, 1, 5 and 8; ISSUES INF-16 and PRD-23.
+
+  - kind: rejected
+    what: A context tag at the top of the frame, drawn on every clip.
+    why: >-
+      On finished stills the pill lay across the presenter's eyes, because this camera puts her face in
+      the top fifth of the frame and leaves no headroom. The tag is now drawn only when the face starts
+      lower than a fifth of the height, and the context goes in the post's title.
+    evidence: Stills of clip1 at 2, 21, 41 and 62 s; plan.json says the tag was left out for all three clips.
+
+  - kind: rejected
+    what: The stacked layout, face above and table below.
+    why: >-
+      For a seated presenter both panels show the same body at two scales, and it reads as a broken
+      picture. The single full-height crop already shows her above and the table below.
+    evidence: sheet_stack.jpg of clip1; the layout stays in the prototype's code as evidence.
+
+  - kind: decision
+    what: Added a layout that alternates a wide and a tight shot at every join and at sentence starts.
+    why: >-
+      A tightened pause is a jump cut. Changing the framing on the join makes it read as a change of
+      camera, and the owner asked for a multi-camera feel. The tight shot grows the picture around the
+      face so the eyes stay at the same height.
+    evidence: edl.shot_changes; ten or eleven shots of 2.7 to 9 s per clip; frames on both sides of five changes.
+
+  - kind: mistake
+    what: The first rule for joins put one on the onset of a card being laid down, and it ticked.
+    why: >-
+      Short noises inside a pause were bridged into one silence, and a held pause placed its join a fixed
+      distance in, which landed on a noise. The level around every join was measured, the one bad join
+      showed a peak near -10 dBFS, and joins now move at least 50 ms into true silence with a 12 ms dip.
+    evidence: proto-wave.sh on clip3 at 8.07 s; after the fix every join steps under 1% of full scale.
+
+  - kind: rejected
+    what: Denoising the picture to shrink the files.
+    why: >-
+      On an eight-second sample it saved 5% of the bitrate and softened skin and fabric. The cost is real
+      detail, not noise, so the files stay at about 7 Mbit/s at CRF 20.
+    evidence: look/compare.jpg of clip1; 6.87, 6.51 and 6.43 Mbit/s for none, light and stronger.
+
+  - kind: decision
+    what: Mastered the voice in two loudness passes with the ceiling set at -1.5 dBTP.
+    why: >-
+      One pass measured -0.9 dBTP against a target of -1.0. Measuring first and applying one fixed gain
+      keeps the voice free of pumping and lands every clip at -14.0 LUFS with the peak under -1.
+    evidence: qc_edited_dynamic.json of the three clips.
+
+  - kind: decision
+    what: Moved word times out of detected silence before timing the captions.
+    why: >-
+      The recogniser starts a word inside the pause before it, by up to half a second, and a caption
+      timed that way shows before the viewer hears the word.
+    evidence: captions.snap_to_speech; clip3 word 45 heard at 26.19 s inside a silence that ends at 26.64 s.
+
+  - kind: mistake
+    what: A script piped to the server through bash -s lost its tail to ffmpeg.
+    why: >-
+      ffmpeg reads standard input unless told not to, and there the script itself was standard input.
+      Every ffmpeg call now carries -nostdin.
+    evidence: ISSUES ME-79.
+
+  - kind: mistake
+    what: Matched processes by a pattern that the matching shell itself carried, twice in one night.
+    why: >-
+      pkill -f killed the ssh shell that ran it, and hours later a wait loop on pgrep -f kept seeing
+      itself and never ended. The first time was not written down, which is why there was a second.
+    evidence: ISSUES ME-80.
+
+  - kind: deviation
+    what: The Colab notebook was written and not run.
+    why: >-
+      Colab needs the owner's own sign-in and there is no training data yet. The notebook is built from
+      Unsloth's own notebooks, read that night, and says so in its first cell.
+    evidence: prototypes/content-repost/ml/colab/ on the prototype branch.
+
+  - kind: measurement
+    what: The graph shows the prototype touches nothing else, and one inferred edge is false.
+    why: >-
+      Of the prototype's 312 edges, 277 stay inside it and the 35 that leave end on Python's own types;
+      none reaches another file of the project. The two edges that cross into scripts/egress are the
+      tool matching the name base in a button component and in a test; the files were opened and they
+      share nothing.
+    evidence: graphify update on 2026-11-11, 4790 nodes and 9968 edges, read from graph.json by folder.
+```

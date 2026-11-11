@@ -110,7 +110,9 @@ npm run setup                    # بيسطّب حزم app وبيركّب الـ
   مايتمسحش.
 - **مفيش شرا، ولا توليد صور أو فيديو مدفوع،** غير بموافقتك.
 
-### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`) *(اتحدّثت 2026-11-10)*
+### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`) *(اتحدّثت 2026-11-11)*
+0. **د-٣٣:** اتفرّج على المقاطع التجريبية التلاتة (اتعملوا ليلة ١٠ لـ١١ نوفمبر على سيرفر العميل صفر) وقول رأيك، وجاوب على
+   سؤالين في برنامج الموديل (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`، القسم ٩).
 1. **د-٣١:** رد IPRoyal المكتوب على سؤال يوتيوب في سياسة الاستخدام، ورقم الاستهلاك من لوحتهم يوم ١١ نوفمبر الصبح، وبعد
    القرار تمديد العنوان ٣٠ يوم، وتغيير باسورد البروكسي.
 2. **د-٣٢:** أول دخول على n8n في سيرفر Contabo وتغيير الباسورد، وبعدين مفتاح الـAPI لما الـTunnel يشتغل.
@@ -145,6 +147,20 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
 3. **YouTube egress** for the first template (`content-repost`) is one bought, dedicated static ISP
    address (ADR-097): IPRoyal Germany first, Oxylabs as the backup, bought only after written support
    answers (د-٣١).
+
+**Since 2026-11-10** (the lines above describe 2026-11-06; `ISSUES.md` `INF-13`, `PRD-18`, `PRD-22`, `PRD-23`
+and `INF-16` are current):
+
+4. **Customer zero's server is Ubuntu 24.04** with Contabo's n8n app, a desktop for the owner (`uwu`), and
+   the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany) passed round 1 of its
+   acceptance test; round 2 and the verdict run on the server by a timer at 05:30 UTC on 2026-11-11.
+5. **`content-repost` has a proposed plan** (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`) with ten questions
+   for the owner, and **a throwaway prototype** of its clip pipeline on the branch
+   `prototype/content-repost-clips` (never merged): three clips made on customer zero's server, its
+   verdict in `prototypes/content-repost/README.md` there. No template code is written from it.
+6. **A model of our own is proposed** (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`, research in
+   `docs/research/own-model-program.md`). Nothing is trained. Measured: that server cannot run a
+   4-billion-parameter language model (`INF-16`), so the proposal starts with the speech model.
 
 **Nothing deploys, is bought or is deleted without the owner's explicit OK.**
 

@@ -11,6 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **A proposal for a model of our own, with the research and the first measurements behind it (2026-11-11):** the owner means fine-tuning on Colab and serving on our own machines.
+  - `REMASTER-PLAN/MODEL-PROGRAM.ar.md`: two narrow models (a listener for Arabic speech, an editor for the language tasks), evals written before training, which teachers the law allows, who does what on Colab, and what was measured.
+  - `docs/research/own-model-program.md`: candidates and their licences, fine-tuning recipes, speech data and its licences, distillation terms, Anthropic's published method, and the measurements on customer zero's server.
+  - Measured there: a 4-billion-parameter model reads 9 tokens a second and writes 1.6; speech recognition runs 2.1 times slower than real time on three threads and 2.8 on six, and differs from the corrected captions in 16% of 406 words, where YouTube's own captions differ in 4.4% (`INF-16`). The proposal now starts with the listener and keeps an editor of that size off customers' servers; the 2-billion and 0.8-billion sizes write 6.4 and 10 tokens a second there, fast enough if their Arabic holds, which is untested.
+  - Untrained, the 4-billion and 2-billion models were given the real task on two chapters: four valid JSON answers, none passed the grader, and the larger model picked both stretches the reference editor had refused as unsafe.
+  - Nothing is trained. The eval seed (five tasks and a grader in code), the measurement scripts and an unrun Colab notebook are on the prototype branch below.
+- **A throwaway prototype of the `content-repost` clip pipeline (2026-11-11, branch `prototype/content-repost-clips`, never merged):** three clips of one video from customer zero's channel, made on customer zero's server and left for the owner to judge (`PRD-22`, `OWNER_TASKS` د-٣٣).
+  - `main` keeps the verdict and the traps (`ISSUES.md` §3), not the code. The branch's `prototypes/content-repost/README.md` has what it does, what was measured and what is worth keeping.
 - **An acceptance tool for a bought egress address (2026-11-10, ADR-097 amended):** `scripts/egress/egress.mjs`, plain Node with no dependencies, one command per step of the test: `init`, `lookup`, `manual`, `relay`, `sample`, `pick`, `control`, `round`, `verdict`.
   - `lib/rules.mjs` holds the thirteen checks (A1–A6, R1–R6, E1) as pure functions, and `lib/verdict.mjs` the decision: `REFUND`, `REPLACE`, `HOLD`, `KEEP_WITH_NOTES` or `KEEP`. A missing key, reading or round holds the decision and never reads as a pass.
   - `lib/relay.mjs` is the traffic meter: a relay in front of the proxy that counts both ways, stops at the budget and carries its count across restarts.

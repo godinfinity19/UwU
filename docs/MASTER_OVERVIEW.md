@@ -58,6 +58,11 @@ GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering s
 .github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
 ```
 
+Not on `main`: `prototypes/content-repost/` lives only on the branch `prototype/content-repost-clips`
+(2026-11-11). It is a throwaway clip pipeline in Python that ran on customer zero's server to answer one
+question for the `content-repost` plan; nothing in `app/` depends on it and it is never merged. What it
+found is in `ISSUES.md` (`PRD-22`, `INF-16`, the §3 trap on automatic editing).
+
 Hosting: one Cloudflare Worker (`uwumat9-app`) answers `uwumat9.com`, `www.`
 and `dashboard.`; `middleware.ts` splits the hosts. Its entry is `app/worker/index.ts`
 (ADR-091): one Durable Object class (`Room`, a room per organisation), a Cron Trigger
