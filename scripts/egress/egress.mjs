@@ -84,7 +84,7 @@ const commands = {
     console.log(`\nby hand: https://check.spamhaus.org/results/?query=${o.ip}  then: manual --dir ${dir} --spamhaus clean|pbl|listed`)
   },
 
-  /** manual --dir D [--accept A2[,A3]] [--spamhaus clean|pbl|listed] [--ipqs-page low|risky] [--dedicated yes|no] [--aup yes|no] [--home-control pass|fail] [--vendor-mb N] */
+  /** manual --dir D [--accept A2[,A3]] [--spamhaus clean|pbl|listed] [--ipqs-page low|risky] [--dedicated yes|no] [--aup yes|no|waived] [--home-control pass|fail] [--vendor-mb N] */
   manual(opts) {
     const dir = runDir(opts)
     const file = join(dir, 'manual.json')
@@ -94,7 +94,8 @@ const commands = {
     if (opts.accept) m.accepted = [...new Set([...(m.accepted || []), ...String(opts.accept).split(',').map((s) => s.trim().toUpperCase())])]
     if (opts['ipqs-page']) m.ipqsPage = ['low', 'risky'].includes(opts['ipqs-page']) ? opts['ipqs-page'] : need(undefined, 'ipqs-page low|risky')
     if (opts.dedicated) m.dedicatedInWriting = yes(opts.dedicated)
-    if (opts.aup) m.aupCleared = yes(opts.aup)
+    if (opts.aup === 'waived') m.aupWaived = true // the owner's call: the vendor's answer is no longer waited for
+    else if (opts.aup) m.aupCleared = yes(opts.aup)
     if (opts['home-control']) m.homeControl = opts['home-control']
     if (opts['vendor-mb']) m.vendorCounterBytes = Number(opts['vendor-mb']) * 1e6
     writeJson(file, m)

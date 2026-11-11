@@ -40,6 +40,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`: the proposal, point by point, with phases, limits, what cannot be promised, and ten first-round questions. Not accepted yet.
 
 ### Changed
+- **The bought egress address is accepted, and the AUP gate is dropped at the owner's word (2026-11-11, evening; ADR-097 amended):** he took the vendor's written answer out of the plan and said the address is on a monthly term.
+  - `scripts/egress/`: `manual --aup waived` records the waiver as a fact of its own (`aupWaived`); the verdict keeps it as a note and no longer holds on the missing answer. It is not recorded as a yes, and a written no recorded later is still a refund. Two tests added (66 in all).
+  - On customer zero's server the verdict read `KEEP_WITH_NOTES` at 17:48 UTC: both rounds passed, 289 of 290 exit samples good on one address, the meter at 382 MB of 419.
+  - `OWNER_TASKS` د-٣١ shrinks to one thing left for him (change the proxy password). `ISSUES` `PRD-18` and `W-45` carry the outcome; the row stays open until the first `content-repost` run downloads through the address.
 - **The bought egress address passed round 2 (2026-11-11, `PRD-18`):** the timer on customer zero's server ran it at 05:30 UTC: 10 of 10 probes, two downloads, the exit never changed. The end lookups matched delivery, with AbuseIPDB read again under its key, and 147 of 148 background samples succeeded. The verdict holds on one reason only, the vendor's written AUP answer; the meter stood at 381 MB of 419.
   - `W-45`: three soft spots in the tool's end-of-window evidence, left unfixed while the run is open. `ME-82`: an error ratio written as "four times more accurate".
   - `OWNER_TASKS` د-٣١ now asks for that answer, the vendor's counter and the decision before the address's day ends; د-٣٣ points to a full-quality copy of the clips on the owner's machine.

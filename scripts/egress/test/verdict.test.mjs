@@ -105,3 +105,15 @@ test('a vendor counter well above our meter holds the decision', () => {
 test('a vendor that will not confirm a dedicated IP in writing is a refund', () => {
   assert.equal(decide({ ...base(), manual: { ...base().manual, dedicatedInWriting: false } }).decision, 'REFUND')
 })
+
+test('an AUP gate with no answer holds; one the owner waived is kept as a note', () => {
+  const unanswered = { ...base().manual, aupCleared: null }
+  assert.equal(decide({ ...base(), manual: unanswered }).decision, HOLD)
+  const waived = decide({ ...base(), manual: { ...unanswered, aupWaived: true } })
+  assert.equal(waived.decision, KEEP_WITH_NOTES)
+  assert.match(waived.notes.join(' '), /AUP gate was waived by the owner/)
+})
+
+test('a written no from the vendor is a refund even when the gate was waived', () => {
+  assert.equal(decide({ ...base(), manual: { ...base().manual, aupCleared: false, aupWaived: true } }).decision, 'REFUND')
+})

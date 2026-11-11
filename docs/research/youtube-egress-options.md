@@ -301,6 +301,9 @@ $Run = "C:\uwu\egress\$(Get-Date -Format yyyyMMdd-HHmm)"
 1. **T0, the lookups (no proxy traffic).** Run `& $Node $Tool lookup --dir $Run`. The owner reads
    Spamhaus by hand. Record his reading and the support answers:
    `& $Node $Tool manual --dir $Run --spamhaus clean --dedicated yes --aup yes`.
+   `--aup` takes `yes` or `no` for the vendor's written answer, or `waived` when the owner decides not
+   to wait for one (he did for the first address, 2026-11-11, ADR-097): a waiver is kept in the verdict
+   as a note, and a written no is still a refund.
 2. **The meter**, for the whole window. The proxy is set to allow-list `13.140.173.48`, so its URL
    carries no password:
 

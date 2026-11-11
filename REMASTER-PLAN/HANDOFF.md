@@ -29,16 +29,16 @@
 >   (XFCE, xrdp, user `uwu`). VNC Control in Contabo's panel is the way in when his address changes.
 > - **Still open on that server (`INF-13`):** n8n's first sign-in and password (د-٣٢), a new Tunnel on
 >   Support@ and its CNAME (د-٢٨), the API key into the platform, and the tailnet.
-> - **The egress test has run both rounds (`PRD-18`, ADR-097 amended 2026-11-10).** The protocol is a tool,
->   `scripts/egress/` (64 tests, `npm run egress:test`); a copy is on the server in `/opt/uwu/egress`, with
->   Node, yt-dlp, deno and ffmpeg under `/opt/uwu`. The owner bought a dedicated IPRoyal address (Germany,
->   one day, recorded 17:40 UTC on 2026-11-10). The run folder is `/opt/uwu/runs/iproyal-de-1`; the meter and
->   the sampler are the systemd units `egress-relay` and `egress-sampler` (288 samples, the last about 17:45
->   UTC on 2026-11-11). The one-shot timer `egress-finish` ran round 2, the end lookups and the verdict at
->   05:30 UTC on 2026-11-11 and is gone. Both rounds passed. The decision is `HOLD` on one reason, the
->   vendor's written AUP answer: record it (`manual --aup yes|no`) and the vendor's counter (`--vendor-mb`),
->   then re-run `node egress/egress.mjs verdict --dir /opt/uwu/runs/iproyal-de-1` in `/opt/uwu`. Read
->   `W-45` before trusting a re-run.
+> - **The bought address is accepted (`PRD-18`, ADR-097 amended 2026-11-11).** The protocol is a tool,
+>   `scripts/egress/` (66 tests, `npm run egress:test`); a copy is on the server in `/opt/uwu/egress`, with
+>   Node, yt-dlp, deno and ffmpeg under `/opt/uwu`. The owner bought a dedicated IPRoyal address (Germany)
+>   and says it is on a monthly term. The run folder is `/opt/uwu/runs/iproyal-de-1`. Both rounds passed and
+>   the sampler finished (289 of 290 good). The owner dropped the vendor's written AUP answer from the plan,
+>   so the tool records a waiver (`manual --aup waived`) and the verdict reads `KEEP_WITH_NOTES` (17:48 UTC
+>   on 2026-11-11). **Do not ask him for that answer again.** The meter relay (`egress-relay`) still runs
+>   with the test's 400 MiB budget and has about 37 MB left: the product's own gateway replaces it, and
+>   nothing should be fetched through it until then. Still his to do: change the proxy password. `W-45`
+>   lists what the tool's end-of-window evidence does not cover.
 > - **Sub-agents:** the owner's rule since the evening of 2026-11-10 is two at most, on Opus 5.5, never
 >   nested, their work reviewed in the main session (`ME-77`).
 > - **The prototype has had two rounds (`PRD-22`).** The owner liked the first clips (2026-11-11) and asked
@@ -49,11 +49,14 @@
 >   model is in `/opt/uwu/proto/models/dnsmos/`; the first round's code is kept in `/opt/uwu/proto/code-v1`
 >   and its files in each clip's `out-v1/`. His copies are in his Videos folder, the second round in a
 >   `v2` folder inside the first. He has not yet said which layout he prefers, nor heard round two.
-> - **Next:** د-٣١ before the address's day ends; his ears on round two (د-٣٣); then the `content-repost`
->   plan. He asked for it in twelve points and added a thirteenth (voice clean-up); it is proposed in
->   `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md` (research in `docs/research/content-repost-*.md`), and its
->   eleven first-round questions wait for his answers. No code before them; after them come the ADRs, the
->   glossary terms, a spec and tickets.
+> - **How to write to him (his rule, 2026-11-11 evening):** short and ordered, and every topic carries
+>   its own why and an example where it is mentioned. He should never have to scroll up to recall what a
+>   term means (`follow`, `dynamic`, Colab). Explain it again, in a line, each time.
+> - **Next:** his ears on round two and his choice of layout (د-٣٣); his answers to the plan's eleven
+>   questions, which were sent to him as one form on 2026-11-11; then the ADRs, the glossary terms, a spec
+>   and tickets. He asked for the plan in twelve points and added a thirteenth (voice clean-up); it is
+>   proposed in `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md` (research in `docs/research/content-repost-*.md`).
+>   No code before his answers.
 > - `CLAUDE.md` §0.1 still says the Contabo server runs Windows; that line is fixed at the end of the
 >   session (§15).
 
@@ -163,9 +166,9 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
 and `INF-16` are current):
 
 4. **Customer zero's server is Ubuntu 24.04** with Contabo's n8n app, a desktop for the owner (`uwu`), and
-   the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany) passed both rounds of
-   its acceptance test (round 2 at 05:30 UTC on 2026-11-11); the verdict is `HOLD` until the vendor's
-   written AUP answer is recorded.
+   the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany, monthly) passed both
+   rounds of its acceptance test and is kept: the owner dropped the vendor's AUP answer from the plan, and
+   the verdict reads `KEEP_WITH_NOTES` (2026-11-11).
 5. **`content-repost` has a proposed plan** (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`) with eleven
    questions for the owner, and **a throwaway prototype** of its clip pipeline on the branch
    `prototype/content-repost-clips` (never merged): three clips made on customer zero's server, in two

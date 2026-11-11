@@ -19,7 +19,7 @@ const prefix = (c) => c.id.split(' ')[0]
 /**
  * evidence: { attempt (2 = the replacement IP), expectIp, t0 [checks], end [checks],
  * rounds [summaries], samples [{ ok, ip }], meter { total, budgetHit }, manual { dedicatedInWriting,
- * aupCleared, homeControl: 'pass'|'fail'|null, vendorCounterBytes } }
+ * aupCleared, aupWaived, homeControl: 'pass'|'fail'|null, vendorCounterBytes } }
  */
 export function decide(evidence) {
   const { attempt = 1, expectIp, t0, end, rounds = [], samples = [], meter = {}, manual = {} } = evidence
@@ -32,7 +32,10 @@ export function decide(evidence) {
   if (manual.dedicatedInWriting === false) refund.push('the vendor will not confirm in writing that the IP is dedicated')
   if (manual.aupCleared === false) refund.push('the AUP gate rules out our use')
   if (manual.dedicatedInWriting == null) hold.push('the vendor’s written answer on a dedicated IP is not recorded')
-  if (manual.aupCleared == null) hold.push('the AUP gate is not recorded')
+  // The owner may waive the AUP gate: he stops waiting for the vendor's written answer and carries that
+  // risk himself. It stays on the record as a note. A written no recorded later is still a refund (above).
+  if (manual.aupCleared == null && manual.aupWaived) notes.push('the AUP gate was waived by the owner: no written answer from the vendor is waited for')
+  else if (manual.aupCleared == null) hold.push('the AUP gate is not recorded')
 
   // An AMBER the owner looked at and accepted (manual.accepted, e.g. ['A2']) is kept as a note; a FAIL is never accepted.
   const accepted = new Set(manual.accepted || [])

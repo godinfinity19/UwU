@@ -5144,3 +5144,67 @@ entries:
       minutes; the same misreading could stop a long render. ME-83.
     evidence: the first proto-clean-eval unit, started 15:49 UTC and stopped at 15:51; its files' own timestamps.
 ```
+
+## 2026-11-11 · claude/akhbar-360b68 · the evening — the owner drops the AUP gate, and asks to be explained to in place
+
+```yaml
+entries:
+  - kind: decision
+    what: The owner removed the vendor's written AUP answer from the plan and said the address is on a monthly term.
+    why: >-
+      His words were to exclude IPRoyal's reply from the plan entirely and cancel it, and that he has
+      taken the address monthly. The acceptance run had passed everything else, so the answer was the
+      one thing between the tool and a keep. The risk the ADR names is unchanged and is now his: a
+      breach of the vendor's policy can suspend the address without a refund, which would cost the
+      month's fee and a fresh acceptance run. ADR-097 is amended and he is not asked for that answer again.
+    evidence: DECISIONS.md ADR-097, amended 2026-11-11; docs/OWNER_TASKS.md d-31.
+
+  - kind: decision
+    what: Recorded the dropped gate in the acceptance tool as a waiver of its own, not as a yes.
+    why: >-
+      The tool held on a missing AUP answer, and the quickest way to make it stop was to record a yes.
+      That would have put an answer in the evidence that nobody gave. A separate fact keeps the record
+      true: the verdict carries the waiver as a note, and a written no recorded later is still a
+      refund, because knowing use against a stated policy is a different thing from not waiting to ask.
+      Written test first: the new test failed on HOLD before the change and passes after it.
+    evidence: >-
+      scripts/egress/lib/verdict.mjs and scripts/egress/egress.mjs (manual --aup waived);
+      scripts/egress/test/verdict.test.mjs, two tests added, 66 passing.
+
+  - kind: measurement
+    what: The first address reads KEEP_WITH_NOTES, with the sampler finished at 289 of 290.
+    why: >-
+      With the waiver recorded the verdict was read again on the server at 17:48 UTC. Its notes are
+      the waiver, the access-ISP check accepted at two votes of three, and the missing PTR record. The
+      background sampler had finished: 289 of 290 samples on its own target succeeded, all on one
+      address, the one failure being the first sample two seconds after the meter started. The last
+      sample at 17:45 UTC is past the first day, which fits a monthly term. The meter stood at 382 MB
+      of 419.
+    evidence: verdict.json at 2026-11-11T17:48:44Z and exit.csv in the run folder on the server; meter.json total 381999421.
+
+  - kind: rejected
+    what: Fixing the three soft spots of W-45 in the same change.
+    why: >-
+      The change asked for was the waiver. The soft spots (hand readings carry no time, the first
+      sample counts against the address, a message names two keys when one is missing) did no harm to
+      this run and belong with the next address, each with its own test.
+    evidence: ISSUES.md W-45.
+
+  - kind: decision
+    what: Explained the two layouts with one picture, and sent the plan's eleven questions as one form with a reason and an example under each.
+    why: >-
+      The owner said he did not know what dynamic and follow meant, and that topics were being named
+      without their explanation, so that he had to scroll far up to find it and lost the thread. One
+      frame of the same instant in both layouts answers the first. For the questions, a form keeps each
+      question, why it is asked and an example in one place, and his answers come back as one message.
+    evidence: layouts.jpg sent in the conversation; REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md section 9.
+
+  - kind: mistake
+    what: Warned the owner that the address's day was ending at 19:40, when he holds it monthly.
+    why: >-
+      The one-day term was written down from the order screen he showed on the day he bought it, and
+      was never checked again with him. Three reports and one urgent notice repeated it as a deadline.
+      A term he pays for is his to state, and a deadline built on it should have been asked as a
+      question the first time it mattered. ME-84.
+    evidence: docs/OWNER_TASKS.md d-31 before this change; the owner's message of 2026-11-11 evening.
+```
