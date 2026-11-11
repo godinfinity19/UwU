@@ -48,6 +48,14 @@ _Avoid_: deployment, instance
 One execution of an installed workflow, known only by its metadata; its payload stays in the engine.
 _Avoid_: execution, job
 
+**Stage**:
+One named part of a run that its workflow reports as it works, such as measuring the encoder or rendering a clip.
+_Avoid_: step (that is a node in a workflow's shape), phase
+
+**Run progress**:
+What is known of a run's stages at its last report: which are done, which is running and how far, and how long each is expected to take.
+_Avoid_: percentage, status
+
 **Capability slot**:
 A permission a template needs, such as mail, storage, a social account or an accounting system, which any of several interchangeable providers can fill.
 _Avoid_: integration, scope
@@ -75,6 +83,14 @@ _Avoid_: provider (that word belongs to capability slots)
 **Add-on**:
 A heavy tool, such as video processing or a headless browser, installed on a customer's server only when one of its workflows needs it.
 _Avoid_: plugin, extension
+
+**Media service**:
+The add-on that does a run's heavy media work on the customer's server and reports its stages.
+_Avoid_: media-worker (the clip era's), worker
+
+**Server check**:
+The media service's run that tests whether a server can do a template's media work and measures how fast it does it.
+_Avoid_: benchmark, calibration
 
 **Testbed**:
 A server where the company plays a test customer to validate templates and engines.

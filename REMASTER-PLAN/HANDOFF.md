@@ -16,7 +16,30 @@
 > step (`W-40`, closed as `CL-100` that day) are all out of date: read it for history only. The owner's
 > own log, in Arabic, is `WORKLOG.ar.md`; its entry ٥٤ is the full record of the 2026-11-05/06 session.
 
-> ## Update, 2026-11-10 — read this first
+> ## Update, 2026-11-11 (night) — `content-repost` is being built; read this first
+>
+> - **Decisions:** ADR-098 (a thin workflow over a media service; progress is facts from the producer, drawn
+>   once by the control plane; no key is sent to the engine) and ADR-099 (no Claude or ElevenLabs in the
+>   product; Gemini's cheapest paid tier until our own models exist; our models are never billed).
+>   Contracts and tickets: `docs/CONTENT_REPOST_SPEC.md`.
+> - **Built (`T1`, `T2`):** `app/src/lib/progress/`, migration `0019`, the run event's `progress`, the bar on
+>   the Runs page, `/design-preview/progress`; `addons/media/` (Python's standard library and ffmpeg) with
+>   the server check; `app/src/lib/templates/content-repost/n8n-workflow.json`.
+> - **On customer zero (`vmi3719217`):** the service is the container `uwu-media-media-1` on `n8n_default`
+>   (compose project in `/opt/uwu/media/app`, keys under `/opt/uwu/media`, a source copy in
+>   `/opt/uwu/media-src`). The workflow `uwuContentRepost` is published in n8n with three credentials.
+>   Start a run: `python3 /opt/uwu/media-src/addons/media/install/start-run.py check`. After a change:
+>   copy `addons/media` and the workflow file there, then run `install/install.sh` on them. Execution 1 in
+>   n8n is an orphan of the first failed try; it ends by itself when its three-hour wait runs out.
+> - **Not deployed, and `0019` is not applied to the live database.** None of this shows on
+>   `dashboard.uwumat9.com` until `T3`: the owner's د-٢٨, د-٣٢ and د-٢٩, then the migration and a Deploy,
+>   each with his word.
+> - **Next:** `T3`, then `T4` (install from the dashboard) and `T5` (the egress gateway and the first real
+>   stage, where `PRD-18` closes).
+> - **Still his to answer (`PRD-22`):** learning limits and the golden set, and the central model service
+>   of the model program; each was explained again in the reply of that night.
+>
+> ## Update, 2026-11-10
 >
 > Where this file and the block below differ, the block wins; `ISSUES.md` wins over both.
 >
