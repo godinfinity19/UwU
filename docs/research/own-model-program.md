@@ -360,8 +360,8 @@ The turbo rows are on an idle machine with the model's loading left out (about t
 files are in the page cache), and each returned 158 words; whisper.cpp returned 150. Three threads beat
 four and six here as they did for the language models, and batching is the largest gain: three threads
 with batches of eight take 135 s where the setting the clips were made with (six threads, no batches)
-takes 246 s. A beam of 1 with batches comes close to real time; whether it costs accuracy was not
-compared, only that the word count and the opening words were the same. The night's three sections
+takes 246 s. A beam of 1 with batches comes close to real time, and none of it costs accuracy (measured
+below). The night's three sections
 took 372, 405 and 360 s for 85, 96 and 88 s of sound, with loading and a dialect hint, while two builds
 and a render ran beside them: 4.2 times their length, which is a busy machine's figure and not the
 recogniser's speed.
@@ -375,6 +375,24 @@ first baseline and not a benchmark. The same clips were cut into 19 held-out tes
 sound with its corrected text) on the server; they are for measuring only, because a hosted model wrote
 the corrections and its terms do not allow training on its output. Typical errors: الحزوز for الحظوظ, بتعتمس for بتعتمد, التركيات for
 الترقيات, العربة for العقرب, تنتهي for تنتهز, مناصر for مناصب, زو for ذو, تمدي for تمضي.
+
+**Whether the faster settings cost accuracy** (`ml/asr_accuracy.py`; idle machine, the three whole
+sections, 269 s of sound, no dialect hint, loading left out; each section's words are compared with its
+clip's corrected captions at the stretch that matches best):
+
+| Setting | Words that differ, of 406 | By clip (132, 153, 121 words) | Work | Slower than real time |
+|---|---|---|---|---|
+| 6 threads, beam 5, no batches (how the clips were made) | 61 (15.0%) | 24, 16, 21 | 822 s | 3.05 |
+| 3 threads, beam 5, batches of 8 | 60 (14.8%) | 25, 17, 18 | 396 s | 1.47 |
+| 3 threads, beam 1, batches of 4 | 61 (15.0%) | 23, 20, 18 | 360 s | 1.34 |
+
+The three settings are one word apart in 406, less than one clip moves between settings (16 to 20 on
+the second), so none is shown to be better. What is shown is where the errors do not come from: a wider
+search does not repair them and batching does not add to them. They are the model's, which is the gap
+training has to close, and the setting can be chosen for speed alone: three threads with batches, at
+under half the work of the setting the clips were made with. These figures sit a little under the
+16.0% above because this measure slides to the best stretch and ran without the hint; the two are not
+to be subtracted from each other. One video, one speaker, one run a setting.
 
 **YouTube's own captions against the same reference** (`ml/caption_baseline.py`, run on the owner's
 machine from the caption file fetched for picking moments): 4.4% of words (18 of 406; 7.6%, 3.9% and

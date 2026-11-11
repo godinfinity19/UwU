@@ -4950,3 +4950,40 @@ entries:
       share nothing.
     evidence: graphify update on 2026-11-11, 4790 nodes and 9968 edges, read from graph.json by folder.
 ```
+
+## 2026-11-11 · claude/akhbar-360b68 · the same night, later — the faster recogniser settings measured for accuracy
+
+```yaml
+entries:
+  - kind: measurement
+    what: The faster recogniser settings cost no accuracy on customer zero's video.
+    why: >-
+      The night's first block recorded that three threads with batches halve the recognition time and
+      left open whether that costs words. On the three whole sections (269 s of sound, 406 reference
+      words, no hint, idle machine) six threads with a beam of 5 differ in 61 words in 822 s, three
+      threads with batches of eight in 60 words in 396 s, and three threads with a beam of 1 and
+      batches of four in 61 words in 360 s. One word in 406 is less than a single clip moves between
+      settings, so no setting is shown to be better. What it does show is that the errors are the
+      model's and not the search's, which is the gap training has to close, and that the setting can
+      be chosen for speed alone. One video, one speaker, one run a setting.
+    evidence: ml/asr_accuracy.py on the prototype branch at bf0a53e; asr-accuracy.txt in /opt/uwu/llm/bench on the server, started 01:24:24 UTC, done 01:53:36.
+
+  - kind: rejected
+    what: Wiring batches into the prototype's recogniser once the measurement was in.
+    why: >-
+      The three clips were recognised before this was known, and their captions were corrected against
+      those word times. Recognising them again would move the times and put unreviewed captions in
+      front of the owner on the morning he judges them. The prototype's job was the answer, and the
+      answer is written where the product's design will read it (the prototype's README and the model
+      program). The setting belongs in the product's media service, with a test.
+    evidence: prototypes/content-repost/README.md, Worth keeping; asr.py there still runs three threads without batches.
+
+  - kind: decision
+    what: Left the second egress round on its timer and closed the night's report without the verdict.
+    why: >-
+      The protocol places round 2 twelve to eighteen hours after the address was bought, and the timer
+      on the server fires at 05:30 UTC. Running it early to have a verdict in the report would have
+      measured something else, and the meter has room for one light round only (355 MB of 419). The
+      report says the verdict is unread, and it is read at the owner's next message.
+    evidence: scripts/egress/lib/round.mjs (round 2 at T+12 to 18 h); egress-finish.timer on the server, next at 05:30 UTC; meter.json total 355348542 bytes at 01:59 UTC.
+```
