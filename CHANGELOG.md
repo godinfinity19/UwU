@@ -11,6 +11,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ## [Unreleased]
 
 ### Added
+- **A voice clean-up stage and larger captions for `content-repost`, tried on the prototype (2026-11-11, afternoon):** the owner liked the first clips and asked for professional noise reduction and captions a little larger.
+  - `docs/research/content-repost-voice-cleanup.md`: candidates and their licences, hosted alternatives, ratings that need no listener, dependency vetting, and what was measured on customer zero's server.
+  - Measured there in three rounds (`ml/clean_eval.py` on the prototype branch; every row kept in `examples/S5rdt3RuCSI/`): DeepFilterNet3 alone did less on this quiet recording than the spectral gate the first clips carried (DNSMOS background 3.75 against 3.84); the cleaner then the gate did best (3.94, the room 6 dB lower, speech unchanged); under pink noise 20 dB below the voice the gate alone rated 2.97 and the two together 3.68 at an 18 dB limit and 3.97 with none.
+  - `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`: item 13 (the cleaner, then the gate; strength set from the section's own noise; the recogniser hears the original; checks before a clip passes), step 8-b in the path, the settings, question 11, and item 6 with captions a fifth larger and a line's width measured from the renderer.
+  - Prototype branch `prototype/content-repost-clips` at `25a3022`, never merged: `voice.py` (the cleaner in a sandbox, pinned by hash, refused unless it sits on the picture to the sample), the instruments for sound (`ml/noise_probe.py`, `ml/dnsmos.py`, `ml/clean_eval.py`), `caption_widths.py`, `sound_compare.py`.
+  - `ISSUES.md`: `PRD-22` and `INF-16` updated, six traps added to §3, `ME-83`. `OWNER_TASKS` د-٣٣ now asks for his ears on the second round.
 - **A proposal for a model of our own, with the research and the first measurements behind it (2026-11-11):** the owner means fine-tuning on Colab and serving on our own machines.
   - `REMASTER-PLAN/MODEL-PROGRAM.ar.md`: two narrow models (a listener for Arabic speech, an editor for the language tasks), evals written before training, which teachers the law allows, who does what on Colab, and what was measured.
   - `docs/research/own-model-program.md`: candidates and their licences, fine-tuning recipes, speech data and its licences, distillation terms, Anthropic's published method, and the measurements on customer zero's server.

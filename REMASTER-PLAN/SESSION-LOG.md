@@ -5041,3 +5041,106 @@ entries:
       and stays as written. ME-82.
     evidence: WORKLOG.ar.md entry 56 item 6; the evaluation in docs/research/own-model-program.md.
 ```
+
+## 2026-11-11 · claude/akhbar-360b68 · the afternoon — a voice clean-up stage and larger captions, tried on the prototype
+
+```yaml
+entries:
+  - kind: measurement
+    what: On customer zero's quiet recording a neural cleaner alone did less than the filter the first clips already carried.
+    why: >-
+      The owner asked for a stage that reduces noise very professionally, and the working assumption
+      was that DeepFilterNet3 would replace the chain's light afftdn. Measuring first showed the room
+      sits about 44 dB under the voice before mastering, so what is heard between the words is breath,
+      echo and cards. Over the same stretches of the three clips, mastered to -14 LUFS, DNSMOS rated
+      the background 3.55 with nothing, 3.84 with the existing filter (afftdn told the floor is at
+      -30 dB, which acts as a spectral gate 8 dB deep), 3.75 with the cleaner alone at an 18 dB limit,
+      and 3.94 with the cleaner followed by that filter, the room 6 dB lower than the filter alone and
+      the speech rating unchanged (3.39 against 3.40).
+    evidence: >-
+      examples/S5rdt3RuCSI/clean-eval-round2.jsonl on the prototype branch; ml/clean_eval.py,
+      ml/noise_probe.py and ml/dnsmos.py there.
+
+  - kind: measurement
+    what: Under added noise the cleaner decides the result, and its limit matters most there.
+    why: >-
+      One recording cannot say what a customer's noisy video needs, so pink noise was laid 20 dB under
+      the voice of one section. The gate alone rated 2.97 for background; the cleaner then the gate
+      rated 3.45, 3.68 and 3.97 at limits of 12 dB, 18 dB and none, with the speech rating at 3.40
+      with no limit against 3.47 untouched. On the quiet clips the same three limits were within 0.02
+      of each other. A fixed limit is therefore the wrong design for the product.
+    evidence: examples/S5rdt3RuCSI/clean-eval-round2.jsonl and round3.jsonl, the rows with noise_added_dbfs -45.
+
+  - kind: decision
+    what: The stage is the cleaner on the whole section, then the existing gate; the prototype uses an 18 dB limit and the plan proposes setting it from the section's own noise.
+    why: >-
+      Together they measured better than either alone in both conditions. The limit is kept finite
+      here because it also bounds what a wrong call by the model can remove, which no measurement made
+      today can see, and on these clips it costs nothing measurable. For the product the proposal is
+      to measure the room against the voice and clean as far as a target needs and no further; that
+      rule is unmeasured and is written as such.
+    evidence: voice.py ATTENUATION_DB and render.py GATE on the prototype branch; REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md item 13.
+
+  - kind: deviation
+    what: Went ahead with a combination whose speech rating fell 0.06, after setting 0.05 as the most it might fall.
+    why: >-
+      The tolerance was written down before any row was read. Every combination with the gate missed
+      it by 0.01, and the gate alone, which the owner had already heard and liked, sat exactly on it.
+      The spread between clips for one candidate is about 0.1, so 0.01 is not a difference this
+      measurement can see. The alternative that keeps more speech, an expander in the gate's place,
+      was then measured and tied overall. The rule was not met and the choice is recorded as that.
+    evidence: clean-eval-round2.jsonl, sig for nothing 3.45 and for cleaner18-gate8 3.39; round3.jsonl for the expander.
+
+  - kind: rejected
+    what: An expander in place of the gate, a gate 12 dB deep, afftdn with noise tracking, and the cleaner with no limit as the prototype's setting.
+    why: >-
+      The expander kept 0.02 more speech and gave up 0.09 of background on the quiet clips, a tie
+      overall, so the chain the owner had approved was left alone. The deeper gate lowered the room
+      4 dB more and gained nothing overall. Tracked afftdn rated no better than nothing. No limit
+      measured best under noise and equal on these clips, and was left for the product's adaptive
+      rule, since an unbounded default cannot be defended on one voice.
+    evidence: clean-eval-round1.jsonl, round2.jsonl and round3.jsonl.
+
+  - kind: rejected
+    what: Hosted clean-up services, 16 kHz models, generative enhancers, and Meta's denoiser.
+    why: >-
+      Hosted services send a customer's audio to a third party and none of their retention terms could
+      be verified. The 16 kHz models drop everything above 8 kHz. Generative enhancers can change a
+      voice. Meta's denoiser is licensed non-commercial.
+    evidence: docs/research/content-repost-voice-cleanup.md.
+
+  - kind: decision
+    what: Installed upstream's deep-filter binary on customer zero's server pinned by its hash and run only inside a sandbox.
+    why: >-
+      The project's README points to its release page, and the asset's name and size match GitHub's
+      listing, but GitHub holds no digest for it and the release has no attestation. So the hash
+      fetched is recorded for the next install to compare with, and the tool runs with no network, as
+      nobody, on a read-only system, with one writable directory.
+    evidence: voice.py SANDBOX and DEEP_FILTER_SHA256; gh api repos/Rikorose/DeepFilterNet/releases/tags/v0.5.6.
+
+  - kind: measurement
+    what: The caption width estimate was nearly twice too wide; measured widths let every line fit one row at the larger size.
+    why: >-
+      The owner asked for captions a little larger. The first round guessed a character's width in ems
+      (0.5 and 0.6), but libass sizes a font by its line height. Drawing each of the 92 lines alone
+      with the renderer and reading the width back gave 0.290 and 0.416 of the font size on the widest
+      long lines. With the guess thirteen lines had been shrunk that had room. At a fifth larger (67
+      and 48 px) the longest lines are 614 and 850 px wide in a safe width of 960.
+    evidence: caption_widths.py on the prototype branch and its output on the three clips.
+
+  - kind: decision
+    what: Kept the first clips' noise filter after planning to replace it.
+    why: >-
+      Reading the code, the filter looked like a token setting, and the plan was to take it out once a
+      cleaner stood in front. The first round of measurements showed it was doing most of the work on
+      this recording, so it stayed and the cleaner was added before it.
+    evidence: clean-eval-round1.jsonl, first-clips against nothing and against deepfilter-100.
+
+  - kind: mistake
+    what: Stopped a running comparison because the elapsed time was misjudged.
+    why: >-
+      The job's start was compared with a time assumed from memory, so two minutes of running looked
+      like six, and the job was stopped as too slow when it was on schedule. Nothing was lost but a few
+      minutes; the same misreading could stop a long render. ME-83.
+    evidence: the first proto-clean-eval unit, started 15:49 UTC and stopped at 15:51; its files' own timestamps.
+```

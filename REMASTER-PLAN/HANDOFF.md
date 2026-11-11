@@ -41,10 +41,19 @@
 >   `W-45` before trusting a re-run.
 > - **Sub-agents:** the owner's rule since the evening of 2026-11-10 is two at most, on Opus 5.5, never
 >   nested, their work reviewed in the main session (`ME-77`).
-> - **Next:** the verdict and د-٣١; then the `content-repost` plan. The owner asked for it in twelve
->   points; it is proposed in `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md` (research in
->   `docs/research/content-repost-*.md`), and its ten first-round questions wait for his answers. No code
->   before them; after them come the ADRs, the glossary terms, a spec and tickets.
+> - **The prototype has had two rounds (`PRD-22`).** The owner liked the first clips (2026-11-11) and asked
+>   for professional noise reduction and larger captions. Round two is on `prototype/content-repost-clips`
+>   at `25a3022`: the voice goes through DeepFilterNet3 before the chain's own spectral gate, and the
+>   captions are a fifth larger. On the server: the cleaner is `/opt/uwu/proto/bin/deep-filter` (upstream's
+>   0.5.6, its hash in `voice.py`), run only through `systemd-run` with no network as `nobody`; the DNSMOS
+>   model is in `/opt/uwu/proto/models/dnsmos/`; the first round's code is kept in `/opt/uwu/proto/code-v1`
+>   and its files in each clip's `out-v1/`. His copies are in his Videos folder, the second round in a
+>   `v2` folder inside the first. He has not yet said which layout he prefers, nor heard round two.
+> - **Next:** د-٣١ before the address's day ends; his ears on round two (د-٣٣); then the `content-repost`
+>   plan. He asked for it in twelve points and added a thirteenth (voice clean-up); it is proposed in
+>   `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md` (research in `docs/research/content-repost-*.md`), and its
+>   eleven first-round questions wait for his answers. No code before them; after them come the ADRs, the
+>   glossary terms, a spec and tickets.
 > - `CLAUDE.md` §0.1 still says the Contabo server runs Windows; that line is fixed at the end of the
 >   session (§15).
 
@@ -157,10 +166,11 @@ and `INF-16` are current):
    the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany) passed both rounds of
    its acceptance test (round 2 at 05:30 UTC on 2026-11-11); the verdict is `HOLD` until the vendor's
    written AUP answer is recorded.
-5. **`content-repost` has a proposed plan** (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`) with ten questions
-   for the owner, and **a throwaway prototype** of its clip pipeline on the branch
-   `prototype/content-repost-clips` (never merged): three clips made on customer zero's server, its
-   verdict in `prototypes/content-repost/README.md` there. No template code is written from it.
+5. **`content-repost` has a proposed plan** (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`) with eleven
+   questions for the owner, and **a throwaway prototype** of its clip pipeline on the branch
+   `prototype/content-repost-clips` (never merged): three clips made on customer zero's server, in two
+   rounds (the second with a cleaned voice and larger captions), its verdict in
+   `prototypes/content-repost/README.md` there. No template code is written from it.
 6. **A model of our own is proposed** (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`, research in
    `docs/research/own-model-program.md`). Nothing is trained. Measured: that server cannot run a
    4-billion-parameter language model (`INF-16`), so the proposal starts with the speech model.
