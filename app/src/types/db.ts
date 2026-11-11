@@ -136,6 +136,8 @@ export type WorkflowRunRow = {
   finished_at: string | null
   error: string | null
   synced_at: string
+  /** the newest progress report (0019); untrusted until `readRunProgress` has read it */
+  progress?: unknown
 }
 
 export type ManagedServerStatus = 'requested' | 'provisioning' | 'ready' | 'error' | 'suspended' | 'retired'

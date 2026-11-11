@@ -294,10 +294,25 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
     synced_at: syncedAt,
   }));
 
-  if (rows.length > 0) {
+  // What the engine says of a run that has not ended never replaces a run that has ended, or one whose
+  // workflow reports for itself (ADR-098). The engine holds such a run as "waiting" while the media service
+  // works it, and a sync in that time would take a running or a failed run back to queued. The engine's word
+  // that a run has ended is always taken.
+  const { data: stored } = rows.length
+    ? await s.supabase
+        .from('workflow_runs')
+        .select('engine_run_id, finished_at, progress')
+        .eq('org_id', s.orgId)
+        .eq('connection_id', row.id)
+        .in('engine_run_id', rows.map((r) => r.engine_run_id))
+    : { data: [] };
+  const settled = new Set((stored ?? []).filter((run) => run.finished_at || run.progress).map((run) => run.engine_run_id));
+  const fresh = rows.filter((r) => r.finished_at || !settled.has(r.engine_run_id));
+
+  if (fresh.length > 0) {
     const db = createSupabaseAdminClient();
     // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
-    const { error } = await db.from('workflow_runs').upsert(rows, { onConflict: 'connection_id,engine_run_id' });
+    const { error } = await db.from('workflow_runs').upsert(fresh, { onConflict: 'connection_id,engine_run_id' });
     if (error) return saveFailed(error);
     await publishLive(s.orgId, 'runs');
   }

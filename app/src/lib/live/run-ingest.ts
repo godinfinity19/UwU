@@ -4,6 +4,8 @@ import { z } from 'zod'
 
 import { decryptSecret } from '@/lib/crypto/encryption'
 import { ENGINE_RUN_STATUSES } from '@/lib/engines/port'
+import { keepProgress } from '@/lib/progress/model'
+import { progressReportSchema, readRunProgress } from '@/lib/progress/schema'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { oneLine } from '@/lib/text'
 
@@ -15,9 +17,13 @@ import { isFreshRunTimestamp, verifyRunSignature } from './run-signature'
  * signed with its connection's webhook secret (`run-signature.ts`), stored for
  * that connection's organisation — never one the body names — and told to the
  * organisation's open pages. The customer's own workflows keep the sync.
+ *
+ * An event may carry the run's progress (ADR-098): the whole state of its
+ * stages, numbered. The newest is kept beside the run, stamped with our own
+ * clock; an event without one leaves what is kept alone.
  */
 
-/** A run event is a few hundred bytes; anything past this is refused before it is read. */
+/** A run event is a few hundred bytes, a few thousand with progress; anything past this is refused before it is read. */
 export const RUN_EVENT_MAX_BYTES = 16 * 1024
 
 const runEventSchema = z.object({
@@ -28,6 +34,7 @@ const runEventSchema = z.object({
   startedAt: z.iso.datetime({ offset: true }),
   finishedAt: z.iso.datetime({ offset: true }).nullish(),
   error: z.string().max(2000).nullish(),
+  progress: progressReportSchema.nullish(),
 })
 
 export type RunIngestResult = 'stored' | 'ignored' | 'not-found' | 'unsigned' | 'stale' | 'invalid'
@@ -84,12 +91,16 @@ export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIng
   // a finished run is never taken back to an unfinished state by an event that arrived late
   const { data: stored } = await db
     .from('workflow_runs')
-    .select('finished_at')
+    .select('finished_at, progress')
     .eq('org_id', connection.org_id)
     .eq('connection_id', connection.id)
     .eq('engine_run_id', run.runId)
     .maybeSingle()
   if (stored?.finished_at && !run.finishedAt) return 'ignored'
+
+  // the newest report wins; a repeat or a late one hands back what is kept, and nothing is rewritten
+  const kept = readRunProgress(stored?.progress)
+  const progress = run.progress ? keepProgress(kept, run.progress, new Date(now).toISOString()) : kept
 
   const { data: install } = await db
     .from('workflow_installs')
@@ -113,6 +124,8 @@ export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIng
       finished_at: run.finishedAt ?? null,
       error: run.error ? oneLine(run.error) : null,
       synced_at: new Date(now).toISOString(),
+      // only a newer report is written: the column is left out otherwise, and an upsert keeps what it does not name
+      ...(progress !== kept ? { progress } : {}),
     },
     { onConflict: 'connection_id,engine_run_id' },
   )

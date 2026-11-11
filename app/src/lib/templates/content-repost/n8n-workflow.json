@@ -1,0 +1,129 @@
+{
+  "name": "Content repost",
+  "nodes": [
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c01",
+      "name": "Run requested",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "5f0c6c5e-8d0e-4a7b-9d0c-7f1d2c3b4a51",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": { "jwtAuth": { "id": "uwuRunKey0000001", "name": "UwU run key" } }
+    },
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c02",
+      "name": "Start the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://uwu-media:8080/v1/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: $json.body.kind, run: { id: $execution.id, workflowId: $workflow.id, workflowName: $workflow.name, resumeUrl: $execution.resumeUrl }, input: $json.body.input ?? {} }) }}",
+        "options": { "timeout": 10000 }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "uwuMediaKey00001", "name": "UwU media key" } },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c03",
+      "name": "Answer the request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ runId: $execution.id, status: $json.status, stages: $json.stages }) }}",
+        "options": { "responseCode": 202 }
+      }
+    },
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c04",
+      "name": "Wait for the run to end",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [660, 0],
+      "webhookId": "5f0c6c5e-8d0e-4a7b-9d0c-7f1d2c3b4a52",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 3,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "credentials": { "jwtAuth": { "id": "uwuResumeKey0001", "name": "UwU resume key" } }
+    },
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c05",
+      "name": "Did it succeed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c15",
+              "leftValue": "={{ $json.body?.outcome ?? 'no-answer' }}",
+              "rightValue": "succeeded",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c06",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1100, -100],
+      "parameters": {}
+    },
+    {
+      "id": "0b6f1c1e-3a51-4f0a-9b57-6a7a5d1f0c07",
+      "name": "Fail the run",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [1100, 100],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error ?? 'The run did not report its end in time' }}"
+      }
+    }
+  ],
+  "connections": {
+    "Run requested": { "main": [[{ "node": "Start the run", "type": "main", "index": 0 }]] },
+    "Start the run": { "main": [[{ "node": "Answer the request", "type": "main", "index": 0 }]] },
+    "Answer the request": { "main": [[{ "node": "Wait for the run to end", "type": "main", "index": 0 }]] },
+    "Wait for the run to end": { "main": [[{ "node": "Did it succeed?", "type": "main", "index": 0 }]] },
+    "Did it succeed?": {
+      "main": [[{ "node": "Done", "type": "main", "index": 0 }], [{ "node": "Fail the run", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

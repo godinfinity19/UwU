@@ -1,3 +1,4 @@
+import type { RunProgress, Stage } from '@/lib/progress/model';
 import type { WorkspaceData } from '@/lib/workspace/types';
 
 /**
@@ -11,6 +12,32 @@ const CONN_CLOUD = '22222222-2222-4222-8222-222222222223';
 const INSTALL = '33333333-3333-4333-8333-333333333333';
 
 const at = (iso: string) => iso;
+
+/** The stages of a server check (ADR-098), as the media service plans them: 48 expected seconds. */
+const CHECK_HEAD: Stage[] = [
+  { id: 'tools', expected: 2, state: 'done', elapsed: 1.2 },
+  { id: 'space', expected: 1, state: 'done', elapsed: 0.3 },
+];
+const CHECK_TAIL: Stage[] = [
+  { id: 'decode', expected: 8, state: 'pending' },
+  { id: 'save', expected: 1, state: 'pending' },
+];
+
+/** Half way through measuring the encoder; its last report arrived two seconds before the preview's clock (`loadedAt`). */
+const CHECK_RUNNING: RunProgress = {
+  seq: 9,
+  receivedAt: at('2026-10-23T08:14:58.000Z'),
+  floor: 0.4075,
+  stages: [...CHECK_HEAD, { id: 'encode', expected: 36, state: 'running', fraction: 0.46, elapsed: 17.1 }, ...CHECK_TAIL],
+};
+
+/** The same check, stopped while measuring the encoder. */
+const CHECK_FAILED: RunProgress = {
+  seq: 6,
+  receivedAt: at('2026-10-23T07:40:12.000Z'),
+  floor: 0.2875,
+  stages: [...CHECK_HEAD, { id: 'encode', expected: 36, state: 'failed', fraction: 0.3, elapsed: 11 }, ...CHECK_TAIL],
+};
 
 export const EMPTY_FIXTURE: WorkspaceData = {
   connections: [],
@@ -66,6 +93,7 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
     },
   ],
   runs: [
+    run(9, '57', 'Content repost', 'running', '2026-10-23T08:14:38.000Z', null, null, null, CHECK_RUNNING),
     run(1, '41', 'Order confirmation', 'succeeded', '2026-10-23T08:10:00.000Z', '2026-10-23T08:10:04.000Z', INSTALL),
     run(2, '41', 'Order confirmation', 'succeeded', '2026-10-23T07:52:00.000Z', '2026-10-23T07:52:03.000Z', INSTALL),
     run(3, '12', 'Daily stock report', 'failed', '2026-10-23T06:00:00.000Z', '2026-10-23T06:00:41.000Z', null, 'Google Sheets: 403 insufficient permissions'),
@@ -74,6 +102,7 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
     run(6, '9', 'Lead capture (Typeform)', 'cancelled', '2026-10-22T18:02:00.000Z', '2026-10-22T18:02:30.000Z', null),
     run(7, '12', 'Daily stock report', 'succeeded', '2026-10-22T06:00:00.000Z', '2026-10-22T06:00:39.000Z', null),
     run(8, '41', 'Order confirmation', 'succeeded', '2026-10-22T15:45:00.000Z', '2026-10-22T15:45:05.000Z', INSTALL),
+    run(10, '57', 'Content repost', 'failed', '2026-10-23T07:40:00.000Z', '2026-10-23T07:40:12.000Z', null, 'encode: the encoder stopped with code 1', CHECK_FAILED),
   ],
   servers: [
     {
@@ -102,6 +131,7 @@ function run(
   finishedAt: string | null,
   installId: string | null,
   error: string | null = null,
+  progress: RunProgress | null = null,
 ): WorkspaceData['runs'][number] {
   return {
     id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
@@ -116,5 +146,6 @@ function run(
     finishedAt,
     error,
     syncedAt: at('2026-10-23T08:15:00.000Z'),
+    progress,
   };
 }

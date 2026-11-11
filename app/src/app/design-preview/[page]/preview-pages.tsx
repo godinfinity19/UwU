@@ -18,6 +18,7 @@ import { useT } from '@/lib/prefs';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 import type { ClientPreviewPage } from './pages';
+import { ProgressPreview } from './progress-preview';
 import { WorkflowPreview } from './workflow-preview';
 
 /** A roster as an owner sees it: every member, every pending invitation with its link. */
@@ -85,6 +86,7 @@ const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Elemen
   password: PasswordPreview,
   help: HelpView,
   workflow: WorkflowPreview,
+  progress: ProgressPreview,
 };
 
 export function PreviewPageBody({ page, empty }: { page: ClientPreviewPage; empty: boolean }) {

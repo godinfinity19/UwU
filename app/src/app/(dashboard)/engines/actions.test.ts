@@ -247,6 +247,39 @@ describe('syncEngineRuns', () => {
     ])
   })
 
+  it('never takes back a run that has ended, or one that reports for itself, on the engine’s word that it has not ended', async () => {
+    const waiting = (id: string) => ({ ...run(id, 'wf-1'), status: 'queued', finishedAt: null })
+    state.db.tables.workflow_runs = [
+      { org_id: ORG, connection_id: CONN, engine_run_id: 'ended', status: 'failed', finished_at: '2026-10-23T08:00:09.000Z', error: 'encode: ffmpeg-stopped', progress: null },
+      { org_id: ORG, connection_id: CONN, engine_run_id: 'reporting', status: 'running', finished_at: null, progress: { seq: 4 } },
+      // the same run id on another organization's row settles nothing here
+      { org_id: OTHER_ORG, connection_id: CONN, engine_run_id: 'new', status: 'succeeded', finished_at: '2026-10-23T08:00:09.000Z', progress: null },
+    ]
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [waiting('ended'), waiting('reporting'), waiting('new')] })
+
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 3 } })
+    const rows = writes()[0]?.values as Row[]
+    expect(rows.map((r) => r.engine_run_id)).toEqual(['new'])
+  })
+
+  it('takes the engine’s word that a run has ended, also for one that reports for itself', async () => {
+    state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'reporting', status: 'running', finished_at: null, progress: { seq: 4 } }]
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...run('reporting', 'wf-1'), status: 'failed', error: 'The run did not report its end in time' }] })
+
+    await syncEngineRuns(CONN)
+    const rows = writes()[0]?.values as Row[]
+    expect(rows.map((r) => [r.engine_run_id, r.status, r.finished_at])).toEqual([['reporting', 'failed', '2026-10-23T08:00:03.000Z']])
+  })
+
+  it('writes and announces nothing when every run it read is one it must leave alone', async () => {
+    state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'reporting', status: 'running', finished_at: null, progress: { seq: 4 } }]
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...run('reporting', 'wf-1'), status: 'queued', finishedAt: null }] })
+
+    await syncEngineRuns(CONN)
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
   it('writes nothing when the engine refuses', async () => {
     state.adapter.listRuns.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } })
     expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'engine.err.unreachable', params: { detail: isolate('timeout') } })

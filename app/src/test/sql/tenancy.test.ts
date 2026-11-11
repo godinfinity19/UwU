@@ -330,3 +330,49 @@ describe('after 0018 — the broker tables, profiles and the clip-era tables tak
     expect(ftp.ok).toBe(false)
   })
 })
+
+describe('after 0019 — a run’s progress is read by its organization and written by the server', () => {
+  let c: Cast
+  let connectionId: string
+  const PROGRESS = `{"seq":3,"stages":[{"id":"encode","expected":35,"state":"running","fraction":0.4}],"receivedAt":"2026-11-11T19:00:00.000Z","floor":0.4}`
+  const store = (progress: string): Promise<Attempt> =>
+    asServiceRole(c.db, () => attempt(c.db, `update public.workflow_runs set progress = $1::jsonb where org_id = $2 and engine_run_id = 'run-1'`, [progress, c.orgId]))
+
+  beforeAll(async () => {
+    c = await castInOneOrganization(await freshDatabase())
+    connectionId = await seedConnection(c)
+    await asServiceRole(c.db, () =>
+      c.db.query(
+        `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status, progress) values ($1, $2, 'run-1', 'wf-1', 'running', $3::jsonb)`,
+        [c.orgId, connectionId, PROGRESS],
+      ),
+    )
+  }, 60_000)
+  afterAll(async () => {
+    await c.db.close()
+  })
+
+  it('a member reads it; another organization does not see the run', async () => {
+    const mine = await asUser(c.db, c.viewer, () => c.db.query<{ seq: number }>(`select (progress ->> 'seq')::int as seq from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(mine.rows).toEqual([{ seq: 3 }])
+    const theirs = await asUser(c.db, c.outsider, () => c.db.query(`select progress from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(theirs.rows).toHaveLength(0)
+  })
+
+  it('no client role writes it, not even the owner', async () => {
+    for (const user of [c.owner, c.member]) {
+      const res = await asUser(c.db, user, () => attempt(c.db, `update public.workflow_runs set progress = '{"seq":99,"stages":[]}'::jsonb where org_id = $1`, [c.orgId]))
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.code).toBe('42501') // insufficient_privilege
+    }
+  })
+
+  it('the server stores a newer report, and the table refuses what is not one', async () => {
+    expect(await store(PROGRESS.replace('"seq":3', '"seq":4'))).toEqual({ ok: true, rows: 1 })
+    for (const junk of ['"a sentence"', '{"seq":"four","stages":[]}', '{"seq":4,"stages":"none"}']) {
+      const res = await store(junk)
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.code).toBe('23514') // check_violation
+    }
+  })
+})

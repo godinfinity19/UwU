@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { decodeEngineError } from '@/lib/engines/error-codec';
+import { readRunProgress } from '@/lib/progress/schema';
 import {
   engineConnectionSchema,
   managedServerSchema,
@@ -62,6 +63,8 @@ const runRow = z.object({
   finished_at: z.string().nullable(),
   error: z.string().nullable(),
   synced_at: z.string(),
+  /** absent on a database that has not run 0019 yet: read as no progress (zod 4 refuses a missing key unless it is optional) */
+  progress: z.unknown().optional(),
 });
 
 const serverRow = z.object({
@@ -140,6 +143,8 @@ export const mapRun = mapWith(
     finishedAt: r.finished_at,
     error: r.error,
     syncedAt: r.synced_at,
+    // a progress that cannot be read never costs the page its run
+    progress: readRunProgress(r.progress),
   }),
   workflowRunSchema satisfies z.ZodType<WorkflowRun>,
 );

@@ -128,3 +128,65 @@ describe('ingestRunEvent', () => {
     expect(writes()[0]?.values).toMatchObject({ status: 'running', finished_at: null })
   })
 })
+
+describe('a run event that carries progress (ADR-098)', () => {
+  const stages = [
+    { id: 'tools', expected: 2, state: 'done', elapsed: 1.2 },
+    { id: 'encode', expected: 38, state: 'running', fraction: 0.5, elapsed: 19 },
+  ]
+  const KEPT = { seq: 5, stages, receivedAt: '2026-10-26T12:00:20.000Z', floor: 0.525 }
+  const running = (progress: unknown): string => event({ status: 'running', finishedAt: null, progress })
+  const storedRun = (progress: unknown): Row => ({ org_id: ORG, connection_id: CONN, engine_run_id: 'r-1', status: 'running', finished_at: null, progress }) as Row
+
+  it('keeps the report beside the run, stamped with our own clock and how far the run has come', async () => {
+    await expect(deliver(running({ seq: 3, stages }))).resolves.toBe('stored')
+
+    expect(writes()[0]?.values).toMatchObject({
+      status: 'running',
+      // (2 + half of 38) of 40
+      progress: { seq: 3, stages, receivedAt: new Date(NOW).toISOString(), floor: 0.525 },
+    })
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+  })
+
+  it('stores nothing the contract does not name', async () => {
+    await deliver(running({ seq: 3, title: 'my video', stages: [{ ...stages[1], words: 'spoken text' }] }))
+
+    expect(JSON.stringify(writes()[0]?.values)).not.toMatch(/my video|spoken text/)
+  })
+
+  it('leaves what is kept alone when a report is not newer', async () => {
+    state.db.tables.workflow_runs = [storedRun(KEPT)]
+
+    await expect(deliver(running({ seq: 4, stages: [{ id: 'tools', expected: 2, state: 'running', fraction: 0.1 }] }))).resolves.toBe('stored')
+    expect(writes()[0]?.values).not.toHaveProperty('progress')
+  })
+
+  it('never lets a revised plan take the run back', async () => {
+    state.db.tables.workflow_runs = [storedRun(KEPT)]
+
+    // a stage was added: (2 + 19) of 80 is 0.2625, below what the run had shown
+    await deliver(running({ seq: 6, stages: [...stages, { id: 'decode', expected: 40, state: 'pending' }] }))
+    expect(writes()[0]?.values).toMatchObject({ progress: { seq: 6, floor: 0.525 } })
+  })
+
+  it('leaves what is kept alone for an event that carries no progress', async () => {
+    state.db.tables.workflow_runs = [storedRun(KEPT)]
+
+    await expect(deliver(event())).resolves.toBe('stored')
+    expect(writes()[0]?.values).toMatchObject({ status: 'succeeded' })
+    expect(writes()[0]?.values).not.toHaveProperty('progress')
+  })
+
+  it('refuses an event whose progress is malformed, and writes nothing', async () => {
+    await expect(deliver(running({ seq: 3, stages: [{ id: 'encode', expected: 38, state: 'paused' }] }))).resolves.toBe('invalid')
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('starts afresh when what is kept cannot be read', async () => {
+    state.db.tables.workflow_runs = [storedRun('not a report')]
+
+    await deliver(running({ seq: 1, stages }))
+    expect(writes()[0]?.values).toMatchObject({ progress: { seq: 1, floor: 0.525 } })
+  })
+})
