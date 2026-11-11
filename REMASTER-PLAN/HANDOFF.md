@@ -29,14 +29,16 @@
 >   (XFCE, xrdp, user `uwu`). VNC Control in Contabo's panel is the way in when his address changes.
 > - **Still open on that server (`INF-13`):** n8n's first sign-in and password (د-٣٢), a new Tunnel on
 >   Support@ and its CNAME (د-٢٨), the API key into the platform, and the tailnet.
-> - **The egress test is running (`PRD-18`, ADR-097 amended 2026-11-10).** The protocol is a tool,
+> - **The egress test has run both rounds (`PRD-18`, ADR-097 amended 2026-11-10).** The protocol is a tool,
 >   `scripts/egress/` (64 tests, `npm run egress:test`); a copy is on the server in `/opt/uwu/egress`, with
 >   Node, yt-dlp, deno and ffmpeg under `/opt/uwu`. The owner bought a dedicated IPRoyal address (Germany,
->   one day). The run folder is `/opt/uwu/runs/iproyal-de-1`; the meter and the sampler are the systemd
->   units `egress-relay` and `egress-sampler`; the timer `egress-finish` runs round 2, the end lookups and
->   the verdict at 05:30 UTC on 2026-11-11. Round 1 passed. The decision is `HOLD` until the vendor's
->   written AUP answer is recorded (`manual --aup yes|no`), plus the vendor's counter (`--vendor-mb`).
->   Re-run `node egress/egress.mjs verdict --dir /opt/uwu/runs/iproyal-de-1` in `/opt/uwu` to read it.
+>   one day, recorded 17:40 UTC on 2026-11-10). The run folder is `/opt/uwu/runs/iproyal-de-1`; the meter and
+>   the sampler are the systemd units `egress-relay` and `egress-sampler` (288 samples, the last about 17:45
+>   UTC on 2026-11-11). The one-shot timer `egress-finish` ran round 2, the end lookups and the verdict at
+>   05:30 UTC on 2026-11-11 and is gone. Both rounds passed. The decision is `HOLD` on one reason, the
+>   vendor's written AUP answer: record it (`manual --aup yes|no`) and the vendor's counter (`--vendor-mb`),
+>   then re-run `node egress/egress.mjs verdict --dir /opt/uwu/runs/iproyal-de-1` in `/opt/uwu`. Read
+>   `W-45` before trusting a re-run.
 > - **Sub-agents:** the owner's rule since the evening of 2026-11-10 is two at most, on Opus 5.5, never
 >   nested, their work reviewed in the main session (`ME-77`).
 > - **Next:** the verdict and د-٣١; then the `content-repost` plan. The owner asked for it in twelve
@@ -152,8 +154,9 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
 and `INF-16` are current):
 
 4. **Customer zero's server is Ubuntu 24.04** with Contabo's n8n app, a desktop for the owner (`uwu`), and
-   the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany) passed round 1 of its
-   acceptance test; round 2 and the verdict run on the server by a timer at 05:30 UTC on 2026-11-11.
+   the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany) passed both rounds of
+   its acceptance test (round 2 at 05:30 UTC on 2026-11-11); the verdict is `HOLD` until the vendor's
+   written AUP answer is recorded.
 5. **`content-repost` has a proposed plan** (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`) with ten questions
    for the owner, and **a throwaway prototype** of its clip pipeline on the branch
    `prototype/content-repost-clips` (never merged): three clips made on customer zero's server, its

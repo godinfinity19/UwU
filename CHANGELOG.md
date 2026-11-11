@@ -34,6 +34,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`: the proposal, point by point, with phases, limits, what cannot be promised, and ten first-round questions. Not accepted yet.
 
 ### Changed
+- **The bought egress address passed round 2 (2026-11-11, `PRD-18`):** the timer on customer zero's server ran it at 05:30 UTC: 10 of 10 probes, two downloads, the exit never changed. The end lookups matched delivery, with AbuseIPDB read again under its key, and 147 of 148 background samples succeeded. The verdict holds on one reason only, the vendor's written AUP answer; the meter stood at 381 MB of 419.
+  - `W-45`: three soft spots in the tool's end-of-window evidence, left unfixed while the run is open. `ME-82`: an error ratio written as "four times more accurate".
+  - `OWNER_TASKS` د-٣١ now asks for that answer, the vendor's counter and the decision before the address's day ends; د-٣٣ points to a full-quality copy of the clips on the owner's machine.
 - **Customer zero is on Linux again, and the first bought address is under test (2026-11-10):**
   - The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu 24.04.5 with Contabo's n8n app (n8n and Caddy in Docker). The Windows account had stayed locked for days behind an RDP port open to the internet; `SEC-49` closed as `CL-103`.
   - Contabo's firewall admits TCP 22 and 3389 from his address only. SSH takes keys only (`00-uwu-hardening.conf`, checked with `sshd -T`). The kernel was updated with a restart.

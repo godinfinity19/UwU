@@ -4987,3 +4987,57 @@ entries:
       report says the verdict is unread, and it is read at the owner's next message.
     evidence: scripts/egress/lib/round.mjs (round 2 at T+12 to 18 h); egress-finish.timer on the server, next at 05:30 UTC; meter.json total 355348542 bytes at 01:59 UTC.
 ```
+
+## 2026-11-11 · claude/akhbar-360b68 · the morning — round 2 of the bought address read, the clips moved to the owner's machine
+
+```yaml
+entries:
+  - kind: measurement
+    what: Round 2 of the bought address passed, and the verdict holds on one reason only.
+    why: >-
+      The timer ran round 2 at 05:30 UTC, about twelve hours after the address was recorded, where the
+      protocol places it. Ten of ten probes returned public videos with YouTube's ip parameter equal to
+      the bought address, both small downloads finished, and every exit sample in the round showed the
+      address. The end lookups match the delivery lookups except for the route's age, and AbuseIPDB was
+      read again under its key. In the background 147 of 148 samples succeeded. The only hold left is
+      the AUP gate, which needs the vendor's written answer; with a yes the tool's rules give
+      KEEP_WITH_NOTES, with a no they give REFUND.
+    evidence: >-
+      verdict.json at 2026-11-11T05:34:16.568Z in /opt/uwu/runs/iproyal-de-1; the round 2 lines of
+      run.jsonl (passed true, no reasons); lookup-t0.json and lookup-end.json differ only in the time
+      and the route age; exit.csv 147 of 148 on api.ipify.org; meter.json total 381065621 bytes at
+      05:52:25Z; journalctl -u egress-finish.service.
+
+  - kind: decision
+    what: Registered three soft spots in the acceptance tool as W-45 and left them unfixed while the run is open.
+    why: >-
+      The end verdict reuses the owner's delivery-time readings of Spamhaus and the IPQS page, because a
+      hand reading carries no time. The 99% sampler rule counts the first sample, which failed two
+      seconds after the relay started, so a second failure before about sample 200 would turn the
+      verdict into REFUND. The lookup asks for both keys when only one is missing. Changing the rules
+      now would judge this address by rules written after its evidence came in, so the fix waits for
+      the next address; the owner is asked for a fresh Spamhaus reading before he extends, which covers
+      the first point by hand.
+    evidence: >-
+      scripts/egress/egress.mjs line 83 and lines 222 to 223; scripts/egress/lib/verdict.mjs
+      SAMPLER_MIN_RATE; manual.json holds spamhaus, ipqsPage, accepted and dedicatedInWriting with no
+      time; the first row of exit.csv at 2026-11-10T17:47:15.020Z failed with PROXY.
+
+  - kind: decision
+    what: Copied the full-quality clips to the owner's machine instead of pointing him at the server's desktop again.
+    why: >-
+      He asked where the videos are so that he can actually watch them. The chat copies are 720p, and
+      video over Remote Desktop stutters, so neither lets him judge the look. The twelve files (424 MB)
+      came over SSH into his Videos folder and each was checked against the server's SHA-256; the chat
+      copies were sent again at the bottom of the conversation.
+    evidence: sha256sum -c against the server's list, 12 of 12 OK; OWNER_TASKS d-33 item 1.
+
+  - kind: mistake
+    what: Wrote that YouTube's captions are four times more accurate than our recogniser.
+    why: >-
+      Their error is 4.4% of 406 words and ours 16.0%, so the error is 3.6 times smaller and the
+      accuracy 95.6% against 84%. The night's final message said it right, but the work log kept the
+      rounded claim until this morning; the night's earlier block in this file says four times closer
+      and stays as written. ME-82.
+    evidence: WORKLOG.ar.md entry 56 item 6; the evaluation in docs/research/own-model-program.md.
+```
