@@ -21,6 +21,12 @@
   "name": "uwumat9-app-dev",
   "account_id": "453f163f870a488f15968e131648c1c2",
   "main": "worker/index.ts",
+  /* The gate (scripts/wrangler-gate.mjs): wrangler runs it before it builds a
+     Worker from this file, and it lets a publish through only from
+     `npm run cf:deploy:dev`, which checked the commit. `wrangler deploy` typed
+     here would otherwise ship whatever bundle sits in .open-next. Run wrangler
+     from app/: the command is run in wrangler's own working directory. */
+  "build": { "command": "node scripts/wrangler-gate.mjs development" },
   "compatibility_date": "2025-03-25",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {

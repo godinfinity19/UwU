@@ -51,7 +51,7 @@ const SITE_HOST = new URL(SITE_ORIGIN).host
 
 /** A Host header as a bare name: lower case, without a port or the trailing dot of a fully qualified name. */
 function hostName(host: string): string {
-  return host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')
+  return host.trim().toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '')
 }
 
 /**

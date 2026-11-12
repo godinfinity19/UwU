@@ -16,13 +16,27 @@
  * and each command that means production names it.
  */
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 
-import ts from 'typescript'
+/** TypeScript is loaded when a file is read, not before: the gate wrangler runs on every build reads none. */
+const require = createRequire(import.meta.url)
 
 /** @typedef {Record<string, any>} WranglerConfig a Wrangler configuration file, as an object */
 
 /** The two configuration files, relative to app/. */
 export const CONFIG_FILES = Object.freeze({ development: 'wrangler.jsonc', production: 'wrangler.production.jsonc' })
+
+/**
+ * What each file has wrangler run before it builds a Worker from it
+ * (`build.command`, with the wrangler command in `WRANGLER_COMMAND`): the gate
+ * of `wrangler-gate.mjs`. It stops a publish that did not come the right way,
+ * however it was typed. Wrangler runs it in its own working directory, so a
+ * command for these files is run from app/.
+ */
+export const GATE_COMMANDS = Object.freeze({
+  development: 'node scripts/wrangler-gate.mjs development',
+  production: 'node scripts/wrangler-gate.mjs production',
+})
 
 /**
  * Production's Supabase project, by its public reference (`docs/OWNER_TASKS.md`
@@ -52,7 +66,7 @@ const STORES = [
  * refused until it is given a rule here.
  */
 const KEYS_WITH_A_RULE = new Set([
-  '$schema', 'name', 'account_id', 'main', 'compatibility_date', 'compatibility_flags', 'assets',
+  '$schema', 'name', 'account_id', 'main', 'compatibility_date', 'compatibility_flags', 'assets', 'build',
   'workers_dev', 'preview_urls', 'route', 'routes', 'env', 'ratelimits', 'durable_objects', 'migrations',
   'triggers', 'queues', 'vars', 'services', 'observability', ...STORES.map((store) => store.list),
 ])
@@ -63,8 +77,14 @@ const KEYS_WITH_A_RULE = new Set([
  * get the configuration's values and nothing the shell happened to hold.
  */
 const UNSAFE_ENVIRONMENT = [
-  /^NEXT_/i, /^__NEXT/i, /^NEXTJS_/i, /^OPEN_NEXT/i, /^SKIP_NEXT_APP_BUILD$/i, /^NODE_ENV$/i,
-  /^CLOUDFLARE_ENV$/i, /^CLOUDFLARE_ACCOUNT_ID$/i, /^WRANGLER_OUTPUT_FILE_/i,
+  // what is built: Next and OpenNext switches, the build's targets, code loaded into node
+  /^NEXT_/i, /^__NEXT/i, /^NEXTJS_/i, /^OPEN_NEXT/i, /^SKIP_NEXT_APP_BUILD$/i, /^NODE_ENV$/i, /^NODE_OPTIONS$/i, /^BROWSERSLIST/i,
+  // where it goes: every wrangler switch (WRANGLER_CI_OVERRIDE_NAME renames the Worker a deploy writes) and every
+  // Cloudflare one but the three that sign in
+  /^WRANGLER_/i, /^CLOUDFLARE_(?!API_TOKEN$|API_KEY$|EMAIL$)/i,
+  // this deploy's own marks, which only the deploy itself sets
+  /^UWU_/i,
+  // secrets
   /^SUPABASE_/i, /^TOKEN_ENCRYPTION_KEY/i, /^PLATFORM_ADMIN_USER_IDS$/i, /^CONTABO_/i,
 ]
 
@@ -78,6 +98,7 @@ const GENERATED_INPUTS = new Set(['app/worker/worker-configuration.d.ts'])
  * @returns {WranglerConfig}
  */
 export function readConfig(path) {
+  const ts = require('typescript')
   const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'))
   if (error) throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`)
   return config
@@ -131,6 +152,9 @@ export function sharedWithProduction(development, production) {
     if (!KEYS_WITH_A_RULE.has(key)) found.push(`it uses "${key}", which has no rule in scripts/environments.mjs: give it one first`)
   }
   if (development.env !== undefined) found.push('it holds an env block: a second configuration, chosen by a variable of the shell')
+  if (development.build?.command !== GATE_COMMANDS.development || development.build?.cwd !== undefined) {
+    found.push(`its build command is not the development gate (${GATE_COMMANDS.development}), so a deploy typed by hand would not be stopped`)
+  }
 
   if (development.name === production.name) found.push(`its name is production's (${production.name})`)
   if (development.route !== undefined || (development.routes ?? []).length > 0) {
@@ -169,6 +193,8 @@ export function sharedWithProduction(development, production) {
   for (const [path, text] of stringsIn(development)) {
     const named = names.find((name) => text.toLowerCase().includes(name))
     if (named) found.push(`${path} names production (${named})`)
+    // the Worker by its exact name: a migration's `from_script`, a binding's `script_name` or `service`, anywhere
+    if (path !== 'name' && text.toLowerCase() === String(production.name).toLowerCase()) found.push(`${path} names the production Worker`)
   }
 
   for (const { list, id } of STORES) {
@@ -333,4 +359,71 @@ export function hiddenFromStatus(listing) {
     .split('\n')
     .filter((line) => /^(?:[a-z]|S) /.test(line))
     .map((line) => line.slice(2))
+}
+
+/**
+ * Where the development Worker is not built like production's, one key each
+ * (`runtimeShape`). A migration that differs is how a deploy could take
+ * production's Durable Objects (`transferred_classes`), so the deploy stops on
+ * any difference, not only CI.
+ * @param {WranglerConfig} development
+ * @param {WranglerConfig} production
+ * @returns {string[]}
+ */
+export function shapeDifferences(development, production) {
+  const mine = runtimeShape(development)
+  const theirs = runtimeShape(production)
+  return Object.keys(theirs).filter((key) => JSON.stringify(mine[key]) !== JSON.stringify(theirs[key]))
+}
+
+/**
+ * Whether wrangler may go on building a Worker from one environment's file
+ * (`build.command`, `wrangler-gate.mjs`). A local run publishes nothing.
+ * Production is published from a GitHub runner only (ADR-059); development
+ * only by `cf:deploy:dev`, which names the commit it checked, and only while
+ * that commit is the one checked out. Anything else, `wrangler deploy` typed by
+ * hand included, is stopped before a byte is uploaded.
+ * @param {string} environment `development` or `production`
+ * @param {Record<string, string | undefined>} env wrangler's environment, with `WRANGLER_COMMAND`
+ * @param {() => string} checkedOut the commit checked out
+ * @returns {{ ok: true } | { ok: false, message: string }}
+ */
+export function gateFor(environment, env, checkedOut) {
+  if (env.WRANGLER_COMMAND === 'dev') return { ok: true }
+  if (environment === 'production') {
+    return mayPublishProduction(env)
+      ? { ok: true }
+      : { ok: false, message: 'Production is published by the Deploy workflow on GitHub, from main, at the owner\'s word. Not from here.' }
+  }
+  if (environment === 'development') {
+    const checked = env.UWU_CHECKED_COMMIT
+    return checked && checked === checkedOut()
+      ? { ok: true }
+      : { ok: false, message: 'The development Worker is published by `npm run cf:deploy:dev` only: it checks the commit, builds it and deploys it. A wrangler or OpenNext deploy by hand would ship whatever bundle is on the disk.' }
+  }
+  return { ok: false, message: `There is no environment called "${environment}".` }
+}
+
+/**
+ * The installed tree against the lockfile, from npm's own record of what it
+ * installed (`node_modules/.package-lock.json`): a package at another version,
+ * one the lockfile does not name, or one it needs that is missing. An optional
+ * package (a binary for another system) may be missing.
+ * @param {{ packages?: Record<string, { version?: string, optional?: boolean }> }} lockfile
+ * @param {{ packages?: Record<string, { version?: string }> } | null} installed
+ * @returns {string[]}
+ */
+export function installedTreeDrift(lockfile, installed) {
+  if (!installed?.packages) return ['node_modules/.package-lock.json is missing, so what is installed cannot be told']
+  const pinned = lockfile.packages ?? {}
+  const found = []
+  for (const [path, entry] of Object.entries(installed.packages)) {
+    if (!path) continue
+    if (!pinned[path]) found.push(`${path}: installed, and not in the lockfile`)
+    else if (pinned[path].version !== entry.version) found.push(`${path}: installed ${entry.version}, lockfile ${pinned[path].version}`)
+  }
+  for (const [path, entry] of Object.entries(pinned)) {
+    if (path && !entry.optional && !(path in installed.packages)) found.push(`${path}: in the lockfile, and not installed`)
+  }
+  return found
 }

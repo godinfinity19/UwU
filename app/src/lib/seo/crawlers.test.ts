@@ -98,7 +98,7 @@ describe('what stays out of an index', () => {
   })
 
   it('does not take the site for another host because of a port or a trailing dot', () => {
-    for (const host of ['uwumat9.com:443', 'uwumat9.com.', 'UWUMAT9.COM.:443', ' uwumat9.com ']) {
+    for (const host of ['uwumat9.com:443', 'uwumat9.com:', 'uwumat9.com.', 'UWUMAT9.COM.:443', ' uwumat9.com ']) {
       expect(isUnindexed(host, '/'), host).toBe(false)
     }
   })

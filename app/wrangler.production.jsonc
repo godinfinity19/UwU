@@ -7,6 +7,12 @@
      else). */
   "name": "uwumat9-app",
   "account_id": "453f163f870a488f15968e131648c1c2",
+  /* The gate (scripts/wrangler-gate.mjs): wrangler runs it before it builds a
+     Worker from this file, and it lets a publish through only on a GitHub
+     runner, which is the Deploy workflow. A local `wrangler dev` (the UI check)
+     goes through. Run wrangler from app/: the command is run in wrangler's own
+     working directory. */
+  "build": { "command": "node scripts/wrangler-gate.mjs production" },
   /* our own entry in front of OpenNext's handler (ADR-091): it answers the live
      socket and exports the rooms' Durable Object; everything else goes to
      `.open-next/worker.js`, which `npm run cf:build` generates */

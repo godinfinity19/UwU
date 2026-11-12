@@ -10,7 +10,9 @@ async function clearAuthCookies(response: NextResponse, request: NextRequest): P
   const allCookies = cookieStore.getAll()
   const host = request.headers.get('host')?.toLowerCase() ?? ''
   const isLocal = host.includes('localhost') || host.startsWith('127.0.0.1')
-  const zoneDomain = !isLocal ? cookieDomain() || '.uwumat9.com' : undefined
+  // Only a configured zone: on one host (the development environment) a Domain of production's zone would be
+  // refused by the browser, and it would replace the host-only clear above, which is kept by name (ADR-101).
+  const zoneDomain = !isLocal ? cookieDomain() : undefined
   const secure = isProduction() && !isLocal
 
   for (const c of allCookies) {

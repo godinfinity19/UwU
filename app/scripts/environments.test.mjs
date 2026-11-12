@@ -1,5 +1,6 @@
 // Run with `npm run deploy:test` (app/). The two deployments of this app, and what keeps them apart.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,18 +12,22 @@ import { extractProjectEnvVars } from '../node_modules/@opennextjs/cloudflare/di
 
 import {
   CONFIG_FILES,
+  GATE_COMMANDS,
   PRODUCTION_DATABASE,
   bakedFiles,
   buildEnvironment,
   cleanEnvironment,
   databaseOf,
   deployedAddress,
+  gateFor,
   hiddenFromStatus,
   ignoredInputs,
+  installedTreeDrift,
   lockfileDrift,
   mayPublishProduction,
   readConfig,
   runtimeShape,
+  shapeDifferences,
   sharedWithProduction,
 } from './environments.mjs'
 
@@ -192,8 +197,11 @@ test('the shell hands the build and wrangler nothing that changes what is built 
     NEXTJS_ENV: 'development', OPEN_NEXT_X: 'x', SKIP_NEXT_APP_BUILD: '1', NODE_ENV: 'development', CLOUDFLARE_ENV: 'other',
     CLOUDFLARE_ACCOUNT_ID: 'other', WRANGLER_OUTPUT_FILE_PATH: '/x', SUPABASE_SERVICE_ROLE_KEY: 's', TOKEN_ENCRYPTION_KEY: 't',
     TOKEN_ENCRYPTION_KEY_PREVIOUS: 't', PLATFORM_ADMIN_USER_IDS: 'p', CONTABO_API_PASSWORD: 'c',
+    WRANGLER_CI_OVERRIDE_NAME: 'uwumat9-app', wrangler_log: 'debug', CLOUDFLARE_API_BASE_URL: 'https://elsewhere', CLOUDFLARE_COMPLIANCE_REGION: 'x',
+    NODE_OPTIONS: '--require ./x.js', BROWSERSLIST: 'ie 6', UWU_CHECKED_COMMIT: 'a stale one',
+    CLOUDFLARE_API_KEY: 'kept: the old way to sign in', CLOUDFLARE_EMAIL: 'kept with it',
   }
-  assert.deepEqual(Object.keys(cleanEnvironment(shell)).sort(), ['CLOUDFLARE_API_TOKEN', 'HOME', 'PATH'])
+  assert.deepEqual(Object.keys(cleanEnvironment(shell)).sort(), ['CLOUDFLARE_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_EMAIL', 'HOME', 'PATH'])
 })
 
 test('the build gets the development database and the commit, and a key that is no one\'s', () => {
@@ -250,4 +258,70 @@ test('files git ignores among the build inputs are named, except the ones the bu
 test('files git is told not to look at are named', () => {
   const listing = ['H app/a.ts', 'h app/b.ts', 'S app/c.ts', 's app/d.ts', 'M app/e.ts', ''].join('\n')
   assert.deepEqual(hiddenFromStatus(listing), ['app/b.ts', 'app/c.ts', 'app/d.ts'])
+})
+
+test('each file has wrangler run its gate before it builds a Worker from it', () => {
+  assert.deepEqual(development.build, { command: GATE_COMMANDS.development })
+  assert.deepEqual(production.build, { command: GATE_COMMANDS.production })
+})
+
+test('a development file without its gate, or with another command, is refused', () => {
+  assert.match(refusal({ build: undefined }), /build command/)
+  assert.match(refusal({ build: { command: 'echo ok' } }), /build command/)
+  assert.match(refusal({ build: { command: GATE_COMMANDS.production } }), /build command/)
+  assert.match(refusal({ build: { command: GATE_COMMANDS.development, cwd: '..' } }), /build command/)
+})
+
+test('the production Worker named anywhere, by its exact name, is refused: a migration that would take its rooms', () => {
+  const migrations = [...development.migrations, { tag: 'v2', transferred_classes: [{ from: 'Room', from_script: production.name, to: 'Room' }] }]
+  assert.match(refusal({ migrations }), /migrations\[1\]\.transferred_classes\[0\]\.from_script names the production Worker/)
+  assert.match(refusal({ observability: { note: production.name.toUpperCase() } }), /names the production Worker/)
+  assert.deepEqual(sharedWithProduction(development, production).filter((line) => /production Worker/.test(line)), [])
+})
+
+test('a development file built unlike production is named key by key', () => {
+  assert.deepEqual(shapeDifferences(development, production), [])
+  assert.deepEqual(shapeDifferences({ ...development, migrations: [{ tag: 'v1', new_sqlite_classes: ['Room', 'Another'] }] }, production), ['migrations'])
+  assert.deepEqual(shapeDifferences({ ...development, compatibility_flags: [] }, production), ['compatibility_flags'])
+})
+
+test('the gate lets a local run through, whichever the file', () => {
+  for (const environment of ['development', 'production']) {
+    assert.deepEqual(gateFor(environment, { WRANGLER_COMMAND: 'dev' }, () => 'unused'), { ok: true })
+  }
+})
+
+test('the gate lets production be published from a GitHub runner only', () => {
+  assert.deepEqual(gateFor('production', { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }, () => 'unused'), { ok: true })
+  for (const env of [{ WRANGLER_COMMAND: 'deploy' }, { WRANGLER_COMMAND: 'versions upload', CI: 'true' }, {}, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c' }]) {
+    assert.equal(gateFor('production', env, () => 'c').ok, false, JSON.stringify(env))
+  }
+})
+
+test('the gate lets the development Worker be published only with the commit that is checked out, as cf:deploy:dev names it', () => {
+  assert.deepEqual(gateFor('development', { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c' }, () => 'c'), { ok: true })
+  for (const env of [{ WRANGLER_COMMAND: 'deploy' }, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'old' }, { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }, {}]) {
+    assert.equal(gateFor('development', env, () => 'c').ok, false, JSON.stringify(env))
+  }
+  assert.equal(gateFor('staging', { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true', UWU_CHECKED_COMMIT: 'c' }, () => 'c').ok, false)
+})
+
+test('the installed tree is held to the lockfile: versions, strangers, and what is missing unless optional', () => {
+  const lockfile = { packages: { '': {}, 'node_modules/a': { version: '1.0.0' }, 'node_modules/@s/b': { version: '2.0.0' }, 'node_modules/c': { version: '1.0.0', optional: true } } }
+  const installed = { packages: { '': {}, 'node_modules/a': { version: '1.0.0' }, 'node_modules/@s/b': { version: '2.0.0' } } }
+  assert.deepEqual(installedTreeDrift(lockfile, installed), [])
+  assert.deepEqual(installedTreeDrift(lockfile, { packages: { ...installed.packages, 'node_modules/a': { version: '1.0.1' } } }), ['node_modules/a: installed 1.0.1, lockfile 1.0.0'])
+  assert.deepEqual(installedTreeDrift(lockfile, { packages: { ...installed.packages, 'node_modules/x': { version: '9.9.9' } } }), ['node_modules/x: installed, and not in the lockfile'])
+  assert.deepEqual(installedTreeDrift(lockfile, { packages: { '': {}, 'node_modules/a': { version: '1.0.0' } } }), ['node_modules/@s/b: in the lockfile, and not installed'])
+  assert.equal(installedTreeDrift(lockfile, null).length, 1)
+})
+
+test('the UI check runs the Worker that ships', () => {
+  assert.match(readFileSync(at('scripts/ui-check-worker.sh'), 'utf8'), new RegExp(`wrangler dev [^\\n]*--config ${CONFIG_FILES.production.replaceAll('.', '\\.')}`))
+})
+
+test('the repository holds these two Wrangler files and no other, so no third one becomes the default', () => {
+  const tracked = spawnSync('git', ['ls-files'], { cwd: at('..'), encoding: 'utf8' }).stdout.split('\n')
+  const wranglerFiles = tracked.filter((path) => /(^|\/)wrangler[^/]*\.(json|jsonc|toml)$/.test(path)).sort()
+  assert.deepEqual(wranglerFiles, [`app/${CONFIG_FILES.development}`, `app/${CONFIG_FILES.production}`])
 })
