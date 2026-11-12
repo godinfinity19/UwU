@@ -49,14 +49,22 @@ const NOT_PAGES = ['/api/', '/auth/', '/invite/'] as const
 
 const SITE_HOST = new URL(SITE_ORIGIN).host
 
+/** A Host header as a bare name: lower case, without a port or the trailing dot of a fully qualified name. */
+function hostName(host: string): string {
+  return host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')
+}
+
 /**
  * Whether a request's host is the site's own, with or without `www.`. Every
  * other host the app answers on — the dashboard, the development Worker, a
  * preview, a local run — shows the same pages and must stay out of an index,
- * so a new deployment is closed until this constant names it.
+ * so a new deployment is closed until this constant names it. A port or a
+ * trailing dot does not make the site another host: closing the site by
+ * mistake would take it out of search without a word (the Deploy workflow's
+ * smoke asks the live site to be sure).
  */
 function isSiteHost(host: string): boolean {
-  const name = host.toLowerCase()
+  const name = hostName(host)
   return name === SITE_HOST || name === `www.${SITE_HOST}`
 }
 

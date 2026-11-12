@@ -15,6 +15,8 @@ const NOT_THE_SITE = [
   'uwumat9-app-dev.example.workers.dev',
   'uwumat9.com.example.net',
   'notuwumat9.com',
+  'uwumat9.co',
+  'dashboard.uwumat9.com:443',
   'localhost:3000',
   '127.0.0.1:8787',
 ] as const
@@ -93,6 +95,16 @@ describe('what stays out of an index', () => {
   it('lets the site be indexed under www too, whatever the case of the host', () => {
     expect(isUnindexed('www.uwumat9.com', '/')).toBe(false)
     expect(isUnindexed('UwUMat9.com', '/pricing')).toBe(false)
+  })
+
+  it('does not take the site for another host because of a port or a trailing dot', () => {
+    for (const host of ['uwumat9.com:443', 'uwumat9.com.', 'UWUMAT9.COM.:443', ' uwumat9.com ']) {
+      expect(isUnindexed(host, '/'), host).toBe(false)
+    }
+  })
+
+  it('keeps a request with no host out: it is not the site', () => {
+    expect(isUnindexed('', '/')).toBe(true)
   })
 
   it('keeps every host that is not the site out, page by page: a copy of the site must never compete with it', () => {

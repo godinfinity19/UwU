@@ -1,0 +1,79 @@
+import { NextRequest } from 'next/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { middleware } from './middleware'
+
+/**
+ * The middleware on the hosts the two environments answer on (ADR-101): what
+ * reaches the page or the redirect, and whether search engines are told to
+ * stay out. No database is configured here, so no request leaves the test.
+ */
+
+const PRODUCTION = { APP_URL: 'https://uwumat9.com', DASHBOARD_URL: 'https://dashboard.uwumat9.com', COOKIE_DOMAIN: '.uwumat9.com' }
+const ONE_HOST = { APP_URL: '', DASHBOARD_URL: '', COOKIE_DOMAIN: '' }
+const DEVELOPMENT_HOST = 'uwumat9-app-dev.example.workers.dev'
+
+function deployedAs(vars: Record<string, string>): void {
+  for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value)
+}
+
+/** A request as the Worker receives it: the address, and the Host header that names it. */
+function request(url: string, host = new URL(url).host): NextRequest {
+  return new NextRequest(url, { headers: { host } })
+}
+
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '')
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('the development environment, one host', () => {
+  beforeEach(() => deployedAs(ONE_HOST))
+
+  it('serves the site and the sign-in pages itself, and tells search engines to stay out of both', async () => {
+    for (const path of ['/', '/pricing', '/login', '/signup', '/overview']) {
+      const response = await middleware(request(`https://${DEVELOPMENT_HOST}${path}`))
+      expect(response.headers.get('location'), path).toBeNull()
+      expect(response.headers.get('x-robots-tag'), path).toBe('noindex, nofollow')
+    }
+  })
+})
+
+describe('production, two hosts', () => {
+  beforeEach(() => deployedAs(PRODUCTION))
+
+  it('leaves the site open to search engines', async () => {
+    for (const path of ['/', '/pricing']) {
+      const response = await middleware(request(`https://uwumat9.com${path}`))
+      expect(response.headers.get('location'), path).toBeNull()
+      expect(response.headers.get('x-robots-tag'), path).toBeNull()
+    }
+  })
+
+  it('leaves the site open when its Host header carries a port or a trailing dot', async () => {
+    for (const host of ['uwumat9.com:443', 'uwumat9.com.']) {
+      const response = await middleware(request('https://uwumat9.com/', host))
+      expect(response.headers.get('x-robots-tag'), host).toBeNull()
+    }
+  })
+
+  it('sends a sign-in path asked of the site to the dashboard', async () => {
+    const response = await middleware(request('https://uwumat9.com/signup'))
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('https://dashboard.uwumat9.com/signup')
+  })
+
+  it('keeps the dashboard out of search engines', async () => {
+    const response = await middleware(request('https://dashboard.uwumat9.com/login'))
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+  })
+
+  it('sends www to the site itself', async () => {
+    const response = await middleware(request('https://www.uwumat9.com/pricing'))
+    expect(response.status).toBe(301)
+    expect(response.headers.get('location')).toBe('https://uwumat9.com/pricing')
+  })
+})

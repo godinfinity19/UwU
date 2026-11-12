@@ -4,11 +4,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 
 import type { AccountLinks } from '@/lib/urls';
 
-/**
- * Outside a provider the links are the two paths, which every deployment
- * answers itself or forwards to its dashboard (`middleware.ts`).
- */
-const SiteLinksCtx = createContext<AccountLinks>({ signup: '/signup', login: '/login' });
+const SiteLinksCtx = createContext<AccountLinks | null>(null);
 
 /**
  * Where this deployment's sign-up and sign-in pages are, for the site's
@@ -25,6 +21,15 @@ export function SiteLinksProvider({ links, children }: { links: AccountLinks; ch
   return <SiteLinksCtx.Provider value={links}>{children}</SiteLinksCtx.Provider>;
 }
 
+/**
+ * Fails loudly outside the site's layout: a guess there (a path) would be
+ * redirected across hosts on the apex and break the link's prefetch, and no
+ * guess is right on every deployment.
+ */
 export function useSiteLinks(): AccountLinks {
-  return useContext(SiteLinksCtx);
+  const links = useContext(SiteLinksCtx);
+  if (!links) {
+    throw new Error('useSiteLinks: a site button was rendered outside the site layout, which says where this deployment signs people up');
+  }
+  return links;
 }

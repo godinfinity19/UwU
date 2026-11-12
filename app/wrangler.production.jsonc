@@ -1,0 +1,55 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  /* PRODUCTION: the Worker the public uses (ADR-101). Named on purpose: the
+     default `wrangler.jsonc` is the development Worker, so a command that means
+     production says `--config wrangler.production.jsonc`. It is published only
+     by the Deploy workflow, from `main` (`npm run cf:deploy` stops anywhere
+     else). */
+  "name": "uwumat9-app",
+  "account_id": "453f163f870a488f15968e131648c1c2",
+  /* our own entry in front of OpenNext's handler (ADR-091): it answers the live
+     socket and exports the rooms' Durable Object; everything else goes to
+     `.open-next/worker.js`, which `npm run cf:build` generates */
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-03-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  /* ISSUES SEC-6: one limit shared by every isolate in a Cloudflare location, on
+     top of each isolate's own window (lib/guardrails/rate-limit.ts). Keyed per
+     action, e-mail and address by the sign-in, sign-up and recovery actions.
+     The period can only be 10 or 60 seconds; counts are approximate. */
+  "ratelimits": [
+    { "name": "AUTH_RATE_LIMITER", "namespace_id": "260001", "simple": { "limit": 5, "period": 60 } },
+    { "name": "ENGINE_RATE_LIMITER", "namespace_id": "260002", "simple": { "limit": 30, "period": 60 } }
+  ],
+  /* ADR-091: one room per organisation, holding the WebSockets of its open pages
+     (worker/room.ts), SQLite-backed as new Durable Object classes are. A class
+     is never renamed or deleted without a migration of its own. */
+  "durable_objects": {
+    "bindings": [{ "name": "LIVE_ROOM", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  /* ADR-091 rule 5: the minute's health check. The cron plans the sweep; the
+     queue carries it, one message per fifty connections and one message per
+     consumer run. The queue must exist on the account before a deploy
+     (`npx wrangler queues create uwumat9-engine-health`, OWNER_TASKS). */
+  "triggers": { "crons": ["* * * * *"] },
+  "queues": {
+    "producers": [{ "binding": "ENGINE_HEALTH", "queue": "uwumat9-engine-health" }],
+    "consumers": [{ "queue": "uwumat9-engine-health", "max_batch_size": 1, "max_retries": 2 }]
+  },
+  "vars": {
+    "APP_URL": "https://uwumat9.com",
+    "APP_DOMAIN": "uwumat9.com",
+    "DASHBOARD_URL": "https://dashboard.uwumat9.com",
+    "COOKIE_DOMAIN": ".uwumat9.com"
+  },
+  "routes": [
+    { "pattern": "uwumat9.com/*", "zone_name": "uwumat9.com" },
+    { "pattern": "www.uwumat9.com/*", "zone_name": "uwumat9.com" },
+    { "pattern": "dashboard.uwumat9.com/*", "zone_name": "uwumat9.com" }
+  ]
+}
