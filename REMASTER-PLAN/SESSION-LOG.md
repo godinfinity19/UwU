@@ -5208,3 +5208,151 @@ entries:
       question the first time it mattered. ME-84.
     evidence: docs/OWNER_TASKS.md d-31 before this change; the owner's message of 2026-11-11 evening.
 ```
+
+## 2026-11-12 · claude/akhbar-360b68 · the development environment, apart from production
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Read the owner's "I want to work on the version of the site that exists"
+      as "the site that exists is the development version", wrote ADR-100 on it
+      and opened a branch deploy to production in deploy.yml.
+    why: >-
+      Two readings were possible and the one chosen opened a road to
+      production in the same turn it was read. He meant the opposite: the site
+      stays production and a second version is built. Nothing ran, only because
+      the deploy token was not there yet.
+    evidence: ISSUES ME-88; ADR-100 superseded by ADR-101; c00f0a0 taken back in 459a2dd.
+
+  - kind: decision
+    what: The development environment is a second Worker, uwumat9-app-dev, on workers.dev, with its own queue, rooms, counters, secrets and database.
+    why: >-
+      Everything that could reach production is its own; everything that
+      decides how the code runs is the same as production's, so work tried
+      there has been tried on the Worker that ships.
+    evidence: ADR-101; app/wrangler.jsonc; npm run deploy:test (56 tests).
+
+  - kind: rejected
+    what: An env.dev block inside the production Wrangler file.
+    why: >-
+      Wrangler environments inherit the top level's routes and triggers (read
+      in wrangler 4.151.1's source), so one forgotten override puts the
+      development Worker on uwumat9.com.
+    evidence: wrangler-dist/cli.js inheritable(), routes and triggers.
+
+  - kind: rejected
+    what: A development host under uwumat9.com, such as dev.uwumat9.com.
+    why: >-
+      Production's session cookie is set for the whole zone, so a development
+      host under it would be sent every production visitor's session.
+    evidence: COOKIE_DOMAIN=.uwumat9.com in the production file; lib/env.ts zoneCookieOptions.
+
+  - kind: rejected
+    what: Workers Previews under the production Worker.
+    why: >-
+      Cloudflare's own page says a preview shares rate-limit counters and queue
+      producers with production unless each is bound elsewhere, and that its
+      cron and queue consumer do not run. A development environment needs a
+      version that stays and a database of its own.
+    evidence: developers.cloudflare.com/workers/previews/resources (read 2026-11-12).
+
+  - kind: rejected
+    what: Keeping production as the default Wrangler file, or having no default file at all.
+    why: >-
+      With production as the default, a command typed without --config writes
+      production, a secret put included. With no default, a bare wrangler
+      deploy falls to wrangler's guesses about a Next.js project. Development
+      as the default makes a slip land on development.
+    evidence: ADR-101 alternatives; review round 1 finding 2.
+
+  - kind: deviation
+    what: Creating the development Supabase project from the session was refused by the permission classifier.
+    why: >-
+      The tool asks for the owner's choice of organization, and the only one
+      the connector reaches is another business's. The decision is his; the
+      environment runs without a database until then.
+    evidence: ISSUES INF-17; OWNER_TASKS د-٣٥.
+
+  - kind: measurement
+    what: The development Worker answers with its commit, keeps search engines out, and production is unchanged.
+    why: >-
+      A deploy is only done when the address it reports answers with the
+      commit that was built, and when production still answers as before.
+    evidence: >-
+      /api/health on the workers.dev address reports 459a2dd; X-Robots-Tag
+      noindex and robots.txt Disallow there; dashboard.uwumat9.com/api/health
+      still reports commit null.
+
+  - kind: decision
+    what: Both Wrangler files have wrangler run a gate before any build.
+    why: >-
+      The second review found that wrangler deploy typed in app/ hands over to
+      OpenNext, which ships whatever bundle sits in .open-next; on the owner's
+      computer that is a hand-built one with production's keys in it. A gate in
+      the file itself stops a publish however it was typed.
+    evidence: >-
+      app/scripts/wrangler-gate.mjs; wrangler deploy --dry-run on both files
+      stopped at the custom build; review round 2, isolation finding 1.
+
+  - kind: measurement
+    what: Each new guard was broken once and a test failed every time.
+    why: >-
+      A guard whose test still passes with the guard removed is not guarded.
+      Four rounds of mutations over the change, 144 in all.
+    evidence: scratchpad mutate2.mjs; 712 app tests, 56 deploy tests.
+
+  - kind: mistake
+    what: Used python -c to read a reviewer's report, a command form that is blocked here.
+    why: >-
+      The rule was already written down after three such slips (ME-86); the
+      whole command was refused and a round was lost. A script in a file was
+      the way, as the rule says.
+    evidence: ISSUES ME-86 (repeated 2026-11-12).
+```
+
+## 2026-11-12 · claude/akhbar-360b68 · the same day, later — the third review, and the bundle itself checked
+
+```yaml
+entries:
+  - kind: decision
+    what: The gate refuses any bundle that carries values from .env files, for every command that runs one, and the development deploy names the bundle it built.
+    why: >-
+      The third review found that wrangler dev --remote runs as "dev" and
+      uploads the bundle on the disk as a preview, and that a build in another
+      terminal between build and deploy would have been shipped. The bundle's
+      own content is what has to be checked, not only the commit.
+    evidence: app/scripts/bundle.mjs; gateFor in app/scripts/environments.mjs; commit 3300061.
+
+  - kind: decision
+    what: The gate lets wrangler types through.
+    why: >-
+      wrangler types runs the custom build too; the production gate refused it
+      on a computer, wrangler swallowed the refusal and wrote types without the
+      room's class. Types run no bundle, so nothing is gained by refusing them.
+    evidence: worker/worker-configuration.d.ts names DurableObjectNamespace with the Room class again.
+
+  - kind: rejected
+    what: A lock between two development deploys started at the same time.
+    why: >-
+      Each worktree builds its own bundle, the later deploy wins, and the
+      earlier one's smoke fails on the commit it finds. Nothing passes unseen,
+      so a lock is registered as weak logic and left until it is needed.
+    evidence: ISSUES W-53.
+
+  - kind: measurement
+    what: Correction to the block above, which was appended before the last round. The mutations over the whole change are 171, not 144.
+    why: >-
+      The block above was written while the third round was still being
+      answered and was appended from that draft by mistake. This file is
+      append-only, so the number is corrected here and not there.
+    evidence: scratchpad mutate2.mjs, five lists; 713 app tests, 62 deploy tests.
+
+  - kind: mistake
+    what: Used node -e by accident inside another command, a second blocked form the same day.
+    why: >-
+      ME-86 already holds the rule, and the python -c slip of the morning was
+      in the block above. The whole command was refused again. Scripts go in
+      files, without exception.
+    evidence: ISSUES ME-86 (repeated twice on 2026-11-12).
+```

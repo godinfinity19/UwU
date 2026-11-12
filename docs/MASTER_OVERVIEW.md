@@ -55,7 +55,7 @@ scripts/                   gates: check-dead-classes · memory-check (+ session-
                            tests in `npm run egress:test`; it runs on an engine server, not in the app)
 .agents/skills/            anthropic-batch/ — the Message Batches CLI and its tests (`npm run batch`, ADR-085)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
-.github/workflows/         ci.yml (verify on push) · deploy.yml (manual, from main)
+.github/workflows/         ci.yml (verify on push) · deploy.yml (manual, production, from main only)
 ```
 
 Beside the app: `addons/media/` is the media service (ADR-098), the add-on that does a run's heavy media
@@ -74,10 +74,18 @@ and `dashboard.`; `middleware.ts` splits the hosts. Its entry is `app/worker/ind
 (ADR-091): one Durable Object class (`Room`, a room per organisation), a Cron Trigger
 each minute and a Queue (`uwumat9-engine-health`). Supabase holds the database,
 auth and the encrypted vault. See CLAUDE.md "CURRENT hosting". The Worker lives on the
-company's Cloudflare account, named by `account_id` in `app/wrangler.jsonc` (ADR-095); how the
+company's Cloudflare account, named by `account_id` in `app/wrangler.production.jsonc` (ADR-095); how the
 move stands, and which build is live, is `INF-14`. Engine servers are outside this tree: each one
 we run gets a Cloudflare Tunnel of its own on that account (ADR-095); customer zero's state is
 `INF-13`.
+
+Two environments (ADR-101): production above, and a development Worker, `uwumat9-app-dev`, on one
+workers.dev host (https://uwumat9-app-dev.frosty-tree-6e8c.workers.dev), where any commit is tried before a merge (`npm run cf:deploy:dev`).
+`app/wrangler.jsonc` is the development Worker, the file every command in `app/` reads by default;
+`app/wrangler.production.jsonc` is production's, named by every command that means it. The two share
+the code and the shape and nothing else: name, address, queue, rooms, rate-limit counters, secrets and
+database are each their own. `app/scripts/environments.mjs` states the rule and `npm run deploy:test`
+holds the two files to it.
 
 ## 2. The domain (`app/src/lib`)
 

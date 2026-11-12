@@ -95,6 +95,14 @@ _Avoid_: benchmark, calibration
 **Testbed**:
 A server where the company plays a test customer to validate templates and engines.
 
+**Production**:
+The deployment the public uses, on the brand's hosts, with the customers' data. Only `main` reaches it.
+_Avoid_: live (also said of a run), prod in prose
+
+**Development environment**:
+The second deployment of the control plane, with an address, a database and secrets of its own, where any commit is tried before a merge.
+_Avoid_: staging, test site, preview (a Cloudflare feature of another shape)
+
 **Customer zero**:
 The owner's own channel, served exactly as any other customer is.
 

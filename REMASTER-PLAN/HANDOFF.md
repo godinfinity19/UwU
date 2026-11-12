@@ -35,10 +35,22 @@
 >   his word and its five checks passed. He then said not to merge: he will first try the product as an
 >   ordinary user, then a review is held, and only then is the merge, and with it this build, decided. The
 >   pull request is a draft for that reason, with Auto-fix on. Work continues on the same branch.
-> - **He tries it on the site that exists (ADR-100, 2026-11-12).** That site is the development and test
->   version until launch; he refused a separate trial copy. The Deploy workflow publishes a branch when the
->   confirmation names it: `gh workflow run deploy.yml --ref <branch> -f confirm="deploy <branch>"`, at
->   his word only, after د-٢٩ and after the migrations the branch needs are applied with his word.
+>   (ADR-100, a branch deployed to the site that exists, was a wrong reading of his words and is taken
+>   back: `ME-88`.)
+> - **He tries it on the development environment (ADR-101, 2026-11-12), never on production.** The Worker
+>   `uwumat9-app-dev` at `https://uwumat9-app-dev.frosty-tree-6e8c.workers.dev`, published from the checked-out commit with
+>   `cd app && npm run cf:deploy:dev` (about four minutes; it stops on a dirty tree, an `.env` file in
+>   reach, packages that differ from the lockfile, or a configuration that shares anything with
+>   production). Run it from a worktree: the main checkout holds `app/.env.local`. **`app/wrangler.jsonc`
+>   is the development Worker; production's file is `app/wrangler.production.jsonc`, and every
+>   production command names it.** Both files have wrangler run `scripts/wrangler-gate.mjs` before any
+>   build: a deploy typed by hand stops (production from GitHub only, development from `cf:deploy:dev`
+>   only), `wrangler types` and a local `wrangler dev` go through, and no bundle that carries `.env` values
+>   runs. Name production by its file, never by `--name`. The owner's main checkout is on `main` and keeps
+>   the old files (production as the default, no gate, a bundle of 2026-11-03 with production's keys)
+>   until the merge reaches it: never run wrangler there (OWNER_TASKS د-٣٦). No database yet (`INF-17`): creating the Supabase project from the
+>   session was refused by the permission classifier and waits on the owner (د-٣٥). Its
+>   `TOKEN_ENCRYPTION_KEY` is a Worker secret made on the spot that nobody holds a copy of.
 > - **Not deployed, and `0019` is not applied to the live database.** None of this shows on
 >   `dashboard.uwumat9.com` until `T3`: the owner's د-٢٨, د-٣٢ and د-٢٩, then the migration and a Deploy,
 >   each with his word.
@@ -217,7 +229,7 @@ and `INF-16` are current):
 |---|---|
 | Repository | `github.com/godinfinity19/UwU` (private), default branch **`main`** |
 | `origin/main` | `3535091` (docs; pushed 2026-11-05 22:31 UTC; CI run `42122161110` green). Since `0cc0213`, the last deployed commit, the only change under `app/` is the `account_id` line in `app/wrangler.jsonc`. The register edits of 2026-11-06 and this file go into the next docs commit |
-| Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
+| Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.production.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
 | Last Deploy | run `40514322219`, 2026-10-27 13:41 UTC, shipped `0cc0213` to the **old** account. None since |
 | Old account | the personal account `3a2f73a9…`. Its cron is empty (`schedules: []`); its last invocations were in the 14:00 UTC hour of 2026-11-05. It still holds the UwU leftovers: the old Worker with 10 secrets, its Queue, its Durable Object namespace, the Tunnel `customer-zero`, and the R2 bucket `reels-clips` (empty, kept on the owner's word). Each leftover is deleted only after an explanation and his yes; `reels-clips` never |
 | Customer zero | Contabo `vmi3719217`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
@@ -307,14 +319,16 @@ a sign-in, a secret, a paid or destructive approval, or a product decision.
 - **wrangler** 4.151.1 (`app/node_modules`): OAuth login on Support@ (`workers` write, `connectivity`
   admin, `zone` read; it warns that some scopes are missing), as of 2026-11-05 20:00 UTC. It can create
   Tunnels but not DNS records. Use it to read (`npx wrangler deployments list`, `npx wrangler secret list`,
-  `npx wrangler queues list`); never `wrangler deploy` by hand; ask before `wrangler tail`.
+  `npx wrangler queues list`): **in `app/` these read the development Worker unless they say
+  `--config wrangler.production.jsonc`** (ADR-101). Never `wrangler deploy` production by hand; ask before
+  `wrangler tail`.
 - **Claude's own connectors** (2026-11-05/06): the Cloudflare tool reaches only the personal account
   (17 Workers, most of them other projects); the Supabase tool sees two unrelated projects, not this one;
   Notion is the owner's personal workspace with no teams.
 - **SSH keys on the owner's PC** (`~/.ssh`): `contabo_ed25519` (the agent's key for Contabo, created
   2026-11-02, `SHA256:YAwks5J4h6q11dddMWCSsK5Qs/GQub45dvgps55rdw4`), `uwu_aws_ed25519` (the AWS server)
   and `rf_deploy`. Never read a private key.
-- **Local Worker checks:** `npm run cf:build`, then `wrangler dev` with
+- **Local Worker checks:** `npm run cf:build`, then `wrangler dev --config wrangler.production.jsonc` with
   `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`. Never run the scheduled or queue handler, nor sign an
   internal call, locally: `app/.env.local` holds the production Supabase keys and the production vault key
   (measured 2026-11-05). A Worker typecheck counts only from a clean clone without env files (`ME-58`).
