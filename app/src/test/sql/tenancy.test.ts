@@ -1,7 +1,9 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type Attempt, type TestUser } from './harness'
+import { MAX_STAGES, runProgressSchema } from '@/lib/progress/schema'
+
+import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type Attempt, type TestUser } from './harness'
 
 /**
  * Who may change an organization's roster, as Postgres itself decides it.
@@ -375,4 +377,51 @@ describe('after 0019 — a run’s progress is read by its organization and writ
       if (!res.ok) expect(res.code).toBe('23514') // check_violation
     }
   })
+
+  it('stores the largest report the app accepts, and refuses one past the size the app never sends', async () => {
+    // every field at its widest: the most stages, 32-character names, numbers with every digit a double carries
+    const stage = (i: number) => ({
+      id: `stage-${String(i).padStart(2, '0')}-${'x'.repeat(23)}`,
+      expected: 86_399.12345678901,
+      state: i === 0 ? 'running' : 'skipped',
+      fraction: 0.30000000000000004,
+      elapsed: 172_799.99999999997,
+      n: 99,
+      of: 99,
+    })
+    const largest = {
+      seq: 1_000_000_000,
+      stages: Array.from({ length: MAX_STAGES }, (_, i) => stage(i)),
+      receivedAt: '2026-11-11T19:00:00.000+02:00',
+      floor: 0.30000000000000004,
+    }
+    expect(runProgressSchema.safeParse(largest).success).toBe(true)
+    expect(await store(JSON.stringify(largest))).toEqual({ ok: true, rows: 1 })
+
+    const padded = await store(JSON.stringify({ ...largest, stages: [stage(0)], padding: 'x'.repeat(17_000) }))
+    expect(padded.ok).toBe(false)
+    if (!padded.ok) expect(padded.code).toBe('23514') // check_violation: past 16 KB
+  })
+})
+
+describe('0019 on a database that already has runs, the way the owner’s SQL editor meets it', () => {
+  it('adds the column empty to every run, keeps the runs, and a second paste changes nothing', async () => {
+    const c = await castInOneOrganization(await freshDatabase({ through: '0018_broker_server_writes.sql' }))
+    const connectionId = await seedConnection(c)
+    await asServiceRole(c.db, () =>
+      c.db.query(
+        `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status) values ($1, $2, 'before-0019', 'wf-1', 'succeeded')`,
+        [c.orgId, connectionId],
+      ),
+    )
+
+    await c.db.exec(readMigration('0019_run_progress.sql'))
+    await c.db.exec(readMigration('0019_run_progress.sql'))
+
+    const runs = await c.db.query(`select engine_run_id, status, progress from public.workflow_runs`)
+    expect(runs.rows).toEqual([{ engine_run_id: 'before-0019', status: 'succeeded', progress: null }])
+    const shape = await c.db.query(`select count(*)::int as n from pg_constraint where conname = 'workflow_runs_progress_shape'`)
+    expect(shape.rows).toEqual([{ n: 1 }])
+    await c.db.close()
+  }, 60_000)
 })

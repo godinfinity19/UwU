@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+
+import { freshDatabase } from './harness'
+
+/**
+ * Supabase announced on 2026-04-28 (github.com/orgs/supabase/discussions/45329) that a new table in
+ * `public` is no longer granted to anon, authenticated and service_role: the default of new projects
+ * from 2026-05-30, of existing projects from 2026-10-30. Production still had the old default on
+ * 2026-11-12 (read on production, nothing written). So a table a migration makes has to hold under
+ * both, and the migration says so itself: the server reads and writes it, no client role writes it.
+ */
+
+const PUBLIC_TABLES = `select c.oid, c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')`
+
+async function tablesWhere(condition: string, defaults: 'today' | 'announced'): Promise<string[]> {
+  const db = await freshDatabase({ defaults })
+  const { rows } = await db.query<{ relname: string }>(`select relname from (${PUBLIC_TABLES}) t where ${condition} order by 1`)
+  await db.close()
+  return rows.map((row) => row.relname)
+}
+
+describe('every public table is the server’s to write and no client’s, whichever default the project has', () => {
+  it('no client role may write any public table under the default production has today', async () => {
+    const clientWrites = `has_table_privilege('anon', t.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
+      or has_table_privilege('authenticated', t.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
+      or has_any_column_privilege('anon', t.oid, 'INSERT,UPDATE')
+      or has_any_column_privilege('authenticated', t.oid, 'INSERT,UPDATE')`
+    expect(await tablesWhere(clientWrites, 'today')).toEqual([])
+  }, 60_000)
+
+  it('the server reads and writes every public table under the default Supabase announced', async () => {
+    const serverShort = `not (has_table_privilege('service_role', t.oid, 'SELECT') and has_table_privilege('service_role', t.oid, 'INSERT')
+      and has_table_privilege('service_role', t.oid, 'UPDATE') and has_table_privilege('service_role', t.oid, 'DELETE'))`
+    expect(await tablesWhere(serverShort, 'announced')).toEqual([])
+  }, 60_000)
+})

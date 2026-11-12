@@ -56,7 +56,10 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** Store one run event, or say why not. Throws only when the database refuses the write. */
+/**
+ * Store one run event, or say why not. Throws when the database cannot be read or refuses the write:
+ * the route answers 503 and the sender sends the event again, where a 404 would tell it to stop (ME-89).
+ */
 export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIngestResult> {
   const now = delivery.now ?? Date.now()
   // any id Postgres accepts: the seeded organisation's ids carry no RFC version (BUG-18)
@@ -67,11 +70,12 @@ export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIng
 
   const db = createSupabaseAdminClient()
   // nosemgrep: no-admin-client-query-without-org-filter — the signed event names its connection, and the connection names the organisation; nothing read here is returned to the caller
-  const { data: connection } = await db
+  const { data: connection, error: connectionError } = await db
     .from('engine_connections')
     .select('id, org_id, webhook_secret_ciphertext')
     .eq('id', id.data)
     .maybeSingle()
+  if (connectionError) throw connectionError
   if (!connection?.webhook_secret_ciphertext) return 'not-found'
 
   const verdict = await verifyRunSignature(
@@ -88,27 +92,32 @@ export async function ingestRunEvent(delivery: RunEventDelivery): Promise<RunIng
   if (!parsed.success) return 'invalid'
   const run = parsed.data
 
-  // a finished run is never taken back to an unfinished state by an event that arrived late
-  const { data: stored } = await db
+  // a finished run is never taken back to an unfinished state by an event that arrived late, and a run that
+  // could not be read is never written over: the sender hears 503 and sends again. A database that has not
+  // run 0019 answers this read with 42703 (ISSUES §3).
+  const { data: stored, error: storedError } = await db
     .from('workflow_runs')
     .select('finished_at, progress')
     .eq('org_id', connection.org_id)
     .eq('connection_id', connection.id)
     .eq('engine_run_id', run.runId)
     .maybeSingle()
+  if (storedError) throw storedError
   if (stored?.finished_at && !run.finishedAt) return 'ignored'
 
   // the newest report wins; a repeat or a late one hands back what is kept, and nothing is rewritten
   const kept = readRunProgress(stored?.progress)
   const progress = run.progress ? keepProgress(kept, run.progress, new Date(now).toISOString()) : kept
 
-  const { data: install } = await db
+  // a run written without its install would lose the link it has
+  const { data: install, error: installError } = await db
     .from('workflow_installs')
     .select('id')
     .eq('org_id', connection.org_id)
     .eq('connection_id', connection.id)
     .eq('engine_workflow_id', run.workflowId)
     .maybeSingle()
+  if (installError) throw installError
 
   // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; the row carries the connection's own org_id
   const { error } = await db.from('workflow_runs').upsert(

@@ -108,6 +108,13 @@ describe('ingestRunEvent', () => {
     expect(state.db.queries).toHaveLength(queries)
   })
 
+  it('never answers not found for a connection it could not read, so the sender sends the event again', async () => {
+    state.db.failures['engine_connections:select'] = { code: '08006', message: 'connection failure' }
+
+    await expect(deliver(event())).rejects.toMatchObject({ code: '08006' })
+    expect(writes()).toHaveLength(0)
+  })
+
   it('refuses a signed body that is not a run event', async () => {
     for (const body of ['{', event({ status: 'exploded' }), event({ runId: '' }), event({ startedAt: 'yesterday' })]) {
       await expect(deliver(body)).resolves.toBe('invalid')
@@ -126,6 +133,24 @@ describe('ingestRunEvent', () => {
   it('stores a running run with no end yet', async () => {
     await expect(deliver(event({ status: 'running', finishedAt: null }))).resolves.toBe('stored')
     expect(writes()[0]?.values).toMatchObject({ status: 'running', finished_at: null })
+  })
+
+  // A database without 0019 answers this read with 42703; any other failed read is the same case.
+  it('writes nothing over a run it could not read, so a late event cannot reopen it', async () => {
+    state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'r-1', status: 'succeeded', finished_at: '2026-10-26T12:00:10Z' } as Row]
+    state.db.failures['workflow_runs:select'] = { code: '42703', message: 'column workflow_runs.progress does not exist' }
+
+    await expect(deliver(event({ status: 'running', finishedAt: null }))).rejects.toMatchObject({ code: '42703' })
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
+  it('writes nothing when it could not read which install the run belongs to, so no run loses its link', async () => {
+    state.db.failures['workflow_installs:select'] = { code: '08006', message: 'connection failure' }
+
+    await expect(deliver(event())).rejects.toMatchObject({ code: '08006' })
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
   })
 })
 

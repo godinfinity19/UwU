@@ -83,8 +83,8 @@ Two environments (ADR-101): production above, and a development Worker, `uwumat9
 workers.dev host (https://uwumat9-app-dev.frosty-tree-6e8c.workers.dev), where any commit is tried before a merge (`npm run cf:deploy:dev`).
 `app/wrangler.jsonc` is the development Worker, the file every command in `app/` reads by default;
 `app/wrangler.production.jsonc` is production's, named by every command that means it. The two share
-the code and the shape and nothing else: name, address, queue, rooms, rate-limit counters, secrets and
-database are each their own. `app/scripts/environments.mjs` states the rule and `npm run deploy:test`
+the code and the shape and nothing else: name, address, queue, rooms, rate-limit counters and secrets
+are each their own, and development has no database (ADR-102). `app/scripts/environments.mjs` states the rule and `npm run deploy:test`
 holds the two files to it.
 
 ## 2. The domain (`app/src/lib`)

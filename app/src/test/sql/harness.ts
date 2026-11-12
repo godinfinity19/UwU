@@ -63,17 +63,43 @@ export function migrationFiles(): string[] {
     .sort()
 }
 
+/** One migration file as the owner pastes it, so a test can run it again on a database that already has data. */
+export function readMigration(name: string): string {
+  return readFileSync(join(MIGRATIONS_DIR, name), 'utf8')
+}
+
+/**
+ * The default Supabase announced on 2026-04-28 (github.com/orgs/supabase/discussions/45329): a new table
+ * in `public` is no longer granted to the three API roles — for new projects from 2026-05-30, for
+ * existing ones from 2026-10-30. Production still had the baseline's default on 2026-11-12, so the
+ * migrations up to 0019 were written under it, and every later one is also run under this one.
+ */
+const ANNOUNCED_DEFAULT = `
+alter default privileges in schema public revoke select, insert, update, delete on tables from anon, authenticated, service_role;
+alter default privileges in schema public revoke usage, select on sequences from anon, authenticated, service_role;
+`
+const LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT = 19
+
+/** Which default privileges the project has: the one production has today, or the one Supabase announced. */
+export type ProjectDefaults = 'today' | 'announced'
+
 /**
  * A fresh database with the Supabase baseline and the migrations applied in
  * order — all of them, or those up to and including `through` (a file name),
- * so a test can show a hole before the migration that closes it.
+ * so a test can show a hole before the migration that closes it. With
+ * `defaults: 'announced'`, every migration after 0019 meets the default Supabase announced.
  */
-export async function freshDatabase(options: { through?: string } = {}): Promise<PGlite> {
+export async function freshDatabase(options: { through?: string; defaults?: ProjectDefaults } = {}): Promise<PGlite> {
   const db = new PGlite({ extensions: { pgcrypto } })
   await db.exec(SUPABASE_BASELINE)
+  let defaultToSwitch = options.defaults === 'announced'
   for (const name of migrationFiles()) {
+    if (defaultToSwitch && Number(name.slice(0, 4)) > LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT) {
+      await db.exec(ANNOUNCED_DEFAULT)
+      defaultToSwitch = false
+    }
     try {
-      await db.exec(readFileSync(join(MIGRATIONS_DIR, name), 'utf8'))
+      await db.exec(readMigration(name))
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       throw new Error(`migration ${name} failed: ${reason}`)

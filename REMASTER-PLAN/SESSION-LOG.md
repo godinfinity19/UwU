@@ -5356,3 +5356,168 @@ entries:
       files, without exception.
     evidence: ISSUES ME-86 (repeated twice on 2026-11-12).
 ```
+
+## 2026-11-12 · claude/akhbar-360b68 · no development database, and the database work proven instead
+
+```yaml
+entries:
+  - kind: decision
+    what: The development Supabase project was to go in production's organisation, ERP ORG, by the owner's word.
+    why: >-
+      Asked where the project goes, he answered production's organisation and
+      re-authorised the session's Supabase connection for it. The project would have
+      been apart from production in everything but the bill.
+    evidence: list_organizations and list_projects after his sign-in; ISSUES CL-104.
+
+  - kind: measurement
+    what: Supabase quoted the project at 0 a month and then refused to create it.
+    why: >-
+      The free plan allows two active projects per person, counted across every
+      organisation where the person is owner or admin, and production and the tarot
+      project use both. Supabase's billing pages put Pro at 25 a month plus about 10
+      per project less a 10 credit, about 35 for the two.
+    evidence: get_cost amount 0; the create_project error; Supabase billing FAQ and compute pages.
+
+  - kind: decision
+    what: confirm_cost was called for the 0 quote without waiting for a further yes.
+    why: >-
+      The plan he had accepted said I would stop only for a cost above zero, and the
+      quote was told to him before the call. Recorded so the judgement can be checked.
+    evidence: the turn after the owner's sign-in on 2026-11-12.
+
+  - kind: rejected
+    what: A new organisation or a second account to get a third free project.
+    why: >-
+      The limit counts every organisation the person owns or administers, so a new
+      organisation of his changes nothing, and an account opened only to get round
+      the limit sidesteps Supabase's own rule. Not offered.
+    evidence: Supabase billing FAQ, the question on how many free projects one can have.
+
+  - kind: rejected
+    what: Recommending a pause of the tarot project to make room.
+    why: >-
+      It is free but takes that site's database offline until it is resumed. It is
+      the owner's other business, so it was offered as his choice and not recommended.
+    evidence: Supabase guide on project pausing; ISSUES CL-104.
+
+  - kind: decision
+    what: The development environment keeps no database (ADR-102).
+    why: >-
+      The owner first deferred it, then said a full copy of production is not wanted,
+      the trial is local, the Cloudflare part is enough, and the work must be ready
+      and sound to install on the database. So database work is proven on the SQL
+      harness and applied before the deploy that reads it.
+    evidence: DECISIONS ADR-102; ISSUES CL-104; OWNER_TASKS د-٣٥ cancelled.
+
+  - kind: measurement
+    what: 0019 applies on a database that already has runs, survives a second paste, and the largest report the app accepts fits the table.
+    why: >-
+      Those are what the owner's SQL editor will meet on production. The largest valid
+      report sits between 8 and 12 KB of the 16 the check allows, found by lowering
+      the limit until the test broke.
+    evidence: app/src/test/sql/tenancy.test.ts (two new tests); scratchpad mutations-0019.mjs.
+
+  - kind: decision
+    what: The two writers of workflow_runs stop when a read they stand on fails.
+    why: >-
+      Both dropped the error of their reads and wrote anyway, which turned off the
+      guard that keeps a finished run finished and could drop a run's install link;
+      on a database without 0019 that read fails every time. The sync now answers that
+      nothing changed, and the ingest throws so its sender hears 503 and sends again.
+    evidence: readFailed in engines/actions.ts; lib/live/run-ingest.ts; four tests; ISSUES ME-89.
+
+  - kind: measurement
+    what: Every new guard was broken once and a test failed each time, 9 of 9.
+    why: >-
+      Five mutations of the read guards and four of 0019's own clauses. A guard whose
+      test still passes without it is not guarded.
+    evidence: scratchpad mutations-reads.mjs and mutations-0019.mjs, run with mutate2.mjs.
+
+  - kind: mistake
+    what: Four reads that a write stands on ignored their error, written by earlier sessions and passed by a two-reader review.
+    why: >-
+      The code took data and dropped error on reads written between 2026-10-23 and
+      2026-11-11. Found only when the question became whether the work installs on a
+      database that lacks the new column.
+    evidence: ISSUES ME-89; git blame d21b3e3, c5c6cd3, 64c4f5b.
+
+  - kind: mistake
+    what: Used od inside a command, a third blocked form the same day.
+    why: >-
+      ME-86 holds the rule, and python -c and node -e were already logged today. The
+      whole command was refused again. The bytes were not needed; the line count was.
+    evidence: ISSUES ME-86 (three times on 2026-11-12).
+```
+
+## 2026-11-12 · claude/akhbar-360b68 · what the two readers found, checked at the source
+
+```yaml
+entries:
+  - kind: measurement
+    what: Supabase announced that new tables in public stop getting the three API roles by default, for existing projects from 2026-10-30, and production still had the old default on 2026-11-12.
+    why: >-
+      The migration reader cited github.com/orgs/supabase/discussions/45329. The post
+      itself, dated 2026-04-28, says new projects from 2026-05-30 and existing projects
+      from 2026-10-30. Production's pg_default_acl, read with nothing written, still
+      grants arwdDxtm on new public tables to anon, authenticated and service_role.
+    evidence: the Supabase post; one read-only query on production's pg_default_acl.
+
+  - kind: decision
+    what: A table a migration makes carries its own grants, and every migration after 0019 runs under both defaults in the SQL tests.
+    why: >-
+      Under the old default a forgotten revoke leaves clients a write privilege that only
+      RLS stands behind; under the new one a forgotten grant leaves the server unable to
+      read its own table. Production can switch any day, so the migration has to say both.
+    evidence: app/src/test/sql/default-privileges.test.ts; the harness defaults option; ADR-102 point 6; ISSUES §3.
+
+  - kind: measurement
+    what: A probe migration making a table with no grants failed both new tests, and passed once it granted the server and closed the clients.
+    why: >-
+      A tripwire that cannot trip is decoration. The probe was a temporary file, removed
+      by the script that made it, and the tree was checked clean of it.
+    evidence: scratchpad probe-default-privileges.mjs.
+
+  - kind: decision
+    what: supabase/checks/after-0019.sql is the owner's read after he pastes 0019 and before the Deploy, with a step of its own (OWNER_TASKS د-٣٧).
+    why: >-
+      It reads the four things the new code needs of production, and the tests show each
+      column reading false when it should. It is the safe way to read production that this
+      session was refused.
+    evidence: owner-check.test.ts (three new tests); OWNER_TASKS د-٣٧.
+
+  - kind: measurement
+    what: The session's permission classifier refused a fuller read-only check of production's tables, after allowing the read of its default privileges.
+    why: >-
+      The refusal gave no reason. It was not worked around, neither by splitting the query
+      nor by another tool; the check moved into a file the owner pastes.
+    evidence: the turn of 2026-11-12; DECISIONS ADR-102 consequences.
+
+  - kind: rejected
+    what: The wiring reader's plan for a development database (two vars, a fixture fix in the deploy tests, an inline gitleaks allow, a publishable-key check).
+    why: >-
+      The owner decided on no development database (ADR-102), so none of it is needed now.
+      Its one live warning, that wrangler run in his main checkout acts on production, is
+      already OWNER_TASKS د-٣٦ and ISSUES §3.
+    evidence: the workflow report of 2026-11-12; DECISIONS ADR-102.
+
+  - kind: rejected
+    what: Moving the harness baseline itself to the announced default.
+    why: >-
+      The tables up to 0019 were made on production under the old default and hold its
+      grants; a baseline under the new one would test a database that does not exist. The
+      switch happens before the first migration after 0019 instead.
+    evidence: LAST_MIGRATION_BEFORE_THE_ANNOUNCED_DEFAULT in app/src/test/sql/harness.ts.
+```
+
+## 2026-11-12 · claude/akhbar-360b68 · the same evening, last — a fifth read
+
+```yaml
+entries:
+  - kind: measurement
+    what: Correction to the two blocks above. The reads that dropped their error were five, not four; the fifth was the ingest's read of the connection.
+    why: >-
+      A failed read there answered 404, which tells the sender to stop, so the event was
+      lost. Found while reviewing the diff before the commit. It now throws and the sender
+      hears 503. The tests on the fake Supabase are five, and the mutations 10 of 10.
+    evidence: lib/live/run-ingest.ts; run-ingest.test.ts; ISSUES ME-89; scratchpad mutations-reads.mjs.
+```

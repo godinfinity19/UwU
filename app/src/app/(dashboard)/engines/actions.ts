@@ -252,6 +252,15 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
 }
 
 /**
+ * A read the sync stands on failed: nothing is written, the person reads that nothing changed, and the
+ * server log keeps which table and why. A table name is never shown on a screen (CLAUDE.md, `/platform`).
+ */
+function readFailed(table: string, error: { readonly code?: string; readonly message: string }): ActionResult {
+  console.error('[runs] a sync wrote nothing: reading', table, 'failed:', error.code ?? '', error.message);
+  return fail('err.unexpected');
+}
+
+/**
  * Pull the latest runs from one engine into `workflow_runs`.
  *
  * Idempotent: the unique (connection, engine_run_id) key turns a re-sync into
@@ -270,11 +279,13 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
   const runs = await adapter.listRuns(creds, { limit: RUN_SYNC_LIMIT });
   if (!runs.ok) return engineFailure(runs.error);
 
-  const { data: installs } = await s.supabase
+  const { data: installs, error: installsError } = await s.supabase
     .from('workflow_installs')
     .select('id, engine_workflow_id')
     .eq('org_id', s.orgId)
     .eq('connection_id', row.id);
+  // a run synced without its install would lose the link it has
+  if (installsError) return readFailed('workflow_installs', installsError);
   const installByWorkflow = new Map(
     (installs ?? []).flatMap((i) => (i.engine_workflow_id ? [[i.engine_workflow_id, i.id] as const] : [])),
   );
@@ -297,15 +308,17 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
   // What the engine says of a run that has not ended never replaces a run that has ended, or one whose
   // workflow reports for itself (ADR-098). The engine holds such a run as "waiting" while the media service
   // works it, and a sync in that time would take a running or a failed run back to queued. The engine's word
-  // that a run has ended is always taken.
-  const { data: stored } = rows.length
+  // that a run has ended is always taken. Without what is kept that guard has nothing to stand on, so a
+  // read that fails writes nothing; a database that has not run 0019 answers it with 42703 (ISSUES §3).
+  const { data: stored, error: storedError } = rows.length
     ? await s.supabase
         .from('workflow_runs')
         .select('engine_run_id, finished_at, progress')
         .eq('org_id', s.orgId)
         .eq('connection_id', row.id)
         .in('engine_run_id', rows.map((r) => r.engine_run_id))
-    : { data: [] };
+    : { data: [], error: null };
+  if (storedError) return readFailed('workflow_runs', storedError);
   const settled = new Set((stored ?? []).filter((run) => run.finished_at || run.progress).map((run) => run.engine_run_id));
   const fresh = rows.filter((r) => r.finished_at || !settled.has(r.engine_run_id));
 

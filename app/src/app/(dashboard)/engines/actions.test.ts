@@ -285,6 +285,26 @@ describe('syncEngineRuns', () => {
     expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'engine.err.unreachable', params: { detail: isolate('timeout') } })
     expect(writes()).toHaveLength(0)
   })
+
+  // A database without 0019 answers this read with 42703; any other failed read is the same case.
+  it('writes nothing when it could not read the runs it keeps, and says nothing changed', async () => {
+    state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'ended', status: 'failed', finished_at: '2026-10-23T08:00:09.000Z', progress: null }]
+    state.db.failures['workflow_runs:select'] = { code: '42703', message: 'column workflow_runs.progress does not exist' }
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...run('ended', 'wf-1'), status: 'queued', finishedAt: null }] })
+
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
+  it('writes nothing when it could not read the installs, so no run loses its link', async () => {
+    state.db.failures['workflow_installs:select'] = { code: '08006', message: 'connection failure' }
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-1', 'wf-1')] })
+
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
 })
 
 describe('setEngineWorkflowActive', () => {

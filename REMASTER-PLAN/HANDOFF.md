@@ -48,12 +48,15 @@
 >   only), `wrangler types` and a local `wrangler dev` go through, and no bundle that carries `.env` values
 >   runs. Name production by its file, never by `--name`. The owner's main checkout is on `main` and keeps
 >   the old files (production as the default, no gate, a bundle of 2026-11-03 with production's keys)
->   until the merge reaches it: never run wrangler there (OWNER_TASKS د-٣٦). No database yet (`INF-17`): creating the Supabase project from the
->   session was refused by the permission classifier and waits on the owner (د-٣٥). Its
->   `TOKEN_ENCRYPTION_KEY` is a Worker secret made on the spot that nobody holds a copy of.
+>   until the merge reaches it: never run wrangler there (OWNER_TASKS د-٣٦). No database, by the owner's decision (ADR-102):
+>   what needs data is tried on his machine, and database work is proven on the SQL harness before it is
+>   applied. Its `TOKEN_ENCRYPTION_KEY` is a Worker secret made on the spot that nobody holds a copy of.
 > - **Not deployed, and `0019` is not applied to the live database.** None of this shows on
 >   `dashboard.uwumat9.com` until `T3`: the owner's د-٢٨, د-٣٢ and د-٢٩, then the migration and a Deploy,
->   each with his word.
+>   each with his word, **in that order** (ADR-102): the code reads `progress`, and a database without `0019`
+>   answers 42703, which now stops the write (a sync says nothing changed, a run event gets 503; `ME-89`).
+>   After pasting 0019, `supabase/checks/after-0019.sql` reads four `true` before the Deploy (OWNER_TASKS د-٣٧).
+>   A migration that creates a table writes its own grants: Supabase's announced default (ISSUES §3).
 > - **Next:** `T3`, then `T4` (install from the dashboard) and `T5` (the egress gateway and the first real
 >   stage, where `PRD-18` closes).
 > - **Still his to answer (`PRD-22`):** learning limits and the golden set, and the central model service
