@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Changed
+- **A pushed branch may deploy to the site, at the owner's word (2026-11-12, ADR-100).** The owner tries work as a user on the site that exists before it is merged: until launch that site is the development and test version. `.github/workflows/deploy.yml` now also runs on a branch when the typed confirmation names that branch ("deploy <branch>"); `main` still deploys with "deploy". Every gate runs on the branch's commit as on `main`. No Deploy was run.
+
 ### Added
 - **`content-repost` is being built for real: a run's progress and its bar, the media service, and the thin workflow running in n8n on customer zero (2026-11-11, evening; ADR-098, ADR-099).** The owner answered the plan's first-round questions and ordered the build.
   - **Progress (`app/src/lib/progress/`):** `model.ts` (what a report is; `keepProgress`: the newest wins and the floor never drops; `drawProgress`: the one picture of share, stage and time left), `schema.ts` (what a producer may send, what the database hands back) and `words.ts` (the line under a bar, in both languages). 52 tests; each of the model's 21 guards was broken once and caught.

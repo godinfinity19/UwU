@@ -35,6 +35,10 @@
 >   his word and its five checks passed. He then said not to merge: he will first try the product as an
 >   ordinary user, then a review is held, and only then is the merge, and with it this build, decided. The
 >   pull request is a draft for that reason, with Auto-fix on. Work continues on the same branch.
+> - **He tries it on the site that exists (ADR-100, 2026-11-12).** That site is the development and test
+>   version until launch; he refused a separate trial copy. The Deploy workflow publishes a branch when the
+>   confirmation names it: `gh workflow run deploy.yml --ref <branch> -f confirm="deploy <branch>"`, at
+>   his word only, after د-٢٩ and after the migrations the branch needs are applied with his word.
 > - **Not deployed, and `0019` is not applied to the live database.** None of this shows on
 >   `dashboard.uwumat9.com` until `T3`: the owner's د-٢٨, د-٣٢ and د-٢٩, then the migration and a Deploy,
 >   each with his word.
