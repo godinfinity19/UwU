@@ -1,0 +1,69 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  /* THE DEVELOPMENT ENVIRONMENT (ADR-101): a second Worker, where work is tried
+     before it is merged. Away from production in everything that could reach
+     it: its own name, its own address, its own queue, rooms, rate-limit
+     counters, secrets and database. `npm run cf:deploy:dev` is the only thing
+     that deploys with this file, and it refuses unless `scripts/environments.mjs`
+     finds nothing shared with `wrangler.jsonc` (`npm run deploy:test` holds the
+     two files to that on every push).
+
+     A file of its own on purpose, not an `env.dev` block in `wrangler.jsonc`:
+     an environment inherits the top level's `routes` and `triggers`, so one
+     forgotten override would put this Worker on uwumat9.com. Everything that
+     shapes how the code runs is repeated here and must stay equal to
+     production's. */
+  "name": "uwumat9-app-dev",
+  "account_id": "453f163f870a488f15968e131648c1c2",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-03-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  /* One address, on workers.dev, and no route. Never a name under uwumat9.com:
+     production's session cookie is set for the whole of `.uwumat9.com`, so a
+     development host under that zone would be sent every production visitor's
+     session. No address per uploaded version either. */
+  "workers_dev": true,
+  "preview_urls": false,
+  /* Counters of its own. A `namespace_id` is shared by every Worker on the
+     account that names it, so production's ids here would let a burst of test
+     sign-ins lock production's. */
+  "ratelimits": [
+    { "name": "AUTH_RATE_LIMITER", "namespace_id": "260101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "ENGINE_RATE_LIMITER", "namespace_id": "260102", "simple": { "limit": 30, "period": 60 } }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "LIVE_ROOM", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  /* The health check, on a queue of its own (it must exist before a deploy:
+     `npx wrangler queues create uwumat9-engine-health-dev`). Every five minutes
+     where production checks every minute: the two environments draw on one
+     account's daily queue allowance, and production's check is the one that
+     must never go short. */
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "queues": {
+    "producers": [{ "binding": "ENGINE_HEALTH", "queue": "uwumat9-engine-health-dev" }],
+    "consumers": [{ "queue": "uwumat9-engine-health-dev", "max_batch_size": 1, "max_retries": 2 }]
+  },
+  /* One host serves the site and the dashboard, as a local run does, so the
+     three addresses stay empty: a value in one of them sends every page to
+     itself or to production.
+
+     The two NEXT_PUBLIC values are the development database's public address
+     and public key. Next writes them into the bundle when it builds, so
+     `npm run cf:deploy:dev` reads them from here and hands them to the build;
+     empty means "no database yet" and the pages say so. The secrets
+     (`SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`) are Worker secrets of
+     this Worker alone and are never in a file. */
+  "vars": {
+    "APP_URL": "",
+    "DASHBOARD_URL": "",
+    "COOKIE_DOMAIN": "",
+    "NEXT_PUBLIC_SUPABASE_URL": "",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": ""
+  }
+}

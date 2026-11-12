@@ -14,16 +14,15 @@ name: Deploy
 # never deploys by itself. The constitution says ask before touching production;
 # the owner says when, the gates below say whether.
 #
-# A BRANCH MAY DEPLOY TOO (ADR-100). Until launch the site that exists is the
-# development and test version, so the owner can try work as a user before it is
-# merged. A branch is published only when the confirmation names it, word for
-# word ("deploy claude/some-branch"), so the wrong branch is never published by
-# a slip. Every gate below runs on that branch's commit exactly as on `main`.
+# ONLY `main` (ADR-101). This workflow publishes the site the public uses, so a
+# branch never runs it. Work that is not merged is tried on the development
+# environment, which has a Worker, an address and a database of its own
+# (`npm run cf:deploy:dev` in app/, `app/wrangler.dev.jsonc`).
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "deploy" to publish main, or "deploy <branch>" to publish the branch this runs on'
+        description: 'Type "deploy" to publish main to production'
         required: true
         type: string
 
@@ -35,9 +34,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      (github.ref == 'refs/heads/main' && inputs.confirm == 'deploy')
-      || (startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main' && inputs.confirm == format('deploy {0}', github.ref_name))
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
     runs-on: ubuntu-latest
     # The UI checks alone take 16 to 19 minutes on the runner (runs 40225831794,
     # 40276638631); the whole job took 20.5 of the 25 minutes this used to allow.

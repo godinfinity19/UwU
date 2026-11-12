@@ -278,6 +278,14 @@ jobs:
         working-directory: app
         run: npm test
 
+      # The development environment's configuration must share nothing with
+      # production's (ADR-101): one name, route, queue or counter in common and
+      # a development deploy writes production. The deploy script checks this
+      # before it deploys; here it is checked on every push.
+      - name: The two environments are apart
+        working-directory: app
+        run: npm run deploy:test
+
       - name: Typecheck
         working-directory: app
         run: npm run typecheck

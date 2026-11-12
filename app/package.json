@@ -20,7 +20,9 @@
     "eco:hero": "node scripts/eco-factory/encode.mjs",
     "eco:test": "node --test scripts/eco-factory/encode.test.mjs",
     "cf:build": "opennextjs-cloudflare build",
-    "cf:deploy": "opennextjs-cloudflare deploy"
+    "cf:deploy": "node scripts/deploy-guard.mjs && opennextjs-cloudflare deploy",
+    "cf:deploy:dev": "node scripts/deploy-dev.mjs",
+    "deploy:test": "node --test scripts/environments.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
