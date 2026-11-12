@@ -377,29 +377,69 @@ export function shapeDifferences(development, production) {
 }
 
 /**
+ * Of the module OpenNext writes with the values of the `.env` files it found
+ * (`.open-next/cloudflare/next-env.mjs`, one `export const <mode> = {…};` line
+ * a mode), the modes that carry any value. Read as text, never run. Fails
+ * closed: a line that is not an object it can read counts as carrying values.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function bakedModes(text) {
+  const modes = []
+  for (const line of text.split('\n').map((each) => each.trim()).filter(Boolean)) {
+    const match = /^export const (\w+) = (\{.*\});$/.exec(line)
+    if (!match) {
+      modes.push('a line it cannot read')
+      continue
+    }
+    let values
+    try {
+      values = JSON.parse(match[2])
+    } catch {
+      values = null
+    }
+    if (!values || Object.keys(values).length > 0) modes.push(match[1])
+  }
+  return modes
+}
+
+/**
  * Whether wrangler may go on building a Worker from one environment's file
- * (`build.command`, `wrangler-gate.mjs`). A local run publishes nothing.
- * Production is published from a GitHub runner only (ADR-059); development
- * only by `cf:deploy:dev`, which names the commit it checked, and only while
- * that commit is the one checked out. Anything else, `wrangler deploy` typed by
- * hand included, is stopped before a byte is uploaded.
+ * (`build.command`, `wrangler-gate.mjs`). Wrangler runs it for four commands
+ * (read in wrangler 4.151.1: every call of `getEntry`, which runs the custom
+ * build): `types` writes types and goes through; `dev`, local or remote, runs
+ * the bundle; `deploy` and `versions upload` publish it.
+ *
+ * A bundle that carries values from `.env` files runs nowhere (ISSUES
+ * `SEC-48`): `wrangler dev --remote` would upload it too. Production is
+ * published from a GitHub runner only (ADR-059); the development Worker only
+ * by `cf:deploy:dev`, which names the commit it checked and the bundle it
+ * built, and only while both are still the ones on the disk. Anything else,
+ * `wrangler deploy` typed by hand included, stops before a byte is uploaded.
  * @param {string} environment `development` or `production`
  * @param {Record<string, string | undefined>} env wrangler's environment, with `WRANGLER_COMMAND`
- * @param {() => string} checkedOut the commit checked out
+ * @param {{ checkedOut: () => string, bundle: () => string | null, baked: () => string[] }} look what is on the disk
  * @returns {{ ok: true } | { ok: false, message: string }}
  */
-export function gateFor(environment, env, checkedOut) {
-  if (env.WRANGLER_COMMAND === 'dev') return { ok: true }
+export function gateFor(environment, env, look) {
+  const command = env.WRANGLER_COMMAND ?? ''
+  if (command === 'types') return { ok: true }
+  const baked = look.baked()
+  if (baked.length > 0) {
+    return { ok: false, message: `The bundle in .open-next carries values from .env files (${baked.join(', ')}), production's keys perhaps (ISSUES SEC-48). A bundle like that runs nowhere: build it again from a checkout with no .env files.` }
+  }
+  if (command === 'dev') return { ok: true }
   if (environment === 'production') {
     return mayPublishProduction(env)
       ? { ok: true }
       : { ok: false, message: 'Production is published by the Deploy workflow on GitHub, from main, at the owner\'s word. Not from here.' }
   }
   if (environment === 'development') {
-    const checked = env.UWU_CHECKED_COMMIT
-    return checked && checked === checkedOut()
+    const checked = Boolean(env.UWU_CHECKED_COMMIT) && env.UWU_CHECKED_COMMIT === look.checkedOut()
+    const built = Boolean(env.UWU_CHECKED_BUNDLE) && env.UWU_CHECKED_BUNDLE === look.bundle()
+    return checked && built
       ? { ok: true }
-      : { ok: false, message: 'The development Worker is published by `npm run cf:deploy:dev` only: it checks the commit, builds it and deploys it. A wrangler or OpenNext deploy by hand would ship whatever bundle is on the disk.' }
+      : { ok: false, message: 'The development Worker is published by `npm run cf:deploy:dev` only: it checks the commit, builds it and deploys that build. A wrangler or OpenNext deploy by hand would ship whatever bundle is on the disk.' }
   }
   return { ok: false, message: `There is no environment called "${environment}".` }
 }

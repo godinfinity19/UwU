@@ -37,8 +37,11 @@ const CRAWLERS = join(APP, 'src', 'lib', 'seo', 'crawlers')
  */
 const PRODUCTION_NAME = /(?<![@\w-])(?:[a-z0-9-]+\.)*uwumat9\.com(?![a-z0-9-])/i
 
-const CODE = /\.(?:tsx?|m?js)$/
-const TEXT = /\.(?:json|txt|xml|svg|webmanifest|html|css)$|^_(?:headers|redirects)$/
+/** Code is parsed; every other file that is not binary is read as text, extensionless ones included. */
+const CODE = /\.[cm]?[jt]sx?$/
+const BINARY = /\.(?:png|jpe?g|gif|webp|webm|avif|ico|woff2?|ttf|otf|eot|mp[34]|wav|ogg|pdf|zip|gz|br|wasm)$/i
+/** An e-mail address, set aside before a text is searched: `mail.uwumat9.com` after an `@` is a mailbox, not a link. */
+const MAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
 
 /** The site's identity on the web: the only file that spells production's names. */
 const IDENTITY = ['src/lib/seo/crawlers.ts']
@@ -55,7 +58,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) sourceFiles(path, out)
-    else if ((CODE.test(name) || TEXT.test(name)) && !name.includes('.test.') && !GENERATED.has(relativeName(path))) out.push(path)
+    else if (!BINARY.test(name) && !name.includes('.test.') && !GENERATED.has(relativeName(path))) out.push(path)
   }
   return out
 }
@@ -80,7 +83,7 @@ function textsOfSource(text: string, fileName: string): string[] {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(fileName))
   const texts: string[] = []
   const visit = (node: ts.Node): void => {
-    if (ts.isStringLiteralLike(node) || ts.isJsxText(node)) texts.push(node.text)
+    if (ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isRegularExpressionLiteral(node)) texts.push(node.text)
     else if (ts.isTemplateExpression(node)) texts.push(assembled(node))
     else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken && !ts.isBinaryExpression(node.parent)) {
       texts.push(assembled(node))
@@ -91,10 +94,17 @@ function textsOfSource(text: string, fileName: string): string[] {
   return texts
 }
 
-/** Whether a module specifier names `lib/seo/crawlers`, by the alias or by a relative path. */
+/** Where a module specifier points: the alias, a path from app/ (`baseUrl`), or a relative path; null for a package. */
+function targetOf(specifier: string, fromFile: string): string | null {
+  if (specifier.startsWith('@/')) return join(APP, 'src', specifier.slice(2))
+  if (specifier.startsWith('src/')) return join(APP, specifier)
+  if (specifier.startsWith('.')) return join(dirname(fromFile), specifier)
+  return null
+}
+
+/** Whether a module specifier names `lib/seo/crawlers`. */
 function isCrawlers(specifier: string, fromFile: string): boolean {
-  const target = specifier.startsWith('@/') ? join(APP, 'src', specifier.slice(2)) : specifier.startsWith('.') ? join(dirname(fromFile), specifier) : null
-  return target !== null && target.replace(/\.(?:tsx?|m?js)$/, '') === CRAWLERS
+  return targetOf(specifier, fromFile)?.replace(/\.[cm]?[jt]sx?$/, '') === CRAWLERS
 }
 
 /** The names a file takes from `lib/seo/crawlers`, by import or re-export; `*` for all of them at once. */
@@ -108,7 +118,7 @@ function identityImports(text: string, fileName: string): string[] {
         if (!bindings || ts.isNamespaceImport(bindings) || ts.isNamespaceExport(bindings)) names.push('*')
         else for (const element of bindings.elements) names.push((element.propertyName ?? element.name).text)
       }
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
       const [argument] = node.arguments
       if (argument && ts.isStringLiteralLike(argument) && isCrawlers(argument.text, fileName)) names.push('*')
     }
@@ -118,7 +128,8 @@ function identityImports(text: string, fileName: string): string[] {
   return names
 }
 
-const namesProduction = (text: string): boolean => PRODUCTION_NAME.test(text)
+/** Whether a text names production, once a regular expression's `\.` is read as a dot and e-mail addresses are set aside. */
+const namesProduction = (text: string): boolean => PRODUCTION_NAME.test(text.replace(/\\\./g, '.').replace(MAIL, ' '))
 const takesIdentity = (names: string[]): boolean => names.some((name) => name === '*' || IDENTITY_NAMES.has(name))
 
 describe('production names in the code', () => {
@@ -149,11 +160,15 @@ describe('production names in the code', () => {
     expect(found(`const a = <p>Go to https://uwumat9.com today</p>`)).toBe(true)
     expect(found(`const a = <p>Sign in at dashboard.uwumat9.com</p>`)).toBe(true)
     expect(textsOfSource('{"home": "https://uwumat9.com"}', 'manifest.json').some(namesProduction)).toBe(true)
+    expect(found('const onDashboard = /^dashboard\\.uwumat9\\.com$/.test(host)')).toBe(true)
+    expect(found("const pattern = new RegExp('dashboard\\\\.uwumat9\\\\.com')")).toBe(true)
+    expect(textsOfSource('Canonical: https://uwumat9.com/.well-known/security.txt', 'security').some(namesProduction)).toBe(true)
   })
 
   it('pass over an e-mail address, a name that only resembles one, and a comment', () => {
     const found = (code: string): boolean => textsOfSource(code, 'probe.ts').some(namesProduction)
     expect(found(`const a = 'Support@UwUMat9.com'`)).toBe(false)
+    expect(found(`const a = 'noreply@mail.uwumat9.com'`)).toBe(false)
     expect(found(`const a = 'uwumat9-app-dev'`)).toBe(false)
     expect(found(`const a = 'notuwumat9.com'`)).toBe(false)
     expect(found(`// https://uwumat9.com in a comment\nconst a = 1`)).toBe(false)
@@ -181,6 +196,8 @@ describe('production names in the code', () => {
     expect(takes(`export * from '@/lib/seo/crawlers'`, 'src/app/probe.ts')).toEqual(['*'])
     expect(takes(`import * as seo from '@/lib/seo/crawlers'`, 'src/app/probe.ts')).toEqual(['*'])
     expect(takes(`const seo = await import('@/lib/seo/crawlers')`, 'src/app/probe.ts')).toEqual(['*'])
+    expect(takes(`const seo = require('@/lib/seo/crawlers')`, 'src/app/probe.ts')).toEqual(['*'])
+    expect(takes(`import { siteUrl } from 'src/lib/seo/crawlers'`, 'src/app/probe.ts')).toEqual(['siteUrl'])
     expect(takes(`import { siteUrl } from '@/lib/seo/other'`, 'src/app/probe.ts')).toEqual([])
     expect(takes(`import { siteUrl } from './crawlers'`, 'src/app/probe.ts')).toEqual([])
   })

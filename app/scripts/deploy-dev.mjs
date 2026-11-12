@@ -17,12 +17,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { bundleBakedModes, bundleFingerprint } from './bundle.mjs'
 import { Stopped, deployDevelopment } from './deploy-development.mjs'
 import { CONFIG_FILES, deployedAddress, readConfig } from './environments.mjs'
 
 const APP = fileURLToPath(new URL('..', import.meta.url))
 const REPOSITORY = join(APP, '..')
 const DEVELOPMENT_CONFIG = join(APP, CONFIG_FILES.development)
+const BUNDLE = join(APP, '.open-next')
 const OPENNEXT = join(APP, 'node_modules', '@opennextjs', 'cloudflare', 'dist', 'cli', 'index.js')
 const WRANGLER = join(APP, 'node_modules', 'wrangler', 'bin', 'wrangler.js')
 
@@ -48,6 +50,8 @@ const io = {
   installedVersion: (name) => readJsonAt(join(APP, 'node_modules', ...name.split('/'), 'package.json'))?.version,
   readConfig: (file) => readConfig(join(APP, file)),
   build: (env) => run(OPENNEXT, ['build', '--config', DEVELOPMENT_CONFIG], env),
+  bundleFingerprint: () => bundleFingerprint(BUNDLE),
+  bakedModes: () => bundleBakedModes(BUNDLE),
   deploy(env, workerName) {
     const folder = mkdtempSync(join(tmpdir(), 'uwu-deploy-'))
     const outputFile = join(folder, 'wrangler-output.json')

@@ -15,6 +15,7 @@ import {
   GATE_COMMANDS,
   PRODUCTION_DATABASE,
   bakedFiles,
+  bakedModes,
   buildEnvironment,
   cleanEnvironment,
   databaseOf,
@@ -285,25 +286,63 @@ test('a development file built unlike production is named key by key', () => {
   assert.deepEqual(shapeDifferences({ ...development, compatibility_flags: [] }, production), ['compatibility_flags'])
 })
 
-test('the gate lets a local run through, whichever the file', () => {
+/** What the gate sees on the disk: the commit checked out, the bundle's fingerprint, the .env values it carries. */
+const disk = ({ commit = 'c', bundle = 'b', baked = [] } = {}) => ({ checkedOut: () => commit, bundle: () => bundle, baked: () => baked })
+
+test('the gate lets types through whatever the bundle holds, and a local run when the bundle carries no .env values', () => {
   for (const environment of ['development', 'production']) {
-    assert.deepEqual(gateFor(environment, { WRANGLER_COMMAND: 'dev' }, () => 'unused'), { ok: true })
+    assert.deepEqual(gateFor(environment, { WRANGLER_COMMAND: 'types' }, disk({ baked: ['production'] })), { ok: true }, `${environment} types`)
+    assert.deepEqual(gateFor(environment, { WRANGLER_COMMAND: 'dev' }, disk()), { ok: true }, `${environment} dev`)
+  }
+})
+
+test('the gate runs no bundle that carries .env values, for any command but types, on a GitHub runner too', () => {
+  const runs = [
+    ['development', { WRANGLER_COMMAND: 'dev' }],
+    ['production', { WRANGLER_COMMAND: 'dev' }],
+    ['production', { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }],
+    ['development', { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c', UWU_CHECKED_BUNDLE: 'b' }],
+  ]
+  for (const [environment, env] of runs) {
+    const verdict = gateFor(environment, env, disk({ baked: ['production'] }))
+    assert.equal(verdict.ok, false, `${environment} ${JSON.stringify(env)}`)
+    assert.match(verdict.message, /carries values from \.env files \(production\)/)
   }
 })
 
 test('the gate lets production be published from a GitHub runner only', () => {
-  assert.deepEqual(gateFor('production', { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }, () => 'unused'), { ok: true })
-  for (const env of [{ WRANGLER_COMMAND: 'deploy' }, { WRANGLER_COMMAND: 'versions upload', CI: 'true' }, {}, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c' }]) {
-    assert.equal(gateFor('production', env, () => 'c').ok, false, JSON.stringify(env))
+  assert.deepEqual(gateFor('production', { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }, disk()), { ok: true })
+  for (const env of [{ WRANGLER_COMMAND: 'deploy' }, { WRANGLER_COMMAND: 'versions upload', CI: 'true' }, {}, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c', UWU_CHECKED_BUNDLE: 'b' }]) {
+    assert.equal(gateFor('production', env, disk()).ok, false, JSON.stringify(env))
   }
 })
 
-test('the gate lets the development Worker be published only with the commit that is checked out, as cf:deploy:dev names it', () => {
-  assert.deepEqual(gateFor('development', { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c' }, () => 'c'), { ok: true })
-  for (const env of [{ WRANGLER_COMMAND: 'deploy' }, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'old' }, { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }, {}]) {
-    assert.equal(gateFor('development', env, () => 'c').ok, false, JSON.stringify(env))
+test('the gate lets the development Worker be published only with the commit and the bundle cf:deploy:dev checked, both still on the disk', () => {
+  const checked = { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c', UWU_CHECKED_BUNDLE: 'b' }
+  assert.deepEqual(gateFor('development', checked, disk()), { ok: true })
+  assert.equal(gateFor('development', checked, disk({ commit: 'another' })).ok, false, 'another commit checked out')
+  assert.equal(gateFor('development', checked, disk({ bundle: 'rebuilt' })).ok, false, 'another bundle on the disk')
+  assert.equal(gateFor('development', checked, disk({ bundle: null })).ok, false, 'no bundle on the disk')
+  for (const env of [{ WRANGLER_COMMAND: 'deploy' }, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c' }, { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_BUNDLE: 'b' }, { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true' }, {}]) {
+    assert.equal(gateFor('development', env, disk()).ok, false, JSON.stringify(env))
   }
-  assert.equal(gateFor('staging', { WRANGLER_COMMAND: 'deploy', GITHUB_ACTIONS: 'true', UWU_CHECKED_COMMIT: 'c' }, () => 'c').ok, false)
+  assert.equal(gateFor('staging', { ...checked, GITHUB_ACTIONS: 'true' }, disk()).ok, false)
+})
+
+test('a name the deploy did not give is never a match, even against nothing on the disk', () => {
+  const nothing = { checkedOut: () => undefined, bundle: () => undefined, baked: () => [] }
+  assert.equal(gateFor('development', { WRANGLER_COMMAND: 'deploy' }, nothing).ok, false)
+  assert.equal(gateFor('development', { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: 'c' }, { ...nothing, checkedOut: () => 'c' }).ok, false)
+  assert.equal(gateFor('development', { WRANGLER_COMMAND: 'deploy', UWU_CHECKED_COMMIT: '', UWU_CHECKED_BUNDLE: '' }, { ...nothing, checkedOut: () => '', bundle: () => '' }).ok, false)
+})
+
+test('the .env values a bundle carries are read from the module OpenNext writes, and anything it cannot read counts', () => {
+  const empty = 'export const production = {};\nexport const development = {};\nexport const test = {};\n'
+  assert.deepEqual(bakedModes(empty), [])
+  assert.deepEqual(bakedModes(empty.replace('production = {}', 'production = {"KEY":"value"}')), ['production'])
+  assert.deepEqual(bakedModes(`${empty}export default {"KEY":"value"};\n`), ['a line it cannot read'])
+  assert.deepEqual(bakedModes('export const production = {not json};\n'), ['production'])
+  assert.deepEqual(bakedModes(''), [])
 })
 
 test('the installed tree is held to the lockfile: versions, strangers, and what is missing unless optional', () => {

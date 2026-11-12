@@ -31,6 +31,15 @@ describe("the about page's sign-up link", () => {
     }
   })
 
+  it('is written into the markup as an attribute value, whatever the configured address holds', () => {
+    vi.stubEnv('DASHBOARD_URL', 'https://example.test/"><script>x</script>$&')
+    for (const html of prose()) {
+      // `$&` stays itself (no replacement pattern), its `&` written as an entity
+      expect(html).toContain('href="https://example.test/&quot;&gt;&lt;script&gt;x&lt;/script&gt;$&amp;/signup"')
+      expect(html).not.toContain('<script>')
+    }
+  })
+
   it('stays on the host that was asked where one host serves both', () => {
     vi.stubEnv('APP_URL', '')
     vi.stubEnv('DASHBOARD_URL', '')

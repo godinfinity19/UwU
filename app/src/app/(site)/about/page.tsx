@@ -55,9 +55,20 @@ const CONTENT_AR = `<h1>عن UwUMat9</h1>
 <p>يبني UwUMat9 شركة <strong>UwU Technologies LLC</strong>، وهي شركة ذات عضو واحد مؤسّسها هو عضوها الوحيد ومديرها، وهو اليوم فريقها كله: التصميم والهندسة والدعم. الرسالة إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> يقرؤها من يبني المنتج نفسه.</p>
 <p><a href="{signup}">ابدأ مجانًا</a> · <a href="/contact">تواصل معنا</a></p>`
 
-/** The prose with this deployment's sign-up address in place of `{signup}` (`accountLinks`, ADR-101). */
+/** A value for an HTML attribute: the prose is set as markup, so a character that closes the attribute is escaped. */
+function attribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * The prose with this deployment's sign-up address in place of `{signup}`
+ * (`accountLinks`, ADR-101). The address comes from the deployment's own
+ * configuration, never from a visitor, and is still escaped: the prose is set
+ * as markup. A function, so a `$` in it is not read as a replacement pattern.
+ */
 function withLinks(html: string): string {
-  return html.replaceAll('{signup}', accountLinks().signup)
+  const signup = attribute(accountLinks().signup)
+  return html.replaceAll('{signup}', () => signup)
 }
 
 export default function AboutPage() {

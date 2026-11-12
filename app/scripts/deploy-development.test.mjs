@@ -36,6 +36,8 @@ function computer(change = {}) {
     health: { status: 'ok', commit: COMMIT, supabaseConfigured: false },
     robotsTag: 'noindex, nofollow',
     robots: 'User-Agent: *\nDisallow: /\n',
+    bundle: 'the bundle just built',
+    baked: [],
     // a copy: the answers are used up call by call, and a test may build two computers from one change
     ...structuredClone(change),
   }
@@ -56,6 +58,8 @@ function computer(change = {}) {
       done.push('build')
       state.built = env
     },
+    bundleFingerprint: () => state.bundle,
+    bakedModes: () => state.baked,
     deploy(env, workerName) {
       done.push('deploy')
       state.deployed = { env, workerName }
@@ -102,6 +106,7 @@ test('wrangler gets the commit the gate checks, the development name, the sign-i
   const { io, state } = computer()
   await deployDevelopment(io)
   assert.equal(state.deployed.env.UWU_CHECKED_COMMIT, COMMIT)
+  assert.equal(state.deployed.env.UWU_CHECKED_BUNDLE, 'the bundle just built')
   assert.equal(state.deployed.workerName, DEVELOPMENT.name)
   assert.equal(state.deployed.env.CLOUDFLARE_API_TOKEN, 'sign-in')
   assert.equal(state.deployed.env.WRANGLER_CI_OVERRIDE_NAME, undefined)
@@ -154,6 +159,15 @@ test('a development file built unlike production stops it before the build', asy
   const { message, done } = await stoppedOn({ configs: { [CONFIG_FILES.development]: { ...DEVELOPMENT, migrations }, [CONFIG_FILES.production]: PRODUCTION } })
   assert.match(message, /not built like production \(migrations\)/)
   assert.ok(!done.includes('build'))
+})
+
+test('a build that leaves no bundle, or one that carries .env values, stops it before the deploy', async () => {
+  for (const [change, reason] of [[{ bundle: null }, /no bundle/], [{ baked: ['production'] }, /carries values from \.env files \(production\)/]]) {
+    const { message, done } = await stoppedOn(change)
+    assert.match(message, reason)
+    assert.ok(done.includes('build'))
+    assert.ok(!done.includes('deploy'))
+  }
 })
 
 test('a change during the build stops it before the deploy', async () => {

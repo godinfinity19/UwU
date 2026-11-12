@@ -170,18 +170,21 @@ jobs:
           # Every host that is not the site's own is kept out of search engines
           # (ADR-101, lib/seo/crawlers.ts). If the site were taken for another
           # host, it would leave search without a word: ask the live site.
-          robots="$(curl -fsS "https://uwumat9.com/robots.txt?smoke=${GITHUB_SHA}")"
+          robots="$(curl -fsS "https://uwumat9.com/robots.txt?smoke=${GITHUB_SHA}")" \
+            || { echo "::error::uwumat9.com/robots.txt did not answer"; exit 1; }
           case "${robots}" in
             *"Sitemap: https://uwumat9.com/sitemap.xml"*) echo "uwumat9.com/robots.txt names the sitemap" ;;
             *) echo "::error::uwumat9.com/robots.txt does not name the sitemap — the site is closed to search engines"; exit 1 ;;
           esac
           # The headers are kept before they are searched: piped into `grep -q`,
           # curl can be cut off mid-write, and pipefail would read that as a failure.
-          site_headers="$(curl -fsS -o /dev/null -D - "https://uwumat9.com/?smoke=${GITHUB_SHA}")"
+          site_headers="$(curl -fsS -o /dev/null -D - "https://uwumat9.com/?smoke=${GITHUB_SHA}")" \
+            || { echo "::error::uwumat9.com/ did not answer"; exit 1; }
           if grep -qi '^x-robots-tag:' <<<"${site_headers}"; then
             echo "::error::uwumat9.com answers with X-Robots-Tag — the site is closed to search engines"; exit 1
           fi
-          dashboard_headers="$(curl -fsS -o /dev/null -D - "https://dashboard.uwumat9.com/login?smoke=${GITHUB_SHA}")"
+          dashboard_headers="$(curl -fsS -o /dev/null -D - "https://dashboard.uwumat9.com/login?smoke=${GITHUB_SHA}")" \
+            || { echo "::error::dashboard.uwumat9.com/login did not answer"; exit 1; }
           if ! grep -qi '^x-robots-tag: noindex' <<<"${dashboard_headers}"; then
             echo "::error::dashboard.uwumat9.com answers without X-Robots-Tag — the dashboard is open to search engines"; exit 1
           fi

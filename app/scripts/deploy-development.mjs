@@ -59,6 +59,8 @@ function stop(message) {
  * @property {(name: string) => string | undefined} installedVersion the version of a package in app/node_modules
  * @property {(file: string) => Record<string, any>} readConfig a Wrangler file of app/
  * @property {(env: Record<string, string | undefined>) => void} build
+ * @property {() => string | null} bundleFingerprint the fingerprint of the bundle in .open-next, null when there is none
+ * @property {() => string[]} bakedModes the modes whose .env values the bundle carries
  * @property {(env: Record<string, string | undefined>, workerName: string) => string | null} deploy the workers.dev address wrangler reported
  * @property {(url: string, init?: RequestInit) => Promise<Response>} fetch
  * @property {(ms: number) => Promise<void>} pause
@@ -163,12 +165,17 @@ export async function deployDevelopment(io) {
 
   io.say(`building ${commit.slice(0, 7)} for ${development.name}${database ? '' : ' WITHOUT a database: the sign-in pages will show the setup notice'}`)
   io.build(buildEnvironment(io.shell, database, commit))
+  const bundle = io.bundleFingerprint()
+  if (!bundle) stop('the build left no bundle in .open-next.')
+  const baked = io.bakedModes()
+  if (baked.length > 0) stop(`the bundle carries values from .env files (${baked.join(', ')}). Build from a checkout with no .env files.`)
 
   // the build takes minutes: what is deployed must still be that commit and nothing beside it
   if (committedState(io) !== commit) stop(`the checked-out commit changed during the build (it was ${commit.slice(0, 7)}). Run again.`)
 
+  // the gate wrangler runs checks both again, so a bundle built elsewhere in between is not shipped
   io.say(`deploying ${development.name}`)
-  const address = io.deploy({ ...cleanEnvironment(io.shell), UWU_CHECKED_COMMIT: commit }, development.name)
+  const address = io.deploy({ ...cleanEnvironment(io.shell), UWU_CHECKED_COMMIT: commit, UWU_CHECKED_BUNDLE: bundle }, development.name)
   if (!address) stop('wrangler did not report a workers.dev address, so there is nothing to ask whether it answers.')
 
   await smoke(io, address, commit, database)
