@@ -5617,3 +5617,30 @@ entries:
       pinned by digest; the missing update path is recorded as W-55.
     evidence: gh api repos/cloudflare/cloudflared/releases; ISSUES W-55.
 ```
+
+## 2026-11-12 · claude/akhbar-360b68 · later still — n8n's owner reset, and the engine reached
+
+```yaml
+entries:
+  - kind: decision
+    what: n8n's own user-management reset was run for the owner, who had forgotten the n8n password.
+    why: >-
+      Its account sat on Contabo's default address, which has no mailbox, so no reset link could reach him. The command
+      keeps workflows and credentials (read in its source) and there was one user. A consistent backup came first, the
+      tunnel was stopped so the set-up page could be reached only from inside the server, and he set up the account
+      himself over Remote Desktop, on a real address. Workflow and credentials were counted before and after.
+    evidence: docs.n8n.io CLI commands; n8n packages/cli/src/commands/user-management/reset.ts; /opt/uwu/backups on the server.
+  - kind: measurement
+    what: The owner's Remote Desktop sign-in failed on the user name, not on the password.
+    why: >-
+      xrdp's log recorded the attempts as user UwU, and the account is uwu; Linux names are case-sensitive. The same log
+      showed the account's password was set with passwd at the owner's own terminal on 2026-11-10, not by the session.
+    evidence: journalctl (xrdp-sesman AUTHFAIL user=UwU); /var/log/auth.log (useradd, passwd for uwu).
+  - kind: deviation
+    what: The Manual N8N card's state was taken from the owner's word instead of production's table.
+    why: >-
+      The permission classifier refused a narrow read of engine_connections on production. It was not worked around.
+      The card keeps a key only if the engine accepts it, n8n holds the one key he made, and n8n-zero answers from
+      outside, which together stand for the read.
+    evidence: ADR-071; n8n user_api_keys (one key, labels and dates only); curl n8n-zero.uwumat9.com/healthz.
+```
