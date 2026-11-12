@@ -17,8 +17,8 @@
   opt-in**, de-identified, and only after our own terms and pages change: today they promise the opposite.
 - **Fable 5.2 cannot be fine-tuned** ("The Claude API does not currently offer fine-tuning, but ask your Anthropic
   contact" [A4]), and **its outputs may not train any model without Anthropic's prior authorization**: the Usage
-  Policy effective 2026-11-12 bars "Use outputs to train an AI model (e.g., "model scraping" or "model
-  distillation") without prior authorization from Anthropic" [A2]. Fable 5.2 can write the code, design the
+  Policy effective 2026-11-12 bars using outputs "to train an AI model" without "prior authorization from
+  Anthropic", naming model distillation as an example [A2]. Fable 5.2 can write the code, design the
   pipeline, write the industry knowledge a retriever serves, and grade a frozen test set. ADR-099 already keeps
   Claude out of what runs for a customer.
 - **The route to "industry knowledge" is retrieval, skills and curated examples**, with our own open models
@@ -46,11 +46,10 @@ customers. No platform text read has a clause written for AI training [Y1][Y3][M
 - **No self-serve Claude fine-tuning anywhere:** the Claude API offers none [A4]; Bedrock's only tunable Claude was
   Claude 3 Haiku [B1], end of life in us-west-2 on 2026-09-10 [B2]; Bedrock's Anthropic distillation is "not
   currently available" [B3]; Vertex tunes Gemini only [V1]; Foundry lists no Claude for tuning [F1].
-- **Commercial Terms D.4** (effective 2025-06-17), exactly: "Customer may not and must not attempt to (a) access the
-  Services to build a competing product or service, including to train competing AI models or resell the Services
-  except as expressly approved by Anthropic; (b) reverse engineer or duplicate the Services; or (c) support any
-  third party's attempt at any of the conduct restricted in this sentence." [A1] It names competing models only,
-  but D.2 binds the Usage Policy, which bars training **any** model on outputs without prior authorization [A2].
+- **Commercial Terms D.4** (effective 2025-06-17) bars using the Services to build a competing product, including
+  to "train competing AI models", as well as reverse engineering and helping anyone else do either [A1]. It names
+  competing models only, but D.2 binds the Usage Policy, which bars training **any** model on outputs without prior
+  authorization [A2].
   Anthropic's help page allows non-competing classifiers but not "Models designed for open-ended text generation"
   nor "Using Outputs as training targets for models" [A3].
 - **So, by this reading:** Fable 5.2 may write code, design the pipeline, write retrieval documents and skills, and
