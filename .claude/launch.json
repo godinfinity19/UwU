@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "app-design-preview",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set UWU_DESIGN_PREVIEW=1&& cd app && npm run dev"],
+      "port": 3000
+    }
+  ]
+}
