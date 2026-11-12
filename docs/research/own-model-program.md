@@ -416,3 +416,101 @@ of 4 billion parameters is not: it belongs on one central machine with a graphic
 hosted model. The speech model is the first one worth training, for sources that carry no captions,
 because its gap is measured and its data is our own; for a YouTube source the platform's captions with
 our word times are better today, with no training.
+
+## Own, rent or wrap (2026-11-12)
+
+> The owner asked: why fine-tune an existing model such as Qwen when we could build "our own professional
+> model", like Tony Stark's Jarvis, trained on our business; is owning dearer than renting a third-party service;
+> and can a weak, old, cheap model wrapped in pipelines compete with a big one? Researched by a read-only agent on
+> 2026-11-12; the prices the break-even rests on were re-read by the main session the same day. Tags here: **P**
+> published (sources below, read 2026-11-12), **M** measured in this repository, **E** estimate (arithmetic shown).
+
+**In one line:** Jarvis is orchestration. Rent the text work and own the recogniser. Pipelines cut errors, but no
+pipeline makes up for data the model was never trained on.
+
+**What "our own model" can mean.**
+
+| Option | Cost | Data | First result | We own | Main risk |
+|---|---|---|---|---|---|
+| From scratch | An LLM at GPT-2 level for $48 P[1]; Llama-3.2-3B took 460k H100-hours P[2] × $3.95 P[3] ≈ $1.8M E. Speech: OWSM v3, 64 A100 × 10 days P[4] = 15,360 h × $2.10 P[3] ≈ $32k E, still behind Whisper on multilingual tests P[4] | Whisper: 680k labelled hours P[5]; large-v3: 1M + 4M pseudo-labelled P[6] | weeks to months | everything | no commercial Arabic audio at that scale (section 4 above) |
+| Continued pre-training | Nile-Chat-4B: 3.3B Egyptian tokens P[7]; at 6N FLOP a token P[8], 6 × 4e9 × 3.3e9 ÷ (40% × 312 TFLOPS P[9]) ≈ 176 A100-hours × $2.50 ≈ $440 E. NileChat-3B: 750 + 1,096 h on 4 A100 P[10] ≈ $4.6k–18.4k E | billions of in-dialect tokens | weeks | weights, under the base's licence | the corpus |
+| Fine-tune (LoRA, QLoRA) | Qwen3.5 SFT $0.34 a million tokens, $4 minimum P[11]: 2,000 examples × 3,000 tokens × 3 epochs = 18M → $6 E. Whisper turbo: 4–15 A100-hours (assumed) × $2.50 ≈ $10–38 E. QLoRA fine-tuned a 65B model on one 48 GB GPU in 24 h P[13] | hundreds to thousands of examples; whisper-small Hindi 63.5 → 32.0% WER from ~8 h P[12] | days, once labelled | an adapter or merged weights | label quality; the base's ceiling |
+| Orchestration (models + tools + memory) | ≈$0.011 a video in rented text work, below | none to start | days | the pipeline, prompts, evals, memory and data | vendors' prices and terms; content leaves us |
+
+Microsoft's "JARVIS" (HuggingGPT) is exactly the fourth row: a language model that plans, picks expert models, runs
+them and sums up P[14]. Ours learns through memory and through retraining on corrections (`MODEL-PROGRAM.ar.md` §٦).
+
+**Owning.** Qwen3.5-4B is plain Apache-2.0 with no NOTICE file P[15]: our modifications may carry our own terms
+(§4), anyone who receives the weights, a self-managed customer's server included, gets the licence, the marked
+changes and the original notices (§4a–c), and the Qwen name is not ours (§6) P[16]. Whisper-large-v3-turbo is MIT:
+OpenAI's notice stays in every copy P[17]. Neither licence claims our weights or our outputs. Weights on a server a
+customer controls can be copied by that customer (inference).
+
+**Per task.**
+- *Transcription:* pipeline now, fine-tune next. YouTube's own captions miss 4.4% of words against the reference;
+  our untrained turbo misses 16.0% (M, this file, "Measured on customer zero"). Align the captions when the source
+  has them; train «السمّاع» for files without.
+- *Voice cleanup:* a pipeline, nothing to train. DeepFilterNet3 then a gate: DNSMOS background 3.55 → 3.94, overall
+  2.94 → 3.06, speech 3.45 → 3.39, 2.3–2.6× faster than real time on our CPU (M, `content-repost-voice-cleanup.md`).
+- *Moment choice:* rent Gemini inside code checks and a separate safety filter; fine-tune only once the eval holds
+  refused stretches (untrained, the 4B picked them and none of four runs passed, M above).
+- *Hook and title:* rent now, fine-tune later on approved examples; no code check grades taste.
+- *Caption translation and splitting:* rent the translation; splitting is code (length, timing).
+
+**Break-even.** Assumptions: 23,000 tokens in and 3,500 out a video (ADR-099), 16 minutes transcribed
+(`MODEL-PROGRAM.ar.md` §١), 30 videos a customer a month (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`).
+- Text, rented (Gemini 3.1 Flash-Lite, $0.25 / $1.50 a million tokens, re-read): 23,000 × $0.25/M + 3,500 × $1.50/M
+  = $0.011 a video; through batch ($0.125 / $0.75) $0.0055 P[18].
+- Text on an L4 rented around the clock: $0.000222 a second × 3,600 × 730 = $583 a month P[3] (re-read). It breaks
+  even at 583 ÷ 0.011 ≈ 53,000 videos a month (≈1,770 customers), or 106,000 against batch, if one L4 keeps up.
+- Text on an L4 billed by the second: ≈300 GB/s P[19] ÷ a 2.73 GB file ≈ 110 tokens a second at most; at half that,
+  3,500 tokens ≈ 64 s, plus ≈35 s reading and loading (assumed), ≈100 s × $0.000222 ≈ $0.022: twice Gemini E.
+- Text on the customer's CPU: 23,000 ÷ 8.75 + 3,500 ÷ 1.61 ≈ 80 minutes a video (M, this file).
+- Speech, rented, 16 minutes: Gemini 3.5 Transcribe, $0.003 a minute of audio in and $0.002 of text out (re-read),
+  ≈ $0.08 P[18]. ElevenLabs ≈ $0.053 P[20], barred by ADR-099. Groq's turbo ≈ $0.011 P[21], the same untrained model.
+- Speech, owned: 16 × 1.47 ≈ 24 CPU-minutes on a server already paid for (M). A $10–38 fine-tune pays for itself
+  against Gemini after 125–475 videos, 4–16 customer-months E.
+- Renting all of it: 30 × ($0.011 + $0.08) ≈ $2.73 a customer a month E.
+- Not on any price page, and the largest cost: the owner's hours correcting labels, and our engineering time.
+
+**Can pipelines lift a cheap model? (technique: gain, source; limit)**
+1. VAD and batching: WER 10.5 → 9.7, insertions 7.7 → 6.7, 11.8× faster P[22]; on our server 822 → 396 s at equal
+   accuracy (M). Speed and hallucinations, not unknown words.
+2. Denoising before recognition: artifacts are "the main cause of performance degradation" P[23]; one user reported
+   DeepFilterNet cost Whisper "about 20% WER" on FLEURS P[24]. Clean only the track people listen to.
+3. A word list as Whisper's prompt: rare-word WER 23.7 → 18.0, but overall 10.3 → 12.1 across 11 English sets P[25].
+4. A language model correcting the transcript: Whisper-tiny 8.13 → 5.63 with GPT-4; large-v3 2.78 → 2.83 P[26]. The
+   cheap model closed ≈47% of the gap E. English only; it may "correct" dialect into Modern Standard Arabic.
+5. ROVER voting across recognisers: 44.9 → 39.4 WER P[27]. The systems must make different mistakes.
+6. Aligning an existing transcript: 16.0% → 4.4% (M). Only for sources that have captions.
+7. Best-of-n with a trained verifier: worth ≈30× the model's size, worse past ≈400 samples P[28]; without an
+   automatic verifier, voting plateaus P[29].
+8. Self-consistency: GSM8K +17.9% P[30]. Needs one answer to vote on.
+9. Cascades and routing: GPT-4's level at up to 98% less cost P[31]; RouteLLM over 2× cheaper in some cases P[32].
+   Needs a reliable signal of which cases are hard.
+
+**What no pipeline recovers.** Whisper's WER halves for every 16× more training data in a language (r² 0.83) P[5];
+Arabic had ≈739 of its 680k hours (via Talafha et al. P[33]; Whisper's own table not read). Large-v2's zero-shot
+WER is 43.5% on Egyptian and up to 103% on dialects it never heard P[33]. Extra inference beats a 14× larger model
+only where the small model already partly succeeds P[34].
+
+**Unknowns.** The Egyptian WER of any API and of a fine-tuned turbo; a 4B model's speed and cold start on a GPU
+(`workflow-capacity.md` §5); forced alignment on Egyptian speech; YouTube's terms on reusing captions; copyright in
+model weights and customers' consent for their audio (counsel). The reference transcript was never checked by a
+native speaker.
+
+**Sources (read 2026-11-12):** [1] https://github.com/karpathy/nanochat · [2] https://huggingface.co/meta-llama/Llama-3.2-1B ·
+[3] https://modal.com/pricing · [4] https://ar5iv.labs.arxiv.org/html/2309.13876 · [5] https://arxiv.org/abs/2212.04356 §3.4 ·
+[6] https://huggingface.co/openai/whisper-large-v3 · [7] https://huggingface.co/MBZUAI-Paris/Nile-Chat-4B ·
+[8] https://arxiv.org/abs/2001.08361 · [9] https://www.nvidia.com/en-us/data-center/a100/ ·
+[10] https://huggingface.co/UBC-NLP/NileChat-3B · [11] https://www.together.ai/pricing ·
+[12] https://huggingface.co/blog/fine-tune-whisper · [13] https://arxiv.org/abs/2305.14314 ·
+[14] https://arxiv.org/abs/2303.17580, https://github.com/microsoft/JARVIS · [15] https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/LICENSE ·
+[16] https://www.apache.org/licenses/LICENSE-2.0 · [17] https://huggingface.co/openai/whisper-large-v3-turbo, https://github.com/openai/whisper/blob/main/LICENSE ·
+[18] https://aistudio.google.com/docs/pricing · [19] https://www.nvidia.com/en-us/data-center/l4/ ·
+[20] https://elevenlabs.io/pricing/api · [21] https://console.groq.com/docs/speech-to-text ·
+[22] https://arxiv.org/abs/2303.00747 · [23] https://arxiv.org/abs/2201.06685 · [24] https://github.com/Rikorose/DeepFilterNet/issues/483 ·
+[25] https://arxiv.org/html/2502.11572v1 · [26] https://arxiv.org/html/2407.21414v1 ·
+[27] https://people.csail.mit.edu/joe/sctk-1.2/doc/rover/rover.htm · [28] https://arxiv.org/abs/2110.14168 ·
+[29] https://arxiv.org/abs/2407.21787 · [30] https://arxiv.org/abs/2203.11171 · [31] https://arxiv.org/abs/2305.05176 ·
+[32] https://arxiv.org/abs/2406.18665 · [33] https://ar5iv.labs.arxiv.org/html/2306.02902 · [34] https://arxiv.org/abs/2408.03314

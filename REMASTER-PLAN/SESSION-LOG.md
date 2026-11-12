@@ -5521,3 +5521,66 @@ entries:
       hears 503. The tests on the fake Supabase are five, and the mutations 10 of 10.
     evidence: lib/live/run-ingest.ts; run-ingest.test.ts; ISSUES ME-89; scratchpad mutations-reads.mjs.
 ```
+
+## 2026-11-12 · claude/akhbar-360b68 · the night — the owner's tasks, three research agents, the tunnel's first half
+
+```yaml
+entries:
+  - kind: decision
+    what: The owner's answers on his task list were recorded; done, deferred and cancelled items moved in OWNER_TASKS.
+    why: >-
+      He reported Dependabot, the Cloudflare token, the proxy and n8n passwords done and the AWS server terminated, and
+      he deferred the key rotation, the Contabo API, Search Console and branch protection and cancelled the batch key,
+      because he works on a subscription. Each status was checked where it could be (the repository's secrets list and
+      the Dependabot endpoints), and SEC-47 and W-35 closed with the server.
+    evidence: docs/OWNER_TASKS.md; ISSUES CL-105 and CL-106; gh api vulnerability-alerts and automated-security-fixes.
+  - kind: mistake
+    what: I told the owner the TikTok and Meta developer apps were unused, copying a line of OWNER_TASKS written before the content workflow was decided.
+    why: >-
+      The publishing step (T12) publishes to TikTok, Facebook and YouTube, and he had said those apps are approved.
+      Stopping them would have cost new apps and new reviews. He caught it and asked for the explanation later. The
+      legal pages carry the same stale sentence (PRD-24).
+    evidence: ISSUES ME-90; docs/CONTENT_REPOST_SPEC.md T12; REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md section 9 answers.
+  - kind: decision
+    what: When the owner asks what is needed from him, the answer covers the work in hand, not the whole task file.
+    why: >-
+      My guide listed every task from the project's start to its end while one workflow is being built, and he lost
+      time on items unrelated to it. Saved as a memory for later sessions.
+    evidence: memory scope-asks-to-current-work.
+  - kind: measurement
+    what: Three read-only research agents answered his questions; their load-bearing claims were re-read on the primary pages.
+    why: >-
+      Prices (Gemini 3.1 Flash-Lite and Transcribe, Modal and RunPod GPUs, Contabo's one GPU product), YouTube's
+      III.E.2.a and III.E.4.h, Anthropic's Usage Policy and glossary, and every repository line cited were checked. Two
+      citations were wrong (a file path and a line number) and were fixed before the notes were saved.
+    evidence: docs/research/workflow-capacity.md; docs/research/own-model-program.md section Own, rent or wrap; docs/research/industry-learning-law.md.
+  - kind: decision
+    what: Every workflow is measured, quality and footprint, and a customer's plan admits only what it can carry (ADR-103).
+    why: >-
+      The owner's own rule, so heavy workflows need an upgrade instead of starving light ones. The thresholds are
+      proposals from the research and wait for the first measurements; the first gap found is the media service's
+      memory cap against batched recognition.
+    evidence: DECISIONS ADR-103; ISSUES W-54.
+  - kind: decision
+    what: The system learns per industry, from opted-in items only and never from platform data; Claude's outputs train no model (ADR-104).
+    why: >-
+      The owner refused per-customer learning. YouTube's policies forbid pooling API data across content owners,
+      Anthropic's Usage Policy (effective 2026-11-12) bars training any model on outputs without authorization, and no
+      Claude model can be fine-tuned. Our legal pages promise the opposite of pooling, so nothing is pooled before they
+      change and a lawyer reads the design.
+    evidence: DECISIONS ADR-104; docs/research/industry-learning-law.md; ISSUES PRD-24.
+  - kind: rejected
+    what: A remotely-managed tunnel created in Cloudflare's dashboard for customer zero.
+    why: >-
+      Cloudflare recommends it, but its token would have passed through the owner's hands onto the server. The command
+      line login needs one click from him and keeps every credential on the server; its zone-wide certificate is
+      deleted as soon as the route exists. The tunnel runs as a container on n8n's own network, so n8n's compose file
+      and its public address stay as they are.
+    evidence: Cloudflare docs, Create a locally-managed tunnel; scratchpad tunnel-phase1.sh and tunnel-phase2.sh.
+  - kind: rejected
+    what: Pointing n8n's public address at the tunnel's name in the same change.
+    why: >-
+      The connection to the control plane needs only the API through the tunnel. Changing WEBHOOK_URL would move the
+      media service's callbacks onto a path never tried, for no gain today.
+    evidence: n8n settings read on the server (N8N_HOST, WEBHOOK_URL, N8N_PROXY_HOPS=1); addons/media.
+```
