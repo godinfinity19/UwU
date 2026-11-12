@@ -12,7 +12,8 @@ import { useStagePhase } from '@/components/motion/Reveal';
 import { ButtonLink } from '@/components/ui/Button';
 
 import { CONTAINER } from './Section';
-import { SITE_URLS, siteCopy } from './content';
+import { siteCopy } from './content';
+import { useSiteLinks } from './SiteLinks';
 import { HeroVisual } from './eco/HeroVisual';
 
 type HeroState = ReturnType<typeof heroStateOf>;
@@ -77,6 +78,7 @@ function RisingLine({ text, delay, state, className, accent = false }: { text: s
  */
 export function SiteHero() {
   const { locale } = usePrefs();
+  const links = useSiteLinks();
   const copy = siteCopy(locale);
   const reduce = useReduce();
   const child = reduce ? heroChildFlat : heroChild;
@@ -108,7 +110,7 @@ export function SiteHero() {
           </motion.p>
 
           <motion.div data-reveal variants={child} className="mt-8 flex flex-wrap items-center gap-3">
-            <ButtonLink href={SITE_URLS.signup} variant="solid" size="lg" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
+            <ButtonLink href={links.signup} variant="solid" size="lg" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {copy.startFree}
             </ButtonLink>
             <ButtonLink href="/how-it-works" variant="outline" size="lg">

@@ -9,6 +9,7 @@ import { ButtonLink } from '@/components/ui/Button';
 
 import { Section } from '../Section';
 import { SITE_URLS, siteCopy } from '../content';
+import { useSiteLinks } from '../SiteLinks';
 
 /**
  * The last ask, on the one ink pane of the page, signed with the flat logo
@@ -18,6 +19,7 @@ import { SITE_URLS, siteCopy } from '../content';
  */
 export function CallToAction({ block = false }: { block?: boolean }) {
   const { locale } = usePrefs();
+  const links = useSiteLinks();
   const t = useT();
   const copy = siteCopy(locale);
 
@@ -40,7 +42,7 @@ export function CallToAction({ block = false }: { block?: boolean }) {
               <h2 className="text-balance text-site-title font-semibold text-white">{copy.cta.title}</h2>
               <p className="mt-4 text-site-lede text-white/75">{copy.cta.lede}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <ButtonLink href={SITE_URLS.signup} variant="onInkSolid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
+                <ButtonLink href={links.signup} variant="onInkSolid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
                   {copy.startFree}
                 </ButtonLink>
                 <ButtonLink href={SITE_URLS.contact} variant="onInk">

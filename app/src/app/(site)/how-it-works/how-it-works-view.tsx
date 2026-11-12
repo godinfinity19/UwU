@@ -6,6 +6,7 @@ import { PageIntro } from '@/app/_site/PageIntro'
 import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { SITE_URLS, builtNames, builtOrNames, siteCopy } from '@/app/_site/content'
+import { useSiteLinks } from '@/app/_site/SiteLinks'
 import { faqCopy } from '@/app/_site/faq'
 import { keepNamesWhole } from '@/app/_site/keep-names-whole'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
@@ -115,6 +116,7 @@ const COPY: Record<Locale, HowCopy> = { en: EN, ar: AR }
 /** How it works, as a page: the steps in full, where the workflows run, the example, and the engine questions. */
 export function HowItWorksView() {
   const { locale } = usePrefs()
+  const links = useSiteLinks()
   const t = useT()
   const site = siteCopy(locale)
   const copy = COPY[locale]
@@ -129,7 +131,7 @@ export function HowItWorksView() {
         lede={copy.lede}
         actions={
           <>
-            <ButtonLink href={SITE_URLS.signup} variant="solid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
+            <ButtonLink href={links.signup} variant="solid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {site.startFree}
             </ButtonLink>
             <ButtonLink href={SITE_URLS.contact} variant="outline">

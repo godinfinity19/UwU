@@ -63,8 +63,9 @@ async function refresh(request: NextRequest, forwarded: ForwardedHeaders): Promi
 /**
  * Every response leaves with this request's Content Security Policy; the page
  * behind it learns the nonce from the same policy on its request (ISSUES
- * `SEC-7`, `lib/net/csp.ts`). A response no index should keep — the dashboard
- * host, an invitation — says so in a header (`lib/seo/crawlers.ts`).
+ * `SEC-7`, `lib/net/csp.ts`). A response no index should keep — any host that
+ * is not the site's own, an invitation — says so in a header
+ * (`lib/seo/crawlers.ts`).
  */
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const nonce = createNonce()

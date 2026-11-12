@@ -5,6 +5,7 @@ import { PageIntro } from '@/app/_site/PageIntro'
 import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
 import { SITE_URLS, siteCopy } from '@/app/_site/content'
+import { useSiteLinks } from '@/app/_site/SiteLinks'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { Templates } from '@/app/_site/sections/Templates'
 import { cn } from '@/lib/cn'
@@ -60,6 +61,7 @@ const COPY: Record<Locale, WorkflowsCopy> = { en: EN, ar: AR }
 /** The whole catalogue, and how a custom workflow is made. */
 export function CatalogueView() {
   const { locale } = usePrefs()
+  const links = useSiteLinks()
   const t = useT()
   const site = siteCopy(locale)
   const copy = COPY[locale]
@@ -76,7 +78,7 @@ export function CatalogueView() {
             <ButtonLink href={SITE_URLS.contact} variant="solid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {t('action.contactSales')}
             </ButtonLink>
-            <ButtonLink href={SITE_URLS.signup} variant="outline">
+            <ButtonLink href={links.signup} variant="outline">
               {site.startFree}
             </ButtonLink>
           </>
