@@ -5584,3 +5584,36 @@ entries:
       media service's callbacks onto a path never tried, for no gain today.
     evidence: n8n settings read on the server (N8N_HOST, WEBHOOK_URL, N8N_PROXY_HOPS=1); addons/media.
 ```
+
+## 2026-11-12 · claude/akhbar-360b68 · the late night — the tunnel's second half
+
+```yaml
+entries:
+  - kind: deviation
+    what: The command line login for the tunnel was replaced by a certificate the owner downloaded himself.
+    why: >-
+      cloudflared's login waits about nine minutes for the authorization, and twice it gave up before his click reached
+      it, with nothing created in Cloudflare. The page dash.cloudflare.com/argotunnel gives the same certificate as a
+      download with no time limit. It was sent to the server through ssh's input, never opened or printed, and its size
+      checked (566 bytes on both ends).
+    evidence: docker logs cf-login (Waiting for login, then Failed to fetch resource); Cloudflare docs, run parameters, origincert.
+  - kind: measurement
+    what: Customer zero's n8n answers through the new tunnel; health 200 and the API 401 without a key.
+    why: >-
+      The tunnel customer-zero was created on the Support@ account, its DNS record made by cloudflared itself, and two
+      connections registered (Paris and Frankfurt). The login certificate was deleted from the server once the route
+      existed; the running tunnel keeps only its own credentials file.
+    evidence: curl https://n8n-zero.uwumat9.com/healthz; cloudflared logs (Registered tunnel connection, Added CNAME).
+  - kind: decision
+    what: The tunnel runs as a read-only container on n8n's compose network and reaches n8n by its service name.
+    why: >-
+      n8n publishes no port on the host and its container address can change when it is recreated; the network's own
+      name does not. Contabo's compose file and n8n's settings stay as they were.
+    evidence: docker inspect n8n-n8n-1 (5678 unpublished); /opt/uwu/cloudflared-app/compose.yaml on the server.
+  - kind: rejected
+    what: cloudflared 2026.11.0, the release cloudflared itself recommends.
+    why: >-
+      It was published the same day, and the project adopts releases at least two weeks old. 2026.10.6 was used,
+      pinned by digest; the missing update path is recorded as W-55.
+    evidence: gh api repos/cloudflare/cloudflared/releases; ISSUES W-55.
+```
