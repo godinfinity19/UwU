@@ -31,6 +31,10 @@
 >   Start a run: `python3 /opt/uwu/media-src/addons/media/install/start-run.py check`. After a change:
 >   copy `addons/media` and the workflow file there, then run `install/install.sh` on them. Execution 1 in
 >   n8n is an orphan of the first failed try; it ends by itself when its three-hour wait runs out.
+> - **Pull request 2 is open and must not be merged yet (the owner, 2026-11-12).** The branch was pushed at
+>   his word and its five checks passed. He then said not to merge: he will first try the product as an
+>   ordinary user, then a review is held, and only then is the merge, and with it this build, decided. The
+>   pull request is a draft for that reason, with Auto-fix on. Work continues on the same branch.
 > - **Not deployed, and `0019` is not applied to the live database.** None of this shows on
 >   `dashboard.uwumat9.com` until `T3`: the owner's د-٢٨, د-٣٢ and د-٢٩, then the migration and a Deploy,
 >   each with his word.
