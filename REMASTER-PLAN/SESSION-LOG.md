@@ -6006,3 +6006,122 @@ entries:
       to main and that is the owner's word.
     evidence: the push's remote message; gh api dependabot alerts (36 rows); npm ls in app; gh pr list (eight green, vitest 4 red).
 ```
+
+## 2026-11-13 · UwU/fervent-haibt-2fe061 · SEC-50 — the 36 alerts mapped, measured, and 29 closed in the dev tools
+
+```yaml
+entries:
+  - kind: measurement
+    what: Every alert was matched to the Dependabot pull requests that close it, by reading each pull request's lockfile against the alert's own version range.
+    why: >-
+      npm ls shows what is installed, not what an alert names, and SEC-50 had been worded from it. The rule used is
+      Dependabot's own: an alert stays open while any installed copy of the package is inside its range. Alone, PR 10
+      closes 10, PR 9 closes 11, PR 6 closes 4 (not the @vitest/mocker one that needs 4.1.12), PR 7 closes 3, PR 5
+      closes 2, PR 12 closes 1, and PRs 4 and 11 close none. 28 alerts have a pull request and 8 have none.
+    evidence: >-
+      gh api repos/godinfinity19/UwU/dependabot/alerts (36 open); each pull request's app/package-lock.json read from the
+      local git objects; a script applying the range rule to every copy in the lock (kept in the scratchpad, not committed).
+
+  - kind: mistake
+    what: SEC-50 had been worded from npm ls and was wrong in three places (ME-98).
+    why: >-
+      undici was placed under dotenvx when all eight alerts are under miniflare, brace-expansion was counted eight and
+      is ten, undici four and is eight, and the sentence that no pull request was tied to an alert was wrong for 28 of
+      them. It was caught because each alert was checked against each lockfile before anything was built on the row.
+    evidence: ISSUES ME-98; the 36 alert rows against the lock.
+
+  - kind: measurement
+    what: None of the twelve alerted packages is in the Worker bundle, and only postcss is reachable from the production dependencies.
+    why: >-
+      The production closure (root dependencies only) is 67 of the lockfile's 814 package copies and holds one alerted
+      package, postcss, as next's private 8.4.31. The esbuild metafile of handler.mjs lists 389 modules from six npm
+      packages, none alerted, and no postcss code (CssSyntaxError, PreviousMap) sits in the server chunks, the
+      middleware, worker.js or the assets. The UND_ERR_ hits are error-code strings in next's and our own code, not the
+      library. Two limits are stated in SEC-50: 29 postcss files sit in the intermediate trace folder, outside the
+      bundle, and what wrangler uploads was not measured, because the deploy gate stops a dry run.
+    evidence: >-
+      cf:build on main's code, then a script over .open-next/server-functions/default/handler.mjs.meta.json; a closure
+      script over the lock; grep for the markers over the build output.
+
+  - kind: measurement
+    what: Vitest 4 broke two things, and Dependabot's pull request showed only the first.
+    why: >-
+      The unit-test step failed on four .tsx suites, because Vite 8 ignores esbuild.jsx and tsconfig keeps jsx on
+      preserve, and CI stops there, so typecheck never ran. Run locally it fails as well, on a mock typed with
+      ReturnType of vi.fn, which Vitest 4 types as callable or newable. Both are fixed, the first by oxc.jsx.runtime
+      automatic and the second by typing the mock by the one function it stands for. 99 files and 944 tests pass before
+      and after.
+    evidence: >-
+      CI run 43422127657 (4 failed, 95 passed, 934 tests), reproduced locally with the same numbers; Vite's own line
+      "Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored".
+
+  - kind: decision
+    what: The branch takes pull request 13's three commits in by a merge commit before any register is written.
+    why: >-
+      SEC-50 exists only there, and that branch's banner already spends SEC-50, INF-19, ME-97 and CL-109; writing on
+      plain main would have reused ids, which the register forbids. The merge was clean, and the commits stay the same
+      objects when pull request 13 is merged.
+    evidence: git log origin/main..origin/claude/akhbar-360b68; the id banner on both branches.
+
+  - kind: decision
+    what: The work is two stacked branches, 29 alerts in the first and the last seven in the second, each for its own pull request that the owner merges on his word.
+    why: >-
+      The first changes only dev tools, and what it does to the bundle is one copied package.json. The second changes
+      the build tools' own dependencies (next's postcss, OpenNext's glob), a different risk he may want to take later;
+      one pull request would have made the safe part wait for the risky one. The second sits on the first because both
+      change the same lockfile.
+    evidence: git log of both branches; the build comparisons in the entries below.
+
+  - kind: decision
+    what: Every version written into the lockfile is the oldest that fixes its alert, not the newest in range.
+    why: >-
+      A plain install took releases two days old, and two data packages from the same day, while the project's rule is
+      two weeks (SEC-32). The exemption for security fixes was needed nowhere, since all 67 versions the first branch
+      adds are at least 15 days old, signed by the registry and fetched from registry.npmjs.org. The lock was pinned
+      with temporary exact overrides that were removed again, and package.json was identical to the commit before
+      after each pinning.
+    evidence: the table of ages, signatures and provenance in the commit messages (lock-ages over the two lockfiles).
+
+  - kind: rejected
+    what: Merging Dependabot's pull requests one by one, smallest first.
+    why: >-
+      Four of them (4, 5, 7, 10) are 36 commits behind main, so their green CI says nothing about main. PR 9 carries ten
+      bumps (next, framer-motion, wrangler, OpenNext, pglite, tailwind and others) of which only wrangler is needed by an
+      alert, and PR 6 stops at 4.1.11 and fails. Each merge also rewrites the same lockfile, so the others would be
+      rebased one at a time.
+    evidence: gh pr list; git rev-list --count behind main for each head; the lock diffs of PRs 6 and 9.
+
+  - kind: rejected
+    what: Vitest 5.1.0, and pinning Vite 7 to keep the esbuild option.
+    why: >-
+      5.1.0 is a second major step and asks for Node 22.12, while the alerts close at 4.1.12. Staying on Vite 7 would
+      have pinned an older major only to avoid a one-line config change.
+    evidence: npm view vitest at 5.1.0 and 4.1.12 (engines, dependencies); vitest 4.1.12 accepts vite 6, 7 or 8.
+
+  - kind: measurement
+    what: A guess that the 68 files differing from main's build were only the build id was false, and the test that showed it also showed what they are.
+    why: >-
+      57 of the 68 do not contain the new build id. A second build of the same source differed in the same 68 files, by
+      a timestamp, the build id and the order of keys. The set differing from main's build is the same in the first
+      branch's state and in the second's, and the one file the change itself caused is the copy of package.json inside
+      the bundle. In the second branch postcss's 29 library files move from next/node_modules to node_modules in the
+      trace folder, and the built CSS is byte-identical to main's in both.
+    evidence: >-
+      fingerprints of the baseline and of three builds (1,690 files each); scripts listing the files that differ in one
+      state and not the other.
+
+  - kind: measurement
+    what: wrangler dev 4.153.0 served the Worker bundle, then it was stopped and no workerd process was left.
+    why: >-
+      The first branch bumps wrangler, whose miniflare and workerd run the bundle locally, so the proof of that bump is
+      that they run it. Five routes answered 200: the landing page, /api/health, a dashboard preview, /pricing and
+      /robots.txt.
+    evidence: curl against 127.0.0.1:8787 with the recipe in CLAUDE.md, then the job cancelled and the process list checked.
+
+  - kind: deviation
+    what: The tests were not run on Node 22 on Linux, which ME-96 asks for before a push.
+    why: >-
+      docker is not in the shell allowlist of this session, and the owner's policy was not loosened to get it. The pull
+      requests' CI runs Node 22 on Linux and is the judge; each branch goes to a pull request and never to main.
+    evidence: the blocked docker calls; SEC-50 in ISSUES says so.
+```
