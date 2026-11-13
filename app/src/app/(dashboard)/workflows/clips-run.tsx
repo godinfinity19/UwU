@@ -16,6 +16,7 @@ import { StatusPill } from '@/components/ui/Pill';
 
 import type { ClipsRunView } from './clips-actions';
 import { curedBySetUp, failureOf, isClipNumber, newerProgress, plainWords, stageNamed, type Clip, type ClipsRead, type DroppedClip } from './clips-model';
+import { ClipPublishing, useRunPublishing } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
 import { useClipsRun } from './use-clips-run';
@@ -196,6 +197,7 @@ function ClipsStopped({ view, progress }: { view: ClipsRunView; progress: RunPro
 function ClipsMade({ runId, clips }: { runId: string; clips: readonly Clip[] }) {
   const t = useT();
   const countId = useId();
+  const publishing = useRunPublishing(runId);
   // the clips route serves clip-1 to clip-9; a number outside them has no file to show
   const shown = clips.filter((clip) => isClipNumber(clip.n));
   if (shown.length === 0) return <p className="text-body text-ink-600">{t('clips.run.none')}</p>;
@@ -208,15 +210,15 @@ function ClipsMade({ runId, clips }: { runId: string; clips: readonly Clip[] }) 
           track's largest size, so on a phone it alone would leave one still a row. */}
       <ul aria-labelledby={countId} className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9rem,12rem))]">
         {shown.map((clip) => (
-          <ClipCard key={clip.n} runId={runId} clip={clip} />
+          <ClipCard key={clip.n} runId={runId} clip={clip} publishing={publishing} />
         ))}
       </ul>
     </div>
   );
 }
 
-/** One finished clip: its still, its length and size in words, what its checks found, and its two files. */
-function ClipCard({ runId, clip }: { runId: string; clip: Clip }) {
+/** One finished clip: its still, its length and size in words, what its checks found, its two files, and where it was published. */
+function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: ReturnType<typeof useRunPublishing> }) {
   const t = useT();
   const locale = useLocale();
   const { files } = useClipsSource();
@@ -271,6 +273,7 @@ function ClipCard({ runId, clip }: { runId: string; clip: Clip }) {
           <span className="sr-only"> {which}</span>
         </a>
       </div>
+      <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} publishing={publishing} />
     </li>
   );
 }

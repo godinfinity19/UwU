@@ -38,7 +38,7 @@ const RETIRED_NAME = [/\bbroker(?:s|ed|age)?\b/i, /سمسار|سمسرة/]
 const NAMES = new Set([
   'UwUMat9', 'UwU', 'Technologies', 'LLC',
   'n8n', 'Make', 'Zapier', 'Albato',
-  'Google', 'Microsoft', 'Meta', 'TikTok', 'YouTube',
+  'Google', 'Microsoft', 'Meta', 'Facebook', 'Instagram', 'TikTok', 'YouTube',
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
   'Contabo', 'Discord', 'Postgres',
   'AES-256-GCM', 'HTTPS', 'TLS',
