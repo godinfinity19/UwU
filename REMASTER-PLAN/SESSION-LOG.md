@@ -6007,6 +6007,62 @@ entries:
     evidence: the push's remote message; gh api dependabot alerts (36 rows); npm ls in app; gh pr list (eight green, vitest 4 red).
 ```
 
+## 2026-11-13 · claude/akhbar-360b68 · before the owner's trial — a pre-flight on customer zero
+
+```yaml
+entries:
+  - kind: measurement
+    what: Before the owner's first clips run, his engine, the media service and both workflows answered, with 167 GB free.
+    why: >-
+      He asked to try the product as an ordinary customer, so the parts he cannot see were checked first, read only.
+      The dashboard and n8n-zero answered 200, the three containers were up, the media service 0.2.1 was healthy, and
+      Content repost and its runs-and-clips workflow were active in n8n.
+    evidence: curl on both health addresses; docker ps, the service's healthz and n8n's SQLite read-only on the server.
+  - kind: mistake
+    what: My first egress probe said YouTube could not be reached through the bought address, and the fault was the probe.
+    why: >-
+      It used Python's default certificate store inside the image, which is empty, so it would have failed even
+      without the address. The same call with certifi's bundle, which yt-dlp and ffmpeg use, answered 204 directly and
+      through the address. I had already told the owner it failed, and corrected it in the same turn. Recorded as ME-98.
+    evidence: three probes (the default store failed even direct; certifi direct 204; certifi through the address 204).
+  - kind: measurement
+    what: The empty store would drop every report the media service sends the control plane, once reports are switched on.
+    why: >-
+      reporting.py posts with urllib's default context, and post() to the dashboard returned 0 from inside the
+      container. Reports are off on customer zero today, so nothing stops now. Registered as BUG-25 and not fixed in
+      this turn, because a fix is a new image and the owner is about to try the current one.
+    evidence: post() returned 0 from inside uwu-media-media-1; the service's start line says reports go to here.
+```
+
+## 2026-11-13 · claude/akhbar-360b68 · the owner's four words on the trial's steps
+
+```yaml
+entries:
+  - kind: rejected
+    what: YouTube's Arabic automatic captions as the only source of a clip's words.
+    why: >-
+      The owner called it catastrophic and illogical, because many videos have no automatic captions and nothing
+      about the product is Arabic only. It was the first try's shortcut (ADR-105), hard-coded as ar-orig and ar in
+      clips/youtube.py. The service will take the captions of the video's own language when YouTube has them, and
+      listen itself when it does not.
+    evidence: the owner's message of 2026-11-13; CAPTION_LANGUAGES in addons/media/uwu_media/clips/youtube.py; PRD-25.
+  - kind: decision
+    what: Publishing proposed to the owner in this order, YouTube, then Facebook and Instagram, then TikTok, each proven by a real post.
+    why: >-
+      He asked for publishing first, platform by platform. YouTube has allowed public uploads from unverified projects
+      since 2026-11-02 and takes a clip in one resumable session; Meta works today for accounts that hold a role on its
+      app; TikTok's Direct Post rules ask the account owner to choose each post's privacy, which he has refused to do
+      by hand, so it comes last with its own decision. Waits for his yes.
+    evidence: docs/research/content-repost-publishing-apis.md, checked twice on 2026-11-10; CONTENT-REPOST-PLAN section 9 answers.
+  - kind: decision
+    what: The archived clip-era OAuth and publishing code is read as reference, not restored.
+    why: >-
+      archive/reels-factory holds TikTok PKCE, the Google and Meta flows, the Page picker and TikTok's creator options,
+      written for a VPS and an n8n publisher. Publishing now leaves from the control plane with the keys kept there
+      (the plan's section 9), so what still matches today's APIs is ported into the new shape.
+    evidence: git ls-tree origin/archive/reels-factory (lib/oauth, lib/publishing, auth/[platform]/callback).
+```
+
 ## 2026-11-13 · UwU/fervent-haibt-2fe061 · SEC-50 — the 36 alerts mapped, measured, and 29 closed in the dev tools
 
 ```yaml
@@ -6023,12 +6079,12 @@ entries:
       local git objects; a script applying the range rule to every copy in the lock (kept in the scratchpad, not committed).
 
   - kind: mistake
-    what: SEC-50 had been worded from npm ls and was wrong in three places (ME-98).
+    what: SEC-50 had been worded from npm ls and was wrong in three places (ME-99).
     why: >-
       undici was placed under dotenvx when all eight alerts are under miniflare, brace-expansion was counted eight and
       is ten, undici four and is eight, and the sentence that no pull request was tied to an alert was wrong for 28 of
       them. It was caught because each alert was checked against each lockfile before anything was built on the row.
-    evidence: ISSUES ME-98; the 36 alert rows against the lock.
+    evidence: ISSUES ME-99; the 36 alert rows against the lock.
 
   - kind: measurement
     what: None of the twelve alerted packages is in the Worker bundle, and only postcss is reachable from the production dependencies.
@@ -6056,12 +6112,22 @@ entries:
       "Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored".
 
   - kind: decision
-    what: The branch takes pull request 13's three commits in by a merge commit before any register is written.
+    what: The branch takes pull request 13's commits in by a merge commit before any register is written, and again when that pull request grew.
     why: >-
-      SEC-50 exists only there, and that branch's banner already spends SEC-50, INF-19, ME-97 and CL-109; writing on
-      plain main would have reused ids, which the register forbids. The merge was clean, and the commits stay the same
-      objects when pull request 13 is merged.
+      SEC-50 exists only there, and that branch's banner already spent SEC-50, INF-19, ME-97 and CL-109; writing on
+      plain main would have reused ids, which the register forbids. The first merge was clean, and the commits stay the
+      same objects when pull request 13 is merged.
     evidence: git log origin/main..origin/claude/akhbar-360b68; the id banner on both branches.
+
+  - kind: deviation
+    what: My mistakes row was renumbered from ME-98 to ME-99 at the second merge, because pull request 13 took ME-98 and BUG-25 for another lesson while this branch was being built.
+    why: >-
+      Two sessions wrote the same register at the same time, which is the collision ADR-047 (one writer per memory
+      file) exists to stop, and a banner read at the start of the work cannot see the other branch's later rows. The
+      other session's numbers stay, mine move, and the banner now reads W-69 and ME-100. Everything that cited the old
+      number was changed in the same merge: the SEC-50 row, the ROADMAP lesson and this block. The first docs commit's
+      message still says ME-98 and is left as written.
+    evidence: git diff of the merge commit on ISSUES.md, ROADMAP.md and this file; origin/claude/akhbar-360b68 at d0065f1.
 
   - kind: decision
     what: The work is two stacked branches, 29 alerts in the first and the last seven in the second, each for its own pull request that the owner merges on his word.
