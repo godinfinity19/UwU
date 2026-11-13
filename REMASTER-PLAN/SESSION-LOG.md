@@ -5992,3 +5992,17 @@ entries:
       the checkout is his and may be in use.
     evidence: git status of the main checkout (behind 39, untracked files only); OWNER_TASKS d-36.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · after the deploy, the push's answer — 36 dependency alerts
+
+```yaml
+entries:
+  - kind: measurement
+    what: GitHub answered the push with 36 open Dependabot alerts on main, all in app/package-lock.json.
+    why: >-
+      Two critical (tinypool under vitest 3.2.7), nineteen high and fifteen medium. By npm ls they sit in build, test
+      and lint tools (OpenNext's build through dotenvx, wrangler's miniflare, eslint, vitest, autoprefixer), which
+      was not measured on the bundle that ships. Registered as SEC-50 and not fixed here, because each fix is a merge
+      to main and that is the owner's word.
+    evidence: the push's remote message; gh api dependabot alerts (36 rows); npm ls in app; gh pr list (eight green, vitest 4 red).
+```
