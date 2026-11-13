@@ -11,6 +11,7 @@ import {
   askForClip,
   askToStart,
   clipTypeOf,
+  hasRunWorkflow,
   MAX_CLIP_BYTES,
   RUN_KEY_CREDENTIAL_ID,
   RUN_WORKFLOW_ID,
@@ -26,6 +27,9 @@ import runDocument from './n8n-workflow.json';
  * signed with the run key that expires in a minute; an answer is kept only as far as a schema with ceilings
  * names it; and a clip is handed on as a stream, its type and length checked before a byte of it passes.
  */
+
+/** The real clock, kept before any test fakes it. */
+const realSetTimeout = globalThis.setTimeout;
 
 const BASE = 'https://n8n.shop.example.com';
 const RUN_KEY = 'b'.repeat(64);
@@ -147,6 +151,69 @@ describe('setRunKey', () => {
     respond(() => json({}));
     expect((await setRunKey({ ...creds, baseUrl: 'ftp://n8n.shop.example.com' }, RUN_KEY)).ok).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('hasRunWorkflow', () => {
+  it('asks n8n’s API for the run workflow by the id the add-on imports it under, with the API key, following no redirect', async () => {
+    respond(() => json({ id: RUN_WORKFLOW_ID, name: RUN_WORKFLOW_NAME, active: true, nodes: [], connections: {} }));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: true, value: true });
+
+    expect(calls).toHaveLength(1);
+    // sample data pinned to a step is the customer's, and is not even asked for
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/workflows/uwuContentRepost?excludePinnedData=true`);
+    expect(calls[0]?.init?.method).toBe('GET');
+    expect(headersOf(calls[0])['X-N8N-API-KEY']).toBe(creds.apiKey);
+    expect(calls[0]?.init?.redirect).toBe('manual');
+  });
+
+  it('answers an engine without it as an answer, never as a failure', async () => {
+    respond(() => json({ message: 'Not Found' }, 404));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: true, value: false });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('asks an n8n that does not know the pinned-data parameter once more without it', async () => {
+    respond((url) => (url.includes('?') ? json({ message: 'request/query must NOT have additional properties' }, 400) : json({ id: RUN_WORKFLOW_ID })));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: true, value: true });
+
+    expect(calls.map((call) => call.url)).toEqual([
+      `${BASE}/api/v1/workflows/uwuContentRepost?excludePinnedData=true`,
+      `${BASE}/api/v1/workflows/uwuContentRepost`,
+    ]);
+    for (const call of calls) expect(headersOf(call)['X-N8N-API-KEY']).toBe(creds.apiKey);
+
+    // a 400 both times is the engine's refusal, said as it is and not asked a third time
+    calls = [];
+    respond(() => json({ message: 'bad request' }, 400));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: false, error: { kind: 'rejected', status: 400, detail: 'bad request' } });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reads nothing of the workflow but its id, and takes an answer about another one for none', async () => {
+    // lists of any length and shape pass unread: the schema names no list, so no ceiling is needed
+    respond(() => json({ id: RUN_WORKFLOW_ID, nodes: Array.from({ length: 5_000 }, () => 'x'), tags: 7, pinData: { a: [1] } }));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: true, value: true });
+
+    respond(() => json({ id: 'someOtherWorkflow' }));
+    expect(await hasRunWorkflow(creds)).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+  });
+
+  it('answers an engine that cannot be asked as its failure', async () => {
+    respond(() => json({ message: 'unauthorized' }, 401));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: false, error: { kind: 'unauthorized' } });
+
+    respond(() => json({ message: 'Forbidden: missing scope workflow:read' }, 403));
+    expect(await hasRunWorkflow(creds)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Forbidden: missing scope workflow:read' } });
+  });
+
+  it('keeps the path an engine is served under, and sends nothing to an address that is not http(s)', async () => {
+    respond(() => json({ id: RUN_WORKFLOW_ID }));
+    await hasRunWorkflow({ ...creds, baseUrl: 'https://shop.example.com/n8n/' });
+    expect(calls[0]?.url).toBe('https://shop.example.com/n8n/api/v1/workflows/uwuContentRepost?excludePinnedData=true');
+
+    expect((await hasRunWorkflow({ ...creds, baseUrl: 'ftp://n8n.shop.example.com' })).ok).toBe(false);
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -429,6 +496,112 @@ describe('askForClip', () => {
 
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect((await res.value.body.getReader().read()).value).toEqual(new Uint8Array([1]));
+  });
+
+  /** The real clock's next turn, whatever the fake one says: every promise already on its way has settled by then. */
+  const nextTurn = (): Promise<void> => new Promise((resolve) => realSetTimeout(resolve, 0));
+
+  /** What a promise has come to by the real clock's next turn: its value, the words it failed with, or that it still waits. */
+  const STILL_WAITING = 'still waiting';
+  async function settledNow<T>(pending: Promise<T>): Promise<T | string> {
+    let outcome: T | string = STILL_WAITING;
+    pending.then(
+      (value) => {
+        outcome = value;
+      },
+      (error: unknown) => {
+        outcome = `failed: ${error instanceof Error ? error.message : String(error)}`;
+      },
+    );
+    await nextTurn();
+    return outcome;
+  }
+
+  it('gives a refusal ten seconds in all to say why, then lets go of it: one that never ends, and one that trickles', async () => {
+    vi.useFakeTimers();
+    const silent = (cancelled: () => void) => new ReadableStream<Uint8Array>({ cancel: cancelled });
+    const trickling = (cancelled: () => void) =>
+      new ReadableStream<Uint8Array>({
+        // a space every four seconds: never quiet for long, never done
+        pull: (controller) => new Promise<void>((resolve) => setTimeout(() => resolve(controller.enqueue(new Uint8Array([32]))), 4_000)),
+        cancel: cancelled,
+      });
+    for (const body of [silent, trickling]) {
+      let cancelled = false;
+      let knocked: () => void = () => undefined;
+      const reached = new Promise<void>((resolve) => {
+        knocked = resolve;
+      });
+      vi.stubGlobal('fetch', () => {
+        knocked();
+        return Promise.resolve(new Response(body(() => (cancelled = true)), { status: 500 }));
+      });
+      const pending = askForClip(door, '42', 'clip-1.mp4');
+      // the token is signed on the real clock first; once the engine is knocked on, its refusal is being read
+      await reached;
+      await nextTurn();
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(await settledNow(pending)).toBe(STILL_WAITING);
+      await vi.advanceTimersByTimeAsync(1_000);
+      // settled by the limit itself, with the status the engine gave and none of its words
+      expect(await settledNow(pending)).toEqual({ ok: false, error: { kind: 'rejected', status: 500, detail: '' } });
+      expect(cancelled).toBe(true);
+    }
+  });
+
+  it('stops a clip whose engine sends nothing for a minute while it is read, with its length declared or not, and lets go of it', async () => {
+    vi.useFakeTimers();
+    const lengths: Record<string, string>[] = [{ 'content-type': 'video/mp4', 'content-length': '50000000' }, { 'content-type': 'video/mp4' }];
+    for (const headers of lengths) {
+      let cancelled = false;
+      const quiet = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2]));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      respond(() => file(quiet, headers));
+      const res = await askForClip(door, '42', 'clip-1.mp4');
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+
+      const reader = res.value.body.getReader();
+      expect((await reader.read()).value).toEqual(new Uint8Array([1, 2]));
+      const next = reader.read();
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(await settledNow(next)).toBe(STILL_WAITING);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await settledNow(next)).toBe('failed: The engine sent nothing for 60 s.');
+      expect(cancelled).toBe(true);
+    }
+  });
+
+  it('never takes a reader that takes its time for an engine gone quiet: only a read that waits on the engine is timed', async () => {
+    vi.useFakeTimers();
+    const chunks = [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])];
+    const ready = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks.shift();
+        if (chunk) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    respond(() => file(ready, { 'content-type': 'video/mp4' }));
+    const res = await askForClip(door, '42', 'clip-1.mp4');
+    if (!res.ok) throw new Error('the clip was refused');
+
+    const reader = res.value.body.getReader();
+    const received: number[] = [];
+    for (;;) {
+      // the person's side reads one piece every five minutes
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      const { done, value } = await reader.read();
+      if (done) break;
+      received.push(...value);
+    }
+    expect(received).toEqual([1, 2, 3]);
   });
 });
 

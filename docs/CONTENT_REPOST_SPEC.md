@@ -13,9 +13,9 @@
 | The media service: runs one at a time, reports, wakes the engine, ends a run a restart cut short | **built** |
 | The server check, the service's first kind of run | **built**, run on customer zero |
 | The thin n8n workflow | **built**, installed and published on customer zero's n8n |
-| **A clips run**, the second kind (ADR-105): one YouTube link in, up to three vertical captioned clips out | **built** without a language model, run on customer zero on 2026-11-13: run 7 made two clips of three in 7.5 minutes (one section refused by YouTube's bot check, `W-56`); after one page request a run, run 14 made all three (63, 60 and 59 s, about 77 MB each) in 10.6 minutes |
+| **A clips run**, the second kind (ADR-105): one YouTube link in, up to three vertical captioned clips out | **built** without a language model, run on customer zero on 2026-11-13: run 7 made two clips of three in 7.5 minutes (one section refused by YouTube's bot check, `W-56`); after one page request a run, run 14 made all three (63, 60 and 59 s, about 77 MB each) in 10.6 minutes; on service 0.2.1, run 16 made all three (65, 62 and 63 s, 51 to 56 MB) in 15.0 minutes, its sections fetched with YouTube's certificate checked, and was read back after a restart of the service |
 | The runs-and-clips workflow: the control plane asks the engine where a run is and for one of its clips | **built**, installed on customer zero's n8n; a 90 MB clip came back through it whole in 3 s |
-| The dashboard: "Set up", a link and "Make clips", the run's bar, its clips to watch and download | built in the working tree, not deployed (needs the merge, `0019` on production and a Deploy, each with the owner's word) |
+| The dashboard: "Set up", a link and "Make clips", the run's bar, its clips to watch and download | **built**; the card shows a connection when its engine holds the run workflow, or when the template was set up on it and its engine has not said otherwise; it offers "Set up again" where a door refuses the key, and says to turn the workflow on where its start door is missing. `0019` is on production since 2026-11-13; the Deploy follows the merge of pull request 2, both at the owner's word |
 | Installing from the dashboard | "Set up" writes the run key into the engine's credential; the workflows and the service are still installed by `install.sh`; the template stays `soon` in the catalogue |
 | Listening (our recogniser), the voice cleaner, `dynamic`, Gemini's words and English | not in the first try (ADR-105): YouTube's words stand in for listening, the render's own chain for the cleaner |
 
@@ -121,6 +121,8 @@ Per install, in `workflow_installs.config`, edited in the template's settings in
 - The service runs as its own user on a read-only root with every capability dropped; its secrets are files, never variables; it publishes no port.
 - A request without the shared key gets 401 and nothing else, whatever its address; the one exception is `GET /healthz`, which answers `{ ok: true }` and nothing more (the version is in the service's own log). A request Python's HTTP server cannot read or route at all (an unknown method, a broken request line) is answered by that server, 501 or 400, before any key is checked. A body is refused past 64 KB before it is read; a silent connection is dropped after ten seconds.
 - ffmpeg is always run from a list of arguments, never a shell line, and its own messages stay in the run's folder.
+- A clips run reaches YouTube only through the address bought for the server, written with `http://` in lowercase (ffmpeg ignores any other spelling and would use the server's own address, so the service refuses it at start). The customer's link never reaches yt-dlp: its id does. Section downloads check YouTube's certificate against the bundle the image carries.
+- The control plane streams a clip to the browser no faster than the browser reads it (ADR-106), and never holds one whole.
 - The control plane refuses a report it does not recognise, drops any member the contract does not name, and stores the organisation the connection names, never one the body names.
 - The workflow types no secret into a node: every key is a stored credential. No key travels to the engine, so what it keeps of a run (its request headers, for a waiting, a failed and a just-finished run) holds only a token that has expired. What stays weak is ISSUES `W-46`.
 
@@ -133,6 +135,13 @@ Per install, in `workflow_installs.config`, edited in the template's settings in
 | The control plane is slow or down | the run is unaffected; only the newest event is retried; the bar goes quiet, then catches up |
 | The service never wakes the workflow | the wait runs out after three hours and the engine's run fails |
 | Two reports arrive out of order | the newer stays; the bar never moves back |
+| A clip fails a step of a clips run | it is dropped and named with a plain word; the other clips go on; the run fails only when none is left |
+| The service restarts after a run has ended | the run's clips are still listed and handed out: its result is kept on disk beside them |
+| The engine stops taking the dashboard's key (an install run with `--new-keys`, a credential changed by hand) | the card says so and offers "Set up again" to a role that can manage engines |
+| The run workflow is in the engine but turned off (its start door answers 404) | the card says to turn "Content repost" on under "In your engines"; setting up again would not help |
+| The engine no longer holds the run workflow | the card is not shown for that connection, and nothing is written to or started on that engine |
+| The engine cannot be asked when the page opens | asked once more after six seconds; a connection the template was set up on keeps its card meanwhile, one never set up is not offered |
+| A run id comes back (the engine reinstalled or restored) | the earlier run's folder is cleared before the new run starts: none of its clips, log or result is read or handed out as the new run's |
 
 ## 9. Tickets, in order
 

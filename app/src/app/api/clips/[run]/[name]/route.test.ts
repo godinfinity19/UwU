@@ -20,6 +20,7 @@ const INSTALL = '66666666-6666-4666-8666-666666666666'
 const RUN = '77777777-7777-4777-8777-777777777777'
 const FOREIGN_RUN = '77777777-7777-4777-8777-000000000001'
 const UNLINKED_RUN = '77777777-7777-4777-8777-000000000002'
+const CHECK_RUN = '77777777-7777-4777-8777-000000000003'
 const STORED_HOST = 'https://n8n.shop.example.com'
 const API_KEY = 'the-shop-key' // made up: the secret gate reads a longer, random-looking value as a real key
 const WEBHOOK_SECRET = 'the shop webhook secret'
@@ -90,6 +91,12 @@ beforeEach(() => {
     run(),
     run({ id: FOREIGN_RUN, org_id: OTHER_ORG, engine_run_id: '43' }),
     run({ id: UNLINKED_RUN, install_id: null, engine_run_id: '44' }),
+    // a server check goes through the same engine workflow, so it is linked to the clips install too
+    run({
+      id: CHECK_RUN,
+      engine_run_id: '45',
+      progress: { seq: 6, receivedAt: '2026-11-13T10:00:30.000Z', floor: 1, stages: [{ id: 'tools', expected: 2, state: 'done', elapsed: 1 }] },
+    }),
   ]
 })
 afterEach(() => {
@@ -148,9 +155,9 @@ describe('GET /api/clips/[run]/[name]', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('answers 404 for a run of another organisation, of another workflow, or an id that is not one', async () => {
+  it('answers 404 for a run of another organisation, of another workflow, a server check, or an id that is not one', async () => {
     engineAnswers(() => video())
-    for (const id of [FOREIGN_RUN, UNLINKED_RUN, '42', 'not-a-run']) {
+    for (const id of [FOREIGN_RUN, UNLINKED_RUN, CHECK_RUN, '42', 'not-a-run']) {
       expect((await ask(id, 'clip-1.mp4')).status).toBe(404)
     }
     expect(calls).toHaveLength(0)

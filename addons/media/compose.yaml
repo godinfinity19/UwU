@@ -10,14 +10,15 @@
 #   UWU_SECRETS_DIR      a folder only uid 10001 can read, holding `media.key`
 #   UWU_REPORT_URL, UWU_REPORT_SECRET_FILE   the control plane's run-event address for this connection and
 #                        the file with its signing secret; both empty until the connection exists there
-#   UWU_EGRESS_PROXY     http://host:port of the address bought for this server: every request a clips run
-#                        makes to YouTube goes through it; empty, and a clips run fails at its first stage
+#   UWU_EGRESS_PROXY     http://host:port of the address bought for this server, `http://` in lowercase: every
+#                        request a clips run makes to YouTube goes through it; empty, and a clips run fails at
+#                        its first stage. An install given none keeps the one already here
 name: uwu-media
 
 services:
   media:
     build: .
-    image: uwu-media:0.2.0
+    image: uwu-media:0.2.1
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

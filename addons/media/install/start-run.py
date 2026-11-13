@@ -11,6 +11,10 @@ It asks the engine, as the control plane will: with a token signed with the run 
 minute. The key is read from its file, never from a command line, and is never sent. Then it prints each
 report the media service wrote for that run until the run ends.
 
+That key, `run.key`, opens the doors only until the dashboard's "Set up" writes its own run key into the
+engine (ADR-105); after that the engine refuses this tool's token, and runs are started from the dashboard.
+`install.sh --new-keys` puts run.key back into the engine, and the dashboard's Set up is then needed again.
+
 The engine's container is read as `install.sh` reads it: `UWU_ENGINE_CONTAINER`, or `n8n-n8n-1` without
 it. An install given another container needs the same variable here.
 """

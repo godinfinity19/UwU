@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import shutil
 import tempfile
 import threading
 import time
@@ -284,6 +285,179 @@ class RunsTest(unittest.TestCase):
         while not woken and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertEqual([(run.id, run.status, run.error) for run in woken], [('3', 'failed', 'render: interrupted')], 'the cut-short run still ends')
+
+    def test_a_log_whose_last_line_a_crash_cut_inside_a_letter_is_still_read(self) -> None:
+        self.folder('3', 3.0, 'running')
+        with open(self.home / 'runs' / '3' / 'events.jsonl', 'ab') as log:
+            log.write('{"at":"2026-11-11T19:10:06.000Z","event":{"workflowName":"تجربة'.encode('utf-8')[:-1])
+        self.assertEqual(self.service().recover(), 1, 'the lines before it are read, and the run is ended')
+        ended = self.finish()
+        self.assertEqual((ended.id, ended.error), ('3', 'render: interrupted'))
+
+    def test_an_end_said_after_a_cut_line_is_on_a_line_of_its_own_and_is_read_back(self) -> None:
+        self.folder('3', 3.0, 'running')
+        with open(self.home / 'runs' / '3' / 'events.jsonl', 'ab') as log:
+            log.write(b'{"at":"2026-11-11T19:10:06.000Z","event":{"runId":"3","sta')  # a crash cut this line: it has no end
+        self.assertEqual(self.service().recover(), 1)
+        self.finish()
+
+        again = self.service()  # and the service starts a second time
+        self.assertEqual(again.recover(), 0)
+        view = again.view('3')
+        self.assertIsNotNone(view, 'joined to the cut line, the end could not be read and the run would not be found')
+        self.assertEqual((view['status'], view['error']), ('failed', 'render: interrupted'))
+
+    def test_a_restart_acts_on_a_folder_only_under_its_own_name(self) -> None:
+        self.folder('3', 3.0, 'running')
+        self.folder('5', 5.0, 'running')
+        about_file = self.home / 'runs' / '5' / 'run.json'
+        about = json.loads(about_file.read_text(encoding='utf-8'))
+        # the id a run.json holds would name the folder its end is written into and its working files removed from
+        about_file.write_text(json.dumps({**about, 'id': '../outside'}), encoding='utf-8')
+
+        self.assertEqual(self.service().recover(), 1, 'only the folder that holds its own run is ended')
+        self.assertEqual(self.finish().id, '3')
+        self.assertFalse((self.home / 'outside').exists(), 'and nothing is written outside the runs folder')
+        self.assertFalse((self.home / 'runs' / '5' / runs_module.ENDED).exists())
+
+    def test_a_restart_removes_the_working_files_of_a_run_it_cut_short_and_keeps_its_clips(self) -> None:
+        self.steps.go.clear()
+        self.runs.accept(ask('77'))
+        self.assertTrue(self.steps.working.wait(5))
+        folder = self.home / 'runs' / '77'
+        (folder / runs_module.WORK / 'clip-1').mkdir(parents=True)
+        (folder / runs_module.WORK / 'clip-1' / 'section.mkv').write_bytes(b'\x1aE\xdf\xa3' * 1000)
+        (folder / 'out').mkdir()
+        (folder / 'out' / 'clip-1.mp4').write_bytes(b'a finished clip')
+
+        self.assertEqual(self.service().recover(), 1)
+        self.finish()
+        self.assertFalse((folder / runs_module.WORK).exists(), 'its working files went with it')
+        self.assertTrue((folder / 'out' / 'clip-1.mp4').is_file(), 'a finished clip stays')
+        self.steps.go.set()
+        self.finish(2)  # the service that was cut short is, in this test, still alive: let it finish writing
+
+    # The dashboard lists a past run's clips, and asks about a run long after it ended. A restart forgets every run it
+    # held in mind, so a run that ended before it is read back from its folder: its log's last event and its result.
+
+    def test_a_run_that_ended_before_a_restart_is_still_answered_with_its_result(self) -> None:
+        self.runs.accept(ask('41', clips=2))
+        self.finish()
+        before = self.runs.view('41')
+
+        restarted = self.service()  # a second service over the same home, as a restart is
+        self.assertEqual(restarted.recover(), 0)
+        after = restarted.view('41')
+        self.assertIsNotNone(after, 'a run that ended before the restart is found')
+        self.assertEqual((after['status'], after['error'], after['kind'], after['result']), ('succeeded', None, 'steps', {'clips': 2}))
+        for name in ('runId', 'workflowId', 'workflowName', 'startedAt', 'finishedAt'):
+            self.assertEqual(after[name], before[name], name)
+        self.assertEqual(after['progress']['stages'], before['progress']['stages'])
+        self.assertEqual(restarted.view('41'), after, 'and it reads the same every time')
+
+    def test_a_failed_run_and_one_a_restart_cut_short_are_read_back_as_they_ended(self) -> None:
+        self.steps.fail_with = Failed('low-space')
+        self.runs.accept(ask('41'))
+        self.finish()
+        self.steps.fail_with = None
+        self.steps.go.clear()
+        self.steps.working.clear()
+        self.runs.accept(ask('42'))
+        self.assertTrue(self.steps.working.wait(5))
+        self.assertEqual(self.service().recover(), 1)
+        self.finish(2)
+
+        again = self.service()  # and the service starts a second time
+        self.assertEqual(again.recover(), 0)
+        ended = {run_id: {name: again.view(run_id)[name] for name in ('status', 'error', 'result')} for run_id in ('41', '42')}
+        self.assertEqual(ended, {
+            '41': {'status': 'failed', 'error': 'render: low-space', 'result': {}},
+            '42': {'status': 'failed', 'error': 'render: interrupted', 'result': {}},
+        })
+        self.steps.go.set()
+        self.finish(3)  # the service that was cut short is, in this test, still alive: let it finish writing
+
+    def test_a_runs_result_is_on_disk_whole_before_its_end_is_noted(self) -> None:
+        noted: list[object] = []
+        really = Runs._mark_ended
+
+        def noting(runs: Runs, run_id: str) -> None:
+            noted.append(json.loads((self.home / 'runs' / run_id / runs_module.RESULT).read_text(encoding='utf-8')))
+            really(runs, run_id)
+
+        with mock.patch.object(Runs, '_mark_ended', noting):
+            self.runs.accept(ask('41', clips=3))
+            self.finish()
+        self.assertEqual(noted, [{'clips': 3}])
+        self.assertEqual(sorted(path.name for path in (self.home / 'runs' / '41').iterdir()),
+                         sorted([runs_module.ENDED, 'events.jsonl', runs_module.RESULT, 'run.json']), 'nothing half-written is left beside it')
+
+    def test_an_id_used_again_never_shows_the_result_of_the_run_that_ended_under_it(self) -> None:
+        self.folder('41', 1.0, 'succeeded', ended=True)
+        (self.home / 'runs' / '41' / runs_module.RESULT).write_text('{"clips": 9}', encoding='utf-8')
+        self.steps.go.clear()
+        self.runs.accept(ask('41'))
+        self.assertTrue(self.steps.working.wait(5))
+        self.assertFalse((self.home / 'runs' / '41' / runs_module.RESULT).exists(), 'it went with the earlier run\'s mark')
+        self.steps.go.set()
+        self.finish()
+
+    def test_an_id_used_again_hands_out_and_reads_back_nothing_the_earlier_run_left(self) -> None:
+        self.folder('41', 1.0, 'succeeded', ended=True)
+        folder = self.home / 'runs' / '41'
+        (folder / runs_module.OUT).mkdir()
+        (folder / runs_module.OUT / 'clip-3.mp4').write_bytes(b'a clip the earlier run kept')
+        (folder / runs_module.WORK / 'clip-3').mkdir(parents=True)
+        self.assertIsNotNone(self.runs.finished_file('41', 'clip-3.mp4'))
+
+        self.runs.accept(ask('41'))  # this run keeps no clip 3
+        self.finish()
+        self.assertIsNone(self.runs.finished_file('41', 'clip-3.mp4'), 'the earlier run\'s clip is not handed out as this one\'s')
+        self.assertFalse((folder / runs_module.WORK).exists())
+        log = (folder / 'events.jsonl').read_text(encoding='utf-8')
+        self.assertNotIn('2026-11-11T19:10:05.000Z', log, 'and its log begins with this run: no line of the earlier one is left to be read as its own')
+        self.assertEqual(self.service().view('41')['status'], 'succeeded')
+
+    def test_a_past_run_whose_folder_cannot_be_read_back_is_not_found(self) -> None:
+        runs_folder = self.home / 'runs'
+        self.folder('1', 1.0, 'succeeded', ended=True)  # it ended before results were kept on disk
+        self.folder('2', 2.0, 'succeeded', ended=True)
+        (runs_folder / '2' / runs_module.RESULT).write_text('{"clips": ', encoding='utf-8')
+        self.folder('3', 3.0, 'succeeded', ended=True)
+        (runs_folder / '3' / runs_module.RESULT).write_text('{}', encoding='utf-8')
+        (runs_folder / '3' / 'run.json').write_text('not a run', encoding='utf-8')
+        self.folder('4', 4.0, 'running', ended=True)  # its last event that can be read is no end
+        (runs_folder / '4' / runs_module.RESULT).write_text('{}', encoding='utf-8')
+        self.folder('5', 5.0, 'succeeded')  # its end was never noted
+        (runs_folder / '5' / runs_module.RESULT).write_text('{}', encoding='utf-8')
+        self.folder('6', 6.0, 'succeeded', ended=True)
+        (runs_folder / '6' / runs_module.RESULT).write_text('[]', encoding='utf-8')
+
+        restarted = self.service()
+        for run_id in ('1', '2', '3', '4', '5', '6', '7', '../runs/1', '1\n'):
+            self.assertIsNone(restarted.view(run_id), repr(run_id))
+        self.folder('7', 7.0, 'succeeded', ended=True)
+        (runs_folder / '7' / runs_module.RESULT).write_text('{"clips": []}', encoding='utf-8')
+        self.assertEqual(restarted.view('7')['result'], {'clips': []}, 'and one that can be read is found')
+
+    def test_a_past_run_is_read_back_only_from_the_folder_that_is_its_own(self) -> None:
+        runs_folder = self.home / 'runs'
+        self.folder('7', 7.0, 'succeeded', ended=True)
+        (runs_folder / '7' / runs_module.RESULT).write_text('{"clips": []}', encoding='utf-8')
+        restarted = self.service()
+        self.assertIsNotNone(restarted.view('7'))
+        # an id is matched whole before any folder is looked in: no other spelling of a path reaches folder 7
+        for run_id in ('./7', '7/', '../runs/7', '7\n'):
+            self.assertIsNone(restarted.view(run_id), repr(run_id))
+        # a folder holding another run's facts answers for neither: its name is not that run's id
+        shutil.copytree(runs_folder / '7', runs_folder / '8')
+        self.assertIsNone(restarted.view('8'))
+        # and a run whose log ends on another run's event is not read back as having ended that way
+        self.folder('9', 9.0, 'succeeded', ended=True)
+        (runs_folder / '9' / runs_module.RESULT).write_text('{"clips": []}', encoding='utf-8')
+        self.assertIsNotNone(restarted.view('9'))
+        shutil.copyfile(runs_folder / '7' / 'events.jsonl', runs_folder / '9' / 'events.jsonl')
+        self.assertIsNone(restarted.view('9'))
 
 
 if __name__ == '__main__':

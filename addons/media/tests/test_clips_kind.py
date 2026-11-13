@@ -22,11 +22,15 @@ def moments(count: int) -> list[SimpleNamespace]:
 
 
 class Steps:
-    """Fakes for every step, recording the order they were called in. `fail` maps (step, clip number) to a word."""
+    """Fakes for every step, recording the order they were called in. `fail` maps (step, clip number) to a word;
+    `no_poster` names the clips whose poster ffmpeg leaves unwritten while saying it succeeded."""
 
-    def __init__(self, count: int = 3, fail: dict | None = None, checks: dict | None = None) -> None:
+    def __init__(self, count: int = 3, fail: dict | None = None, checks: dict | None = None, no_poster: tuple = ()) -> None:
         self.calls: list[str] = []
-        self.count, self.fail, self.checks = count, fail or {}, checks or {}
+        self.count, self.fail, self.checks, self.no_poster = count, fail or {}, checks or {}, set(no_poster)
+        self.rendered: list[Path] = []
+        self.measured: list[tuple[Path, dict]] = []
+        self.facts_handed: list[Path | None] = []
 
     def _number(self, path: Path) -> int:
         return int(next(part for part in reversed(path.parts) if part.startswith('clip-')).split('-')[1].split('.')[0])
@@ -38,17 +42,26 @@ class Steps:
             raise Failed(word)
 
     def patches(self) -> list:
-        def fetch_section(video, start, end, target, proxy, **_):
+        def fetch_section(video, start, end, target, proxy, **kw):
+            self.facts_handed.append(kw.get('facts'))
             self._maybe_fail('fetch', Path(target))
             Path(target).write_bytes(b'section')
 
         def render(source, target, layout, framing, intervals, captions, work, tight, **kw):
+            Path(target).write_bytes(b'half a clip')  # what ffmpeg leaves behind when it stops partway
+            self.rendered.append(Path(target))
             self._maybe_fail('render', Path(target))
             kw['progress'](0.5)
             Path(target).write_bytes(b'x' * 1000)
 
+        def measure(video, **kw):
+            self.measured.append((Path(video), kw))
+            return {'n': self._number(Path(video)), 'duration': 68.4}
+
         def poster(args, **_):
-            Path(args[-1]).write_bytes(b'jpg')
+            self._maybe_fail('poster', Path(args[-1]))
+            if self._number(Path(args[-1])) not in self.no_poster:
+                Path(args[-1]).write_bytes(b'jpg')
 
         def verdict(measured):
             return self.checks.get(measured['n'], [])
@@ -67,7 +80,7 @@ class Steps:
                 start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4)),
             mock.patch.object(kind.framing, 'plan', lambda media, *a, **k: self._maybe_fail('frame', Path(media)) or {'follow': [0, 0, 1214, 2160]}),
             mock.patch.object(kind.render, 'render', render),
-            mock.patch.object(kind.inspect, 'measure', lambda video: {'n': self._number(Path(video)), 'duration': 68.4}),
+            mock.patch.object(kind.inspect, 'measure', measure),
             mock.patch.object(kind.inspect, 'verdict', verdict),
             mock.patch.object(kind.media, 'run', poster),
         ]
@@ -126,6 +139,44 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual([(c['n'], c['checks']) for c in result['clips']], [(1, ['loudness-off']), (2, [])])
         self.assertEqual(result['dropped'], [{'n': 3, 'stage': 'inspect', 'why': 'no-sound'}])
         self.assertFalse((folder / 'out' / 'clip-3.mp4').exists())
+
+    def test_a_clip_is_made_among_the_working_files_and_reaches_out_only_once_it_has_passed(self):
+        steps = Steps()
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)
+        made = steps.rendered + [video for video, _ in steps.measured]
+        self.assertEqual(len(made), 6)
+        for path in made:
+            self.assertTrue(path.is_relative_to(folder / 'work'), path)
+        self.assertEqual(sorted(path.name for path in (folder / 'out').iterdir()),
+                         ['clip-1.jpg', 'clip-1.mp4', 'clip-2.jpg', 'clip-2.mp4', 'clip-3.jpg', 'clip-3.mp4'])
+        self.assertEqual([(c['file'], c['poster'], c['bytes']) for c in result['clips']],
+                         [('clip-1.mp4', 'clip-1.jpg', 1000), ('clip-2.mp4', 'clip-2.jpg', 1000), ('clip-3.mp4', 'clip-3.jpg', 1000)])
+
+    def test_a_dropped_clip_leaves_no_file_in_out_whatever_step_dropped_it(self):
+        steps = Steps(count=5, fail={('render', 1): 'ffmpeg-stopped', ('poster', 3): 'ffmpeg-stopped'},
+                      checks={2: ['no-sound']}, no_poster=(4,))
+        clips, run, folder, work = self.start(steps, given={'link': LINK, 'count': 5})
+        result = clips.do(work)
+        self.assertEqual(result['dropped'], [
+            {'n': 1, 'stage': 'render', 'why': 'ffmpeg-stopped'},  # half a clip was written
+            {'n': 2, 'stage': 'inspect', 'why': 'no-sound'},
+            {'n': 3, 'stage': 'inspect', 'why': 'ffmpeg-stopped'},  # its poster could not be made
+            {'n': 4, 'stage': 'inspect', 'why': 'no-picture'},  # ffmpeg said it made the poster, and there is none
+        ])
+        self.assertEqual(sorted(path.name for path in (folder / 'out').iterdir()), ['clip-5.jpg', 'clip-5.mp4'])
+
+    def test_what_the_check_of_a_clip_says_goes_to_the_runs_tool_log(self):
+        steps = Steps(count=1)
+        clips, run, folder, work = self.start(steps)
+        clips.do(work)
+        self.assertEqual([kw.get('log') for _, kw in steps.measured], [folder / 'tools.log'])
+
+    def test_each_section_is_fetched_from_the_facts_the_run_fetched_once(self):
+        steps = Steps()
+        clips, run, folder, work = self.start(steps)
+        clips.do(work)
+        self.assertEqual(steps.facts_handed, [kind.youtube.facts_file(folder / 'work')] * 3)
 
     def test_a_link_that_is_not_text_fails_at_the_first_stage(self):
         clips, run, folder, work = self.start(Steps(), given={'link': 42})

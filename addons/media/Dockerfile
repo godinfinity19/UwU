@@ -37,8 +37,10 @@ COPY --from=tools /opt/bin/deno /usr/local/bin/deno
 COPY --from=tools /opt/models /srv/models
 # Cairo Bold, the Arabic captions' face the owner approved on the first clips (SIL Open Font License, beside it).
 COPY fonts/ /usr/local/share/fonts/uwu/
+# certifi's bundle is what ffmpeg checks YouTube's certificate against when it fetches a section (clips/youtube.py):
+# an image without it fails here, not at a customer's run.
 RUN fc-cache -f \
-    && /opt/venv/bin/python3 -c 'import cv2, numpy, yt_dlp; print("tools:", cv2.__version__, numpy.__version__, yt_dlp.version.__version__)' \
+    && /opt/venv/bin/python3 -c 'import certifi, cv2, numpy, yt_dlp; print("tools:", cv2.__version__, numpy.__version__, yt_dlp.version.__version__, certifi.where())' \
     && deno --version
 
 WORKDIR /srv

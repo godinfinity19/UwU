@@ -5,14 +5,15 @@ import { z } from 'zod';
 import { fail, readFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import type { EngineError } from '@/lib/engines';
-import type { Door } from '@/lib/templates/content-repost/engine';
+import { readRunProgress } from '@/lib/progress/schema';
+import { hasRunWorkflow, type Door } from '@/lib/templates/content-repost/engine';
 import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
-import { isolate } from '@/lib/text';
+import { oneLine } from '@/lib/text';
 import type { WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, isFailure, reachConnection, type Reached, type Session } from '../engines/access';
+import { engineFailure, isFailure, reachConnection, session, type Reached, type Session } from '../engines/access';
 
-import { CLIPS_TEMPLATE } from './clips-model';
+import { CLIPS_TEMPLATE, isClipsProgress } from './clips-model';
 
 /**
  * ── The steps the clips actions and the clip route share ────────────────────
@@ -31,9 +32,25 @@ const NOT_FOUND = 404;
 /** A connection reached for this template: its row and key (`access.ts`), and its doors with the run key. */
 export type Opened = { readonly reached: Reached; readonly door: Door };
 
+/** The caller, any member, and whether their role may keep what an engine says of a run. */
+export type Reader = Session & { readonly mayKeep: boolean };
+
+/**
+ * The caller for a read anyone in the organization may make, and whether they may keep what it finds: writing
+ * a run's state is what a sync does, and a sync asks `runs.sync`. A viewer only looks.
+ */
+export async function readerSession(): Promise<Reader | Failure> {
+  const keeper = await session('runs.sync');
+  if (!isFailure(keeper)) return { ...keeper, mayKeep: true };
+  if (keeper.key !== 'err.forbidden') return keeper;
+  const reader = await session();
+  return isFailure(reader) ? reader : { ...reader, mayKeep: false };
+}
+
 /**
  * A stored run of this template in the caller's organization: the run, and an install of the content-repost
- * template it belongs to. A run of any other workflow is not found here.
+ * template it belongs to. A run of any other workflow is not found here, and neither is a server check: it goes
+ * through the same engine workflow, so it is linked to the same install, and its stages tell it apart.
  */
 export async function findClipsRun(s: Session, runId: unknown): Promise<WorkflowRunRow | Failure> {
   // any id Postgres accepts: the seeded organisation's ids carry no RFC version (BUG-18)
@@ -42,7 +59,7 @@ export async function findClipsRun(s: Session, runId: unknown): Promise<Workflow
 
   const { data: run, error } = await s.supabase.from('workflow_runs').select('*').eq('org_id', s.orgId).eq('id', id.data).maybeSingle();
   if (error) return readFailed('clips', 'workflow_runs', error);
-  if (!run?.install_id) return fail('clips.err.notFound');
+  if (!run?.install_id || !isClipsProgress(readRunProgress(run.progress))) return fail('clips.err.notFound');
 
   const { data: install, error: installError } = await s.supabase
     .from('workflow_installs')
@@ -58,22 +75,38 @@ export async function findClipsRun(s: Session, runId: unknown): Promise<Workflow
 /**
  * A connection of the caller's organization reached (`reachConnection`: re-vetted, paced, its key decrypted)
  * with the run key derived from its webhook secret, for the one engine call that follows. Only an n8n engine
- * runs this template, and only a connection with a webhook secret has a run key.
+ * runs this template, and only a connection with a webhook secret has a run key: one made before connections
+ * had one is connected again, since setting it up again would never help.
  */
 export async function openDoor(s: Session, connectionId: unknown): Promise<Opened | Failure> {
   const reached = await reachConnection(s, connectionId);
   if (isFailure(reached)) return reached;
   const { row } = reached;
   if (row.engine !== 'n8n') return fail('clips.err.notN8n');
-  if (!row.webhook_secret_ciphertext) return fail('clips.err.notSetUp');
+  if (!row.webhook_secret_ciphertext) return fail('clips.err.reconnect');
   const runKey = await deriveRunKey(decryptSecret(row.webhook_secret_ciphertext));
   return { reached, door: { baseUrl: row.base_url, runKey } };
 }
 
 /**
+ * Clips are made only on an engine that holds the run workflow, which the media add-on installs with its
+ * service: asked of the engine before a key is written to it or a run is started, so neither is ever done where
+ * the template cannot work. Null when it holds it.
+ */
+export async function requireRunWorkflow(reached: Reached): Promise<Failure | null> {
+  const held = await hasRunWorkflow(reached.creds);
+  if (!held.ok) return engineFailure(held.error);
+  return held.value ? null : fail('clips.err.notInstalled');
+}
+
+/**
  * What a person reads when a door refused or failed. A door that refuses the token (401, 403) holds another
- * run key, and the start door missing (404) is a template not set up: both are set up again. A run the engine
- * does not know is not found. The network's own failures keep the engine's words (`engineFailure`).
+ * run key: clips are set up again. The start door missing (404) on an engine that holds the run workflow (it
+ * was asked a moment before, `requireRunWorkflow`) is a workflow that is not listening, turned off in the
+ * engine: no key cures that, so it is said for what it is. A run the engine does not know is not found. Any
+ * other answer is said in words of our own: what the engine or the media service behind it said goes to the
+ * server's log, never to the page. The network's own failures keep their words (`engineFailure`): they are
+ * the transport's, not the engine's.
  */
 export function doorFailure(error: EngineError, door: 'start' | 'view'): Failure {
   switch (error.kind) {
@@ -81,11 +114,17 @@ export function doorFailure(error: EngineError, door: 'start' | 'view'): Failure
     case 'forbidden':
       return fail('clips.err.notSetUp');
     case 'rejected':
-      if (error.status === NOT_FOUND) return fail(door === 'start' ? 'clips.err.notSetUp' : 'clips.err.notFound');
-      return fail('clips.err.engine', { detail: isolate(error.detail || `HTTP ${error.status}`) });
+      if (error.status === NOT_FOUND) return fail(door === 'start' ? 'clips.err.switchedOff' : 'clips.err.notFound');
+      return engineSaid(door, `HTTP ${error.status}`, error.detail);
     case 'malformed':
-      return fail('clips.err.engine', { detail: isolate(error.detail) });
+      return engineSaid(door, 'in an unexpected shape', error.detail);
     default:
       return engineFailure(error);
   }
+}
+
+/** The door's answer kept for the server's log, one line of it; the page reads only that the engine could not. */
+function engineSaid(door: 'start' | 'view', answered: string, detail: string): Failure {
+  console.error(`[clips] the ${door} door answered ${answered}:`, oneLine(detail));
+  return fail('clips.err.engine');
 }

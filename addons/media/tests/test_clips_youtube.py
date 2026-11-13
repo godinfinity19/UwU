@@ -7,11 +7,13 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shlex
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 from unittest import mock
 
@@ -21,6 +23,9 @@ from uwu_media.runs import Failed
 VIDEO = 'Ab3_dE-6hJk'
 WATCH = f'https://www.youtube.com/watch?v={VIDEO}'
 PROXY = 'http://192.0.2.10:8081'
+CA_FILE = '/opt/venv/lib/python3.12/site-packages/certifi/cacert.pem'
+"""Where certifi keeps its bundle inside the image. A section's tests hand this one over, whether or not this machine's
+Python has certifi."""
 
 # A json3 track as YouTube writes its automatic captions: a window event with no words, words with offsets
 # inside their event, an event out of order, a line break alone, and an empty piece.
@@ -253,8 +258,68 @@ class FetchFactsTest(FolderTest):
         facts = youtube.fetch_facts(VIDEO, self.folder, PROXY, run=fake)
         self.assertEqual((facts.heatmap, facts.chapters, facts.height), ([], [], 0))
 
+    def test_the_sections_are_handed_the_facts_without_the_address_of_the_videos_page(self) -> None:
+        # yt-dlp asks for `webpage_url` again when a download from the facts fails: a second page request in the run
+        page = {'webpage_url': WATCH, 'original_url': f'https://youtu.be/{VIDEO}?si=share'}
+        fake = FakeYtDlp(info=info(**page), captions={'ar-orig': CAPTIONS})
+        youtube.fetch_facts(VIDEO, self.folder, PROXY, run=fake)
+        handed = youtube.facts_file(self.folder)
+        self.assertEqual(handed.parent, self.folder, 'written beside what yt-dlp wrote')
+        self.assertEqual(json.loads(handed.read_text(encoding='utf-8')), info(), 'every fact but the two addresses')
+        self.assertEqual(json.loads((self.folder / 'meta.info.json').read_text(encoding='utf-8')), info(**page), 'what yt-dlp wrote is left as it was')
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_facts_an_earlier_call_handed_to_the_sections_are_never_used(self) -> None:
+        stale = youtube.facts_file(self.folder)
+        stale.write_text(json.dumps(info()), encoding='utf-8')
+        silent = FakeYtDlp(info=None, captions={})
+        self.assertEqual(self.failure(lambda: youtube.fetch_facts(VIDEO, self.folder, PROXY, run=silent)), 'video-unavailable')
+        self.assertFalse(stale.exists())
+
+    def test_an_address_ffmpeg_would_pass_by_is_no_bought_address(self) -> None:
+        # ffmpeg takes a proxy only when it begins exactly `http://`, and otherwise fetches from the server's own address
+        fake = FakeYtDlp(info=info(), captions={'ar-orig': CAPTIONS})
+        for proxy in ('HTTP://192.0.2.10:8081', 'Http://192.0.2.10:8081', 'https://192.0.2.10:8081',
+                      'socks5://192.0.2.10:1080', '192.0.2.10:8081'):
+            self.assertEqual(self.failure(lambda: youtube.fetch_facts(VIDEO, self.folder, proxy, run=fake)), 'no-egress', proxy)
+            with mock.patch.dict(sys.modules, {'certifi': SimpleNamespace(where=lambda: CA_FILE)}):
+                self.assertEqual(self.failure(lambda: youtube.fetch_section(VIDEO, 1.0, 9.0, self.folder / 'section.mkv', proxy, run=fake)),
+                                 'no-egress', proxy)
+        self.assertEqual(fake.calls, [])
+
 
 class FetchSectionTest(FolderTest):
+    def setUp(self) -> None:
+        super().setUp()
+        bundle = mock.patch.dict(sys.modules, {'certifi': SimpleNamespace(where=lambda: CA_FILE)})
+        bundle.start()
+        self.addCleanup(bundle.stop)
+
+    def section_args(self) -> list[str]:
+        fake = FakeYtDlp(section=b'the section')
+        youtube.fetch_section(VIDEO, 30.0, 100.0, self.folder / 'section.mkv', PROXY, run=fake)
+        return fake.calls[0]['args']
+
+    def test_ffmpeg_checks_youtubes_certificate_against_the_bundle_the_image_carries(self) -> None:
+        # ffmpeg, which yt-dlp fetches a section with, does not check a certificate unless it is told to
+        args = self.section_args()
+        key, _, given = args[args.index('--downloader-args') + 1].partition(':')
+        self.assertEqual(key, 'ffmpeg_i', 'before each of its inputs: the picture and the sound')
+        self.assertEqual(shlex.split(given), ['-tls_verify', '1', '-ca_file', CA_FILE])
+
+    def test_a_bundle_in_a_folder_with_a_space_reaches_ffmpeg_whole(self) -> None:
+        with mock.patch.dict(sys.modules, {'certifi': SimpleNamespace(where=lambda: '/opt/a venv/certifi/cacert.pem')}):
+            args = self.section_args()
+        given = args[args.index('--downloader-args') + 1].partition(':')[2]
+        self.assertEqual(shlex.split(given)[-1], '/opt/a venv/certifi/cacert.pem')
+
+    def test_without_the_bundle_no_section_is_fetched_unchecked(self) -> None:
+        fake = FakeYtDlp(section=b'the section')
+        with mock.patch.dict(sys.modules, {'certifi': None}):
+            self.assertEqual(self.failure(lambda: youtube.fetch_section(VIDEO, 30.0, 100.0, self.folder / 'section.mkv', PROXY, run=fake)),
+                             'yt-dlp-missing')
+        self.assertEqual(fake.calls, [])
+
     def test_a_stretch_is_asked_at_the_best_quality_up_to_2160_lines_through_the_proxy(self) -> None:
         target = self.folder / 'clip-1' / 'section.mkv'
         fake = FakeYtDlp(section=b'the section')

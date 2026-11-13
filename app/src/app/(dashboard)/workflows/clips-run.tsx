@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { clock, fileSize, lengthInWords, shortDate } from '@/lib/format';
@@ -15,7 +15,8 @@ import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
 import type { ClipsRunView } from './clips-actions';
-import { failureOf, isClipNumber, newerProgress, plainWords, stageNamed, type Clip, type ClipsRead, type DroppedClip } from './clips-model';
+import { curedBySetUp, failureOf, isClipNumber, newerProgress, plainWords, stageNamed, type Clip, type ClipsRead, type DroppedClip } from './clips-model';
+import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
 import { useClipsRun } from './use-clips-run';
 
@@ -41,15 +42,24 @@ export function ClipsRunRow({ runId, run, open, onToggle }: { runId: string; run
   const locale = useLocale();
   const detailId = useId();
   const { known, reading, again } = useClipsRun(runId, open);
+  const rowButton = useRef<HTMLButtonElement | null>(null);
   const status: RunStatus = known.view?.status ?? run?.status ?? 'queued';
   const at = run ? (run.startedAt ?? run.syncedAt) : null;
   const day = at ? shortDate(at, locale) : t('time.justNow');
   const time = at ? clock(at, locale) : null;
 
+  // set up again from a run that could not be read: the control goes with the failure, so the run's own row
+  // takes the focus, and the run is read again
+  const setUpAgain = () => {
+    rowButton.current?.focus();
+    again();
+  };
+
   return (
     <li className="rule-dotted">
       {/* The row is the button: its words (when, and how it stands) name it, and `aria-expanded` says it opens. */}
       <button
+        ref={rowButton}
         type="button"
         aria-expanded={open}
         aria-controls={detailId}
@@ -81,6 +91,7 @@ export function ClipsRunRow({ runId, run, open, onToggle }: { runId: string; run
             progress={newerProgress(known.progress, run?.progress ?? null)}
             reading={reading}
             onAgain={again}
+            onSetUp={setUpAgain}
           />
         </div>
       ) : null}
@@ -101,6 +112,7 @@ function ClipsRunDetail({
   progress,
   reading,
   onAgain,
+  onSetUp,
 }: {
   runId: string;
   name: string;
@@ -109,9 +121,10 @@ function ClipsRunDetail({
   progress: RunProgress | null;
   reading: boolean;
   onAgain: () => void;
+  onSetUp: () => void;
 }) {
   const { view, failure } = known;
-  const refused = failure ? <ReadFailure failure={failure} reading={reading} onAgain={onAgain} /> : null;
+  const refused = failure ? <ReadFailure failure={failure} reading={reading} onAgain={onAgain} onSetUp={onSetUp} /> : null;
   if (!view) return refused ?? <ClipsAsking name={name} status={status} progress={progress} />;
   return (
     <div className="flex flex-col gap-3">
@@ -142,15 +155,22 @@ function ClipsRunState({ runId, name, view, progress }: { runId: string; name: s
   return <p className="text-body text-ink-600">{view.status === 'queued' ? t('runs.progress.queued') : t('clips.run.starting')}</p>;
 }
 
-function ReadFailure({ failure, reading, onAgain }: { failure: Failure; reading: boolean; onAgain: () => void }) {
+/**
+ * Why the run could not be read, and "Try again". Where the engine no longer takes the run key, the control
+ * that sets clips up again is offered right there too (`SetUpControl`): reading again alone would not help.
+ */
+function ReadFailure({ failure, reading, onAgain, onSetUp }: { failure: Failure; reading: boolean; onAgain: () => void; onSetUp: () => void }) {
   const t = useT();
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-2">
-      <p className="min-w-0 flex-1 text-body text-critical-ink">{t(failure.key, failure.params)}</p>
-      {/* `aria-disabled`, not `disabled`: a button that disables itself under the finger drops focus to the page */}
-      <Button size="sm" icon="refresh" aria-disabled={reading || undefined} onClick={onAgain}>
-        {t('action.retry')}
-      </Button>
+    <div className="flex flex-col items-start gap-2">
+      <div role="alert" className="flex w-full flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-body text-critical-ink">{t(failure.key, failure.params)}</p>
+        {/* `aria-disabled`, not `disabled`: a button that disables itself under the finger drops focus to the page */}
+        <Button size="sm" icon="refresh" aria-disabled={reading || undefined} onClick={onAgain}>
+          {t('action.retry')}
+        </Button>
+      </div>
+      {curedBySetUp(failure) ? <SetUpControl again onSetUp={onSetUp} /> : null}
     </div>
   );
 }

@@ -9,20 +9,27 @@ import { translatorFor } from '@/lib/i18n';
 import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model';
 import { progressReportSchema } from '@/lib/progress/schema';
 import { isolate } from '@/lib/text';
+import { ACTIVE_FIXTURE } from '@/lib/workspace/fixtures';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
 import type { ClipsRunView } from './clips-actions';
 import {
+  askableConnections,
+  askTwice,
   clipFiles,
   clipsInstallOf,
+  curedBySetUp,
   failureOf,
   hear,
   isClipNumber,
+  isClipsProgress,
   isSetUp,
   newerProgress,
   plainWords,
+  readinessOf,
   readProgress,
   readReport,
+  readyConnections,
   recentClipRuns,
   stageNamed,
   UNREAD,
@@ -50,7 +57,13 @@ function install(id: string, rest: Partial<WorkflowInstall> = {}): WorkflowInsta
   };
 }
 
-function run(n: number, installId: string | null, startedAt: string | null, syncedAt = '2026-11-13T12:00:00.000Z'): WorkflowRun {
+function run(
+  n: number,
+  installId: string | null,
+  startedAt: string | null,
+  syncedAt = '2026-11-13T12:00:00.000Z',
+  progress: RunProgress | null = null,
+): WorkflowRun {
   return {
     id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
     orgId: '11111111-1111-4111-8111-111111111111',
@@ -64,9 +77,17 @@ function run(n: number, installId: string | null, startedAt: string | null, sync
     finishedAt: null,
     error: null,
     syncedAt,
-    progress: null,
+    progress,
   };
 }
+
+/** A kept report whose stages are `ids`, in that order. */
+const progressOf = (...ids: string[]): RunProgress => ({
+  seq: 3,
+  receivedAt: '2026-11-13T12:00:00.000Z',
+  floor: 0,
+  stages: ids.map((id): Stage => ({ id, expected: 1, state: 'pending' })),
+});
 
 describe('the clips install of a connection', () => {
   it('is the content-repost install on that connection, never one removed, another template or another connection', () => {
@@ -102,6 +123,129 @@ describe('the recent runs of an install', () => {
       run(9, 'a', '2026-11-13T09:30:00.000Z'),
     ];
     expect(recentClipRuns(runs, 'a').map((r) => r.engineRunId)).toEqual(['5', '3', '9', '6', '1']);
+  });
+
+  it('are clips runs only: a server check goes through the same engine workflow, so it is linked to the same install', () => {
+    const runs = [
+      run(1, 'a', '2026-11-13T08:00:00.000Z', undefined, progressOf('fetch-info', 'pick', 'store')),
+      run(2, 'a', '2026-11-13T09:00:00.000Z', undefined, progressOf('tools', 'space', 'encode', 'decode', 'save')),
+      // no report yet: a run just started has none, and what it is cannot be told
+      run(3, 'a', '2026-11-13T10:00:00.000Z'),
+    ];
+    expect(recentClipRuns(runs, 'a').map((r) => r.engineRunId)).toEqual(['3', '1']);
+  });
+
+  it('leave out the fixture’s server checks, which are linked to its clips install as they would be', () => {
+    const clips = ACTIVE_FIXTURE.installs.find((i) => i.templateId === 'content-repost');
+    const checks = ACTIVE_FIXTURE.runs.filter((r) => r.installId === clips?.id && r.progress?.stages[0]?.id === 'tools');
+    expect(checks.length).toBeGreaterThan(0);
+    const listed = recentClipRuns(ACTIVE_FIXTURE.runs, clips?.id ?? '');
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.filter((r) => checks.includes(r))).toEqual([]);
+  });
+});
+
+describe('the connections the card is shown for', () => {
+  const connection = (id: string, engine: string) => ({ id, engine });
+  const connections = [connection('a', 'n8n'), connection('b', 'n8n'), connection('c', 'n8n'), connection('d', 'make'), connection('e', 'n8n')];
+
+  it('are the n8n ones whose engines said yes, in the page’s order: never one that said no, has not answered, or is not n8n', () => {
+    const said = new Map([
+      ['e', true],
+      ['b', false],
+      ['d', true],
+      ['a', true],
+    ]);
+    expect(readyConnections(connections, said, []).map((c) => c.id)).toEqual(['a', 'e']);
+    expect(readyConnections(connections, new Map(), [])).toEqual([]);
+  });
+
+  it('keep one clips were set up on while its engine has not said no: its runs do not leave the page over a question that went unanswered', () => {
+    const installs = [install('i-c', { connectionId: 'c' }), install('i-b', { connectionId: 'b' }), install('i-d', { connectionId: 'd' })];
+    // c was set up and has not answered; b was set up and its engine now says no; d is not an n8n engine
+    expect(readyConnections(connections, new Map([['b', false]]), installs).map((c) => c.id)).toEqual(['c']);
+    // an install that was removed, or another template's, keeps nothing
+    const gone = [install('i-c', { connectionId: 'c', status: 'removed' }), install('i-a', { connectionId: 'a', templateId: 'lead-capture' })];
+    expect(readyConnections(connections, new Map(), gone)).toEqual([]);
+  });
+});
+
+describe('the connections whose engines are asked', () => {
+  it('are the n8n ones the last test did not find broken: one in error would hold the page’s other requests for its whole time limit', () => {
+    const connection = (id: string, engine: string, status: string) => ({ id, engine, status });
+    const connections = [
+      connection('a', 'n8n', 'connected'),
+      connection('b', 'n8n', 'error'),
+      connection('c', 'make', 'connected'),
+      connection('d', 'n8n', 'untested'),
+    ];
+    expect(askableConnections(connections).map((c) => c.id)).toEqual(['a', 'd']);
+  });
+});
+
+describe('a readiness answer', () => {
+  it('is a yes or a no only in so many words', () => {
+    expect(readinessOf(ok({ ready: true }))).toBe(true);
+    expect(readinessOf(ok({ ready: false }))).toBe(false);
+  });
+
+  it('is neither for a failure or an answer of any other shape: what could not be asked is never a no', () => {
+    const others: unknown[] = [
+      fail('err.signIn'),
+      fail('engine.err.unreachable', { detail: 'fetch failed' }),
+      ok({ ready: 'yes' }),
+      // another action's answer, as the UI gate's stand-in server gives every action
+      { ok: true, readAt: '2026-10-23T08:15:00.000Z', workflows: [] },
+      { ok: true },
+      { ready: true },
+      null,
+      'ready',
+      undefined,
+    ];
+    for (const answer of others) expect(readinessOf(answer), JSON.stringify(answer) ?? 'undefined').toBeNull();
+  });
+});
+
+describe('asking whether clips can be made', () => {
+  const asker = (...answers: Array<boolean | null>) => {
+    let asked = 0;
+    return { ask: async () => answers[asked++] ?? null, times: () => asked };
+  };
+
+  it('asks once when the engine answers, yes or no, and never pauses', async () => {
+    for (const answer of [true, false]) {
+      const { ask, times } = asker(answer);
+      let paused = 0;
+      const said = await askTwice(ask, async () => {
+        paused += 1;
+        return true;
+      });
+      expect([said, times(), paused]).toEqual([answer, 1, 0]);
+    }
+  });
+
+  it('asks once more after a pause when it could not be asked, and takes the second answer whatever it is', async () => {
+    for (const second of [true, false, null]) {
+      const { ask, times } = asker(null, second);
+      expect(await askTwice(ask, async () => true)).toBe(second);
+      expect(times()).toBe(2);
+    }
+  });
+
+  it('does not ask again once the answer is no longer wanted: the page was left during the pause', async () => {
+    const { ask, times } = asker(null, true);
+    expect(await askTwice(ask, async () => false)).toBeNull();
+    expect(times()).toBe(1);
+  });
+});
+
+describe('a refusal that setting clips up again cures', () => {
+  it('is the engine no longer taking the run key, and no other: a workflow turned off, missing, or a connection too old is not cured by a key', () => {
+    expect(curedBySetUp(fail('clips.err.notSetUp'))).toBe(true);
+    for (const key of ['clips.err.switchedOff', 'clips.err.notInstalled', 'clips.err.reconnect', 'clips.err.engine', 'clips.err.notFound'] as const) {
+      expect(curedBySetUp(fail(key)), key).toBe(false);
+    }
+    expect(curedBySetUp(null)).toBe(false);
   });
 });
 
@@ -214,10 +358,10 @@ describe('an answer heard', () => {
 
   it('keeps the last view on screen when a read fails, says why, and forgets why once one succeeds', () => {
     const first = hear(UNREAD, ok(view('running', REPORT)), HEARD);
-    const refused = hear(first, fail('clips.err.engine', { detail: '502' }), HEARD);
+    const refused = hear(first, fail('clips.err.engine'), HEARD);
     expect(refused.view).toBe(first.view);
     expect(refused.progress).toBe(first.progress);
-    expect(refused.failure).toEqual({ ok: false, key: 'clips.err.engine', params: { detail: '502' } });
+    expect(refused.failure).toEqual({ ok: false, key: 'clips.err.engine' });
     expect(hear(refused, ok(view('running', REPORT)), HEARD).failure).toBeNull();
   });
 });
@@ -263,6 +407,17 @@ describe('the media service’s plain words', () => {
     expect(stageNamed(en, 'frame')).toBe('Framing the speaker');
     expect(stageNamed(ar, 'fetch-info')).toBe('قراءة الفيديو');
     expect(stageNamed(en, 'run')).toBeNull();
+  });
+});
+
+describe('a clips run, told from a server check', () => {
+  it('by its first stage, as the media service plans each kind, or by having no report yet', () => {
+    const clipsFirst = /^STAGES = \('([a-z-]+)'/m.exec(read('kinds/clips.py'))?.[1] ?? '';
+    const checkFirst = /^EXPECTED = \{'([a-z-]+)'/m.exec(read('kinds/check.py'))?.[1] ?? '';
+    expect([clipsFirst, checkFirst]).toEqual(['fetch-info', 'tools']);
+    expect(isClipsProgress(progressOf(clipsFirst, 'pick'))).toBe(true);
+    expect(isClipsProgress(progressOf(checkFirst, 'space'))).toBe(false);
+    expect(isClipsProgress(null)).toBe(true);
   });
 });
 

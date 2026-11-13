@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import http.client
 import json
+import os
 import threading
 import time
 import traceback
@@ -32,6 +33,8 @@ RETRY_WAITS_SECONDS = (1, 2, 4, 8)
 LATER_WAITS_SECONDS = (15, 30, 60, 120, 300)
 """Once those tries are spent, how long an event the control plane has not taken waits before each later
 try. The last wait repeats: the event is kept until it is taken, refused, or replaced by a newer one."""
+LOG = 'events.jsonl'
+"""A run's log in its folder: one event a line, the newest last."""
 MAX_UNTAKEN = 200
 """How many runs the sender remembers the control plane has not heard. Past it the run untaken longest is
 let go, and with it an event of its still kept for a later try; the log says so."""
@@ -99,8 +102,14 @@ class EventLog:
         folder = self._home / 'runs' / run_id
         with self._lock:
             folder.mkdir(parents=True, exist_ok=True)
-            with open(folder / 'events.jsonl', 'a', encoding='utf-8') as handle:
-                handle.write(line + '\n')
+            with open(folder / LOG, 'a+b') as handle:
+                # A crash can leave the log's last line cut, with no line end. This event then starts a line of its
+                # own: joined to the cut one, neither could be read, and a run's end would be lost with it.
+                if handle.seek(0, os.SEEK_END) > 0:
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b'\n':
+                        handle.write(b'\n')
+                handle.write((line + '\n').encode('utf-8'))
 
 
 class Outlets:

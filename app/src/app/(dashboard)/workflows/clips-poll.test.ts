@@ -10,7 +10,7 @@ const view = (status: ClipsRunView['status']): ClipsRunView => ({ status, progre
 const RUNNING = ok(view('running'));
 const SUCCEEDED = ok(view('succeeded'));
 const FAILED = ok(view('failed'));
-const REFUSED = fail('clips.err.engine', { detail: '502' });
+const REFUSED = fail('clips.err.engine');
 
 /** Lets the answers already given reach the poll. The poll's own timers are the rig's, so this one is real. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

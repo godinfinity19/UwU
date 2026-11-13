@@ -9,7 +9,6 @@ import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
 import { useT } from '@/lib/prefs';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
-import { isolate } from '@/lib/text';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
 import { Button } from '@/components/ui/Button';
@@ -17,48 +16,38 @@ import { Card, CardHead } from '@/components/ui/Card';
 import { EngineMark } from '@/components/ui/EngineMark';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
-import { Empty } from '@/components/ui/States';
 
-import { setUpClips, startClips } from './clips-actions';
-import { clipsInstallOf, isSetUp, recentClipRuns } from './clips-model';
+import { startClips } from './clips-actions';
+import { clipsInstallOf, curedBySetUp, isSetUp, recentClipRuns } from './clips-model';
 import { ClipsRunRow } from './clips-run';
+import { ClipsTarget, Refusal, SetUpControl } from './clips-set-up';
 
 /**
  * Clips from a YouTube video: the content-repost template, tried by hand on
- * the organization's own n8n server. Per n8n connection: set it up once (an
- * owner or an admin: it writes a key into the engine), then paste a link and
- * make clips (anyone who manages workflows), and follow each run until its
- * clips can be watched and downloaded (anyone in the organization).
+ * the organization's own n8n server. Shown for the connections
+ * `useClipsConnections` answers: an engine that said it holds the clips
+ * workflow the media add-on installs, or one the template was set up on until
+ * its engine says otherwise. The page shows no card at all where there is
+ * none, since the template itself is still `soon` (ADR-058). Per connection: set it
+ * up once (an owner or an admin: it writes a key into the engine), then paste
+ * a link and make clips (anyone who manages workflows), and follow each run
+ * until its clips can be watched and downloaded (anyone in the organization).
  *
  * Installs and runs come from the workspace, like the rest of the page; an
  * open run is read from its server while it is open (`useClipsRun`).
  * `openRuns` opens those runs at first, for the design preview.
  */
-export function ClipsPanel({ openRuns = [] }: { openRuns?: readonly string[] }) {
+export function ClipsPanel({ connections, openRuns = [] }: { connections: readonly EngineConnection[]; openRuns?: readonly string[] }) {
   const t = useT();
-  const { view } = useWorkspace();
-  const connections = view.data.connections.filter((c) => c.engine === 'n8n');
   return (
     <Card>
       <CardHead title={t('clips.title')} />
       <p className="-mt-2 max-w-[72ch] text-body text-ink-600">{t('clips.lede')}</p>
-      {connections.length === 0 ? (
-        <div className="mt-4 flex">
-          <Empty
-            icon="scissors"
-            headline={t('clips.none.title')}
-            body={t('clips.none.body')}
-            action={{ label: t('action.connectEngine'), href: '/engines' }}
-            compact
-          />
-        </div>
-      ) : (
-        <ul className="mt-4 flex flex-col gap-3">
-          {connections.map((c) => (
-            <ClipsConnection key={c.id} connection={c} openRuns={openRuns} />
-          ))}
-        </ul>
-      )}
+      <ul className="mt-4 flex flex-col gap-3">
+        {connections.map((c) => (
+          <ClipsConnection key={c.id} connection={c} openRuns={openRuns} />
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -96,58 +85,29 @@ function ClipsConnection({ connection, openRuns }: { connection: EngineConnectio
           {label}
         </span>
       </h3>
-      {isSetUp(install) ? (
-        <ClipsMaker installId={install.id} focusLink={justSetUp} onStarted={onStarted} />
-      ) : (
-        <ClipsSetUp connectionId={connection.id} label={label} again={install !== null} onSetUp={() => setJustSetUp(true)} />
-      )}
-      {install ? <ClipsRuns installId={install.id} started={started} opened={opened} onToggle={toggle} /> : null}
+      <ClipsTarget connectionId={connection.id} label={label}>
+        {isSetUp(install) ? (
+          <ClipsMaker installId={install.id} focusLink={justSetUp} onStarted={onStarted} />
+        ) : (
+          <ClipsSetUp again={install !== null} onSetUp={() => setJustSetUp(true)} />
+        )}
+        {install ? <ClipsRuns installId={install.id} started={started} opened={opened} onToggle={toggle} /> : null}
+      </ClipsTarget>
     </li>
   );
 }
 
 /**
- * Not set up, or set up and since changed: the one control that sets it up,
- * for a role that may hand the engine a key; the others read who can.
+ * Not set up, or set up and since changed: what the server would say, and the
+ * one control that sets it up (`SetUpControl`).
  */
-function ClipsSetUp({ connectionId, label, again, onSetUp }: { connectionId: string; label: string; again: boolean; onSetUp: () => void }) {
+function ClipsSetUp({ again, onSetUp }: { again: boolean; onSetUp: () => void }) {
   const t = useT();
-  const mayManage = can(useRole(), 'engines.manage');
-  const { toast, retry } = useWorkspace();
-  const [pending, start] = useTransition();
-  const [refusal, setRefusal] = useState<Failure | null>(null);
-
-  const setUp = () => {
-    if (pending) return;
-    start(async () => {
-      const res = await setUpClips(connectionId);
-      if (!res.ok) {
-        setRefusal(res);
-        return;
-      }
-      setRefusal(null);
-      onSetUp();
-      toast('ok', t('clips.setUp.done', { label: isolate(label) }));
-      retry();
-    });
-  };
-
   return (
     <div className="flex flex-col items-start gap-2">
       {/* an install that is no longer active says what the server says when it is asked to make clips through one */}
       <p className="text-body text-ink-600">{again ? t('clips.err.notSetUp') : t('clips.setUp.needed')}</p>
-      {mayManage ? (
-        // `aria-disabled` while it works: a button that disables itself under the finger drops focus to the page
-        <Button size="sm" icon="key" className="max-w-full" aria-disabled={pending || undefined} onClick={setUp}>
-          <span className="min-w-0 truncate">{pending ? t('clips.setUp.working') : t('clips.setUp.action', { label: isolate(label) })}</span>
-        </Button>
-      ) : (
-        <p className="flex items-start gap-1.5 text-xs text-ink-600">
-          <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-          {t('clips.setUp.admin')}
-        </p>
-      )}
-      {refusal ? <Refusal failure={refusal} /> : null}
+      <SetUpControl again={again} onSetUp={onSetUp} />
     </div>
   );
 }
@@ -200,6 +160,10 @@ function ClipsRuns({
  * itself under the finger drops focus to the page. Until the link is a
  * video's it is the quiet capsule and does nothing; then it is the one
  * filled control.
+ *
+ * When the engine no longer takes this connection's run key, the install is
+ * still active and the server says to set clips up again: the control that
+ * does it is offered right under that answer (`SetUpControl`).
  */
 function ClipsMaker({ installId, focusLink, onStarted }: { installId: string; focusLink: boolean; onStarted: (runId: string) => void }) {
   const t = useT();
@@ -249,6 +213,12 @@ function ClipsMaker({ installId, focusLink, onStarted }: { installId: string; fo
     });
   };
 
+  // set up again: the answer and its control go, and the field takes the focus for the try that follows
+  const setUpAgain = () => {
+    setRefusal(null);
+    field.current?.focus();
+  };
+
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-2">
       <label htmlFor={fieldId} className="eyebrow">
@@ -286,16 +256,7 @@ function ClipsMaker({ installId, focusLink, onStarted }: { installId: string; fo
         {wrong ? t('clips.link.invalid') : t('clips.link.hint')}
       </p>
       {refusal ? <Refusal failure={refusal} /> : null}
+      {curedBySetUp(refusal) ? <SetUpControl again onSetUp={setUpAgain} /> : null}
     </form>
-  );
-}
-
-/** What the server answered when it refused, in place, until the next try. */
-function Refusal({ failure }: { failure: Failure }) {
-  const t = useT();
-  return (
-    <p role="alert" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
-      {t(failure.key, failure.params)}
-    </p>
   );
 }

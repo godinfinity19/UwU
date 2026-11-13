@@ -4,7 +4,9 @@ tallest picture and the whole video's captions as timed words), and one stretch 
 Every call leaves through the address bought for this server (ADR-097), which the caller passes. Without
 it nothing is fetched: there is no default and no fallback to the server's own address. The customer's
 link never reaches yt-dlp either: its id is taken out of it here, and yt-dlp is given an address built
-from the id alone.
+from the id alone. A section is fetched by ffmpeg, which is told to check YouTube's certificate (it does not
+by default), and from the run's facts with the address of the video's page taken out, so a section that fails
+is dropped without the page being asked for again.
 
 Each call is a list of arguments with a time limit, run in an environment of its own inside the folder it
 was given (the container's root is read-only), and what yt-dlp says goes to `yt-dlp.log` there, never into
@@ -17,6 +19,7 @@ import json
 import math
 import os
 import re
+import shlex
 import signal
 import subprocess
 from dataclasses import dataclass
@@ -25,6 +28,7 @@ from typing import Mapping, Protocol, Sequence
 from urllib.parse import parse_qs, urlsplit
 
 from ..runs import Failed
+from ..settings import EGRESS_PREFIX
 
 VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
 WATCH_URL = 'https://www.youtube.com/watch?v={}'
@@ -46,6 +50,10 @@ FACTS_FLAGS = ['--skip-download', '--write-info-json', '--write-auto-subs', '--s
                '--sub-format', 'json3', '--no-playlist', '--ignore-errors']
 SECTION_FLAGS = ['-f', 'bv*[height<=2160]+ba/b', '--merge-output-format', 'mkv', '--no-part', '--no-playlist']
 FACTS_NAME = 'meta'
+SECTION_FACTS_NAME = f'{FACTS_NAME}.sections.json'
+PAGE_KEYS = ('webpage_url', 'original_url')
+"""Where yt-dlp's facts name the video's page. Downloading from facts that name it, yt-dlp asks for that page again
+when a download fails; from facts without them, the failure is the section's end."""
 SECTION_SUFFIX = '.mkv'  # yt-dlp names the merged file .mkv whatever it was asked for
 FACTS_TIMEOUT_SECONDS = 300.0
 SECTION_TIMEOUT_SECONDS = 1800.0  # a 90 s section at 2160 lines through a slow address, with room to spare
@@ -153,22 +161,26 @@ def fetch_facts(video_id: str, folder: Path, proxy: str | None, run: Runner = ru
     """
     url, egress = _watch_url(video_id), _egress(proxy)
     folder.mkdir(parents=True, exist_ok=True)
-    info_file = facts_file(folder)
+    info_file, handed = folder / f'{FACTS_NAME}.info.json', facts_file(folder)
     caption_files = [folder / f'{FACTS_NAME}.{language}.json3' for language in CAPTION_LANGUAGES]
-    for stale in (info_file, *caption_files):
-        stale.unlink(missing_ok=True)  # what is read below was written by this call
+    for stale in (info_file, handed, *caption_files):
+        stale.unlink(missing_ok=True)  # what is read below, or handed on, was written by this call
     args = ['yt-dlp', *COMMON_FLAGS, '--proxy', egress, *FACTS_FLAGS, '-o', _template(folder / FACTS_NAME), url]
     if run(args, env=_environment(folder), folder=folder, timeout=FACTS_TIMEOUT_SECONDS) != 0:
         raise Failed('video-unavailable')
     info = _read_json(info_file)
     if not isinstance(info, dict):
         raise Failed('video-unavailable')
-    return _facts(info, caption_files)
+    facts = _facts(info, caption_files)
+    without_page = {key: value for key, value in info.items() if key not in PAGE_KEYS}
+    handed.write_text(json.dumps(without_page, ensure_ascii=False), encoding='utf-8')
+    return facts
 
 
 def facts_file(folder: Path) -> Path:
-    """Where `fetch_facts` leaves the video's facts, for `fetch_section` to download from."""
-    return folder / f'{FACTS_NAME}.info.json'
+    """Where `fetch_facts` leaves the video's facts for `fetch_section` to download from: yt-dlp's own, written once
+    a run beside them, without the address of the video's page (`PAGE_KEYS`)."""
+    return folder / SECTION_FACTS_NAME
 
 
 def fetch_section(video_id: str, start: float, end: float, target: Path, proxy: str | None,
@@ -176,14 +188,16 @@ def fetch_section(video_id: str, start: float, end: float, target: Path, proxy: 
     """One stretch of the video, `start` to `end` in video seconds, at the best quality up to 2160 lines, into
     `target`, an .mkv file. Failed('download-failed') when yt-dlp fails or leaves no file, or an empty one.
 
-    With `facts` (what `fetch_facts` wrote), yt-dlp downloads from those facts and does not ask YouTube for
-    the video's page again: on customer zero (2026-11-13) the second of four page requests in a minute was
-    answered "Sign in to confirm you're not a bot", and one page request a run is the fewest there can be.
+    With `facts` (`facts_file`, what `fetch_facts` wrote), yt-dlp downloads from those facts and does not ask
+    YouTube for the video's page again, not even when the download fails: on customer zero (2026-11-13) the
+    second of four page requests in a minute was answered "Sign in to confirm you're not a bot", and one page
+    request a run is the fewest there can be.
 
-    yt-dlp cuts without encoding, so the file starts at the keyframe before `start`, and its picture can start
-    seconds after its sound: the caller measures the file before trusting its times.
+    ffmpeg fetches the section, told to check YouTube's certificate (`_checked_certificates`). yt-dlp cuts
+    without encoding, so the file starts at the keyframe before `start`, and its picture can start seconds
+    after its sound: the caller measures the file before trusting its times.
     """
-    url, egress = _watch_url(video_id), _egress(proxy)
+    url, egress, checked = _watch_url(video_id), _egress(proxy), _checked_certificates()
     source = ['--load-info-json', str(facts)] if facts is not None and facts.is_file() else [url]
     if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end) or target.suffix != SECTION_SUFFIX:
         raise ValueError('a section runs forward from zero or later, into an .mkv file')
@@ -191,7 +205,7 @@ def fetch_section(video_id: str, start: float, end: float, target: Path, proxy: 
     folder.mkdir(parents=True, exist_ok=True)
     target.unlink(missing_ok=True)  # a file left by an earlier attempt is never taken as this one's
     args = ['yt-dlp', *COMMON_FLAGS, '--proxy', egress, '--download-sections', f'*{start:.3f}-{end:.3f}',
-            *SECTION_FLAGS, '-o', _template(target), *source]
+            *SECTION_FLAGS, *checked, '-o', _template(target), *source]
     code = run(args, env=_environment(folder), folder=folder, timeout=SECTION_TIMEOUT_SECONDS)
     if code != 0 or not target.is_file() or target.stat().st_size == 0:
         raise Failed('download-failed')
@@ -221,10 +235,22 @@ def _watch_url(video_id: str) -> str:
 
 
 def _egress(proxy: str | None) -> str:
-    """The address bought for this server; without it YouTube is not reached at all, never from the server's own."""
-    if not isinstance(proxy, str) or not proxy.strip():
+    """The address bought for this server; without it YouTube is not reached at all, never from the server's own.
+    An address ffmpeg would pass by (one not beginning exactly `http://`, settings' EGRESS_PREFIX) is none."""
+    if not isinstance(proxy, str) or not proxy.strip().startswith(EGRESS_PREFIX):
         raise Failed('no-egress')
     return proxy.strip()
+
+
+def _checked_certificates() -> list[str]:
+    """What tells ffmpeg, which yt-dlp fetches a section with, to check the certificate YouTube answers with: it checks
+    none by default. Against certifi's bundle, which the image installs with yt-dlp; given before each of ffmpeg's
+    inputs, the picture's and the sound's (`ffmpeg_i`). Without the bundle no section is fetched (`yt-dlp-missing`)."""
+    try:
+        import certifi  # here and not above: the service's core runs where certifi is not installed
+    except ImportError:
+        raise Failed('yt-dlp-missing') from None
+    return ['--downloader-args', f'ffmpeg_i:-tls_verify 1 -ca_file {shlex.quote(certifi.where())}']
 
 
 def _template(path: Path) -> str:

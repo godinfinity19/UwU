@@ -5725,3 +5725,133 @@ entries:
       passed, and its meter on the server was stopped with its folder kept.
     evidence: git checkout -- scripts/egress; systemctl stop egress-relay.service.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · later — the owner's three words, and the review that came before the merge
+
+```yaml
+entries:
+  - kind: mistake
+    what: The deploy word was asked of the owner before any independent reader had seen the new commit.
+    why: >-
+      Every test passed, and the session told him the work was ready and needed only his word. The review it then
+      ran, before merging, found that a clip downloaded through the dashboard would be pulled whole into the
+      Worker's isolate and could end it with everything it served. No test ran the route on workerd, so green
+      tests said nothing about it. Recorded as ME-92.
+    evidence: the review workflow's finding F1 and its skeptic's verdict; ISSUES ME-92.
+  - kind: decision
+    what: Migration 0019 was run on production through the SQL path and not recorded as a named migration.
+    why: >-
+      Production's migration record is empty, because 0016 to 0018 were pasted in the SQL editor. One named row
+      beside none would make the record say less than nothing. The owner's own check file was read before and
+      after, and read four true after.
+    evidence: Supabase list_migrations (empty); supabase/checks/after-0019.sql before and after.
+  - kind: decision
+    what: The four test names that read as a Lob key were renamed in a new commit, with no history rewritten.
+    why: >-
+      A force push would change the hashes the registers point at, for a false alarm. The cost is one red secrets
+      check on main when the pull request merges, because that push scans the old commits again. A test now fails
+      on any tracked Python line of that shape.
+    evidence: CI run 43387120517 (three names, Lob); addons/media/tests/test_names.py; ISSUES INF-15.
+  - kind: decision
+    what: Our own copy of OpenNext's response wrapper, with a bounded body, answers for the default server function.
+    why: >-
+      OpenNext's wrapper enqueues every chunk and reports it written at once, so nothing makes a route wait for the
+      browser and a streamed clip fills an isolate of 128 MB. A bounded queue whose pull releases the held write
+      carries the browser's pace back to the engine's connection. It was measured on workerd with a slow client
+      before and after.
+    evidence: app/src/lib/net/stream-wrapper.ts and its 14 tests; the fixer's workerd measurements; ADR-106.
+  - kind: rejected
+    what: Serving clips from the Worker's own entry, outside Next.
+    why: >-
+      It streams natively, but the session, the tenancy check and the engine call would exist twice, once inside
+      the framework and once outside it, and the second copy is the one nobody tests.
+    evidence: ADR-106, alternatives.
+  - kind: rejected
+    what: Gating the clips card on the platform-administrator flag, as two reviewers proposed.
+    why: >-
+      Whether the owner's account is in that secret has never been confirmed, so the gate could hide the card from
+      the one person meant to try it, and a flag says nothing about whether an engine can do the work. The engine
+      is asked for the workflow the add-on installs, which is the fact itself.
+    evidence: OWNER_TASKS د-١٤ (unconfirmed); checkClipsReady in clips-actions.ts; ADR-105 decision 8.
+  - kind: decision
+    what: After the dashboard's Set up, the install script no longer writes the run key into the engine.
+    why: >-
+      Two writers of one credential meant an update of the service took the dashboard's key back, and the card then
+      told the person to set up again while showing no control to do it. The script gives its own key only to an
+      engine that holds none, or when new keys are asked for, and the card offers the control wherever a door
+      refuses the key.
+    evidence: addons/media/install/install.sh; tests/test_install.py; clips-set-up.tsx.
+  - kind: measurement
+    what: n8n 2.47.3 on customer zero accepts the body Set up sends for the run key's credential.
+    why: >-
+      The public API's update of a credential had only been read in its specification. Its own validation function
+      was loaded inside the container, with no database touched, and asked about the body the dashboard sends.
+    evidence: validateCredentialData on jwtAuth inside the n8n container (accepted; an unknown field refused).
+  - kind: deviation
+    what: The reviewers of the fix round ran on the session's model after the first three stopped on a usage limit.
+    why: >-
+      The three checkers failed on the weekly limit of the model the owner's rule names for sub-agents. He switched
+      the session's model and said to try again, so the check stage was resumed without the pinned reader type,
+      the fixers' results kept.
+    evidence: workflow wf_35449da1-13b, failures of check:stream, check:media, check:app; the resume.
+```
+
+## 2026-11-13 · claude/akhbar-360b68 · the afternoon — the fixes checked again, fixed inline, and 0.2.1 on customer zero
+
+```yaml
+entries:
+  - kind: decision
+    what: Every finding of the second check was fixed before the merge, inline, with no agents.
+    why: >-
+      The owner switched the session to Opus 5.5 and said to carry on without sub-agents. Each finding was small,
+      had one clear fix and a test that fails without it, and none needed a second reader to settle it.
+    evidence: ISSUES W-65 to W-67 and CL-108; CHANGELOG, the second check of those fixes.
+  - kind: decision
+    what: A connection the template was set up on keeps its card until its engine says no.
+    why: >-
+      With readiness asked once, one slow answer, or an engine-call allowance spent by open runs, hid a
+      connection's past runs and clips until the page was opened again. An install proves the template worked
+      there, so only the engine's own no takes the card away. A connection never set up still waits for a yes.
+    evidence: readyConnections and askTwice in clips-model.ts, with their tests; ADR-105 decision 8.
+  - kind: rejected
+    what: Asking the readiness question again and again until it is answered.
+    why: >-
+      Each question spends one of the person's thirty engine calls a minute, and an engine that hangs holds the
+      page's other actions behind it in Next's queue. One more try after six seconds covers a blip.
+    evidence: engines/access.ts (ENGINE_CALLS); ISSUES W-66.
+  - kind: decision
+    what: A 404 at the start door now says to turn the workflow on, instead of offering Set up again.
+    why: >-
+      The engine is asked for the workflow just before the door is knocked, so a missing door on an engine that
+      holds it is a webhook that is not registered, a workflow turned off. Writing the key again cannot cure that,
+      and it is what the card offered.
+    evidence: doorFailure in clips-access.ts; clips.err.switchedOff; the start door's answers in clips-actions.test.ts.
+  - kind: decision
+    what: resilientFetch stops as soon as its caller's own signal has fired.
+    why: >-
+      A try after the signal fired is refused before it is sent, so the waits that followed only kept the caller
+      almost eight seconds past its own limit, and every Supabase and engine call goes through it.
+    evidence: app/src/lib/net/resilient-fetch.test.ts (a 10 s limit now costs 10 s).
+  - kind: measurement
+    what: n8n 2.47.3 answers an export of a credential that does not exist in words of its own, read on customer zero.
+    why: >-
+      The install read any failed export as an engine with no run key, which would put run.key back over the
+      dashboard's key whenever the engine could not be asked. Only that measured answer means none now, and the
+      install stops on any other.
+    evidence: an export of uwuNoSuchKey00001 (exit 1, No credentials found with specified filters); tests/test_install.py.
+  - kind: measurement
+    what: Service 0.2.1 on customer zero, installed with no address given, then run 16 and a restart.
+    why: >-
+      The install had to keep the bought address and the engine's run key by itself, and no section had yet been
+      fetched through the bought address with the certificate checked. It kept both; run 16, on an older video of
+      the owner's channel, made all three clips in 15.0 minutes, its sections in 126.5 s; after a restart of the
+      service it was read back from its folder and a 51 MB clip came back through the engine whole, while run 14,
+      which ended under 0.2.0, read not found, as W-67 says.
+    evidence: run.log and ask-engine.py output on customer zero; runs/16/result.json; ISSUES W-67.
+  - kind: decision
+    what: The UI gate ran on a build made in a copy of the app, not in app itself.
+    why: >-
+      app/.next is what the owner's local preview serves, and a build there under a running preview breaks it
+      (ME-93). The copy links node_modules and is removed afterwards.
+    evidence: the gate's log in the session's scratchpad.
+```

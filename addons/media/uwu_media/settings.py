@@ -15,6 +15,9 @@ from urllib.parse import urlsplit
 MIN_KEY_LENGTH = 32
 DEFAULT_HOME = '/var/lib/uwu-media'
 DEFAULT_PORT = 8080
+EGRESS_PREFIX = 'http://'
+"""How the bought address begins, written exactly so. ffmpeg, which yt-dlp fetches a section with, takes a proxy
+only when its address begins with these seven characters, and fetches from the server's own address otherwise."""
 
 
 class SettingsError(Exception):
@@ -99,6 +102,9 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
     report_secret = _secret(env, 'UWU_REPORT_SECRET_FILE')
     if (report_url is None) != (report_secret is None):
         raise SettingsError('UWU_REPORT_URL and UWU_REPORT_SECRET_FILE are set together or not at all')
+    egress_proxy = _address(env, 'UWU_EGRESS_PROXY', ('http',), with_path=False)
+    if egress_proxy is not None and not egress_proxy.startswith(EGRESS_PREFIX):
+        raise SettingsError(f'UWU_EGRESS_PROXY must begin with {EGRESS_PREFIX} written in lowercase')
     return Settings(
         key=key,
         home=Path(env.get('UWU_MEDIA_HOME', DEFAULT_HOME)),
@@ -106,5 +112,5 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
         port=_port(env),
         report_url=report_url,
         report_secret=report_secret,
-        egress_proxy=_address(env, 'UWU_EGRESS_PROXY', ('http',), with_path=False),
+        egress_proxy=egress_proxy,
     )

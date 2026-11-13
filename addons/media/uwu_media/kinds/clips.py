@@ -6,10 +6,13 @@ step comes from the content-repost prototype, whose clips he has seen.
 
 Each stage works through every clip before the next stage starts, so the bar moves one step at a time.
 A clip that fails a step is dropped and the others go on; the run fails only when no clip is left, with
-the plain word of the last failure. Working files go when the run ends; the finished clips stay.
+the plain word of the last failure. A clip is made among the working files and moved to the run's `out`
+folder, with its poster, only once its check has passed: `out` holds the kept clips and nothing else. Working
+files go when the run ends; the finished clips stay.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -18,7 +21,7 @@ from typing import Callable, Mapping
 
 from ..clips import align, framing, inspect, media, pick, render, timeline, youtube
 from ..progress import Stage
-from ..runs import Failed, Work
+from ..runs import OUT, WORK, Failed, Work
 
 DEFAULT_COUNT, MOST_CLIPS = 3, 5
 SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
@@ -98,7 +101,7 @@ class Clips:
         return [Stage(id=name, expected=EXPECTED_ONCE.get(name, EXPECTED_PER_CLIP.get(name, 0.0) * count)) for name in STAGES]
 
     def do(self, work: Work) -> dict[str, object]:
-        scratch, out, log = work.folder / 'work', work.folder / 'out', work.folder / 'tools.log'
+        scratch, out, log = work.folder / WORK, work.folder / OUT, work.folder / 'tools.log'
         scratch.mkdir(parents=True, exist_ok=True)
         out.mkdir(parents=True, exist_ok=True)
         try:
@@ -112,7 +115,7 @@ class Clips:
             _each(work, 'fetch', clips, lambda clip, at: self._fetch(video, clip, facts.duration, youtube.facts_file(scratch)))
             _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log))
             _each(work, 'frame', clips, lambda clip, at: _frame(clip, log))
-            _each(work, 'render', clips, lambda clip, at: _render(clip, out, at, log))
+            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log))
             _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log))
             with work.stage('store'):
                 return _result(clips)
@@ -160,25 +163,31 @@ def _frame(clip: Clip, log: Path) -> None:
                                 clip.facts['width'], clip.facts['height'], clip.folder, log=log)
 
 
-def _render(clip: Clip, out: Path, at: Progress, log: Path) -> None:
+def _render(clip: Clip, at: Progress, log: Path) -> None:
+    """The clip, made in its own working folder: a render that stops partway leaves its half there, never in `out`."""
     assert clip.plan is not None
-    target = out / f'clip-{clip.n}.mp4'
+    target = clip.folder / f'clip-{clip.n}.mp4'
     render.render(clip.folder / 'src.mkv', target, LAYOUT, clip.framing, clip.plan.intervals,
                   clip.folder / 'captions.ass', clip.folder, [], progress=at, log=log)
     clip.file = target
 
 
 def _inspect(clip: Clip, out: Path, log: Path) -> None:
+    """The clip's check, then its poster; only a clip that passed, and has its poster, is moved into `out` with it."""
     assert clip.file is not None
-    clip.measured = inspect.measure(clip.file)
+    clip.measured = inspect.measure(clip.file, log=log)
     clip.checks = inspect.verdict(clip.measured)
     fatal = sorted(FATAL_CHECKS.intersection(clip.checks))
     if fatal:
-        clip.file.unlink(missing_ok=True)
         raise Failed(fatal[0])
-    poster = out / f'clip-{clip.n}.jpg'
+    poster = clip.folder / f'clip-{clip.n}.jpg'
     media.run(media.FFMPEG + ['-ss', f'{POSTER_AT_SECONDS:.1f}', '-i', str(clip.file), '-frames:v', '1',
                               '-vf', f'scale={POSTER_WIDTH}:-2', '-q:v', '3', str(poster)], log=log)
+    if not poster.is_file() or poster.stat().st_size == 0:
+        raise Failed('no-picture')  # ffmpeg found no frame to make it from, and said nothing went wrong
+    os.replace(poster, out / poster.name)
+    os.replace(clip.file, out / clip.file.name)
+    clip.file = out / clip.file.name
 
 
 def _result(clips: list[Clip]) -> dict[str, object]:

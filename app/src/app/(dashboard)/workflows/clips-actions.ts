@@ -13,6 +13,7 @@ import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import {
   askAboutRun,
   askToStart,
+  hasRunWorkflow,
   RUN_WORKFLOW_ID,
   RUN_WORKFLOW_NAME,
   setRunKey,
@@ -23,21 +24,23 @@ import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { oneLine } from '@/lib/text';
 import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, isFailure, session, type Session } from '../engines/access';
+import { engineFailure, isFailure, reachConnection, session, type Session } from '../engines/access';
 
-import { CLIPS_TEMPLATE, doorFailure, findClipsRun, openDoor } from './clips-access';
+import { CLIPS_TEMPLATE, doorFailure, findClipsRun, openDoor, readerSession, requireRunWorkflow } from './clips-access';
+import { isClipsProgress } from './clips-model';
 
 /**
  * ── Clips by hand: the content-repost template tried from the dashboard ────
  *
- * Set the template up on an n8n connection, start a run of one YouTube video,
- * and read where the run is and what it made. The engine and the media service
- * beside it do the work (`lib/templates/content-repost/`); these actions ask,
- * keep the install and the run in the workspace, and answer with what the
- * engine said. Every query carries `org_id`; reads go through the person's own
- * client, writes through the service role created in the function that writes
- * (`ME-20`), and every write that changes what a page shows is told to the
- * organization's open pages (`publishLive`).
+ * Ask whether an n8n connection can make clips, set the template up on it,
+ * start a run of one YouTube video, and read where the run is and what it
+ * made. The engine and the media service beside it do the work
+ * (`lib/templates/content-repost/`); these actions ask, keep the install and
+ * the run in the workspace, and answer with what the engine said. Every query
+ * carries `org_id`; reads go through the person's own client, writes through
+ * the service role created in the function that writes (`ME-20`), and every
+ * write that changes what a page shows is told to the organization's open
+ * pages (`publishLive`).
  */
 
 const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
@@ -58,9 +61,28 @@ export type ClipsRunView = {
 type InstallRef = Pick<WorkflowInstallRow, 'id' | 'connection_id'>;
 
 /**
+ * Whether clips can be made on one connection: an n8n engine that holds the run workflow the media add-on
+ * installs with its service (ADR-058: the template is `soon`, and the card is offered only where it works).
+ * Asked of the engine each time the page asks, and never kept: it decides only what the card shows, and
+ * setting up and starting ask again for themselves. Any member: the card is for everyone in the organization.
+ */
+export async function checkClipsReady(connectionId: string): Promise<ActionResult<{ ready: boolean }>> {
+  const s = await session();
+  if (isFailure(s)) return s;
+
+  const reached = await reachConnection(s, connectionId);
+  if (isFailure(reached)) return reached;
+  if (reached.row.engine !== 'n8n') return fail('clips.err.notN8n');
+
+  const held = await hasRunWorkflow(reached.creds);
+  return held.ok ? ok({ ready: held.value }) : engineFailure(held.error);
+}
+
+/**
  * Set the clips template up on one n8n connection: the run key, derived from the connection's webhook secret,
  * written into the engine's credential, then one install of the template kept for the connection. Doing it
- * again writes the key again and keeps the same install. `engines.manage`: it changes a credential on the engine.
+ * again writes the key again and keeps the same install. Nothing is written to an engine without the run
+ * workflow. `engines.manage`: it changes a credential on the engine.
  */
 export async function setUpClips(connectionId: string): Promise<ActionResult<{ installId: string }>> {
   const s = await session('engines.manage');
@@ -68,6 +90,9 @@ export async function setUpClips(connectionId: string): Promise<ActionResult<{ i
 
   const opened = await openDoor(s, connectionId);
   if (isFailure(opened)) return opened;
+
+  const missing = await requireRunWorkflow(opened.reached);
+  if (missing) return missing;
 
   const written = await setRunKey(opened.reached.creds, opened.door.runKey);
   if (!written.ok) return engineFailure(written.error);
@@ -110,8 +135,9 @@ async function keepInstall(s: Session, connectionId: string): Promise<Pick<Workf
 
 /**
  * Start a clips run of one YouTube video on an install of this organization. The engine is sent the video's
- * own address, built from its id, never the pasted text. The run is kept in the workspace under the engine's
- * id for it, so its reports and a sync land on the same row. `workflows.manage`: a member may, a viewer may not.
+ * own address, built from its id, never the pasted text, and nothing at all when it no longer holds the run
+ * workflow. The run is kept in the workspace under the engine's id for it, so its reports and a sync land on
+ * the same row. `workflows.manage`: a member may, a viewer may not.
  */
 export async function startClips(installId: string, link: string): Promise<ActionResult<{ runId: string }>> {
   const s = await session('workflows.manage');
@@ -125,6 +151,9 @@ export async function startClips(installId: string, link: string): Promise<Actio
 
   const opened = await openDoor(s, install.connection_id);
   if (isFailure(opened)) return opened;
+
+  const missing = await requireRunWorkflow(opened.reached);
+  if (missing) return missing;
 
   const started = await askToStart(opened.door, videoId);
   if (!started.ok) return doorFailure(started.error, 'start');
@@ -191,10 +220,11 @@ async function keepRun(s: Session, install: InstallRef, engineRunId: string): Pr
 
 /**
  * Where a run of this template is now, and once it has ended, its clips: asked of the engine, and kept on the
- * run when its status, error or end changed. Any member may look.
+ * run when its status, error or end changed. Any member may look; only a role that may sync runs keeps what
+ * the engine said (`runs.sync`, as a sync asks), and a viewer reads it without a write.
  */
 export async function readClips(runId: string): Promise<ActionResult<ClipsRunView>> {
-  const s = await session();
+  const s = await readerSession();
   if (isFailure(s)) return s;
 
   const run = await findClipsRun(s, runId);
@@ -205,8 +235,13 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
 
   const view = await askAboutRun(opened.door, run.engine_run_id);
   if (!view.ok) return doorFailure(view.error, 'view');
+  // a server check whose first report was not kept yet: the engine's own word says what it is
+  if (!isClipsProgress(view.value.progress)) return fail('clips.err.notFound');
 
-  const progress = await keepRunView(s.orgId, run, view.value);
+  // a viewer gets the same answer, kept nowhere
+  const progress = s.mayKeep
+    ? await keepRunView(s.orgId, run, view.value)
+    : foldedProgress(run, view.value, new Date().toISOString()).progress;
   return ok({
     status: view.value.status,
     progress: progressViewOf(view.value.status) ? progress : null,
@@ -228,18 +263,25 @@ function storedSeq(progress: unknown): number | null {
 }
 
 /**
+ * The progress a run holds, and that with the engine's newest report folded in as the run events fold it
+ * (`keepProgress`): the newest report by its number, never below the highest share the run has reached.
+ */
+function foldedProgress(run: WorkflowRunRow, view: RunView, now: string): { readonly kept: RunProgress | null; readonly progress: RunProgress | null } {
+  const kept = 'progress' in run ? readRunProgress(run.progress) : null;
+  return { kept, progress: view.progress ? keepProgress(kept, view.progress, now) : kept };
+}
+
+/**
  * Keep what the engine said of a run, when its status, error or end changed, and answer the run's progress
- * as kept: the newest report by its number, folded into what the run holds as the run events fold it
- * (`keepProgress`). A finished run is never taken back to unfinished. The report is written only where the
- * database has the column (`0019`, read with the row), and only while the stored report is the one read; a
- * write that lost to a run event changes nothing, and the page still gets the engine's word. A write the
- * database refuses is logged and the page still gets the engine's word: the run itself is unaffected.
+ * as kept (`foldedProgress`). A finished run is never taken back to unfinished. The report is written only
+ * where the database has the column (`0019`, read with the row), and only while the stored report is the one
+ * read; a write that lost to a run event changes nothing, and the page still gets the engine's word. A write
+ * the database refuses is logged and the page still gets the engine's word: the run itself is unaffected.
  */
 async function keepRunView(orgId: string, run: WorkflowRunRow, view: RunView): Promise<RunProgress | null> {
   const now = new Date().toISOString();
   const hasProgress = 'progress' in run;
-  const kept = hasProgress ? readRunProgress(run.progress) : null;
-  const progress = view.progress ? keepProgress(kept, view.progress, now) : kept;
+  const { kept, progress } = foldedProgress(run, view, now);
 
   const error = view.error === null ? null : oneLine(view.error);
   const changed = run.status !== view.status || run.error !== error || !sameMoment(run.finished_at, view.finishedAt);

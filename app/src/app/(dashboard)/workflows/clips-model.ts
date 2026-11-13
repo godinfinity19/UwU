@@ -50,12 +50,78 @@ export function isSetUp(install: WorkflowInstall | null): install is WorkflowIns
   return install?.status === 'active';
 }
 
+/** Whether a refusal is one that setting clips up again cures: the engine no longer takes this connection's run key. */
+export function curedBySetUp(failure: Failure | null): boolean {
+  return failure?.key === 'clips.err.notSetUp';
+}
+
+/**
+ * What the server said of clips on a connection (`checkClipsReady`): a yes or a no in so many words, or null
+ * when it could not be asked. A failure, or an answer of any other shape, is never a no: the answer crossed
+ * the network, and only the engine's own word takes a card away.
+ */
+export function readinessOf(answer: unknown): boolean | null {
+  if (typeof answer !== 'object' || answer === null || Reflect.get(answer, 'ok') !== true) return null;
+  const value: unknown = Reflect.get(answer, 'value');
+  const ready: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, 'ready') : null;
+  return typeof ready === 'boolean' ? ready : null;
+}
+
+/**
+ * Ask whether clips can be made on a connection, and once more after a pause when it could not be asked: one
+ * slow answer or one dropped request must not hide the card until the page is opened again. `pause` answers
+ * whether the answer is still wanted once it is over.
+ */
+export async function askTwice(ask: () => Promise<boolean | null>, pause: () => Promise<boolean>): Promise<boolean | null> {
+  const first = await ask();
+  if (first !== null) return first;
+  return (await pause()) ? ask() : null;
+}
+
+/**
+ * The connections whose engines are asked: the n8n ones the last test did not find broken. One in error would
+ * answer after its whole time limit or not at all, and the page's other requests would wait behind it.
+ */
+export function askableConnections<C extends { readonly engine: string; readonly status: string }>(connections: readonly C[]): C[] {
+  return connections.filter((c) => c.engine === 'n8n' && c.status !== 'error');
+}
+
+/**
+ * The connections the card is shown for, in the page's order: the n8n ones whose engines said they hold the
+ * clips workflow, and the ones clips were set up on before, until their engine says it holds it no longer
+ * (their runs and clips do not leave the page because one question went unanswered). One never set up that
+ * said no, has not answered yet, or could not be asked is not offered (ADR-058).
+ */
+export function readyConnections<C extends { readonly id: string; readonly engine: string }>(
+  connections: readonly C[],
+  said: ReadonlyMap<string, boolean>,
+  installs: readonly WorkflowInstall[],
+): C[] {
+  return connections.filter((c) => {
+    if (c.engine !== 'n8n') return false;
+    const answer = said.get(c.id);
+    return answer === true || (answer === undefined && clipsInstallOf(installs, c.id) !== null);
+  });
+}
+
+/** The first stage of a clips run (`addons/media/uwu_media/kinds/clips.py`, `STAGES`); a server check begins with another. */
+const CLIPS_FIRST_STAGE = 'fetch-info';
+
+/**
+ * Whether a run's progress is a clips run's: its first stage is the clips kind's, or it has sent none yet. A
+ * server check goes through the same engine workflow, so it is linked to the same install; its stages tell it
+ * apart, and it is neither listed nor opened as clips.
+ */
+export function isClipsProgress(progress: { readonly stages: readonly { readonly id: string }[] } | null): boolean {
+  return progress === null || progress.stages[0]?.id === CLIPS_FIRST_STAGE;
+}
+
 const startOf = (run: WorkflowRun): number => Date.parse(run.startedAt ?? run.syncedAt) || 0;
 
-/** An install's runs, newest first, at most five. */
+/** An install's clips runs, newest first, at most five. */
 export function recentClipRuns(runs: readonly WorkflowRun[], installId: string): WorkflowRun[] {
   return runs
-    .filter((run) => run.installId === installId)
+    .filter((run) => run.installId === installId && isClipsProgress(run.progress))
     .sort((a, b) => startOf(b) - startOf(a))
     .slice(0, RECENT_CLIP_RUNS);
 }

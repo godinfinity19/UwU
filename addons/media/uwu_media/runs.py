@@ -7,6 +7,7 @@ each other until none finished. A second run waits its turn and says so.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import re
 import shutil
@@ -20,7 +21,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping, Protocol
 
 from .progress import Plan, PlanError, Stage
-from .reporting import utc
+from .reporting import LOG, utc
 
 # Matched whole (`fullmatch`): a pattern's `$` also matches before a final line break, which would let one through.
 RUN_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
@@ -29,16 +30,26 @@ OUT_FILE = re.compile(r'clip-[1-9]\.(?:mp4|jpg)')
 """What a run may hand out: a finished clip and its poster, named by the run, never by what it was asked."""
 MAX_WAITING = 20
 MAX_REMEMBERED = 200
-"""How many finished runs the service keeps, in mind and on disk. The same run id again is answered from memory, as
-that run, while its run is among them, and starts a new run once it is not. The engine's ids (n8n's execution ids)
-repeat only when its database starts over or goes back: the engine installed afresh, or restored from a copy."""
+"""How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or
+from its folder once a restart has emptied the memory. The same run id started again is answered from memory, as
+that run, while its run is among them, and starts a new run once it is not, as after a restart. The engine's ids
+(n8n's execution ids) repeat only when its database starts over or goes back: the engine installed afresh, or
+restored from a copy."""
 BEAT_SECONDS = 5.0
 """A running run speaks at least this often. The control plane calls a run quiet after six missed beats."""
 FINISHED = ('succeeded', 'failed')
 ENDED = 'ended'
 """The file a run's folder gets once its end has been said. A restart reads only the folders without it, and
 only folders with it are ever removed. A restart that comes after a run's end is said but before its
-workflow is woken leaves that workflow to the limit of its wait: what it would be woken with is not kept."""
+workflow is woken leaves that workflow to the limit of its wait: a restart wakes only the runs it cut short."""
+RESULT = 'result.json'
+"""A run's result, written whole as the run ends and before its end is said: a run asked about after a restart is read
+back from its folder, this file and its log's last event."""
+WORK = 'work'
+"""The folder of a run's working files (sections, sound, proxies). Its kind removes it when the run ends; a restart
+removes it for a run it cut short. The finished clips are kept elsewhere in the run's folder."""
+OUT = 'out'
+"""The folder of the clips a run kept, the only files a run hands out (`finished_file`)."""
 
 
 class Refused(Exception):
@@ -139,22 +150,52 @@ def _text(value: object, limit: int) -> str | None:
     return value
 
 
-def _events(folder: Path) -> list[dict[str, object]]:
-    """Every event in a run's log that can be read, in the order written. A line a crash cut short is passed over."""
+def _log_lines(folder: Path) -> list[str]:
+    """The lines of a run's log. A crash can cut the last one inside a letter: that letter reads as a stand-in, and
+    the line is passed over as cut short, never the whole log refused."""
     try:
-        lines = (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()
+        return (folder / LOG).read_text(encoding='utf-8', errors='replace').splitlines()
     except OSError:
         return []
-    events = []
-    for line in lines:
-        try:
-            event = json.loads(line)['event']
-            int(event['progress']['seq'])
-            list(event['progress']['stages'])
-        except (ValueError, LookupError, TypeError):
-            continue
-        events.append(event)
-    return events
+
+
+def _event(line: str) -> dict[str, object] | None:
+    """The event one line of a run's log holds, or None for a line a crash cut short."""
+    try:
+        event = json.loads(line)['event']
+        int(event['progress']['seq'])
+        list(event['progress']['stages'])
+    except (ValueError, LookupError, TypeError):
+        return None
+    return event
+
+
+def _events(folder: Path) -> list[dict[str, object]]:
+    """Every event in a run's log that can be read, in the order written. A line a crash cut short is passed over."""
+    return [event for line in _log_lines(folder) if (event := _event(line)) is not None]
+
+
+def _last_event(folder: Path) -> dict[str, object] | None:
+    """The newest event in a run's log that can be read: its last whole line, as the log is written newest last."""
+    return next((event for line in reversed(_log_lines(folder)) if (event := _event(line)) is not None), None)
+
+
+def _ended_view(folder: Path) -> dict[str, object] | None:
+    """A run that ended before this service last started, as `Runs.view` answers a run: its log's last event, its
+    kind (`run.json`) and its result (`RESULT`). None for a folder that is not an ended run's or cannot be read."""
+    if not (folder / ENDED).is_file():
+        return None
+    try:
+        about = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
+        result = json.loads((folder / RESULT).read_text(encoding='utf-8'))
+        kind, run_id = about['kind'], about['id']
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
+    last = _last_event(folder)
+    whole = isinstance(kind, str) and isinstance(result, dict) and run_id == folder.name
+    if not whole or last is None or last.get('runId') != run_id or last.get('status') not in FINISHED:
+        return None
+    return {**last, 'kind': kind, 'result': result}
 
 
 def _moment(text: object) -> float | None:
@@ -183,6 +224,10 @@ def _cut_short(
     last = events[-1] if events else None
     try:
         about = json.loads(about_file.read_text(encoding='utf-8'))
+        if about['id'] != about_file.parent.name:
+            # the id names the folder a run's end is written into and its working files are removed from: a folder
+            # is acted on only under its own name
+            return None
         if last is not None:
             # newer than every report the log holds, whatever order they were written in
             stages = [Stage.cut_short(said) for said in last['progress']['stages']]
@@ -296,10 +341,28 @@ class Runs:
         folder = self._home / 'runs' / run.id
         folder.mkdir(parents=True, exist_ok=True)
         # The folder may hold an earlier run under the same id, kept since it ended, and that run's mark would have
-        # a restart pass this one over. The mark goes first, so this run's facts are never on disk beside it.
+        # a restart pass this one over. The mark goes first, so this run's facts are never on disk beside it; and
+        # with it everything else that run left, so none of it is ever read back or handed out as this one's: its
+        # result, its log, its clips and any working file.
         (folder / ENDED).unlink(missing_ok=True)
+        (folder / RESULT).unlink(missing_ok=True)
+        (folder / LOG).unlink(missing_ok=True)
+        for left in (OUT, WORK):
+            if (folder / left).exists():
+                shutil.rmtree(folder / left)  # one that cannot be removed refuses the run: nothing is taken over it
         about = {'id': run.id, 'kind': run.kind, 'workflowId': run.workflow_id, 'workflowName': run.workflow_name, 'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at}
         (folder / 'run.json').write_text(json.dumps(about, ensure_ascii=False), encoding='utf-8')
+
+    def _keep_result(self, run: Run) -> None:
+        """Write a finished run's result into its folder, whole or not at all, before its end is said: a restart that
+        comes after its end then still answers for it. One that cannot be written is noted in this service's log."""
+        folder = self._home / 'runs' / run.id
+        part = folder / f'{RESULT}.part'
+        try:
+            part.write_text(json.dumps(run.result, ensure_ascii=False), encoding='utf-8')
+            os.replace(part, folder / RESULT)
+        except (OSError, TypeError, ValueError):
+            print(f'run {run.id}: its result could not be kept on disk; after a restart it is not found', flush=True)
 
     def _mark_ended(self, run_id: str) -> None:
         """Note on disk that a run's end has been said, as its log's last line says it: a restart then leaves its folder unread."""
@@ -323,9 +386,9 @@ class Runs:
     def recover(self) -> int:
         """End, as failed, every run a restart cut short, and say so: nothing is left looking alive.
 
-        Only the folders of runs whose end was never noted are read. Their ends are said here; their
-        workflows are woken on a thread of their own, so the service can listen at once rather than after
-        the last of them has been woken.
+        Only the folders of runs whose end was never noted are read. Their ends are said here, and their
+        working files removed (a clips run's are hundreds of megabytes); their workflows are woken on a thread
+        of their own, so the service can listen at once rather than after the last of them has been woken.
         """
         cut_short, measured = [], self.measured()
         for about_file in sorted((self._home / 'runs').glob('*/run.json')):
@@ -341,7 +404,9 @@ class Runs:
         for run in cut_short:
             with self._lock:
                 self._runs[run.id] = run
+            self._keep_result(run)
             self._say(run)
+            shutil.rmtree(self._home / 'runs' / run.id / WORK, ignore_errors=True)
             self._mark_ended(run.id)
         self._prune()
         if cut_short:
@@ -349,10 +414,17 @@ class Runs:
         return len(cut_short)
 
     def view(self, run_id: str) -> dict[str, object] | None:
+        """Where a run is, and once it has ended its result; None for a run this service does not know.
+
+        A run this service holds in mind is answered from there; one that ended before it last started is read back
+        from its folder. The folder is read under the lock a run is taken under, so a run started again under the
+        same id is never read half replaced."""
+        if not RUN_ID.fullmatch(run_id):
+            return None
         with self._lock:
             run = self._runs.get(run_id)
-        if run is None:
-            return None
+            if run is None:
+                return _ended_view(self._home / 'runs' / run_id)
         return {**run.event(), 'kind': run.kind, 'result': run.result if run.status in FINISHED else {}}
 
     def finished_file(self, run_id: str, name: str) -> Path | None:
@@ -363,7 +435,7 @@ class Runs:
         if not RUN_ID.fullmatch(run_id) or not OUT_FILE.fullmatch(name):
             return None
         folder = self._home / 'runs' / run_id
-        path = folder / 'out' / name
+        path = folder / OUT / name
         return path if (folder / ENDED).exists() and path.is_file() else None
 
     def _work(self) -> None:
@@ -404,6 +476,8 @@ class Runs:
             # ended without its end time, or failed without its error.
             run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
             run.given = {}  # what was asked for is not kept once the work is over
+            # On disk before it is said: a restart after the end is said finds the result beside the event saying it.
+            self._keep_result(run)
             self._say(run)
             try:
                 self._mark_ended(run.id)

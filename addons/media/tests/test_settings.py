@@ -61,6 +61,19 @@ class SettingsTest(unittest.TestCase):
         self.assertIn('with no path', self.refused(self.env(UWU_ENGINE_URL='http://n8n:5678/webhook-waiting/1')))
         self.assertEqual(load(self.env(UWU_ENGINE_URL='http://n8n:5678/')).engine_url, 'http://n8n:5678')
 
+    def test_the_bought_address_begins_with_http_in_lowercase_or_is_refused(self) -> None:
+        # ffmpeg sends a section through the proxy only when its address begins exactly so: any other spelling, and
+        # it fetches the section from the server's own address
+        self.assertEqual(load(self.env(UWU_EGRESS_PROXY=' http://203.0.113.7:12323/ ')).egress_proxy, 'http://203.0.113.7:12323')
+        self.assertIsNone(load(self.env()).egress_proxy)
+        for written in ('HTTP://203.0.113.7:12323', 'Http://203.0.113.7:12323', 'hTTp://203.0.113.7:12323',
+                        'https://203.0.113.7:12323', 'socks5://203.0.113.7:12323', '203.0.113.7:12323',
+                        'http://user:pw@203.0.113.7:12323', 'http://203.0.113.7:12323/path'):
+            message = self.refused(self.env(UWU_EGRESS_PROXY=written))
+            self.assertIn('UWU_EGRESS_PROXY', message, written)
+            for part in ('203.0.113.7', 'user:pw', written):
+                self.assertNotIn(part, message, written)
+
 
 if __name__ == '__main__':
     unittest.main()

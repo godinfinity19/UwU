@@ -41,7 +41,7 @@ const state = vi.hoisted(() => ({
   role: 'owner' as MemberRole,
   published: [] as Array<{ orgId: string; topic: string }>,
   revalidated: [] as string[],
-  engine: { setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
+  engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
 }));
 
 vi.mock('next/cache', () => ({
@@ -67,12 +67,13 @@ vi.mock('@/lib/crypto/encryption', () => ({
 }));
 vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/templates/content-repost/engine')>()),
+  hasRunWorkflow: state.engine.hasRunWorkflow,
   setRunKey: state.engine.setRunKey,
   askToStart: state.engine.askToStart,
   askAboutRun: state.engine.askAboutRun,
 }));
 
-const { readClips, setUpClips, startClips } = await import('./clips-actions');
+const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
 
 const connection = (overrides: Row = {}): Row => ({
   id: CONN,
@@ -166,9 +167,47 @@ beforeEach(() => {
   state.published = [];
   state.revalidated = [];
   for (const fn of Object.values(state.engine)) fn.mockReset();
+  // an engine with the media add-on installed, unless a test says otherwise
+  state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: true });
 });
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('checkClipsReady', () => {
+  beforeEach(() => {
+    state.role = 'viewer';
+  });
+
+  it('lets any member ask, asks the engine’s API with the connection’s own key, and answers what it said, keeping nothing', async () => {
+    expect(await checkClipsReady(CONN)).toEqual({ ok: true, value: { ready: true } });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
+
+    state.engine.hasRunWorkflow.mockResolvedValueOnce({ ok: true, value: false });
+    expect(await checkClipsReady(CONN)).toEqual({ ok: true, value: { ready: false } });
+    expect(writes()).toHaveLength(0);
+    expectEveryQueryScoped();
+  });
+
+  it('asks only of an n8n connection of the caller’s organization, and of one that cannot carry clips yet too, so setting up can say why', async () => {
+    expect(await checkClipsReady(MAKE_CONN)).toEqual({ ok: false, key: NOT_N8N });
+    expect(await checkClipsReady(FOREIGN_CONN)).toEqual({ ok: false, key: 'err.notFound' });
+    expect(await checkClipsReady('not-a-connection')).toEqual({ ok: false, key: 'err.invalid' });
+    expect(state.engine.hasRunWorkflow).not.toHaveBeenCalled();
+
+    expect(await checkClipsReady(BARE_CONN)).toEqual({ ok: true, value: { ready: true } });
+  });
+
+  it('answers an engine that could not be asked with what it said', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValueOnce(refusal({ kind: 'unauthorized' }));
+    expect(await checkClipsReady(CONN)).toEqual({ ok: false, key: 'engine.err.unauthorized' });
+  });
+
+  it('is paced like every call to an engine', async () => {
+    for (let call = 0; call < 30; call += 1) expect((await checkClipsReady(CONN)).ok).toBe(true);
+    expect(await checkClipsReady(CONN)).toEqual({ ok: false, key: 'eng.err.tooMany' });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledTimes(30);
+  });
 });
 
 describe('setUpClips', () => {
@@ -183,9 +222,27 @@ describe('setUpClips', () => {
 
   it('sets up only an n8n connection of the caller’s organization that has a webhook secret, before anything is sent', async () => {
     expect(await setUpClips(MAKE_CONN)).toEqual({ ok: false, key: NOT_N8N });
-    expect(await setUpClips(BARE_CONN)).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+    // a connection made before it had a secret cannot carry a run key: setting up again would never help
+    expect(await setUpClips(BARE_CONN)).toEqual({ ok: false, key: 'clips.err.reconnect' });
     expect(await setUpClips(FOREIGN_CONN)).toEqual({ ok: false, key: 'err.notFound' });
     expect(await setUpClips('not-a-connection')).toEqual({ ok: false, key: 'err.invalid' });
+    expect(state.engine.hasRunWorkflow).not.toHaveBeenCalled();
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('sets nothing up on an engine without the clips workflow, before any key is written to it', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: false });
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+  });
+
+  it('says what the engine said when it could not be asked for the workflow, and writes nothing', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValue(refusal({ kind: 'unauthorized' }));
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'engine.err.unauthorized' });
     expect(state.engine.setRunKey).not.toHaveBeenCalled();
     expect(writes()).toHaveLength(0);
   });
@@ -295,6 +352,14 @@ describe('startClips', () => {
     expect(state.engine.askToStart).not.toHaveBeenCalled();
   });
 
+  it('starts nothing on an engine that no longer has the clips workflow, and keeps nothing', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: false });
+    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
   it('sends the engine the video’s id, never the pasted text, and keeps the run under the engine’s id for it', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `);
@@ -330,20 +395,27 @@ describe('startClips', () => {
     expectEveryQueryScoped();
   });
 
-  it('says what the start door said, and keeps nothing', async () => {
+  it('says what the start door said in words of its own, the engine’s only to the server’s log, and keeps nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const said: Array<[Row, Row]> = [
       [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
       [{ kind: 'unauthorized' }, { ok: false, key: 'clips.err.notSetUp' }],
-      [{ kind: 'rejected', status: 404, detail: 'The requested webhook is not registered.' }, { ok: false, key: 'clips.err.notSetUp' }],
-      [{ kind: 'rejected', status: 500, detail: 'Error in workflow' }, { ok: false, key: 'clips.err.engine', params: { detail: isolate('Error in workflow') } }],
-      [{ kind: 'rejected', status: 502, detail: '' }, { ok: false, key: 'clips.err.engine', params: { detail: isolate('HTTP 502') } }],
-      [{ kind: 'malformed', detail: 'not JSON' }, { ok: false, key: 'clips.err.engine', params: { detail: isolate('not JSON') } }],
+      // the engine holds the workflow (it was asked just before) and its door is missing: turned off, which no key cures
+      [{ kind: 'rejected', status: 404, detail: 'The requested webhook is not registered.' }, { ok: false, key: 'clips.err.switchedOff' }],
+      [{ kind: 'rejected', status: 500, detail: 'Error in workflow' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'rejected', status: 502, detail: '' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'malformed', detail: 'not JSON' }, { ok: false, key: 'clips.err.engine' }],
       [{ kind: 'unreachable', detail: 'fetch failed' }, { ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } }],
     ];
     for (const [error, expected] of said) {
       state.engine.askToStart.mockResolvedValueOnce(refusal(error));
       expect(await startClips(INSTALL, LINK)).toEqual(expected);
     }
+    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
+      expect.stringContaining('HTTP 500: Error in workflow'),
+      expect.stringContaining('HTTP 502'),
+      expect.stringContaining('not JSON'),
+    ]);
     expect(writes()).toHaveLength(0);
     expect(state.published).toEqual([]);
   });
@@ -351,8 +423,50 @@ describe('startClips', () => {
 
 describe('readClips', () => {
   beforeEach(() => {
-    state.role = 'viewer';
+    // a role that may sync runs keeps what the engine says of one; a viewer only looks (below)
+    state.role = 'member';
     state.db.tables.workflow_installs = [install()];
+  });
+
+  it('lets a viewer look, and keeps nothing of what the engine said: keeping it is a sync’s, which a viewer may not start', async () => {
+    state.role = 'viewer';
+    state.db.tables.workflow_runs = [run({ progress: kept(3) })];
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(view({ status: 'failed', finishedAt: '2026-11-13T10:02:00.000Z', error: 'fetch-info: video-unavailable', progress: report(6, 'failed') })),
+    );
+    const res = await readClips(RUN);
+
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+    expect(state.db.tables.workflow_runs?.[0]).toMatchObject({ status: 'running', progress: { seq: 3 } });
+    // the page still gets the engine's word, its report folded into what the run holds
+    expect(res).toMatchObject({ ok: true, value: { status: 'failed', error: 'fetch-info: video-unavailable', progress: { seq: 6, floor: 0.9 } } });
+    expectEveryQueryScoped();
+  });
+
+  it('opens no server check: it goes through the same engine workflow, so it is linked to the same install', async () => {
+    const check = {
+      seq: 4,
+      receivedAt: '2026-11-13T10:00:30.000Z',
+      floor: 0.1,
+      stages: [
+        { id: 'tools', expected: 2, state: 'done', elapsed: 1 },
+        { id: 'encode', expected: 40, state: 'running', fraction: 0.2, elapsed: 8 },
+      ],
+    };
+    state.db.tables.workflow_runs = [run({ progress: check })];
+    expect(await readClips(RUN)).toEqual({ ok: false, key: 'clips.err.notFound' });
+    expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+  });
+
+  it('takes a run the engine says is a server check for none, before keeping a word of it', async () => {
+    state.db.tables.workflow_runs = [run()];
+    const checkReport = { seq: 9, stages: [{ id: 'tools', expected: 2, state: 'done' }, { id: 'encode', expected: 40, state: 'failed' }] };
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(view({ status: 'failed', finishedAt: '2026-11-13T10:02:00.000Z', error: 'encode: the encoder stopped', progress: checkReport })),
+    );
+    expect(await readClips(RUN)).toEqual({ ok: false, key: 'clips.err.notFound' });
+    expect(writes()).toHaveLength(0);
   });
 
   it('finds only a run of this template in the caller’s organization, and asks the engine nothing about any other', async () => {
@@ -512,18 +626,24 @@ describe('readClips', () => {
     expect(state.published).toEqual([]);
   });
 
-  it('says what the run door said, and keeps nothing', async () => {
+  it('says what the run door said in words of its own, the media service’s only to the server’s log, and keeps nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     state.db.tables.workflow_runs = [run()];
     const said: Array<[Row, Row]> = [
       [{ kind: 'rejected', status: 404, detail: '{"error":"not-found"}' }, { ok: false, key: 'clips.err.notFound' }],
       [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
-      [{ kind: 'malformed', detail: 'unexpected shape' }, { ok: false, key: 'clips.err.engine', params: { detail: isolate('unexpected shape') } }],
+      [{ kind: 'rejected', status: 500, detail: 'media service: /data/runs/42 is not writable' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'malformed', detail: 'unexpected shape' }, { ok: false, key: 'clips.err.engine' }],
       [{ kind: 'unreachable', detail: 'fetch failed' }, { ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } }],
     ];
     for (const [error, expected] of said) {
       state.engine.askAboutRun.mockResolvedValueOnce(refusal(error));
       expect(await readClips(RUN)).toEqual(expected);
     }
+    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
+      expect.stringContaining('/data/runs/42 is not writable'),
+      expect.stringContaining('unexpected shape'),
+    ]);
     expect(writes()).toHaveLength(0);
   });
 });

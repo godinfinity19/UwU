@@ -36,15 +36,22 @@ content-repost prototype).
 POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", "resumeUrl" }, "input": {} }
                 { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5 } }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
-GET  /v1/runs/<id>                                          where the run is; once ended, its result
+GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4 or its poster clip-<n>.jpg
 GET  /healthz                                               no key; says only that the service is up
 ```
 
 A clips run's result names its clips by number and length, never by a word of the video:
 `{ "clips": [{ "n", "file", "poster", "seconds", "bytes", "from", "to", "checks" }], "dropped": [{ "n", "stage", "why" }] }`.
-The finished clips stay in the run's folder (`runs/<id>/out/`); its working files are removed when it ends.
+The finished clips stay in the run's folder (`runs/<id>/out/`), and nothing else is there: a clip is made among
+the working files and moved into `out/`, with its poster, only once its check has passed. The working files
+(`runs/<id>/work/`) are removed when the run ends, or at the next start for a run a restart cut short.
 The control plane reads a run and its clips through the engine (`n8n-files-workflow.json`), never here.
+
+A clips run reaches YouTube through `UWU_EGRESS_PROXY` alone. Its sections are fetched by ffmpeg, which yt-dlp
+tells to check YouTube's certificate against certifi's bundle (ffmpeg checks none by default), from the facts
+the run fetched once with the address of the video's page taken out: a section that fails is dropped, and the
+page is not asked for again.
 
 Without the key, every GET and POST but `GET /healthz` is answered 401 `{"error":"unauthorized"}`, whatever
 its address: which addresses exist is not said.
@@ -67,8 +74,11 @@ control plane was away reaches it once it is back. One it refuses for good (a wr
 not sent again. Either way the service's log says so, once for each run.
 
 The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed.
-At a restart only the folders of runs whose end was never noted are read; the runs it cut short are ended
-at once, and their workflows woken while the service already listens.
+A run's result is written to `runs/<id>/result.json` as it ends, before its end is said, so a run that ended
+before a restart is still answered at `GET /v1/runs/<id>`: read back from its folder (`run.json`, its log's
+last event and `result.json`); a folder that cannot be read is not found. At a restart only the folders of
+runs whose end was never noted are read; the runs it cut short are ended at once, their working files
+removed, and their workflows woken while the service already listens.
 
 **The service ends a run** by calling the workflow's waiting address with `{ runId, outcome, error, result }`.
 The path of the address it was given is used, with its query when that is plain (n8n 2.x signs a waiting
@@ -88,7 +98,7 @@ A report never carries what a run was asked for, a path, or a tool's own message
 | `UWU_MEDIA_HOME` | Where runs and this server's measurements are kept (default `/var/lib/uwu-media`) |
 | `UWU_MEDIA_PORT` | Default `8080` |
 | `UWU_REPORT_URL`, `UWU_REPORT_SECRET_FILE` | The control plane's run-event address for this connection and the file with its signing secret. Both or neither |
-| `UWU_EGRESS_PROXY` | `http://host:port` of the address bought for this server (ADR-097). A clips run reaches YouTube through it and nothing else; without it a clips run fails at its first stage (`no-egress`) |
+| `UWU_EGRESS_PROXY` | `http://host:port` of the address bought for this server (ADR-097), `http://` written in lowercase: ffmpeg passes any other spelling by, so the service refuses to start on one. A clips run reaches YouTube through it and nothing else; without it a clips run fails at its first stage (`no-egress`) |
 
 ## Tests
 
@@ -98,7 +108,9 @@ npm run media:test
 
 The core needs nothing installed. The clips run's tests that need ffmpeg, numpy or OpenCV skip themselves
 where those are missing, and one needs the YuNet model at `/srv/models/face_detection_yunet.onnx` (inside
-the image).
+the image). The install's tests (`tests/test_install.py`) run `install/install.sh` with bash, Git's on
+Windows, in a folder of their own with stand-ins for docker, the engine and the tools only root may use; they
+skip where there is no such bash.
 
 ## Install on an engine's server (interim)
 
@@ -111,6 +123,15 @@ python3 install/start-run.py clips <a YouTube link>
 ```
 
 The first makes the two keys (once; `--new-keys` makes them afresh), builds and starts the service on the
-engine's network, and puts both workflows (the run's, and the runs-and-clips one beside it) and their three
-credentials into n8n. The second starts a run the way the dashboard will and prints
-each report until the run ends. An install given `UWU_ENGINE_CONTAINER` needs the same variable for the second.
+engine's network, and puts both workflows (the run's, and the runs-and-clips one beside it) and their
+credentials into n8n: the media key and the resume key every time, the run key only while n8n holds none.
+Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);
+on any other answer the install stops before it gives n8n anything. An install given no `UWU_EGRESS_PROXY`,
+`UWU_REPORT_URL` or `UWU_REPORT_SECRET_FILE` keeps the value the last `.env` held, written by an install or by
+hand. The second starts a run the way the dashboard will and prints each report until the run ends. An install
+given `UWU_ENGINE_CONTAINER` needs the same variable for the second.
+
+The dashboard's "Set up" writes its own run key into n8n's run key credential (ADR-105), and an install run
+again leaves it there. From then on `start-run.py`'s `run.key` no longer opens the doors: runs are started from
+the dashboard. `--new-keys` puts `run.key` back into n8n in place of the dashboard's key, and the dashboard's
+Set up is then needed again.

@@ -139,7 +139,8 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
     },
   ],
   runs: [
-    run(9, '57', 'Content repost', 'running', '2026-10-23T08:14:38.000Z', null, null, null, CHECK_RUNNING),
+    // server checks go through the same engine workflow as clips, so they are linked to the clips install too
+    run(9, '57', 'Content repost', 'running', '2026-10-23T08:14:38.000Z', null, INSTALL_CLIPS, null, CHECK_RUNNING),
     run(1, '41', 'Order confirmation', 'succeeded', '2026-10-23T08:10:00.000Z', '2026-10-23T08:10:04.000Z', INSTALL),
     run(2, '41', 'Order confirmation', 'succeeded', '2026-10-23T07:52:00.000Z', '2026-10-23T07:52:03.000Z', INSTALL),
     run(3, '12', 'Daily stock report', 'failed', '2026-10-23T06:00:00.000Z', '2026-10-23T06:00:41.000Z', null, 'Google Sheets: 403 insufficient permissions'),
@@ -148,7 +149,7 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
     run(6, '9', 'Lead capture (Typeform)', 'cancelled', '2026-10-22T18:02:00.000Z', '2026-10-22T18:02:30.000Z', null),
     run(7, '12', 'Daily stock report', 'succeeded', '2026-10-22T06:00:00.000Z', '2026-10-22T06:00:39.000Z', null),
     run(8, '41', 'Order confirmation', 'succeeded', '2026-10-22T15:45:00.000Z', '2026-10-22T15:45:05.000Z', INSTALL),
-    run(10, '57', 'Content repost', 'failed', '2026-10-23T07:40:00.000Z', '2026-10-23T07:40:12.000Z', null, 'encode: the encoder stopped with code 1', CHECK_FAILED),
+    run(10, '57', 'Content repost', 'failed', '2026-10-23T07:40:00.000Z', '2026-10-23T07:40:12.000Z', INSTALL_CLIPS, 'encode: the encoder stopped with code 1', CHECK_FAILED),
     // clips from a YouTube video, made through the content-repost install: one waits while one renders
     run(11, '57', 'Content repost', 'running', '2026-10-23T08:01:40.000Z', null, INSTALL_CLIPS, null, CLIPS_RUNNING),
     run(12, '57', 'Content repost', 'queued', '2026-10-23T08:14:55.000Z', null, INSTALL_CLIPS),

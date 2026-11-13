@@ -1,0 +1,254 @@
+"""The interim install (`install/install.sh`), run for real by bash on a folder of its own. docker, the engine
+inside it and the tools only root may use are stand-ins, so no image is built and no engine is reached.
+
+What is held: the run key the dashboard's "Set up" wrote into the engine stays there when the install runs again
+(ADR-105), and only `--new-keys` puts run.key back; what the engine exports of a credential never reaches the
+install's output; and the bought address an earlier install wrote stays when an install is given none.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+INSTALL = Path(__file__).resolve().parents[1] / 'install' / 'install.sh'
+HOME_LINE = 'HOME_DIR=/opt/uwu/media'
+RUN_KEY_ID, MEDIA_KEY_ID, RESUME_KEY_ID = 'uwuRunKey0000001', 'uwuMediaKey00001', 'uwuResumeKey0001'
+DASHBOARD_KEY = 'the run key the dashboard derived'
+SEALED = 'sealed-copy-of-the-credential'
+"""What the stand-in engine exports of a credential, as n8n exports its encrypted copy: never to be printed."""
+PROXY = 'http://203.0.113.7:12323'
+
+# Started by bash -c: the stand-ins go first on the path, and nothing runs unless the stand-in docker is the one
+# found, because the real one would build an image and could reach a real engine.
+START = r'''
+set -eu
+if command -v cygpath >/dev/null 2>&1; then shims=$(cygpath -u "$UWU_TEST_SHIMS"); else shims=$UWU_TEST_SHIMS; fi
+export PATH="$shims:$PATH"
+[ "$(docker --uwu-test-stand-in 2>/dev/null)" = stand-in ] || { echo "the stand-in docker is not first on the path" >&2; exit 99; }
+exec bash "$UWU_TEST_INSTALL" "$@"
+'''
+
+SHIMS = {
+    'docker': r'''#!/usr/bin/env bash
+# docker as install.sh calls it, answered inside the test's folder
+[ "${1:-}" = --uwu-test-stand-in ] && { echo stand-in; exit 0; }
+printf '%s\n' "$*" >> "$UWU_TEST_DIR/docker.log"
+case ${1:-} in
+  compose|logs) exit 0 ;;
+  inspect) echo healthy; exit 0 ;;
+  exec) shift ;;
+  *) echo "the stand-in docker does not know: $1" >&2; exit 97 ;;
+esac
+while [ $# -gt 0 ]; do
+  case $1 in -i) shift ;; -u) shift 2 ;; *) break ;; esac
+done
+shift  # the engine's container
+case ${1:-} in
+  n8n) shift; exec python3 "$UWU_TEST_DIR/n8n.py" "$@" ;;
+  mktemp) exec mktemp "$UWU_TEST_DIR/in-engine.XXXXXXXXXXXX" ;;
+  sh|rm) exec "$@" ;;
+  *) echo "the stand-in engine does not know: $1" >&2; exit 98 ;;
+esac
+''',
+    'install': r'''#!/bin/sh
+# install -d [-m MODE] [-o USER] [-g GROUP] FOLDER...: the folders alone, as the test's own user
+while [ $# -gt 0 ]; do
+  case $1 in
+    -d) shift ;;
+    -m|-o|-g) shift 2 ;;
+    *) mkdir -p "$1"; shift ;;
+  esac
+done
+''',
+    'chown': '#!/bin/sh\n# only root gives a file away: the test\'s files stay its own\nexit 0\n',
+    'openssl': '#!/bin/sh\n# openssl rand -hex 32\nod -An -N32 -tx1 /dev/urandom | tr -d " \\n"\necho\n',
+}
+
+ENGINE = '''"""n8n's command line as install.sh uses it, over a file of the credentials the engine holds."""
+import json
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(os.environ['UWU_TEST_DIR'])
+HELD = HERE / 'engine.json'
+
+
+def main() -> int:
+    command = sys.argv[1]
+    options = dict(arg[2:].split('=', 1) for arg in sys.argv[2:] if arg.startswith('--') and '=' in arg)
+    held = json.loads(HELD.read_text(encoding='utf-8')) if HELD.exists() else {}
+    if command == 'import:credentials':
+        given = json.loads(Path(options['input']).read_text(encoding='utf-8'))
+        held.update({credential['id']: credential for credential in given})
+        HELD.write_text(json.dumps(held), encoding='utf-8')
+        with open(HERE / 'imports.log', 'a', encoding='utf-8') as log:
+            log.write(json.dumps([credential['id'] for credential in given]) + '\\n')
+        print(f'Successfully imported {len(given)} credentials')
+    elif command == 'export:credentials':
+        if (HERE / 'engine.down').exists():  # its database is away: it fails, and not because the credential is missing
+            print('Error exporting credentials. See log messages for details.')
+            print('connect ECONNREFUSED 127.0.0.1:5432')
+            return 1
+        if options.get('id') not in held:  # n8n 2.47.3's own words, read on customer zero
+            print('Error exporting credentials. See log messages for details.')
+            print('No credentials found with specified filters')
+            return 1
+        print(json.dumps([{'id': options['id'], 'name': held[options['id']]['name'], 'data': %r}]))
+    elif command == 'import:workflow':
+        print('Successfully imported 1 workflow')
+    elif command == 'publish:workflow':
+        print(f"Publishing workflow with ID: {options['id']}")
+    else:
+        print(f'the stand-in engine does not know {command}', file=sys.stderr)
+        return 3
+    return 0
+
+
+sys.exit(main())
+''' % SEALED
+
+
+def find_bash() -> str | None:
+    """A bash that runs the script as a server's does. On Windows, the one Git for Windows starts its shell with, found
+    from where git or bash is: the bash on the path may be WSL's, which cannot run this Python's stand-ins."""
+    if os.name != 'nt':
+        return shutil.which('bash')
+    for tool in ('git', 'bash'):
+        found = shutil.which(tool)
+        for folder in Path(found).resolve().parents if found else ():
+            if (folder / 'usr' / 'bin' / 'bash.exe').is_file() and (folder / 'bin' / 'bash.exe').is_file():
+                return str(folder / 'bin' / 'bash.exe')
+    return None
+
+
+@unittest.skipUnless(find_bash(), 'needs bash: any Linux, or Git for Windows')
+class InstallTest(unittest.TestCase):
+    def setUp(self) -> None:
+        made = tempfile.TemporaryDirectory()
+        self.addCleanup(made.cleanup)
+        self.root = Path(made.name)
+        self.home = self.root / 'opt' / 'uwu' / 'media'
+        self.shims = self.root / 'shims'
+        self.shims.mkdir()
+        python = f'#!/bin/sh\nexec {shlex.quote(Path(sys.executable).as_posix())} "$@"\n'
+        for name, text in {**SHIMS, 'python3': python}.items():
+            self.write(self.shims / name, text).chmod(0o755)
+        self.write(self.root / 'n8n.py', ENGINE)
+        script = INSTALL.read_bytes().decode('utf-8')
+        self.assertEqual(script.count(f'\n{HOME_LINE}\n'), 1, 'the install keeps its home on one line, which the test moves')
+        self.write(self.root / 'install.sh', script.replace(f'\n{HOME_LINE}\n', f'\nHOME_DIR={shlex.quote(self.home.as_posix())}\n'))
+        self.source = self.root / 'addon'
+        for name in ('uwu_media/__init__.py', 'fonts/OFL.txt', 'Dockerfile', 'compose.yaml', 'requirements.txt'):
+            (self.source / name).parent.mkdir(parents=True, exist_ok=True)
+            self.write(self.source / name, '')
+        self.workflow = self.write(self.root / 'templates' / 'n8n-workflow.json', '{"name": "Content repost", "nodes": []}')
+        self.write(self.root / 'templates' / 'n8n-files-workflow.json', '{"name": "Content repost: runs and clips", "nodes": []}')
+
+    @staticmethod
+    def write(path: Path, text: str) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode('utf-8'))  # bytes: a line end Windows adds would break a script
+        return path
+
+    def install(self, *extra: str, proxy: str | None = None, stops: bool = False) -> str:
+        """Run the install as an operator would, and answer what it printed. `stops`: it is expected to stop with an error."""
+        env = {name: value for name, value in os.environ.items() if not name.upper().startswith('UWU_')}
+        env.update(UWU_TEST_DIR=self.root.as_posix(), UWU_TEST_SHIMS=self.shims.as_posix(),
+                   UWU_TEST_INSTALL=(self.root / 'install.sh').as_posix(), UWU_ENGINE_CONTAINER='uwu-test-engine')
+        if proxy is not None:
+            env['UWU_EGRESS_PROXY'] = proxy
+        done = subprocess.run([find_bash(), '-c', START, 'install', self.source.as_posix(), self.workflow.as_posix(), *extra],
+                              env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=300, check=False)
+        said = done.stdout + done.stderr
+        if stops:
+            self.assertNotIn(done.returncode, (0, 97, 98, 99), said)  # stopped by the install itself, not by a stand-in
+        else:
+            self.assertEqual(done.returncode, 0, said)
+        return said
+
+    def held(self) -> dict:
+        return json.loads((self.root / 'engine.json').read_text(encoding='utf-8'))
+
+    def secret(self, credential_id: str) -> str:
+        data = self.held()[credential_id]['data']
+        return data['value'] if 'value' in data else data['secret']
+
+    def key(self, name: str) -> str:
+        return (self.home / name).read_text(encoding='ascii').strip()
+
+    def imported(self) -> list[list[str]]:
+        return [json.loads(line) for line in (self.root / 'imports.log').read_text(encoding='utf-8').splitlines()]
+
+    def set_up_from_the_dashboard(self) -> None:
+        """What the dashboard's Set up does to the engine: its own run key into the run key credential (`setRunKey`)."""
+        held = self.held()
+        held[RUN_KEY_ID]['data']['secret'] = DASHBOARD_KEY
+        (self.root / 'engine.json').write_text(json.dumps(held), encoding='utf-8')
+
+    def env_file(self) -> dict[str, str]:
+        lines = (self.home / 'app' / '.env').read_text(encoding='utf-8').splitlines()
+        return dict(line.split('=', 1) for line in lines if '=' in line)
+
+    def test_an_install_run_again_leaves_the_run_key_the_dashboard_wrote(self) -> None:
+        said = self.install()
+        self.assertEqual(self.imported(), [[MEDIA_KEY_ID, RESUME_KEY_ID, RUN_KEY_ID]], 'the first install gives the engine all three')
+        self.assertEqual(self.secret(RUN_KEY_ID), self.key('run.key'))
+
+        self.set_up_from_the_dashboard()
+        said += self.install()
+        self.assertEqual(self.secret(RUN_KEY_ID), DASHBOARD_KEY, "the dashboard's key is not taken back")
+        self.assertEqual(self.imported()[1], [MEDIA_KEY_ID, RESUME_KEY_ID], 'the other two are imported every time')
+        self.assertEqual(self.secret(MEDIA_KEY_ID), self.key('secrets/media.key'))
+        self.assertEqual(self.secret(RESUME_KEY_ID), self.key('secrets/media.key'))
+        self.assertIn(f'export:credentials --id={RUN_KEY_ID}', (self.root / 'docker.log').read_text(encoding='utf-8'), 'the engine was asked')
+        self.assertNotIn(SEALED, said, 'what the engine exported is never printed')
+
+    def test_new_keys_put_run_key_back_into_the_engine(self) -> None:
+        self.install()
+        first_run_key, first_media_key = self.key('run.key'), self.key('secrets/media.key')
+        self.set_up_from_the_dashboard()
+        self.install('--new-keys')
+        self.assertNotIn(self.key('run.key'), (first_run_key, DASHBOARD_KEY))
+        self.assertEqual(self.secret(RUN_KEY_ID), self.key('run.key'))
+        self.assertNotEqual(self.key('secrets/media.key'), first_media_key)
+        self.assertEqual(self.secret(MEDIA_KEY_ID), self.key('secrets/media.key'))
+
+    def test_an_engine_that_cannot_be_asked_stops_the_install_and_keeps_the_key_it_holds(self) -> None:
+        self.install()
+        self.set_up_from_the_dashboard()
+        (self.root / 'engine.down').touch()
+        said = self.install(stops=True)
+        self.assertIn('did not say whether it holds a run key', said)
+        self.assertEqual(self.secret(RUN_KEY_ID), DASHBOARD_KEY, 'a failure to ask is not taken for an engine without a run key')
+        self.assertEqual(len(self.imported()), 1, 'and the install that stopped imported nothing')
+        self.assertNotIn(SEALED, said)
+
+    def test_an_install_given_no_bought_address_keeps_the_one_the_last_install_wrote(self) -> None:
+        self.install(proxy=PROXY)
+        self.assertEqual(self.env_file()['UWU_EGRESS_PROXY'], PROXY)
+        self.install()
+        self.assertEqual(self.env_file()['UWU_EGRESS_PROXY'], PROXY, 'kept')
+        self.install(proxy='http://198.51.100.9:8080')
+        self.assertEqual(self.env_file()['UWU_EGRESS_PROXY'], 'http://198.51.100.9:8080', 'and replaced when one is given')
+
+    def test_an_install_run_again_keeps_the_report_address_written_by_hand(self) -> None:
+        self.install()
+        self.assertEqual((self.env_file()['UWU_REPORT_URL'], self.env_file()['UWU_REPORT_SECRET_FILE']), ('', ''), 'empty until the connection exists')
+        env = self.home / 'app' / '.env'
+        by_hand = {'UWU_REPORT_URL': 'https://dashboard.example.com/api/runs/report', 'UWU_REPORT_SECRET_FILE': '/run/uwu/report.secret'}
+        lines = [line for line in env.read_text(encoding='utf-8').splitlines() if line.split('=', 1)[0] not in by_hand]
+        self.write(env, '\n'.join([*lines, *(f'{name}={value}' for name, value in by_hand.items())]) + '\n')
+        self.install()
+        self.assertEqual({name: self.env_file()[name] for name in by_hand}, by_hand, 'an install run again does not drop them')
+
+
+if __name__ == '__main__':
+    unittest.main()

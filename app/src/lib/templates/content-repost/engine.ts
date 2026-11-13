@@ -17,9 +17,10 @@ import { mintRunToken } from './run-key';
 /**
  * ── What the control plane asks the engine for this template ────────────────
  *
- * Four calls, and nothing else of the engine is touched:
- *   · `setRunKey` writes the run key into the engine's credential, through n8n's
- *     public API with the connection's API key — the one call that carries a key;
+ * Five calls, and nothing else of the engine is touched:
+ *   · `hasRunWorkflow` asks whether the engine holds the run workflow, and
+ *     `setRunKey` writes the run key into the engine's credential, both through
+ *     n8n's public API with the connection's API key — the only calls that carry a key;
  *   · `askToStart`, `askAboutRun` and `askForClip` knock on the template's three
  *     doors (webhooks of the two workflows in this folder) with a token that
  *     expires in a minute (`run-key.ts`). The engine keeps a webhook's request
@@ -29,7 +30,8 @@ import { mintRunToken } from './run-key';
  * only way to it. Every remote condition is a value (`EngineResult`), never a
  * throw, and an answer stays `unknown` until a schema with a ceiling on each of
  * its lists accepts it (`lib/engines/limits.ts`). A clip is never held here: its
- * bytes go from the engine's answer to the person's as a stream.
+ * bytes go from the engine's answer to the person's as a stream, and the engine
+ * is timed while it is waited on (`guarded`).
  */
 
 /** The engine credential that checks every door's token: both workflow documents name it. */
@@ -56,12 +58,20 @@ const CLIP_FILE = /^clip-[1-9]\.(mp4|jpg)$/;
 const CLIP_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' } as const;
 export type ClipType = (typeof CLIP_TYPES)[keyof typeof CLIP_TYPES];
 
+/** The run workflow on n8n's public API, by the id the add-on imports it under. */
+const RUN_WORKFLOW_PATH = `/api/v1/workflows/${RUN_WORKFLOW_ID}`;
+const NOT_FOUND = 404;
+const BAD_REQUEST = 400;
+
 /** The largest clip passed on. A finished clip is tens of megabytes; an answer past this is not a clip. */
 export const MAX_CLIP_BYTES = 200 * 1024 * 1024;
 /** How long the engine may take to begin its answer with a clip; the bytes that follow stream for as long as they take. */
 const CLIP_ANSWER_TIMEOUT_MS = 60_000;
-/** How much of a refusal's body is read for its one line. */
+/** How long the engine may keep a read of a clip's bytes waiting: a clip may take minutes, but never a minute of silence. */
+const CLIP_QUIET_MS = 60_000;
+/** How much of a refusal's body is read for its one line, and how long it may take in all. */
 const REFUSAL_BODY_BYTES = 64 * 1024;
+const REFUSAL_READ_MS = 10_000;
 
 /** A word the media service says of a clip: a stage, a check, a reason it was dropped. */
 const WORD_MAX = 64;
@@ -183,6 +193,33 @@ export async function setRunKey(creds: EngineCredentials, runKey: string): Promi
   return res.ok ? engineOk(undefined) : res;
 }
 
+/**
+ * n8n's answer for one workflow, kept no further than its id: the schema drops the rest of the document (its
+ * steps and their parameters) as it is read, so none of it is kept or sent on.
+ */
+const runWorkflowAnswer = z.object({ id: z.literal(RUN_WORKFLOW_ID) });
+
+/**
+ * Whether the engine holds the run workflow: the template works only on a server where the media add-on is
+ * installed, and its install imports this workflow with the service (`addons/media/install/install.sh`). Asked
+ * of n8n's public API with the connection's API key. An engine without it (404) is an answer, never a failure.
+ *
+ * `excludePinnedData`: sample data someone pinned to a step is the customer's data, and stays on their engine
+ * (as `lib/n8n/adapter.ts` `getWorkflow` asks). An n8n older than that parameter refuses a query it does not
+ * know with a 400 and is asked once more without it.
+ */
+export async function hasRunWorkflow(creds: EngineCredentials): Promise<EngineResult<boolean>> {
+  const url = engineUrl(creds.baseUrl, RUN_WORKFLOW_PATH);
+  if (!url) return engineFail(NOT_HTTP);
+  const headers = { 'X-N8N-API-KEY': creds.apiKey };
+  let res = await requestEngine({ url: `${url}?excludePinnedData=true`, headers }, runWorkflowAnswer);
+  if (!res.ok && res.error.kind === 'rejected' && res.error.status === BAD_REQUEST) {
+    res = await requestEngine({ url, headers }, runWorkflowAnswer);
+  }
+  if (res.ok) return engineOk(true);
+  return res.error.kind === 'rejected' && res.error.status === NOT_FOUND ? engineOk(false) : res;
+}
+
 /** Start a clips run of one YouTube video. The engine is sent the video's own address, never what was pasted. */
 export async function askToStart(door: Door, videoId: string): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
@@ -203,8 +240,9 @@ export async function askAboutRun(door: Door, runId: string): Promise<EngineResu
 
 /**
  * One file an ended run made, streamed: `clip-<n>.mp4` or its poster `clip-<n>.jpg`. Refused when the engine
- * names another kind of file, or a length past `MAX_CLIP_BYTES`; when it names no length, the stream itself
- * stops past it. No redirect is followed, and the engine has a minute to begin its answer.
+ * names another kind of file, or a length past `MAX_CLIP_BYTES`; the stream itself stops past it too. No redirect
+ * is followed; the engine has a minute to begin its answer, ten seconds to say why it refuses, and once a clip
+ * flows, a minute at most of silence each time it is waited on.
  */
 export async function askForClip(door: Door, runId: string, name: string): Promise<EngineResult<ClipFile>> {
   const type = clipTypeOf(name);
@@ -234,9 +272,13 @@ async function knock(url: string, headers: Record<string, string>, body: string)
   }
 }
 
-/** A refusal as `requestEngine` reports one: 401 and 403 by name, any other status (a redirect too) with its line. */
+/**
+ * A refusal as `requestEngine` reports one: 401 and 403 by name, any other status (a redirect too) with its line.
+ * Its body has ten seconds in all to say why; one that takes longer is left without its line.
+ */
 async function refusalOf(res: Response): Promise<EngineError> {
-  const read = await readCappedText(res, REFUSAL_BODY_BYTES);
+  const body = res.body && guarded(res.body, { maxBytes: REFUSAL_BODY_BYTES, quietMs: REFUSAL_READ_MS, totalMs: REFUSAL_READ_MS });
+  const read = await readCappedText({ headers: res.headers, body }, REFUSAL_BODY_BYTES);
   const detail = read.ok ? errorDetail(read.text) : '';
   if (res.status === 401) return { kind: 'unauthorized' };
   if (res.status === 403) return { kind: 'forbidden', detail: detail || 'HTTP 403' };
@@ -260,20 +302,74 @@ async function clipOf(res: Response, type: ClipType): Promise<EngineResult<ClipF
     await res.body?.cancel().catch(() => undefined);
     return engineFail({ kind: 'malformed', detail: refused ?? 'The engine answered with no file.' });
   }
-  // a declared length is held by the transport; without one, the stream is counted on its way through
-  return engineOk({ body: length === null ? capped(res.body, MAX_CLIP_BYTES) : res.body, length });
+  // counted on its way through whether or not it declared a length, and timed while it is waited on
+  return engineOk({ body: guarded(res.body, { maxBytes: MAX_CLIP_BYTES, quietMs: CLIP_QUIET_MS }), length });
 }
 
-/** `body`, stopped with an error the moment more than `maxBytes` has passed through it. */
-function capped(body: ReadableStream<Uint8Array>, maxBytes: number): ReadableStream<Uint8Array> {
+/** What may pass through a body the engine streams (`guarded`). */
+type BodyLimits = {
+  /** the most it may send in all */
+  readonly maxBytes: number;
+  /** how long one read may wait on it: the longest it may go quiet */
+  readonly quietMs: number;
+  /** how long it may take in all, when that has a limit too */
+  readonly totalMs?: number;
+};
+
+const TIMED_OUT = Symbol('timed out');
+
+/** `work`, or `TIMED_OUT` once `ms` has passed without it settling; the timer never outlives the race. */
+async function withinMs<T>(work: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * `body`, read only as fast as its own reader reads it, and stopped with an error the moment the engine sends
+ * more than `maxBytes`, keeps a read waiting longer than `quietMs`, or takes longer than `totalMs` in all. Only a
+ * read that waits on the engine is timed, so a reader that takes its time is never taken for an engine gone
+ * quiet. The engine's stream is let go of (cancelled) when it is stopped, and when the reader is done with it.
+ */
+function guarded(body: ReadableStream<Uint8Array>, limits: BodyLimits): ReadableStream<Uint8Array> {
+  const source = body.getReader();
+  const deadline = limits.totalMs === undefined ? Number.POSITIVE_INFINITY : Date.now() + limits.totalMs;
   let seen = 0;
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        seen += chunk.byteLength;
-        if (seen > maxBytes) controller.error(new Error(`The engine sent more than ${maxBytes} bytes for one clip.`));
-        else controller.enqueue(chunk);
-      },
-    }),
-  );
+  let finished = false;
+  const stop = (controller: ReadableStreamDefaultController<Uint8Array>, why: string): void => {
+    finished = true;
+    controller.error(new Error(why));
+    source.cancel(why).catch(() => undefined);
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const left = deadline - Date.now();
+      const next = left > 0 ? await withinMs(source.read(), Math.min(limits.quietMs, left)) : TIMED_OUT;
+      // cancelled by the reader while it waited: the engine's stream has already been let go of
+      if (finished) return;
+      if (next === TIMED_OUT) {
+        const quiet = left > limits.quietMs;
+        stop(controller, quiet ? `The engine sent nothing for ${limits.quietMs / 1000} s.` : `The engine took more than ${(limits.totalMs ?? 0) / 1000} s.`);
+        return;
+      }
+      if (next.done) {
+        finished = true;
+        controller.close();
+        return;
+      }
+      seen += next.value.byteLength;
+      if (seen > limits.maxBytes) stop(controller, `The engine sent more than ${limits.maxBytes} bytes.`);
+      else controller.enqueue(next.value);
+    },
+    cancel(reason) {
+      finished = true;
+      return source.cancel(reason);
+    },
+  });
 }
