@@ -6062,3 +6062,47 @@ entries:
       (the plan's section 9), so what still matches today's APIs is ported into the new shape.
     evidence: git ls-tree origin/archive/reels-factory (lib/oauth, lib/publishing, auth/[platform]/callback).
 ```
+
+## 2026-11-13 · claude/meta-publishing · Facebook and Instagram, built and not yet live
+
+```yaml
+entries:
+  - kind: decision
+    what: Facebook and Instagram first, at the owner's word, over the YouTube-first proposal.
+    why: >-
+      He answered the proposal with «ابدأ بفيسبوك وإنستجرام». One Meta sign-in serves both, and for accounts that
+      hold a role on his app Meta needs no review, so the first real post can follow the deploy.
+    evidence: the owner's message; ADR-107.
+  - kind: decision
+    what: The clip goes from the engine's clip door straight into Meta's resumable upload, as a stream with its declared length.
+    why: >-
+      A hosted URL for Meta to pull would have to pass the host's robots.txt and the zone's bot rules, and a URL that
+      hands out a clip is a capability that can leak. Meta's own pages accept the bytes in one request with offset 0
+      and file_size, for a Page Reel and for an Instagram Reel's resumable container.
+    evidence: Meta's Reels publishing and content publishing pages, read 2026-11-13; app/src/lib/meta/reels.ts.
+  - kind: rejected
+    what: Restoring the clip era's per-organisation app keys in org_secrets.
+    why: >-
+      The apps are ours and every customer authorises the same one, so the app's id and secret are installation
+      settings (META_APP_ID, META_APP_SECRET), read once in lib/env.ts, as the hosting provider's are.
+    evidence: ADR-107 decision 6; lib/env.ts metaSettings.
+  - kind: decision
+    what: Both new tables are closed to the API roles entirely, reads included.
+    why: >-
+      A destination's row holds a platform token, sealed or not, and nothing in the dashboard reads it through the
+      person's client; the actions read with the service role after their capability check, scoped by organisation.
+    evidence: supabase/migrations/0020_publishing.sql; app/src/test/sql/publishing.test.ts (the owner refused, 42501).
+  - kind: measurement
+    what: Every guard the slice adds was broken once on a copy, and its test failed.
+    why: >-
+      The grants and the Instagram-needs-a-Page check in SQL; the write never retried and the clip let go after a
+      refused start in the Graph client; the Page Reel length, the organisation filter and the once-a-minute
+      Instagram check in the actions. A suite that has only been green has shown nothing.
+    evidence: the failing runs before each guard was restored; 991 app tests pass after.
+  - kind: decision
+    what: The owner's Meta app is read in the in-app browser once he signs in, before anything there is changed.
+    why: >-
+      Whether the app uses Facebook Login for Business decides the dialog's config_id and whether Instagram's
+      resumable upload is open, and only his dashboard can say. Nothing in it changes without his word.
+    evidence: OWNER_TASKS d-40; the browser tab left on developers.facebook.com.
+```

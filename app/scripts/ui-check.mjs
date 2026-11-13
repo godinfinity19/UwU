@@ -202,6 +202,8 @@ const DIALOGS = [
   },
   { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
   { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'table button' }) },
+  { name: 'publish a clip', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
+  { name: 'disconnect an account (confirmation)', page: 'publishing', trigger: (l) => ({ name: label(l, 'pub.account.remove') }) },
   { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
   { name: 'activity panel', page: 'overview', trigger: (l) => ({ name: label(l, 'a11y.activity') }) },
   {

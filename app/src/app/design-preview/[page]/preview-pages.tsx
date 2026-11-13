@@ -7,6 +7,7 @@ import { PasswordForm } from '@/app/(dashboard)/account/password/password-form';
 import { BillingView } from '@/app/(dashboard)/billing/billing-view';
 import { EnginesView } from '@/app/(dashboard)/engines/engines-view';
 import { HelpView } from '@/app/(dashboard)/help/help-view';
+import { PublishingView } from '@/app/(dashboard)/publishing/publishing-view';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 import { ServersView } from '@/app/(dashboard)/servers/servers-view';
@@ -73,11 +74,40 @@ function PasswordPreview(): JSX.Element {
   );
 }
 
+const PUB_PAGE = 'a0000000-0000-4000-8000-000000000001';
+
+/**
+ * Publishing (ADR-107): a Page and its Instagram account connected, a second Page whose sign-in Meta no longer
+ * accepts, and a sign-in that left three Pages to choose from, one the person cannot publish on. Empty: nothing
+ * connected and nothing waiting.
+ */
+function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
+  if (empty) return <PublishingView accounts={[]} choice={null} outcome={null} available problem={null} />;
+  return (
+    <PublishingView
+      accounts={[
+        { id: PUB_PAGE, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000002', platform: 'instagram', name: 'cornershop', handle: 'cornershop', parentId: PUB_PAGE, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000003', platform: 'facebook', name: 'Corner Shop Alexandria', handle: null, parentId: null, status: 'error' },
+      ]}
+      choice={[
+        { id: '1111', name: 'Corner Shop', instagram: 'cornershop', canPublish: true },
+        { id: '2222', name: 'Corner Shop Alexandria', instagram: null, canPublish: true },
+        { id: '3333', name: 'An old fan page', instagram: null, canPublish: false },
+      ]}
+      outcome="choose"
+      available
+      problem={null}
+    />
+  );
+}
+
 /** `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead. */
 const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
   workflows: WorkflowsView,
+  publishing: PublishingPreview,
   runs: RunsView,
   servers: ServersView,
   billing: BillingView,
