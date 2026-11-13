@@ -5855,3 +5855,32 @@ entries:
       (ME-93). The copy links node_modules and is removed afterwards.
     evidence: the gate's log in the session's scratchpad.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · the afternoon, later — a red code check, and a gate run on the wrong build
+
+```yaml
+entries:
+  - kind: mistake
+    what: A test read and deleted process.env directly, and the wrapper's copy of the platform's variables had no written exception.
+    why: >-
+      Rule A1 covers the tests too, and Semgrep cannot run on this machine, so the code check on GitHub was the first
+      to see it, with five findings. Recorded as ME-94.
+    evidence: CI run 43418126749, job code, rule no-raw-process-env.
+  - kind: decision
+    what: The wrapper's one write to process.env keeps its place with a nosemgrep and its reason, and the test reads through lib/env.ts.
+    why: >-
+      Moving the copy into lib/env.ts would pull zod and the provider's secret names into the configuration OpenNext
+      compiles for the edge, for a line that must stay exactly as OpenNext's. The rule forbids reads in business
+      code; this is the platform's hand-off that lib/env.ts reads. The test now changes the environment with
+      vi.stubEnv, puts it back with vi.unstubAllEnvs, and fails when the copy or its string guard is removed (both
+      tried).
+    evidence: stream-wrapper.ts (the nosemgrep line); stream-wrapper.test.ts; ADR-106 consequences.
+  - kind: mistake
+    what: The UI gate ran on a local build made without the Supabase placeholders CI builds with.
+    why: >-
+      The gate answers server actions with stand-ins only in its dialogs group; in its pages group a page's own
+      calls reach the server. The Workflows preview now asks each engine whether it holds the clips workflow when
+      it opens, and without the placeholders the server could not even make its client, so it answered 500 and
+      sixteen findings came back that had nothing to do with the product. Recorded as ME-95.
+    evidence: the gate's log (pages group, 16 findings on /design-preview/workflows); scripts/ui-check.mjs answerServerActions.
+```

@@ -135,6 +135,7 @@ const wrapper: WrapperHandler =
     globalThis.process = process
     // applied to the existing object rather than replacing it, as Cloudflare suggests
     for (const [key, value] of Object.entries(env)) {
+      // nosemgrep: no-raw-process-env — a write, not a read: the platform's variables handed to the app exactly as OpenNext's wrapper does (ADR-106); lib/env.ts reads them from here
       if (typeof value === 'string') process.env[key] = value
     }
     const internalEvent = await converter.convertFrom(request)

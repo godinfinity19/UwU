@@ -13,6 +13,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import openNextConfig from '../../../open-next.config'
 
+import { isDesignPreviewEnabled, platformAdminIds } from '../env'
+
 import { BODY_HIGH_WATER_MARK, WRAPPER_NAME, backpressureWrapper, createBodyChannel } from './stream-wrapper'
 
 /**
@@ -273,21 +275,24 @@ describe('the wrapper', () => {
     expect(digestOf(STOCK_RESPONSE)).toBe(STOCK_RESPONSE_SHA256)
   })
 
-  it('hands the platform’s variables to the app as OpenNext’s own does: the text ones into process.env, a binding never', async () => {
-    const variable = 'UWU_STREAM_WRAPPER_TEST_VARIABLE'
-    const binding = 'UWU_STREAM_WRAPPER_TEST_BINDING'
+  it('hands the platform’s variables to the app as OpenNext’s own does: a text one reaches the config module, a binding never', async () => {
+    // recorded first, so both are put back afterwards: the wrapper writes the process's own environment
+    vi.stubEnv('UWU_DESIGN_PREVIEW', '')
+    vi.stubEnv('PLATFORM_ADMIN_USER_IDS', '')
     const nothing: Route = async (streamCreator) => {
       streamCreator.writeHeaders({ statusCode: 204, cookies: [], headers: {} }).end()
     }
+    // a binding (a queue, a limiter) is an object; were it copied, the environment would hold what it turns into
+    const binding = { send: () => undefined, toString: () => '11111111-1111-4111-8111-111111111111' }
     try {
-      const { work } = await serve(backpressureWrapper, nothing, undefined, { env: { [variable]: 'set by the platform', [binding]: { fetch: () => undefined } } })
+      const { work } = await serve(backpressureWrapper, nothing, undefined, { env: { UWU_DESIGN_PREVIEW: '1', PLATFORM_ADMIN_USER_IDS: binding } })
       await work
-      expect(process.env[variable]).toBe('set by the platform')
-      expect(process.env[binding]).toBeUndefined()
+      expect(isDesignPreviewEnabled()).toBe(true)
+      expect(platformAdminIds().size).toBe(0)
     } finally {
-      delete process.env[variable]
-      delete process.env[binding]
+      vi.unstubAllEnvs()
     }
+    expect(isDesignPreviewEnabled()).toBe(false)
   })
 
   it('still stops the response with the request: the request’s own abort reaches it beside the body’s', async () => {
