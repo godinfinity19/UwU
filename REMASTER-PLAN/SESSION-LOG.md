@@ -6033,3 +6033,32 @@ entries:
       this turn, because a fix is a new image and the owner is about to try the current one.
     evidence: post() returned 0 from inside uwu-media-media-1; the service's start line says reports go to here.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · the owner's four words on the trial's steps
+
+```yaml
+entries:
+  - kind: rejected
+    what: YouTube's Arabic automatic captions as the only source of a clip's words.
+    why: >-
+      The owner called it catastrophic and illogical, because many videos have no automatic captions and nothing
+      about the product is Arabic only. It was the first try's shortcut (ADR-105), hard-coded as ar-orig and ar in
+      clips/youtube.py. The service will take the captions of the video's own language when YouTube has them, and
+      listen itself when it does not.
+    evidence: the owner's message of 2026-11-13; CAPTION_LANGUAGES in addons/media/uwu_media/clips/youtube.py; PRD-25.
+  - kind: decision
+    what: Publishing proposed to the owner in this order, YouTube, then Facebook and Instagram, then TikTok, each proven by a real post.
+    why: >-
+      He asked for publishing first, platform by platform. YouTube has allowed public uploads from unverified projects
+      since 2026-11-02 and takes a clip in one resumable session; Meta works today for accounts that hold a role on its
+      app; TikTok's Direct Post rules ask the account owner to choose each post's privacy, which he has refused to do
+      by hand, so it comes last with its own decision. Waits for his yes.
+    evidence: docs/research/content-repost-publishing-apis.md, checked twice on 2026-11-10; CONTENT-REPOST-PLAN section 9 answers.
+  - kind: decision
+    what: The archived clip-era OAuth and publishing code is read as reference, not restored.
+    why: >-
+      archive/reels-factory holds TikTok PKCE, the Google and Meta flows, the Page picker and TikTok's creator options,
+      written for a VPS and an n8n publisher. Publishing now leaves from the control plane with the keys kept there
+      (the plan's section 9), so what still matches today's APIs is ported into the new shape.
+    evidence: git ls-tree origin/archive/reels-factory (lib/oauth, lib/publishing, auth/[platform]/callback).
+```
