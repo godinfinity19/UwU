@@ -6191,3 +6191,74 @@ entries:
       requests' CI runs Node 22 on Linux and is the judge; each branch goes to a pull request and never to main.
     evidence: the blocked docker calls; SEC-50 in ISSUES says so.
 ```
+
+## 2026-11-13 · UwU/overrides-postcss-glob · SEC-50 — the last seven, by three overrides
+
+```yaml
+entries:
+  - kind: decision
+    what: The last seven alerts are closed by three entries in an overrides block, each with the condition that removes it (ADR-107).
+    why: >-
+      No release of the package that asks for the old version closes them. next 15.5.29 pins postcss 8.4.31 exactly,
+      @opennextjs/cloudflare 1.20.17 asks glob ^13 and its @node-minify/core glob 10 (fixed from 14.0.2), and
+      typescript-estree 8.63.0 asks minimatch ^10 (fixed from 11.0.1). Dependabot cannot write an override, so the block
+      is ours to maintain, which is why each entry names the day it goes (W-69).
+    evidence: >-
+      npm view next at 15.5.29 and 16.4.6, @opennextjs/cloudflare and @opennextjs/aws at latest (dependencies);
+      ISSUES W-69 and DECISIONS ADR-107.
+
+  - kind: measurement
+    what: npm ignored a nested override for next's postcss and accepted a flat one that points at the root dependency.
+    why: >-
+      A rule shaped as next then postcss left next/node_modules/postcss 8.4.31 in the lock after two tries, an exact value
+      and the root reference, while the nested rules for glob and minimatch applied at once. The flat rule with the
+      root reference left one hoisted copy. The root postcss therefore had to be a version every consumer accepts, and
+      Vite 8.3.5 asks ^8.5.30, so the pin is 8.5.30 and not the 8.5.23 that the alerts alone would allow.
+    evidence: >-
+      scratch lockfiles of each form and the instance listing of postcss in each; npm view vite at 8.3.5
+      (dependencies).
+
+  - kind: measurement
+    what: A package nobody expected, @isaacs/nonrecursive-glob-match, arrived with minimatch 11 and was read against upstream before use.
+    why: >-
+      It was the one new package in the supply-chain table whose newest version was a week old, and it has no
+      repository field on the registry. minimatch 11.0.1's package.json at the upstream tag lists it as a dependency,
+      the repository isaacs/nonrecursive-glob-match exists and its v1.0.3 tag has the same name, version and licence,
+      so the lock sits on 1.0.3 (15 days old) and not on the 1.1.0 npm would have taken. glob 14.0.2 and path-scurry
+      3.0.0 were read the same way and match the registry's dependency lists exactly.
+    evidence: >-
+      gh api on isaacs/minimatch at v11.0.1, isaacs/node-glob at v14.0.2, isaacs/path-scurry at v3.0.0 and
+      isaacs/nonrecursive-glob-match at v1.0.3.
+
+  - kind: measurement
+    what: The built CSS is byte-identical to main's with next's private postcss gone, and the bundle's only new differences are postcss's 29 library files changing place and the copy of package.json.
+    why: >-
+      The riskiest effect of the postcss override is on Next's CSS pipeline, so the CSS was fingerprinted after the
+      override and before the Worker build overwrote it: the same two files with the same SHA-256 as main's build. The
+      Worker build then differed from main's in the same 68 files as the first branch's build did (build noise), and in
+      29 files that moved from next/node_modules/postcss to node_modules/postcss inside the intermediate trace folder,
+      which is the override at work.
+    evidence: >-
+      manifests of the baseline and of this branch's build; the script that lists files differing in one state and not
+      the other.
+
+  - kind: rejected
+    what: Dismissing the seven alerts on GitHub as not used or tolerable risk.
+    why: >-
+      It would have made the count honest with no change to the code, but it changes how the repository's security
+      standing reads, which is the owner's decision, and a fix existed that the build and bundle comparisons showed to
+      be safe. If he prefers dismissal for any of the seven, the override for that one is a single entry to remove. All
+      seven need attacker-controlled input to a build tool (the glob CLI's command option, a crafted pattern for
+      minimatch, a crafted stylesheet for postcss).
+    evidence: >-
+      the seven alerts' own advisories as GitHub returns them (GHSA-5j98-mcp5-4vw2, GHSA-3g3m-2fjr-6pw4,
+      GHSA-g3hv-75wg-m249 and the four postcss ones).
+
+  - kind: rejected
+    what: Moving next to 16 for its postcss, and waiting for @opennextjs/cloudflare or typescript-eslint to move.
+    why: >-
+      next 16 fixes the pin (8.5.23) but is a planned migration here, and Dependabot's own configuration refuses next
+      majors for that reason (ADR-064). Waiting leaves two high alerts open with no date, in tools that also run in the
+      Deploy workflow.
+    evidence: .github/dependabot.yml (the ignore rule for next majors); npm view next at 16.4.6 (dependencies).
+```
