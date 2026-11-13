@@ -32,6 +32,12 @@ export const WRAPPER_NAME = 'cloudflare-node-backpressure'
  */
 export const BODY_HIGH_WATER_MARK = 1024 * 1024
 
+/**
+ * How many bytes the Node side itself buffers behind a held write before it asks the server to wait: Node's old
+ * default, written here so every runtime holds the same (Node 22 raised its default to 64 KiB, Node 24 has 16).
+ */
+export const SINK_HIGH_WATER_MARK = 16 * 1024
+
 /** Statuses whose response carries no body: what the server writes is dropped (OpenNext's list). */
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304])
 
@@ -78,6 +84,7 @@ export function createBodyChannel(onCancel: (reason: unknown) => void, highWater
   )
 
   const sink = new Writable({
+    highWaterMark: SINK_HIGH_WATER_MARK,
     write(chunk: Uint8Array, _encoding, callback) {
       try {
         controller.enqueue(chunk)

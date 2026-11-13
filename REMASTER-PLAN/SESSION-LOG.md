@@ -5884,3 +5884,38 @@ entries:
       sixteen findings came back that had nothing to do with the product. Recorded as ME-95.
     evidence: the gate's log (pages group, 16 findings on /design-preview/workflows); scripts/ui-check.mjs answerServerActions.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · the afternoon, last — two of the wrapper's tests on Node 22
+
+```yaml
+entries:
+  - kind: mistake
+    what: The wrapper's tests were pushed after running only on this machine's Node 24, and CI runs Node 22.
+    why: >-
+      Two failed there. One counted on Node's default stream buffer, 16 KiB on 24 and 64 on 22; the other waited for
+      the route to end, which on Node 22 it never does. Recorded as ME-96, with a permanent trap in ISSUES section 3.
+    evidence: CI run 43418126749, job verify; the test names in its log.
+  - kind: measurement
+    what: On Node 22.23.4 the wrapper stops the source 6 ms after the browser leaves, and Next's pipeToNodeResponse never returns.
+    why: >-
+      The difference had to be seen, not guessed. The test's scenario was bundled into one file and run in a
+      throwaway container of the official node:22.23.4-alpine image on customer zero, with no network and the file
+      mounted read-only; the image and the file were removed afterwards. Node 22's pipeTo writes one more chunk
+      after the response closed, and Next's writer then waits for a drain that cannot come. Node 24 and Node 26 (the
+      n8n image's) end the route in 2 ms.
+    evidence: the reproduction's output on 22.23.4, 24.18.0 and 26.12.1; scripts kept in the session's scratchpad.
+  - kind: decision
+    what: The sink sets its own buffer to 16 KiB, and the route-ends check runs on Node 24 and later only.
+    why: >-
+      A value the wrapper depends on is written, not inherited from whichever runtime runs it. The route not ending
+      on Node 22 is Next's, after the wrapper has done its part, so every Node checks the part that is the wrapper's,
+      the source cancelled with little read, and the test still fails when the wrapper forgets to stop the route
+      (tried).
+    evidence: stream-wrapper.ts (SINK_HIGH_WATER_MARK); stream-wrapper.test.ts; the run with Node 22's default emulated.
+  - kind: rejected
+    what: Moving CI to Node 24 to match this machine.
+    why: >-
+      The version the project runs on is a decision of its own (CLAUDE.md says Node 22 or later, .nvmrc says 22), not
+      something to change to turn a check green before a release.
+    evidence: .nvmrc; CLAUDE.md stack notes.
+```
