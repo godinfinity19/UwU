@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  facebookLink,
+  instagramContainerStatus,
+  instagramLink,
+  publishInstagramContainer,
+  publishPageReel,
+  reelStateOf,
+  startInstagramReel,
+  uploadClip,
+  type ClipBytes,
+} from './reels'
+
+/**
+ * A fake `fetch` plays Meta. What is pinned: the three steps of a Page Reel and the container of an Instagram
+ * Reel in Meta's documented order, the clip's exact bytes sent once with its declared length and the Page's
+ * token, nothing sent after a refusal, and a clip that will not be sent let go so the engine's read of it ends.
+ */
+
+type Call = { url: URL; init: RequestInit | undefined; body: string | Uint8Array | null }
+let calls: Call[]
+
+async function bodyOf(init: RequestInit | undefined): Promise<string | Uint8Array | null> {
+  const body = init?.body
+  if (body === undefined || body === null) return null
+  if (body instanceof ReadableStream) return new Uint8Array(await new Response(body).arrayBuffer())
+  return String(body)
+}
+
+function respond(handler: (url: URL, init: RequestInit | undefined) => Response) {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    calls.push({ url, init, body: await bodyOf(init) })
+    return handler(url, init)
+  })
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+const auth = { token: 'page-token', appSecret: 'app-secret' }
+
+/** A clip whose bytes are all there. */
+function clipOf(bytes: number[]): ClipBytes {
+  return {
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(bytes))
+        controller.close()
+      },
+    }),
+    length: bytes.length,
+  }
+}
+
+/** A clip still streaming from the engine, and whether it was let go. */
+function streamingClip(): { clip: ClipBytes; released: () => boolean } {
+  let released = false
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1]))
+    },
+    cancel() {
+      released = true
+    },
+  })
+  return { clip: { body, length: 10 }, released: () => released }
+}
+
+const formOf = (call: Call | undefined) => new URLSearchParams(typeof call?.body === 'string' ? call.body : '')
+const headersOf = (call: Call | undefined) => new Headers(call?.init?.headers)
+
+beforeEach(() => {
+  calls = []
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('publishPageReel', () => {
+  it('starts, uploads the clip’s exact bytes with its length and the Page’s token, then finishes with the words', async () => {
+    respond((url) => {
+      if (url.hostname === 'rupload.facebook.com') return json({ success: true })
+      const phase = calls.at(-1) ? formOf(calls.at(-1)).get('upload_phase') : null
+      return phase === 'start' ? json({ video_id: '555', upload_url: 'https://rupload.facebook.com/video-upload/v25.0/555' }) : json({ success: true })
+    })
+    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2, 3, 4, 5]), description: 'hello', state: 'DRAFT' })
+    expect(answer).toEqual({ ok: true, value: { videoId: '555' } })
+    expect(calls.map((call) => call.url.origin + call.url.pathname)).toEqual([
+      'https://graph.facebook.com/v25.0/1234/video_reels',
+      'https://rupload.facebook.com/video-upload/v25.0/555',
+      'https://graph.facebook.com/v25.0/1234/video_reels',
+    ])
+    const upload = calls[1]
+    expect(headersOf(upload).get('authorization')).toBe('OAuth page-token')
+    expect(headersOf(upload).get('offset')).toBe('0')
+    expect(headersOf(upload).get('file_size')).toBe('5')
+    expect(upload?.body).toEqual(new Uint8Array([1, 2, 3, 4, 5]))
+    const finish = formOf(calls[2])
+    expect([finish.get('upload_phase'), finish.get('video_id'), finish.get('video_state'), finish.get('description')]).toEqual([
+      'finish',
+      '555',
+      'DRAFT',
+      'hello',
+    ])
+  })
+
+  it('uploads nothing after a refused start, and lets the clip go', async () => {
+    respond(() => json({ error: { message: 'Requires pages_manage_posts', code: 200 } }, 403))
+    const { clip, released } = streamingClip()
+    const answer = await publishPageReel({ pageId: '1234', auth, clip, description: '', state: 'PUBLISHED' })
+    expect(answer).toMatchObject({ ok: false, error: { kind: 'permission' } })
+    expect(calls).toHaveLength(1)
+    expect(released()).toBe(true)
+  })
+
+  it('does not finish a Reel whose bytes Meta refused', async () => {
+    respond((url) =>
+      url.hostname === 'rupload.facebook.com'
+        ? json({ error: { message: 'Upload failed', code: 1363030 } }, 400)
+        : json({ video_id: '555' }),
+    )
+    const answer = await publishPageReel({ pageId: '1234', auth, clip: clipOf([1, 2]), description: '', state: 'PUBLISHED' })
+    expect(answer).toMatchObject({ ok: false, error: { kind: 'rejected' } })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('refuses a Page id that is not a number without calling Meta', async () => {
+    respond(() => json({ video_id: '1' }))
+    const { clip, released } = streamingClip()
+    expect((await publishPageReel({ pageId: '12/34', auth, clip, description: '', state: 'PUBLISHED' })).ok).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(released()).toBe(true)
+  })
+})
+
+describe('uploadClip', () => {
+  it('refuses an upload id Meta should not have given, and sends nothing', async () => {
+    respond(() => json({ success: true }))
+    const { clip, released } = streamingClip()
+    expect((await uploadClip('video-upload', '5/../6', 'page-token', clip)).ok).toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(released()).toBe(true)
+  })
+})
+
+describe('a Page Reel’s state and link', () => {
+  it('reads Meta’s status into processing, published, draft or failed', () => {
+    expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'complete', publish_status: 'published' } })).toBe('published')
+    expect(reelStateOf({ video_status: 'ready', publishing_phase: { publish_status: 'draft' } })).toBe('draft')
+    expect(reelStateOf({ video_status: 'processing', publishing_phase: { publish_status: 'draft' } })).toBe('processing')
+    expect(reelStateOf({ video_status: 'upload_failed' })).toBe('failed')
+    expect(reelStateOf({ video_status: 'processing', processing_phase: { status: 'error' } })).toBe('failed')
+    expect(reelStateOf(undefined)).toBe('processing')
+  })
+
+  it('makes Meta’s path an https link on facebook.com, and drops anything else', () => {
+    expect(facebookLink('/reel/123456/')).toBe('https://www.facebook.com/reel/123456/')
+    expect(facebookLink('https://www.facebook.com/reel/1')).toBe('https://www.facebook.com/reel/1')
+    expect(facebookLink('http://www.facebook.com/reel/1')).toBeNull()
+    expect(facebookLink('https://facebook.com.evil.example/reel/1')).toBeNull()
+    expect(facebookLink(undefined)).toBeNull()
+  })
+})
+
+describe('an Instagram Reel', () => {
+  it('opens a resumable Reels container shown in the feed too, then uploads the clip to it', async () => {
+    respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ success: true, message: 'Upload successful.' }) : json({ id: '9001' })))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([7, 8, 9]), caption: 'caption #tag' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001' } })
+    const container = formOf(calls[0])
+    expect(calls[0]?.url.pathname).toBe('/v25.0/17841/media')
+    expect([container.get('media_type'), container.get('upload_type'), container.get('caption'), container.get('share_to_feed')]).toEqual([
+      'REELS',
+      'resumable',
+      'caption #tag',
+      'true',
+    ])
+    expect(calls[1]?.url.href).toBe('https://rupload.facebook.com/ig-api-upload/v25.0/9001')
+    expect(calls[1]?.body).toEqual(new Uint8Array([7, 8, 9]))
+  })
+
+  it('reads the container’s status, and refuses a status Meta does not document', async () => {
+    respond(() => json({ status_code: 'FINISHED', status: 'Finished: Media container is ready' }))
+    expect(await instagramContainerStatus('9001', auth)).toEqual({ ok: true, value: { code: 'FINISHED', detail: 'Finished: Media container is ready' } })
+    respond(() => json({ status_code: 'MAYBE' }))
+    expect((await instagramContainerStatus('9001', auth)).ok).toBe(false)
+  })
+
+  it('publishes the processed container on the account', async () => {
+    respond(() => json({ id: '18000' }))
+    expect(await publishInstagramContainer('17841', '9001', auth)).toEqual({ ok: true, value: { mediaId: '18000' } })
+    expect(calls[0]?.url.pathname).toBe('/v25.0/17841/media_publish')
+    expect(formOf(calls[0]).get('creation_id')).toBe('9001')
+  })
+
+  it('keeps only an https link on instagram.com', () => {
+    expect(instagramLink('https://www.instagram.com/reel/AbC123/')).toBe('https://www.instagram.com/reel/AbC123/')
+    expect(instagramLink('https://instagram.com.evil.example/reel/1')).toBeNull()
+    expect(instagramLink('javascript:alert(1)')).toBeNull()
+  })
+})

@@ -158,6 +158,52 @@ export type ManagedServerRow = {
   updated_at: string
 }
 
+/* ── publishing (migration 0020, ADR-107) ─────────────────────────────────── */
+
+export type PublishingPlatform = 'facebook' | 'instagram'
+export type PublishingAccountStatus = 'connected' | 'error'
+
+export type PublishingAccountRow = {
+  id: string
+  org_id: string
+  platform: PublishingPlatform
+  external_id: string
+  name: string
+  handle: string | null
+  /** the Page an Instagram account publishes through; null for a Page */
+  parent_id: string | null
+  /** AES-256-GCM envelope — decrypted by server actions only */
+  token_ciphertext: string
+  token_expires_at: string | null
+  status: PublishingAccountStatus
+  last_error: string | null
+  connected_by: string | null
+  connected_at: string
+  updated_at: string
+}
+
+export type PublicationStatus = 'uploading' | 'processing' | 'published' | 'draft' | 'failed'
+
+export type PublicationRow = {
+  id: string
+  org_id: string
+  account_id: string
+  run_id: string
+  clip_number: number
+  status: PublicationStatus
+  /** the platform's own id: Facebook's video, Instagram's media once published */
+  external_id: string | null
+  /** Instagram's container while the platform processes it */
+  container_id: string | null
+  permalink: string | null
+  caption: string
+  error: string | null
+  published_by: string | null
+  created_at: string
+  updated_at: string
+  published_at: string | null
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -179,6 +225,8 @@ export type Database = {
       workflow_installs: Table<WorkflowInstallRow>
       workflow_runs: Table<WorkflowRunRow>
       managed_servers: Table<ManagedServerRow>
+      publishing_accounts: Table<PublishingAccountRow>
+      publications: Table<PublicationRow>
     }
     Views: Record<string, never>
     Functions: {
