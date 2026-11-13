@@ -6006,3 +6006,30 @@ entries:
       to main and that is the owner's word.
     evidence: the push's remote message; gh api dependabot alerts (36 rows); npm ls in app; gh pr list (eight green, vitest 4 red).
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · before the owner's trial — a pre-flight on customer zero
+
+```yaml
+entries:
+  - kind: measurement
+    what: Before the owner's first clips run, his engine, the media service and both workflows answered, with 167 GB free.
+    why: >-
+      He asked to try the product as an ordinary customer, so the parts he cannot see were checked first, read only.
+      The dashboard and n8n-zero answered 200, the three containers were up, the media service 0.2.1 was healthy, and
+      Content repost and its runs-and-clips workflow were active in n8n.
+    evidence: curl on both health addresses; docker ps, the service's healthz and n8n's SQLite read-only on the server.
+  - kind: mistake
+    what: My first egress probe said YouTube could not be reached through the bought address, and the fault was the probe.
+    why: >-
+      It used Python's default certificate store inside the image, which is empty, so it would have failed even
+      without the address. The same call with certifi's bundle, which yt-dlp and ffmpeg use, answered 204 directly and
+      through the address. I had already told the owner it failed, and corrected it in the same turn. Recorded as ME-98.
+    evidence: three probes (the default store failed even direct; certifi direct 204; certifi through the address 204).
+  - kind: measurement
+    what: The empty store would drop every report the media service sends the control plane, once reports are switched on.
+    why: >-
+      reporting.py posts with urllib's default context, and post() to the dashboard returned 0 from inside the
+      container. Reports are off on customer zero today, so nothing stops now. Registered as BUG-25 and not fixed in
+      this turn, because a fix is a new image and the owner is about to try the current one.
+    evidence: post() returned 0 from inside uwu-media-media-1; the service's start line says reports go to here.
+```
