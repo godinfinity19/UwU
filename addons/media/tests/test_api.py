@@ -28,14 +28,30 @@ class Quick:
         return {'ok': True}
 
 
+CLIP = b'\x00\x00\x00\x18ftypmp42' + bytes(range(256)) * 9000  # over two of the door's pieces
+POSTER = b'\xff\xd8\xff\xe0 a poster'
+
+
+class Maker(Quick):
+    """A run that leaves a clip and its poster, as a clips run does, beside a file it must never hand out."""
+
+    def do(self, work: Work) -> dict[str, object]:
+        out = work.folder / 'out'
+        out.mkdir()
+        (out / 'clip-1.mp4').write_bytes(CLIP)
+        (out / 'clip-1.jpg').write_bytes(POSTER)
+        (out / 'clip-1.mkv').write_bytes(b'not for handing out')
+        return super().do(work)
+
+
 class ApiTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.ended = threading.Event()
-        runs = Runs(Path(folder.name), {'check': Quick()}, lambda run: None, lambda run: self.ended.set())
+        runs = Runs(Path(folder.name), {'check': Quick(), 'clips': Maker()}, lambda run: None, lambda run: self.ended.set())
         runs.start()
-        self.server = Server(('127.0.0.1', 0), KEY, runs, 'here')
+        self.server = Server(('127.0.0.1', 0), KEY, runs)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -56,9 +72,12 @@ class ApiTest(unittest.TestCase):
         return self.call('POST', '/v1/runs', {'kind': 'check', 'run': {'id': run_id, 'workflowId': 'wf-9'}})
 
     def test_health_needs_no_key_and_says_only_that_it_is_up(self) -> None:
-        status, body = self.call('GET', '/healthz', key=None)
-        self.assertEqual(status, 200)
-        self.assertEqual(set(body), {'ok', 'version', 'reports'})
+        self.assertEqual(self.call('GET', '/healthz', key=None), (200, {'ok': True}))
+
+    def test_without_the_key_every_other_address_gets_401_and_nothing_else(self) -> None:
+        # no body: one the service never reads would make Windows reset the connection before the answer is read
+        for method, path in (('GET', '/'), ('GET', '/v1/runs'), ('GET', '/v1/runs/../../etc'), ('POST', '/v1/runs/41'), ('GET', '/v1/secrets'), ('GET', '/healthz/')):
+            self.assertEqual(self.call(method, path, key=None), (401, {'error': 'unauthorized'}), f'{method} {path}')
 
     def test_a_run_starts_with_the_key_and_can_be_followed_to_its_end(self) -> None:
         status, body = self.start()
@@ -84,6 +103,32 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/v1/runs', raw=b'x' * (MAX_BODY_BYTES + 1))[0], 413)
         self.assertEqual(self.call('POST', '/v1/runs', raw=b'{not json')[0], 400)
         self.assertEqual(self.call('POST', '/v1/runs', {'kind': 'nothing', 'run': {'id': '43', 'workflowId': 'w'}}), (400, {'error': 'unknown-kind'}))
+
+    def fetch(self, path: str, key: str | None = KEY) -> tuple[int, str, bytes]:
+        request = urllib.request.Request(self.base + path)
+        if key is not None:
+            request.add_header(KEY_HEADER, key)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as answer:
+                return answer.status, answer.headers.get('content-type', ''), answer.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers.get('content-type', ''), error.read()
+
+    def test_an_ended_runs_clip_and_poster_are_handed_out_whole_with_the_key(self) -> None:
+        self.call('POST', '/v1/runs', {'kind': 'clips', 'run': {'id': '51', 'workflowId': 'w'}})
+        self.assertTrue(self.ended.wait(5))
+        self.assertEqual(self.fetch('/v1/files/51/clip-1.mp4'), (200, 'video/mp4', CLIP))
+        self.assertEqual(self.fetch('/v1/files/51/clip-1.jpg'), (200, 'image/jpeg', POSTER))
+        self.assertEqual(self.fetch('/v1/files/51/clip-1.mp4', key=None)[0], 401)
+        self.assertEqual(self.fetch('/v1/files/51/clip-1.mp4', key='wrong')[0], 401)
+
+    def test_no_other_file_is_handed_out(self) -> None:
+        self.call('POST', '/v1/runs', {'kind': 'clips', 'run': {'id': '52', 'workflowId': 'w'}})
+        self.assertTrue(self.ended.wait(5))
+        for name in ('clip-1.mkv', 'run.json', 'events.jsonl', 'clip-2.mp4', '..', 'clip-1.mp4.', 'CLIP-1.MP4'):
+            self.assertEqual(self.fetch(f'/v1/files/52/{name}')[0], 404, name)
+        for path in ('/v1/files/52/../52/out/clip-1.mp4', '/v1/files/99/clip-1.mp4', '/v1/files/52', '/v1/files/52/out/clip-1.mp4'):
+            self.assertEqual(self.fetch(path)[0], 404, path)
 
     def test_any_other_address_is_not_found(self) -> None:
         for method, path in (('GET', '/'), ('GET', '/v1/runs'), ('GET', '/v1/runs/../../etc'), ('POST', '/v1/runs/41'), ('GET', '/v1/secrets')):

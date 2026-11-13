@@ -86,6 +86,7 @@ class TellingFailsTest(unittest.TestCase):
     def test_an_end_that_cannot_be_delivered_does_not_stop_the_next_run(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             told: list[str] = []
+            handed: list[str] = []
             turn = threading.Condition()
 
             def tell(run: Run) -> None:
@@ -94,6 +95,9 @@ class TellingFailsTest(unittest.TestCase):
                     turn.notify_all()
 
             def ended(run: Run) -> None:
+                with turn:
+                    handed.append(run.id)  # the last step of a run's end: after it the folder is left alone
+                    turn.notify_all()
                 raise RuntimeError('the engine is gone')
 
             runs = Runs(Path(folder), {'steps': Two()}, tell, ended)
@@ -101,7 +105,8 @@ class TellingFailsTest(unittest.TestCase):
             runs.accept(ASK)
             runs.accept({'kind': 'steps', 'run': {'id': '42', 'workflowId': 'wf-9'}})
             with turn:
-                self.assertTrue(turn.wait_for(lambda: '42:succeeded' in told, 5), 'the second run was worked')
+                self.assertTrue(turn.wait_for(lambda: '42' in handed, 5), 'the second run was worked')
+            self.assertIn('42:succeeded', told)
 
 
 class Broken:
@@ -116,7 +121,7 @@ class Broken:
 
 class UnexpectedTest(unittest.TestCase):
     def test_whatever_goes_wrong_inside_is_answered_and_says_nothing_of_the_inside(self) -> None:
-        server = Server(('127.0.0.1', 0), KEY, Broken(), 'here')  # type: ignore[arg-type]
+        server = Server(('127.0.0.1', 0), KEY, Broken())  # type: ignore[arg-type]
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()

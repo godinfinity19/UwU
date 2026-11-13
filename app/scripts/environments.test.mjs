@@ -205,7 +205,7 @@ test('the shell hands the build and wrangler nothing that changes what is built 
   assert.deepEqual(Object.keys(cleanEnvironment(shell)).sort(), ['CLOUDFLARE_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_EMAIL', 'HOME', 'PATH'])
 })
 
-test('the build gets the development database and the commit, and a key that is no one\'s', () => {
+test('the build gets the database the development file names, none by default (ADR-102), the commit, and a key that is no one\'s', () => {
   const shell = { PATH: '/bin', NEXT_PUBLIC_SUPABASE_URL: 'https://elsewhere.supabase.co', TOKEN_ENCRYPTION_KEY: 'the shell key', SKIP_NEXT_APP_BUILD: '1', SUPABASE_SERVICE_ROLE_KEY: 's' }
   const built = buildEnvironment(shell, { url: 'https://dev.supabase.co', key: 'public' }, 'abc123')
   assert.equal(built.SKIP_NEXT_APP_BUILD, undefined)

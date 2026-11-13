@@ -3,10 +3,10 @@
   /* THE DEVELOPMENT ENVIRONMENT (ADR-101): a second Worker, where work is tried
      before it is merged. Away from production in everything that could reach
      it: its own name, its own address, its own queue, rooms, rate-limit
-     counters, secrets and database. Publish with `npm run cf:deploy:dev`, which
-     refuses unless `scripts/environments.mjs` finds nothing shared with
-     production (`npm run deploy:test` holds the two files to that on every
-     push).
+     counters and secrets. It has no database (ADR-102): what needs data is
+     tried on the machine. Publish with `npm run cf:deploy:dev`, which refuses
+     unless `scripts/environments.mjs` finds nothing shared with production
+     (`npm run deploy:test` holds the two files to that on every push).
 
      THE DEFAULT FILE ON PURPOSE. Every Wrangler and OpenNext command in app/
      reads `wrangler.jsonc` when it is not told otherwise, so a command typed in
@@ -64,12 +64,13 @@
      three addresses stay empty: a value in one of them sends every page to
      itself or to production.
 
-     The two NEXT_PUBLIC values are the development database's public address
-     and public key. Next writes them into the bundle when it builds, so
-     `npm run cf:deploy:dev` reads them from here and hands them to the build;
-     empty means "no database yet" and the pages say so. The secrets
-     (`SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`) are Worker secrets of
-     this Worker alone and are never in a file. */
+     The two NEXT_PUBLIC values stay empty: the development environment has no
+     database (ADR-102), so its pages that need Supabase say it is not set up.
+     Next writes them into the bundle when it builds, so `npm run cf:deploy:dev`
+     reads them from here, hands them to the build, and checks that the new
+     version answers with no database. Its secrets (`TOKEN_ENCRYPTION_KEY`
+     among them) are Worker secrets of this Worker alone and are never in a
+     file. */
   "vars": {
     "APP_URL": "",
     "DASHBOARD_URL": "",

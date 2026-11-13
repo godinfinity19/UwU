@@ -27,6 +27,8 @@ const state = vi.hoisted(() => ({
   engine: 'n8n' as 'n8n' | 'make',
   /* what was published to the organisation's room, and how many writes had happened by then */
   published: [] as Array<{ orgId: string; topic: string; writesBefore: number }>,
+  /* the paths whose rendered pages were thrown away */
+  revalidated: [] as string[],
   adapter: {
     resolveBaseUrl: vi.fn(),
     probe: vi.fn(),
@@ -36,7 +38,11 @@ const state = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
+vi.mock('next/cache', () => ({
+  revalidatePath: (path: string) => {
+    state.revalidated.push(path)
+  },
+}))
 vi.mock('@/lib/live/publish', () => ({
   publishLive: async (orgId: string, topic: string) => {
     state.published.push({ orgId, topic, writesBefore: state.db.queries.filter((q) => q.op !== 'select').length })
@@ -89,6 +95,7 @@ beforeEach(() => {
   state.engine = 'n8n'
   state.hostVerdict = { ok: true }
   state.published = []
+  state.revalidated = []
   for (const fn of Object.values(state.adapter)) fn.mockReset()
   state.adapter.resolveBaseUrl.mockImplementation((input: string) =>
     /^https?:\/\//.test(input) ? { ok: true, baseUrl: input.replace(/\/+$/, '') } : { ok: false, reason: 'notHttp' },
@@ -271,6 +278,55 @@ describe('syncEngineRuns', () => {
     expect(rows.map((r) => [r.engine_run_id, r.status, r.finished_at])).toEqual([['reporting', 'failed', '2026-10-23T08:00:03.000Z']])
   })
 
+  // The guard is in the write itself, so a run event that lands between the sync's read and its write wins.
+  describe('when a run event lands between the read and the write', () => {
+    const unsettled = (id: string, orgId = ORG): Row => ({ org_id: orgId, connection_id: CONN, engine_run_id: id, status: 'queued', finished_at: null, progress: null })
+    const waiting = (id: string) => ({ ...run(id, 'wf-1'), status: 'queued', finishedAt: null })
+    /** The event, once, just before the sync's first write. */
+    const meanwhile = (change: (runs: Row[]) => void): void => {
+      let done = false
+      state.db.beforeWrite = () => {
+        if (done) return
+        done = true
+        change((state.db.tables.workflow_runs ??= []))
+      }
+    }
+    const ours = (id: string) => state.db.tables.workflow_runs?.find((r) => r.org_id === ORG && r.engine_run_id === id)
+
+    it('never takes a run the event settled back to the engine’s word that it has not ended', async () => {
+      state.db.tables.workflow_runs = [unsettled('reported'), unsettled('ended')]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [waiting('reported'), waiting('ended')] })
+      meanwhile(() => {
+        Object.assign(ours('reported') ?? {}, { status: 'running', progress: { seq: 3 } })
+        Object.assign(ours('ended') ?? {}, { status: 'failed', finished_at: '2026-10-23T08:00:09.000Z' })
+      })
+
+      expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 2 } })
+      expect(ours('reported')).toMatchObject({ status: 'running', progress: { seq: 3 } })
+      expect(ours('ended')).toMatchObject({ status: 'failed', finished_at: '2026-10-23T08:00:09.000Z' })
+    })
+
+    it('never writes over a run the event stored first', async () => {
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [waiting('new')] })
+      meanwhile((runs) => runs.push({ ...unsettled('new'), status: 'running', progress: { seq: 1 } }))
+
+      await syncEngineRuns(CONN)
+      expect(state.db.tables.workflow_runs).toEqual([expect.objectContaining({ engine_run_id: 'new', status: 'running', progress: { seq: 1 } })])
+    })
+
+    it('still refreshes a run nothing settled, in this organization only', async () => {
+      const theirs = unsettled('r-1', OTHER_ORG)
+      const untouched = structuredClone(theirs)
+      // theirs first: a write that dropped the organization would reach it before ours
+      state.db.tables.workflow_runs = [theirs, unsettled('r-1')]
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...waiting('r-1'), status: 'running' }] })
+
+      await syncEngineRuns(CONN)
+      expect(ours('r-1')).toMatchObject({ status: 'running', finished_at: null })
+      expect(state.db.tables.workflow_runs?.[0]).toEqual(untouched)
+    })
+  })
+
   it('writes and announces nothing when every run it read is one it must leave alone', async () => {
     state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'reporting', status: 'running', finished_at: null, progress: { seq: 4 } }]
     state.adapter.listRuns.mockResolvedValue({ ok: true, value: [{ ...run('reporting', 'wf-1'), status: 'queued', finishedAt: null }] })
@@ -436,5 +492,33 @@ describe("telling the organisation's open pages, after the write (ADR-091)", () 
     state.adapter.listRuns.mockResolvedValue({ ok: true, value: [runOne] })
     await syncEngineRuns(CONN)
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs', writesBefore: 1 }])
+  })
+
+  // A sync writes in steps (`writeSync`), and a step that fails leaves the steps before it written.
+  describe('when a sync write fails', () => {
+    const TIMEOUT = { code: '57014', message: 'canceling statement due to statement timeout' }
+    const failedSync = { ok: false, key: 'err.saveFailed', params: { detail: isolate(TIMEOUT.message) } }
+    const ended = { ...runOne, finishedAt: '2026-10-23T08:00:03.000Z' }
+
+    it('tells the pages about the runs written before it, and still says the sync failed', async () => {
+      // one run the engine says has ended, written first; one it still holds open, refreshed after
+      state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'r-open', status: 'queued', finished_at: null, progress: null }]
+      state.db.failures['workflow_runs:update'] = TIMEOUT
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [ended, { ...runOne, id: 'r-open', status: 'running' }] })
+
+      expect(await syncEngineRuns(CONN)).toEqual(failedSync)
+      expect(state.db.tables.workflow_runs).toContainEqual(expect.objectContaining({ engine_run_id: 'r-1', status: 'succeeded' }))
+      expect(state.published).toEqual([{ orgId: ORG, topic: 'runs', writesBefore: 2 }])
+      expect(state.revalidated).toEqual(expect.arrayContaining(['/runs', '/overview']))
+    })
+
+    it('tells the pages nothing when no write landed', async () => {
+      state.db.failures['workflow_runs:upsert'] = TIMEOUT
+      state.adapter.listRuns.mockResolvedValue({ ok: true, value: [ended] })
+
+      expect(await syncEngineRuns(CONN)).toEqual(failedSync)
+      expect(state.published).toEqual([])
+      expect(state.revalidated).toEqual([])
+    })
   })
 })

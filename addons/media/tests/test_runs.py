@@ -1,11 +1,16 @@
 """Runs as the service takes and works them: once, one at a time, and never left looking alive."""
 
+import contextlib
+import io
 import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from uwu_media import runs as runs_module
 from uwu_media.progress import Stage
 from uwu_media.reporting import EventLog
 from uwu_media.runs import Failed, Refused, Run, Runs, Work
@@ -134,8 +139,19 @@ class RunsTest(unittest.TestCase):
         self.assertEqual(ended.error, 'render: unexpected')
         self.assertNotIn('acme', json.dumps(self.events))
 
+    def test_a_run_whose_end_cannot_be_put_away_on_disk_still_wakes_its_workflow(self) -> None:
+        errors = io.StringIO()
+        # the first run's bookkeeping meets a disk it cannot list; the second run's does not
+        with mock.patch.object(Runs, '_prune', side_effect=[OSError('the runs folder could not be listed'), None]), contextlib.redirect_stderr(errors):
+            self.runs.accept(ask('41'))
+            self.runs.accept(ask('42'))
+            self.finish(2)
+        self.assertEqual([(run.id, run.status) for run in self.ended], [('41', 'succeeded'), ('42', 'succeeded')], 'its workflow is woken all the same, and the next run is worked')
+        self.assertIn('the runs folder could not be listed', errors.getvalue(), 'what the bookkeeping met is printed, not swallowed')
+
     def test_a_failure_code_that_is_not_a_plain_word_is_not_passed_on(self) -> None:
         self.assertEqual(Failed('ffmpeg: /tmp/a b.mp4: No such file').code, 'unexpected')
+        self.assertEqual(Failed('low-space\n').code, 'unexpected')
         self.assertEqual(Failed('ffmpeg-stopped').code, 'ffmpeg-stopped')
 
     def test_what_was_asked_for_is_not_kept_in_an_event(self) -> None:
@@ -149,6 +165,7 @@ class RunsTest(unittest.TestCase):
             ({'kind': 'steps'}, 'bad-request'),
             (ask('../../etc'), 'bad-request'),
             (ask('a' * 65), 'bad-request'),
+            (ask('41\n'), 'bad-request'),
             ({'kind': 'steps', 'run': {'id': '41'}}, 'bad-request'),
             (ask(kind='transcode-everything'), 'unknown-kind'),
         ):
@@ -165,10 +182,10 @@ class RunsTest(unittest.TestCase):
         # the service starts again over the same folder while run 77 was in its second stage
         restarted = self.service()
         self.assertEqual(restarted.recover(), 1)
-        ended = self.ended[-1]
+        last = self.events[-1]
+        ended = self.finish()  # its workflow is woken on a thread of its own
         self.assertEqual((ended.id, ended.status, ended.error), ('77', 'failed', 'render: interrupted'))
         self.assertEqual(ended.resume_url, 'https://n8n/webhook-waiting/77')
-        last = self.events[-1]
         self.assertEqual([stage['state'] for stage in last['progress']['stages']], ['done', 'failed'])
         self.assertGreater(last['progress']['seq'], self.events[before - 1]['progress']['seq'])
         self.assertEqual(restarted.recover(), 0, 'a run already ended is not ended twice')
@@ -177,6 +194,96 @@ class RunsTest(unittest.TestCase):
 
     def test_a_run_nobody_knows_has_no_view(self) -> None:
         self.assertIsNone(self.runs.view('404'))
+
+    # A service runs for months: the folders of ended runs are bounded on disk as runs are in memory, and a
+    # restart reads only the folders of runs whose end was never noted.
+
+    def folder(self, run_id: str, accepted_at: float, status: str, ended: bool = False) -> None:
+        """A run's folder as an earlier service left it, its log ending on an event with this status."""
+        folder = self.home / 'runs' / run_id
+        folder.mkdir(parents=True)
+        about = {'id': run_id, 'kind': 'steps', 'workflowId': 'wf-9', 'workflowName': None, 'resumeUrl': None, 'acceptedAt': accepted_at}
+        (folder / 'run.json').write_text(json.dumps(about), encoding='utf-8')
+        stages = [{'id': 'fetch', 'expected': 10, 'state': 'done'}, {'id': 'render', 'expected': 30, 'state': 'running' if status == 'running' else 'done'}]
+        event = {'runId': run_id, 'workflowId': 'wf-9', 'status': status, 'startedAt': '2026-11-11T19:10:00.000Z', 'finishedAt': None, 'error': None, 'progress': {'seq': 3, 'stages': stages}}
+        (folder / 'events.jsonl').write_text(json.dumps({'at': '2026-11-11T19:10:05.000Z', 'event': event}) + '\n', encoding='utf-8')
+        if ended:
+            (folder / runs_module.ENDED).touch()
+
+    def kept(self) -> list[str]:
+        return sorted(path.name for path in (self.home / 'runs').iterdir())
+
+    def test_the_folders_of_ended_runs_are_kept_no_longer_than_their_runs_are_remembered(self) -> None:
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+            for n in range(4):
+                self.runs.accept(ask(str(n)))
+            self.finish(4)
+        self.assertEqual(self.kept(), ['2', '3'])
+        self.assertEqual([self.runs.view(str(n)) is not None for n in range(4)], [False, False, True, True])
+
+    def test_a_restart_removes_the_oldest_ended_folders_past_the_bound_first_accepted_first(self) -> None:
+        for run_id, accepted_at in (('9', 1.0), ('10', 2.0), ('11', 3.0), ('12', 4.0)):
+            self.folder(run_id, accepted_at, 'succeeded', ended=True)
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+            self.assertEqual(self.service().recover(), 0)
+        self.assertEqual(self.kept(), ['11', '12'])
+
+    def test_a_restart_reads_only_the_folders_of_runs_whose_end_was_never_noted(self) -> None:
+        self.folder('1', 1.0, 'succeeded', ended=True)
+        self.folder('2', 2.0, 'succeeded')  # it ended before ends were noted on disk
+        self.folder('3', 3.0, 'running')  # a restart cut it short
+        read: list[str] = []
+        really = runs_module._events
+
+        def reading(folder: Path) -> list[dict[str, object]]:
+            read.append(folder.name)
+            return really(folder)
+
+        with mock.patch.object(runs_module, '_events', reading):
+            self.assertEqual(self.service().recover(), 1)
+            self.finish()
+            self.assertEqual(sorted(read), ['2', '3'])
+            read.clear()
+            self.assertEqual(self.service().recover(), 0)
+        self.assertEqual(read, [], 'every end is noted now: the next restart reads no log at all')
+
+    def test_an_id_used_again_is_not_passed_over_at_a_restart_as_the_run_that_ended_under_it(self) -> None:
+        # an engine installed afresh numbers its runs from the start again, while the folders kept here remain
+        self.folder('41', 1.0, 'succeeded', ended=True)
+        self.steps.go.clear()
+        self.runs.accept(ask('41'))
+        self.assertTrue(self.steps.working.wait(5))
+
+        restarted = self.service()
+        self.assertEqual(restarted.recover(), 1, 'the run working under the id is ended like any run a restart cut short')
+        ended = self.finish()
+        self.assertEqual((ended.id, ended.status, ended.error), ('41', 'failed', 'render: interrupted'))
+        self.steps.go.set()
+        self.finish(2)  # the service that was cut short is, in this test, still alive: let it finish writing
+
+    def test_a_restart_says_at_once_what_it_cut_short_and_wakes_its_workflow_while_the_service_listens(self) -> None:
+        self.folder('3', 3.0, 'running')
+        engine_answers = threading.Event()
+        self.addCleanup(engine_answers.set)
+        woken: list[Run] = []
+
+        def ended(run: Run) -> None:
+            engine_answers.wait(10)  # an engine slow to take the end, as after a reboot
+            woken.append(run)
+
+        restarted = Runs(self.home, {'steps': self.steps}, lambda run: self.events.append(run.event()), ended)
+        recovered: list[int] = []
+        recovering = threading.Thread(target=lambda: recovered.append(restarted.recover()), daemon=True)
+        recovering.start()
+        recovering.join(2)
+        self.assertEqual(recovered, [1], 'recovery returned while the engine had not yet taken the end')
+        self.assertEqual((self.events[-1]['runId'], self.events[-1]['status']), ('3', 'failed'), 'and the end was said before it returned')
+        self.assertEqual(woken, [])
+        engine_answers.set()
+        deadline = time.monotonic() + 5
+        while not woken and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual([(run.id, run.status, run.error) for run in woken], [('3', 'failed', 'render: interrupted')], 'the cut-short run still ends')
 
 
 if __name__ == '__main__':

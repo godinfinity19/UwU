@@ -5,17 +5,19 @@
 > ADR-098 (the shape) and ADR-099 (the models). This file says what is built, how the parts talk, and what
 > comes next, in order. It changes with the code.
 
-## 1. Where it stands (2026-11-11)
+## 1. Where it stands (2026-11-13)
 
 | Part | State |
 |---|---|
 | A run's progress: the contract, the stored column, the picture, the bar on the Runs page | **built** |
 | The media service: runs one at a time, reports, wakes the engine, ends a run a restart cut short | **built** |
 | The server check, the service's first kind of run | **built**, run on customer zero |
-| The thin n8n workflow | **built**, installed and published on customer zero's n8n; six runs, the last five `success` |
-| A run's reports reaching the dashboard | not yet: the control plane cannot reach customer zero's engine (ISSUES `INF-13`), so no connection exists to sign for |
-| Installing from the dashboard | not built; the template stays `soon` in the catalogue |
-| Every stage of a real run (fetch, listen, pick, frame, clean, captions, render) | not built; proven in the prototype, rewritten here one slice at a time |
+| The thin n8n workflow | **built**, installed and published on customer zero's n8n |
+| **A clips run**, the second kind (ADR-105): one YouTube link in, up to three vertical captioned clips out | **built** without a language model, run on customer zero on 2026-11-13: run 7 made two clips of three in 7.5 minutes (one section refused by YouTube's bot check, `W-56`); after one page request a run, run 14 made all three (63, 60 and 59 s, about 77 MB each) in 10.6 minutes |
+| The runs-and-clips workflow: the control plane asks the engine where a run is and for one of its clips | **built**, installed on customer zero's n8n; a 90 MB clip came back through it whole in 3 s |
+| The dashboard: "Set up", a link and "Make clips", the run's bar, its clips to watch and download | built in the working tree, not deployed (needs the merge, `0019` on production and a Deploy, each with the owner's word) |
+| Installing from the dashboard | "Set up" writes the run key into the engine's credential; the workflows and the service are still installed by `install.sh`; the template stays `soon` in the catalogue |
+| Listening (our recogniser), the voice cleaner, `dynamic`, Gemini's words and English | not in the first try (ADR-105): YouTube's words stand in for listening, the render's own chain for the cleaner |
 
 ## 2. The parts
 
@@ -30,6 +32,7 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Start th
 ```
 
 - **The engine's workflow** (`app/src/lib/templates/content-repost/n8n-workflow.json`) has seven nodes and no logic: it starts the run, answers its caller, waits, and fails loudly unless the service said the run succeeded. Its wait has a limit of three hours.
+- **The runs-and-clips workflow** (`n8n-files-workflow.json`, beside it) answers the control plane's two questions about a run from the service, behind the same run key: where the run is (`POST /webhook/uwu/content-repost/run`) and one of its clips (`POST /webhook/uwu/content-repost/clip`). It keeps nothing it answered, not even when it fails.
 - **The media service** (`addons/media/`) is a container on the engine's Docker network, reached as `http://uwu-media:8080`, with no published port. One run at a time; a second waits its turn.
 - **The control plane** keeps a run's newest report in `workflow_runs.progress` and draws it (`app/src/lib/progress/`).
 
@@ -41,11 +44,14 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Start th
 | 2 | engine → service `POST /v1/runs` | `{ kind, run: { id, workflowId, workflowName, resumeUrl }, input }` | the shared key, a header credential in the engine |
 | 3 | service → control plane `POST /api/hooks/runs/<connection>` | the run event of `docs/api.md`, with `progress` | HMAC over `<timestamp>.<body>` with the connection's webhook secret |
 | 4 | service → engine `POST /webhook-waiting/<run>` | `{ runId, outcome, error, result }` | a token signed with the shared key that expires in a minute |
+| 5 | dashboard → engine `POST /webhook/uwu/content-repost/run` or `/clip` → service `GET /v1/runs/<id>` or `/v1/files/<id>/<name>` | `{ runId }` or `{ runId, name }`; the run's view, or the clip itself | the run-key token, as call 1; the engine reads the service with the stored media key |
+
+- **The run key is derived, not stored** (ADR-105): HMAC-SHA256 of the connection's own webhook secret with a fixed label, written into the engine's credential by the dashboard's "Set up" through n8n's API.
 
 - **No key is sent to the engine.** It keeps the headers of calls 1 and 4 in clear in its database for as long as it keeps the run (measured: `W-46`), so they carry a token; the key in call 2 is the engine's own stored credential and that call's headers are not kept.
 - The run's id is the engine's own execution id, so a pushed event and a pulled sync land on the same row.
 - Call 2 is safe to repeat: the same run id starts nothing twice.
-- Call 4 uses only the path of the address the engine gave, on the engine's own address from the service's settings.
+- Call 4 uses the path of the address the engine gave, and its query when that query is plain (n8n 2.x signs a resume address with `?signature=`, ISSUES §3), on the engine's own address from the service's settings; the host the engine gave is never used.
 - No call carries a customer's media, a transcript, a title or a path. An error is `<stage>: <plain-word>`.
 
 ## 4. Progress
@@ -82,7 +88,10 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Start th
 
 ## 5. A real run's stages
 
-Planned names; a name is real only once it is in `stages.json` with a module behind it.
+A name is real only once it is in `stages.json` with a module behind it. Since 2026-11-13 the `clips` kind has eight:
+`fetch-info`, `pick` (from the replay curve, no model), `fetch`, `words` (YouTube's own words moved onto the
+section's speech, no model), `frame` (`follow`), `render`, `inspect`, `store` (the clips stay on the server).
+`listen` and `clean` are not in the first try (ADR-105).
 
 | Stage | Does | Needs |
 |---|---|---|
@@ -110,7 +119,7 @@ Per install, in `workflow_installs.config`, edited in the template's settings in
 ## 7. Security
 
 - The service runs as its own user on a read-only root with every capability dropped; its secrets are files, never variables; it publishes no port.
-- A request without the shared key gets 401 and nothing else; a body is refused past 64 KB before it is read; a silent connection is dropped after ten seconds.
+- A request without the shared key gets 401 and nothing else, whatever its address; the one exception is `GET /healthz`, which answers `{ ok: true }` and nothing more (the version is in the service's own log). A request Python's HTTP server cannot read or route at all (an unknown method, a broken request line) is answered by that server, 501 or 400, before any key is checked. A body is refused past 64 KB before it is read; a silent connection is dropped after ten seconds.
 - ffmpeg is always run from a list of arguments, never a shell line, and its own messages stay in the run's folder.
 - The control plane refuses a report it does not recognise, drops any member the contract does not name, and stores the organisation the connection names, never one the body names.
 - The workflow types no secret into a node: every key is a stored credential. No key travels to the engine, so what it keeps of a run (its request headers, for a waiting, a failed and a just-finished run) holds only a token that has expired. What stays weak is ISSUES `W-46`.
@@ -133,10 +142,10 @@ Each is one slice through every layer, test first. `[x]` is done.
 - [x] **T2 · Service and workflow.** The media service, the server check, the thin workflow on customer zero. *Done when:* a run started in n8n ends there as succeeded and every report is on disk.
 - [ ] **T3 · First live bar.** The control plane reaches customer zero's engine; the connection exists; the service signs to it; `0019` applied; a Deploy. *Needs the owner:* `docs/OWNER_TASKS.md` د-٢٨, د-٢٩, د-٣٢. *Done when:* a check started on customer zero moves the bar on `dashboard.uwumat9.com`. *2026-11-12:* the control plane reaches the engine again and the connection holds the owner's new key (ISSUES `CL-107`); left: the service signs to it, `0019` on production (د-٣٧), a Deploy.
 - [ ] **T4 · Install from the dashboard.** `installWorkflow` through the engine port, a `workflow_installs` row, the builder registered, the add-on installed on a managed server, "Check this server" on the Servers page. *Done when:* the catalogue shows the template as built for a managed server and a click installs it.
-- [ ] **T5 · The egress gateway and `fetch-info`.** A closed network only the service can use, the bought address behind it, and the first real stage. *Done when:* `PRD-18` closes: a run fetches through the address and nothing else can.
-- [ ] **T6 · `pick` and the settings.** Moments without a model; the settings of §6 stored and edited. *Done when:* changing a setting changes the next run's plan.
-- [ ] **T7 · A clip.** `fetch`, `listen`, `frame` (`follow`), `clean`, `render`, `inspect`, each its own slice. *Done when:* three real videos give clips that pass inspection, and the bar's time left is within a fifth of the truth.
-- [ ] **T8 · The library.** Storage, the clip's page, download, and the review of the first five.
+- [ ] **T5 · The egress gateway and `fetch-info`.** A closed network only the service can use, the bought address behind it, and the first real stage. *Done when:* `PRD-18` closes: a run fetches through the address and nothing else can. *2026-11-13:* `fetch-info` is built and fetches only through the address (`UWU_EGRESS_PROXY`); the closed network is not.
+- [ ] **T6 · `pick` and the settings.** Moments without a model; the settings of §6 stored and edited. *Done when:* changing a setting changes the next run's plan. *2026-11-13:* `pick` is built; the settings are not.
+- [ ] **T7 · A clip.** `fetch`, `listen`, `frame` (`follow`), `clean`, `render`, `inspect`, each its own slice. *Done when:* three real videos give clips that pass inspection, and the bar's time left is within a fifth of the truth. *2026-11-13:* built for the first try without `listen` and `clean` (ADR-105).
+- [ ] **T8 · The library.** Storage, the clip's page, download, and the review of the first five. *2026-11-13:* the clips stay on the customer's server and the dashboard shows and hands them out through the engine; how long they stay and the review are not built.
 - [ ] **T9 · Gemini behind the model port.** Choosing, captions, translation, titles; a paid key (an owner task); the batch interface for what can wait.
 - [ ] **T10 · `dynamic`.** The second frame, chosen in the settings.
 - [ ] **T11 · Other sources.** An upload and a Drive link.

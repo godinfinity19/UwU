@@ -94,7 +94,7 @@ test('a deploy checks, builds, checks again, deploys and asks, in that order', a
   assert.deepEqual(order, ['git rev-parse', 'build', 'git rev-parse', 'deploy', 'ask /api/health', 'ask /', 'ask /robots.txt'])
 })
 
-test('the build gets the development database and the commit, and none of the shell\'s switches', async () => {
+test('the build gets no database (ADR-102) and the commit, and none of the shell\'s switches', async () => {
   const { io, state } = computer()
   await deployDevelopment(io)
   assert.equal(state.built.NEXT_PUBLIC_SUPABASE_URL, '')

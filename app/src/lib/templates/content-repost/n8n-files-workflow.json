@@ -1,0 +1,146 @@
+{
+  "name": "Content repost: runs and clips",
+  "nodes": [
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e01",
+      "name": "Run asked about",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "7d2e3f40-5b6c-4d7e-9f80-a1b2c3d4e5f1",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/run",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": { "jwtAuth": { "id": "uwuRunKey0000001", "name": "UwU run key" } }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e02",
+      "name": "Read the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/runs/{{ encodeURIComponent(String($json.body.runId ?? '')) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000,
+          "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "json" } }
+        }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "uwuMediaKey00001", "name": "UwU media key" } }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e03",
+      "name": "Answer with the run",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body ?? { error: 'unavailable' }) }}",
+        "options": { "responseCode": "={{ $json.statusCode ?? 503 }}" }
+      }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e04",
+      "name": "Clip asked for",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 240],
+      "webhookId": "7d2e3f40-5b6c-4d7e-9f80-a1b2c3d4e5f2",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/clip",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": { "jwtAuth": { "id": "uwuRunKey0000001", "name": "UwU run key" } }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e05",
+      "name": "Read the clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 240],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://uwu-media:8080/v1/files/{{ encodeURIComponent(String($json.body.runId ?? '')) }}/{{ encodeURIComponent(String($json.body.name ?? '')) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": { "response": { "fullResponse": true, "neverError": true, "responseFormat": "file" } }
+        }
+      },
+      "credentials": { "httpHeaderAuth": { "id": "uwuMediaKey00001", "name": "UwU media key" } }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e06",
+      "name": "Is the clip there?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 240],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e16",
+              "leftValue": "={{ $json.statusCode ?? 0 }}",
+              "rightValue": 200,
+              "operator": { "type": "number", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e07",
+      "name": "Answer with the clip",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 160],
+      "parameters": {
+        "respondWith": "binary",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e08",
+      "name": "Answer not found",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 320],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'not-found' }) }}",
+        "options": { "responseCode": 404 }
+      }
+    }
+  ],
+  "connections": {
+    "Run asked about": { "main": [[{ "node": "Read the run", "type": "main", "index": 0 }]] },
+    "Read the run": { "main": [[{ "node": "Answer with the run", "type": "main", "index": 0 }]] },
+    "Clip asked for": { "main": [[{ "node": "Read the clip", "type": "main", "index": 0 }]] },
+    "Read the clip": { "main": [[{ "node": "Is the clip there?", "type": "main", "index": 0 }]] },
+    "Is the clip there?": {
+      "main": [[{ "node": "Answer with the clip", "type": "main", "index": 0 }], [{ "node": "Answer not found", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

@@ -106,4 +106,29 @@ describe('mapRun + mapAll', () => {
     expect(items[0]).toMatchObject({ engineRunId: '10', workflowName: 'Lead capture', installId: null })
     expect(dropped).toBe(2)
   })
+
+  // every dashboard page carries every loaded run to the browser, and a report may be 16 kB
+  it('sends a run’s progress only where a page draws it: while it waits or runs, and where a failed one stopped', () => {
+    const progress = { seq: 3, receivedAt: '2026-10-23T08:00:04.000Z', floor: 0.5, stages: [{ id: 'tools', expected: 2, state: 'done' }] }
+    const base = {
+      id: '44444444-4444-4444-8444-000000000001',
+      org_id: row.org_id,
+      connection_id: row.id,
+      install_id: null,
+      engine_run_id: '10',
+      engine_workflow_id: '1',
+      workflow_name: 'Server check',
+      started_at: '2026-10-23T08:00:00.000Z',
+      finished_at: null,
+      error: null,
+      synced_at: '2026-10-23T08:01:00.000Z',
+      progress,
+    }
+    const sent = (status: string) => {
+      const mapped = mapRun({ ...base, status })
+      return mapped.ok ? mapped.value.progress : 'dropped'
+    }
+    expect(['queued', 'running', 'failed'].map(sent)).toEqual([progress, progress, progress])
+    expect(['succeeded', 'cancelled'].map(sent)).toEqual([null, null])
+  })
 })

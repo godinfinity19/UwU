@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
+import { fail, readFailed, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { probeRecord } from '@/lib/engines/probe-record';
@@ -14,7 +14,7 @@ import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
-import type { EngineConnectionRow } from '@/types/db';
+import type { EngineConnectionRow, WorkflowRunRow } from '@/types/db';
 
 import { engineFailure, isFailure, locateConnection, paced, reachConnection, session, type Session } from './access';
 
@@ -252,15 +252,6 @@ export async function removeEngineConnection(connectionId: string): Promise<Acti
 }
 
 /**
- * A read the sync stands on failed: nothing is written, the person reads that nothing changed, and the
- * server log keeps which table and why. A table name is never shown on a screen (CLAUDE.md, `/platform`).
- */
-function readFailed(table: string, error: { readonly code?: string; readonly message: string }): ActionResult {
-  console.error('[runs] a sync wrote nothing: reading', table, 'failed:', error.code ?? '', error.message);
-  return fail('err.unexpected');
-}
-
-/**
  * Pull the latest runs from one engine into `workflow_runs`.
  *
  * Idempotent: the unique (connection, engine_run_id) key turns a re-sync into
@@ -285,13 +276,13 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
     .eq('org_id', s.orgId)
     .eq('connection_id', row.id);
   // a run synced without its install would lose the link it has
-  if (installsError) return readFailed('workflow_installs', installsError);
+  if (installsError) return readFailed('runs sync', 'workflow_installs', installsError);
   const installByWorkflow = new Map(
     (installs ?? []).flatMap((i) => (i.engine_workflow_id ? [[i.engine_workflow_id, i.id] as const] : [])),
   );
 
   const syncedAt = new Date().toISOString();
-  const rows = runs.value.map((r) => ({
+  const rows: SyncedRun[] = runs.value.map((r) => ({
     org_id: s.orgId,
     connection_id: row.id,
     install_id: installByWorkflow.get(r.workflowId) ?? null,
@@ -305,11 +296,9 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
     synced_at: syncedAt,
   }));
 
-  // What the engine says of a run that has not ended never replaces a run that has ended, or one whose
-  // workflow reports for itself (ADR-098). The engine holds such a run as "waiting" while the media service
-  // works it, and a sync in that time would take a running or a failed run back to queued. The engine's word
-  // that a run has ended is always taken. Without what is kept that guard has nothing to stand on, so a
-  // read that fails writes nothing; a database that has not run 0019 answers it with 42703 (ISSUES §3).
+  // The runs already kept decide what the engine's word may replace (`planSync`). Without them that guard has
+  // nothing to stand on, so a read that fails writes nothing; a database that has not run 0019 answers it
+  // with 42703 (ISSUES §3).
   const { data: stored, error: storedError } = rows.length
     ? await s.supabase
         .from('workflow_runs')
@@ -318,19 +307,87 @@ export async function syncEngineRuns(connectionId: string): Promise<ActionResult
         .eq('connection_id', row.id)
         .in('engine_run_id', rows.map((r) => r.engine_run_id))
     : { data: [], error: null };
-  if (storedError) return readFailed('workflow_runs', storedError);
-  const settled = new Set((stored ?? []).filter((run) => run.finished_at || run.progress).map((run) => run.engine_run_id));
-  const fresh = rows.filter((r) => r.finished_at || !settled.has(r.engine_run_id));
+  if (storedError) return readFailed('runs sync', 'workflow_runs', storedError);
 
-  if (fresh.length > 0) {
-    const db = createSupabaseAdminClient();
-    // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
-    const { error } = await db.from('workflow_runs').upsert(fresh, { onConflict: 'connection_id,engine_run_id' });
-    if (error) return saveFailed(error);
-    await publishLive(s.orgId, 'runs');
+  const written = await writeSync(s.orgId, row.id, planSync(rows, stored ?? []));
+  // a write that landed changed rows the open pages show: they hear of it even when a later write failed
+  if (written.landed) await publishLive(s.orgId, 'runs');
+  if (written.landed || !written.failed) {
+    revalidatePath('/runs');
+    revalidatePath('/overview');
   }
+  return written.failed ? saveFailed(written.failed) : succeed('runs.synced', { n: rows.length });
+}
 
-  revalidatePath('/runs');
-  revalidatePath('/overview');
-  return succeed('runs.synced', { n: rows.length });
+/** A run as a sync writes it: the engine's view of it, for this organization and connection. */
+type SyncedRun = Omit<WorkflowRunRow, 'id' | 'progress'>;
+
+/** What a sync read of a run it already keeps. */
+type StoredRun = Pick<WorkflowRunRow, 'engine_run_id' | 'finished_at' | 'progress'>;
+
+/** The runs a sync writes, by how each is written. */
+type SyncPlan = { readonly ended: SyncedRun[]; readonly added: SyncedRun[]; readonly refreshed: SyncedRun[] };
+
+/**
+ * What the engine says of a run that has not ended never replaces a run that has ended, or one whose workflow
+ * reports for itself (ADR-098). The engine holds such a run as "waiting" while the media service works it, and a
+ * sync in that time would take a running or a failed run back to queued. The engine's word that a run has ended
+ * is always taken; a run it says has not ended is added when it is new, and refreshed only while nothing settled it.
+ */
+function planSync(rows: SyncedRun[], stored: readonly StoredRun[]): SyncPlan {
+  const kept = new Map(stored.map((run) => [run.engine_run_id, run]));
+  const open = rows.filter((r) => !r.finished_at);
+  return {
+    ended: rows.filter((r) => r.finished_at),
+    added: open.filter((r) => !kept.has(r.engine_run_id)),
+    refreshed: open.filter((r) => {
+      const run = kept.get(r.engine_run_id);
+      return run !== undefined && !run.finished_at && !run.progress;
+    }),
+  };
+}
+
+/** What a database answered one of a sync's writes. */
+type WriteAnswer = { readonly error: { readonly message: string } | null };
+
+/**
+ * What a sync's writes did. `landed` is whether the database accepted any of them; one it accepted may have
+ * changed no row (a guard that matched none, a duplicate left alone), which costs the open pages one refresh.
+ * `failed` is the first that was refused, or null.
+ */
+type SyncWrite = { readonly landed: boolean; readonly failed: WriteAnswer['error'] };
+
+/**
+ * Write a sync's plan with each guard in the write itself, so a run event that lands between the sync's read and
+ * this write wins: a new run is added only if no event stored it first, and a kept one is refreshed only while no
+ * event has ended it or reported for it. PostgREST upserts carry no condition, hence one guarded update for each
+ * run the engine still holds open. The ended runs go first and the added ones only if those were taken; the
+ * refreshes go together after both, so one refused refresh does not stop the others. What was written stays, and
+ * `failed` is the first refusal in that order, not in time.
+ */
+async function writeSync(orgId: string, connectionId: string, plan: SyncPlan): Promise<SyncWrite> {
+  const db = createSupabaseAdminClient();
+  const onConflict = 'connection_id,engine_run_id';
+  const answers: WriteAnswer[] = [];
+  const failed = (): WriteAnswer['error'] => answers.find((answer) => answer.error)?.error ?? null;
+  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
+  if (plan.ended.length) answers.push(await db.from('workflow_runs').upsert(plan.ended, { onConflict }));
+  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
+  if (plan.added.length && !failed()) answers.push(await db.from('workflow_runs').upsert(plan.added, { onConflict, ignoreDuplicates: true }));
+  if (!failed()) {
+    const refreshed = await Promise.all(
+      plan.refreshed.map((run) =>
+        db
+          .from('workflow_runs')
+          .update(run)
+          .eq('org_id', orgId)
+          .eq('connection_id', connectionId)
+          .eq('engine_run_id', run.engine_run_id)
+          .is('finished_at', null)
+          .is('progress', null),
+      ),
+    );
+    answers.push(...refreshed);
+  }
+  return { landed: answers.some((answer) => !answer.error), failed: failed() };
 }

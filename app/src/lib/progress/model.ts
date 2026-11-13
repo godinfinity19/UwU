@@ -73,6 +73,18 @@ export type ProgressPicture = {
   readonly secondsLeft: number | null;
 };
 
+/** What a run shows of its progress: the bar, or where it stopped. */
+export type ProgressView = 'bar' | 'stopped';
+
+/**
+ * What a run in this status shows of its progress: the bar while it waits or runs, where it stopped once it
+ * failed, and nothing once it succeeded or was cancelled, so its report is not sent to a page at all.
+ */
+export function progressViewOf(status: string): ProgressView | null {
+  if (status === 'queued' || status === 'running') return 'bar';
+  return status === 'failed' ? 'stopped' : null;
+}
+
 /** How long the bar may move on its own after a report: a little over two of the producer's five-second beats. */
 export const LEAD_SECONDS = 12;
 /** A running stage that has said nothing for this long has gone quiet. */

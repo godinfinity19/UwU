@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import sys
 
+from . import VERSION
 from .api import serve
 from .engine import ResumeError, resume
-from .kinds import KINDS
+from .kinds import kinds
 from .reporting import ControlPlane, EventLog, Outlets
 from .runs import Run, Runs
 from .settings import SettingsError, load, prepare_home
@@ -29,7 +30,7 @@ def main() -> int:
     tell = Outlets(log.write, *([plane.hear] if plane else [])).tell
 
     def ended(run: Run) -> None:
-        if plane and not plane.settle(LAST_EVENT_SECONDS):
+        if plane and not plane.settle(run.id, LAST_EVENT_SECONDS):
             print(f'run {run.id}: its last event did not reach the control plane', flush=True)
         if not run.resume_url:
             return
@@ -40,12 +41,12 @@ def main() -> int:
         if not woken:
             print(f'run {run.id}: the engine did not take its end; its wait will run out', flush=True)
 
-    runs = Runs(settings.home, KINDS, tell, ended)
-    cut_short = runs.recover()
+    runs = Runs(settings.home, kinds(settings.egress_proxy), tell, ended)
+    cut_short = runs.recover()  # says their ends at once; their workflows are woken while the service listens
     runs.start()
     reports_to = 'control-plane' if plane else 'here'
-    print(f'uwu-media listening on {settings.port}; reports go to: {reports_to}; runs a restart cut short: {cut_short}', flush=True)
-    serve(settings.port, settings.key, runs, reports_to)
+    print(f'uwu-media {VERSION} listening on {settings.port}; reports go to: {reports_to}; runs a restart cut short: {cut_short}', flush=True)
+    serve(settings.port, settings.key, runs)
     return 0
 
 

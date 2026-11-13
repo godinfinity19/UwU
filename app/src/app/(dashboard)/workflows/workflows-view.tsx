@@ -19,11 +19,15 @@ import { Empty } from '@/components/ui/States';
 import { EngineWorkflows } from '../engines';
 import { useWorkflowViewer } from '../engines/use-workflow-viewer';
 
+import { ClipsPanel } from './clips-panel';
+
 const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', error: 'bad', removed: 'neutral' } as const satisfies Record<WorkflowInstall['status'], Tone>;
 
 /**
  * Installed workflows first — the thing that is running, each openable
  * read-only as its steps once the engine has given it an id (ADR-075) — then
+ * clips from a YouTube video, the content-repost template tried by hand on an
+ * n8n connection (`ClipsPanel`), then
  * the workflows the customer already has in each connected engine (read live,
  * on request, with the panel the Engines page uses — ADR-069), then the
  * catalogue. Every
@@ -80,6 +84,10 @@ export function WorkflowsView() {
             </ul>
           )}
         </Card>
+      </RevealItem>
+
+      <RevealItem>
+        <ClipsPanel />
       </RevealItem>
 
       {view.data.connections.length > 0 ? (

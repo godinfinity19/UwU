@@ -1,0 +1,294 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import { fail, ok } from '@/lib/action-result';
+import { translatorFor } from '@/lib/i18n';
+import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model';
+import { progressReportSchema } from '@/lib/progress/schema';
+import { isolate } from '@/lib/text';
+import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
+
+import type { ClipsRunView } from './clips-actions';
+import {
+  clipFiles,
+  clipsInstallOf,
+  failureOf,
+  hear,
+  isClipNumber,
+  isSetUp,
+  newerProgress,
+  plainWords,
+  readProgress,
+  readReport,
+  recentClipRuns,
+  stageNamed,
+  UNREAD,
+} from './clips-model';
+
+const en = translatorFor('en');
+const ar = translatorFor('ar');
+
+const CONNECTION = '22222222-2222-4222-8222-222222222222';
+const OTHER_CONNECTION = '22222222-2222-4222-8222-222222222223';
+
+function install(id: string, rest: Partial<WorkflowInstall> = {}): WorkflowInstall {
+  return {
+    id,
+    orgId: '11111111-1111-4111-8111-111111111111',
+    connectionId: CONNECTION,
+    templateId: 'content-repost',
+    templateVersion: 1,
+    engineWorkflowId: '57',
+    status: 'active',
+    lastError: null,
+    installedAt: '2026-11-13T09:00:00.000Z',
+    updatedAt: '2026-11-13T09:00:00.000Z',
+    ...rest,
+  };
+}
+
+function run(n: number, installId: string | null, startedAt: string | null, syncedAt = '2026-11-13T12:00:00.000Z'): WorkflowRun {
+  return {
+    id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
+    orgId: '11111111-1111-4111-8111-111111111111',
+    connectionId: CONNECTION,
+    installId,
+    engineRunId: String(n),
+    engineWorkflowId: '57',
+    workflowName: 'Content repost',
+    status: 'succeeded',
+    startedAt,
+    finishedAt: null,
+    error: null,
+    syncedAt,
+    progress: null,
+  };
+}
+
+describe('the clips install of a connection', () => {
+  it('is the content-repost install on that connection, never one removed, another template or another connection', () => {
+    const clips = install('a');
+    const installs = [
+      install('removed', { status: 'removed' }),
+      install('other-template', { templateId: 'daily-report' }),
+      install('other-connection', { connectionId: OTHER_CONNECTION }),
+      clips,
+    ];
+    expect(clipsInstallOf(installs, CONNECTION)).toBe(clips);
+    expect(clipsInstallOf(installs.slice(0, 3), CONNECTION)).toBeNull();
+  });
+
+  it('makes clips only while it is active, as starting a run asks', () => {
+    expect(isSetUp(install('a'))).toBe(true);
+    for (const status of ['installing', 'inactive', 'error'] as const) expect(isSetUp(install('a', { status }))).toBe(false);
+    expect(isSetUp(null)).toBe(false);
+  });
+});
+
+describe('the recent runs of an install', () => {
+  it('are its own, newest first, five at most, a run not yet started placed by when it was written', () => {
+    const runs = [
+      run(1, 'a', '2026-11-13T08:00:00.000Z'),
+      run(2, 'b', '2026-11-13T11:00:00.000Z'),
+      run(3, 'a', '2026-11-13T10:00:00.000Z'),
+      run(4, null, '2026-11-13T11:30:00.000Z'),
+      run(5, 'a', null, '2026-11-13T11:45:00.000Z'),
+      run(6, 'a', '2026-11-13T09:00:00.000Z'),
+      run(7, 'a', '2026-11-13T07:00:00.000Z'),
+      run(8, 'a', '2026-11-13T06:00:00.000Z'),
+      run(9, 'a', '2026-11-13T09:30:00.000Z'),
+    ];
+    expect(recentClipRuns(runs, 'a').map((r) => r.engineRunId)).toEqual(['5', '3', '9', '6', '1']);
+  });
+});
+
+/* ── a run's progress, read without zod ─────────────────────────────────── */
+
+const STAGE: Stage = { id: 'render', expected: 990, state: 'running', fraction: 0.4, elapsed: 412 };
+const STAGES: Stage[] = [{ id: 'fetch-info', expected: 20, state: 'done', elapsed: 18 }, STAGE, { id: 'store', expected: 3, state: 'pending' }];
+const REPORT = { seq: 7, stages: STAGES };
+const withStage = (stage: Record<string, unknown>) => ({ seq: 7, stages: [stage] });
+
+/** What the media service might send, from the contract's own shape to everything it must not. */
+const SAMPLES: Record<string, unknown> = {
+  'a report': REPORT,
+  'a stage working through items': withStage({ ...STAGE, n: 2, of: 3 }),
+  'a stage and a report carrying more than the contract': { ...REPORT, secret: 'x', stages: [{ ...STAGE, path: '/srv/run/1' }] },
+  'a kept report (`RunProgress`)': { ...REPORT, receivedAt: '2026-11-13T12:00:00.000Z', floor: 0.2 },
+  'a number that is not whole': { ...REPORT, seq: 1.5 },
+  'a number under nothing': { ...REPORT, seq: -1 },
+  'a number past the largest': { ...REPORT, seq: 1_000_000_001 },
+  'no stages': { seq: 7, stages: [] },
+  'forty-one stages': { seq: 7, stages: Array.from({ length: 41 }, (_, i) => ({ id: `s${i}`, expected: 1, state: 'pending' })) },
+  'stages that are not a list': { seq: 7, stages: { 0: STAGE } },
+  'a name in capitals': withStage({ ...STAGE, id: 'Render' }),
+  'a name opening with a digit': withStage({ ...STAGE, id: '1render' }),
+  'a name too long': withStage({ ...STAGE, id: `r${'e'.repeat(32)}` }),
+  'a time that is text': withStage({ ...STAGE, expected: '990' }),
+  'a time past a day': withStage({ ...STAGE, expected: 86_401 }),
+  'a time that is not a number': withStage({ ...STAGE, expected: Number.NaN }),
+  'a state the contract has not': withStage({ ...STAGE, state: 'paused' }),
+  'a share past the whole': withStage({ ...STAGE, fraction: 1.5 }),
+  'time spent under nothing': withStage({ ...STAGE, elapsed: -1 }),
+  'an item numbered nothing': withStage({ ...STAGE, n: 0, of: 3 }),
+  'an item not whole': withStage({ ...STAGE, n: 1.5, of: 3 }),
+  'items past ninety-nine': withStage({ ...STAGE, n: 2, of: 100 }),
+  'two stages running': { seq: 7, stages: [STAGE, { ...STAGE, id: 'inspect' }] },
+  'two stages of one name': { seq: 7, stages: [{ ...STAGE, state: 'done' }, { ...STAGE, state: 'pending' }] },
+  'nothing': null,
+  'a word': 'running',
+  'a list': [REPORT],
+};
+
+describe('a report read on the page', () => {
+  it('is taken and refused exactly as `progressReportSchema` takes and refuses it, and carries what it carries', () => {
+    for (const [name, sample] of Object.entries(SAMPLES)) {
+      const parsed = progressReportSchema.safeParse(sample);
+      expect(readReport(sample), name).toEqual(parsed.success ? parsed.data : null);
+    }
+  });
+
+  it('keeps a kept report’s time of receipt and floor, and stamps a bare one with the time it was heard', () => {
+    const heardAt = '2026-11-13T12:00:05.000Z';
+    const kept = readProgress({ ...REPORT, receivedAt: '2026-11-13T12:00:00.000Z', floor: 0.5 }, heardAt);
+    expect(kept).toMatchObject({ seq: 7, receivedAt: '2026-11-13T12:00:00.000Z', floor: 0.5 });
+    const bare = readProgress(REPORT, heardAt);
+    expect(bare).toEqual(keepProgress(null, readReport(REPORT) ?? { seq: 0, stages: [] }, heardAt));
+    // a floor below what the report itself shows is lifted to it; an unreadable time is the time it was heard
+    expect(readProgress({ ...REPORT, receivedAt: 'yesterday', floor: 0 }, heardAt)).toEqual(bare);
+    expect(readProgress({ ...REPORT, floor: 7 }, heardAt)).toEqual(bare);
+    expect(readProgress(SAMPLES['two stages running'], heardAt)).toBeNull();
+  });
+});
+
+describe('two pictures of one run', () => {
+  const at = (seq: number, floor: number): RunProgress => ({ seq, floor, receivedAt: '2026-11-13T12:00:00.000Z', stages: STAGES });
+
+  it('give the newer, never below the higher floor of the two', () => {
+    const older = at(3, 0.6);
+    const newer = at(5, 0.4);
+    expect(newerProgress(older, newer)).toEqual({ ...newer, floor: 0.6 });
+    expect(newerProgress(newer, older)).toEqual({ ...newer, floor: 0.6 });
+    expect(newerProgress(at(5, 0.7), at(3, 0.1))).toEqual(at(5, 0.7));
+  });
+
+  it('give the one there is, or none', () => {
+    const only = at(3, 0.1);
+    expect(newerProgress(only, null)).toBe(only);
+    expect(newerProgress(null, only)).toBe(only);
+    expect(newerProgress(null, null)).toBeNull();
+  });
+});
+
+/* ── what the page knows of an open run ─────────────────────────────────── */
+
+const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<ClipsRunView> = {}): ClipsRunView => ({
+  status,
+  progress,
+  error: null,
+  clips: [],
+  dropped: [],
+  ...rest,
+});
+const HEARD = '2026-11-13T12:00:05.000Z';
+
+describe('an answer heard', () => {
+  it('replaces the view and keeps a newer report', () => {
+    const first = hear(UNREAD, ok(view('running', REPORT)), HEARD);
+    expect(first.view?.status).toBe('running');
+    expect(first.progress).toMatchObject({ seq: 7, receivedAt: HEARD });
+    const later = hear(first, ok(view('running', { ...REPORT, seq: 8 })), '2026-11-13T12:00:09.000Z');
+    expect(later.progress).toMatchObject({ seq: 8, receivedAt: '2026-11-13T12:00:09.000Z' });
+  });
+
+  it('keeps the report it has when the next is not newer, or cannot be read', () => {
+    const first = hear(UNREAD, ok(view('running', REPORT)), HEARD);
+    expect(hear(first, ok(view('running', REPORT)), '2026-11-13T12:00:09.000Z').progress).toBe(first.progress);
+    expect(hear(first, ok(view('running', { seq: 'eight' })), HEARD).progress).toBe(first.progress);
+    // a run that has succeeded is handed with no report: the bar it had stays known
+    expect(hear(first, ok(view('succeeded', null)), HEARD).progress).toBe(first.progress);
+  });
+
+  it('keeps the last view on screen when a read fails, says why, and forgets why once one succeeds', () => {
+    const first = hear(UNREAD, ok(view('running', REPORT)), HEARD);
+    const refused = hear(first, fail('clips.err.engine', { detail: '502' }), HEARD);
+    expect(refused.view).toBe(first.view);
+    expect(refused.progress).toBe(first.progress);
+    expect(refused.failure).toEqual({ ok: false, key: 'clips.err.engine', params: { detail: '502' } });
+    expect(hear(refused, ok(view('running', REPORT)), HEARD).failure).toBeNull();
+  });
+});
+
+/* ── the media service's plain words ─────────────────────────────────────── */
+
+const MEDIA = fileURLToPath(new URL('../../../../../addons/media/uwu_media/', import.meta.url));
+const read = (path: string): string => readFileSync(join(MEDIA, path), 'utf8');
+
+/** Every plain word a clips run can end with or carry: each `Failed('…')` of its sources, the checks, and the words `runs.py` adds. */
+function mediaWords(): string[] {
+  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'ffmpeg.py'];
+  const failed = sources.flatMap((path) => [...read(path).matchAll(/Failed\('([a-z0-9-]+)'\)/g)].map((match) => match[1] ?? ''));
+  const verdict = read('clips/inspect.py').split('def verdict')[1]?.split('return [word')[0] ?? '';
+  const checks = [...verdict.matchAll(/\('([a-z][a-z-]*)', /g)].map((match) => match[1] ?? '');
+  const runs = read('runs.py');
+  const ended = ['unexpected', 'interrupted'].filter((word) => runs.includes(`: ${word}`));
+  const noneLeft = read('kinds/clips.py').includes("'no-clips'") ? ['no-clips'] : [];
+  return [...new Set([...failed, ...checks, ...ended, ...noneLeft])];
+}
+
+describe('the media service’s plain words', () => {
+  it('finds the words it checks: failures, checks and the ends a run can have', () => {
+    const words = mediaWords();
+    for (const word of ['bad-link', 'video-unavailable', 'no-presenter', 'ffmpeg-stopped', 'loudness-off', 'frozen-picture', 'interrupted', 'no-clips']) {
+      expect(words).toContain(word);
+    }
+  });
+
+  it('has words of its own for every one, in both languages', () => {
+    for (const word of mediaWords()) {
+      for (const t of [en, ar]) expect(plainWords(t, word), word).not.toBe(t('clips.why.other', { word: isolate(word) }));
+    }
+  });
+
+  it('shows a word this build does not know as it came, set apart, never as a message', () => {
+    expect(plainWords(en, 'disk-full')).toBe('It stopped: ⁨disk-full⁩');
+    expect(plainWords(ar, 'disk-full')).toBe('توقّف: ⁨disk-full⁩');
+    for (const word of ['toString', 'constructor', '__proto__', 'app.name']) expect(plainWords(en, word)).toContain(word);
+  });
+
+  it('names a stage by its id, and nothing for one it cannot name', () => {
+    expect(stageNamed(en, 'frame')).toBe('Framing the speaker');
+    expect(stageNamed(ar, 'fetch-info')).toBe('قراءة الفيديو');
+    expect(stageNamed(en, 'run')).toBeNull();
+  });
+});
+
+describe('a failed run’s error', () => {
+  it('is read as "<stage>: <word>", either part missing', () => {
+    expect(failureOf('fetch-info: video-unavailable')).toEqual({ stage: 'fetch-info', word: 'video-unavailable' });
+    expect(failureOf('run: unexpected')).toEqual({ stage: 'run', word: 'unexpected' });
+    expect(failureOf('interrupted')).toEqual({ stage: null, word: 'interrupted' });
+    expect(failureOf(': ')).toEqual({ stage: null, word: null });
+    expect(failureOf('  ')).toEqual({ stage: null, word: null });
+    expect(failureOf(null)).toEqual({ stage: null, word: null });
+  });
+});
+
+describe('a finished clip’s files', () => {
+  it('are the clips route’s, by the run and the clip’s number', () => {
+    expect(clipFiles('44444444-4444-4444-8444-000000000013', 2)).toEqual({
+      poster: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.jpg',
+      watch: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4',
+      download: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4?download=1',
+    });
+    expect(clipFiles('a/../b', 1).poster).toBe('/api/clips/a%2F..%2Fb/clip-1.jpg');
+  });
+
+  it('exist for the numbers the route serves, one to nine', () => {
+    expect([1, 9].every(isClipNumber)).toBe(true);
+    expect([0, 10, 1.5, Number.NaN, -1].some(isClipNumber)).toBe(false);
+  });
+});

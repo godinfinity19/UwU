@@ -1,11 +1,21 @@
-"""The service's door: three addresses, for the engine on the same network and for nobody else.
+"""The service's door: four addresses, for the engine on the same network and for nobody else.
 
-    GET  /healthz          is the service up (no key: it says nothing but that)
-    POST /v1/runs          start a run; the same run id again answers the run already known
-    GET  /v1/runs/<id>     where a run is
+    GET  /healthz                 is the service up (no key: it says nothing but that)
+    POST /v1/runs                 start a run; the same run id again answers the run already known
+    GET  /v1/runs/<id>            where a run is
+    GET  /v1/files/<id>/<name>    a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
 
-Every answer is JSON. A request without the shared key gets 401 and nothing else; a body is read only up
-to its limit; a connection that sends nothing is dropped after ten seconds.
+What this service answers is JSON, but for the files of the last address, and a body is read only up to its limit. Without the shared key, every GET
+and POST but GET /healthz is answered 401 {"error":"unauthorized"}, whatever its address: which addresses exist
+is not said either.
+
+What http.server cannot take as a request it answers itself, before any key is read, with its own HTML page: 400
+for a request line it cannot read, 505 for HTTP/2 and later, 501 for any method but GET and POST, 414 for a
+request line over 64 KiB, and 431 for a header line over 64 KiB or for 100 header lines or more (a line's length
+counts its line end, and the blank line that ends the headers counts as one). A request line that names no
+version, HTTP/0.9, or one http.server does not take is answered the HTTP/0.9 way, the body alone with no status
+line; one over 64 KiB is never read, and its 414 has a status line. A connection that sends a blank line, or
+nothing for ten seconds, or comes past MAX_CONNECTIONS, is closed unanswered.
 """
 
 from __future__ import annotations
@@ -16,9 +26,9 @@ import re
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Callable
 
-from . import VERSION
 from .engine import KEY_HEADER
 from .runs import Refused, Runs
 
@@ -27,15 +37,18 @@ MAX_CONNECTIONS = 32
 """Connections served at once. Each takes a thread before any key is checked, so they are counted: a caller
 that opens them and says nothing cannot use up the threads a run needs."""
 RUN_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})$')
+FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
+FILE_TYPES = {'.mp4': 'video/mp4', '.jpg': 'image/jpeg'}
+CHUNK_BYTES = 1024 * 1024
 REFUSALS = {'bad-request': 400, 'unknown-kind': 400, 'busy': 503, 'unavailable': 503}
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], key: str, runs: Runs, reports_to: str) -> None:
+    def __init__(self, address: tuple[str, int], key: str, runs: Runs) -> None:
         super().__init__(address, Handler)
-        self.key, self.runs, self.reports_to = key, runs, reports_to
+        self.key, self.runs = key, runs
         self._places = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
     def process_request(self, request: object, client_address: object) -> None:
@@ -79,6 +92,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _send_file(self, path: Path | None) -> None:
+        """A finished file, sent in pieces: a clip is tens of megabytes and is never held in memory whole."""
+        if path is None:
+            self._answer(404, {'error': 'not-found'})
+            return
+        with open(path, 'rb') as file:
+            self.send_response(200)
+            self.send_header('content-type', FILE_TYPES[path.suffix])
+            self.send_header('content-length', str(path.stat().st_size))
+            self.send_header('cache-control', 'no-store')
+            self.end_headers()
+            while chunk := file.read(CHUNK_BYTES):
+                self.wfile.write(chunk)
+
     def _keyed(self) -> bool:
         given = self.headers.get(KEY_HEADER, '')
         if hmac.compare_digest(given.encode('utf-8'), self.server.key.encode('utf-8')):
@@ -120,22 +147,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self) -> None:
         if self.path == '/healthz':
-            self._answer(200, {'ok': True, 'version': VERSION, 'reports': self.server.reports_to})
-            return
-        found = RUN_PATH.match(self.path)
-        if not found:
-            self._answer(404, {'error': 'not-found'})
+            self._answer(200, {'ok': True})
             return
         if not self._keyed():
             return
-        view = self.server.runs.view(found.group(1))
+        wanted = FILE_PATH.match(self.path)
+        if wanted:
+            self._send_file(self.server.runs.finished_file(wanted.group(1), wanted.group(2)))
+            return
+        found = RUN_PATH.match(self.path)
+        view = self.server.runs.view(found.group(1)) if found else None
         self._answer(200, view) if view else self._answer(404, {'error': 'not-found'})
 
     def _post(self) -> None:
+        if not self._keyed():
+            return
         if self.path != '/v1/runs':
             self._answer(404, {'error': 'not-found'})
-            return
-        if not self._keyed():
             return
         body = self._body()
         if body is None:
@@ -148,8 +176,8 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(202 if new else 200, {'runId': run.id, 'status': run.status, 'stages': run.plan.names()})
 
 
-def serve(port: int, key: str, runs: Runs, reports_to: str, ready: Callable[[Server], None] | None = None) -> None:
-    server = Server(('0.0.0.0', port), key, runs, reports_to)  # noqa: S104 - inside a container with no published port
+def serve(port: int, key: str, runs: Runs, ready: Callable[[Server], None] | None = None) -> None:
+    server = Server(('0.0.0.0', port), key, runs)  # noqa: S104 - inside a container with no published port
     if ready:
         ready(server)
     try:

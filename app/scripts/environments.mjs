@@ -261,7 +261,10 @@ export function cleanEnvironment(env) {
 }
 
 /**
- * The development database a build is given: both public values, or neither.
+ * A database's public values for a development build, as the development file
+ * names them: both, or neither. The development environment has no database
+ * (ADR-102): its file leaves both empty, so this answers null and the build
+ * gets none.
  * @param {WranglerConfig} development
  * @returns {{ url: string, key: string } | null}
  */
@@ -275,8 +278,9 @@ export function databaseOf(development) {
 }
 
 /**
- * The build's environment: the shell's, cleaned, with the development
- * database's public values (Next writes them into the bundle) and the commit
+ * The build's environment: the shell's, cleaned, with the database's public
+ * values `databaseOf` read (Next writes them into the bundle; empty, as the
+ * development environment has no database, ADR-102) and the commit
  * (`/api/health` reports it).
  * @param {Record<string, string | undefined>} env
  * @param {{ url: string, key: string } | null} database

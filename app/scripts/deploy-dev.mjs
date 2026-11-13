@@ -69,7 +69,7 @@ const io = {
 
 try {
   const { address, commit, database } = await deployDevelopment(io)
-  io.say(`development answers at ${address} with commit ${commit.slice(0, 7)}${database ? '' : ' (no database yet)'}`)
+  io.say(`development answers at ${address} with commit ${commit.slice(0, 7)}${database ? '' : ', with no database (ADR-102)'}`)
 } catch (error) {
   if (!(error instanceof Stopped)) throw error
   console.error(`\ncf:deploy:dev stopped: ${error.message}\n`)

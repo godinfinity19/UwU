@@ -16,10 +16,10 @@ name: Deploy
 #
 # ONLY `main` (ADR-101). This workflow publishes the site the public uses, so a
 # branch never runs it. Work that is not merged is tried on the development
-# environment, which has a Worker, an address and a database of its own
-# (`npm run cf:deploy:dev` in app/, `app/wrangler.jsonc`). Production's
-# configuration is `app/wrangler.production.jsonc`; `cf:build` and `cf:deploy`
-# name it.
+# environment, which has a Worker and an address of its own and no database
+# (`npm run cf:deploy:dev` in app/, `app/wrangler.jsonc`); what needs data is
+# tried on the machine (ADR-102). Production's configuration is
+# `app/wrangler.production.jsonc`; `cf:build` and `cf:deploy` name it.
 on:
   workflow_dispatch:
     inputs:

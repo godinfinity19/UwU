@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { drawProgress, keepProgress, reportedShare, type ProgressReport, type RunProgress, type Stage } from './model';
+import { drawProgress, keepProgress, progressViewOf, reportedShare, type ProgressReport, type RunProgress, type Stage } from './model';
 
 /**
  * The run every example below starts from: 200 expected seconds in three
@@ -204,5 +204,11 @@ describe('the picture at its edges', () => {
     expect(picture.share).toBeCloseTo(0.35, 6);
     expect(picture.phase).toBe('running');
     expect(picture.secondsLeft).toBeCloseTo(130, 6);
+  });
+});
+
+describe('progressViewOf', () => {
+  it('shows the bar while a run waits or runs, where it stopped once it failed, and nothing after it succeeded or was cancelled', () => {
+    expect(['queued', 'running', 'failed', 'succeeded', 'cancelled'].map(progressViewOf)).toEqual(['bar', 'bar', 'stopped', null, null]);
   });
 });

@@ -17,6 +17,7 @@ import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useT } from '@/lib/prefs';
 import { PageHeader } from '@/components/shell/PageHeader';
 
+import { ClipsPreview } from './clips-preview';
 import type { ClientPreviewPage } from './pages';
 import { ProgressPreview } from './progress-preview';
 import { WorkflowPreview } from './workflow-preview';
@@ -87,6 +88,7 @@ const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Elemen
   help: HelpView,
   workflow: WorkflowPreview,
   progress: ProgressPreview,
+  clips: ClipsPreview,
 };
 
 export function PreviewPageBody({ page, empty }: { page: ClientPreviewPage; empty: boolean }) {

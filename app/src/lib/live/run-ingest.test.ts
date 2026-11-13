@@ -58,9 +58,20 @@ async function deliver(body: string, init: { secret?: string; timestamp?: string
 
 const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select')
 
+/** Something else writes the run once, between this event's read and its write: a sync, or another event. */
+function meanwhile(change: (runs: Row[]) => void): void {
+  let done = false
+  state.db.beforeWrite = (query) => {
+    if (done || query.table !== 'workflow_runs') return
+    done = true
+    change((state.db.tables.workflow_runs ??= []))
+  }
+}
+
 beforeEach(() => {
   state.db = fakeDatabase()
   state.published = []
+  state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] }
   state.db.tables.engine_connections = [{ id: CONN, org_id: ORG, webhook_secret_ciphertext: `sealed(${SECRET})` }]
   state.db.tables.workflow_installs = [
     { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1' },
@@ -73,17 +84,38 @@ describe('ingestRunEvent', () => {
   it("stores a signed run for the connection's organisation, linked to its install, and tells its pages", async () => {
     await expect(deliver(event({ orgId: OTHER_ORG }))).resolves.toBe('stored')
 
-    const [upsert] = writes()
-    expect(upsert?.op).toBe('upsert')
-    expect(upsert?.values).toMatchObject({
-      org_id: ORG,
-      connection_id: CONN,
-      install_id: 'install-mine',
-      engine_run_id: 'r-1',
-      engine_workflow_id: 'wf-1',
-      status: 'succeeded',
-      finished_at: '2026-10-26T12:00:10Z',
-    })
+    expect(state.db.tables.workflow_runs).toEqual([
+      expect.objectContaining({
+        org_id: ORG,
+        connection_id: CONN,
+        install_id: 'install-mine',
+        engine_run_id: 'r-1',
+        engine_workflow_id: 'wf-1',
+        status: 'succeeded',
+        finished_at: '2026-10-26T12:00:10Z',
+      }),
+    ])
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+  })
+
+  it("updates only the connection's own organisation's run, never another's of the same id", async () => {
+    const theirs: Row = { org_id: OTHER_ORG, connection_id: CONN, engine_run_id: 'r-1', status: 'running', finished_at: null, progress: null }
+    const untouched = structuredClone(theirs)
+    // theirs first: an update that dropped the organisation would reach it before ours
+    state.db.tables.workflow_runs = [theirs, { org_id: ORG, connection_id: CONN, engine_run_id: 'r-1', status: 'running', finished_at: null, progress: null }]
+
+    await expect(deliver(event())).resolves.toBe('stored')
+    expect(state.db.tables.workflow_runs?.[0]).toEqual(untouched)
+    expect(state.db.tables.workflow_runs?.[1]).toMatchObject({ status: 'succeeded', finished_at: '2026-10-26T12:00:10Z' })
+  })
+
+  // The update asks for a count, and a write that matched no row is read as a run that changed under it: without
+  // the count every write of a stored run would be tried again and the sender would hear 503.
+  it('takes a write of a stored run that landed as stored: one write, and its pages told once', async () => {
+    state.db.tables.workflow_runs = [{ org_id: ORG, connection_id: CONN, engine_run_id: 'r-1', status: 'running', finished_at: null, progress: null }]
+
+    await expect(deliver(event())).resolves.toBe('stored')
+    expect(writes()).toEqual([expect.objectContaining({ op: 'update', table: 'workflow_runs' })])
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
   })
 
@@ -180,11 +212,57 @@ describe('a run event that carries progress (ADR-098)', () => {
     expect(JSON.stringify(writes()[0]?.values)).not.toMatch(/my video|spoken text/)
   })
 
-  it('leaves what is kept alone when a report is not newer', async () => {
-    state.db.tables.workflow_runs = [storedRun(KEPT)]
+  // docs/api.md: "an older or repeated one changes nothing"
+  it('changes nothing for a late or a repeated report on an event that has not ended: not its progress, its status or its times', async () => {
+    const run = { ...storedRun(KEPT), started_at: '2026-10-26T11:59:30Z' }
+    state.db.tables.workflow_runs = [run]
+    const before = structuredClone(run)
+    // a waiting run's event starts it when it was accepted (addons/media/uwu_media/runs.py), before it ran
+    const late = event({ status: 'queued', finishedAt: null, startedAt: '2026-10-26T11:59:00Z', progress: { seq: 4, stages: [{ id: 'tools', expected: 2, state: 'pending' }] } })
 
-    await expect(deliver(running({ seq: 4, stages: [{ id: 'tools', expected: 2, state: 'running', fraction: 0.1 }] }))).resolves.toBe('stored')
-    expect(writes()[0]?.values).not.toHaveProperty('progress')
+    await expect(deliver(late)).resolves.toBe('ignored')
+    await expect(deliver(running({ seq: 5, stages }))).resolves.toBe('ignored')
+    expect(writes()).toHaveLength(0)
+    expect(state.db.tables.workflow_runs).toEqual([before])
+    expect(state.published).toEqual([])
+  })
+
+  // After a restart the media service ends a run it was working as failed, numbered from the reports its log
+  // holds (addons/media/uwu_media/runs.py `_cut_short`); a report the log missed can leave that number at or
+  // under the one kept here. Dropped whole, that event would leave the run running for good.
+  it('still ends a run that has not ended on an event that ends it, keeping the report it holds', async () => {
+    const run = { ...storedRun(KEPT), started_at: '2026-10-26T11:59:30Z', error: null }
+    state.db.tables.workflow_runs = [run]
+    const interrupted = event({
+      status: 'failed',
+      startedAt: '2026-10-26T11:59:00Z',
+      finishedAt: '2026-10-26T12:00:28Z',
+      error: 'encode: interrupted',
+      progress: { seq: 5, stages: [{ ...stages[0] }, { ...stages[1], state: 'failed' }] },
+    })
+
+    await expect(deliver(interrupted)).resolves.toBe('stored')
+    expect(state.db.tables.workflow_runs).toEqual([
+      {
+        ...run,
+        status: 'failed',
+        finished_at: '2026-10-26T12:00:28Z',
+        error: 'encode: interrupted',
+        synced_at: new Date(NOW).toISOString(),
+      },
+    ])
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+  })
+
+  it('never rewrites a run that has ended with a report that is not newer: a repeated last event changes nothing', async () => {
+    const ended = { ...storedRun({ ...KEPT, seq: 9 }), status: 'succeeded', finished_at: '2026-10-26T12:00:10Z' }
+    state.db.tables.workflow_runs = [ended]
+    const before = structuredClone(ended)
+
+    await expect(deliver(event({ status: 'failed', error: 'encode: interrupted', progress: { seq: 9, stages } }))).resolves.toBe('ignored')
+    expect(writes()).toHaveLength(0)
+    expect(state.db.tables.workflow_runs).toEqual([before])
+    expect(state.published).toEqual([])
   })
 
   it('never lets a revised plan take the run back', async () => {
@@ -213,5 +291,66 @@ describe('a run event that carries progress (ADR-098)', () => {
 
     await deliver(running({ seq: 1, stages }))
     expect(writes()[0]?.values).toMatchObject({ progress: { seq: 1, floor: 0.525 } })
+  })
+
+  // The guard is in the write itself: a sync or another event that lands between this event's read and its
+  // write is read again, never written over (ISSUES W-47).
+  describe('when the run changes between the read and the write', () => {
+    it('never reopens a run that ended in between', async () => {
+      state.db.tables.workflow_runs = [storedRun(KEPT)]
+      meanwhile(([ours]) => Object.assign(ours ?? {}, { status: 'failed', finished_at: '2026-10-26T12:00:25Z' }))
+
+      await expect(deliver(running({ seq: 6, stages }))).resolves.toBe('ignored')
+      expect(state.db.tables.workflow_runs).toEqual([expect.objectContaining({ status: 'failed', finished_at: '2026-10-26T12:00:25Z', progress: KEPT })])
+      expect(state.published).toEqual([])
+    })
+
+    it('never writes its report over a newer one stored in between', async () => {
+      state.db.tables.workflow_runs = [storedRun(KEPT)]
+      const newer = { ...KEPT, seq: 7 }
+      meanwhile(([ours]) => Object.assign(ours ?? {}, { progress: newer }))
+
+      await expect(deliver(running({ seq: 6, stages }))).resolves.toBe('ignored')
+      expect(state.db.tables.workflow_runs?.[0]?.progress).toEqual(newer)
+    })
+
+    it('never writes an ending whose report is not newer over a run that ended in between', async () => {
+      state.db.tables.workflow_runs = [storedRun(KEPT)]
+      meanwhile(([ours]) => Object.assign(ours ?? {}, { status: 'succeeded', finished_at: '2026-10-26T12:00:25Z' }))
+
+      const interrupted = event({ status: 'failed', finishedAt: '2026-10-26T12:00:28Z', error: 'encode: interrupted', progress: { seq: 5, stages } })
+      await expect(deliver(interrupted)).resolves.toBe('ignored')
+      expect(state.db.tables.workflow_runs).toEqual([expect.objectContaining({ status: 'succeeded', finished_at: '2026-10-26T12:00:25Z', progress: KEPT })])
+      expect(state.published).toEqual([])
+    })
+
+    it('decides again against a run that was first stored in between', async () => {
+      meanwhile((runs) => runs.push({ org_id: ORG, connection_id: CONN, engine_run_id: 'r-1', status: 'succeeded', finished_at: '2026-10-26T12:00:25Z', progress: null }))
+
+      await expect(deliver(running({ seq: 3, stages }))).resolves.toBe('ignored')
+      expect(state.db.tables.workflow_runs).toEqual([expect.objectContaining({ status: 'succeeded', finished_at: '2026-10-26T12:00:25Z' })])
+    })
+
+    it('still writes its report over an older one stored in between, once it has read it', async () => {
+      state.db.tables.workflow_runs = [storedRun(KEPT)]
+      meanwhile(([ours]) => Object.assign(ours ?? {}, { progress: { ...KEPT, seq: 6 } }))
+
+      await expect(deliver(running({ seq: 8, stages }))).resolves.toBe('stored')
+      expect(state.db.tables.workflow_runs?.[0]?.progress).toMatchObject({ seq: 8 })
+    })
+
+    it('throws when the run changes under every write, so the route answers 503 and the event is sent again', async () => {
+      state.db.tables.workflow_runs = [storedRun({ ...KEPT, seq: 1 })]
+      // before every write, another report lands, each still older than this one
+      state.db.beforeWrite = () => {
+        const [ours] = state.db.tables.workflow_runs ?? []
+        const kept = ours?.progress as { seq: number } | undefined
+        if (ours && kept) ours.progress = { ...KEPT, seq: kept.seq + 1 }
+      }
+
+      await expect(deliver(running({ seq: 9, stages }))).rejects.toThrow(/changed/)
+      expect(state.db.tables.workflow_runs?.[0]?.progress).not.toMatchObject({ seq: 9 })
+      expect(state.published).toEqual([])
+    })
   })
 })

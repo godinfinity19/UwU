@@ -133,8 +133,9 @@ async function healthOf(io, address, commit) {
 }
 
 /**
- * The new version answers with this commit, with or without a database as it
- * was built, and keeps search engines out.
+ * The new version answers with this commit, says it has a database only if it
+ * was built with one (the development environment has none, ADR-102), and
+ * keeps search engines out.
  * @param {DeployIO} io
  */
 export async function smoke(io, address, commit, database) {

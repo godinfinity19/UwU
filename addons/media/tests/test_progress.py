@@ -93,7 +93,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(run.report()['stages'][1]['state'], 'skipped')
 
     def test_a_plan_refuses_names_the_control_plane_would_refuse(self) -> None:
-        for stages in ([], [Stage('Fetch File', 1)], [Stage('fetch', 1), Stage('fetch', 2)], [Stage('fetch', -1)], [Stage(f's{n}', 1) for n in range(41)]):
+        for stages in ([], [Stage('Fetch File', 1)], [Stage('fetch\n', 1)], [Stage('fetch', 1), Stage('fetch', 2)], [Stage('fetch', -1)], [Stage(f's{n}', 1) for n in range(41)]):
             with self.assertRaises(PlanError):
                 Plan(stages, Clock())
 
@@ -119,9 +119,10 @@ class ContractTest(unittest.TestCase):
             self.assertEqual([stage.id for stage in kind.plan({}, {})], listed[name])
 
     def test_every_listed_name_is_one_the_control_plane_accepts(self) -> None:
+        # the control plane's pattern, matched whole as JavaScript matches it: Python's `$` would pass a final line break
         for names in json.loads(CONTRACT.read_text(encoding='utf-8')).values():
             for name in names:
-                self.assertRegex(name, re.compile(r'^[a-z][a-z0-9-]{0,31}$'))
+                self.assertIsNotNone(re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name), name)
 
 
 if __name__ == '__main__':

@@ -90,4 +90,16 @@ describe('the owner’s check after 0019, run before the deploy that reads it (A
     const closed = await verdictOf((db) => db.exec('revoke insert on public.workflow_runs from service_role'))
     expect(closed['the server writes the runs']).toBe(false)
   }, 60_000)
+
+  // A migration that adds a column is where a grant on that one column would come from, and the table's own
+  // privileges do not show it.
+  it('names a client that may write one column of the runs', async () => {
+    for (const grant of [
+      'grant update (progress) on public.workflow_runs to authenticated',
+      'grant insert (status) on public.workflow_runs to anon',
+    ]) {
+      const opened = await verdictOf((db) => db.exec(grant))
+      expect(opened['no client writes the runs'], grant).toBe(false)
+    }
+  }, 60_000)
 })

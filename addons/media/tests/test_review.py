@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import re
 import socket
 import tempfile
 import threading
@@ -41,7 +42,8 @@ class Link:
 
 class SenderTest(unittest.TestCase):
     def plane(self, link: Link) -> ControlPlane:
-        plane = ControlPlane('https://dashboard.example/api/hooks/runs/c-1', 'secret', send=link, sleep=lambda _s: None)
+        self.lines: list[str] = []
+        plane = ControlPlane('https://dashboard.example/api/hooks/runs/c-1', 'secret', send=link, sleep=lambda _s: None, note=self.lines.append)
         self.addCleanup(plane.close)
         return plane
 
@@ -53,7 +55,8 @@ class SenderTest(unittest.TestCase):
         self.assertTrue(link.arrived.wait(5))  # A's last event is on the wire, about to be refused once
         plane.tell({'runId': 'B', 'status': 'queued'})
         link.hold.set()
-        self.assertTrue(plane.settle(5))
+        self.assertTrue(plane.settle('A', 5))
+        self.assertTrue(plane.settle('B', 5))
         self.assertEqual([(event['runId'], event['status']) for event in link.sent], [('A', 'succeeded'), ('A', 'succeeded'), ('B', 'queued')])
 
     def test_a_newer_event_of_the_same_run_still_replaces_the_one_waiting(self) -> None:
@@ -65,7 +68,7 @@ class SenderTest(unittest.TestCase):
         plane.tell({'runId': 'A', 'seq': 2})
         plane.tell({'runId': 'A', 'seq': 3})
         link.hold.set()
-        self.assertTrue(plane.settle(5))
+        self.assertTrue(plane.settle('A', 5))
         self.assertEqual([event['seq'] for event in link.sent], [1, 3])
 
     def test_whatever_the_link_raises_does_not_end_the_sender(self) -> None:
@@ -73,10 +76,14 @@ class SenderTest(unittest.TestCase):
         plane = self.plane(link)
         with contextlib.redirect_stderr(io.StringIO()):
             plane.tell({'runId': 'A', 'seq': 1})
-            self.assertTrue(plane.settle(5))
+            self.assertFalse(plane.settle('A', 0.5), 'what was raised counts as no answer: the event is kept for later')
             plane.tell({'runId': 'A', 'seq': 2})
-            self.assertTrue(plane.settle(5))
+            self.assertTrue(plane.settle('A', 5))
         self.assertEqual([event['seq'] for event in link.sent], [1, 2])
+        self.assertEqual(self.lines, [
+            'run A: its event did not reach the control plane (no answer); it is tried again until it does',
+            'run A: the control plane has taken its newest event',
+        ])
 
     def test_a_peer_that_answers_nonsense_is_no_answer_not_a_crash(self) -> None:
         listener = socket.socket()
@@ -221,6 +228,7 @@ class RunsTest(unittest.TestCase):
         self.cut_short('41', [self.line(7), self.line(9), self.line(8), '{"at":"2026-11-11T19:10:09.000Z","event":{"runId":"41","sta'])
         runs = self.service()
         self.assertEqual(runs.recover(), 1)
+        self.finish(1)
         run = self.ended[0]
         self.assertEqual((run.status, run.error), ('failed', 'render: interrupted'))
         last = self.events[-1]
@@ -231,6 +239,7 @@ class RunsTest(unittest.TestCase):
         self.cut_short('42', [])
         runs = self.service()
         self.assertEqual(runs.recover(), 1)
+        self.finish(1)
         run = self.ended[0]
         self.assertEqual((run.id, run.status, run.error), ('42', 'failed', 'run: interrupted'))
         self.assertEqual([stage['state'] for stage in self.events[-1]['progress']['stages']], ['pending', 'pending'])
@@ -262,7 +271,7 @@ class DoorTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         runs = Runs(Path(folder.name), {'steps': Quick()}, lambda run: None, lambda run: None)
-        server = Server(('127.0.0.1', 0), KEY, runs, 'here')
+        server = Server(('127.0.0.1', 0), KEY, runs)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -283,10 +292,42 @@ class DoorTest(unittest.TestCase):
             time.sleep(0.2)
         # a version nobody can read is answered the old way, with no status line: what matters is that it is answered
         self.assertIn(b'Error code: 400', bad_version)
-        self.assertTrue(escapes.startswith(b'HTTP/1.0 404'), escapes[:40])
+        self.assertTrue(escapes.startswith(b'HTTP/1.0 401'), escapes[:40])
         self.assertTrue(self.raw(server, b'GET /healthz HTTP/1.0\r\n\r\n').startswith(b'HTTP/1.0 200'), 'and the service still answers')
         self.assertNotIn('\x1b', log.getvalue())
         self.assertNotIn('\x07', log.getvalue())
+
+    @staticmethod
+    def status_of(answer: bytes) -> int | None:
+        """An answer's status: from its status line, or from http.server's page when it came the HTTP/0.9 way, with none."""
+        found = re.match(rb'HTTP/1\.0 (\d{3}) ', answer) or re.search(rb'<p>Error code: (\d{3})</p>', answer)
+        return int(found.group(1)) if found else None
+
+    def test_every_status_a_request_without_the_key_can_be_refused_with_is_named_where_the_door_is_described(self) -> None:
+        # Each sends only what the server reads before it answers: bytes left unread at the close make
+        # Windows reset the connection before the answer is read.
+        keyless = (
+            (b'GET /v1/runs/41 HTTP/1.0\r\n\r\n', 401),
+            (b'POST /healthz HTTP/1.0\r\ncontent-length: 0\r\n\r\n', 401),
+            (b'PUT /v1/runs HTTP/1.0\r\n\r\n', 501),
+            (b'GET / HTTP/x\r\n', 400),
+            (b'GET / a HTTP/1.0\r\n', 400),
+            (b'GET / HTTP/2.0\r\n', 505),
+            (b'GET /' + b'a' * 65532, 414),  # a request line one byte longer than http.server reads
+            (b'GET / HTTP/1.0\r\nx-a: ' + b'a' * 65532, 431),  # a header line the same
+            (b'GET / HTTP/1.0\r\n' + b''.join(b'x-%d: 1\r\n' % n for n in range(100)) + b'\r\n', 431),  # the blank line is the 101st
+        )
+        server = self.serve()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            answered = [(request[:20], self.status_of(self.raw(server, request))) for request, _ in keyless]
+        self.assertEqual(answered, [(request[:20], status) for request, status in keyless])
+
+        readme = (Path(api_module.__file__).parents[1] / 'README.md').read_text(encoding='utf-8')
+        _, heading, rest = readme.partition('\n## The contract\n')
+        self.assertTrue(heading, 'README.md describes the door under "The contract"')
+        for where, words in (('README.md, under "The contract",', rest.split('\n## ', 1)[0]), ('api.py', api_module.__doc__ or '')):
+            for status in sorted({status for _, status in keyless}):
+                self.assertTrue(re.search(rf'\b{status}\b', words), f'{where} never says that a request without the key can be answered {status}')
 
     def test_connections_past_the_limit_are_closed_and_a_freed_place_serves_again(self) -> None:
         with mock.patch.object(api_module, 'MAX_CONNECTIONS', 2):

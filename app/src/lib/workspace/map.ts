@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { decodeEngineError } from '@/lib/engines/error-codec';
+import { progressViewOf } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
 import {
   engineConnectionSchema,
@@ -143,8 +144,9 @@ export const mapRun = mapWith(
     finishedAt: r.finished_at,
     error: r.error,
     syncedAt: r.synced_at,
-    // a progress that cannot be read never costs the page its run
-    progress: readRunProgress(r.progress),
+    // a progress that cannot be read never costs the page its run; one no page draws is not sent (every dashboard
+    // page carries every loaded run)
+    progress: progressViewOf(r.status) ? readRunProgress(r.progress) : null,
   }),
   workflowRunSchema satisfies z.ZodType<WorkflowRun>,
 );

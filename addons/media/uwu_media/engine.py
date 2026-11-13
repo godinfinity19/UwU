@@ -1,10 +1,12 @@
 """Telling the engine that a run has ended.
 
 The engine's workflow waits at an address it made for that one run and gave us when it started the run.
-We never call the address as given: only its path is taken, it must be the engine's waiting path, and it
-is called on the engine's own address from our settings. So nothing a caller sends can point this
-service at another host. And the shared key is never sent: the engine keeps the headers of that call in
-its database, so the call carries a token signed with the key that expires in a minute (`token.py`).
+We never call the address as given: its path is taken, which must be the engine's waiting path, and its
+query when that query is plain (n8n 2.x signs a waiting address with `?signature=`, and refuses one
+without it); both are called on the engine's own address from our settings. So nothing a caller sends
+can point this service at another host. And the shared key is never sent: the engine keeps the headers
+of that call in its database, so the call carries a token signed with the key that expires in a minute
+(`token.py`).
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ class ResumeError(Exception):
 
 
 def resume_target(engine_url: str, resume_url: str) -> str:
-    """The engine's own address joined to the path of the address it gave."""
+    """The engine's own address joined to the path of the address it gave, and to its query when that is plain."""
     parts = urlsplit(resume_url)
     if not WAITING_PATH.match(parts.path) or not PLAIN_QUERY.match(parts.query):
         raise ResumeError('not a waiting address')

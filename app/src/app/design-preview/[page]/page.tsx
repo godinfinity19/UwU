@@ -22,6 +22,7 @@ export const dynamic = 'force-dynamic';
  *
  *   /design-preview/overview?state=empty|active&locale=en|ar&role=owner|admin|member|viewer
  *   /design-preview/workflow — the workflow viewer open over Engines, on a fixture
+ *   /design-preview/clips — the clips panel with every run of the fixture open, answered by the preview
  *   /design-preview/platform — the platform page, as a platform administrator sees it
  *
  * `role` shows what a less privileged member sees — controls their role may not

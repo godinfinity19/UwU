@@ -5644,3 +5644,84 @@ entries:
       outside, which together stand for the read.
     evidence: ADR-071; n8n user_api_keys (one key, labels and dates only); curl n8n-zero.uwumat9.com/healthz.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · the clips run on the platform, for the owner to try himself
+
+```yaml
+entries:
+  - kind: mistake
+    what: The owner's "try the workflow as a prototype, like an ordinary customer" was read as "make clips for him".
+    why: >-
+      The session picked a video and wrote a script to move the download meter, meaning to choose the moments and
+      write the captions itself as on the prototype's night. He meant the workflow ready on the platform for him to
+      try with his own hands, and said so sharply. Nothing had run on the server. Recorded as ME-91.
+    evidence: the owner's message of 2026-11-13; proto-fetch-meta.sh in the scratchpad, never run.
+  - kind: decision
+    what: A second kind of run, clips, ported from the prototype's modules rather than rewritten from the spec.
+    why: >-
+      The modules made the clips the owner has seen, and he wanted the platform ready now. Each port was compared
+      with the prototype itself (byte-identical captions and edits on its examples, identical framing plans and render
+      graphs over thousands of random cases), which keeps what was approved and still leaves tests at every seam.
+    evidence: addons/media/uwu_media/clips/; the three agents' comparison scripts in the scratchpad's port folder.
+  - kind: decision
+    what: No language model in the first try; YouTube's own Arabic captions and the replay curve stand in.
+    why: >-
+      Correcting, translating and choosing by meaning need a Gemini key that only the owner can make, and he accepted
+      this default so that nothing waits on him. He judges the raw captions himself.
+    evidence: ADR-105; the owner's «موافق» to the four defaults.
+  - kind: decision
+    what: YouTube's words are moved onto each section's own speech by the offset that leaves fewest of them in silence.
+    why: >-
+      A section's clock starts where its download began, which is not the requested time to the millisecond when the
+      cut falls on the stream; trusting it would put every caption early or late. Two hundred words over a minute
+      leave one clear best offset, and none is used when the gain is too small to trust.
+    evidence: addons/media/uwu_media/clips/align.py and its five tests.
+  - kind: decision
+    what: The control plane reads a run and its clips through a second n8n workflow, behind the run-key token.
+    why: >-
+      The media service publishes no port by design. The engine already reaches it on its own network with a stored
+      key, so asking the engine keeps one door and adds no secret.
+    evidence: app/src/lib/templates/content-repost/n8n-files-workflow.json and its seven tests.
+  - kind: rejected
+    what: Publishing the media service through the Tunnel with short-lived signed links.
+    why: >-
+      It would be a second public door into the customer's server, and the control plane would have to hold a new key
+      for it.
+    evidence: ADR-105, alternatives.
+  - kind: decision
+    what: The run key is derived from the connection's webhook secret and written into n8n's credential by "Set up".
+    why: >-
+      The control plane already holds that secret, encrypted. A derivation with a fixed label gives a key of its own
+      without a migration, and n8n 2.47's public API can update a credential (PATCH /credentials/{id}, read in its
+      own openapi.yml on the server).
+    evidence: docker exec n8n-n8n-1 (dist/public-api/v1/openapi.yml, updateCredential).
+  - kind: measurement
+    what: Run 7 on customer zero made two clips of three in 7.5 minutes; YouTube refused one of four page requests.
+    why: >-
+      The second section's download was answered "Sign in to confirm you're not a bot" through the bought address,
+      within a minute of three other requests that passed.
+    evidence: runs/7/work/clip-2/yt-dlp.log in the service's volume; start-run.py's log.
+  - kind: decision
+    what: One request for the video's page a run; sections download from the facts that request wrote.
+    why: >-
+      Every yt-dlp call by link asks for the page again; the facts file already holds the format addresses, signed for
+      the same address, for hours. Fewer page requests is the cheapest answer to the bot check.
+    evidence: youtube.py fetch_section(facts=...); runs/7/work/meta.info.json held 54 formats, all with addresses.
+  - kind: measurement
+    what: Run 14 on another video made all three clips in 10.6 minutes, with no refusal.
+    why: >-
+      It ran after the one-request change, on the same server and address.
+    evidence: ask-engine.py 14 (three clips, nothing dropped); start-run.py's log.
+  - kind: measurement
+    what: A 90 MB clip came back through the engine whole in 3 seconds, and a name outside the pattern got 404.
+    why: >-
+      The dashboard's downloads take this path, so its size and its refusal were measured before the page was built
+      on it.
+    evidence: ask-engine.py 7 clip-1.mp4 (sha256 equal to the server's file); '../run.json' answered 404.
+  - kind: deviation
+    what: The IP test tool's unsaved review edits were dropped, 12 files changed and 4 new.
+    why: >-
+      The owner closed the IP test for good and approved dropping them. The tool stays as it was when the address
+      passed, and its meter on the server was stopped with its folder kept.
+    evidence: git checkout -- scripts/egress; systemctl stop egress-relay.service.
+```

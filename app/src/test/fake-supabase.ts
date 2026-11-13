@@ -7,11 +7,18 @@
  * that a write carried `org_id`, that a refused key was never written, that a
  * read went through the person's own client. Rows live in `tables`; filters
  * select them, `order` sorts and `limit` caps them, and writes APPLY — an
- * update changes the rows its filters match and reports how many, an insert
- * adds, a delete removes — so a multi-step action sees its own earlier steps.
+ * update changes the rows its filters match, an insert adds, a delete removes —
+ * so a multi-step action sees its own earlier steps. A query that asks for a
+ * count (`{ count: 'exact' }`) is answered with how many rows it read or
+ * wrote, and one that did not ask gets null, as postgrest-js reads a count
+ * only when it asked for one: a write that decides on its count and lost the
+ * option fails its tests instead of passing them.
  * `failures` makes a table (or one operation on it) answer with an error, and
  * `beforeWrite` lets a test change the world between an action's read and its
- * write — the race a conditional update exists to win.
+ * write — the race a conditional update exists to win. `unique` names a
+ * table's unique key, so an insert that collides with a row stored meanwhile
+ * answers 23505 as Postgres does. A filter may name a path into a JSON column
+ * with `->` (`progress->seq`), as PostgREST reads it.
  *
  * Auth is recorded the same way: every `auth.*` call lands in `calls` with its
  * arguments (`auth.signUp`, `auth.updateUser`, …) and answers from `auth`, or
@@ -20,7 +27,9 @@
 
 export type Row = Record<string, unknown>
 export type ClientKind = 'user' | 'admin'
-export type FilterTest = 'eq' | 'neq' | 'in' | 'is' | 'gt' | 'ilike'
+const FILTER_TESTS = ['eq', 'neq', 'in', 'is', 'gt', 'ilike'] as const
+export type FilterTest = (typeof FILTER_TESTS)[number]
+const isFilterTest = (operator: string): operator is FilterTest => (FILTER_TESTS as readonly string[]).includes(operator)
 export type Operation = 'select' | 'insert' | 'update' | 'upsert' | 'delete'
 
 export type RecordedQuery = {
@@ -56,19 +65,25 @@ const AUTH_SUCCESS: Readonly<Record<AuthMethod, () => unknown>> = {
   signInWithOAuth: () => ({ provider: 'google', url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=fake' }),
 }
 
+/** postgrest-js's `count` option, which every query method takes; a query that leaves it out is answered `count: null`. */
+type Counted = { count?: 'exact' | 'planned' | 'estimated' }
+type UpsertOptions = Counted & { onConflict?: string; ignoreDuplicates?: boolean }
+
 /** The chainable surface the server code calls; awaiting it settles the query. */
 export type FakeQuery = PromiseLike<unknown> & {
-  select(columns?: string, opts?: { count?: 'exact'; head?: boolean }): FakeQuery
-  insert(values: unknown): FakeQuery
-  upsert(values: unknown, opts?: { onConflict?: string; ignoreDuplicates?: boolean }): FakeQuery
-  update(values: unknown, opts?: unknown): FakeQuery
-  delete(opts?: unknown): FakeQuery
+  select(columns?: string, opts?: Counted & { head?: boolean }): FakeQuery
+  insert(values: unknown, opts?: Counted): FakeQuery
+  upsert(values: unknown, opts?: UpsertOptions): FakeQuery
+  update(values: unknown, opts?: Counted): FakeQuery
+  delete(opts?: Counted): FakeQuery
   eq(column: string, value: unknown): FakeQuery
   neq(column: string, value: unknown): FakeQuery
   in(column: string, values: unknown): FakeQuery
   is(column: string, value: null): FakeQuery
   gt(column: string, value: unknown): FakeQuery
   ilike(column: string, pattern: string): FakeQuery
+  /** supabase-js's `filter(column, operator, value)`, for the operators this fake models */
+  filter(column: string, operator: string, value: unknown): FakeQuery
   order(column: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): FakeQuery
   limit(count: number): FakeQuery
   maybeSingle(): Promise<{ data: Row | null; error: DbError | null }>
@@ -82,6 +97,8 @@ export type FakeDatabase = {
   functions: Record<string, (args: Record<string, unknown>) => { data: unknown; error: DbError | null }>
   /** runs just before a write applies — a test changes the world between an action's read and its write */
   beforeWrite?: (query: RecordedQuery) => void
+  /** `table` → the columns of its unique key: an insert that collides with a stored row answers 23505 */
+  unique?: Record<string, readonly string[]>
   queries: RecordedQuery[]
   calls: RecordedCall[]
   user: { id: string } | null
@@ -110,9 +127,19 @@ function likePattern(pattern: string): RegExp {
   return new RegExp(`^${source}$`, 'i')
 }
 
+/**
+ * A column, or a path into a JSON column (`progress->seq`) read as PostgREST reads `->`: a step into a value that
+ * is not an object is null. `->>` (the value as text) is not modelled, so it fails loudly instead of matching nothing.
+ */
+function cellOf(row: Row, column: string): unknown {
+  if (column.includes('->>')) throw new Error(`fake-supabase reads JSON paths with -> only: ${column}`)
+  const [name = '', ...keys] = column.split('->')
+  return keys.reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Row)[key] : undefined), row[name])
+}
+
 function matches(row: Row, filters: RecordedQuery['filters']): boolean {
   return filters.every(([column, test, value]) => {
-    const cell = row[column]
+    const cell = cellOf(row, column)
     switch (test) {
       case 'eq':
         return cell === value
@@ -167,6 +194,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       let sort: { column: string; ascending: boolean } | null = null
       let cap: number | null = null
       let headOnly = false
+      let countAsked = false
       let settled: Settled | null = null
 
       const rows = (): Row[] => (db.tables[table] ??= [])
@@ -175,6 +203,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
         const sorted = sort ? [...hit].sort(byColumn(sort.column, sort.ascending)) : hit
         return cap === null ? sorted : sorted.slice(0, cap)
       }
+      const counted = (n: number): number | null => (countAsked ? n : null)
 
       const apply = (): Settled => {
         const failure = db.failures[`${table}:${query.op}`] ?? db.failures[table]
@@ -183,35 +212,44 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
 
         if (query.op === 'select') {
           const hit = selected()
-          return { data: headOnly ? null : hit, error: null, count: hit.length }
+          return { data: headOnly ? null : hit, error: null, count: counted(hit.length) }
         }
         if (query.op === 'insert') {
           const added = rowsOf(query.values).map((r) => ({ ...r }))
+          const key = db.unique?.[table]
+          if (key && added.some((row) => rows().some((stored) => key.every((k) => stored[k] === row[k])))) {
+            return { data: null, error: { code: '23505', message: `duplicate key value violates the unique key of ${table}` }, count: null }
+          }
           rows().push(...added)
-          return { data: added, error: null, count: null }
+          return { data: added, error: null, count: counted(added.length) }
         }
         if (query.op === 'upsert') {
-          const opts = (query.options ?? {}) as { onConflict?: string; ignoreDuplicates?: boolean }
+          const opts = (query.options ?? {}) as UpsertOptions
           const keys = (opts.onConflict ?? 'id').split(',').map((k) => k.trim())
+          let written = 0
           for (const value of rowsOf(query.values)) {
             const existing = rows().find((row) => keys.every((k) => row[k] === value[k]))
-            if (!existing) rows().push({ ...value })
-            else if (!opts.ignoreDuplicates) Object.assign(existing, value)
+            // ON CONFLICT DO NOTHING: a duplicate is neither written nor counted
+            if (existing && opts.ignoreDuplicates) continue
+            if (existing) Object.assign(existing, value)
+            else rows().push({ ...value })
+            written += 1
           }
-          return { data: null, error: null, count: null }
+          return { data: null, error: null, count: counted(written) }
         }
         const hit = selected()
         if (query.op === 'update') for (const row of hit) Object.assign(row, query.values as Row)
         else db.tables[table] = rows().filter((row) => !hit.includes(row))
-        return { data: hit, error: null, count: hit.length }
+        return { data: hit, error: null, count: counted(hit.length) }
       }
       /** A query applies once; every way of awaiting it reads the same outcome. */
       const settle = (): Settled => (settled ??= apply())
 
-      const write = (op: Operation, values?: unknown, options?: unknown): FakeQuery => {
+      const write = (op: Operation, values?: unknown, options?: Counted): FakeQuery => {
         query.op = op
         query.values = values
         query.options = options
+        countAsked ||= Boolean(options?.count)
         return builder
       }
       const filter = (column: string, test: FilterTest, value: unknown): FakeQuery => {
@@ -221,18 +259,23 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       const builder: FakeQuery = {
         select: (_columns, opts) => {
           headOnly = opts?.head === true
+          countAsked ||= Boolean(opts?.count)
           return builder
         },
-        insert: (values) => write('insert', values),
+        insert: (values, opts) => write('insert', values, opts),
         upsert: (values, opts) => write('upsert', values, opts),
-        update: (values) => write('update', values),
-        delete: () => write('delete'),
+        update: (values, opts) => write('update', values, opts),
+        delete: (opts) => write('delete', undefined, opts),
         eq: (column, value) => filter(column, 'eq', value),
         neq: (column, value) => filter(column, 'neq', value),
         in: (column, values) => filter(column, 'in', values),
         is: (column, value) => filter(column, 'is', value),
         gt: (column, value) => filter(column, 'gt', value),
         ilike: (column, pattern) => filter(column, 'ilike', pattern),
+        filter: (column, operator, value) => {
+          if (!isFilterTest(operator)) throw new Error(`fake-supabase does not model the operator ${operator}`)
+          return filter(column, operator, value)
+        },
         order: (column, opts) => {
           sort = { column, ascending: opts?.ascending ?? true }
           return builder

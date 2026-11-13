@@ -5,4 +5,4 @@ how far it is in reports that are complete every time, and tells the engine when
 holds no customer credential and publishes no port: the engine reaches it by name on their shared network.
 """
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'

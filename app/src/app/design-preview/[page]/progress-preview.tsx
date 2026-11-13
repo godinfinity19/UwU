@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { useLocale } from '@/lib/prefs';
 import { keepProgress, type ProgressReport, type RunProgress, type Stage } from '@/lib/progress/model';
+import { CHECK_FAILED, CHECK_HEAD, CHECK_RUNNING, CHECK_TAIL, checkStage } from '@/lib/workspace/fixtures';
 
 import recording from './recorded-run.json';
 
@@ -19,26 +20,22 @@ import recording from './recorded-run.json';
  * handed to the bar at the moment it was written.
  */
 
-/** Two seconds before the preview's `loadedAt`: a report that has just arrived. */
-const RECEIVED = '2026-10-23T08:14:58.000Z';
+/** The server check of the fixtures (`lib/workspace/fixtures.ts`), whose report arrived two seconds before the preview's `loadedAt`. */
+const RECEIVED = CHECK_RUNNING.receivedAt;
 const AT = Date.parse(RECEIVED);
 const held = (seconds: number) => (): number => AT + seconds * 1000;
 
-const stage = (id: string, expected: number, state: Stage['state'], rest: Partial<Stage> = {}): Stage => ({ id, expected, state, ...rest });
 const report = (seq: number, floor: number, stages: Stage[]): RunProgress => ({ seq, receivedAt: RECEIVED, floor, stages });
+const encode = (fraction: number, elapsed: number): Stage => checkStage('encode', 'running', { fraction, elapsed });
+const ENCODED = checkStage('encode', 'done', { elapsed: 35 });
 
-const TOOLS = stage('tools', 2, 'done', { elapsed: 1.2 });
-const SPACE = stage('space', 1, 'done', { elapsed: 0.3 });
-const DECODE = stage('decode', 8, 'pending');
-const SAVE = stage('save', 1, 'pending');
-const encode = (fraction: number, elapsed: number): Stage => stage('encode', 36, 'running', { fraction, elapsed });
-
-const QUEUED = report(1, 0, [stage('tools', 2, 'pending'), stage('space', 1, 'pending'), stage('encode', 36, 'pending'), DECODE, SAVE]);
-const ON_PLAN = report(9, 0.4075, [TOOLS, SPACE, encode(0.46, 17.1), DECODE, SAVE]);
-const SLOW = report(9, 0.2875, [TOOLS, SPACE, encode(0.3, 30), DECODE, SAVE]);
-const BLIND = report(14, 0.8125, [TOOLS, SPACE, stage('encode', 36, 'done', { elapsed: 35 }), stage('decode', 8, 'running', { elapsed: 3 }), SAVE]);
-const NEARLY = report(19, 0.998, [TOOLS, SPACE, stage('encode', 36, 'done', { elapsed: 35 }), stage('decode', 8, 'done', { elapsed: 7 }), stage('save', 1, 'running', { fraction: 0.9, elapsed: 0.9 })]);
-const FAILED = report(6, 0.2875, [TOOLS, SPACE, stage('encode', 36, 'failed', { fraction: 0.3, elapsed: 11 }), DECODE, SAVE]);
+const QUEUED = report(1, 0, [checkStage('tools', 'pending'), checkStage('space', 'pending'), checkStage('encode', 'pending'), ...CHECK_TAIL]);
+const ON_PLAN = CHECK_RUNNING;
+const SLOW = report(9, 0.2875, [...CHECK_HEAD, encode(0.3, 30), ...CHECK_TAIL]);
+const BLIND = report(14, 0.8125, [...CHECK_HEAD, ENCODED, checkStage('decode', 'running', { elapsed: 3 }), checkStage('save', 'pending')]);
+const NEARLY = report(19, 0.998, [...CHECK_HEAD, ENCODED, checkStage('decode', 'done', { elapsed: 7 }), checkStage('save', 'running', { fraction: 0.9, elapsed: 0.9 })]);
+// its time of receipt is not the others': a stopped run is drawn without the clock
+const FAILED = CHECK_FAILED;
 
 type Sample = { id: string; progress: RunProgress; clock?: () => number; stopped?: boolean };
 

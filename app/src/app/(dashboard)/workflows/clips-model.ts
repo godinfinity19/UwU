@@ -1,0 +1,257 @@
+import type { ActionResult, Failure } from '@/lib/action-result';
+import type { Translator } from '@/lib/i18n';
+import type { MessageKey } from '@/lib/messages';
+import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
+import { stageName } from '@/lib/progress/words';
+import type { TemplateId } from '@/lib/templates/catalog';
+import { isolate } from '@/lib/text';
+import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
+
+import type { ClipsRunView } from './clips-actions';
+
+/**
+ * ── Clips from a YouTube video, as the Workflows page sees them ────────────
+ *
+ * The content-repost template tried by hand: an install on an n8n connection,
+ * its recent runs, and what the media service says of one run while it is
+ * open (`readClips`). Pure and free of zod, so the page can import it: the
+ * one thing it reads from outside, a run's progress, is checked here by hand
+ * against the same rules as `progressReportSchema` (`clips-model.test.ts`
+ * holds the two together).
+ */
+
+/** The template whose runs make clips (`lib/templates/catalog.ts`). */
+export const CLIPS_TEMPLATE = 'content-repost' satisfies TemplateId;
+
+/** How many of an install's runs the panel lists. */
+const RECENT_CLIP_RUNS = 5;
+
+/** How often an open run is read while it has not ended: under the media service's five-second beat (`runs.py`). */
+export const CLIPS_POLL_MS = 4_000;
+
+/** What `readClips` answers: the run's view, or why it could not be read. */
+export type ClipsAnswer = ActionResult<ClipsRunView>;
+
+export type Clip = ClipsRunView['clips'][number];
+export type DroppedClip = ClipsRunView['dropped'][number];
+
+/** A run that has ended says nothing new: reading it again would show the same clips. */
+export function isEnded(status: string): boolean {
+  return status === 'succeeded' || status === 'failed';
+}
+
+/** The clips install on a connection, unless it was removed. */
+export function clipsInstallOf(installs: readonly WorkflowInstall[], connectionId: string): WorkflowInstall | null {
+  return installs.find((i) => i.connectionId === connectionId && i.templateId === CLIPS_TEMPLATE && i.status !== 'removed') ?? null;
+}
+
+/** An install clips can be made through: an active one, as `startClips` asks. Any other is set up again first. */
+export function isSetUp(install: WorkflowInstall | null): install is WorkflowInstall {
+  return install?.status === 'active';
+}
+
+const startOf = (run: WorkflowRun): number => Date.parse(run.startedAt ?? run.syncedAt) || 0;
+
+/** An install's runs, newest first, at most five. */
+export function recentClipRuns(runs: readonly WorkflowRun[], installId: string): WorkflowRun[] {
+  return runs
+    .filter((run) => run.installId === installId)
+    .sort((a, b) => startOf(b) - startOf(a))
+    .slice(0, RECENT_CLIP_RUNS);
+}
+
+/* ── a run's progress, read without zod ─────────────────────────────────── */
+
+/** The bounds of `progressReportSchema` (`lib/progress/schema.ts`), which a page cannot import without shipping zod. */
+const STAGE_ID = /^[a-z][a-z0-9-]{0,31}$/;
+const MOST_STAGES = 40;
+const MOST_SEQ = 1_000_000_000;
+const DAY_SECONDS = 86_400;
+const MOST_ITEMS = 99;
+const STATES: ReadonlySet<string> = new Set(STAGE_STATES);
+
+const isStageState = (value: unknown): value is StageState => typeof value === 'string' && STATES.has(value);
+const isNumberIn = (value: unknown, low: number, high: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high;
+const isWholeIn = (value: unknown, low: number, high: number): value is number => isNumberIn(value, low, high) && Number.isInteger(value);
+
+/** An optional member: absent is fine, present must pass. */
+function optional(value: object, name: string, passes: (member: unknown) => member is number): { ok: boolean; value?: number } {
+  const member: unknown = Reflect.get(value, name);
+  if (member === undefined) return { ok: true };
+  return passes(member) ? { ok: true, value: member } : { ok: false };
+}
+
+/** One stage, rebuilt member by member so nothing else it carried reaches the page. */
+function readStage(value: unknown): Stage | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const id: unknown = Reflect.get(value, 'id');
+  const expected: unknown = Reflect.get(value, 'expected');
+  const state: unknown = Reflect.get(value, 'state');
+  if (typeof id !== 'string' || !STAGE_ID.test(id) || !isNumberIn(expected, 0, DAY_SECONDS) || !isStageState(state)) return null;
+  const fraction = optional(value, 'fraction', (m): m is number => isNumberIn(m, 0, 1));
+  const elapsed = optional(value, 'elapsed', (m): m is number => isNumberIn(m, 0, 2 * DAY_SECONDS));
+  const n = optional(value, 'n', (m): m is number => isWholeIn(m, 1, MOST_ITEMS));
+  const of = optional(value, 'of', (m): m is number => isWholeIn(m, 1, MOST_ITEMS));
+  if (!fraction.ok || !elapsed.ok || !n.ok || !of.ok) return null;
+  return {
+    id,
+    expected,
+    state,
+    ...(fraction.value === undefined ? {} : { fraction: fraction.value }),
+    ...(elapsed.value === undefined ? {} : { elapsed: elapsed.value }),
+    ...(n.value === undefined ? {} : { n: n.value }),
+    ...(of.value === undefined ? {} : { of: of.value }),
+  };
+}
+
+/** A report as a producer sends it, or null for anything `progressReportSchema` would refuse. */
+export function readReport(value: unknown): ProgressReport | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const seq: unknown = Reflect.get(value, 'seq');
+  const listed: unknown = Reflect.get(value, 'stages');
+  if (!isWholeIn(seq, 0, MOST_SEQ) || !Array.isArray(listed) || listed.length < 1 || listed.length > MOST_STAGES) return null;
+  const stages: Stage[] = [];
+  for (const item of listed) {
+    const stage = readStage(item);
+    if (!stage) return null;
+    stages.push(stage);
+  }
+  // one stage runs at a time, and no two share a name: the media service's own rules
+  const running = stages.filter((stage) => stage.state === 'running').length;
+  if (running > 1 || new Set(stages.map((stage) => stage.id)).size !== stages.length) return null;
+  return { seq, stages };
+}
+
+/**
+ * A run's progress as `readClips` hands it: the report, and, when they are there and can be read, when the
+ * control plane received it and the highest share the run has reached (a `RunProgress`). A bare report is
+ * taken as heard at `heardAt`, the control plane's clock as the page heard it (`runningNow`).
+ */
+export function readProgress(value: unknown, heardAt: string): RunProgress | null {
+  const report = readReport(value);
+  if (!report || typeof value !== 'object' || value === null) return null;
+  const fresh = keepProgress(null, report, heardAt);
+  const receivedAt: unknown = Reflect.get(value, 'receivedAt');
+  const floor: unknown = Reflect.get(value, 'floor');
+  return {
+    ...fresh,
+    receivedAt: typeof receivedAt === 'string' && Number.isFinite(Date.parse(receivedAt)) ? receivedAt : heardAt,
+    floor: isNumberIn(floor, 0, 1) ? Math.max(fresh.floor, floor) : fresh.floor,
+  };
+}
+
+/**
+ * The newer of two pictures of one run, by their number, never below the higher floor of the two. A run's
+ * progress reaches the page twice: in the workspace (each event the media service sends, kept by the control
+ * plane) and in each read of the open run. Both are numbered by the same producer.
+ */
+export function newerProgress(a: RunProgress | null, b: RunProgress | null): RunProgress | null {
+  if (!a) return b;
+  if (!b) return a;
+  const newer = b.seq > a.seq ? b : a;
+  const floor = Math.max(a.floor, b.floor);
+  return floor === newer.floor ? newer : { ...newer, floor };
+}
+
+/* ── what the page knows of an open run ─────────────────────────────────── */
+
+export type ClipsRead = {
+  /** the last view the run's server gave; null until the first */
+  readonly view: ClipsRunView | null;
+  /** its progress, kept across reads so the bar never goes back */
+  readonly progress: RunProgress | null;
+  /** why the last read failed; null once one succeeds */
+  readonly failure: Failure | null;
+};
+
+export const UNREAD: ClipsRead = { view: null, progress: null, failure: null };
+
+/**
+ * Fold an answer into what is known. A failed read keeps the last view on screen and says why beside it; a
+ * view replaces the last, and its progress is kept only when it is newer (`newerProgress`), so the bar never
+ * goes back. A progress that cannot be read changes nothing.
+ */
+export function hear(known: ClipsRead, answer: ClipsAnswer, heardAt: string): ClipsRead {
+  if (!answer.ok) return { ...known, failure: answer };
+  return {
+    view: answer.value,
+    progress: newerProgress(known.progress, readProgress(answer.value.progress, heardAt)),
+    failure: null,
+  };
+}
+
+/* ── the media service's plain words, in the reader's language ──────────── */
+
+/**
+ * The words a clip is dropped for, a run ends with, or a kept clip carries for the owner to judge
+ * (`addons/media/uwu_media`: each `Failed(...)` and `inspect.verdict`). A Map, never an object: a word from
+ * outside must not reach a prototype (ISSUES `BUG-6`).
+ */
+const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
+  ['bad-link', 'clips.why.bad-link'],
+  ['video-unavailable', 'clips.why.video-unavailable'],
+  ['live-video', 'clips.why.live-video'],
+  ['too-short', 'clips.why.too-short'],
+  ['no-captions', 'clips.why.no-captions'],
+  ['no-egress', 'clips.why.no-egress'],
+  ['download-failed', 'clips.why.download-failed'],
+  ['yt-dlp-timeout', 'clips.why.download-slow'],
+  ['yt-dlp-missing', 'clips.why.tool-missing'],
+  ['ffmpeg-missing', 'clips.why.tool-missing'],
+  ['opencv-missing', 'clips.why.tool-missing'],
+  ['no-face-model', 'clips.why.tool-missing'],
+  ['no-moments', 'clips.why.no-moments'],
+  ['no-words', 'clips.why.no-words'],
+  ['no-picture', 'clips.why.no-picture'],
+  ['no-frame-rate', 'clips.why.no-picture'],
+  ['proxy-unreadable', 'clips.why.no-picture'],
+  ['no-presenter', 'clips.why.no-presenter'],
+  ['nothing-kept', 'clips.why.nothing-kept'],
+  ['ffmpeg-timeout', 'clips.why.render-slow'],
+  ['ffmpeg-stopped', 'clips.why.render-stopped'],
+  ['no-sound', 'clips.why.no-sound'],
+  ['black-picture', 'clips.why.black-picture'],
+  ['frozen-picture', 'clips.why.frozen-picture'],
+  ['loudness-off', 'clips.why.loudness-off'],
+  ['interrupted', 'clips.why.interrupted'],
+  ['no-clips', 'clips.why.no-clips'],
+  ['unexpected', 'clips.why.unexpected'],
+  ['unknown-layout', 'clips.why.unexpected'],
+]);
+
+/** A plain word in a sentence; one this build does not know is shown as it came, set apart from the sentence. */
+export function plainWords(t: Translator, word: string): string {
+  const key = PLAIN_WORDS.get(word);
+  // isolated: a word from outside never runs into the sentence's direction, nor reads as a message key
+  return key ? t(key) : t('clips.why.other', { word: isolate(word) });
+}
+
+/** A stage's name by its id, or null for one this build cannot name (`lib/progress/words.ts`). */
+export function stageNamed(t: Translator, id: string): string | null {
+  return stageName(t, { id, expected: 0, state: 'failed' });
+}
+
+/** "<stage>: <word>", as the media service ends a failed run (`runs.py`); either part may be missing. */
+export function failureOf(error: string | null): { readonly stage: string | null; readonly word: string | null } {
+  const text = error ?? '';
+  const at = text.indexOf(': ');
+  const stage = at < 0 ? '' : text.slice(0, at).trim();
+  const word = (at < 0 ? text : text.slice(at + 2)).trim();
+  return { stage: stage || null, word: word || null };
+}
+
+/* ── where the browser finds a finished clip ────────────────────────────── */
+
+/** The numbers the clips route serves (`clip-1` to `clip-9`). */
+export function isClipNumber(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= 9;
+}
+
+export type ClipFiles = { readonly poster: string; readonly watch: string; readonly download: string };
+
+/** A finished clip's poster, the clip itself, and the clip as a download (`app/api/clips/[run]/[name]`). */
+export function clipFiles(runId: string, n: number): ClipFiles {
+  const base = `/api/clips/${encodeURIComponent(runId)}/clip-${n}`;
+  return { poster: `${base}.jpg`, watch: `${base}.mp4`, download: `${base}.mp4?download=1` };
+}

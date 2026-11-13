@@ -33,6 +33,9 @@ class Settings:
     report_url: str | None
     """The control plane's run-event address for this connection. None: reports stay in this service."""
     report_secret: str | None
+    egress_proxy: str | None = None
+    """http://host:port of the address bought for this server: a clips run reaches YouTube through it and
+    nothing else. None: a clips run fails at its first stage (`no-egress`)."""
 
 
 def _secret(env: Mapping[str, str], name: str) -> str | None:
@@ -103,4 +106,5 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
         port=_port(env),
         report_url=report_url,
         report_secret=report_secret,
+        egress_proxy=_address(env, 'UWU_EGRESS_PROXY', ('http',), with_path=False),
     )

@@ -20,6 +20,14 @@ const STAGE_NAMES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['encode', 'stage.encode'],
   ['decode', 'stage.decode'],
   ['save', 'stage.save'],
+  ['fetch-info', 'stage.fetch-info'],
+  ['pick', 'stage.pick'],
+  ['fetch', 'stage.fetch'],
+  ['words', 'stage.words'],
+  ['frame', 'stage.frame'],
+  ['render', 'stage.render'],
+  ['inspect', 'stage.inspect'],
+  ['store', 'stage.store'],
 ]);
 
 /** Whether a stage has a name here: what the contract test asks of every stage a producer may report. */

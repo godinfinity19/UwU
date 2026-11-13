@@ -17,7 +17,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-NAME = re.compile(r'^[a-z][a-z0-9-]{0,31}$')
+NAME = re.compile(r'[a-z][a-z0-9-]{0,31}')
+"""Matched whole (`fullmatch`): a pattern's `$` also matches before a final line break, which would let one through."""
 MAX_STAGES = 40
 MAX_EXPECTED_SECONDS = 86_400
 MAX_ELAPSED_SECONDS = 172_800
@@ -89,7 +90,7 @@ class Plan:
         """`seq` is the last number already used: a run picked up after a restart goes on counting from it."""
         self._stages = list(stages)
         names = [stage.id for stage in self._stages]
-        if not 1 <= len(names) <= MAX_STAGES or len(set(names)) != len(names) or not all(NAME.match(name) for name in names):
+        if not 1 <= len(names) <= MAX_STAGES or len(set(names)) != len(names) or not all(NAME.fullmatch(name) for name in names):
             raise PlanError('a plan needs 1 to 40 stages with distinct, plain names')
         if any(not 0 <= stage.expected <= MAX_EXPECTED_SECONDS for stage in self._stages):
             raise PlanError('a stage is expected to take between no time and a day')

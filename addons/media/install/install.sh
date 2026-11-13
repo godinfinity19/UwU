@@ -22,6 +22,7 @@ ENGINE_NETWORK=${UWU_ENGINE_NETWORK:-n8n_default}
 ENGINE_URL=${UWU_ENGINE_URL:-http://n8n:5678}
 SERVICE_UID=10001
 WORKFLOW_ID=uwuContentRepost
+FILES_WORKFLOW_ID=uwuContentRepostClips
 IN_ENGINE_TMP=''
 
 umask 077
@@ -38,13 +39,16 @@ make_key "$HOME_DIR/secrets/media.key" "$SERVICE_UID:$SERVICE_UID" # shared by t
 make_key "$HOME_DIR/run.key" root:root                              # starts a run; the control plane's to hold
 
 echo "== the service"
-rm -rf "$HOME_DIR/app/uwu_media"
-cp -a "$SOURCE/uwu_media" "$SOURCE/Dockerfile" "$SOURCE/compose.yaml" "$HOME_DIR/app/"
+rm -rf "$HOME_DIR/app/uwu_media" "$HOME_DIR/app/fonts"
+cp -a "$SOURCE/uwu_media" "$SOURCE/fonts" "$SOURCE/Dockerfile" "$SOURCE/compose.yaml" "$SOURCE/requirements.txt" "$HOME_DIR/app/"
 find "$HOME_DIR/app" -name __pycache__ -type d -prune -exec rm -rf {} +
+# UWU_EGRESS_PROXY: http://host:port of the address bought for this server. Without it a clips run fails
+# at its first stage; the server check needs no network and runs either way.
 cat > "$HOME_DIR/app/.env" <<EOF
 UWU_ENGINE_NETWORK=$ENGINE_NETWORK
 UWU_ENGINE_URL=$ENGINE_URL
 UWU_SECRETS_DIR=$HOME_DIR/secrets
+UWU_EGRESS_PROXY=${UWU_EGRESS_PROXY:-}
 EOF
 docker compose --project-directory "$HOME_DIR/app" up -d --build --quiet-pull --force-recreate
 for _ in $(seq 1 45); do
@@ -102,16 +106,22 @@ print(json.dumps([
 PY
 engine_did 'Successfully imported 3 credentials' n8n import:credentials --input="$IN_ENGINE_TMP"
 
-echo "== the workflow"
-new_engine_file
-python3 - "$WORKFLOW" "$WORKFLOW_ID" <<'PY' | into_engine
+install_workflow() { # <document> <id>: imported under its own id, so a second install replaces it
+  echo "== the workflow $2"
+  new_engine_file
+  python3 - "$1" "$2" <<'PY' | into_engine
 import json
 import sys
 
 document = json.load(open(sys.argv[1], encoding='utf-8'))
 print(json.dumps([{**document, 'id': sys.argv[2], 'active': False}]))
 PY
-engine_did 'Successfully imported 1 workflow' n8n import:workflow --input="$IN_ENGINE_TMP"
-engine_did "Publishing workflow with ID: $WORKFLOW_ID" n8n publish:workflow --id="$WORKFLOW_ID"
+  engine_did 'Successfully imported 1 workflow' n8n import:workflow --input="$IN_ENGINE_TMP"
+  engine_did "Publishing workflow with ID: $2" n8n publish:workflow --id="$2"
+}
+install_workflow "$WORKFLOW" "$WORKFLOW_ID"
+# The control plane's questions about a run (where it is, one of its clips) go through the engine too: the
+# service publishes no port. The document sits beside the run workflow's.
+install_workflow "$(dirname "$WORKFLOW")/n8n-files-workflow.json" "$FILES_WORKFLOW_ID"
 
-echo "installed: workflow $WORKFLOW_ID, service uwu-media on $ENGINE_NETWORK"
+echo "installed: workflows $WORKFLOW_ID and $FILES_WORKFLOW_ID, service uwu-media on $ENGINE_NETWORK"

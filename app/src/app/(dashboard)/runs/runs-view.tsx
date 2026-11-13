@@ -6,24 +6,25 @@ import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { duration, shortDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { progressViewOf } from '@/lib/progress/model';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { type RunStatus, type WorkflowRun } from '@/lib/workspace/types';
 import { ENGINE_RUN_STATUSES } from '@/lib/engines/port';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { RunProgressBar, RunStoppedAt } from '@/components/runs/RunProgress';
+import { RUN_TONE } from '@/components/runs/run-tone';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
 import { Icon } from '@/components/ui/Icon';
-import { StatusPill, Tag, type Tone } from '@/components/ui/Pill';
+import { StatusPill, Tag } from '@/components/ui/Pill';
 import { Segmented, type SegItem } from '@/components/ui/Segmented';
 import { Empty } from '@/components/ui/States';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
 
-const RUN_TONE = { queued: 'muted', running: 'info', succeeded: 'ok', failed: 'bad', cancelled: 'neutral' } as const satisfies Record<RunStatus, Tone>;
 type Filter = 'all' | RunStatus;
 
 function runSeconds(run: WorkflowRun): number | null {
@@ -160,11 +161,11 @@ export function RunsView() {
                           )}
                           {r.installId ? <Tag>{t('runs.ours')}</Tag> : null}
                         </div>
-                        {r.progress && (r.status === 'running' || r.status === 'queued') ? (
+                        {r.progress && progressViewOf(r.status) === 'bar' ? (
                           <RunProgressBar progress={r.progress} name={r.workflowName ?? t('runs.unnamed')} />
                         ) : null}
                         {r.error ? <p className="ltr-num mt-1 truncate font-mono text-mono-sm text-critical-ink align-page">{r.error}</p> : null}
-                        {r.progress && r.status === 'failed' ? <RunStoppedAt progress={r.progress} /> : null}
+                        {r.progress && progressViewOf(r.status) === 'stopped' ? <RunStoppedAt progress={r.progress} /> : null}
                       </td>
                       <td className="hidden whitespace-nowrap px-5 py-3 text-xs text-ink-600 md:table-cell">
                         {connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '—'}
