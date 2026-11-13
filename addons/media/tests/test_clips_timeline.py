@@ -70,7 +70,7 @@ class WordsForTest(unittest.TestCase):
         # word 5 starts before the moment (3.0 s) and word 47 ends after it (20.1 s): both are left out
         self.assertEqual(timeline.words_for(3.1, 20.0, self.words), (6, 46))
 
-    def test_words_on_the_moments_edges_are_kept(self) -> None:
+    def test_words_right_on_the_moments_edges_are_kept(self) -> None:
         self.assertEqual(timeline.words_for(3.0, 20.1, self.words), (5, 47))
 
     def test_twenty_words_are_enough_and_nineteen_are_not(self) -> None:
@@ -106,7 +106,7 @@ class PlanTimelineTest(unittest.TestCase):
         # four boundaries, each moved onto the frame grid by up to half a frame
         self.assertAlmostEqual(self.plan.tightened_seconds, 2.1 - timeline.BREATH, delta=2 * FRAME)
 
-    def test_every_boundary_is_on_the_frame_grid(self) -> None:
+    def test_every_boundary_lands_on_the_frame_grid(self) -> None:
         for interval in self.plan.intervals:
             for boundary in (interval.start, interval.end):
                 self.assertAlmostEqual(boundary * FPS, round(boundary * FPS), places=6)

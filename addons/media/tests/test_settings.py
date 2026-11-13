@@ -57,7 +57,7 @@ class SettingsTest(unittest.TestCase):
             for value in ('too-short-a-key', 'user:pw', SECRET, KEY):
                 self.assertNotIn(value, message)
 
-    def test_the_engines_address_carries_no_path(self) -> None:
+    def test_the_engines_address_carries_no_path_at_all(self) -> None:
         self.assertIn('with no path', self.refused(self.env(UWU_ENGINE_URL='http://n8n:5678/webhook-waiting/1')))
         self.assertEqual(load(self.env(UWU_ENGINE_URL='http://n8n:5678/')).engine_url, 'http://n8n:5678')
 

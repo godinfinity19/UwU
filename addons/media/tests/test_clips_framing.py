@@ -125,7 +125,7 @@ class DetectorTest(unittest.TestCase):
                 framing.detect_faces([], model=missing)
             self.assertEqual(refused.exception.code, 'no-face-model')
 
-    def test_without_opencv_the_detector_says_so(self) -> None:
+    def test_without_opencv_the_detector_says_it_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(sys.modules, {'cv2': None}):
             model = Path(folder) / 'model.onnx'
             model.write_bytes(b'never read')
