@@ -4,7 +4,8 @@ import { ExampleWorkspace } from '@/app/_site/ExampleWorkspace'
 import { PageIntro } from '@/app/_site/PageIntro'
 import { SPACE, Section, SectionHead } from '@/app/_site/Section'
 import { SitePageShell } from '@/app/_site/SitePageShell'
-import { SITE_URLS, siteCopy } from '@/app/_site/content'
+import { siteCopy } from '@/app/_site/content'
+import { useSiteLinks } from '@/app/_site/SiteLinks'
 import { CallToAction } from '@/app/_site/sections/CallToAction'
 import { Capabilities } from '@/app/_site/sections/Capabilities'
 import { Engines } from '@/app/_site/sections/Engines'
@@ -51,6 +52,7 @@ const COPY: Record<Locale, ProductCopy> = { en: EN, ar: AR }
 /** The Product page: what the control plane is made of, each part with its state, and the example running. */
 export function FeaturesView() {
   const { locale } = usePrefs()
+  const links = useSiteLinks()
   const site = siteCopy(locale)
   const copy = COPY[locale]
 
@@ -63,7 +65,7 @@ export function FeaturesView() {
         lede={copy.lede}
         actions={
           <>
-            <ButtonLink href={SITE_URLS.signup} variant="solid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
+            <ButtonLink href={links.signup} variant="solid" iconAfter="arrow-right" className="rtl:[&>svg]:-scale-x-100">
               {site.startFree}
             </ButtonLink>
             <ButtonLink href="/how-it-works" variant="outline">

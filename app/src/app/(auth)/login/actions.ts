@@ -23,7 +23,7 @@ export type LoginState = (ActionResult & { readonly mascotState?: UwuState }) | 
 
 /**
  * Per e-mail and address, in this isolate. The Workers binding adds a
- * one-minute limit shared across the location (`wrangler.jsonc`, ISSUES `SEC-6`).
+ * one-minute limit shared across the location (`ratelimits` in the Wrangler files, ISSUES `SEC-6`).
  */
 const LOGIN_POLICY: RateLimitPolicy = { limit: 10, windowMs: 5 * 60 * 1000 }
 const SIGNUP_POLICY: RateLimitPolicy = { limit: 5, windowMs: 10 * 60 * 1000 }

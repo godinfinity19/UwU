@@ -1,0 +1,649 @@
+import { createHmac } from 'node:crypto';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import type { MemberRole } from '@/lib/org/types';
+import type { ProgressReport } from '@/lib/progress/model';
+import { isolate } from '@/lib/text';
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
+/**
+ * The clips actions at their boundary: an in-memory Supabase plays the database and records every query with
+ * its filters, and the template's engine calls are stubbed (`engine.test.ts` tests them against a fake engine).
+ * Each assertion is a promise the actions make: the role is checked before anything happens, a key is derived
+ * and never stored, the engine is sent a video's id and never what was pasted, every query is scoped to the
+ * caller's organization, and a run that ended is never taken back to running.
+ */
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
+const CONN = '22222222-2222-4222-8222-222222222222';
+const MAKE_CONN = '33333333-3333-4333-8333-333333333333';
+const BARE_CONN = '44444444-4444-4444-8444-444444444444';
+// A message key, named here: written after `key:` with its digit, gitleaks' generic-api-key rule reads it as a secret.
+const NOT_N8N = 'clips.err.notN8n';
+const FOREIGN_CONN = '55555555-5555-4555-8555-555555555555';
+const INSTALL = '66666666-6666-4666-8666-666666666666';
+const OTHER_INSTALL = '66666666-6666-4666-8666-000000000001';
+const RUN = '77777777-7777-4777-8777-777777777777';
+const OTHER_RUN = '77777777-7777-4777-8777-000000000001';
+const STORED_HOST = 'https://n8n.shop.example.com';
+const API_KEY = 'the-shop-key'; // made up: the secret gate reads a longer, random-looking value as a real key
+const WEBHOOK_SECRET = 'the shop webhook secret';
+/** The run key, computed apart from the code under test. */
+const RUN_KEY = createHmac('sha256', WEBHOOK_SECRET).update('uwu content-repost run key v1').digest('hex');
+const VIDEO = 'dQw4w9WgXcQ';
+const LINK = `https://www.youtube.com/watch?v=${VIDEO}`;
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  role: 'owner' as MemberRole,
+  published: [] as Array<{ orgId: string; topic: string }>,
+  revalidated: [] as string[],
+  engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
+}));
+
+vi.mock('next/cache', () => ({
+  revalidatePath: (path: string) => {
+    state.revalidated.push(path);
+  },
+}));
+vi.mock('@/lib/live/publish', () => ({
+  publishLive: async (orgId: string, topic: string) => {
+    state.published.push({ orgId, topic });
+  },
+}));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
+vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
+  assertPublicHttpUrl: async () => ({ ok: true }),
+}));
+vi.mock('@/lib/crypto/encryption', () => ({
+  encryptSecret: (plain: string) => `sealed(${plain})`,
+  decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
+}));
+vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/templates/content-repost/engine')>()),
+  hasRunWorkflow: state.engine.hasRunWorkflow,
+  setRunKey: state.engine.setRunKey,
+  askToStart: state.engine.askToStart,
+  askAboutRun: state.engine.askAboutRun,
+}));
+
+const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
+
+const connection = (overrides: Row = {}): Row => ({
+  id: CONN,
+  org_id: ORG,
+  engine: 'n8n',
+  base_url: STORED_HOST,
+  api_key_ciphertext: `sealed(${API_KEY})`,
+  webhook_secret_ciphertext: `sealed(${WEBHOOK_SECRET})`,
+  status: 'connected',
+  ...overrides,
+});
+
+const install = (overrides: Row = {}): Row => ({
+  id: INSTALL,
+  org_id: ORG,
+  connection_id: CONN,
+  template_id: 'content-repost',
+  template_version: 1,
+  engine_workflow_id: 'uwuContentRepost',
+  status: 'active',
+  last_error: null,
+  installed_at: '2026-11-13T09:00:00.000Z',
+  ...overrides,
+});
+
+const run = (overrides: Row = {}): Row => ({
+  id: RUN,
+  org_id: ORG,
+  connection_id: CONN,
+  install_id: INSTALL,
+  engine_run_id: '42',
+  engine_workflow_id: 'uwuContentRepost',
+  workflow_name: 'Content repost',
+  status: 'running',
+  started_at: '2026-11-13T10:00:00+00:00',
+  finished_at: null,
+  error: null,
+  synced_at: '2026-11-13T10:00:00+00:00',
+  progress: null,
+  ...overrides,
+});
+
+const report = (seq: number, pick: ProgressReport['stages'][number]['state'] = 'running'): ProgressReport => ({
+  seq,
+  stages: [
+    { id: 'fetch-info', expected: 20, state: 'done', elapsed: 11 },
+    { id: 'pick', expected: 2, state: pick, ...(pick === 'running' ? { fraction: 0.5, elapsed: 1 } : {}) },
+    { id: 'store', expected: 3, state: 'pending' },
+  ],
+});
+
+/** A report as the control plane keeps it: stamped when it arrived, with the highest share it reached (above `report`'s 0.84). */
+const kept = (seq: number): Row => ({ ...report(seq), receivedAt: '2026-11-13T10:00:30.000Z', floor: 0.9 });
+
+const view = (overrides: Row = {}): Row => ({
+  status: 'running',
+  finishedAt: null,
+  error: null,
+  progress: report(5),
+  clips: [],
+  dropped: [],
+  ...overrides,
+});
+
+const answer = (value: Row) => ({ ok: true, value });
+const refusal = (error: Row) => ({ ok: false, error });
+const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select');
+
+/** Every query an action made: a write carries the caller's organization, every other query filters on it. */
+function expectEveryQueryScoped(): void {
+  expect(state.db.queries.length).toBeGreaterThan(0);
+  for (const query of state.db.queries) {
+    if (query.op === 'insert') expect((query.values as Row).org_id, query.table).toBe(ORG);
+    else expect(query.filters, `${query.op} ${query.table}`).toContainEqual(['org_id', 'eq', ORG]);
+  }
+}
+
+beforeEach(() => {
+  _clearRateLimits();
+  state.db = fakeDatabase();
+  state.db.tables.engine_connections = [
+    connection(),
+    connection({ id: MAKE_CONN, engine: 'make', base_url: 'https://eu1.make.com' }),
+    connection({ id: BARE_CONN, base_url: 'https://bare.shop.example.com', webhook_secret_ciphertext: null }),
+    connection({ id: FOREIGN_CONN, org_id: OTHER_ORG, base_url: 'https://n8n.other.example.com' }),
+  ];
+  state.db.tables.workflow_installs = [];
+  state.db.tables.workflow_runs = [];
+  state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] };
+  state.role = 'owner';
+  state.published = [];
+  state.revalidated = [];
+  for (const fn of Object.values(state.engine)) fn.mockReset();
+  // an engine with the media add-on installed, unless a test says otherwise
+  state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: true });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('checkClipsReady', () => {
+  beforeEach(() => {
+    state.role = 'viewer';
+  });
+
+  it('lets any member ask, asks the engine’s API with the connection’s own key, and answers what it said, keeping nothing', async () => {
+    expect(await checkClipsReady(CONN)).toEqual({ ok: true, value: { ready: true } });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
+
+    state.engine.hasRunWorkflow.mockResolvedValueOnce({ ok: true, value: false });
+    expect(await checkClipsReady(CONN)).toEqual({ ok: true, value: { ready: false } });
+    expect(writes()).toHaveLength(0);
+    expectEveryQueryScoped();
+  });
+
+  it('asks only of an n8n connection of the caller’s organization, and of one that cannot carry clips yet too, so setting up can say why', async () => {
+    expect(await checkClipsReady(MAKE_CONN)).toEqual({ ok: false, key: NOT_N8N });
+    expect(await checkClipsReady(FOREIGN_CONN)).toEqual({ ok: false, key: 'err.notFound' });
+    expect(await checkClipsReady('not-a-connection')).toEqual({ ok: false, key: 'err.invalid' });
+    expect(state.engine.hasRunWorkflow).not.toHaveBeenCalled();
+
+    expect(await checkClipsReady(BARE_CONN)).toEqual({ ok: true, value: { ready: true } });
+  });
+
+  it('answers an engine that could not be asked with what it said', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValueOnce(refusal({ kind: 'unauthorized' }));
+    expect(await checkClipsReady(CONN)).toEqual({ ok: false, key: 'engine.err.unauthorized' });
+  });
+
+  it('is paced like every call to an engine', async () => {
+    for (let call = 0; call < 30; call += 1) expect((await checkClipsReady(CONN)).ok).toBe(true);
+    expect(await checkClipsReady(CONN)).toEqual({ ok: false, key: 'eng.err.tooMany' });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledTimes(30);
+  });
+});
+
+describe('setUpClips', () => {
+  it('refuses a role that may not manage engines before any query or engine call', async () => {
+    for (const role of ['member', 'viewer'] as const) {
+      state.role = role;
+      expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'err.forbidden' });
+    }
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+  });
+
+  it('sets up only an n8n connection of the caller’s organization that has a webhook secret, before anything is sent', async () => {
+    expect(await setUpClips(MAKE_CONN)).toEqual({ ok: false, key: NOT_N8N });
+    // a connection made before it had a secret cannot carry a run key: setting up again would never help
+    expect(await setUpClips(BARE_CONN)).toEqual({ ok: false, key: 'clips.err.reconnect' });
+    expect(await setUpClips(FOREIGN_CONN)).toEqual({ ok: false, key: 'err.notFound' });
+    expect(await setUpClips('not-a-connection')).toEqual({ ok: false, key: 'err.invalid' });
+    expect(state.engine.hasRunWorkflow).not.toHaveBeenCalled();
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('sets nothing up on an engine without the clips workflow, before any key is written to it', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: false });
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+  });
+
+  it('says what the engine said when it could not be asked for the workflow, and writes nothing', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValue(refusal({ kind: 'unauthorized' }));
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'engine.err.unauthorized' });
+    expect(state.engine.setRunKey).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('writes the key derived from the webhook secret into the engine, then keeps one install, as the service role', async () => {
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+    const res = await setUpClips(CONN);
+
+    expect(state.engine.setRunKey).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY }, RUN_KEY);
+    const [insert, ...more] = writes();
+    expect(more).toEqual([]);
+    expect(insert).toMatchObject({ client: 'admin', table: 'workflow_installs', op: 'insert' });
+    expect(insert?.values).toMatchObject({
+      org_id: ORG,
+      connection_id: CONN,
+      template_id: 'content-repost',
+      template_version: 1,
+      engine_workflow_id: 'uwuContentRepost',
+      status: 'active',
+      installed_by: 'u-1',
+    });
+    expect(res).toEqual({ ok: true, value: { installId: (insert?.values as Row).id } });
+    // the key is the engine's to keep, never ours
+    expect(JSON.stringify(state.db.queries)).not.toContain(RUN_KEY);
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'installs' }]);
+    expect(state.revalidated).toEqual(['/workflows', '/overview']);
+    expectEveryQueryScoped();
+  });
+
+  it('keeps one install for a connection: setting up again writes the key again and brings the same install back', async () => {
+    state.db.tables.workflow_installs = [
+      install({ status: 'removed', last_error: 'gone' }),
+      install({ id: OTHER_INSTALL, org_id: OTHER_ORG, status: 'removed' }),
+    ];
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+
+    expect(await setUpClips(CONN)).toEqual({ ok: true, value: { installId: INSTALL } });
+    expect(state.engine.setRunKey).toHaveBeenCalledTimes(1);
+    const [update, ...more] = writes();
+    expect(more).toEqual([]);
+    expect(update).toMatchObject({ table: 'workflow_installs', op: 'update' });
+    expect(update?.values).toEqual({ template_version: 1, engine_workflow_id: 'uwuContentRepost', status: 'active', last_error: null });
+    expect(update?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', INSTALL],
+    ]);
+    expect(state.db.tables.workflow_installs?.find((row) => row.org_id === OTHER_ORG)?.status).toBe('removed');
+    expectEveryQueryScoped();
+  });
+
+  it('writes nothing when the engine refuses the key, and says what it said', async () => {
+    state.engine.setRunKey.mockResolvedValue(refusal({ kind: 'forbidden', detail: 'missing scope credential:update' }));
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'engine.err.forbidden', params: { detail: isolate('missing scope credential:update') } });
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+  });
+
+  it('writes nothing when the installs cannot be read: a second install would be made beside the one kept', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.failures['workflow_installs:select'] = { code: '42P01', message: 'relation "workflow_installs" does not exist' };
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+    expect(await setUpClips(CONN)).toEqual({ ok: false, key: 'err.unexpected' });
+    expect(writes()).toHaveLength(0);
+  });
+});
+
+describe('startClips', () => {
+  beforeEach(() => {
+    state.role = 'member';
+    state.db.tables.workflow_installs = [install()];
+  });
+
+  it('refuses a viewer before any query or engine call', async () => {
+    state.role = 'viewer';
+    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: 'err.forbidden' });
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+  });
+
+  it('refuses a link that is not a YouTube video’s before any query or engine call', async () => {
+    for (const link of ['https://vimeo.com/123456', `https://youtube.com.evil.example/watch?v=${VIDEO}`, '', 42 as unknown as string]) {
+      expect(await startClips(INSTALL, link)).toEqual({ ok: false, key: 'clips.err.badLink' });
+    }
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+  });
+
+  it('starts only on an active install of this template in the caller’s organization', async () => {
+    const elsewhere = '88888888-8888-4888-8888-000000000001';
+    const otherTemplate = '88888888-8888-4888-8888-000000000002';
+    const removed = '88888888-8888-4888-8888-000000000003';
+    state.db.tables.workflow_installs = [
+      install({ id: elsewhere, org_id: OTHER_ORG }),
+      install({ id: otherTemplate, template_id: 'lead-capture' }),
+      install({ id: removed, status: 'removed' }),
+    ];
+    for (const id of [elsewhere, otherTemplate, removed, INSTALL, 'not-an-install']) {
+      expect(await startClips(id, LINK)).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+    }
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('starts on an n8n connection only', async () => {
+    state.db.tables.workflow_installs = [install({ connection_id: MAKE_CONN })];
+    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: NOT_N8N });
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing on an engine that no longer has the clips workflow, and keeps nothing', async () => {
+    state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: false });
+    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+    expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('sends the engine the video’s id, never the pasted text, and keeps the run under the engine’s id for it', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `);
+
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO);
+    const [insert, ...more] = writes();
+    expect(more).toEqual([]);
+    expect(insert).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'insert' });
+    const values = insert?.values as Row;
+    expect(values).toMatchObject({
+      org_id: ORG,
+      connection_id: CONN,
+      install_id: INSTALL,
+      engine_run_id: '42',
+      engine_workflow_id: 'uwuContentRepost',
+      workflow_name: 'Content repost',
+      status: 'running',
+    });
+    expect(values.started_at).toBe(values.synced_at);
+    expect(res).toEqual({ ok: true, value: { runId: values.id } });
+    expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
+    expect(state.revalidated).toEqual(['/runs', '/overview']);
+    expectEveryQueryScoped();
+  });
+
+  it('answers with the run its own first report already stored, and keeps no second one', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'queued' }), run({ id: OTHER_RUN, org_id: OTHER_ORG, connection_id: FOREIGN_CONN })];
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+
+    expect(await startClips(INSTALL, LINK)).toEqual({ ok: true, value: { runId: RUN } });
+    expect(state.db.tables.workflow_runs).toHaveLength(2);
+    expectEveryQueryScoped();
+  });
+
+  it('says what the start door said in words of its own, the engine’s only to the server’s log, and keeps nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const said: Array<[Row, Row]> = [
+      [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
+      [{ kind: 'unauthorized' }, { ok: false, key: 'clips.err.notSetUp' }],
+      // the engine holds the workflow (it was asked just before) and its door is missing: turned off, which no key cures
+      [{ kind: 'rejected', status: 404, detail: 'The requested webhook is not registered.' }, { ok: false, key: 'clips.err.switchedOff' }],
+      [{ kind: 'rejected', status: 500, detail: 'Error in workflow' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'rejected', status: 502, detail: '' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'malformed', detail: 'not JSON' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'unreachable', detail: 'fetch failed' }, { ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } }],
+    ];
+    for (const [error, expected] of said) {
+      state.engine.askToStart.mockResolvedValueOnce(refusal(error));
+      expect(await startClips(INSTALL, LINK)).toEqual(expected);
+    }
+    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
+      expect.stringContaining('HTTP 500: Error in workflow'),
+      expect.stringContaining('HTTP 502'),
+      expect.stringContaining('not JSON'),
+    ]);
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+  });
+});
+
+describe('readClips', () => {
+  beforeEach(() => {
+    // a role that may sync runs keeps what the engine says of one; a viewer only looks (below)
+    state.role = 'member';
+    state.db.tables.workflow_installs = [install()];
+  });
+
+  it('lets a viewer look, and keeps nothing of what the engine said: keeping it is a sync’s, which a viewer may not start', async () => {
+    state.role = 'viewer';
+    state.db.tables.workflow_runs = [run({ progress: kept(3) })];
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(view({ status: 'failed', finishedAt: '2026-11-13T10:02:00.000Z', error: 'fetch-info: video-unavailable', progress: report(6, 'failed') })),
+    );
+    const res = await readClips(RUN);
+
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+    expect(state.db.tables.workflow_runs?.[0]).toMatchObject({ status: 'running', progress: { seq: 3 } });
+    // the page still gets the engine's word, its report folded into what the run holds
+    expect(res).toMatchObject({ ok: true, value: { status: 'failed', error: 'fetch-info: video-unavailable', progress: { seq: 6, floor: 0.9 } } });
+    expectEveryQueryScoped();
+  });
+
+  it('opens no server check: it goes through the same engine workflow, so it is linked to the same install', async () => {
+    const check = {
+      seq: 4,
+      receivedAt: '2026-11-13T10:00:30.000Z',
+      floor: 0.1,
+      stages: [
+        { id: 'tools', expected: 2, state: 'done', elapsed: 1 },
+        { id: 'encode', expected: 40, state: 'running', fraction: 0.2, elapsed: 8 },
+      ],
+    };
+    state.db.tables.workflow_runs = [run({ progress: check })];
+    expect(await readClips(RUN)).toEqual({ ok: false, key: 'clips.err.notFound' });
+    expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+  });
+
+  it('takes a run the engine says is a server check for none, before keeping a word of it', async () => {
+    state.db.tables.workflow_runs = [run()];
+    const checkReport = { seq: 9, stages: [{ id: 'tools', expected: 2, state: 'done' }, { id: 'encode', expected: 40, state: 'failed' }] };
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(view({ status: 'failed', finishedAt: '2026-11-13T10:02:00.000Z', error: 'encode: the encoder stopped', progress: checkReport })),
+    );
+    expect(await readClips(RUN)).toEqual({ ok: false, key: 'clips.err.notFound' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('finds only a run of this template in the caller’s organization, and asks the engine nothing about any other', async () => {
+    const leadInstall = '66666666-6666-4666-8666-000000000002';
+    const ids = ['77777777-7777-4777-8777-000000000002', '77777777-7777-4777-8777-000000000003', '77777777-7777-4777-8777-000000000004'];
+    state.db.tables.workflow_installs = [install(), install({ id: leadInstall, template_id: 'lead-capture' })];
+    state.db.tables.workflow_runs = [
+      run({ id: ids[0], org_id: OTHER_ORG }),
+      run({ id: ids[1], install_id: null, engine_run_id: '43' }),
+      run({ id: ids[2], install_id: leadInstall, engine_run_id: '44' }),
+    ];
+    for (const id of [...ids, RUN, 'not-a-run']) {
+      expect(await readClips(id)).toEqual({ ok: false, key: 'clips.err.notFound' });
+    }
+    expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+    // a run with no install is not looked up as though it had one
+    expect(state.db.queries.filter((q) => q.table === 'workflow_installs').map((q) => q.filters.find(([column]) => column === 'id')?.[2])).toEqual([leadInstall]);
+  });
+
+  it('lets any member look, asks the run door with the engine’s id for the run, and answers what the page shows', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'succeeded', finished_at: '2026-11-13T10:21:00+00:00', progress: kept(9) })];
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(
+        view({
+          status: 'succeeded',
+          finishedAt: '2026-11-13T10:21:00.000Z',
+          progress: report(12, 'done'),
+          // whatever else a clip carries never reaches the page
+          clips: [{ n: 1, seconds: 74.2, bytes: 31_457_280, checks: ['loudness-off'], file: 'clip-1.mp4', from: 120.5 }],
+          dropped: [{ n: 2, stage: 'inspect', why: 'black-picture', path: '/data/runs/42' }],
+        }),
+      ),
+    );
+
+    expect(await readClips(RUN)).toEqual({
+      ok: true,
+      value: {
+        status: 'succeeded',
+        progress: null,
+        error: null,
+        clips: [{ n: 1, seconds: 74.2, bytes: 31_457_280, checks: ['loudness-off'] }],
+        dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
+      },
+    });
+    expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');
+    // the same moment, written by Postgres and by the engine: nothing changed, nothing is written
+    expect(writes()).toHaveLength(0);
+    expect(state.published).toEqual([]);
+    expectEveryQueryScoped();
+  });
+
+  it('keeps a run’s new status, end and error on its row with its newer report, and tells the open pages', async () => {
+    state.db.tables.workflow_runs = [run()];
+    state.engine.askAboutRun.mockResolvedValue(
+      answer(view({ status: 'failed', finishedAt: '2026-11-13T10:02:00.000Z', error: 'fetch-info: video-unavailable', progress: report(6, 'failed') })),
+    );
+    const res = await readClips(RUN);
+
+    const [update, ...more] = writes();
+    expect(more).toEqual([]);
+    expect(update).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'update' });
+    expect(update?.values).toMatchObject({ status: 'failed', finished_at: '2026-11-13T10:02:00.000Z', error: 'fetch-info: video-unavailable' });
+    expect((update?.values as Row).progress).toMatchObject({ seq: 6, stages: report(6, 'failed').stages });
+    // an end is always taken; the report only while the run still holds none
+    expect(update?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', RUN],
+      ['progress->seq', 'is', null],
+    ]);
+    expect(res).toMatchObject({ ok: true, value: { status: 'failed', error: 'fetch-info: video-unavailable', progress: { seq: 6 } } });
+    expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
+    expect(state.revalidated).toEqual(['/runs', '/overview']);
+    expectEveryQueryScoped();
+  });
+
+  it('writes a run that has not ended only while it has not, and its report only while the stored one is the one read', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'running', progress: kept(3) })];
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued', progress: report(5) })));
+    await readClips(RUN);
+
+    const [update] = writes();
+    // the newer report, folded into what the run held: its share never falls below the highest it reached
+    expect(update?.values).toMatchObject({ status: 'queued', finished_at: null, error: null, progress: { seq: 5, floor: 0.9 } });
+    expect(update?.filters).toEqual([
+      ['org_id', 'eq', ORG],
+      ['id', 'eq', RUN],
+      ['finished_at', 'is', null],
+      ['progress->seq', 'eq', 3],
+    ]);
+  });
+
+  it('takes the media service’s own words for why a run failed over what was kept before', async () => {
+    state.db.tables.workflow_runs = [
+      run({ status: 'failed', finished_at: '2026-11-13T13:00:00+00:00', error: 'The run did not report its end in time' }),
+    ];
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'failed', finishedAt: '2026-11-13T13:00:00.000Z', error: 'render: unexpected' })));
+    await readClips(RUN);
+
+    const [update] = writes();
+    expect(update?.values).toMatchObject({ status: 'failed', error: 'render: unexpected' });
+  });
+
+  it('never takes a run that ended back to running', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'succeeded', finished_at: '2026-11-13T10:21:00+00:00' })];
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running' })));
+    const res = await readClips(RUN);
+
+    expect(writes()).toHaveLength(0);
+    expect(state.db.tables.workflow_runs?.[0]?.status).toBe('succeeded');
+    expect(res).toMatchObject({ ok: true, value: { status: 'running' } });
+  });
+
+  it('lets a run event that landed between the read and the write win', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'running', progress: kept(3) })];
+    state.db.beforeWrite = () => {
+      const stored = state.db.tables.workflow_runs?.[0];
+      if (stored) stored.progress = kept(8);
+    };
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued', progress: report(5) })));
+    const res = await readClips(RUN);
+
+    expect(state.db.tables.workflow_runs?.[0]).toMatchObject({ status: 'running', progress: { seq: 8 } });
+    expect(state.published).toEqual([]);
+    expect(res).toMatchObject({ ok: true, value: { status: 'queued', progress: { seq: 5 } } });
+  });
+
+  it('writes no report where the database has no column for one, and still answers it', async () => {
+    const withoutProgress = run();
+    delete withoutProgress.progress;
+    state.db.tables.workflow_runs = [withoutProgress];
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued', progress: report(5) })));
+    const res = await readClips(RUN);
+
+    const [update] = writes();
+    expect(update?.values).not.toHaveProperty('progress');
+    expect(update?.filters.map(([column]) => column)).not.toContain('progress->seq');
+    expect(res).toMatchObject({ ok: true, value: { status: 'queued', progress: { seq: 5 } } });
+  });
+
+  it('writes nothing when only the report moved on, and answers the newer one', async () => {
+    state.db.tables.workflow_runs = [run({ status: 'running', progress: kept(3) })];
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'running', progress: report(5) })));
+    const res = await readClips(RUN);
+
+    expect(writes()).toHaveLength(0);
+    expect(res).toMatchObject({ ok: true, value: { status: 'running', progress: { seq: 5, floor: 0.9 } } });
+  });
+
+  it('still answers the page when the database refuses the write, and says so in the log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.workflow_runs = [run()];
+    state.db.failures['workflow_runs:update'] = { code: '23514', message: 'new row violates check constraint' };
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued' })));
+
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { status: 'queued' } });
+    expect(logged).toHaveBeenCalled();
+    expect(state.published).toEqual([]);
+  });
+
+  it('says what the run door said in words of its own, the media service’s only to the server’s log, and keeps nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.workflow_runs = [run()];
+    const said: Array<[Row, Row]> = [
+      [{ kind: 'rejected', status: 404, detail: '{"error":"not-found"}' }, { ok: false, key: 'clips.err.notFound' }],
+      [{ kind: 'forbidden', detail: 'Authorization data is wrong!' }, { ok: false, key: 'clips.err.notSetUp' }],
+      [{ kind: 'rejected', status: 500, detail: 'media service: /data/runs/42 is not writable' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'malformed', detail: 'unexpected shape' }, { ok: false, key: 'clips.err.engine' }],
+      [{ kind: 'unreachable', detail: 'fetch failed' }, { ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } }],
+    ];
+    for (const [error, expected] of said) {
+      state.engine.askAboutRun.mockResolvedValueOnce(refusal(error));
+      expect(await readClips(RUN)).toEqual(expected);
+    }
+    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
+      expect.stringContaining('/data/runs/42 is not writable'),
+      expect.stringContaining('unexpected shape'),
+    ]);
+    expect(writes()).toHaveLength(0);
+  });
+});

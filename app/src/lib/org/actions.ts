@@ -6,7 +6,7 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-import { fail, saveFailed, succeed, type ActionResult } from '@/lib/action-result'
+import { fail, readFailed, saveFailed, succeed, type ActionResult } from '@/lib/action-result'
 import { zoneCookieOptions } from '@/lib/env'
 import { ORG_COOKIE, getActiveOrg, listMemberships, type ActiveOrg } from '@/lib/org/active'
 import { checkInvitation, invitationProblem, newInvitationToken, type InvitationRecord } from '@/lib/org/invitations'
@@ -196,17 +196,20 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
   if (!role.success) return fail('team.err.role')
   if (!canInviteAs(a.role, role.data)) return fail('team.err.inviteOwner')
 
-  /* Already inside? Then this is not an invitation, it is a no-op wearing one. */
+  /* Already inside? Then this is not an invitation, it is a no-op wearing one. A read that fails stops here
+     instead of switching the check off (ADR-102 decision 5). */
   const db = createSupabaseAdminClient()
   // nosemgrep: no-admin-client-query-without-org-filter — found by email only to ask whether they are in THIS org; nothing about them reaches the caller
-  const { data: profile } = await db.from('profiles').select('user_id').ilike('email', likeLiteral(email.data)).maybeSingle()
+  const { data: profile, error: profileError } = await db.from('profiles').select('user_id').ilike('email', likeLiteral(email.data)).maybeSingle()
+  if (profileError) return readFailed('invite', 'profiles', profileError)
   if (profile?.user_id) {
-    const { data: already } = await db
+    const { data: already, error: memberError } = await db
       .from('memberships')
       .select('id')
       .eq('org_id', a.orgId)
       .eq('user_id', profile.user_id)
       .maybeSingle()
+    if (memberError) return readFailed('invite', 'memberships', memberError)
     if (already) return fail('team.err.alreadyMember')
   }
 

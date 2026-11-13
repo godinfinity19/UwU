@@ -15,7 +15,8 @@ import { appUrl } from '@/lib/urls';
  * page loads. That makes `/forgot` render per request like its two siblings.
  */
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
-  const mainSiteUrl = appUrl() || 'https://uwumat9.com';
+  // the site's origin, or '' when this host serves the site too: every link below is then a path on it
+  const mainSiteUrl = appUrl();
 
   return (
     <PrefsProvider initialLocale={await readLocale()}>

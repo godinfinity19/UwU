@@ -1,0 +1,137 @@
+# The media service
+
+The add-on that does a run's heavy media work on the engine's own server (ADR-098). The engine's workflow
+starts a run here and waits; this service works the run's stages one at a time, says how far it is, and
+wakes the workflow when the run has ended.
+
+It is installed only on a server whose workflows need it. It holds no customer credential and publishes no
+port. Its core is Python's standard library and ffmpeg; a clips run adds yt-dlp (with deno for YouTube's
+player), OpenCV's YuNet face finder and numpy, each pinned to its exact file (`requirements.txt`, the
+Dockerfile's checksums), and the Cairo font the owner approved for the captions (`fonts/`, with its licence).
+
+Two kinds of run (ADR-105): `check`, the server check, and `clips`, one YouTube link in and up to three
+vertical captioned clips out (`uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`, ported from the
+content-repost prototype).
+
+## What is here
+
+| Path | What it is |
+|---|---|
+| `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
+| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
+| `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
+| `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, on the engine's own address only, with a token that expires |
+| `uwu_media/api.py` | The four addresses the engine may call |
+| `uwu_media/kinds/` | The kinds of run: `check` (the server check) and `clips` (a link in, clips out) |
+| `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), the words moved onto a section's speech (`align.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the render (`render.py`) and its check (`inspect.py`) |
+| `stages.json` | The names a stage may have, per kind: the list this service and the control plane both read |
+| `Dockerfile`, `compose.yaml` | The image and how it sits beside an engine |
+| `install/` | The operator's interim install and run tools (ISSUES `INF-13`) |
+
+## The contract
+
+**The engine starts a run** with the shared key in `x-uwu-media-key`:
+
+```
+POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", "resumeUrl" }, "input": {} }
+                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5 } }
+  202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
+GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
+GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4 or its poster clip-<n>.jpg
+GET  /healthz                                               no key; says only that the service is up
+```
+
+A clips run's result names its clips by number and length, never by a word of the video:
+`{ "clips": [{ "n", "file", "poster", "seconds", "bytes", "from", "to", "checks" }], "dropped": [{ "n", "stage", "why" }] }`.
+The finished clips stay in the run's folder (`runs/<id>/out/`), and nothing else is there: a clip is made among
+the working files and moved into `out/`, with its poster, only once its check has passed. The working files
+(`runs/<id>/work/`) are removed when the run ends, or at the next start for a run a restart cut short.
+The control plane reads a run and its clips through the engine (`n8n-files-workflow.json`), never here.
+
+A clips run reaches YouTube through `UWU_EGRESS_PROXY` alone. Its sections are fetched by ffmpeg, which yt-dlp
+tells to check YouTube's certificate against certifi's bundle (ffmpeg checks none by default), from the facts
+the run fetched once with the address of the video's page taken out: a section that fails is dropped, and the
+page is not asked for again.
+
+Without the key, every GET and POST but `GET /healthz` is answered 401 `{"error":"unauthorized"}`, whatever
+its address: which addresses exist is not said.
+
+What Python's `http.server` cannot take as a request it answers itself, before any key is read, with its own
+HTML page: 400 for a request line it cannot read, 505 for HTTP/2 and later, 501 for any method but GET and
+POST, 414 for a request line over 64 KiB, and 431 for a header line over 64 KiB or for 100 header lines or
+more (a line's length counts its line end, and the blank line that ends the headers counts as one). A request
+line that names no version, HTTP/0.9, or one `http.server` does not take is answered the HTTP/0.9 way, the
+body alone with no status line; one over 64 KiB is never read, and its 414 has a status line. A connection
+that sends a blank line, or nothing for ten seconds, or comes past the 32 served at once, is closed unanswered.
+
+**The service reports** the run as the control plane's run event (`docs/api.md`), with `progress` inside:
+the whole state of the stages every time, numbered. It is written to `runs/<id>/events.jsonl` under the
+service's home, and sent signed to the control plane when `UWU_REPORT_URL` is set. Under a slow link only
+the newest waiting event of each run is sent, and a run's last event is never displaced by another run's.
+An event the control plane does not take is tried five times at once, then again on its own clock, every
+five minutes at most, until it is taken or a newer event of its run replaces it: a run that ended while the
+control plane was away reaches it once it is back. One it refuses for good (a wrong secret or address) is
+not sent again. Either way the service's log says so, once for each run.
+
+The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed.
+A run's result is written to `runs/<id>/result.json` as it ends, before its end is said, so a run that ended
+before a restart is still answered at `GET /v1/runs/<id>`: read back from its folder (`run.json`, its log's
+last event and `result.json`); a folder that cannot be read is not found. At a restart only the folders of
+runs whose end was never noted are read; the runs it cut short are ended at once, their working files
+removed, and their workflows woken while the service already listens.
+
+**The service ends a run** by calling the workflow's waiting address with `{ runId, outcome, error, result }`.
+The path of the address it was given is used, with its query when that is plain (n8n 2.x signs a waiting
+address with `?signature=`), and only on `UWU_ENGINE_URL`: the host it was given never is. The call carries a
+token signed with the shared key that expires in a minute (`uwu_media/token.py`), never the key: the engine
+keeps that call's headers in its database.
+
+A report never carries what a run was asked for, a path, or a tool's own message: stage names from
+`stages.json`, numbers, and an error as `<stage>: <plain-word>`.
+
+## Settings
+
+| Variable | Meaning |
+|---|---|
+| `UWU_MEDIA_KEY_FILE` | File holding the key shared with the engine (32 characters or more) |
+| `UWU_ENGINE_URL` | The engine's address on the shared network, with no path |
+| `UWU_MEDIA_HOME` | Where runs and this server's measurements are kept (default `/var/lib/uwu-media`) |
+| `UWU_MEDIA_PORT` | Default `8080` |
+| `UWU_REPORT_URL`, `UWU_REPORT_SECRET_FILE` | The control plane's run-event address for this connection and the file with its signing secret. Both or neither |
+| `UWU_EGRESS_PROXY` | `http://host:port` of the address bought for this server (ADR-097), `http://` written in lowercase: ffmpeg passes any other spelling by, so the service refuses to start on one. A clips run reaches YouTube through it and nothing else; without it a clips run fails at its first stage (`no-egress`) |
+
+## Tests
+
+```bash
+npm run media:test
+```
+
+The core needs nothing installed. The clips run's tests that need ffmpeg, numpy or OpenCV skip themselves
+where those are missing, and one needs the YuNet model at `/srv/models/face_detection_yunet.onnx` (inside
+the image). The install's tests (`tests/test_install.py`) run `install/install.sh` with bash, Git's on
+Windows, in a folder of their own with stand-ins for docker, the engine and the tools only root may use; they
+skip where there is no such bash.
+
+## Install on an engine's server (interim)
+
+As root on the server, with this folder and the workflow document copied there:
+
+```bash
+UWU_EGRESS_PROXY=http://<host>:<port> bash install/install.sh <this folder> <app/src/lib/templates/content-repost/n8n-workflow.json>
+python3 install/start-run.py check
+python3 install/start-run.py clips <a YouTube link>
+```
+
+The first makes the two keys (once; `--new-keys` makes them afresh), builds and starts the service on the
+engine's network, and puts both workflows (the run's, and the runs-and-clips one beside it) and their
+credentials into n8n: the media key and the resume key every time, the run key only while n8n holds none.
+Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);
+on any other answer the install stops before it gives n8n anything. An install given no `UWU_EGRESS_PROXY`,
+`UWU_REPORT_URL` or `UWU_REPORT_SECRET_FILE` keeps the value the last `.env` held, written by an install or by
+hand. The second starts a run the way the dashboard will and prints each report until the run ends. An install
+given `UWU_ENGINE_CONTAINER` needs the same variable for the second.
+
+The dashboard's "Set up" writes its own run key into n8n's run key credential (ADR-105), and an install run
+again leaves it there. From then on `start-run.py`'s `run.key` no longer opens the doors: runs are started from
+the dashboard. `--new-keys` puts `run.key` back into n8n in place of the dashboard's key, and the dashboard's
+Set up is then needed again.

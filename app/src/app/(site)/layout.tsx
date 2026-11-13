@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 
+import { SiteLinksProvider } from '@/app/_site/SiteLinks';
 import { readLocale } from '@/lib/locale-server';
 import { PrefsProvider } from '@/lib/prefs';
+import { accountLinks } from '@/lib/urls';
 import { RevealStage } from '@/components/motion/Reveal';
 
 /**
@@ -24,11 +26,17 @@ import { RevealStage } from '@/components/motion/Reveal';
  * Every page here is on the stage (`RevealStage`, ADR-088): on a desktop its
  * objects arrive and leave as they come into view and go, where the
  * dashboard's arrive once and stay.
+ *
+ * Its buttons learn here where this deployment's sign-up and sign-in are
+ * (`SiteLinksProvider`): the dashboard's host in production, the host that was
+ * asked on the development environment.
  */
 export default async function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <PrefsProvider initialLocale={await readLocale()}>
-      <RevealStage>{children}</RevealStage>
+      <SiteLinksProvider links={accountLinks()}>
+        <RevealStage>{children}</RevealStage>
+      </SiteLinksProvider>
     </PrefsProvider>
   );
 }

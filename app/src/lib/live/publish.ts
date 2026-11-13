@@ -4,7 +4,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare'
 
 import type { LiveEvent, LiveTopic } from './protocol'
 
-/** The Durable Object binding in `wrangler.jsonc`: one room per organisation (ADR-091). */
+/** The Durable Object binding in the Wrangler files: one room per organisation (ADR-091). */
 export const LIVE_ROOM_BINDING = 'LIVE_ROOM'
 
 /** The room namespace as the publisher uses it, typed by the calls it makes. */

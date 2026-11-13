@@ -13,6 +13,13 @@ name: Deploy
 # MANUAL ON PURPOSE. `workflow_dispatch` only, with a typed confirmation — a push
 # never deploys by itself. The constitution says ask before touching production;
 # the owner says when, the gates below say whether.
+#
+# ONLY `main` (ADR-101). This workflow publishes the site the public uses, so a
+# branch never runs it. Work that is not merged is tried on the development
+# environment, which has a Worker and an address of its own and no database
+# (`npm run cf:deploy:dev` in app/, `app/wrangler.jsonc`); what needs data is
+# tried on the machine (ADR-102). Production's configuration is
+# `app/wrangler.production.jsonc`; `cf:build` and `cf:deploy` name it.
 on:
   workflow_dispatch:
     inputs:
@@ -160,3 +167,24 @@ jobs:
             *"\"commit\":\"${GITHUB_SHA}\""*) echo "live build is ${GITHUB_SHA}" ;;
             *) echo "::error::/api/health does not report commit ${GITHUB_SHA} — the previous bundle is still serving"; exit 1 ;;
           esac
+          # Every host that is not the site's own is kept out of search engines
+          # (ADR-101, lib/seo/crawlers.ts). If the site were taken for another
+          # host, it would leave search without a word: ask the live site.
+          robots="$(curl -fsS "https://uwumat9.com/robots.txt?smoke=${GITHUB_SHA}")" \
+            || { echo "::error::uwumat9.com/robots.txt did not answer"; exit 1; }
+          case "${robots}" in
+            *"Sitemap: https://uwumat9.com/sitemap.xml"*) echo "uwumat9.com/robots.txt names the sitemap" ;;
+            *) echo "::error::uwumat9.com/robots.txt does not name the sitemap — the site is closed to search engines"; exit 1 ;;
+          esac
+          # The headers are kept before they are searched: piped into `grep -q`,
+          # curl can be cut off mid-write, and pipefail would read that as a failure.
+          site_headers="$(curl -fsS -o /dev/null -D - "https://uwumat9.com/?smoke=${GITHUB_SHA}")" \
+            || { echo "::error::uwumat9.com/ did not answer"; exit 1; }
+          if grep -qi '^x-robots-tag:' <<<"${site_headers}"; then
+            echo "::error::uwumat9.com answers with X-Robots-Tag — the site is closed to search engines"; exit 1
+          fi
+          dashboard_headers="$(curl -fsS -o /dev/null -D - "https://dashboard.uwumat9.com/login?smoke=${GITHUB_SHA}")" \
+            || { echo "::error::dashboard.uwumat9.com/login did not answer"; exit 1; }
+          if ! grep -qi '^x-robots-tag: noindex' <<<"${dashboard_headers}"; then
+            echo "::error::dashboard.uwumat9.com answers without X-Robots-Tag — the dashboard is open to search engines"; exit 1
+          fi

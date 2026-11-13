@@ -59,11 +59,12 @@ function run(over: Partial<WorkflowRun> = {}): WorkflowRun {
     finishedAt: '2026-10-23T11:00:10.000Z',
     error: null,
     syncedAt: NOW.toISOString(),
+    progress: null,
     ...over,
   }
 }
 
-const data = (over: Partial<WorkspaceData>): WorkspaceData => ({ ...EMPTY_WORKSPACE, ...over })
+const data =(over: Partial<WorkspaceData>): WorkspaceData => ({ ...EMPTY_WORKSPACE, ...over })
 
 describe('setup ladder', () => {
   it('is a first run with nothing done on an empty workspace', () => {

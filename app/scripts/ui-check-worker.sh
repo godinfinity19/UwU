@@ -34,7 +34,7 @@ if curl -fs -o /dev/null "http://localhost:${PORT}/"; then
 fi
 
 # Its own session, so the whole tree — npx, wrangler, workerd — stops together.
-WRANGLER_SEND_METRICS=false setsid npx wrangler dev --local --port "$PORT" \
+WRANGLER_SEND_METRICS=false setsid npx wrangler dev --local --config wrangler.production.jsonc --port "$PORT" \
   --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1 \
   >"$LOG" 2>&1 &
 SERVER=$!

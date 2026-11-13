@@ -57,3 +57,49 @@ describe('the owner’s check after the migrations', () => {
     expect(Object.values(verdict).every(Boolean)).toBe(true)
   }, 60_000)
 })
+
+describe('the owner’s check after 0019, run before the deploy that reads it (ADR-102)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0019.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+
+  it('reads true in every column once 0019 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(4)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('names 0019 when it has not run, and still reads the runs closed to clients and open to the server', async () => {
+    expect(await verdictOf(async () => undefined, '0018_broker_server_writes.sql')).toEqual({
+      '0019 progress column': false,
+      '0019 progress shape check': false,
+      'no client writes the runs': true,
+      'the server writes the runs': true,
+    })
+  }, 60_000)
+
+  it('names a client that may write the runs, and a server that may not', async () => {
+    const opened = await verdictOf((db) => db.exec('grant update on public.workflow_runs to authenticated'))
+    expect(opened['no client writes the runs']).toBe(false)
+    // a table made after Supabase's announced default holds no grant the migration did not write
+    const closed = await verdictOf((db) => db.exec('revoke insert on public.workflow_runs from service_role'))
+    expect(closed['the server writes the runs']).toBe(false)
+  }, 60_000)
+
+  // A migration that adds a column is where a grant on that one column would come from, and the table's own
+  // privileges do not show it.
+  it('names a client that may write one column of the runs', async () => {
+    for (const grant of [
+      'grant update (progress) on public.workflow_runs to authenticated',
+      'grant insert (status) on public.workflow_runs to anon',
+    ]) {
+      const opened = await verdictOf((db) => db.exec(grant))
+      expect(opened['no client writes the runs'], grant).toBe(false)
+    }
+  }, 60_000)
+})

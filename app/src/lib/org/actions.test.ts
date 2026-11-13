@@ -180,6 +180,17 @@ describe('inviteMember', () => {
     // someone in ANOTHER organization is invitable here
     expect((await actions.inviteMember(form({ email: 'outsider@example.com' }))).ok).toBe(true)
   })
+
+  // ADR-102 decision 5: a read that a write stands on stops the write when it fails, instead of switching the guard off
+  it('writes no invitation when it could not read who is already in', async () => {
+    for (const table of ['profiles', 'memberships']) {
+      state.db.failures = { [`${table}:select`]: { code: '08006', message: 'connection failure' } }
+      // the member's address: both reads are needed to know they are already in
+      expect(await actions.inviteMember(form({ email: 'axb@example.com' })), table).toEqual({ ok: false, key: 'err.unexpected' })
+    }
+    expect(writes()).toHaveLength(0)
+    expect(state.db.tables.invitations).toEqual([])
+  })
 })
 
 describe('revokeInvite', () => {

@@ -1,0 +1,51 @@
+# The media service beside an engine (ADR-098).
+#
+# It joins the engine's own Docker network and publishes no port: the engine reaches it as
+# http://uwu-media:8080 and nothing outside the server can. It runs as its own user on a read-only
+# root, with every capability dropped, and yields the processor to the engine when both want it.
+#
+# Set by the installer in `.env` beside this file (install/install.sh):
+#   UWU_ENGINE_NETWORK   the engine's Docker network (n8n's is `n8n_default`)
+#   UWU_ENGINE_URL       the engine's address on that network (http://n8n:5678)
+#   UWU_SECRETS_DIR      a folder only uid 10001 can read, holding `media.key`
+#   UWU_REPORT_URL, UWU_REPORT_SECRET_FILE   the control plane's run-event address for this connection and
+#                        the file with its signing secret; both empty until the connection exists there
+#   UWU_EGRESS_PROXY     http://host:port of the address bought for this server, `http://` in lowercase: every
+#                        request a clips run makes to YouTube goes through it; empty, and a clips run fails at
+#                        its first stage. An install given none keeps the one already here
+name: uwu-media
+
+services:
+  media:
+    build: .
+    image: uwu-media:0.2.1
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 512
+    mem_limit: 3g
+    cpu_shares: 512
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      UWU_MEDIA_KEY_FILE: /run/uwu/media.key
+      UWU_MEDIA_HOME: /var/lib/uwu-media
+      UWU_ENGINE_URL: ${UWU_ENGINE_URL:?the engine's address on the shared network}
+      UWU_REPORT_URL: ${UWU_REPORT_URL:-}
+      UWU_REPORT_SECRET_FILE: ${UWU_REPORT_SECRET_FILE:-}
+      UWU_EGRESS_PROXY: ${UWU_EGRESS_PROXY:-}
+    volumes:
+      - media-home:/var/lib/uwu-media
+      - ${UWU_SECRETS_DIR:?a folder holding media.key}:/run/uwu:ro
+    networks:
+      engine:
+        aliases: [uwu-media]
+
+volumes:
+  media-home:
+
+networks:
+  engine:
+    external: true
+    name: ${UWU_ENGINE_NETWORK:?the engine's Docker network}

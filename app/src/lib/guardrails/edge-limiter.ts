@@ -3,7 +3,7 @@ import 'server-only'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
 /**
- * The Workers Rate Limiting binding (`ratelimits` in `wrangler.jsonc`), typed
+ * The Workers Rate Limiting binding (`ratelimits` in the Wrangler files), typed
  * by the one method we call. Its counters are shared by every isolate in a
  * Cloudflare location and are approximate — a burst can pass a little over
  * the limit while counts update (developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit).

@@ -17,7 +17,8 @@ import { Logomark } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 
 import { CONTAINER } from './Section';
-import { SITE_URLS, siteCopy } from './content';
+import { siteCopy } from './content';
+import { useSiteLinks } from './SiteLinks';
 
 const LOCALE_LABEL: Record<Locale, string> = { en: 'EN', ar: 'عربي' };
 
@@ -35,6 +36,7 @@ const LOCALE_LABEL: Record<Locale, string> = { en: 'EN', ar: 'عربي' };
  */
 export function SiteNav() {
   const { locale, setLocale } = usePrefs();
+  const links = useSiteLinks();
   const t = useT();
   const copy = siteCopy(locale);
   const [scrolled, setScrolled] = useState(false);
@@ -87,10 +89,10 @@ export function SiteNav() {
 
           <div className="ms-auto flex shrink-0 items-center gap-2">
             <LocaleSwitch locale={locale} onChange={setLocale} />
-            <ButtonLink href={SITE_URLS.login} variant="ghost" className="hidden sm:inline-flex">
+            <ButtonLink href={links.login} variant="ghost" className="hidden sm:inline-flex">
               {copy.signIn}
             </ButtonLink>
-            <ButtonLink href={SITE_URLS.signup} variant="solid" className="hidden sm:inline-flex">
+            <ButtonLink href={links.signup} variant="solid" className="hidden sm:inline-flex">
               {copy.startFree}
             </ButtonLink>
             <MobileMenu bar={bar} />
@@ -135,6 +137,7 @@ function LocaleSwitch({ locale, onChange }: { locale: Locale; onChange: (l: Loca
  */
 function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const { locale } = usePrefs();
+  const links = useSiteLinks();
   const t = useT();
   const copy = siteCopy(locale);
   const here = usePathname();
@@ -185,10 +188,10 @@ function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
                 </Link>
               ))}
               <div className="mt-2 flex gap-2 border-t border-ink-900/[0.06] p-2 pt-3 sm:hidden">
-                <ButtonLink href={SITE_URLS.login} variant="outline" className="flex-1">
+                <ButtonLink href={links.login} variant="outline" className="flex-1">
                   {copy.signIn}
                 </ButtonLink>
-                <ButtonLink href={SITE_URLS.signup} variant="solid" className="flex-1">
+                <ButtonLink href={links.signup} variant="solid" className="flex-1">
                   {copy.startFree}
                 </ButtonLink>
               </div>

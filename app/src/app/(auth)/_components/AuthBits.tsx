@@ -29,7 +29,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
   return (
     <header className="relative z-10 flex items-center justify-between gap-3">
       <a
-        href={mainSiteUrl}
+        href={`${mainSiteUrl}/`}
         className="group inline-flex items-center gap-2.5 rounded-in focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
       >
         <Logomark size={34} />
@@ -73,7 +73,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
         </div>
 
         <a
-          href={mainSiteUrl}
+          href={`${mainSiteUrl}/`}
           className="inline-flex h-[32px] items-center gap-1.5 rounded-pill border border-white/70 bg-white/55 px-3.5 text-xs font-medium text-ink-700 shadow-hair backdrop-blur-glass transition-colors hover:bg-white/80 hover:text-ink-900"
         >
           <span>{t('auth.mainSite')}</span>

@@ -1,4 +1,4 @@
-import { SITE_PATHS, siteUrl } from '@/lib/seo/crawlers';
+import { DASHBOARD_ORIGIN, SITE_PATHS, siteUrl } from '@/lib/seo/crawlers';
 
 import { LEGAL_NAME, SITE_META, SITE_URLS, siteCopy } from './content';
 import { SITE_NAME, SITE_PAGE_META } from './metadata';
@@ -29,8 +29,8 @@ export function llmsText(): string {
     '',
     '## Product',
     '',
-    `- [Create an account](${SITE_URLS.signup})`,
-    `- [Sign in](${SITE_URLS.login})`,
+    `- [Create an account](${DASHBOARD_ORIGIN}/signup)`,
+    `- [Sign in](${DASHBOARD_ORIGIN}/login)`,
     '',
     '## Contact',
     '',

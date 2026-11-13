@@ -1,50 +1,81 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "uwumat9-app",
+  /* THE DEVELOPMENT ENVIRONMENT (ADR-101): a second Worker, where work is tried
+     before it is merged. Away from production in everything that could reach
+     it: its own name, its own address, its own queue, rooms, rate-limit
+     counters and secrets. It has no database (ADR-102): what needs data is
+     tried on the machine. Publish with `npm run cf:deploy:dev`, which refuses
+     unless `scripts/environments.mjs` finds nothing shared with production
+     (`npm run deploy:test` holds the two files to that on every push).
+
+     THE DEFAULT FILE ON PURPOSE. Every Wrangler and OpenNext command in app/
+     reads `wrangler.jsonc` when it is not told otherwise, so a command typed in
+     a hurry (`wrangler deploy`, `wrangler secret put`, `wrangler tail`) acts on
+     development. Production is `wrangler.production.jsonc`, and a command that
+     means production names it with `--config`.
+
+     A file of its own, not an `env.dev` block: an environment inherits the top
+     level's `routes` and `triggers`, so one forgotten override would put this
+     Worker on uwumat9.com. Everything that shapes how the code runs is repeated
+     here and must stay equal to production's. */
+  "name": "uwumat9-app-dev",
   "account_id": "453f163f870a488f15968e131648c1c2",
-  /* our own entry in front of OpenNext's handler (ADR-091): it answers the live
-     socket and exports the rooms' Durable Object; everything else goes to
-     `.open-next/worker.js`, which `npm run cf:build` generates */
   "main": "worker/index.ts",
+  /* The gate (scripts/wrangler-gate.mjs): wrangler runs it before it builds a
+     Worker from this file, and it lets a publish through only from
+     `npm run cf:deploy:dev`, which checked the commit. `wrangler deploy` typed
+     here would otherwise ship whatever bundle sits in .open-next. Run wrangler
+     from app/: the command is run in wrangler's own working directory. */
+  "build": { "command": "node scripts/wrangler-gate.mjs development" },
   "compatibility_date": "2025-03-25",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  /* ISSUES SEC-6: one limit shared by every isolate in a Cloudflare location, on
-     top of each isolate's own window (lib/guardrails/rate-limit.ts). Keyed per
-     action, e-mail and address by the sign-in, sign-up and recovery actions.
-     The period can only be 10 or 60 seconds; counts are approximate. */
+  /* One address, on workers.dev, and no route. Never a name under uwumat9.com:
+     production's session cookie is set for the whole of `.uwumat9.com`, so a
+     development host under that zone would be sent every production visitor's
+     session. No address per uploaded version either. */
+  "workers_dev": true,
+  "preview_urls": false,
+  /* Counters of its own. A `namespace_id` is shared by every Worker on the
+     account that names it, so production's ids here would let a burst of test
+     sign-ins lock production's. */
   "ratelimits": [
-    { "name": "AUTH_RATE_LIMITER", "namespace_id": "260001", "simple": { "limit": 5, "period": 60 } },
-    { "name": "ENGINE_RATE_LIMITER", "namespace_id": "260002", "simple": { "limit": 30, "period": 60 } }
+    { "name": "AUTH_RATE_LIMITER", "namespace_id": "260101", "simple": { "limit": 5, "period": 60 } },
+    { "name": "ENGINE_RATE_LIMITER", "namespace_id": "260102", "simple": { "limit": 30, "period": 60 } }
   ],
-  /* ADR-091: one room per organisation, holding the WebSockets of its open pages
-     (worker/room.ts), SQLite-backed as new Durable Object classes are. A class
-     is never renamed or deleted without a migration of its own. */
   "durable_objects": {
     "bindings": [{ "name": "LIVE_ROOM", "class_name": "Room" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  /* ADR-091 rule 5: the minute's health check. The cron plans the sweep; the
-     queue carries it, one message per fifty connections and one message per
-     consumer run. The queue must exist on the account before a deploy
-     (`npx wrangler queues create uwumat9-engine-health`, OWNER_TASKS). */
-  "triggers": { "crons": ["* * * * *"] },
+  /* The health check, on a queue of its own (it must exist before a deploy:
+     `npx wrangler queues create uwumat9-engine-health-dev`). Every five minutes
+     where production checks every minute: the two environments draw on one
+     account's daily queue allowance, and production's check is the one that
+     must never go short. */
+  "triggers": { "crons": ["*/5 * * * *"] },
   "queues": {
-    "producers": [{ "binding": "ENGINE_HEALTH", "queue": "uwumat9-engine-health" }],
-    "consumers": [{ "queue": "uwumat9-engine-health", "max_batch_size": 1, "max_retries": 2 }]
+    "producers": [{ "binding": "ENGINE_HEALTH", "queue": "uwumat9-engine-health-dev" }],
+    "consumers": [{ "queue": "uwumat9-engine-health-dev", "max_batch_size": 1, "max_retries": 2 }]
   },
+  /* One host serves the site and the dashboard, as a local run does, so the
+     three addresses stay empty: a value in one of them sends every page to
+     itself or to production.
+
+     The two NEXT_PUBLIC values stay empty: the development environment has no
+     database (ADR-102), so its pages that need Supabase say it is not set up.
+     Next writes them into the bundle when it builds, so `npm run cf:deploy:dev`
+     reads them from here, hands them to the build, and checks that the new
+     version answers with no database. Its secrets (`TOKEN_ENCRYPTION_KEY`
+     among them) are Worker secrets of this Worker alone and are never in a
+     file. */
   "vars": {
-    "APP_URL": "https://uwumat9.com",
-    "APP_DOMAIN": "uwumat9.com",
-    "DASHBOARD_URL": "https://dashboard.uwumat9.com",
-    "COOKIE_DOMAIN": ".uwumat9.com"
-  },
-  "routes": [
-    { "pattern": "uwumat9.com/*", "zone_name": "uwumat9.com" },
-    { "pattern": "www.uwumat9.com/*", "zone_name": "uwumat9.com" },
-    { "pattern": "dashboard.uwumat9.com/*", "zone_name": "uwumat9.com" }
-  ]
+    "APP_URL": "",
+    "DASHBOARD_URL": "",
+    "COOKIE_DOMAIN": "",
+    "NEXT_PUBLIC_SUPABASE_URL": "",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": ""
+  }
 }

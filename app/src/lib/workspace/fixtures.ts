@@ -1,3 +1,4 @@
+import type { RunProgress, Stage } from '@/lib/progress/model';
 import type { WorkspaceData } from '@/lib/workspace/types';
 
 /**
@@ -9,8 +10,68 @@ const ORG = '11111111-1111-4111-8111-111111111111';
 const CONN_SHOP = '22222222-2222-4222-8222-222222222222';
 const CONN_CLOUD = '22222222-2222-4222-8222-222222222223';
 const INSTALL = '33333333-3333-4333-8333-333333333333';
+const INSTALL_CLIPS = '33333333-3333-4333-8333-333333333334';
 
 const at = (iso: string) => iso;
+
+/** A server check (ADR-098) as the media service plans it: each stage's expected seconds, 48 in all. */
+const CHECK_PLAN = { tools: 2, space: 1, encode: 36, decode: 8, save: 1 } as const;
+
+/** One stage of the server check, in a state. The progress preview draws its samples from these too. */
+export function checkStage(id: keyof typeof CHECK_PLAN, state: Stage['state'], rest: Partial<Stage> = {}): Stage {
+  return { id, expected: CHECK_PLAN[id], state, ...rest };
+}
+
+/** The check's first two stages, done, and its last two, not begun. */
+export const CHECK_HEAD: readonly Stage[] = [checkStage('tools', 'done', { elapsed: 1.2 }), checkStage('space', 'done', { elapsed: 0.3 })];
+export const CHECK_TAIL: readonly Stage[] = [checkStage('decode', 'pending'), checkStage('save', 'pending')];
+
+/** Half way through measuring the encoder; its last report arrived two seconds before the preview's clock (`loadedAt`). */
+export const CHECK_RUNNING: RunProgress = {
+  seq: 9,
+  receivedAt: at('2026-10-23T08:14:58.000Z'),
+  floor: 0.4075,
+  stages: [...CHECK_HEAD, checkStage('encode', 'running', { fraction: 0.46, elapsed: 17.1 }), ...CHECK_TAIL],
+};
+
+/** The same check, stopped while measuring the encoder. */
+export const CHECK_FAILED: RunProgress = {
+  seq: 6,
+  receivedAt: at('2026-10-23T07:40:12.000Z'),
+  floor: 0.2875,
+  stages: [...CHECK_HEAD, checkStage('encode', 'failed', { fraction: 0.3, elapsed: 11 }), ...CHECK_TAIL],
+};
+
+/** A clips run (`addons/media/uwu_media/kinds/clips.py`) as the media service plans three clips: each stage's expected seconds. */
+const CLIPS_PLAN = { 'fetch-info': 20, pick: 2, fetch: 180, words: 45, frame: 450, render: 990, inspect: 75, store: 3 } as const;
+type ClipsStageId = keyof typeof CLIPS_PLAN;
+const CLIPS_ORDER: readonly ClipsStageId[] = ['fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store'];
+
+/** A clips run's stages: the ones before `current` done in their expected time, `current` in `state`, the rest not begun; every one done when `current` is null. */
+export function clipsStages(current: ClipsStageId | null, state: Stage['state'] = 'running', rest: Partial<Stage> = {}): Stage[] {
+  const at = current === null ? CLIPS_ORDER.length : CLIPS_ORDER.indexOf(current);
+  return CLIPS_ORDER.map((id, i): Stage => {
+    if (i < at) return { id, expected: CLIPS_PLAN[id], state: 'done', elapsed: CLIPS_PLAN[id] };
+    if (i === at) return { id, expected: CLIPS_PLAN[id], state, ...rest };
+    return { id, expected: CLIPS_PLAN[id], state: 'pending' };
+  });
+}
+
+/** Making three clips, rendering the second; its last report arrived two seconds before the preview's clock. */
+export const CLIPS_RUNNING: RunProgress = {
+  seq: 212,
+  receivedAt: at('2026-10-23T08:14:58.000Z'),
+  floor: 0.6192,
+  stages: clipsStages('render', 'running', { fraction: 0.4, elapsed: 412 }),
+};
+
+/** A clips run that stopped while reading its video. */
+export const CLIPS_FAILED: RunProgress = {
+  seq: 5,
+  receivedAt: at('2026-10-23T07:20:24.000Z'),
+  floor: 0,
+  stages: clipsStages('fetch-info', 'failed', { elapsed: 3.9 }),
+};
 
 export const EMPTY_FIXTURE: WorkspaceData = {
   connections: [],
@@ -64,8 +125,22 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
       installedAt: at('2026-10-21T09:00:00.000Z'),
       updatedAt: at('2026-10-21T09:00:00.000Z'),
     },
+    {
+      id: INSTALL_CLIPS,
+      orgId: ORG,
+      connectionId: CONN_SHOP,
+      templateId: 'content-repost',
+      templateVersion: 1,
+      engineWorkflowId: '57',
+      status: 'active',
+      lastError: null,
+      installedAt: at('2026-10-22T15:30:00.000Z'),
+      updatedAt: at('2026-10-22T15:30:00.000Z'),
+    },
   ],
   runs: [
+    // server checks go through the same engine workflow as clips, so they are linked to the clips install too
+    run(9, '57', 'Content repost', 'running', '2026-10-23T08:14:38.000Z', null, INSTALL_CLIPS, null, CHECK_RUNNING),
     run(1, '41', 'Order confirmation', 'succeeded', '2026-10-23T08:10:00.000Z', '2026-10-23T08:10:04.000Z', INSTALL),
     run(2, '41', 'Order confirmation', 'succeeded', '2026-10-23T07:52:00.000Z', '2026-10-23T07:52:03.000Z', INSTALL),
     run(3, '12', 'Daily stock report', 'failed', '2026-10-23T06:00:00.000Z', '2026-10-23T06:00:41.000Z', null, 'Google Sheets: 403 insufficient permissions'),
@@ -74,6 +149,13 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
     run(6, '9', 'Lead capture (Typeform)', 'cancelled', '2026-10-22T18:02:00.000Z', '2026-10-22T18:02:30.000Z', null),
     run(7, '12', 'Daily stock report', 'succeeded', '2026-10-22T06:00:00.000Z', '2026-10-22T06:00:39.000Z', null),
     run(8, '41', 'Order confirmation', 'succeeded', '2026-10-22T15:45:00.000Z', '2026-10-22T15:45:05.000Z', INSTALL),
+    run(10, '57', 'Content repost', 'failed', '2026-10-23T07:40:00.000Z', '2026-10-23T07:40:12.000Z', INSTALL_CLIPS, 'encode: the encoder stopped with code 1', CHECK_FAILED),
+    // clips from a YouTube video, made through the content-repost install: one waits while one renders
+    run(11, '57', 'Content repost', 'running', '2026-10-23T08:01:40.000Z', null, INSTALL_CLIPS, null, CLIPS_RUNNING),
+    run(12, '57', 'Content repost', 'queued', '2026-10-23T08:14:55.000Z', null, INSTALL_CLIPS),
+    run(13, '57', 'Content repost', 'succeeded', '2026-10-23T07:24:00.000Z', '2026-10-23T07:52:10.000Z', INSTALL_CLIPS),
+    run(14, '57', 'Content repost', 'failed', '2026-10-23T07:20:00.000Z', '2026-10-23T07:20:24.000Z', INSTALL_CLIPS, 'fetch-info: video-unavailable', CLIPS_FAILED),
+    run(15, '57', 'Content repost', 'succeeded', '2026-10-22T16:00:00.000Z', '2026-10-22T16:29:40.000Z', INSTALL_CLIPS),
   ],
   servers: [
     {
@@ -93,6 +175,11 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
   memberCount: 3,
 };
 
+/** The id of the fixture's run number `n`: what the clips preview answers a run by. */
+export function fixtureRunId(n: number): string {
+  return `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`;
+}
+
 function run(
   n: number,
   workflowId: string,
@@ -102,9 +189,10 @@ function run(
   finishedAt: string | null,
   installId: string | null,
   error: string | null = null,
+  progress: RunProgress | null = null,
 ): WorkspaceData['runs'][number] {
   return {
-    id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
+    id: fixtureRunId(n),
     orgId: ORG,
     connectionId: CONN_SHOP,
     installId,
@@ -116,5 +204,6 @@ function run(
     finishedAt,
     error,
     syncedAt: at('2026-10-23T08:15:00.000Z'),
+    progress,
   };
 }

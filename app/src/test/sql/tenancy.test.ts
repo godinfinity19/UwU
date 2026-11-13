@@ -1,7 +1,9 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type Attempt, type TestUser } from './harness'
+import { MAX_STAGES, runProgressSchema } from '@/lib/progress/schema'
+
+import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type Attempt, type TestUser } from './harness'
 
 /**
  * Who may change an organization's roster, as Postgres itself decides it.
@@ -329,4 +331,97 @@ describe('after 0018 — the broker tables, profiles and the clip-era tables tak
     )
     expect(ftp.ok).toBe(false)
   })
+})
+
+describe('after 0019 — a run’s progress is read by its organization and written by the server', () => {
+  let c: Cast
+  let connectionId: string
+  const PROGRESS = `{"seq":3,"stages":[{"id":"encode","expected":35,"state":"running","fraction":0.4}],"receivedAt":"2026-11-11T19:00:00.000Z","floor":0.4}`
+  const store = (progress: string): Promise<Attempt> =>
+    asServiceRole(c.db, () => attempt(c.db, `update public.workflow_runs set progress = $1::jsonb where org_id = $2 and engine_run_id = 'run-1'`, [progress, c.orgId]))
+
+  beforeAll(async () => {
+    c = await castInOneOrganization(await freshDatabase())
+    connectionId = await seedConnection(c)
+    await asServiceRole(c.db, () =>
+      c.db.query(
+        `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status, progress) values ($1, $2, 'run-1', 'wf-1', 'running', $3::jsonb)`,
+        [c.orgId, connectionId, PROGRESS],
+      ),
+    )
+  }, 60_000)
+  afterAll(async () => {
+    await c.db.close()
+  })
+
+  it('a member reads it; another organization does not see the run', async () => {
+    const mine = await asUser(c.db, c.viewer, () => c.db.query<{ seq: number }>(`select (progress ->> 'seq')::int as seq from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(mine.rows).toEqual([{ seq: 3 }])
+    const theirs = await asUser(c.db, c.outsider, () => c.db.query(`select progress from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(theirs.rows).toHaveLength(0)
+  })
+
+  it('no client role writes it, not even the owner', async () => {
+    for (const user of [c.owner, c.member]) {
+      const res = await asUser(c.db, user, () => attempt(c.db, `update public.workflow_runs set progress = '{"seq":99,"stages":[]}'::jsonb where org_id = $1`, [c.orgId]))
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.code).toBe('42501') // insufficient_privilege
+    }
+  })
+
+  it('the server stores a newer report, and the table refuses what is not one', async () => {
+    expect(await store(PROGRESS.replace('"seq":3', '"seq":4'))).toEqual({ ok: true, rows: 1 })
+    for (const junk of ['"a sentence"', '{"seq":"four","stages":[]}', '{"seq":4,"stages":"none"}']) {
+      const res = await store(junk)
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.code).toBe('23514') // check_violation
+    }
+  })
+
+  it('stores the largest report the app accepts, and refuses one past the size the app never sends', async () => {
+    // every field at its widest: the most stages, 32-character names, numbers with every digit a double carries
+    const stage = (i: number) => ({
+      id: `stage-${String(i).padStart(2, '0')}-${'x'.repeat(23)}`,
+      expected: 86_399.12345678901,
+      state: i === 0 ? 'running' : 'skipped',
+      fraction: 0.30000000000000004,
+      elapsed: 172_799.99999999997,
+      n: 99,
+      of: 99,
+    })
+    const largest = {
+      seq: 1_000_000_000,
+      stages: Array.from({ length: MAX_STAGES }, (_, i) => stage(i)),
+      receivedAt: '2026-11-11T19:00:00.000+02:00',
+      floor: 0.30000000000000004,
+    }
+    expect(runProgressSchema.safeParse(largest).success).toBe(true)
+    expect(await store(JSON.stringify(largest))).toEqual({ ok: true, rows: 1 })
+
+    const padded = await store(JSON.stringify({ ...largest, stages: [stage(0)], padding: 'x'.repeat(17_000) }))
+    expect(padded.ok).toBe(false)
+    if (!padded.ok) expect(padded.code).toBe('23514') // check_violation: past 16 KB
+  })
+})
+
+describe('0019 on a database that already has runs, the way the owner’s SQL editor meets it', () => {
+  it('adds the column empty to every run, keeps the runs, and a second paste changes nothing', async () => {
+    const c = await castInOneOrganization(await freshDatabase({ through: '0018_broker_server_writes.sql' }))
+    const connectionId = await seedConnection(c)
+    await asServiceRole(c.db, () =>
+      c.db.query(
+        `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status) values ($1, $2, 'before-0019', 'wf-1', 'succeeded')`,
+        [c.orgId, connectionId],
+      ),
+    )
+
+    await c.db.exec(readMigration('0019_run_progress.sql'))
+    await c.db.exec(readMigration('0019_run_progress.sql'))
+
+    const runs = await c.db.query(`select engine_run_id, status, progress from public.workflow_runs`)
+    expect(runs.rows).toEqual([{ engine_run_id: 'before-0019', status: 'succeeded', progress: null }])
+    const shape = await c.db.query(`select count(*)::int as n from pg_constraint where conname = 'workflow_runs_progress_shape'`)
+    expect(shape.rows).toEqual([{ n: 1 }])
+    await c.db.close()
+  }, 60_000)
 })

@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { MoreLink } from '../MoreLink';
 import { CARD_PAD, SPACE, Section, SectionHead } from '../Section';
 import { LIVE_PLAN, PLAN_ORDER, SITE_URLS, siteCopy, type PlanId } from '../content';
+import { useSiteLinks } from '../SiteLinks';
 
 /**
  * The planned ladder, the same three plans the dashboard's Billing page shows
@@ -44,6 +45,7 @@ export function Pricing({ as = 'section', block = false }: { as?: 'section' | 'p
 
 function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' | 'h3' }) {
   const { locale } = usePrefs();
+  const links = useSiteLinks();
   const t = useT();
   const copy = siteCopy(locale);
   const live = plan === LIVE_PLAN;
@@ -81,7 +83,7 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
       </ul>
 
       <ButtonLink
-        href={live ? SITE_URLS.signup : SITE_URLS.contact}
+        href={live ? links.signup : SITE_URLS.contact}
         variant={live ? 'solid' : 'outline'}
         className="mt-auto w-full"
       >

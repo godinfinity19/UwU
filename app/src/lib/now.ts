@@ -47,7 +47,27 @@ let current = new Date();
  */
 export function setNow(iso: string | Date): void {
   const d = typeof iso === 'string' ? new Date(iso) : iso;
-  if (!Number.isNaN(d.getTime())) current = d;
+  // the provider pins on every render: the same instant again must not wind the running clock back
+  if (Number.isNaN(d.getTime()) || d.getTime() === current.getTime()) return;
+  current = d;
+  pinnedAt = performance.now();
+}
+
+/** `performance.now()` when `current` last changed: what lets the pinned instant keep running. */
+let pinnedAt = performance.now();
+
+/**
+ * The control plane's clock as this page last heard it, still running: the
+ * pinned instant plus the time that has passed here since it was pinned. For
+ * what moves between two reads of the server (a run's progress, ADR-098).
+ *
+ * It never reads the visitor's own clock, which may be minutes off, and every
+ * read of the server pins it again, so it cannot drift. Labels and day buckets
+ * keep `nowInstant()`: they must not change between the server's markup and
+ * the browser's.
+ */
+export function runningNow(): number {
+  return current.getTime() + (performance.now() - pinnedAt);
 }
 
 /** The one instant every relative label and every bucket derives from. */

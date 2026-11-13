@@ -16,6 +16,96 @@
 > step (`W-40`, closed as `CL-100` that day) are all out of date: read it for history only. The owner's
 > own log, in Arabic, is `WORKLOG.ar.md`; its entry ٥٤ is the full record of the 2026-11-05/06 session.
 
+> ## Update, 2026-11-11 (night) — `content-repost` is being built; read this first
+>
+> - **Decisions:** ADR-098 (a thin workflow over a media service; progress is facts from the producer, drawn
+>   once by the control plane; no key is sent to the engine) and ADR-099 (no Claude or ElevenLabs in the
+>   product; Gemini's cheapest paid tier until our own models exist; our models are never billed).
+>   Contracts and tickets: `docs/CONTENT_REPOST_SPEC.md`.
+> - **Built (`T1`, `T2`):** `app/src/lib/progress/`, migration `0019`, the run event's `progress`, the bar on
+>   the Runs page, `/design-preview/progress`; `addons/media/` (Python's standard library and ffmpeg) with
+>   the server check; `app/src/lib/templates/content-repost/n8n-workflow.json`.
+> - **On customer zero (`vmi3719217`):** the service is the container `uwu-media-media-1` on `n8n_default`
+>   (compose project in `/opt/uwu/media/app`, keys under `/opt/uwu/media`, a source copy in
+>   `/opt/uwu/media-src`). The workflow `uwuContentRepost` is published in n8n with three credentials.
+>   Start a run: `python3 /opt/uwu/media-src/addons/media/install/start-run.py check`. After a change:
+>   copy `addons/media` and the workflow file there, then run `install/install.sh` on them. Execution 1 in
+>   n8n is an orphan of the first failed try; it ends by itself when its three-hour wait runs out.
+> - **Pull request 2 is open and must not be merged yet (the owner, 2026-11-12).** The branch was pushed at
+>   his word and its five checks passed. He then said not to merge: he will first try the product as an
+>   ordinary user, then a review is held, and only then is the merge, and with it this build, decided. The
+>   pull request is a draft for that reason, with Auto-fix on. Work continues on the same branch.
+>   (ADR-100, a branch deployed to the site that exists, was a wrong reading of his words and is taken
+>   back: `ME-88`.)
+> - **He tries it on the development environment (ADR-101, 2026-11-12), never on production.** The Worker
+>   `uwumat9-app-dev` at `https://uwumat9-app-dev.frosty-tree-6e8c.workers.dev`, published from the checked-out commit with
+>   `cd app && npm run cf:deploy:dev` (about four minutes; it stops on a dirty tree, an `.env` file in
+>   reach, packages that differ from the lockfile, or a configuration that shares anything with
+>   production). Run it from a worktree: the main checkout holds `app/.env.local`. **`app/wrangler.jsonc`
+>   is the development Worker; production's file is `app/wrangler.production.jsonc`, and every
+>   production command names it.** Both files have wrangler run `scripts/wrangler-gate.mjs` before any
+>   build: a deploy typed by hand stops (production from GitHub only, development from `cf:deploy:dev`
+>   only), `wrangler types` and a local `wrangler dev` go through, and no bundle that carries `.env` values
+>   runs. Name production by its file, never by `--name`. The owner's main checkout is on `main` and keeps
+>   the old files (production as the default, no gate, a bundle of 2026-11-03 with production's keys)
+>   until the merge reaches it: never run wrangler there (OWNER_TASKS د-٣٦). No database, by the owner's decision (ADR-102):
+>   what needs data is tried on his machine, and database work is proven on the SQL harness before it is
+>   applied. Its `TOKEN_ENCRYPTION_KEY` is a Worker secret made on the spot that nobody holds a copy of.
+> - **Not deployed, and `0019` is not applied to the live database.** None of this shows on
+>   `dashboard.uwumat9.com` until `T3`: the owner's د-٢٨, د-٣٢ and د-٢٩, then the migration and a Deploy,
+>   each with his word, **in that order** (ADR-102): the code reads `progress`, and a database without `0019`
+>   answers 42703, which now stops the write (a sync says nothing changed, a run event gets 503; `ME-89`).
+>   After pasting 0019, `supabase/checks/after-0019.sql` reads four `true` before the Deploy (OWNER_TASKS د-٣٧).
+>   A migration that creates a table writes its own grants: Supabase's announced default (ISSUES §3).
+> - **Next:** `T3`, then `T4` (install from the dashboard) and `T5` (the egress gateway and the first real
+>   stage, where `PRD-18` closes).
+> - **Still his to answer (`PRD-22`):** learning limits and the golden set, and the central model service
+>   of the model program; each was explained again in the reply of that night.
+>
+> ## Update, 2026-11-10
+>
+> Where this file and the block below differ, the block wins; `ISSUES.md` wins over both.
+>
+> - **Customer zero is Linux again.** The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu
+>   24.04.5 with Contabo's n8n app: n8n (stable) behind Caddy, both in Docker, files in `/opt/n8n`, served
+>   as `vmi3719217.contaboserver.net`. §4b's Windows rows are history. `SEC-49` closed as `CL-103`.
+> - **Access:** `ssh -i ~/.ssh/contabo_ed25519 root@13.140.173.48` (key only; `00-uwu-hardening.conf`).
+>   Contabo's firewall "MY Home" admits TCP 22 and 3389 from the owner's address only, so ports 80 and 443
+>   do not answer from outside and n8n opens only from a browser on the server. The owner has a desktop
+>   (XFCE, xrdp, user `uwu`). VNC Control in Contabo's panel is the way in when his address changes.
+> - **Still open on that server (`INF-13`):** n8n's first sign-in and password (د-٣٢), a new Tunnel on
+>   Support@ and its CNAME (د-٢٨), the API key into the platform, and the tailnet.
+> - **The bought address is accepted (`PRD-18`, ADR-097 amended 2026-11-11).** The protocol is a tool,
+>   `scripts/egress/` (66 tests, `npm run egress:test`); a copy is on the server in `/opt/uwu/egress`, with
+>   Node, yt-dlp, deno and ffmpeg under `/opt/uwu`. The owner bought a dedicated IPRoyal address (Germany)
+>   and says it is on a monthly term. The run folder is `/opt/uwu/runs/iproyal-de-1`. Both rounds passed and
+>   the sampler finished (289 of 290 good). The owner dropped the vendor's written AUP answer from the plan,
+>   so the tool records a waiver (`manual --aup waived`) and the verdict reads `KEEP_WITH_NOTES` (17:48 UTC
+>   on 2026-11-11). **Do not ask him for that answer again.** The meter relay (`egress-relay`) still runs
+>   with the test's 400 MiB budget and has about 37 MB left: the product's own gateway replaces it, and
+>   nothing should be fetched through it until then. Still his to do: change the proxy password. `W-45`
+>   lists what the tool's end-of-window evidence does not cover.
+> - **Sub-agents:** the owner's rule since the evening of 2026-11-10 is two at most, on Opus 5.5, never
+>   nested, their work reviewed in the main session (`ME-77`).
+> - **The prototype has had two rounds (`PRD-22`).** The owner liked the first clips (2026-11-11) and asked
+>   for professional noise reduction and larger captions. Round two is on `prototype/content-repost-clips`
+>   at `25a3022`: the voice goes through DeepFilterNet3 before the chain's own spectral gate, and the
+>   captions are a fifth larger. On the server: the cleaner is `/opt/uwu/proto/bin/deep-filter` (upstream's
+>   0.5.6, its hash in `voice.py`), run only through `systemd-run` with no network as `nobody`; the DNSMOS
+>   model is in `/opt/uwu/proto/models/dnsmos/`; the first round's code is kept in `/opt/uwu/proto/code-v1`
+>   and its files in each clip's `out-v1/`. His copies are in his Videos folder, the second round in a
+>   `v2` folder inside the first. He has not yet said which layout he prefers, nor heard round two.
+> - **How to write to him (his rule, 2026-11-11 evening):** short and ordered, and every topic carries
+>   its own why and an example where it is mentioned. He should never have to scroll up to recall what a
+>   term means (`follow`, `dynamic`, Colab). Explain it again, in a line, each time.
+> - **Next:** his ears on round two and his choice of layout (د-٣٣); his answers to the plan's eleven
+>   questions, which were sent to him as one form on 2026-11-11; then the ADRs, the glossary terms, a spec
+>   and tickets. He asked for the plan in twelve points and added a thirteenth (voice clean-up); it is
+>   proposed in `REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md` (research in `docs/research/content-repost-*.md`).
+>   No code before his answers.
+> - `CLAUDE.md` §0.1 still says the Contabo server runs Windows; that line is fixed at the end of the
+>   session (§15).
+
 ---
 
 ## الجزء أ · للمالك (زاك)
@@ -80,16 +170,19 @@ npm run setup                    # بيسطّب حزم app وبيركّب الـ
   مايتمسحش.
 - **مفيش شرا، ولا توليد صور أو فيديو مدفوع،** غير بموافقتك.
 
-### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`)
-1. **د-٣٠:** فايروول Contabo يسمح بـ3389 و22 من عنوان بيتك بس، وبعدين مفتاح الموديل في `administrators_authorized_keys` من
-   PowerShell كأدمن (بالـRDP، أو من شاشة VNC لو الحساب لسه مقفول)، وتبعت اسم المستخدم بس. ورخصة Windows اللي سطّبته قرارك.
-2. **Tailscale:** توافق على السيرفر مرة واحدة من اللينك، بعد ما المفتاح يشتغل.
+### ٥) اللي مستنيك دلوقتي، بالترتيب (التفاصيل خطوة بخطوة في `docs/OWNER_TASKS.md`) *(اتحدّثت 2026-11-11)*
+0. **د-٣٣:** اتفرّج على المقاطع التجريبية التلاتة (اتعملوا ليلة ١٠ لـ١١ نوفمبر على سيرفر العميل صفر) وقول رأيك، وجاوب على
+   سؤالين في برنامج الموديل (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`، القسم ٩).
+1. **د-٣١:** رد IPRoyal المكتوب على سؤال يوتيوب في سياسة الاستخدام، ورقم الاستهلاك من لوحتهم يوم ١١ نوفمبر الصبح، وبعد
+   القرار تمديد العنوان ٣٠ يوم، وتغيير باسورد البروكسي.
+2. **د-٣٢:** أول دخول على n8n في سيرفر Contabo وتغيير الباسورد، وبعدين مفتاح الـAPI لما الـTunnel يشتغل.
 3. **د-٢٨:** سجل CNAME واحد لـ`n8n-zero` في زون Support@، بعد ما يوصلك معرّف الـTunnel.
-4. **د-٢٩:** توكن Cloudflare لحساب Support@ في GitHub، وتأكيد إن الحساب على Workers Paid، وموافقة صريحة على النشر.
-5. **د-٣١:** خمس أسئلة مكتوبة لدعم IPRoyal، وبعدها (لو الردود مناسبة) شرا IP واحد مخصّص في ألمانيا بالكارت.
+4. **Tailscale:** توافق على السيرفر مرة واحدة من اللينك.
+5. **د-٢٩:** توكن Cloudflare لحساب Support@ في GitHub، وتأكيد إن الحساب على Workers Paid، وموافقة صريحة على النشر.
 6. **د-١:** تغيير المفاتيح المكشوفة بعد أول نشرة.
-7. **قرارات:** أيوه أو لأ على كل حاجة في الحساب القديم بعد الشرح؛ والطريق الرسمي ليوتيوب (تقرير الاحتفاظ وملف العميل)؛ وهل تشغيل
-   «ultracode» إذن بالمساعدين الفرعيين. **ومفتوح من قبل:** د-٢٢ ود-٢٤ ود-١٨ ود-٢٠ ود-١٦ ود-١-ب، وإيميل ترخيص n8n (`PRD-11`).
+7. **قرارات:** أيوه أو لأ على كل حاجة في الحساب القديم بعد الشرح؛ وأسئلة خطة `content-repost` لما توصلك.
+   **ومفتوح من قبل:** د-٢٢ ود-٢٤ ود-١٨ ود-٢٠ ود-١٦ ود-١-ب، وإيميل ترخيص n8n (`PRD-11`).
+   *(د-٣٠ اتعمل يوم 2026-11-10: السيرفر بقى Ubuntu ومفتاح الموديل عليه.)*
 
 ---
 
@@ -115,6 +208,22 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
    address (ADR-097): IPRoyal Germany first, Oxylabs as the backup, bought only after written support
    answers (د-٣١).
 
+**Since 2026-11-10** (the lines above describe 2026-11-06; `ISSUES.md` `INF-13`, `PRD-18`, `PRD-22`, `PRD-23`
+and `INF-16` are current):
+
+4. **Customer zero's server is Ubuntu 24.04** with Contabo's n8n app, a desktop for the owner (`uwu`), and
+   the agent's key (`root`, key only). The bought egress address (IPRoyal, Germany, monthly) passed both
+   rounds of its acceptance test and is kept: the owner dropped the vendor's AUP answer from the plan, and
+   the verdict reads `KEEP_WITH_NOTES` (2026-11-11).
+5. **`content-repost` has a proposed plan** (`REMASTER-PLAN/CONTENT-REPOST-PLAN.ar.md`) with eleven
+   questions for the owner, and **a throwaway prototype** of its clip pipeline on the branch
+   `prototype/content-repost-clips` (never merged): three clips made on customer zero's server, in two
+   rounds (the second with a cleaned voice and larger captions), its verdict in
+   `prototypes/content-repost/README.md` there. No template code is written from it.
+6. **A model of our own is proposed** (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`, research in
+   `docs/research/own-model-program.md`). Nothing is trained. Measured: that server cannot run a
+   4-billion-parameter language model (`INF-16`), so the proposal starts with the speech model.
+
 **Nothing deploys, is bought or is deleted without the owner's explicit OK.**
 
 ### 1 · Where things are (2026-11-06)
@@ -123,7 +232,7 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
 |---|---|
 | Repository | `github.com/godinfinity19/UwU` (private), default branch **`main`** |
 | `origin/main` | `3535091` (docs; pushed 2026-11-05 22:31 UTC; CI run `42122161110` green). Since `0cc0213`, the last deployed commit, the only change under `app/` is the `account_id` line in `app/wrangler.jsonc`. The register edits of 2026-11-06 and this file go into the next docs commit |
-| Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
+| Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.production.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
 | Last Deploy | run `40514322219`, 2026-10-27 13:41 UTC, shipped `0cc0213` to the **old** account. None since |
 | Old account | the personal account `3a2f73a9…`. Its cron is empty (`schedules: []`); its last invocations were in the 14:00 UTC hour of 2026-11-05. It still holds the UwU leftovers: the old Worker with 10 secrets, its Queue, its Durable Object namespace, the Tunnel `customer-zero`, and the R2 bucket `reels-clips` (empty, kept on the owner's word). Each leftover is deleted only after an explanation and his yes; `reels-clips` never |
 | Customer zero | Contabo `vmi3719217`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
@@ -213,14 +322,16 @@ a sign-in, a secret, a paid or destructive approval, or a product decision.
 - **wrangler** 4.151.1 (`app/node_modules`): OAuth login on Support@ (`workers` write, `connectivity`
   admin, `zone` read; it warns that some scopes are missing), as of 2026-11-05 20:00 UTC. It can create
   Tunnels but not DNS records. Use it to read (`npx wrangler deployments list`, `npx wrangler secret list`,
-  `npx wrangler queues list`); never `wrangler deploy` by hand; ask before `wrangler tail`.
+  `npx wrangler queues list`): **in `app/` these read the development Worker unless they say
+  `--config wrangler.production.jsonc`** (ADR-101). Never `wrangler deploy` production by hand; ask before
+  `wrangler tail`.
 - **Claude's own connectors** (2026-11-05/06): the Cloudflare tool reaches only the personal account
   (17 Workers, most of them other projects); the Supabase tool sees two unrelated projects, not this one;
   Notion is the owner's personal workspace with no teams.
 - **SSH keys on the owner's PC** (`~/.ssh`): `contabo_ed25519` (the agent's key for Contabo, created
   2026-11-02, `SHA256:YAwks5J4h6q11dddMWCSsK5Qs/GQub45dvgps55rdw4`), `uwu_aws_ed25519` (the AWS server)
   and `rf_deploy`. Never read a private key.
-- **Local Worker checks:** `npm run cf:build`, then `wrangler dev` with
+- **Local Worker checks:** `npm run cf:build`, then `wrangler dev --config wrangler.production.jsonc` with
   `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false`. Never run the scheduled or queue handler, nor sign an
   internal call, locally: `app/.env.local` holds the production Supabase keys and the production vault key
   (measured 2026-11-05). A Worker typecheck counts only from a clean clone without env files (`ME-58`).

@@ -35,9 +35,8 @@ import type { RunStatus } from '@/lib/workspace/types';
  * filler verbs, one concrete claim per line.
  */
 
+/** Sign-up and sign-in are not here: a button asks the deployment where they are (`SiteLinks.tsx`). */
 export const SITE_URLS = {
-  signup: 'https://dashboard.uwumat9.com/signup',
-  login: 'https://dashboard.uwumat9.com/login',
   contact: '/contact',
   email: 'Support@UwUMat9.com',
 } as const;

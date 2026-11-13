@@ -21,6 +21,11 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /**
  * fetch with retry-on-transient-error.
  * Cast to the DOM `fetch` type so it drops into `@supabase/ssr`'s `global.fetch`.
+ *
+ * It stops as soon as the caller's own signal has fired (its time limit, or it
+ * left): every further try would be refused before it is sent, and waiting
+ * between such tries only kept the caller for seconds past the limit it set.
+ * A time limit fires as a `TimeoutError`, which carries no code this list names.
  */
 export const resilientFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const attempts = 6
@@ -34,7 +39,9 @@ export const resilientFetch = (async (input: RequestInfo | URL, init?: RequestIn
       // Retry network/DNS blips ("fetch failed" often has no code); bail on clear
       // client errors (bad URL, caller abort).
       if (code && NON_TRANSIENT_CODES.has(code)) throw error
-      await delay(Math.min(2000, 250 * 2 ** attempt))
+      if (init?.signal?.aborted) throw error
+      // no wait after the last try: nothing follows it
+      if (attempt < attempts - 1) await delay(Math.min(2000, 250 * 2 ** attempt))
     }
   }
   throw lastError

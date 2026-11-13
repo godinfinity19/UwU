@@ -61,18 +61,21 @@ hosts answer. From a terminal: `gh workflow run deploy.yml --ref main -f confirm
 It needs four repository secrets, set once (`docs/OWNER_TASKS.md` د-٦): `CLOUDFLARE_API_TOKEN`
 (template "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`, `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The Worker lands on the account named by `account_id` in
-`app/wrangler.jsonc` (the company's account, ADR-095), whatever `CLOUDFLARE_ACCOUNT_ID` says
+`app/wrangler.production.jsonc` (the company's account, ADR-095), whatever `CLOUDFLARE_ACCOUNT_ID` says
 (read in wrangler's code, not yet seen in a run). The token set on 2026-10-22 predates that move,
 so a token scoped to that account replaces it first (`docs/OWNER_TASKS.md` د-٢٩), and no Deploy
 runs before then (`ISSUES.md` `INF-14`).
 
-A deploy from a laptop still runs — `cd app && npm run cf:build && npm run cf:deploy` with a
-`wrangler login` — but it ships whatever is on that disk, committed or not, and OpenNext bakes the
-local `.env*` files into the bundle (`ISSUES.md` `SEC-48`), so since ADR-095 production is never
-deployed that way. Never deploy from the cloud sandbox: it cannot reach Google Fonts and its builds carry
+Production is never deployed from a laptop (ADR-095): it would ship whatever is on that disk,
+committed or not, and OpenNext bakes the local `.env*` files into the bundle (`ISSUES.md` `SEC-48`), so
+`npm run cf:deploy` stops anywhere but a GitHub runner. Work that is not merged goes to the development
+environment instead (ADR-101): `cd app && npm run cf:deploy:dev` publishes the checked-out commit to its
+own Worker on workers.dev. `app/wrangler.jsonc` is that Worker; production's file is
+`app/wrangler.production.jsonc`, and a wrangler command for production names it. Never deploy from the cloud sandbox: it cannot reach Google Fonts and its builds carry
 mocked font files (`ISSUES.md` §3).
 
-Secrets are Worker secrets (`wrangler secret put …`); local ones live in `app/.dev.vars`, which
+Secrets are Worker secrets (`wrangler secret put …`, which in `app/` sets the development Worker's unless
+it says `--config wrangler.production.jsonc`); local ones live in `app/.dev.vars`, which
 must never be committed. `scripts/deploy.ps1` and `/root/reels/.env` belong to the stopped VPS
 and are kept only as history.
 

@@ -27,3 +27,17 @@ export function appUrl(): string {
 export function dashboardUrl(): string {
   return publicOrigins().dashboard || appUrl();
 }
+
+/** Where a deployment's sign-up and sign-in pages are. */
+export type AccountLinks = { readonly signup: string; readonly login: string };
+
+/**
+ * The addresses the public site's buttons use: on the dashboard's host when the
+ * deployment has one, paths on the host that was asked when one host serves
+ * both halves. Asked of the deployment and never written as a constant, so the
+ * development environment does not send its visitor to production (ADR-101).
+ */
+export function accountLinks(): AccountLinks {
+  const origin = dashboardUrl();
+  return { signup: `${origin}/signup`, login: `${origin}/login` };
+}

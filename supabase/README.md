@@ -1,14 +1,20 @@
 # Supabase — schema, RLS & seed
 
 Apply order: **every file in `migrations/` in numeric order** (`0001_schema.sql`
-→ … → `0018_broker_server_writes.sql`), then `seed.sql`. Do not hand-pick a subset —
+→ … → `0019_run_progress.sql`); skip `seed.sql` until `BUG-23` closes (below). Do not hand-pick a subset —
 later migrations amend earlier ones (e.g. 0003 adds `n8n_connections`, 0005 the
 `org_secrets` vault, 0013 organizations, 0014 row-level role enforcement, 0016 the
 workspace tables, 0017–0018 server-only writes). `checks/after-0018.sql` confirms the
-last three: one row of five `true`. Production may lack `0015` (a column on the clip-era
+last three: one row of five `true`; `checks/after-0019.sql` confirms 0019 with one row of four, and is read
+**before** the Deploy that reads its column: a migration goes on first, then the code that reads it (ADR-102). Production may lack `0015` (a column on the clip-era
 `posts`, `docs/OWNER_TASKS.md` د-٧): since ADR-061 nothing needs it, and applying it is harmless.
-⚠️ The owner applies migrations by pasting them into Supabase SQL Editor —
-no automation runs DDL.
+⚠️ A migration reaches production only with the owner's word: he pastes it into Supabase SQL Editor, or the
+session's Supabase connection applies it when he says so (ISSUES §3 «Supabase DDL»).
+⚠️ **A migration that creates a table writes its own grants**: `grant select, insert, update, delete … to
+service_role` and `revoke all … from anon, authenticated`. Supabase announced that new tables stop getting the
+three API roles by default (new projects from 2026-05-30, existing ones from 2026-10-30); production still had
+the old default on 2026-11-12. `app/src/test/sql/default-privileges.test.ts` runs every migration after 0019
+under both defaults.
 ⚠️ **On a fresh database `seed.sql` fails today** (`23503` on `content_profile_org_fk`, measured
 2026-11-06 on PGlite after all 18 migrations; ISSUES `BUG-23`): it writes rows for the demo org, and
 nothing creates that org on an empty database. Skip it until `BUG-23` closes; nothing on `main` reads
@@ -17,7 +23,7 @@ the tables it fills.
 ## Option A — Supabase Cloud (default, easiest)
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor** → paste and run every `migrations/*.sql` in numeric
-   order, then `seed.sql`
+   order (not `seed.sql`, `BUG-23`)
 3. In **Project Settings → API**, copy:
    - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -30,7 +36,6 @@ the tables it fills.
 ## Option B — Supabase CLI (self-host / local)
 ```bash
 supabase db reset            # applies migrations in ./migrations
-psql "$DATABASE_URL" -f seed.sql
 ```
 
 ## Notes

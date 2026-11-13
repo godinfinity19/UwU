@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { sitePageMetadata } from '@/app/_site/metadata'
 import { engineNamesIn, joinNames } from '@/lib/engines/names'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
+import { accountLinks } from '@/lib/urls'
 
 export const metadata: Metadata = sitePageMetadata('/about')
 
@@ -31,7 +32,7 @@ const CONTENT_EN = `<h1>About UwUMat9</h1>
 
 <h2>The company</h2>
 <p>UwUMat9 is built by <strong>UwU Technologies LLC</strong>, a single-member company whose founder is its sole member and manager. Today that founder is the whole team: design, engineering and support. A message to <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> is read by the person who builds the product.</p>
-<p><a href="https://dashboard.uwumat9.com/signup">Start free</a> · <a href="/contact">Contact us</a></p>`
+<p><a href="{signup}">Start free</a> · <a href="/contact">Contact us</a></p>`
 
 const CONTENT_AR = `<h1>عن UwUMat9</h1>
 <p>الأتمتة قادرة على تشغيل أي جزء تقريبًا من العمل: الطلبات والتذكيرات والتقارير والمتابعات، ولا تزال تحتاج مبرمجًا لإعدادها. وُجد UwUMat9 ليغيّر من يستطيع استخدامها: صاحب العمل يشرح هدفه، ويربط حساباته في خطوات واضحة قليلة، ويحصل على أتمتة يشغّلها ويراقبها، دون أن يتعلّم العُقد أو بروتوكولات الويب أو واجهات البرمجة.</p>
@@ -52,12 +53,28 @@ const CONTENT_AR = `<h1>عن UwUMat9</h1>
 
 <h2>الشركة</h2>
 <p>يبني UwUMat9 شركة <strong>UwU Technologies LLC</strong>، وهي شركة ذات عضو واحد مؤسّسها هو عضوها الوحيد ومديرها، وهو اليوم فريقها كله: التصميم والهندسة والدعم. الرسالة إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> يقرؤها من يبني المنتج نفسه.</p>
-<p><a href="https://dashboard.uwumat9.com/signup">ابدأ مجانًا</a> · <a href="/contact">تواصل معنا</a></p>`
+<p><a href="{signup}">ابدأ مجانًا</a> · <a href="/contact">تواصل معنا</a></p>`
+
+/** A value for an HTML attribute: the prose is set as markup, so a character that closes the attribute is escaped. */
+function attribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * The prose with this deployment's sign-up address in place of `{signup}`
+ * (`accountLinks`, ADR-101). The address comes from the deployment's own
+ * configuration, never from a visitor, and is still escaped: the prose is set
+ * as markup. A function, so a `$` in it is not read as a replacement pattern.
+ */
+function withLinks(html: string): string {
+  const signup = attribute(accountLinks().signup)
+  return html.replaceAll('{signup}', () => signup)
+}
 
 export default function AboutPage() {
   return (
     <SitePageShell>
-      <BilingualProse en={CONTENT_EN} ar={CONTENT_AR} />
+      <BilingualProse en={withLinks(CONTENT_EN)} ar={withLinks(CONTENT_AR)} />
     </SitePageShell>
   )
 }
