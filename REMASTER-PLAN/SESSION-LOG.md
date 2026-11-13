@@ -5956,3 +5956,39 @@ entries:
       setting is the owner's to change; it is now an offer in d-39, done on his word.
     evidence: the Deploy's routes request named account 453f; OWNER_TASKS d-29 and d-39.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · after the deploy — a row whose condition was already met
+
+```yaml
+entries:
+  - kind: mistake
+    what: PRD-18 stayed open as high after its own closing condition was met.
+    why: >-
+      The row said it closes when the first content-repost run downloads through the bought address, and runs 7, 14
+      and 16 did that on 2026-11-13. I wrote those runs into W-56, the changelog and the roadmap without going back
+      to the row that waited for them, so the register kept saying the download route was undecided. Found while
+      reading the register for the closing report. Recorded as ME-97.
+    evidence: ISSUES PRD-18, its closing sentence; W-56; the changelog's line on run 16; OWNER_TASKS d-31.
+  - kind: decision
+    what: PRD-18 is closed in the register as CL-109, in the same pull request as the other register updates.
+    why: >-
+      The register is this session's to write (ADR-047), the condition is a fact already measured, and the row's
+      last line, the proxy password, was done on 2026-11-12. What remains of it lives in rows of its own (W-45,
+      W-56, INF-18), so nothing open is lost.
+    evidence: ISSUES CL-109; OWNER_TASKS d-31; pull request 13.
+  - kind: measurement
+    what: The search the ME-97 lesson first named would not have found PRD-18 itself, so the lesson names the bare word.
+    why: >-
+      Tried before writing it down. PRD-18 said its condition in bold around the verb, so a search for the verb with
+      the word after it misses the row; the verb alone finds it, among ten lines a reader can sort by eye. The one
+      line the narrow search did find was the deploy row below, itself out of date.
+    evidence: git grep on ISSUES.md at c0eedc7 with both patterns (the narrow one finds line 149 only, the bare verb ten lines with PRD-18).
+  - kind: measurement
+    what: The owner's main checkout is on main, 39 commits behind origin, so it still lacks the deploy gate.
+    why: >-
+      Section 3's deploy row said that trap closes when the merge reaches the checkout. The merge is on GitHub, the
+      checkout has not pulled it, and its wrangler.jsonc still names production. The row also still named the
+      .open-next bundle deleted on 2026-11-12 (d-36), corrected in this commit. Pulling is put to the owner, because
+      the checkout is his and may be in use.
+    evidence: git status of the main checkout (behind 39, untracked files only); OWNER_TASKS d-36.
+```
