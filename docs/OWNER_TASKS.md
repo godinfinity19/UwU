@@ -1028,7 +1028,7 @@ Business Account → Public Profile → اطلب **allowlist** للـPublic Prof
 2. **من «App settings» ← «Basic»:** ابعتلي الـApp ID في الشات (ده مش سر). والـApp Secret حطه بنفسك كـsecret اسمه `META_APP_SECRET`: من Cloudflare ← Workers ← `uwumat9-app` ← Settings ← Variables and Secrets ← Add ← Type: Secret.
 3. **في منتج الدخول** (Facebook Login أو Facebook Login for Business): «Valid OAuth Redirect URIs» لازم يكون فيها `https://dashboard.uwumat9.com/auth/facebook/callback`. ولو التطبيق فيه Facebook Login for Business، اعمل configuration نوعها «User access token» وفيها الصلاحيات الست: `pages_show_list` و`pages_read_engagement` و`pages_manage_posts` و`instagram_basic` و`instagram_content_publish` و`business_management`، وابعتلي رقمها.
 4. **حساب Instagram بتاعك يبقى Professional** (Business أو Creator) **ومربوط بصفحة Facebook** اللي هتنشر عليها.
-5. **بعد الدمج والنشرة (بكلمتك):** من لوحة التحكم ← «النشر» ← «اربط Facebook وInstagram». وبعدين من كارت المقاطع ← «انشر» على مقطع.
+5. **بعد الدمج والنشرة (بكلمتك):** من لوحة التحكم ← «النشر» (في الشريط الجانبي تحت «المؤسسة»، وعلى الموبايل من القائمة اللي فوق) ← «اربط Facebook وInstagram». وبعدين من كارت المقاطع ← «انشر» على مقطع.
 
 ⚠️ **الـApp Secret وأي توكن ماتبعتهمش في الشات.**
 

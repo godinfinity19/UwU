@@ -30,7 +30,6 @@ export const NAV: NavGroup[] = [
       { href: '/overview', labelKey: 'nav.overview', icon: 'dashboard', keywords: ['overview', 'home', 'نظرة', 'الرئيسية'] },
       { href: '/engines', labelKey: 'nav.engines', icon: 'automations', keywords: ['n8n', 'make', 'zapier', 'albato', 'connect', 'محرك', 'ربط'] },
       { href: '/workflows', labelKey: 'nav.workflows', icon: 'branch', owns: ['/workflows'], keywords: ['templates', 'catalogue', 'قوالب', 'مسار'] },
-      { href: '/publishing', labelKey: 'nav.publishing', icon: 'send', keywords: ['facebook', 'instagram', 'publish', 'accounts', 'نشر', 'حسابات'] },
       { href: '/runs', labelKey: 'nav.runs', icon: 'history', keywords: ['executions', 'history', 'تنفيذ', 'سجل'] },
       { href: '/servers', labelKey: 'nav.servers', icon: 'server', keywords: ['vps', 'managed', 'hosting', 'خادم', 'استضافة'] },
     ],
@@ -38,6 +37,8 @@ export const NAV: NavGroup[] = [
   {
     labelKey: 'nav.group.org',
     items: [
+      // the accounts an organisation publishes to, connected once for all its workflows (ADR-107); the workspace group is the phone's dock of five
+      { href: '/publishing', labelKey: 'nav.publishing', icon: 'send', keywords: ['facebook', 'instagram', 'publish', 'accounts', 'نشر', 'حسابات'] },
       { href: '/team', labelKey: 'nav.team', icon: 'team', owns: ['/team'], keywords: ['members', 'roles', 'invite', 'فريق', 'أدوار'] },
       { href: '/billing', labelKey: 'nav.billing', icon: 'credits', keywords: ['plan', 'invoice', 'price', 'فوترة', 'خطة'] },
       { href: '/settings', labelKey: 'nav.settings', icon: 'settings', keywords: ['organization', 'slug', 'إعدادات', 'مؤسسة'] },

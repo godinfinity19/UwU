@@ -6106,3 +6106,54 @@ entries:
       resumable upload is open, and only his dashboard can say. Nothing in it changes without his word.
     evidence: OWNER_TASKS d-40; the browser tab left on developers.facebook.com.
 ```
+
+## 2026-11-13 · claude/meta-publishing · the phone's dock, a build swapped under the gate, and the gate green
+
+```yaml
+entries:
+  - kind: mistake
+    what: The Publishing page went into the workspace group as a sixth item, and that group is also the phone's dock of five.
+    why: >-
+      The comment over MOBILE_NAV in lib/nav.ts says the dock is the workspace group and no more, and I did not read
+      it. At 390 px in English, "Workflows" and "Publishing" spilled 3 px out of their buttons on every dashboard
+      page, 96 findings in the UI gate's pages group, and the branch had been pushed before the gate finished.
+      Recorded as ME-99.
+    evidence: the gate's pages group on 96dd869 (584 checked, 96 findings); app/src/lib/nav.ts.
+  - kind: decision
+    what: Publishing moved to the organisation group, beside Team, Billing and Settings, and a test holds the dock to five.
+    why: >-
+      Its accounts are connected once for the whole organisation and every workflow publishes through them, which
+      is what that group holds. On a phone the group is the top bar's menu (Topbar.tsx reads NAV[1]), so the page
+      stays one tap away. lib/nav.test.ts fails when the dock grows past five or a destination is listed twice.
+    evidence: app/src/lib/nav.ts; app/src/lib/nav.test.ts (2 tests); graphify explain MOBILE_NAV (one importer, MobileNav.tsx).
+  - kind: rejected
+    what: Keeping Publishing in the dock by swapping out another workspace item, narrowing the labels, or letting the dock scroll.
+    why: >-
+      Which five destinations a phone shows is a design decision (ADR-062 keeps the dock to the workspace group),
+      not a fix to make on the way; smaller words on a phone's main controls trade legibility for one destination;
+      and a dock that scrolls hides what is past its edge.
+    evidence: ADR-062; CLAUDE.md, the Phones rule; app/src/components/shell/MobileNav.tsx.
+  - kind: mistake
+    what: I ran check-dead-classes without --no-build while the UI gate ran against next start on app/.next.
+    why: >-
+      The script rebuilt app/.next under the running server, without ui.yml's variables and without the design
+      preview, so nothing the gate said after that could be trusted. ISSUES §3 already names this trap, and ME-93
+      was the same slip earlier the same day. The gate was cancelled within two minutes, the build redone with
+      ui.yml's variables, and the gate run again from the start. Recorded as ME-100, and the §3 row now gives the
+      order of steps.
+    evidence: the script's log (it runs npm --prefix app run build; 0 dead classes); the cancelled gate job.
+  - kind: measurement
+    what: The whole UI gate passed on the fixed build, with no finding in any group.
+    why: >-
+      pages 584 checked, contrast 292, motion 6, dialogs 22 (the publish dialog and the disconnect confirmation
+      among them), menus 4 and sheets 4, all with 0 findings, on next start with ui.yml's placeholder variables.
+      Before it, 999 app tests in 106 files passed, typecheck and lint were clean, and no class was dead.
+    evidence: npm run ui:check output (6 groups, 0 findings); vitest 999 passed; tsc and next lint clean.
+  - kind: measurement
+    what: The owner's Meta developer account was still signed out in the in-app browser.
+    why: >-
+      developers.facebook.com/apps/ answered "Page Not Found", which is what it shows a visitor who is not signed
+      in, after a reload. Reading the app's settings waits for his sign-in, and nothing there is changed without
+      his word.
+    evidence: the in-app browser tab on developers.facebook.com/apps/, reloaded.
+```
