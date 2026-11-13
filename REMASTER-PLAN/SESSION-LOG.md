@@ -5919,3 +5919,40 @@ entries:
       something to change to turn a check green before a release.
     evidence: .nvmrc; CLAUDE.md stack notes.
 ```
+
+## 2026-11-13 · claude/akhbar-360b68 · the end of the afternoon — merged, deployed, and a routes step the token could not take
+
+```yaml
+entries:
+  - kind: decision
+    what: Pull request 2 was merged into main with a merge commit once its five checks passed on fc37d99.
+    why: >-
+      The owner's three words covered the merge and the Deploy, and nothing the checks or the review left open stood
+      in the way. A merge commit keeps the branch's commits, which the registers name by hash.
+    evidence: PR 2 merged as 6c16597; gh pr checks (code, memory, secrets, verify, GitGuardian).
+  - kind: measurement
+    what: Main's secrets check went red once, on exactly the four old test names INF-15 predicted.
+    why: >-
+      The push of a merge scans every commit of the branch again. Its findings were read by detector, commit, file
+      and line, never by value, so a real secret beside the known ones could not have hidden among them.
+    evidence: CI run 43421731045, job secrets (efa00e3 and 9dfa9a6; gitleaks found nothing).
+  - kind: measurement
+    what: The Deploy put 6c16597 live and failed on the Worker's routes, which the token may not edit.
+    why: >-
+      Every gate passed on the build that ships (the UI gate took 26 min 52 s of the job's 40), and wrangler uploaded
+      the Worker and its cron and queue triggers before its routes request answered No access. The routes on
+      Cloudflare were the same three in another order, so both hosts serve the new commit.
+    evidence: Deploy run 43421777818 (the step's log); /api/health on dashboard.uwumat9.com and uwumat9.com.
+  - kind: decision
+    what: The skipped smoke was run by hand with deploy.yml's own commands, and the Deploy was not run again.
+    why: >-
+      Running it again would hit the same routes step and change nothing that serves. The permission is the owner's
+      to give, so it went to his tasks as d-39 with the steps, and INF-19 says to smoke by hand until then.
+    evidence: the manual smoke (site 200, health 6c16597, robots names the sitemap, noindex on the dashboard, www 301, clips route 401); OWNER_TASKS d-39.
+  - kind: rejected
+    what: Changing the CLOUDFLARE_ACCOUNT_ID repository secret before the Deploy, as the owner's tasks once said I would.
+    why: >-
+      The request went to the account named in the Wrangler file regardless, as the log shows, and a repository
+      setting is the owner's to change; it is now an offer in d-39, done on his word.
+    evidence: the Deploy's routes request named account 453f; OWNER_TASKS d-29 and d-39.
+```
