@@ -6211,3 +6211,42 @@ entries:
       option the owner may choose, not one I recommend.
     evidence: ADR-107; docs/research/content-repost-publishing-apis.md section 9.
 ```
+
+## 2026-11-14 · claude/meta-publishing · a new Meta app for publishing, and the branch's numbers moved
+
+```yaml
+entries:
+  - kind: decision
+    what: Publishing goes through a new use-case Meta app, "UwUMat9 Publishing", at the owner's word.
+    why: >-
+      He answered the proposal with «نعمل تطبيق جديد». Made with him in the in-app browser: app 2342941459798596 on
+      the verified ELFardous business, the Page and Instagram use cases, Facebook Login for Business with the
+      dashboard's callback and Strict Mode, the privacy, terms and data-deletion instructions pages, and the
+      configuration "Publish to Page and Instagram" (1921248172368294, a user access token with the six permissions).
+      Meta asked for his password before creating the app; he typed it himself, after a first attempt was lost when
+      the browser pane closed. Both ids are plain variables in wrangler.production.jsonc, recorded as ADR-108's
+      amendment.
+    evidence: the app's dashboard and settings read back after saving; npm run deploy:test (63 passing).
+  - kind: measurement
+    what: Meta calls the Instagram setup with Facebook login legacy and recommends its Unified login.
+    why: >-
+      The Instagram use case page says the Unified login setup is the recommended one and the only one getting new
+      features, while the Facebook login setup still works. The code rests on the Facebook login setup, so it stays
+      until the first Reel is published, and the features that come next decide. Registered as W-71.
+    evidence: the new app's Instagram use case page, both setup tabs, read 2026-11-14.
+  - kind: mistake
+    what: I started the dependency session with a brief that told it to keep ISSUES, CHANGELOG and the session log current, while this branch wrote the same files.
+    why: >-
+      Both took ADR-107, W-68 and ME-99 the same day, and that session merged first, so this branch moved its
+      numbers in 37 files (ADR-108, W-70, ME-100 to ME-102) and its commit messages keep the old ones. ADR-047 says
+      one writer per memory file. Recorded as ME-103, with the rule that a parallel session either leaves the
+      registers to the branch that owns them or gets a reserved range written in the banner first.
+    evidence: the session's brief in this conversation; origin/main's ISSUES banner; git grep before and after the rename.
+  - kind: decision
+    what: This branch renumbers, not main.
+    why: >-
+      main's numbers are merged and named by merged commits, and this branch is not merged yet. The earlier blocks
+      of this log keep ADR-107, W-68 and ME-99 to ME-101 as written, because the log is append-only; this entry and
+      the ISSUES banner are the map from the old numbers to the new ones.
+    evidence: ISSUES, the "read before any numbering" entry of 2026-11-14.
+```

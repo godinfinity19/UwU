@@ -211,7 +211,7 @@ export function contaboSettings(): ContaboSettings {
   }
 }
 
-/* ── the Meta app publishing goes through (ADR-107) ───────────────────────── */
+/* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
 
 export type MetaSettings =
   | { ok: true; appId: string; appSecret: string; loginConfigId: string | null }

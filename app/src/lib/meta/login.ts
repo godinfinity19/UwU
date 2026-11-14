@@ -7,7 +7,7 @@ import { GRAPH_VERSION, graphCall, metaOk, type MetaAuth, type MetaResult } from
 /**
  * ── Signing in with Meta, and the Pages it opens ─────────────────────────────
  *
- * One sign-in serves Facebook and Instagram (ADR-107, from the clip era's Path A, ADR-030): the person allows
+ * One sign-in serves Facebook and Instagram (ADR-108, from the clip era's Path A, ADR-030): the person allows
  * the app, the code becomes a long-lived user token, and that token lists the Pages they manage, each with
  * its own token and the Instagram professional account linked to it. A Page's token publishes to the Page and
  * to that account, and it does not expire while the user token it came from was long-lived.

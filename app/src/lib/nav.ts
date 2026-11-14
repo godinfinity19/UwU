@@ -37,7 +37,7 @@ export const NAV: NavGroup[] = [
   {
     labelKey: 'nav.group.org',
     items: [
-      // the accounts an organisation publishes to, connected once for all its workflows (ADR-107); the workspace group is the phone's dock of five
+      // the accounts an organisation publishes to, connected once for all its workflows (ADR-108); the workspace group is the phone's dock of five
       { href: '/publishing', labelKey: 'nav.publishing', icon: 'send', keywords: ['facebook', 'instagram', 'publish', 'accounts', 'نشر', 'حسابات'] },
       { href: '/team', labelKey: 'nav.team', icon: 'team', owns: ['/team'], keywords: ['members', 'roles', 'invite', 'فريق', 'أدوار'] },
       { href: '/billing', labelKey: 'nav.billing', icon: 'credits', keywords: ['plan', 'invoice', 'price', 'فوترة', 'خطة'] },

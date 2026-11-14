@@ -388,7 +388,7 @@ const en = {
   'clips.why.unexpected': 'Something unexpected went wrong.',
   'clips.why.other': 'It stopped: {word}',
 
-  // publishing (ADR-107)
+  // publishing (ADR-108)
   'pub.title': 'Publishing',
   'pub.lede': 'The accounts your clips are published to. Each is signed in once; its key is kept encrypted with us and never goes to your server.',
   'pub.meta.title': 'Facebook and Instagram',
@@ -1174,7 +1174,7 @@ const ar = {
   'clips.why.unexpected': 'حدث خطأ غير متوقّع.',
   'clips.why.other': 'توقّف: {word}',
 
-  // النشر (ADR-107)
+  // النشر (ADR-108)
   'pub.title': 'النشر',
   'pub.lede': 'الحسابات التي تُنشر عليها مقاطعك. يُسجَّل الدخول لكل حساب مرة واحدة، ويُحفظ مفتاحه مشفّرًا لدينا ولا يذهب إلى خادمك أبدًا.',
   'pub.meta.title': 'Facebook وInstagram',

@@ -20,7 +20,7 @@ import type { PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect } from './actions';
 
 /**
- * The accounts clips are published to (ADR-107): Meta's sign-in, the choice of a Page when the person manages
+ * The accounts clips are published to (ADR-108): Meta's sign-in, the choice of a Page when the person manages
  * several, and the accounts connected. Every control calls a server action that checks the role again; the
  * page only offers what `can()` allows. No token reaches this component: an account is its name and state.
  */

@@ -20,7 +20,7 @@ import type { RunPublishing } from './publish-actions';
 /**
  * ── A clip, published to the organisation's accounts ─────────────────────────
  *
- * Under each clip: where it went and how it stands, and "Publish" for a role that may (ADR-107). The page
+ * Under each clip: where it went and how it stands, and "Publish" for a role that may (ADR-108). The page
  * asks Meta again every fifteen seconds while a Reel is on its way and the tab is shown; the server moves an
  * Instagram container no faster than once a minute, as Meta asks.
  */

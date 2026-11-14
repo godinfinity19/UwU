@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, type TestUser } from './harness'
 
 /**
- * Where a clip is published, and what was (migration 0020, ADR-107), as Postgres itself decides it.
+ * Where a clip is published, and what was (migration 0020, ADR-108), as Postgres itself decides it.
  *
  * A destination's row holds a platform token, so no client role may read it, let alone write it: a signed-in
  * member holds a session JWT and the public anon key and can talk to PostgREST directly. The server reads and

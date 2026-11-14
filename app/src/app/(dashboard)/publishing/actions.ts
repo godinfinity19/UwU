@@ -27,7 +27,7 @@ import { isFailure, session } from '../engines/access';
  *
  * Each action checks `publishing.manage` on the server first: hiding a button hides nothing, and a server
  * action is a public endpoint. A token never leaves the server: the dialog's address goes to the browser,
- * the code comes back to the callback, and the choice of a Page is a Page's id (ADR-107).
+ * the code comes back to the callback, and the choice of a Page is a Page's id (ADR-108).
  */
 
 const PATH = '/publishing';

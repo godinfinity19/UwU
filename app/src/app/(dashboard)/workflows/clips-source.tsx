@@ -9,7 +9,7 @@ import { checkClipsReady, readClips } from './clips-actions';
 import { clipFiles, readinessOf, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { advancePublications, publishClip, readPublishing, type PublishOutcome, type RunPublishing } from './publish-actions';
 
-/** Where a run's publishing is read, a clip is published, and what Meta is processing is moved on (ADR-107). */
+/** Where a run's publishing is read, a clip is published, and what Meta is processing is moved on (ADR-108). */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
   readonly publish: (input: {

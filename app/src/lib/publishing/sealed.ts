@@ -7,7 +7,7 @@ import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 /**
  * ── A value the browser carries and only this server reads, until it ends ───
  *
- * Meta's sign-in leaves the dashboard and comes back (ADR-107): the state that proves the answer is the one
+ * Meta's sign-in leaves the dashboard and comes back (ADR-108): the state that proves the answer is the one
  * we asked for, and, while a person chooses among several Pages, the user token that lists them, wait in a
  * cookie for a few minutes. Sealed with the same AES-256-GCM envelope as every stored token, with its end
  * inside it, so a cookie kept past its time, edited, or carried from another installation reads as nothing.

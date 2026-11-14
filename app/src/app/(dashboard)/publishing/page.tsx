@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 const OUTCOMES: readonly MetaOutcome[] = ['connected', 'choose', 'none', 'denied', 'failed'];
 
 /**
- * The accounts clips are published to, read on the server for the person's organisation (ADR-107): the
+ * The accounts clips are published to, read on the server for the person's organisation (ADR-108): the
  * accounts connected, and the Pages waiting to be chosen from when a sign-in left several. The word Meta's
  * callback sent the person back with (`?meta=`) is shown once, as one of ours.
  */

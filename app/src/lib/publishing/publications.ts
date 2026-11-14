@@ -8,7 +8,7 @@ import type { PublicationRow, PublicationStatus } from '@/types/db';
 /**
  * ── What was published, where ────────────────────────────────────────────────
  *
- * One row per clip per account (migration 0020, ADR-107), unique on the two, so a clip reaches an account
+ * One row per clip per account (migration 0020, ADR-108), unique on the two, so a clip reaches an account
  * once. A failed one is tried again in its own row; any other is left as it is. The server's only: every
  * function creates the service-role client itself and filters by the organisation it is given.
  */

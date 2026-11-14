@@ -5,7 +5,7 @@ import { ALL_NAV, MOBILE_NAV, NAV } from './nav';
 /**
  * The navigation's one list, read by the rail, the phone's dock, the palette and the condensed title. The dock is
  * the workspace group: at 390 px five labels fit, and a sixth makes two of them spill out of their buttons (the UI
- * gate's `pages` group found "Workflows" and "Publishing" 3 px too wide on 2026-11-13, ISSUES `ME-99`).
+ * gate's `pages` group found "Workflows" and "Publishing" 3 px too wide on 2026-11-13, ISSUES `ME-100`).
  */
 
 describe('the navigation', () => {

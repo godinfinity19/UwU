@@ -77,7 +77,7 @@ function PasswordPreview(): JSX.Element {
 const PUB_PAGE = 'a0000000-0000-4000-8000-000000000001';
 
 /**
- * Publishing (ADR-107): a Page and its Instagram account connected, a second Page whose sign-in Meta no longer
+ * Publishing (ADR-108): a Page and its Instagram account connected, a second Page whose sign-in Meta no longer
  * accepts, and a sign-in that left three Pages to choose from, one the person cannot publish on. Empty: nothing
  * connected and nothing waiting.
  */

@@ -4,7 +4,7 @@ import type { MemberRole } from '@/lib/org/types';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 /**
- * Where Meta returns (ADR-107), at its boundary: the cookie jar, the session, Meta's two calls and the store are
+ * Where Meta returns (ADR-108), at its boundary: the cookie jar, the session, Meta's two calls and the store are
  * stubbed. Each test is a promise the route makes: the code is taken only with the state sealed for this person in
  * this organisation, once and in time; a person who cannot connect accounts connects nothing; one Page is kept at
  * once, several wait sealed and nothing is kept; whatever happens, the person lands on the Publishing page.

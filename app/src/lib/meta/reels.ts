@@ -9,7 +9,7 @@ import { GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth,
 /**
  * ── A clip as a Reel, on a Facebook Page and on Instagram ────────────────────
  *
- * As Meta's own pages describe it on 2026-11-13 (ADR-107):
+ * As Meta's own pages describe it on 2026-11-13 (ADR-108):
  *   · a Page Reel: `video_reels` with `upload_phase=start`, the bytes to `rupload.facebook.com/video-upload`,
  *     then `video_reels` with `upload_phase=finish`; Meta then processes it, and its `status` says when it is up;
  *   · an Instagram Reel: a container (`media_type=REELS`, `upload_type=resumable`), the bytes to

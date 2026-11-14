@@ -9,7 +9,7 @@ import { oneLine } from '@/lib/text';
 /**
  * ── One call to Meta's Graph API ─────────────────────────────────────────────
  *
- * Every call publishing makes to Meta goes through here (ADR-107), so the decisions are written once:
+ * Every call publishing makes to Meta goes through here (ADR-108), so the decisions are written once:
  *   · one API version for every call; v25.0 sunsets on 2028-07-29;
  *   · a token travels as `access_token` with its `appsecret_proof`, the HMAC of the token under the app's
  *     secret, so a token that leaks is of no use to someone without the secret;

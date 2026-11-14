@@ -16,7 +16,7 @@ import { unseal } from './sealed';
  * The dashboard opens Meta's dialog with a fresh state sealed in a cookie for the callback's path; the
  * callback takes the code only with that state, from the same person in the same organisation. When the
  * person manages several Pages, their user token waits sealed in a second cookie while they choose, and
- * only the chosen Page's token is kept (ADR-107).
+ * only the chosen Page's token is kept (ADR-108).
  */
 
 export const META_STATE_COOKIE = 'uwu_meta_state';

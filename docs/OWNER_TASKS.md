@@ -1021,16 +1021,16 @@ Business Account → Public Profile → اطلب **allowlist** للـPublic Prof
 
 ### د-٤٠ · جهّز تطبيق Meta بتاعك للنشر على Facebook وInstagram ⭐⭐⭐⭐⭐ *(أُضيفت 2026-11-13)*
 
-**ليه؟** النشر على Facebook وInstagram اتبنى (`ADR-107`)، وانت اخترت تبدأ بيهم. المنصة بتنشر من خلال تطبيق Meta بتاعك، فمحتاجة رقمه وسرّه، وعنوان الرجوع اللي Meta بترجّعك عليه بعد الدخول.
+**ليه؟** النشر على Facebook وInstagram اتبنى (`ADR-108`)، وانت اخترت تبدأ بيهم. المنصة بتنشر من خلال تطبيق Meta بتاعك، فمحتاجة رقمه وسرّه، وعنوان الرجوع اللي Meta بترجّعك عليه بعد الدخول.
 
 **اتقرا يوم 2026-11-14، ومااتغيّرش أي حاجة:** تطبيقك «UwUMat9» (رقمه `3160252937508815`) شغّال (Live)، وعنوان الرجوع مضبوط بالظبط، والصلاحيات الست جاهزة لصفحاتك وحساباتك لأنك أدمن التطبيق. **بس** فيه «Facebook Login» العادي، وده يكفي Facebook لوحده: رفع Instagram بالطريقة اللي اتبنت محتاج «Facebook Login for Business»، وده مش متاح يتضاف للتطبيق ده (`PRD-26`). ورابط حذف البيانات فيه بيرد 404 (`PRD-10`).
 
 **الخطوات:**
 1. ✅ **دخلت على `developers.facebook.com` من المتصفح اللي جوّه Claude** (2026-11-14)، وأنا قريت الإعدادات من غير ما أغيّر حاجة.
-2. **اختار التطبيق اللي هننشر منه (`PRD-26`):** تطبيق جديد فيه Facebook Login for Business (المقترح)، أو «N8N Automate»، أو Facebook الأول على «UwUMat9» وInstagram بعدين.
-3. **لو تطبيق جديد، نعمله سوا في نفس المتصفح:** الاستخدامات «Manage everything on your Page» و«Manage messaging & content on Instagram» (بدخول Facebook)، وشركة ELFardous، والخصوصية `https://uwumat9.com/privacy` والشروط `https://uwumat9.com/terms` وتعليمات الحذف `https://uwumat9.com/data-deletion`، وعنوان الرجوع `https://dashboard.uwumat9.com/auth/facebook/callback`، وconfiguration نوعها «User access token» فيها الصلاحيات الست: `pages_show_list` و`pages_read_engagement` و`pages_manage_posts` و`instagram_basic` و`instagram_content_publish` و`business_management`. رقم التطبيق ورقم الـconfiguration مش أسرار، ابعتهم هنا.
-4. **الـApp Secret بتاع التطبيق اللي هننشر منه:** حطه بنفسك كـsecret اسمه `META_APP_SECRET`: من Cloudflare ← Workers ← `uwumat9-app` ← Settings ← Variables and Secrets ← Add ← Type: Secret.
-5. **رابط حذف البيانات في «UwUMat9»:** يتغيّر من «Data deletion callback URL» لـ«Data deletion instructions URL» = `https://uwumat9.com/data-deletion` (بكلمتك، تعمله انت أو أعمله أنا من المتصفح).
+2. ✅ **اخترت تطبيق جديد (`PRD-26`)** يوم 2026-11-14: «نعمل تطبيق جديد».
+3. ✅ **اتعمل سوا في نفس اليوم:** «UwUMat9 Publishing» (رقمه `2342941459798596`) على شركة ELFardous الموثّقة، بالاستخدامين، وفيه Facebook Login for Business بعنوان الرجوع، والخصوصية والشروط وتعليمات الحذف، وconfiguration «Publish to Page and Instagram» (رقمها `1921248172368294`) بالصلاحيات الست. انت كتبت الباسورد بنفسك في نافذة Meta. الرقمين اتكتبوا في إعدادات الـWorker في الكود.
+4. **الـApp Secret بتاع «UwUMat9 Publishing» (مش القديم):** من صفحة التطبيق ← App settings ← Basic ← جنب «App secret» اضغط «Show» (Meta هتطلب الباسورد)، وانسخه. وبعدين حطه بنفسك كـsecret اسمه `META_APP_SECRET`: من Cloudflare ← Workers ← `uwumat9-app` ← Settings ← Variables and Secrets ← Add ← Type: Secret. ماتبعتهوش هنا.
+5. **رابط حذف البيانات في التطبيق القديم «UwUMat9»:** النشر مابقاش بيعدّي عليه، بس الرابط لسه بيرد 404 (`PRD-10`)، فيتغيّر من «Data deletion callback URL» لـ«Data deletion instructions URL» = `https://uwumat9.com/data-deletion` (بكلمتك، تعمله انت أو أعمله أنا من المتصفح). التطبيق الجديد اتعمل بالرابط الصح من الأول.
 6. **حساب Instagram بتاعك يبقى Professional** (Business أو Creator) **ومربوط بصفحة Facebook** اللي هتنشر عليها.
 7. **قبل النشرة:** صفحتي الخصوصية وحذف البيانات لسه بيقولوا إننا مابقيناش بنتصل بفيسبوك (`PRD-24`). هكتب الفقرتين بالإنجليزي والعربي، وانت تراجعهم.
 8. **بعد الدمج والنشرة (بكلمتك):** من لوحة التحكم ← «النشر» (في الشريط الجانبي تحت «المؤسسة»، وعلى الموبايل من القائمة اللي فوق) ← «اربط Facebook وInstagram». وبعدين من كارت المقاطع ← «انشر» على مقطع.

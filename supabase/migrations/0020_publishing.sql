@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
---  0020 — where a clip is published, and what was published (ADR-107)
+--  0020 — where a clip is published, and what was published (ADR-108)
 --
 --  publishing_accounts  a destination an organisation connected: a Facebook
 --                       Page, or the Instagram professional account linked to

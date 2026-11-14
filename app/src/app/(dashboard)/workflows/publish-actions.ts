@@ -37,7 +37,7 @@ import { findClipsRun, openDoor } from './clips-access';
  * ── A clip of a run, published to the organisation's accounts ────────────────
  *
  * `publishClip` takes the clip from the engine's clip door and streams it straight into Meta's upload
- * (ADR-107): a Page Reel is started, sent and finished; an Instagram Reel's container is made and sent, and
+ * (ADR-108): a Page Reel is started, sent and finished; an Instagram Reel's container is made and sent, and
  * `advancePublications` publishes it once Meta has processed it. A clip reaches an account once: a second
  * click finds the first one's row. A Page Reel is 3 to 90 seconds; a clip outside that is not sent there.
  * What a page reads of a publication is its status, its link, and our word for a failure.

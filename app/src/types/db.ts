@@ -158,7 +158,7 @@ export type ManagedServerRow = {
   updated_at: string
 }
 
-/* ── publishing (migration 0020, ADR-107) ─────────────────────────────────── */
+/* ── publishing (migration 0020, ADR-108) ─────────────────────────────────── */
 
 export type PublishingPlatform = 'facebook' | 'instagram'
 export type PublishingAccountStatus = 'connected' | 'error'

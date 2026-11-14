@@ -5,7 +5,7 @@ import type { MemberRole } from '@/lib/org/types';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 /**
- * Publishing a clip at its boundary (ADR-107): an in-memory Supabase records every query with its filters, and the
+ * Publishing a clip at its boundary (ADR-108): an in-memory Supabase records every query with its filters, and the
  * engine's doors and Meta's calls are stubbed (`lib/meta/*.test.ts` tests those against a fake Meta). Each test is
  * a promise the actions make: the role is checked before anything happens, a clip reaches an account once, a Page
  * Reel is never sent a clip it would refuse, another organisation's account cannot be reached, a sign-in Meta no

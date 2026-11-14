@@ -43,7 +43,7 @@ export type Capability =
   /** ask for a managed server — spends the customer's money (ADR-056) */
   | 'servers.request'
   | 'settings.write'
-  /** connect or remove an account clips are published to — hands the platform its token (ADR-107) */
+  /** connect or remove an account clips are published to — hands the platform its token (ADR-108) */
   | 'publishing.manage'
   /** publish a clip to a connected account — speaks in public for the organization */
   | 'publishing.post'

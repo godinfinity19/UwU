@@ -18,7 +18,7 @@ import { seal, unseal } from '@/lib/publishing/sealed';
 import { dashboardUrl } from '@/lib/urls';
 
 /**
- * Where Meta sends a person back after they allowed the app (ADR-107). The code is taken only with the state
+ * Where Meta sends a person back after they allowed the app (ADR-108). The code is taken only with the state
  * the dashboard sealed for this person in this organisation, once: the state's cookie is spent on arrival.
  * One Page they may publish on is connected at once; several wait, with the user token sealed for ten
  * minutes, on the Publishing page. Whatever happens, the person lands on that page with a plain word for it;

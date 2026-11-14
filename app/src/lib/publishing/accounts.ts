@@ -10,7 +10,7 @@ import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform 
 /**
  * ── The accounts an organisation publishes to ────────────────────────────────
  *
- * `publishing_accounts` is the server's only (migration 0020, ADR-107): every function here creates the
+ * `publishing_accounts` is the server's only (migration 0020, ADR-108): every function here creates the
  * service-role client itself and filters by the organisation it is given, which the caller took from the
  * person's session after checking their capability. What leaves for a page is never a token.
  */

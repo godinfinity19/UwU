@@ -1,7 +1,7 @@
 /**
  * ── The Meta app's settings ──────────────────────────────────────────────────
  *
- * The app the product publishes through (ADR-107). Its id and its secret are
+ * The app the product publishes through (ADR-108). Its id and its secret are
  * required; its Facebook Login for Business configuration is optional (without
  * one, the sign-in dialog asks for the permissions itself). The id and the
  * configuration are plain variables in the Wrangler file; the secret is a
