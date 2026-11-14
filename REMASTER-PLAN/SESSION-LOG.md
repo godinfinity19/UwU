@@ -6063,6 +6063,206 @@ entries:
     evidence: git ls-tree origin/archive/reels-factory (lib/oauth, lib/publishing, auth/[platform]/callback).
 ```
 
+## 2026-11-13 · UwU/fervent-haibt-2fe061 · SEC-50 — the 36 alerts mapped, measured, and 29 closed in the dev tools
+
+```yaml
+entries:
+  - kind: measurement
+    what: Every alert was matched to the Dependabot pull requests that close it, by reading each pull request's lockfile against the alert's own version range.
+    why: >-
+      npm ls shows what is installed, not what an alert names, and SEC-50 had been worded from it. The rule used is
+      Dependabot's own: an alert stays open while any installed copy of the package is inside its range. Alone, PR 10
+      closes 10, PR 9 closes 11, PR 6 closes 4 (not the @vitest/mocker one that needs 4.1.12), PR 7 closes 3, PR 5
+      closes 2, PR 12 closes 1, and PRs 4 and 11 close none. 28 alerts have a pull request and 8 have none.
+    evidence: >-
+      gh api repos/godinfinity19/UwU/dependabot/alerts (36 open); each pull request's app/package-lock.json read from the
+      local git objects; a script applying the range rule to every copy in the lock (kept in the scratchpad, not committed).
+
+  - kind: mistake
+    what: SEC-50 had been worded from npm ls and was wrong in three places (ME-99).
+    why: >-
+      undici was placed under dotenvx when all eight alerts are under miniflare, brace-expansion was counted eight and
+      is ten, undici four and is eight, and the sentence that no pull request was tied to an alert was wrong for 28 of
+      them. It was caught because each alert was checked against each lockfile before anything was built on the row.
+    evidence: ISSUES ME-99; the 36 alert rows against the lock.
+
+  - kind: measurement
+    what: None of the twelve alerted packages is in the Worker bundle, and only postcss is reachable from the production dependencies.
+    why: >-
+      The production closure (root dependencies only) is 67 of the lockfile's 814 package copies and holds one alerted
+      package, postcss, as next's private 8.4.31. The esbuild metafile of handler.mjs lists 389 modules from six npm
+      packages, none alerted, and no postcss code (CssSyntaxError, PreviousMap) sits in the server chunks, the
+      middleware, worker.js or the assets. The UND_ERR_ hits are error-code strings in next's and our own code, not the
+      library. Two limits are stated in SEC-50: 29 postcss files sit in the intermediate trace folder, outside the
+      bundle, and what wrangler uploads was not measured, because the deploy gate stops a dry run.
+    evidence: >-
+      cf:build on main's code, then a script over .open-next/server-functions/default/handler.mjs.meta.json; a closure
+      script over the lock; grep for the markers over the build output.
+
+  - kind: measurement
+    what: Vitest 4 broke two things, and Dependabot's pull request showed only the first.
+    why: >-
+      The unit-test step failed on four .tsx suites, because Vite 8 ignores esbuild.jsx and tsconfig keeps jsx on
+      preserve, and CI stops there, so typecheck never ran. Run locally it fails as well, on a mock typed with
+      ReturnType of vi.fn, which Vitest 4 types as callable or newable. Both are fixed, the first by oxc.jsx.runtime
+      automatic and the second by typing the mock by the one function it stands for. 99 files and 944 tests pass before
+      and after.
+    evidence: >-
+      CI run 43422127657 (4 failed, 95 passed, 934 tests), reproduced locally with the same numbers; Vite's own line
+      "Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored".
+
+  - kind: decision
+    what: The branch takes pull request 13's commits in by a merge commit before any register is written, and again when that pull request grew.
+    why: >-
+      SEC-50 exists only there, and that branch's banner already spent SEC-50, INF-19, ME-97 and CL-109; writing on
+      plain main would have reused ids, which the register forbids. The first merge was clean, and the commits stay the
+      same objects when pull request 13 is merged.
+    evidence: git log origin/main..origin/claude/akhbar-360b68; the id banner on both branches.
+
+  - kind: deviation
+    what: My mistakes row was renumbered from ME-98 to ME-99 at the second merge, because pull request 13 took ME-98 and BUG-25 for another lesson while this branch was being built.
+    why: >-
+      Two sessions wrote the same register at the same time, which is the collision ADR-047 (one writer per memory
+      file) exists to stop, and a banner read at the start of the work cannot see the other branch's later rows. The
+      other session's numbers stay, mine move, and the banner now reads W-69 and ME-100. Everything that cited the old
+      number was changed in the same merge: the SEC-50 row, the ROADMAP lesson and this block. The first docs commit's
+      message still says ME-98 and is left as written.
+    evidence: git diff of the merge commit on ISSUES.md, ROADMAP.md and this file; origin/claude/akhbar-360b68 at d0065f1.
+
+  - kind: decision
+    what: The work is two stacked branches, 29 alerts in the first and the last seven in the second, each for its own pull request that the owner merges on his word.
+    why: >-
+      The first changes only dev tools, and what it does to the bundle is one copied package.json. The second changes
+      the build tools' own dependencies (next's postcss, OpenNext's glob), a different risk he may want to take later;
+      one pull request would have made the safe part wait for the risky one. The second sits on the first because both
+      change the same lockfile.
+    evidence: git log of both branches; the build comparisons in the entries below.
+
+  - kind: decision
+    what: Every version written into the lockfile is the oldest that fixes its alert, not the newest in range.
+    why: >-
+      A plain install took releases two days old, and two data packages from the same day, while the project's rule is
+      two weeks (SEC-32). The exemption for security fixes was needed nowhere, since all 67 versions the first branch
+      adds are at least 15 days old, signed by the registry and fetched from registry.npmjs.org. The lock was pinned
+      with temporary exact overrides that were removed again, and package.json was identical to the commit before
+      after each pinning.
+    evidence: the table of ages, signatures and provenance in the commit messages (lock-ages over the two lockfiles).
+
+  - kind: rejected
+    what: Merging Dependabot's pull requests one by one, smallest first.
+    why: >-
+      Four of them (4, 5, 7, 10) are 36 commits behind main, so their green CI says nothing about main. PR 9 carries ten
+      bumps (next, framer-motion, wrangler, OpenNext, pglite, tailwind and others) of which only wrangler is needed by an
+      alert, and PR 6 stops at 4.1.11 and fails. Each merge also rewrites the same lockfile, so the others would be
+      rebased one at a time.
+    evidence: gh pr list; git rev-list --count behind main for each head; the lock diffs of PRs 6 and 9.
+
+  - kind: rejected
+    what: Vitest 5.1.0, and pinning Vite 7 to keep the esbuild option.
+    why: >-
+      5.1.0 is a second major step and asks for Node 22.12, while the alerts close at 4.1.12. Staying on Vite 7 would
+      have pinned an older major only to avoid a one-line config change.
+    evidence: npm view vitest at 5.1.0 and 4.1.12 (engines, dependencies); vitest 4.1.12 accepts vite 6, 7 or 8.
+
+  - kind: measurement
+    what: A guess that the 68 files differing from main's build were only the build id was false, and the test that showed it also showed what they are.
+    why: >-
+      57 of the 68 do not contain the new build id. A second build of the same source differed in the same 68 files, by
+      a timestamp, the build id and the order of keys. The set differing from main's build is the same in the first
+      branch's state and in the second's, and the one file the change itself caused is the copy of package.json inside
+      the bundle. In the second branch postcss's 29 library files move from next/node_modules to node_modules in the
+      trace folder, and the built CSS is byte-identical to main's in both.
+    evidence: >-
+      fingerprints of the baseline and of three builds (1,690 files each); scripts listing the files that differ in one
+      state and not the other.
+
+  - kind: measurement
+    what: wrangler dev 4.153.0 served the Worker bundle, then it was stopped and no workerd process was left.
+    why: >-
+      The first branch bumps wrangler, whose miniflare and workerd run the bundle locally, so the proof of that bump is
+      that they run it. Five routes answered 200: the landing page, /api/health, a dashboard preview, /pricing and
+      /robots.txt.
+    evidence: curl against 127.0.0.1:8787 with the recipe in CLAUDE.md, then the job cancelled and the process list checked.
+
+  - kind: deviation
+    what: The tests were not run on Node 22 on Linux, which ME-96 asks for before a push.
+    why: >-
+      docker is not in the shell allowlist of this session, and the owner's policy was not loosened to get it. The pull
+      requests' CI runs Node 22 on Linux and is the judge; each branch goes to a pull request and never to main.
+    evidence: the blocked docker calls; SEC-50 in ISSUES says so.
+```
+
+## 2026-11-13 · UwU/overrides-postcss-glob · SEC-50 — the last seven, by three overrides
+
+```yaml
+entries:
+  - kind: decision
+    what: The last seven alerts are closed by three entries in an overrides block, each with the condition that removes it (ADR-107).
+    why: >-
+      No release of the package that asks for the old version closes them. next 15.5.29 pins postcss 8.4.31 exactly,
+      @opennextjs/cloudflare 1.20.17 asks glob ^13 and its @node-minify/core glob 10 (fixed from 14.0.2), and
+      typescript-estree 8.63.0 asks minimatch ^10 (fixed from 11.0.1). Dependabot cannot write an override, so the block
+      is ours to maintain, which is why each entry names the day it goes (W-69).
+    evidence: >-
+      npm view next at 15.5.29 and 16.4.6, @opennextjs/cloudflare and @opennextjs/aws at latest (dependencies);
+      ISSUES W-69 and DECISIONS ADR-107.
+
+  - kind: measurement
+    what: npm ignored a nested override for next's postcss and accepted a flat one that points at the root dependency.
+    why: >-
+      A rule shaped as next then postcss left next/node_modules/postcss 8.4.31 in the lock after two tries, an exact value
+      and the root reference, while the nested rules for glob and minimatch applied at once. The flat rule with the
+      root reference left one hoisted copy. The root postcss therefore had to be a version every consumer accepts, and
+      Vite 8.3.5 asks ^8.5.30, so the pin is 8.5.30 and not the 8.5.23 that the alerts alone would allow.
+    evidence: >-
+      scratch lockfiles of each form and the instance listing of postcss in each; npm view vite at 8.3.5
+      (dependencies).
+
+  - kind: measurement
+    what: A package nobody expected, @isaacs/nonrecursive-glob-match, arrived with minimatch 11 and was read against upstream before use.
+    why: >-
+      It was the one new package in the supply-chain table whose newest version was a week old, and it has no
+      repository field on the registry. minimatch 11.0.1's package.json at the upstream tag lists it as a dependency,
+      the repository isaacs/nonrecursive-glob-match exists and its v1.0.3 tag has the same name, version and licence,
+      so the lock sits on 1.0.3 (15 days old) and not on the 1.1.0 npm would have taken. glob 14.0.2 and path-scurry
+      3.0.0 were read the same way and match the registry's dependency lists exactly.
+    evidence: >-
+      gh api on isaacs/minimatch at v11.0.1, isaacs/node-glob at v14.0.2, isaacs/path-scurry at v3.0.0 and
+      isaacs/nonrecursive-glob-match at v1.0.3.
+
+  - kind: measurement
+    what: The built CSS is byte-identical to main's with next's private postcss gone, and the bundle's only new differences are postcss's 29 library files changing place and the copy of package.json.
+    why: >-
+      The riskiest effect of the postcss override is on Next's CSS pipeline, so the CSS was fingerprinted after the
+      override and before the Worker build overwrote it: the same two files with the same SHA-256 as main's build. The
+      Worker build then differed from main's in the same 68 files as the first branch's build did (build noise), and in
+      29 files that moved from next/node_modules/postcss to node_modules/postcss inside the intermediate trace folder,
+      which is the override at work.
+    evidence: >-
+      manifests of the baseline and of this branch's build; the script that lists files differing in one state and not
+      the other.
+
+  - kind: rejected
+    what: Dismissing the seven alerts on GitHub as not used or tolerable risk.
+    why: >-
+      It would have made the count honest with no change to the code, but it changes how the repository's security
+      standing reads, which is the owner's decision, and a fix existed that the build and bundle comparisons showed to
+      be safe. If he prefers dismissal for any of the seven, the override for that one is a single entry to remove. All
+      seven need attacker-controlled input to a build tool (the glob CLI's command option, a crafted pattern for
+      minimatch, a crafted stylesheet for postcss).
+    evidence: >-
+      the seven alerts' own advisories as GitHub returns them (GHSA-5j98-mcp5-4vw2, GHSA-3g3m-2fjr-6pw4,
+      GHSA-g3hv-75wg-m249 and the four postcss ones).
+
+  - kind: rejected
+    what: Moving next to 16 for its postcss, and waiting for @opennextjs/cloudflare or typescript-eslint to move.
+    why: >-
+      next 16 fixes the pin (8.5.23) but is a planned migration here, and Dependabot's own configuration refuses next
+      majors for that reason (ADR-064). Waiting leaves two high alerts open with no date, in tools that also run in the
+      Deploy workflow.
+    evidence: .github/dependabot.yml (the ignore rule for next majors); npm view next at 16.4.6 (dependencies).
+```
+
 ## 2026-11-13 · claude/meta-publishing · Facebook and Instagram, built and not yet live
 
 ```yaml

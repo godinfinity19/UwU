@@ -14,8 +14,10 @@ import { defineConfig } from 'vitest/config'
  * an empty module and the guarded modules (loader, rotation) stay testable.
  */
 export default defineConfig({
-  // the runtime Next uses: a component module needs no `import React` to be tested
-  esbuild: { jsx: 'automatic' },
+  // the runtime Next uses: a component module needs no `import React` to be tested. Since Vite 8 the
+  // transform is Oxc's, which ignores an `esbuild` option and takes `jsx: "preserve"` from tsconfig
+  // (Next needs it there): without this line every .tsx suite fails to parse its own JSX.
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
