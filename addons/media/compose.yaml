@@ -18,7 +18,7 @@ name: uwu-media
 services:
   media:
     build: .
-    image: uwu-media:0.2.1
+    image: uwu-media:0.2.2
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

@@ -15,6 +15,7 @@ import hmac
 import http.client
 import json
 import os
+import ssl
 import threading
 import time
 import traceback
@@ -72,9 +73,29 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-# No proxy from the environment and no redirect followed: a token or a signature goes to the address it was
-# written for, and never through the egress gateway.
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+def checked_context() -> ssl.SSLContext:
+    """How an HTTPS answer's certificate is checked: against certifi's bundle where the image carries it.
+
+    Python inside the image has no certificate store of its own, so with the default check every report failed
+    and none reached the control plane (ISSUES BUG-25); yt-dlp and ffmpeg were already given the bundle. Where
+    certifi is not installed, as where the service's core is tested, the system's own store is used.
+    """
+    try:
+        import certifi  # here and not above: the service's core runs where certifi is not installed
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+def build_opener() -> urllib.request.OpenerDirector:
+    """What sends a report. No proxy from the environment and no redirect followed: a token or a signature goes
+    to the address it was written for, and never through the egress gateway. Its HTTPS answers are checked as
+    `checked_context` says."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(),
+                                       urllib.request.HTTPSHandler(context=checked_context()))
+
+
+_OPENER = build_opener()
 
 
 def post(url: str, body: bytes, headers: dict[str, str]) -> int:
