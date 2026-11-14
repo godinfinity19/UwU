@@ -8,10 +8,12 @@ Each stage works through every clip before the next stage starts, so the bar mov
 A clip that fails a step is dropped and the others go on; the run fails only when no clip is left, with
 the plain word of the last failure. A clip is made among the working files and moved to the run's `out`
 folder, with its poster, only once its check has passed: `out` holds the kept clips and nothing else. Working
-files go when the run ends; the finished clips stay.
+files go when the run ends; the finished clips stay, and with them `clips.json`: what each clip was made from,
+in numbers and plain words, for whoever reads the server after a clip looks wrong.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -19,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
 
-from ..clips import align, framing, inspect, media, pick, render, timeline, youtube
+from ..clips import clock, framing, inspect, media, pick, render, timeline, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Work
 
@@ -28,6 +30,7 @@ SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
 LONGEST_LINK = 300
 SECTION_LEAD_SECONDS = 6.0  # a section's picture can start a few seconds after its sound (the prototype's lesson 5)
 SECTION_TAIL_SECONDS = 2.0
+FACTS_NAME = 'clips.json'
 LAYOUT = 'follow'
 POSTER_AT_SECONDS = 1.0
 POSTER_WIDTH = 540
@@ -54,6 +57,10 @@ class Clip:
     failure: str | None = None
     stage: str | None = None
     file_start: float = 0.0
+    """Where its section was asked to start and to end, in the video's seconds."""
+    file_end: float = 0.0
+    origin: float | None = None
+    """The second of the video its section's file begins at (`clock.origin`); None until the file is read."""
     facts: dict = field(default_factory=dict)
     plan: timeline.Timeline | None = None
     framing: dict = field(default_factory=dict)
@@ -104,6 +111,7 @@ class Clips:
         scratch, out, log = work.folder / WORK, work.folder / OUT, work.folder / 'tools.log'
         scratch.mkdir(parents=True, exist_ok=True)
         out.mkdir(parents=True, exist_ok=True)
+        clips: list[Clip] = []
         try:
             with work.stage('fetch-info'):
                 video = youtube.video_id(_link(work.given))
@@ -121,13 +129,14 @@ class Clips:
                 return _result(clips)
         finally:
             _keep_logs(scratch, work.folder)
+            _keep_facts(clips, work.folder)
             shutil.rmtree(scratch, ignore_errors=True)
 
     def _fetch(self, video: str, clip: Clip, duration: float, facts: Path) -> None:
         clip.folder.mkdir(parents=True, exist_ok=True)
         clip.file_start = max(0.0, clip.moment.start - SECTION_LEAD_SECONDS)
-        end = min(duration, clip.moment.end + SECTION_TAIL_SECONDS)
-        youtube.fetch_section(video, clip.file_start, end, clip.folder / 'section.mkv', self._proxy, facts=facts)
+        clip.file_end = min(duration, clip.moment.end + SECTION_TAIL_SECONDS)
+        youtube.fetch_section(video, clip.file_start, clip.file_end, clip.folder / 'section.mkv', self._proxy, facts=facts)
 
 
 def _keep_logs(scratch: Path, folder: Path) -> None:
@@ -142,17 +151,45 @@ def _keep_logs(scratch: Path, folder: Path) -> None:
             continue  # a log that cannot be kept is not the run's failure
 
 
+def _keep_facts(clips: list[Clip], folder: Path) -> None:
+    """What each clip was made from stays with the run when the working files go: where its moment and its section
+    sat in the video, where the section's file began, how its picture was framed and what its check found. Numbers
+    and plain words only, never a path or a word of the video. Without it a clip that looks wrong cannot be traced:
+    run 21's early captions were measured from the finished clip, because nothing had kept where its section began."""
+    kept = [{
+        'n': clip.n,
+        'moment': [round(clip.moment.start, 3), round(clip.moment.end, 3)],
+        'asked': [round(clip.file_start, 3), round(clip.file_end, 3)],
+        'begins': clip.origin,
+        'picture_from': clip.facts.get('picture_start'),
+        'seconds': clip.plan.output_length if clip.plan else None,
+        'tightened': clip.plan.tightened_seconds if clip.plan else None,
+        'frame': clip.framing.get('mode'),
+        'checks': clip.checks,
+        'dropped': {'stage': clip.stage, 'why': clip.failure} if clip.failure else None,
+    } for clip in clips]
+    try:
+        (folder / FACTS_NAME).write_text(json.dumps(kept, ensure_ascii=False), encoding='utf-8')
+    except OSError:
+        pass  # facts that cannot be kept are not the run's failure
+
+
 def _words(clip: Clip, words: list[dict], log: Path) -> None:
-    """YouTube's words for this section, moved onto its own sound, and the edit they make."""
-    source = clip.folder / 'src.mkv'
-    media.normalise(clip.folder / 'section.mkv', source, log=log)
+    """YouTube's words for this section, placed on its own clock, and the edit they make.
+
+    The section's file kept the video's timestamps, so its first one says which second of the video it begins at
+    (`clock.origin`); `normalise` then starts the file's clock at zero, and a word spoken at second T of the video
+    sits at T less that origin, to within a few milliseconds. A section whose clock cannot be read is dropped here.
+    """
+    section, source = clip.folder / 'section.mkv', clip.folder / 'src.mkv'
+    clip.origin = clock.origin(*media.span(section, log=log), clip.file_start, clip.file_end)
+    media.normalise(section, source, log=log)
     clip.facts = media.probe(source, log=log)
     silences = media.silences(source, log=log)
-    local = [w for w in youtube.words_in_section(words, clip.file_start, clip.facts['duration']) if not SOUND_TAG.fullmatch(w['w'])]
+    local = [w for w in youtube.words_in_section(words, clip.origin, clip.facts['duration']) if not SOUND_TAG.fullmatch(w['w'])]
     # The section's words are rounded to the millisecond; the moment's ends are rounded the same way, or a
     # subtraction's last digit could leave the first word a hair before the moment and drop it.
-    first, last = timeline.words_for(round(clip.moment.start - clip.file_start, 3), round(clip.moment.end - clip.file_start, 3), local)
-    local = align.shifted(local, align.offset(local, silences))
+    first, last = timeline.words_for(round(clip.moment.start - clip.origin, 3), round(clip.moment.end - clip.origin, 3), local)
     clip.plan = timeline.plan_timeline(clip.facts, local, silences, timeline.auto_edit(local, first, last))
     (clip.folder / 'captions.ass').write_text(clip.plan.ass, encoding='utf-8')
 

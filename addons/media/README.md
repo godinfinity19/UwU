@@ -23,7 +23,7 @@ content-repost prototype).
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, on the engine's own address only, with a token that expires |
 | `uwu_media/api.py` | The four addresses the engine may call |
 | `uwu_media/kinds/` | The kinds of run: `check` (the server check) and `clips` (a link in, clips out) |
-| `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), the words moved onto a section's speech (`align.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the render (`render.py`) and its check (`inspect.py`) |
+| `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the render (`render.py`) and its check (`inspect.py`) |
 | `stages.json` | The names a stage may have, per kind: the list this service and the control plane both read |
 | `Dockerfile`, `compose.yaml` | The image and how it sits beside an engine |
 | `install/` | The operator's interim install and run tools (ISSUES `INF-13`) |
@@ -52,6 +52,13 @@ A clips run reaches YouTube through `UWU_EGRESS_PROXY` alone. Its sections are f
 tells to check YouTube's certificate against certifi's bundle (ffmpeg checks none by default), from the facts
 the run fetched once with the address of the video's page taken out: a section that fails is dropped, and the
 page is not asked for again.
+
+A section's file keeps the video's own timestamps (ffmpeg's `-copyts`), so its first timestamp is the second of
+the video it begins at, and YouTube's words are placed by that (`clips/clock.py`): each stream begins at its own
+seek point before the asked start, the sound up to ten seconds before it, and a file whose clock restarted
+could not say how many. A section whose clock cannot be read is dropped (`no-clock`), never captioned by guess.
+What each clip was made from stays in the run's folder as `clips.json`, in numbers and plain words: its moment,
+the section asked for, the second its file began at, where its picture started, its frame and its check.
 
 Without the key, every GET and POST but `GET /healthz` is answered 401 `{"error":"unauthorized"}`, whatever
 its address: which addresses exist is not said.

@@ -50,8 +50,30 @@ def _rate(stream: dict) -> float:
     raise Failed('no-frame-rate')
 
 
+def _seconds(value: object) -> float | None:
+    """A time as ffprobe writes one, or None for a missing one or `N/A`."""
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def _first_picture(media: Path, log: Path | None) -> float:
+    """The time of the picture's first packet. ffprobe's own start for a stream is no help here: it reads five
+    seconds of a file to learn it, and for a stream whose first packet comes later it repeats the file's start.
+    A section's picture can begin ten seconds after its sound (`clock`)."""
+    out = run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1',
+               '-show_entries', 'packet=pts_time,dts_time', '-print_format', 'json', str(media)], log=log).stdout
+    packet = next(iter(json.loads(out).get('packets', [])), {})
+    found = next((time for time in (_seconds(packet.get('pts_time')), _seconds(packet.get('dts_time'))) if time is not None), None)
+    if found is None:
+        raise Failed('no-picture')
+    return found
+
+
 def probe(media: Path, *, log: Path | None = None) -> dict:
-    """Duration, the first video stream's size and frame rate, and where each stream starts."""
+    """Duration, the first video stream's size and frame rate, where the file's clock starts and where its
+    picture does."""
     out = run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', str(media)], log=log).stdout
     data = json.loads(out)
     video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)
@@ -63,9 +85,20 @@ def probe(media: Path, *, log: Path | None = None) -> dict:
         'height': int(video['height']),
         'fps': _rate(video),
         'video_codec': video.get('codec_name', ''),
-        'streams': [{'type': s.get('codec_type'), 'codec': s.get('codec_name'), 'start': float(s.get('start_time', 0) or 0)}
-                    for s in data['streams']],
+        'start': _seconds(data['format'].get('start_time')) or 0.0,
+        'picture_start': _first_picture(media, log),
     }
+
+
+def span(media: Path, *, log: Path | None = None) -> tuple[float, float]:
+    """Where a file's clock starts and the length ffprobe gives it, in seconds: what `clock.origin` reads a
+    section's place in its video from. Failed('no-clock') when ffprobe names no length."""
+    out = run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', str(media)], log=log).stdout
+    said = json.loads(out).get('format', {})
+    length = _seconds(said.get('duration'))
+    if length is None:
+        raise Failed('no-clock')
+    return _seconds(said.get('start_time')) or 0.0, length
 
 
 def normalise(source: Path, target: Path, *, log: Path | None = None) -> None:

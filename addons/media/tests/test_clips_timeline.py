@@ -27,7 +27,7 @@ def speech(count: int, *, start: float = 1.0, pitch: float = 0.4, spoken: float 
 def facts(duration: float, *, picture_from: float = 0.0) -> dict:
     """A section's facts as `media.probe` gives them."""
     return {'duration': duration, 'width': 1920, 'height': 1080, 'fps': FPS, 'video_codec': 'h264',
-            'streams': [{'type': 'video', 'codec': 'h264', 'start': picture_from}, {'type': 'audio', 'codec': 'aac', 'start': 0.0}]}
+            'start': 0.0, 'picture_start': picture_from}
 
 
 def styles(ass: str) -> list[str]:

@@ -320,6 +320,14 @@ class FetchSectionTest(FolderTest):
                              'yt-dlp-missing')
         self.assertEqual(fake.calls, [])
 
+    def test_the_section_keeps_the_videos_own_clock(self) -> None:
+        # ffmpeg starts each stream at its own seek point before the asked start (YouTube's sound up to ten seconds
+        # before it) and, left alone, restarts the clock there: the file then cannot say where the asked start fell
+        args = self.section_args()
+        given = [args[index + 1] for index, arg in enumerate(args) if arg == '--downloader-args']
+        self.assertIn('ffmpeg_o:-copyts', given, 'among ffmpeg\'s output options, where yt-dlp puts what follows its inputs')
+        self.assertEqual(len(given), 2, 'the certificate check before the inputs, the clock after them')
+
     def test_a_stretch_is_asked_at_the_best_quality_up_to_2160_lines_through_the_proxy(self) -> None:
         target = self.folder / 'clip-1' / 'section.mkv'
         fake = FakeYtDlp(section=b'the section')
