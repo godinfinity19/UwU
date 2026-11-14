@@ -10,6 +10,7 @@ import type { ClipsRunView } from '@/app/(dashboard)/workflows/clips-actions';
 import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-model';
 import { ClipsPanel } from '@/app/(dashboard)/workflows/clips-panel';
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
+import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
 import { useClipsConnections } from '@/app/(dashboard)/workflows/use-clips-connections';
 
 /**
@@ -70,6 +71,47 @@ function answerFor(runId: string, read: number): ClipsAnswer {
   }
 }
 
+const PAGE_ACCOUNT = 'a0000000-0000-4000-8000-000000000001';
+const INSTAGRAM_ACCOUNT = 'a0000000-0000-4000-8000-000000000002';
+
+/** The fixture organisation publishes to a Page and the Instagram account linked to it: clip 1 is up on the Page and on its way to Instagram. */
+const PUBLISHING: RunPublishing = {
+  accounts: [
+    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z' },
+    {
+      id: INSTAGRAM_ACCOUNT,
+      platform: 'instagram',
+      name: 'cornershop',
+      handle: 'cornershop',
+      parentId: PAGE_ACCOUNT,
+      status: 'connected',
+      connectedAt: '2026-11-13T09:00:00.000Z',
+    },
+  ],
+  publications: [
+    {
+      id: 'b0000000-0000-4000-8000-000000000001',
+      accountId: PAGE_ACCOUNT,
+      runId: MADE,
+      clipNumber: 1,
+      status: 'published',
+      permalink: 'https://www.facebook.com/reel/1',
+      error: null,
+      updatedAt: '2026-11-13T10:05:00.000Z',
+    },
+    {
+      id: 'b0000000-0000-4000-8000-000000000002',
+      accountId: INSTAGRAM_ACCOUNT,
+      runId: MADE,
+      clipNumber: 1,
+      status: 'processing',
+      permalink: null,
+      error: null,
+      updatedAt: '2026-11-13T10:05:00.000Z',
+    },
+  ],
+};
+
 function previewSource(): ClipsSource {
   let reads = 0;
   return {
@@ -79,6 +121,11 @@ function previewSource(): ClipsSource {
       return answerFor(runId, reads);
     },
     files: (runId, n) => ({ ...clipFiles(runId, n), poster: STILL }),
+    publishing: {
+      read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
+      publish: async ({ accountIds }) => ok({ outcomes: accountIds.map((accountId) => ({ accountId, status: 'processing' as const, key: null })) }),
+      advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
+    },
   };
 }
 

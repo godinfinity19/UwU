@@ -19,6 +19,11 @@ describe('roles and grants', () => {
     expect(can('member', 'billing.manage')).toBe(false)
   })
 
+  it('lets an owner and an admin connect publishing accounts, a member only publish to them, and a viewer neither', () => {
+    expect(['owner', 'admin', 'member', 'viewer'].map((role) => can(role as 'owner', 'publishing.manage'))).toEqual([true, true, false, false])
+    expect(['owner', 'admin', 'member', 'viewer'].map((role) => can(role as 'owner', 'publishing.post'))).toEqual([true, true, true, false])
+  })
+
   it('keeps org deletion and billing with the owner alone', () => {
     for (const role of MEMBER_ROLES) {
       expect(can(role, 'org.delete')).toBe(role === 'owner')

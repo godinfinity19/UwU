@@ -43,6 +43,10 @@ export type Capability =
   /** ask for a managed server — spends the customer's money (ADR-056) */
   | 'servers.request'
   | 'settings.write'
+  /** connect or remove an account clips are published to — hands the platform its token (ADR-108) */
+  | 'publishing.manage'
+  /** publish a clip to a connected account — speaks in public for the organization */
+  | 'publishing.post'
 
 /**
  * Named capabilities rather than `role === 'owner'` scattered through the app.
@@ -65,9 +69,21 @@ const GRANTS: Record<MemberRole, readonly Capability[]> = {
     'runs.sync',
     'servers.request',
     'settings.write',
+    'publishing.manage',
+    'publishing.post',
   ],
-  admin: ['org.invite', 'org.removeMember', 'engines.manage', 'workflows.manage', 'runs.sync', 'servers.request', 'settings.write'],
-  member: ['workflows.manage', 'runs.sync'],
+  admin: [
+    'org.invite',
+    'org.removeMember',
+    'engines.manage',
+    'workflows.manage',
+    'runs.sync',
+    'servers.request',
+    'settings.write',
+    'publishing.manage',
+    'publishing.post',
+  ],
+  member: ['workflows.manage', 'runs.sync', 'publishing.post'],
   viewer: [],
 }
 

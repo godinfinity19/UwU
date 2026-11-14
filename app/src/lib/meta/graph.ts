@@ -1,0 +1,154 @@
+import 'server-only';
+
+import { z } from 'zod';
+
+import { readCappedText } from '@/lib/net/capped-body';
+import { resilientFetch } from '@/lib/net/resilient-fetch';
+import { oneLine } from '@/lib/text';
+
+/**
+ * ── One call to Meta's Graph API ─────────────────────────────────────────────
+ *
+ * Every call publishing makes to Meta goes through here (ADR-108), so the decisions are written once:
+ *   · one API version for every call; v25.0 sunsets on 2028-07-29;
+ *   · a token travels as `access_token` with its `appsecret_proof`, the HMAC of the token under the app's
+ *     secret, so a token that leaks is of no use to someone without the secret;
+ *   · a timeout and `redirect: 'manual'`, so a token is never replayed to the host a 3xx names;
+ *   · a read is tried again after a network failure, a write never is: a post sent twice is two posts;
+ *   · an answer read no further than 1 MB and parsed by a schema before anything uses it;
+ *   · Meta's error object read into the few kinds a caller acts on: a token that no longer works is
+ *     `expired` (connect again), a missing permission is `permission`, too many calls or posts is `limit`.
+ * Nothing here logs a URL, a token or a body.
+ */
+
+export const GRAPH_VERSION = 'v25.0';
+const GRAPH_ORIGIN = 'https://graph.facebook.com';
+
+const REQUEST_TIMEOUT_MS = 15_000;
+/** The most a Graph answer may weigh: a list of a person's Pages is the largest thing read. */
+export const MAX_ANSWER_BYTES = 1024 * 1024;
+
+export type MetaError =
+  | { readonly kind: 'unreachable'; readonly detail: string }
+  | { readonly kind: 'expired'; readonly detail: string }
+  | { readonly kind: 'permission'; readonly detail: string }
+  | { readonly kind: 'limit'; readonly detail: string }
+  | { readonly kind: 'rejected'; readonly status: number; readonly code: number | null; readonly detail: string }
+  | { readonly kind: 'malformed'; readonly detail: string };
+
+export type MetaResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: MetaError };
+
+export function metaOk<T>(value: T): MetaResult<T> {
+  return { ok: true, value };
+}
+
+export function metaFail<T>(error: MetaError): MetaResult<T> {
+  return { ok: false, error };
+}
+
+/** A token, and the app secret its proof is made with. */
+export type MetaAuth = { readonly token: string; readonly appSecret: string };
+
+const graphErrorSchema = z.object({
+  error: z.object({
+    message: z.string().optional(),
+    code: z.number().optional(),
+    error_user_msg: z.string().optional(),
+  }),
+});
+
+/** A token Meta no longer accepts (190), or a session that ended (102). */
+const EXPIRED_CODES = new Set([102, 190]);
+/** Too many calls or posts: the app's (4), Instagram's posting limit (9), the person's (17), the Page's (32), an hour's (613). */
+const LIMIT_CODES = new Set([4, 9, 17, 32, 613]);
+/** A permission the app or the person lacks: 10, and the 200s. */
+const isPermissionCode = (code: number): boolean => code === 10 || (code >= 200 && code <= 299);
+
+/** What Meta's error answer means for the caller: its code decides, whatever the status. Exported for its tests. */
+export function graphErrorOf(status: number, text: string): MetaError {
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  const shape = graphErrorSchema.safeParse(parsed);
+  if (!shape.success) return { kind: 'rejected', status, code: null, detail: oneLine(text) || `HTTP ${status}` };
+  const { message, code, error_user_msg: userMessage } = shape.data.error;
+  const detail = oneLine(userMessage ?? message ?? '') || `HTTP ${status}`;
+  if (code !== undefined && EXPIRED_CODES.has(code)) return { kind: 'expired', detail };
+  if (code !== undefined && isPermissionCode(code)) return { kind: 'permission', detail };
+  if (code !== undefined && LIMIT_CODES.has(code)) return { kind: 'limit', detail };
+  return { kind: 'rejected', status, code: code ?? null, detail };
+}
+
+const toHex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** `appsecret_proof`: HMAC-SHA256 of the token under the app's secret, as Meta asks for it. Exported for its tests. */
+export async function appSecretProof(token: string, appSecret: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(appSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(token)));
+}
+
+/** A Graph path after the version: letters, digits, underscores and slashes, so nothing a caller passes can add a query or climb. */
+const GRAPH_PATH = /^\/[A-Za-z0-9_]+(\/[A-Za-z0-9_]+)*$/;
+
+export type GraphCall = {
+  readonly method: 'GET' | 'POST';
+  /** the path after the version, e.g. `/me/accounts` */
+  readonly path: string;
+  /** the query of a read, the form of a write */
+  readonly params?: Readonly<Record<string, string>>;
+  readonly auth?: MetaAuth;
+};
+
+/** Meta's answer, read no further than `MAX_ANSWER_BYTES` and parsed with `schema`. Exported for the upload, which answers the same way. */
+export async function graphAnswer<T>(res: Response, schema: z.ZodType<T>): Promise<MetaResult<T>> {
+  const read = await readCappedText(res, MAX_ANSWER_BYTES);
+  if (!read.ok) {
+    return metaFail(
+      read.reason === 'tooLarge'
+        ? { kind: 'malformed', detail: 'Meta answered with more than 1 MB.' }
+        : { kind: 'unreachable', detail: 'The answer was cut off before it ended.' },
+    );
+  }
+  if (!res.ok) return metaFail(graphErrorOf(res.status, read.text));
+  let body: unknown;
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return metaFail({ kind: 'malformed', detail: 'Meta answered with a body that is not JSON.' });
+  }
+  const parsed = schema.safeParse(body);
+  return parsed.success
+    ? metaOk(parsed.data)
+    : metaFail({ kind: 'malformed', detail: oneLine(parsed.error.issues[0]?.message ?? 'unexpected shape') });
+}
+
+/** Send one call to the Graph API and parse its answer with `schema`; every condition comes back as a value. */
+export async function graphCall<T>(call: GraphCall, schema: z.ZodType<T>): Promise<MetaResult<T>> {
+  if (!GRAPH_PATH.test(call.path)) return metaFail({ kind: 'malformed', detail: 'A Graph path was not one.' });
+  const params = new URLSearchParams(call.params);
+  if (call.auth) {
+    params.set('access_token', call.auth.token);
+    params.set('appsecret_proof', await appSecretProof(call.auth.token, call.auth.appSecret));
+  }
+  const url = new URL(`${GRAPH_ORIGIN}/${GRAPH_VERSION}${call.path}`);
+  const init: RequestInit = {
+    method: call.method,
+    headers: { accept: 'application/json' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  };
+  if (call.method === 'GET') url.search = params.toString();
+  else init.body = params;
+
+  let res: Response;
+  try {
+    res = call.method === 'GET' ? await resilientFetch(url.toString(), init) : await fetch(url.toString(), init);
+  } catch (error) {
+    return metaFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
+  }
+  return graphAnswer(res, schema);
+}

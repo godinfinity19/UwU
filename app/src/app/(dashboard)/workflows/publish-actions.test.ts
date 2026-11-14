@@ -1,0 +1,299 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
+import type { MemberRole } from '@/lib/org/types';
+import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
+/**
+ * Publishing a clip at its boundary (ADR-108): an in-memory Supabase records every query with its filters, and the
+ * engine's doors and Meta's calls are stubbed (`lib/meta/*.test.ts` tests those against a fake Meta). Each test is
+ * a promise the actions make: the role is checked before anything happens, a clip reaches an account once, a Page
+ * Reel is never sent a clip it would refuse, another organisation's account cannot be reached, a sign-in Meta no
+ * longer accepts is marked, Instagram is asked no more than once a minute, and no token reaches a page.
+ */
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
+const CONN = '22222222-2222-4222-8222-222222222222';
+const INSTALL = '66666666-6666-4666-8666-666666666666';
+const RUN = '77777777-7777-4777-8777-777777777777';
+const PAGE = 'a0000000-0000-4000-8000-000000000001';
+const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
+const FOREIGN = 'a0000000-0000-4000-8000-000000000009';
+const IN_FLIGHT = 'b0000000-0000-4000-8000-000000000001';
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  role: 'owner' as MemberRole,
+  engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
+  meta: {
+    publishPageReel: vi.fn(),
+    startInstagramReel: vi.fn(),
+    pageReelProgress: vi.fn(),
+    instagramContainerStatus: vi.fn(),
+    publishInstagramContainer: vi.fn(),
+    instagramPermalink: vi.fn(),
+  },
+}));
+
+vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
+vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
+  assertPublicHttpUrl: async () => ({ ok: true }),
+}));
+vi.mock('@/lib/crypto/encryption', () => ({
+  encryptSecret: (plain: string) => `sealed(${plain})`,
+  decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
+}));
+vi.mock('@/lib/env', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/env')>()),
+  metaSettings: () => ({ ok: true, appId: '123456789', appSecret: 'app-secret', loginConfigId: null }),
+}));
+vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/templates/content-repost/engine')>()),
+  askAboutRun: state.engine.askAboutRun,
+  askForClip: state.engine.askForClip,
+}));
+vi.mock('@/lib/meta/reels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/reels')>()),
+  ...state.meta,
+}));
+
+const { advancePublications, publishClip, readPublishing } = await import('./publish-actions');
+
+const connection: Row = {
+  id: CONN,
+  org_id: ORG,
+  engine: 'n8n',
+  base_url: 'https://n8n.shop.example.com',
+  api_key_ciphertext: 'sealed(engine key)',
+  webhook_secret_ciphertext: 'sealed(webhook secret)',
+  status: 'connected',
+};
+
+const progress = {
+  seq: 9,
+  stages: [
+    { id: 'fetch-info', expected: 20, state: 'done', elapsed: 11 },
+    { id: 'pick', expected: 2, state: 'done', elapsed: 2 },
+    { id: 'store', expected: 3, state: 'done', elapsed: 3 },
+  ],
+  receivedAt: '2026-11-13T10:00:30.000Z',
+  floor: 1,
+};
+
+const account = (overrides: Row = {}): Row => ({
+  id: PAGE,
+  org_id: ORG,
+  platform: 'facebook',
+  external_id: '1234',
+  name: 'Corner Shop',
+  handle: null,
+  parent_id: null,
+  token_ciphertext: 'sealed(page-token)',
+  token_expires_at: null,
+  status: 'connected',
+  last_error: null,
+  connected_by: 'u-1',
+  connected_at: '2026-11-13T09:00:00.000Z',
+  updated_at: '2026-11-13T09:00:00.000Z',
+  ...overrides,
+});
+
+const clipStream = () => ({
+  ok: true,
+  value: {
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3, 4, 5]));
+        controller.close();
+      },
+    }),
+    length: 5,
+  },
+});
+
+const publication = (overrides: Row = {}): Row => ({
+  id: IN_FLIGHT,
+  org_id: ORG,
+  account_id: INSTAGRAM,
+  run_id: RUN,
+  clip_number: 1,
+  status: 'processing',
+  external_id: null,
+  container_id: '9001',
+  permalink: null,
+  caption: '',
+  error: null,
+  created_at: '2026-11-13T10:00:00.000Z',
+  updated_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+  published_at: null,
+  ...overrides,
+});
+
+/** Every query an action made: a write carries the caller's organization, every other query filters on it. */
+function expectEveryQueryScoped(): void {
+  expect(state.db.queries.length).toBeGreaterThan(0);
+  for (const query of state.db.queries) {
+    if (query.op === 'insert') expect((query.values as Row).org_id, query.table).toBe(ORG);
+    else expect(query.filters, `${query.op} ${query.table}`).toContainEqual(['org_id', 'eq', ORG]);
+  }
+}
+
+const rowsOf = (table: string) => state.db.tables[table] ?? [];
+
+beforeEach(() => {
+  _clearRateLimits();
+  state.db = fakeDatabase();
+  state.db.tables.engine_connections = [connection];
+  state.db.tables.workflow_installs = [{ id: INSTALL, org_id: ORG, connection_id: CONN, template_id: 'content-repost', status: 'active' }];
+  state.db.tables.workflow_runs = [
+    { id: RUN, org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '16', engine_workflow_id: 'uwuContentRepost', status: 'succeeded', progress },
+  ];
+  state.db.tables.publishing_accounts = [
+    account(),
+    account({ id: INSTAGRAM, platform: 'instagram', external_id: '17841', name: 'cornershop', handle: 'cornershop', parent_id: PAGE }),
+    account({ id: FOREIGN, org_id: OTHER_ORG, external_id: '5678', name: 'Someone else', token_ciphertext: 'sealed(their-token)' }),
+  ];
+  state.db.tables.publications = [];
+  state.db.unique = { publications: ['account_id', 'run_id', 'clip_number'] };
+  state.role = 'owner';
+  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta)]) fn.mockReset();
+  state.engine.askAboutRun.mockResolvedValue({
+    ok: true,
+    value: {
+      status: 'succeeded',
+      finishedAt: '2026-11-13T10:15:00.000Z',
+      error: null,
+      progress: null,
+      clips: [
+        { n: 1, seconds: 61.5, bytes: 5, checks: [] },
+        { n: 2, seconds: 120, bytes: 5, checks: [] },
+      ],
+      dropped: [],
+    },
+  });
+  state.engine.askForClip.mockImplementation(async () => clipStream());
+  state.meta.publishPageReel.mockResolvedValue({ ok: true, value: { videoId: '555' } });
+  state.meta.startInstagramReel.mockResolvedValue({ ok: true, value: { containerId: '9001' } });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('publishClip', () => {
+  it('lets no viewer publish, and reads or sends nothing for one', async () => {
+    state.role = 'viewer';
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(res).toMatchObject({ ok: false, key: 'err.forbidden' });
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+  });
+
+  it('sends the clip to the Page with the Page’s own token and the words, and keeps its row on its way', async () => {
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
+    const sent = state.meta.publishPageReel.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ pageId: '1234', auth: { token: 'page-token', appSecret: 'app-secret' }, description: 'hello', state: 'PUBLISHED' });
+    expect(sent.clip.length).toBe(5);
+    expect(rowsOf('publications')).toEqual([expect.objectContaining({ account_id: PAGE, clip_number: 1, status: 'processing', external_id: '555', caption: 'hello' })]);
+    expectEveryQueryScoped();
+  });
+
+  it('sends a clip to one account once: a second click finds the first', async () => {
+    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const again = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(again).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: 'pub.err.already' }] } });
+    expect(state.meta.publishPageReel).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries a failed one again in its own row', async () => {
+    state.meta.publishPageReel.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
+    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'failed', error: 'pub.err.unreachable' });
+    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(rowsOf('publications')).toHaveLength(1);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', error: null, external_id: '555' });
+  });
+
+  it('never sends the Page a clip longer than a Reel, and still sends it to Instagram', async () => {
+    const res = await publishClip({ runId: RUN, clip: 2, accountIds: [PAGE, INSTAGRAM], caption: '' });
+    expect(res).toEqual({
+      ok: true,
+      value: {
+        outcomes: [
+          { accountId: PAGE, status: 'failed', key: 'pub.err.length' },
+          { accountId: INSTAGRAM, status: 'processing', key: null },
+        ],
+      },
+    });
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(state.meta.startInstagramReel.mock.calls[0]?.[0]).toMatchObject({ instagramId: '17841', auth: { token: 'page-token' } });
+  });
+
+  it('cannot reach another organisation’s account', async () => {
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [FOREIGN], caption: '' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: FOREIGN, status: 'failed', key: 'err.notFound' }] } });
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(JSON.stringify(state.meta.startInstagramReel.mock.calls)).not.toContain('their-token');
+  });
+
+  it('marks an account whose sign-in Meta no longer accepts, and the clip as not published', async () => {
+    state.meta.publishPageReel.mockResolvedValueOnce({ ok: false, error: { kind: 'expired', detail: 'Error validating access token' } });
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: '' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.expired' }] } });
+    expect(rowsOf('publishing_accounts').find((row) => row.id === PAGE)).toMatchObject({ status: 'error' });
+    const next = await publishClip({ runId: RUN, clip: 2, accountIds: [INSTAGRAM, PAGE], caption: '' });
+    expect(next.ok && next.value.outcomes.find((outcome) => outcome.accountId === PAGE)).toMatchObject({ key: 'pub.err.expired' });
+  });
+
+  it('refuses a clip the run did not make', async () => {
+    const res = await publishClip({ runId: RUN, clip: 7, accountIds: [PAGE], caption: '' });
+    expect(res).toMatchObject({ ok: false, key: 'clips.err.notFound' });
+    expect(rowsOf('publications')).toHaveLength(0);
+  });
+});
+
+describe('advancePublications', () => {
+  it('publishes an Instagram container Meta finished, with its link', async () => {
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: true, value: { mediaId: '18000' } });
+    state.meta.instagramPermalink.mockResolvedValue({ ok: true, value: 'https://www.instagram.com/reel/AbC/' });
+    const res = await advancePublications(RUN);
+    expect(res.ok).toBe(true);
+    expect(state.meta.publishInstagramContainer).toHaveBeenCalledWith('17841', '9001', { token: 'page-token', appSecret: 'app-secret' });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', external_id: '18000', permalink: 'https://www.instagram.com/reel/AbC/' });
+    expectEveryQueryScoped();
+  });
+
+  it('asks about an Instagram container no more than once a minute', async () => {
+    state.db.tables.publications = [publication({ updated_at: new Date(Date.now() - 10_000).toISOString() })];
+    await advancePublications(RUN);
+    expect(state.meta.instagramContainerStatus).not.toHaveBeenCalled();
+  });
+
+  it('keeps a Page Reel’s link once Meta has published it', async () => {
+    state.db.tables.publications = [publication({ account_id: PAGE, container_id: null, external_id: '555' })];
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/' } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/reel/555/' });
+  });
+});
+
+describe('readPublishing', () => {
+  it('lets any member read the accounts and publications, and hands out no token', async () => {
+    state.role = 'viewer';
+    state.db.tables.publications = [publication()];
+    const res = await readPublishing(RUN);
+    expect(res.ok).toBe(true);
+    const shown = JSON.stringify(res);
+    expect(shown).not.toContain('page-token');
+    expect(shown).not.toContain('sealed(');
+    expect(shown).not.toContain('their-token');
+    expect(res.ok && res.value.accounts.map((shownAccount) => shownAccount.id)).toEqual([PAGE, INSTAGRAM]);
+  });
+});

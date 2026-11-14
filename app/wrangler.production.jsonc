@@ -51,7 +51,13 @@
     "APP_URL": "https://uwumat9.com",
     "APP_DOMAIN": "uwumat9.com",
     "DASHBOARD_URL": "https://dashboard.uwumat9.com",
-    "COOKIE_DOMAIN": ".uwumat9.com"
+    "COOKIE_DOMAIN": ".uwumat9.com",
+    /* ADR-108: the Meta app publishing goes through, "UwUMat9 Publishing", and its
+       Facebook Login for Business configuration (a user access token with the six
+       permissions). Neither is a secret: both travel in Meta's sign-in address.
+       The app's secret is the Worker secret META_APP_SECRET, set by the owner. */
+    "META_APP_ID": "2342941459798596",
+    "META_LOGIN_CONFIG_ID": "1921248172368294"
   },
   "routes": [
     { "pattern": "uwumat9.com/*", "zone_name": "uwumat9.com" },

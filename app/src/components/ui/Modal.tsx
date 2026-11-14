@@ -121,5 +121,10 @@ export function Field({
   );
 }
 
-export const inputClass =
-  'h-[38px] w-full rounded-in border border-ink-200 bg-white px-3 text-body text-ink-900 placeholder:text-ink-500 transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
+const FIELD_SURFACE =
+  'w-full rounded-in border border-ink-200 bg-white px-3 text-body text-ink-900 placeholder:text-ink-500 transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
+
+export const inputClass = `h-[38px] ${FIELD_SURFACE}`;
+
+/** The same field, as many lines as the text needs. */
+export const textareaClass = `min-h-28 resize-y py-2 ${FIELD_SURFACE}`;

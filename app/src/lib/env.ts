@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { CONTABO_SECRET_NAMES, type ContaboSecretName } from '@/lib/contabo/secrets'
+import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } from '@/lib/meta/names'
 
 /**
  * Environment access, validated at the boundary (Constitution §5 / §A1).
@@ -207,5 +208,33 @@ export function contaboSettings(): ContaboSettings {
       apiUser: read('CONTABO_API_USER'),
       apiPassword: read('CONTABO_API_PASSWORD'),
     },
+  }
+}
+
+/* ── the Meta app publishing goes through (ADR-108) ───────────────────────── */
+
+export type MetaSettings =
+  | { ok: true; appId: string; appSecret: string; loginConfigId: string | null }
+  | { ok: false; missing: readonly string[] }
+
+/** Meta's app ids and configuration ids are numbers written as text. */
+const META_NUMERIC_ID = /^[0-9]{5,25}$/
+
+/**
+ * The Meta app's id and secret, both or neither, and its Facebook Login for
+ * Business configuration when one is set (`lib/meta/names.ts`). An id that is
+ * not a number is reported missing rather than sent to Meta. Server-only.
+ */
+export function metaSettings(): MetaSettings {
+  const read = (name: string): string => process.env[name]?.trim() ?? ''
+  const usable = (name: MetaRequiredName): boolean => (name === 'META_APP_ID' ? META_NUMERIC_ID.test(read(name)) : read(name) !== '')
+  const missing = META_REQUIRED_NAMES.filter((name) => !usable(name))
+  if (missing.length > 0) return { ok: false, missing }
+  const config = read(META_LOGIN_CONFIG_NAME)
+  return {
+    ok: true,
+    appId: read('META_APP_ID'),
+    appSecret: read('META_APP_SECRET'),
+    loginConfigId: META_NUMERIC_ID.test(config) ? config : null,
   }
 }

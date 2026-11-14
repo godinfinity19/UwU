@@ -6262,3 +6262,241 @@ entries:
       Deploy workflow.
     evidence: .github/dependabot.yml (the ignore rule for next majors); npm view next at 16.4.6 (dependencies).
 ```
+
+## 2026-11-13 · claude/meta-publishing · Facebook and Instagram, built and not yet live
+
+```yaml
+entries:
+  - kind: decision
+    what: Facebook and Instagram first, at the owner's word, over the YouTube-first proposal.
+    why: >-
+      He answered the proposal with «ابدأ بفيسبوك وإنستجرام». One Meta sign-in serves both, and for accounts that
+      hold a role on his app Meta needs no review, so the first real post can follow the deploy.
+    evidence: the owner's message; ADR-107.
+  - kind: decision
+    what: The clip goes from the engine's clip door straight into Meta's resumable upload, as a stream with its declared length.
+    why: >-
+      A hosted URL for Meta to pull would have to pass the host's robots.txt and the zone's bot rules, and a URL that
+      hands out a clip is a capability that can leak. Meta's own pages accept the bytes in one request with offset 0
+      and file_size, for a Page Reel and for an Instagram Reel's resumable container.
+    evidence: Meta's Reels publishing and content publishing pages, read 2026-11-13; app/src/lib/meta/reels.ts.
+  - kind: rejected
+    what: Restoring the clip era's per-organisation app keys in org_secrets.
+    why: >-
+      The apps are ours and every customer authorises the same one, so the app's id and secret are installation
+      settings (META_APP_ID, META_APP_SECRET), read once in lib/env.ts, as the hosting provider's are.
+    evidence: ADR-107 decision 6; lib/env.ts metaSettings.
+  - kind: decision
+    what: Both new tables are closed to the API roles entirely, reads included.
+    why: >-
+      A destination's row holds a platform token, sealed or not, and nothing in the dashboard reads it through the
+      person's client; the actions read with the service role after their capability check, scoped by organisation.
+    evidence: supabase/migrations/0020_publishing.sql; app/src/test/sql/publishing.test.ts (the owner refused, 42501).
+  - kind: measurement
+    what: Every guard the slice adds was broken once on a copy, and its test failed.
+    why: >-
+      The grants and the Instagram-needs-a-Page check in SQL; the write never retried and the clip let go after a
+      refused start in the Graph client; the Page Reel length, the organisation filter and the once-a-minute
+      Instagram check in the actions. A suite that has only been green has shown nothing.
+    evidence: the failing runs before each guard was restored; 991 app tests pass after.
+  - kind: decision
+    what: The owner's Meta app is read in the in-app browser once he signs in, before anything there is changed.
+    why: >-
+      Whether the app uses Facebook Login for Business decides the dialog's config_id and whether Instagram's
+      resumable upload is open, and only his dashboard can say. Nothing in it changes without his word.
+    evidence: OWNER_TASKS d-40; the browser tab left on developers.facebook.com.
+```
+
+## 2026-11-13 · claude/meta-publishing · the phone's dock, a build swapped under the gate, and the gate green
+
+```yaml
+entries:
+  - kind: mistake
+    what: The Publishing page went into the workspace group as a sixth item, and that group is also the phone's dock of five.
+    why: >-
+      The comment over MOBILE_NAV in lib/nav.ts says the dock is the workspace group and no more, and I did not read
+      it. At 390 px in English, "Workflows" and "Publishing" spilled 3 px out of their buttons on every dashboard
+      page, 96 findings in the UI gate's pages group, and the branch had been pushed before the gate finished.
+      Recorded as ME-99.
+    evidence: the gate's pages group on 96dd869 (584 checked, 96 findings); app/src/lib/nav.ts.
+  - kind: decision
+    what: Publishing moved to the organisation group, beside Team, Billing and Settings, and a test holds the dock to five.
+    why: >-
+      Its accounts are connected once for the whole organisation and every workflow publishes through them, which
+      is what that group holds. On a phone the group is the top bar's menu (Topbar.tsx reads NAV[1]), so the page
+      stays one tap away. lib/nav.test.ts fails when the dock grows past five or a destination is listed twice.
+    evidence: app/src/lib/nav.ts; app/src/lib/nav.test.ts (2 tests); graphify explain MOBILE_NAV (one importer, MobileNav.tsx).
+  - kind: rejected
+    what: Keeping Publishing in the dock by swapping out another workspace item, narrowing the labels, or letting the dock scroll.
+    why: >-
+      Which five destinations a phone shows is a design decision (ADR-062 keeps the dock to the workspace group),
+      not a fix to make on the way; smaller words on a phone's main controls trade legibility for one destination;
+      and a dock that scrolls hides what is past its edge.
+    evidence: ADR-062; CLAUDE.md, the Phones rule; app/src/components/shell/MobileNav.tsx.
+  - kind: mistake
+    what: I ran check-dead-classes without --no-build while the UI gate ran against next start on app/.next.
+    why: >-
+      The script rebuilt app/.next under the running server, without ui.yml's variables and without the design
+      preview, so nothing the gate said after that could be trusted. ISSUES §3 already names this trap, and ME-93
+      was the same slip earlier the same day. The gate was cancelled within two minutes, the build redone with
+      ui.yml's variables, and the gate run again from the start. Recorded as ME-100, and the §3 row now gives the
+      order of steps.
+    evidence: the script's log (it runs npm --prefix app run build; 0 dead classes); the cancelled gate job.
+  - kind: measurement
+    what: The whole UI gate passed on the fixed build, with no finding in any group.
+    why: >-
+      pages 584 checked, contrast 292, motion 6, dialogs 22 (the publish dialog and the disconnect confirmation
+      among them), menus 4 and sheets 4, all with 0 findings, on next start with ui.yml's placeholder variables.
+      Before it, 999 app tests in 106 files passed, typecheck and lint were clean, and no class was dead.
+    evidence: npm run ui:check output (6 groups, 0 findings); vitest 999 passed; tsc and next lint clean.
+  - kind: measurement
+    what: The owner's Meta developer account was still signed out in the in-app browser.
+    why: >-
+      developers.facebook.com/apps/ answered "Page Not Found", which is what it shows a visitor who is not signed
+      in, after a reload. Reading the app's settings waits for his sign-in, and nothing there is changed without
+      his word.
+    evidence: the in-app browser tab on developers.facebook.com/apps/, reloaded.
+```
+
+## 2026-11-14 · claude/meta-publishing · the owner's Meta app, read with nothing changed
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner's Meta app "UwUMat9" is live, its redirect address matches the code, and the six permissions are ready for his own assets.
+    why: >-
+      Read in the in-app browser after he signed in, with nothing changed. App 3160252937508815, mode Live, type
+      None, business ELFardous (verified), Data Use Checkup done on 2026-07-31. Facebook Login lists exactly
+      https://dashboard.uwumat9.com/auth/facebook/callback, with Strict Mode and HTTPS enforced. pages_show_list,
+      pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish and business_management
+      are at Standard access and ready to use, which covers the Pages and accounts of an app admin.
+    evidence: the app's dashboard, Basic settings, Facebook Login settings and Permissions and Features, read 2026-11-14.
+  - kind: measurement
+    what: Instagram's resumable upload needs Facebook Login for Business, which this app cannot add.
+    why: >-
+      Meta's resumable-uploads page (updated 2026-03-15) says it is available only for apps that have implemented
+      Facebook Login for Business, and the app's Add Product list does not offer it (type None). A Page Reel is not
+      affected; its page (updated 2026-07-30) asks for Facebook Login and the three Page permissions. The owner's
+      N8N Automate app (use-case model) has Facebook Login for Business with no configuration. Registered as PRD-26.
+    evidence: the two Meta documentation pages; the app's Add Product page; N8N Automate's configurations page.
+  - kind: measurement
+    what: The app's data-deletion address answers 404.
+    why: >-
+      Both the Basic settings and Facebook Login point to https://uwumat9.com/api/data-deletion/meta, a route
+      removed with ADR-061. A POST there is redirected to the dashboard host and answered 404. Our data-deletion
+      page already says removal in Facebook no longer notifies us, so the consistent fix is an instructions URL,
+      at the owner's word. Merged into PRD-10.
+    evidence: curl -X POST on both hosts (302, then 404); app/src/app/(site)/data-deletion/page.tsx.
+  - kind: mistake
+    what: Publishing was built without linking PRD-24, which says the legal pages must change before publishing runs.
+    why: >-
+      The privacy page (line 71) and the data-deletion page (line 34) say UwUMat9 no longer connects to Meta, and
+      PRD-24 names publishing (T12) as what breaks them. ADR-107, OWNER_TASKS d-40 and the pull request only said
+      nothing is live before 0020, the merge and the Deploy, so a deploy at the owner's word would have published a
+      false statement. Found while reading the app's data-deletion setting. Recorded as ME-101; PRD-24 raised to high.
+    evidence: app/src/app/(site)/privacy/page.tsx line 71; app/src/app/(site)/data-deletion/page.tsx line 34; ISSUES PRD-24.
+  - kind: decision
+    what: A new Meta app with Facebook Login for Business is proposed to the owner as the home of publishing.
+    why: >-
+      Instagram needs Facebook Login for Business, the code already takes its configuration id, and serving customers'
+      Pages later needs a use-case app that can become a Tech Provider. N8N Automate has the product, but its name
+      shows on the sign-in screen and it may serve his n8n; Facebook first on the current app is the fastest single
+      post. Waits for his word.
+    evidence: ISSUES PRD-26; OWNER_TASKS d-40.
+  - kind: rejected
+    what: Moving Instagram to a public video_url that Meta pulls.
+    why: >-
+      ADR-107 rejected it, because the clip would need a public address that passes the dashboard host's robots.txt
+      and the zone's bot rules, and an address that hands out a clip is a capability that can leak. It stays an
+      option the owner may choose, not one I recommend.
+    evidence: ADR-107; docs/research/content-repost-publishing-apis.md section 9.
+```
+
+## 2026-11-14 · claude/meta-publishing · a new Meta app for publishing, and the branch's numbers moved
+
+```yaml
+entries:
+  - kind: decision
+    what: Publishing goes through a new use-case Meta app, "UwUMat9 Publishing", at the owner's word.
+    why: >-
+      He answered the proposal with «نعمل تطبيق جديد». Made with him in the in-app browser: app 2342941459798596 on
+      the verified ELFardous business, the Page and Instagram use cases, Facebook Login for Business with the
+      dashboard's callback and Strict Mode, the privacy, terms and data-deletion instructions pages, and the
+      configuration "Publish to Page and Instagram" (1921248172368294, a user access token with the six permissions).
+      Meta asked for his password before creating the app; he typed it himself, after a first attempt was lost when
+      the browser pane closed. Both ids are plain variables in wrangler.production.jsonc, recorded as ADR-108's
+      amendment.
+    evidence: the app's dashboard and settings read back after saving; npm run deploy:test (63 passing).
+  - kind: measurement
+    what: Meta calls the Instagram setup with Facebook login legacy and recommends its Unified login.
+    why: >-
+      The Instagram use case page says the Unified login setup is the recommended one and the only one getting new
+      features, while the Facebook login setup still works. The code rests on the Facebook login setup, so it stays
+      until the first Reel is published, and the features that come next decide. Registered as W-71.
+    evidence: the new app's Instagram use case page, both setup tabs, read 2026-11-14.
+  - kind: mistake
+    what: I started the dependency session with a brief that told it to keep ISSUES, CHANGELOG and the session log current, while this branch wrote the same files.
+    why: >-
+      Both took ADR-107, W-68 and ME-99 the same day, and that session merged first, so this branch moved its
+      numbers in 37 files (ADR-108, W-70, ME-100 to ME-102) and its commit messages keep the old ones. ADR-047 says
+      one writer per memory file. Recorded as ME-103, with the rule that a parallel session either leaves the
+      registers to the branch that owns them or gets a reserved range written in the banner first.
+    evidence: the session's brief in this conversation; origin/main's ISSUES banner; git grep before and after the rename.
+  - kind: decision
+    what: This branch renumbers, not main.
+    why: >-
+      main's numbers are merged and named by merged commits, and this branch is not merged yet. The earlier blocks
+      of this log keep ADR-107, W-68 and ME-99 to ME-101 as written, because the log is append-only; this entry and
+      the ISSUES banner are the map from the old numbers to the new ones.
+    evidence: ISSUES, the "read before any numbering" entry of 2026-11-14.
+```
+
+## 2026-11-14 · claude/meta-publishing · the pages publishing would have made false, and a rotation gap
+
+```yaml
+entries:
+  - kind: decision
+    what: The privacy policy, the data-deletion page, the landing's data card and one FAQ answer now describe publishing, for the owner to read.
+    why: >-
+      He answered «اكتبهم». Only what publishing makes false was rewritten, so a deploy does not publish a false
+      statement: a new privacy section 5 and data-deletion section 2, new items for publishing accounts and
+      publications, the one exception to "we do not request your workflows' data" (a clip passes through and is
+      not kept), and a Meta paragraph in place of "no longer connects to those platforms". The parts PRD-24 holds
+      for domain learning wait for that work, and the whole text still waits for a lawyer (PRD-10).
+    evidence: app/src/app/(site)/privacy/page.tsx; app/src/app/(site)/data-deletion/page.tsx; _site/content.ts; _site/faq.ts.
+  - kind: rejected
+    what: Promising the reader that they choose which permissions to allow.
+    why: >-
+      A Facebook Login for Business configuration asks for every permission it lists; Meta's own configuration
+      page says users must give the app every permission selected. The text says Meta shows what the app asks for
+      before the person agrees.
+    evidence: the configuration page of UwUMat9 Publishing, read 2026-11-14.
+  - kind: mistake
+    what: Migration 0020 added a secret column that the key rotation did not cover.
+    why: >-
+      publishing_accounts.token_ciphertext was not in ROTATION_TARGETS, so after a rotation and the removal of the
+      previous key every connected Page would have stopped publishing. The comment over ROTATION_TARGETS says
+      exactly this, and the inventory test checked two tables by name, so nothing failed. Found while writing that
+      Page tokens are encrypted with a key that can be rotated. Recorded as ME-104; the bug as BUG-26, closed as CL-111.
+    evidence: app/src/lib/crypto/rotate.ts and rotate.test.ts; the test failing on publishing_accounts before the fix.
+  - kind: measurement
+    what: The rotation fix and the new text passed every check on the machine.
+    why: >-
+      The inverted inventory test failed first on publishing_accounts, then passed with the table listed. The copy
+      rules test caught the app's name in Arabic once, and it is now quoted as Facebook's settings show it. After
+      that the app ran 1,000 tests in 106 files, all passing, and typecheck and lint were clean.
+    evidence: vitest (1,000 passed); npm run typecheck; npm run lint.
+```
+
+## 2026-11-14 · claude/meta-publishing · the owner approves the new public text
+
+```yaml
+entries:
+  - kind: decision
+    what: The owner approved the publishing text of the privacy policy, the data-deletion page, the landing card and the FAQ answer.
+    why: >-
+      He read the Arabic of each new part in the conversation, with the privacy page open in Arabic in the in-app
+      browser, and answered «تمام». PRD-24 keeps what is not about publishing (domain learning, ADR-104) and the
+      lawyer's reading the legal pages still need (PRD-10).
+    evidence: the owner's message; ISSUES PRD-24; OWNER_TASKS d-40 step 7.
+```
