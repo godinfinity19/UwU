@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, type Mock, vi } from 'vitest'
 
 import type { LiveEvent } from './protocol'
 import { broadcast, closeQuietly, type RoomSocket } from './room-core'
@@ -7,8 +7,10 @@ import { broadcast, closeQuietly, type RoomSocket } from './room-core'
 
 const EVENT: LiveEvent = { topic: 'runs', at: '2026-10-26T12:00:00.000Z' }
 
-function socket(send: (data: string) => void = () => undefined): RoomSocket & { close: ReturnType<typeof vi.fn> } {
-  return { send, close: vi.fn() }
+// the mock is typed by the one function it stands for: since Vitest 4 a bare `vi.fn()` may also be
+// constructed, and that type no longer fits a `close(code?, reason?)` slot
+function socket(send: (data: string) => void = () => undefined): RoomSocket & { close: Mock<RoomSocket['close']> } {
+  return { send, close: vi.fn<RoomSocket['close']>() }
 }
 
 describe('broadcast', () => {
