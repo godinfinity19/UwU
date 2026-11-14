@@ -6487,3 +6487,16 @@ entries:
       that the app ran 1,000 tests in 106 files, all passing, and typecheck and lint were clean.
     evidence: vitest (1,000 passed); npm run typecheck; npm run lint.
 ```
+
+## 2026-11-14 · claude/meta-publishing · the owner approves the new public text
+
+```yaml
+entries:
+  - kind: decision
+    what: The owner approved the publishing text of the privacy policy, the data-deletion page, the landing card and the FAQ answer.
+    why: >-
+      He read the Arabic of each new part in the conversation, with the privacy page open in Arabic in the in-app
+      browser, and answered «تمام». PRD-24 keeps what is not about publishing (domain learning, ADR-104) and the
+      lawyer's reading the legal pages still need (PRD-10).
+    evidence: the owner's message; ISSUES PRD-24; OWNER_TASKS d-40 step 7.
+```
