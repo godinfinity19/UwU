@@ -6450,3 +6450,40 @@ entries:
       the ISSUES banner are the map from the old numbers to the new ones.
     evidence: ISSUES, the "read before any numbering" entry of 2026-11-14.
 ```
+
+## 2026-11-14 · claude/meta-publishing · the pages publishing would have made false, and a rotation gap
+
+```yaml
+entries:
+  - kind: decision
+    what: The privacy policy, the data-deletion page, the landing's data card and one FAQ answer now describe publishing, for the owner to read.
+    why: >-
+      He answered «اكتبهم». Only what publishing makes false was rewritten, so a deploy does not publish a false
+      statement: a new privacy section 5 and data-deletion section 2, new items for publishing accounts and
+      publications, the one exception to "we do not request your workflows' data" (a clip passes through and is
+      not kept), and a Meta paragraph in place of "no longer connects to those platforms". The parts PRD-24 holds
+      for domain learning wait for that work, and the whole text still waits for a lawyer (PRD-10).
+    evidence: app/src/app/(site)/privacy/page.tsx; app/src/app/(site)/data-deletion/page.tsx; _site/content.ts; _site/faq.ts.
+  - kind: rejected
+    what: Promising the reader that they choose which permissions to allow.
+    why: >-
+      A Facebook Login for Business configuration asks for every permission it lists; Meta's own configuration
+      page says users must give the app every permission selected. The text says Meta shows what the app asks for
+      before the person agrees.
+    evidence: the configuration page of UwUMat9 Publishing, read 2026-11-14.
+  - kind: mistake
+    what: Migration 0020 added a secret column that the key rotation did not cover.
+    why: >-
+      publishing_accounts.token_ciphertext was not in ROTATION_TARGETS, so after a rotation and the removal of the
+      previous key every connected Page would have stopped publishing. The comment over ROTATION_TARGETS says
+      exactly this, and the inventory test checked two tables by name, so nothing failed. Found while writing that
+      Page tokens are encrypted with a key that can be rotated. Recorded as ME-104; the bug as BUG-26, closed as CL-111.
+    evidence: app/src/lib/crypto/rotate.ts and rotate.test.ts; the test failing on publishing_accounts before the fix.
+  - kind: measurement
+    what: The rotation fix and the new text passed every check on the machine.
+    why: >-
+      The inverted inventory test failed first on publishing_accounts, then passed with the table listed. The copy
+      rules test caught the app's name in Arabic once, and it is now quoted as Facebook's settings show it. After
+      that the app ran 1,000 tests in 106 files, all passing, and typecheck and lint were clean.
+    evidence: vitest (1,000 passed); npm run typecheck; npm run lint.
+```
