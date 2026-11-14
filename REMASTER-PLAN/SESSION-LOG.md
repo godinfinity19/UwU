@@ -6561,3 +6561,44 @@ entries:
       lawyer's reading the legal pages still need (PRD-10).
     evidence: the owner's message; ISSUES PRD-24; OWNER_TASKS d-40 step 7.
 ```
+
+## 2026-11-14 · claude/publishing-live · publishing goes live, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: 0020 on production, then the merge of pull request 16, then the Deploy, in that order.
+    why: >-
+      He answered «آه، كمّل» to the three named steps. The migration went first because the new code reads its
+      tables, and adding two empty tables changes nothing that runs (ADR-102). The production check ran before the
+      merge, so a false would have stopped everything after it.
+    evidence: the owner's message; apply_migration 0020_publishing; gh pr merge 16 (5a9e33f); deploy run 43612510258.
+  - kind: measurement
+    what: The owner's check after 0020 read all true on production, and the same check was then written down and proven.
+    why: >-
+      Eight columns, both tables empty. The query became supabase/checks/after-0020.sql with four PGlite tests that
+      read it false when a table, a privilege, a revoke or row-level security is missing, as after-0019.sql was.
+    evidence: execute_sql on production right after the migration; app/src/test/sql/owner-check.test.ts (12 passed).
+  - kind: measurement
+    what: The Deploy uploaded the Worker and failed at the routes, as INF-19 predicts, and the smoke by hand passed.
+    why: >-
+      Every gate in the run passed before the upload. Wrangler printed Uploaded uwumat9-app and the triggers, then
+      No access to the specified resource on the routes call. By hand afterwards, both hosts reported 5a9e33f on
+      /api/health, the site answered 200 without X-Robots-Tag and the dashboard with noindex, robots.txt named the
+      sitemap, www answered 301, the publishing page sent an anonymous visitor to sign in, Meta's return without its
+      seal landed on publishing with meta=failed, the clip route answered 401, and the new public text was served.
+    evidence: gh run view 43612510258 --log; curl against uwumat9.com and dashboard.uwumat9.com.
+  - kind: decision
+    what: Pull request 17 came in with these records instead of merging on its own.
+    why: >-
+      Both write ISSUES and the session log, so merging them one after the other would resolve the same lines twice.
+      Its commits are kept as they are, so merging this branch closes it too.
+    evidence: git merge origin/UwU/sec-50-closed; ISSUES CL-110 before CL-111.
+  - kind: measurement
+    what: The Bash tool and the Monitor tool both fail on this PC before running anything.
+    why: >-
+      Every call returned an unexpected end of file while looking for a matching quote, at line 70 to 73 of their
+      wrapper, whatever the command was, so the Deploy was waited on with ctx_shell in the background and
+      PowerShell's Wait-Process on the watcher's process instead.
+    evidence: the failed background calls b53vl9lil and b1ng6je91 in this conversation.
+```
