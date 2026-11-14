@@ -89,8 +89,9 @@ dashboard ──(1) run key──▶ engine (n8n): Run requested ─▶ Start th
 ## 5. A real run's stages
 
 A name is real only once it is in `stages.json` with a module behind it. Since 2026-11-13 the `clips` kind has eight:
-`fetch-info`, `pick` (from the replay curve, no model), `fetch`, `words` (YouTube's own words moved onto the
-section's speech, no model), `frame` (`follow`), `render`, `inspect`, `store` (the clips stay on the server).
+`fetch-info`, `pick` (from the replay curve, no model), `fetch`, `words` (YouTube's own words placed by the
+section's own clock, which its file keeps from the video: ADR-109; no model), `frame` (`follow`), `render`,
+`inspect`, `store` (the clips stay on the server).
 `listen` and `clean` are not in the first try (ADR-105).
 
 | Stage | Does | Needs |

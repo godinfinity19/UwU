@@ -6602,3 +6602,151 @@ entries:
       PowerShell's Wait-Process on the watcher's process instead.
     evidence: the failed background calls b53vl9lil and b1ng6je91 in this conversation.
 ```
+
+## 2026-11-15 · claude/clips-true-clock · run 21 read back — the captions' clock, the stalls, the speed numbers, and the Miro board
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Clip 1 of run 21 shows its captions 6.5 to 8.5 s before the words are spoken; clip 3 sits on its speech.
+    why: >-
+      The owner said the first clip's captions ran far ahead and asked for it to be reviewed literally. The
+      measure had to be independent of the pipeline's own words, so a recogniser that never saw YouTube's
+      captions transcribed the finished clip's sound, and the burned-in lines were read from one frame a second.
+    evidence: >-
+      Customer zero, read-only. whisper.cpp large-v3-turbo-q5 on clip-1.mp4's sound against a 3 by 20 sheet of
+      the caption band. The line spoken at 7.7 s is on screen at 1 to 2 s; the first 4 s of speech carry no
+      caption; the last two lines are spoken after the clip ends.
+
+  - kind: measurement
+    what: >-
+      A section cut the way yt-dlp cuts it begins at the sound's seek point, and nothing in the file says where
+      the asked start fell.
+    why: >-
+      It is the cause. ffmpeg seeks the picture and the sound each on its own and restarts the clock at the
+      earlier one, so the words were placed against a zero that sat up to ten seconds before the asked start,
+      and the pause search reached only six.
+    evidence: >-
+      The service's own ffmpeg 6.1.1, no network. Asked start 27.3 s, picture keyframes 2 s apart, sound seek
+      points 10 s apart. First packets were sound -0.007 and picture 5.992, so the asked start sat at 7.3 s. With
+      -copyts the file's start read 19.994.
+
+  - kind: decision
+    what: >-
+      A section keeps the video's timestamps and its file's first timestamp is read as where it begins; the
+      pause-based estimate is deleted (ADR-109).
+    why: >-
+      The number existed and was thrown away by the cut. One ffmpeg flag keeps it, which removes a reach, a
+      threshold and a fallback that had each been wrong once. A file that fails the check drops its clip,
+      because a caption at the wrong moment is worse than a missing clip.
+    evidence: >-
+      Commit 4f233af. 315 media tests pass on the PC, the new ones red first. The new code fetched one section
+      of a public film through the bought address, asked 247.3 s, and read its file as beginning at 246.433 s.
+
+  - kind: rejected
+    what: >-
+      Widening the pause search from six seconds to twelve.
+    why: >-
+      It stays a guess with a larger window. The estimate also answers zero whenever no offset stands out, and
+      zero is always wrong by the whole lead.
+    evidence: >-
+      uwu_media/clips/align.py as it stood, REACH_SECONDS 6.0 and MIN_GAIN_SECONDS 0.15.
+
+  - kind: rejected
+    what: >-
+      Cutting sections exactly with yt-dlp's forced keyframes.
+    why: >-
+      It encodes every 4K section once more before the clip's own encode. That costs time the owner wants
+      back and a generation of picture quality.
+    evidence: >-
+      yt-dlp's FFmpegFD builds the cut with stream copy unless keyframes are forced, read in the container.
+
+  - kind: measurement
+    what: >-
+      ffprobe repeats the file's start for a stream whose first packet comes more than five seconds in.
+    why: >-
+      The late-picture guard in the timeline read that value, so it never saw a picture that began after the
+      sound. The guard now reads the picture's first packet.
+    evidence: >-
+      The same test file. ffprobe's stream starts were both -0.007 while the picture's first packet was at 5.992.
+
+  - kind: measurement
+    what: >-
+      One render keeps 4.7 of the server's 6 cores busy, and three renders at once finish 3 percent sooner
+      than three in a row.
+    why: >-
+      The owner asked for an engine two to three times faster. The first idea was to run the clips side by
+      side, and this number says the server has no idle cores to give.
+    evidence: >-
+      A real 4K 60 fps AV1 section in the media container. One render 8.8 s, three at once 25.5 s. Decode is
+      about a third of a render, the filters 18 percent, x264 medium 49 percent.
+
+  - kind: rejected
+    what: >-
+      Parallel renders as the main way to a faster engine.
+    why: >-
+      Measured, it gains almost nothing here. The time has to come out of the work each frame costs, and out
+      of overlapping the downloads with the processor's work.
+    evidence: >-
+      The measurement above; run 21's stages were 20, 137, 15, 115, 506 and 46 seconds.
+
+  - kind: measurement
+    what: >-
+      The clips are mastered to -14.0 LUFS, and the owner heard no change.
+    why: >-
+      Both are true. The chain is gentle by design and the voice cleaner the prototype measured was never
+      ported into the service, so on a clean recording there is little to hear.
+    evidence: >-
+      ebur128 on the three clips read I -14.0, LRA 2.7 to 3.1, peak -1.2 to -1.5. render.render is called
+      without a voice input in kinds/clips.py.
+
+  - kind: decision
+    what: >-
+      The owner's Miro board is the specification for the pages; colour and materials stay the project's
+      (ADR-110).
+    why: >-
+      He said so in chat after I reported that the board's own design frame contradicts three decisions. He
+      kept our palette, asked for the layout at 100 percent, and asked that built work be marked on the board.
+    evidence: >-
+      His message of 2026-11-14; the board's seven frames and eight reference images read at full size.
+
+  - kind: deviation
+    what: >-
+      Worked alone, with no agents and no workflow, although the session ran with ultracode on.
+    why: >-
+      His message in the same turn gave a standing order to work without sub-agents and to use skills and
+      web research instead. His words outrank a mode setting.
+    evidence: >-
+      The turn's text; memory file subagents-only-when-granted.
+
+  - kind: decision
+    what: >-
+      Fetched one two-second section of a public film through the customer's bought address to try the new
+      code before asking him to install it.
+    why: >-
+      Unit tests cannot show that yt-dlp hands the flag to ffmpeg or that YouTube's streams come back with
+      their clock. One request for one page is the least such a trial can cost, and it used 6.3 MB.
+    evidence: >-
+      The branch's code unpacked inside the service's volume, run beside the service, then removed.
+
+  - kind: mistake
+    what: >-
+      Ran the speech recogniser on customer zero in the foreground of an ssh call; the tool gave up after 120
+      seconds and the process ran on for three minutes beside the second attempt (ME-105).
+    why: >-
+      The rule was already in memory, long jobs start as a transient unit, and I did not apply it the first
+      time because the job looked short.
+    evidence: >-
+      ps on the server showed whisper-cli at 03:14 elapsed when the second attempt started; stopped by its pid.
+
+  - kind: mistake
+    what: >-
+      Measured caption timing with two detectors I had not checked against a frame, and spent three round
+      trips on numbers that meant nothing (ME-106).
+    why: >-
+      The detectors keyed on bright pixels and the speaker wears bright yellow, so nearly every frame counted
+      as a caption change. Looking at one frame first would have shown it.
+    evidence: >-
+      411 caption changes reported in 59.5 s; the contact sheet that followed.
+```
