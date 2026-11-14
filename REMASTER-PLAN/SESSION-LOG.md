@@ -6157,3 +6157,57 @@ entries:
       his word.
     evidence: the in-app browser tab on developers.facebook.com/apps/, reloaded.
 ```
+
+## 2026-11-14 · claude/meta-publishing · the owner's Meta app, read with nothing changed
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner's Meta app "UwUMat9" is live, its redirect address matches the code, and the six permissions are ready for his own assets.
+    why: >-
+      Read in the in-app browser after he signed in, with nothing changed. App 3160252937508815, mode Live, type
+      None, business ELFardous (verified), Data Use Checkup done on 2026-07-31. Facebook Login lists exactly
+      https://dashboard.uwumat9.com/auth/facebook/callback, with Strict Mode and HTTPS enforced. pages_show_list,
+      pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish and business_management
+      are at Standard access and ready to use, which covers the Pages and accounts of an app admin.
+    evidence: the app's dashboard, Basic settings, Facebook Login settings and Permissions and Features, read 2026-11-14.
+  - kind: measurement
+    what: Instagram's resumable upload needs Facebook Login for Business, which this app cannot add.
+    why: >-
+      Meta's resumable-uploads page (updated 2026-03-15) says it is available only for apps that have implemented
+      Facebook Login for Business, and the app's Add Product list does not offer it (type None). A Page Reel is not
+      affected; its page (updated 2026-07-30) asks for Facebook Login and the three Page permissions. The owner's
+      N8N Automate app (use-case model) has Facebook Login for Business with no configuration. Registered as PRD-26.
+    evidence: the two Meta documentation pages; the app's Add Product page; N8N Automate's configurations page.
+  - kind: measurement
+    what: The app's data-deletion address answers 404.
+    why: >-
+      Both the Basic settings and Facebook Login point to https://uwumat9.com/api/data-deletion/meta, a route
+      removed with ADR-061. A POST there is redirected to the dashboard host and answered 404. Our data-deletion
+      page already says removal in Facebook no longer notifies us, so the consistent fix is an instructions URL,
+      at the owner's word. Merged into PRD-10.
+    evidence: curl -X POST on both hosts (302, then 404); app/src/app/(site)/data-deletion/page.tsx.
+  - kind: mistake
+    what: Publishing was built without linking PRD-24, which says the legal pages must change before publishing runs.
+    why: >-
+      The privacy page (line 71) and the data-deletion page (line 34) say UwUMat9 no longer connects to Meta, and
+      PRD-24 names publishing (T12) as what breaks them. ADR-107, OWNER_TASKS d-40 and the pull request only said
+      nothing is live before 0020, the merge and the Deploy, so a deploy at the owner's word would have published a
+      false statement. Found while reading the app's data-deletion setting. Recorded as ME-101; PRD-24 raised to high.
+    evidence: app/src/app/(site)/privacy/page.tsx line 71; app/src/app/(site)/data-deletion/page.tsx line 34; ISSUES PRD-24.
+  - kind: decision
+    what: A new Meta app with Facebook Login for Business is proposed to the owner as the home of publishing.
+    why: >-
+      Instagram needs Facebook Login for Business, the code already takes its configuration id, and serving customers'
+      Pages later needs a use-case app that can become a Tech Provider. N8N Automate has the product, but its name
+      shows on the sign-in screen and it may serve his n8n; Facebook first on the current app is the fastest single
+      post. Waits for his word.
+    evidence: ISSUES PRD-26; OWNER_TASKS d-40.
+  - kind: rejected
+    what: Moving Instagram to a public video_url that Meta pulls.
+    why: >-
+      ADR-107 rejected it, because the clip would need a public address that passes the dashboard host's robots.txt
+      and the zone's bot rules, and an address that hands out a clip is a capability that can leak. It stays an
+      option the owner may choose, not one I recommend.
+    evidence: ADR-107; docs/research/content-repost-publishing-apis.md section 9.
+```
