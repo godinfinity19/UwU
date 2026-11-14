@@ -41,7 +41,7 @@ import type { Database } from '@/types/db'
  */
 
 type Tables = Database['public']['Tables']
-type RotatableTable = 'org_secrets' | 'engine_connections'
+type RotatableTable = 'org_secrets' | 'engine_connections' | 'publishing_accounts'
 
 /** a column of `T` whose NAME says it holds ciphertext — so a typo here is a type error */
 type CiphertextColumn<T extends RotatableTable> = Extract<keyof Tables[T]['Row'], `${string}_ciphertext`>
@@ -61,8 +61,8 @@ export type RotationTarget = {
  * If a column is ever added and NOT listed here, rotation silently leaves it
  * behind — it keeps working until the previous key is removed in step 4, and
  * then fails in production with data nobody can read. `rotate.test.ts` reads
- * the migrations and fails when a `*_ciphertext` column on a live table is
- * missing from this list (ISSUES `SEC-8`).
+ * the migrations and fails when a `*_ciphertext` column of any table it does
+ * not name dormant is missing from this list (ISSUES `SEC-8`, `BUG-26`).
  *
  * `n8n_connections` is deliberately absent: its rows were copied into
  * `engine_connections` by migration 0016 and nothing reads the old table any
@@ -72,6 +72,7 @@ export type RotationTarget = {
 export const ROTATION_TARGETS: readonly RotationTarget[] = [
   { table: 'org_secrets', columns: ['value_ciphertext'] },
   { table: 'engine_connections', columns: ['api_key_ciphertext', 'webhook_secret_ciphertext'] },
+  { table: 'publishing_accounts', columns: ['token_ciphertext'] },
 ]
 
 export type RotationFailure = {
@@ -210,6 +211,10 @@ async function writeResealed(
     }
     case 'engine_connections': {
       const { error } = await db.from('engine_connections').update(pickColumns(target.columns, resealed)).eq('id', id)
+      return error?.message ?? null
+    }
+    case 'publishing_accounts': {
+      const { error } = await db.from('publishing_accounts').update(pickColumns(target.columns, resealed)).eq('id', id)
       return error?.message ?? null
     }
   }
