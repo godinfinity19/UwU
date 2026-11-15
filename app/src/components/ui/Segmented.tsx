@@ -28,6 +28,7 @@ export function Segmented<T extends string>({
   size = 'md',
   grow = true,
   className,
+  panel,
 }: {
   items: SegItem<T>[];
   value: T;
@@ -37,6 +38,11 @@ export function Segmented<T extends string>({
   size?: 'md' | 'sm';
   grow?: boolean;
   className?: string;
+  /**
+   * Tabs that show a panel rather than filter a list: each tab is named `tabId(key)` and controls the panel
+   * `id`, which names itself by the selected tab (`aria-labelledby`), as the ARIA tabs pattern asks.
+   */
+  panel?: { id: string; tabId: (key: T) => string };
 }) {
   const groupId = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -98,6 +104,8 @@ export function Segmented<T extends string>({
             }}
             role="tab"
             type="button"
+            id={panel?.tabId(item.key)}
+            aria-controls={panel?.id}
             aria-selected={active}
             tabIndex={active ? 0 : -1}
             onKeyDown={(e) => onKeyDown(e, i)}

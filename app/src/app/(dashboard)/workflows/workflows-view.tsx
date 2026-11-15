@@ -19,7 +19,7 @@ import { Empty } from '@/components/ui/States';
 import { EngineWorkflows } from '../engines';
 import { useWorkflowViewer } from '../engines/use-workflow-viewer';
 
-import { ClipsPanel } from './clips-panel';
+import { ClipsEntry } from './clips-module';
 import { useClipsConnections } from './use-clips-connections';
 
 const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', error: 'bad', removed: 'neutral' } as const satisfies Record<WorkflowInstall['status'], Tone>;
@@ -27,9 +27,10 @@ const INSTALL_TONE = { installing: 'info', active: 'ok', inactive: 'muted', erro
 /**
  * Installed workflows first — the thing that is running, each openable
  * read-only as its steps once the engine has given it an id (ADR-075) — then
- * clips from a YouTube video, the content-repost template tried by hand, only
- * on the n8n connections whose engines hold its workflow or that it was set up
- * on (`useClipsConnections`; no card where there is none), then
+ * the way into clips from a YouTube video, the content-repost template tried by
+ * hand on a page of its own (`clips-module.tsx`, ADR-113), only where an n8n
+ * connection's engine holds its workflow or it was set up on one
+ * (`useClipsConnections`; no card where there is none), then
  * the workflows the customer already has in each connected engine (read live,
  * on request, with the panel the Engines page uses — ADR-069), then the
  * catalogue. Every
@@ -91,7 +92,7 @@ export function WorkflowsView() {
 
       {clipsConnections.length > 0 ? (
         <RevealItem>
-          <ClipsPanel connections={clipsConnections} />
+          <ClipsEntry />
         </RevealItem>
       ) : null}
 

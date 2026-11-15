@@ -1,0 +1,68 @@
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import type { PublishingPlatform } from '@/types/db';
+
+import { PLATFORM_ORDER, PLATFORM_REGISTRY, platformState, standingOf } from './platforms';
+
+/** `app/src/lib/`: every `home` is a folder directly under it, as in the engine registry. */
+const LIB = fileURLToPath(new URL('..', import.meta.url));
+
+/** The platforms an account can be kept for (`types/db.ts`): what publishing is written for today. */
+const KEPT: readonly PublishingPlatform[] = ['facebook', 'instagram'];
+
+function holdsModules(dir: string): boolean {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return false;
+  return readdirSync(dir).some((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return holdsModules(path);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name);
+  });
+}
+
+const ENTRIES = PLATFORM_ORDER.map((id) => PLATFORM_REGISTRY[id]);
+
+describe('the social platforms the Publishing page shows, checked against the tree', () => {
+  it('has something built and something not (so neither check below is vacuous)', () => {
+    expect(ENTRIES.some((entry) => entry.state === 'built')).toBe(true);
+    expect(ENTRIES.some((entry) => entry.state === 'soon')).toBe(true);
+  });
+
+  it('calls built exactly the platforms an account can be kept for', () => {
+    expect(ENTRIES.filter((entry) => entry.state === 'built').map((entry) => entry.id)).toEqual([...KEPT]);
+  });
+
+  it.each(ENTRIES.filter((entry) => entry.state === 'built').map((entry) => [entry.id, entry.home]))('built "%s" has code in lib/%s', (_id, home) => {
+    expect(holdsModules(join(LIB, home))).toBe(true);
+  });
+
+  it.each(ENTRIES.filter((entry) => entry.state === 'soon').map((entry) => [entry.id, entry.home]))(
+    'soon "%s" has no lib/%s yet — if it does, flip the entry to built',
+    (_id, home) => {
+      expect(existsSync(join(LIB, home))).toBe(false);
+    },
+  );
+
+  it('says how each platform stands from its accounts: connected, needing a new sign-in, or not connected', () => {
+    const accounts = [
+      { platform: 'facebook', status: 'connected' },
+      { platform: 'facebook', status: 'error' },
+      { platform: 'instagram', status: 'connected' },
+    ] as const;
+    expect(standingOf(accounts, 'facebook')).toEqual({ standing: 'attention', count: 2 });
+    expect(standingOf(accounts, 'instagram')).toEqual({ standing: 'connected', count: 1 });
+    expect(standingOf(accounts, 'tiktok')).toEqual({ standing: 'none', count: 0 });
+    expect(standingOf([], 'facebook')).toEqual({ standing: 'none', count: 0 });
+  });
+
+  it('lists every platform once, under its own key, and answers each with its own state', () => {
+    expect([...PLATFORM_ORDER].sort()).toEqual(Object.keys(PLATFORM_REGISTRY).sort());
+    for (const id of PLATFORM_ORDER) {
+      expect(PLATFORM_REGISTRY[id].id).toBe(id);
+      expect(platformState(id)).toBe(PLATFORM_REGISTRY[id].state);
+    }
+  });
+});

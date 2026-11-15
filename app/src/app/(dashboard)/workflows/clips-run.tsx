@@ -1,26 +1,25 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
-import { clock, fileSize, lengthInWords, shortDate } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { fileSize, lengthInWords } from '@/lib/format';
+import type { MessageKey } from '@/lib/messages';
 import { useLocale, useT } from '@/lib/prefs';
-import { drawProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
+import { drawProgress, progressViewOf, type RunProgress, type StageState } from '@/lib/progress/model';
 import { stoppedWords } from '@/lib/progress/words';
-import type { RunStatus, WorkflowRun } from '@/lib/workspace/types';
+import type { RunStatus } from '@/lib/workspace/types';
 import { RunProgressBar } from '@/components/runs/RunProgress';
-import { RUN_TONE } from '@/components/runs/run-tone';
 import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
-import { StatusPill } from '@/components/ui/Pill';
 
 import type { ClipsRunView } from './clips-actions';
 import {
   curedBySetUp,
   failureOf,
   isClipNumber,
-  newerProgress,
   plainWords,
   stageNamed,
   type Clip,
@@ -31,93 +30,32 @@ import {
 import { ClipPublishing, useRunPublishing } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
-import { useClipsRun } from './use-clips-run';
+
+/**
+ * ── What one run of clips made, and how it went ──────────────────────────────
+ *
+ * The parts of a video's details (ADR-113, the owner's Miro board, frame 03):
+ * the clips a run made, each with its still, its length and size, what its
+ * checks found, "Watch" (its small copy, in a window over the details),
+ * "Download" (the clip itself) and where it was published; the clips it left
+ * out and why; and its stages, each with how it stands.
+ */
 
 const SEPARATOR = ' · ';
 
 /**
- * A link that reads as a quiet button, as "Open in n8n" does on the Engines
- * page: a clip's files open in the browser itself, never through the page's
- * router, so they are anchors and not `ButtonLink`s.
+ * A link that reads as a quiet button, as "Open in n8n" does on the Engines page: a clip's files open in the
+ * browser itself, never through the page's router, so they are anchors and not `ButtonLink`s.
  */
 const FILE_LINK =
   'inline-flex h-[30px] items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-ink-600 transition-colors duration-150 ease-brand hover:text-ink-900';
 
 /**
- * One run in a connection's list: when it started and how it stands, opening
- * onto what it made. `run` is the workspace's row; null for a run just
- * started that the workspace has not read yet. While open, the run is followed
- * (`useClipsRun`), and what its server last said of its status is newer than
- * the row.
+ * The clips a run made, as its server last said: "asking" until it first answers; its bar while it waits or
+ * works; where it stopped once it failed; its clips once it made them. A read that fails keeps the last answer
+ * on screen and says why under it.
  */
-export function ClipsRunRow({ runId, run, open, onToggle }: { runId: string; run: WorkflowRun | null; open: boolean; onToggle: () => void }) {
-  const t = useT();
-  const locale = useLocale();
-  const detailId = useId();
-  const { known, reading, again } = useClipsRun(runId, open);
-  const rowButton = useRef<HTMLButtonElement | null>(null);
-  const status: RunStatus = known.view?.status ?? run?.status ?? 'queued';
-  const at = run ? (run.startedAt ?? run.syncedAt) : null;
-  const day = at ? shortDate(at, locale) : t('time.justNow');
-  const time = at ? clock(at, locale) : null;
-
-  // set up again from a run that could not be read: the control goes with the failure, so the run's own row
-  // takes the focus, and the run is read again
-  const setUpAgain = () => {
-    rowButton.current?.focus();
-    again();
-  };
-
-  return (
-    <li className="rule-dotted">
-      {/* The row is the button: its words (when, and how it stands) name it, and `aria-expanded` says it opens. */}
-      <button
-        ref={rowButton}
-        type="button"
-        aria-expanded={open}
-        aria-controls={detailId}
-        onClick={onToggle}
-        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-in px-2 py-2.5 text-start transition-colors duration-150 ease-brand hover:bg-white/50"
-      >
-        {/* The day reads in the page's direction; only the clock is a left-to-right island. One island round both
-            would turn the clock after an Arabic month into Arabic numbers and put it before the day. */}
-        <span className="font-mono text-mono-sm text-ink-700">
-          {day}
-          {time ? (
-            <>
-              {SEPARATOR}
-              <span className="ltr-num">{time}</span>
-            </>
-          ) : null}
-        </span>
-        <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="ms-auto shrink-0 text-ink-600" />
-      </button>
-      {open ? (
-        <div id={detailId} className="px-2 pb-3 pt-1">
-          <ClipsRunDetail
-            runId={runId}
-            // the bar's name as it is, never a message parameter (`RunProgressBar`)
-            name={[t('clips.title'), day, time].filter((part): part is string => part !== null).join(SEPARATOR)}
-            status={status}
-            known={known}
-            progress={newerProgress(known.progress, run?.progress ?? null)}
-            reading={reading}
-            onAgain={again}
-            onSetUp={setUpAgain}
-          />
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-/**
- * What an open run shows: "asking" until its server first answers; then how
- * it stands (`ClipsRunState`), with the clips it left out and why. A read that
- * fails keeps the last answer on screen and says why under it.
- */
-function ClipsRunDetail({
+export function RunOutcome({
   runId,
   name,
   status,
@@ -136,36 +74,33 @@ function ClipsRunDetail({
   onAgain: () => void;
   onSetUp: () => void;
 }) {
+  const t = useT();
   const { view, failure } = known;
   const refused = failure ? <ReadFailure failure={failure} reading={reading} onAgain={onAgain} onSetUp={onSetUp} /> : null;
-  if (!view) return refused ?? <ClipsAsking name={name} status={status} progress={progress} />;
+  if (!view) {
+    if (refused) return refused;
+    if (progress && progressViewOf(status) === 'bar') return <RunProgressBar progress={progress} name={name} />;
+    return (
+      <p role="status" className="text-body text-ink-600">
+        {t('clips.run.reading')}
+      </p>
+    );
+  }
   return (
-    <div className="flex flex-col gap-3">
-      <ClipsRunState runId={runId} name={name} view={view} progress={progress} />
+    <div className="flex flex-col gap-4">
+      {view.status === 'succeeded' ? (
+        <ClipsMade runId={runId} clips={view.clips} />
+      ) : view.status === 'failed' ? (
+        <ClipsStopped view={view} progress={progress} />
+      ) : progress ? (
+        <RunProgressBar progress={progress} name={name} />
+      ) : (
+        <p className="text-body text-ink-600">{view.status === 'queued' ? t('runs.progress.queued') : t('clips.run.starting')}</p>
+      )}
       {view.dropped.length > 0 ? <ClipsDropped dropped={view.dropped} /> : null}
       {refused}
     </div>
   );
-}
-
-/** Before the run's server first answers: the bar the workspace already holds for a run that waits or works, or that the page is asking. */
-function ClipsAsking({ name, status, progress }: { name: string; status: RunStatus; progress: RunProgress | null }) {
-  const t = useT();
-  if (progress && progressViewOf(status) === 'bar') return <RunProgressBar progress={progress} name={name} />;
-  return (
-    <p role="status" className="text-body text-ink-600">
-      {t('clips.run.reading')}
-    </p>
-  );
-}
-
-/** How a run stands, as its server last said: its clips once it made them, where it stopped once it failed, its bar while it waits or works. */
-function ClipsRunState({ runId, name, view, progress }: { runId: string; name: string; view: ClipsRunView; progress: RunProgress | null }) {
-  const t = useT();
-  if (view.status === 'succeeded') return <ClipsMade runId={runId} clips={view.clips} />;
-  if (view.status === 'failed') return <ClipsStopped view={view} progress={progress} />;
-  if (progress) return <RunProgressBar progress={progress} name={name} />;
-  return <p className="text-body text-ink-600">{view.status === 'queued' ? t('runs.progress.queued') : t('clips.run.starting')}</p>;
 }
 
 /**
@@ -218,11 +153,9 @@ function ClipsMade({ runId, clips }: { runId: string; clips: readonly Clip[] }) 
       <p id={countId} className="eyebrow">
         {t('clips.run.count', { n: shown.length })}
       </p>
-      {/* Two stills side by side on a phone; wider, as many 12rem columns as fit. `auto-fill` counts columns by a
-          track's largest size, so on a phone it alone would leave one still a row. */}
-      <ul aria-labelledby={countId} className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9rem,12rem))]">
+      <ul aria-labelledby={countId} className="mt-2 flex flex-col gap-2">
         {shown.map((clip) => (
-          <ClipCard key={clip.n} runId={runId} clip={clip} publishing={publishing} />
+          <ClipRow key={clip.n} runId={runId} clip={clip} publishing={publishing} />
         ))}
       </ul>
     </div>
@@ -230,11 +163,11 @@ function ClipsMade({ runId, clips }: { runId: string; clips: readonly Clip[] }) 
 }
 
 /**
- * One finished clip: its still, its length and size in words, what its checks found, its two files, and where it
- * was published. "Watch" plays the clip's small copy in a window over the page (`ClipPlayer`); a clip of a run
- * that kept none opens the clip itself in a new tab, as every clip did before small copies.
+ * One finished clip, as a row: its still, its length and size in words, what its checks found, its two files,
+ * and where it was published. "Watch" plays the clip's small copy in a window over the details (`ClipPlayer`);
+ * a clip of a run that kept none opens the clip itself in a new tab, as every clip did before small copies.
  */
-function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: ReturnType<typeof useRunPublishing> }) {
+function ClipRow({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: ReturnType<typeof useRunPublishing> }) {
   const t = useT();
   const locale = useLocale();
   const { files } = useClipsSource();
@@ -245,7 +178,7 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
   );
   const which = t('clips.clip.which', { n: clip.n });
   return (
-    <li className="flex min-w-0 flex-col gap-2">
+    <li className="glass-tile flex flex-wrap items-start gap-x-4 gap-y-3 rounded-in p-3">
       {/* eslint-disable-next-line @next/next/no-img-element -- reason: a still served as it is by the clips route; `/_next/image` returns the original file on Workers */}
       <img
         src={file.poster}
@@ -254,49 +187,51 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
         height={960}
         loading="lazy"
         decoding="async"
-        className="aspect-[9/16] h-auto w-full rounded-in border border-ink-150 bg-ink-50 object-cover"
+        className="aspect-[9/16] h-auto w-16 shrink-0 rounded-lg border border-ink-150 bg-ink-50 object-cover"
       />
-      <div className="min-w-0">
+      <div className="min-w-[min(100%,12rem)] flex-1">
         <p className="text-body font-semibold text-ink-900">{t('clips.clip.title', { n: clip.n })}</p>
         <p className="text-xs text-ink-600">{facts.join(SEPARATOR)}</p>
-      </div>
-      {clip.checks.length === 0 ? (
-        <p className="flex items-start gap-1.5 text-xs text-ink-600">
-          <Icon name="check" size={12} className="mt-[2px] shrink-0" />
-          {t('clips.clip.checked')}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {clip.checks.map((check) => (
-            <li key={check} className="flex items-start gap-1.5 text-xs text-warning-ink">
-              <Icon name="alert" size={12} className="mt-[2px] shrink-0" />
-              {plainWords(t, check)}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="-ms-2.5 flex flex-wrap items-center gap-x-1">
-        {clip.preview ? (
-          // the window is the busy state: the button that opens it never disables itself
-          <button type="button" onClick={() => setPlaying(true)} className={FILE_LINK}>
-            <Icon name="play" size={12} />
-            {t('clips.clip.watch')}
-            <span className="sr-only"> {which}</span>
-          </button>
+        {clip.checks.length === 0 ? (
+          <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-600">
+            <Icon name="check" size={12} className="mt-[2px] shrink-0" />
+            {t('clips.clip.checked')}
+          </p>
         ) : (
-          <a href={file.watch} target="_blank" rel="noopener noreferrer" className={FILE_LINK}>
-            <Icon name="play" size={12} />
-            {t('clips.clip.watch')}
-            <span className="sr-only">
-              {' '}
-              {which} {t('clips.clip.newTab')}
-            </span>
-          </a>
+          <ul className="mt-1 flex flex-col gap-1">
+            {clip.checks.map((check) => (
+              <li key={check} className="flex items-start gap-1.5 text-xs text-warning-ink">
+                <Icon name="alert" size={12} className="mt-[2px] shrink-0" />
+                {plainWords(t, check)}
+              </li>
+            ))}
+          </ul>
         )}
-        <DownloadLink file={file} n={clip.n} />
+        <div className="-ms-2.5 mt-1 flex flex-wrap items-center gap-x-1">
+          {clip.preview ? (
+            // the window is the busy state: the button that opens it never disables itself
+            <button type="button" onClick={() => setPlaying(true)} className={FILE_LINK}>
+              <Icon name="play" size={12} />
+              {t('clips.clip.watch')}
+              <span className="sr-only"> {which}</span>
+            </button>
+          ) : (
+            <a href={file.watch} target="_blank" rel="noopener noreferrer" className={FILE_LINK}>
+              <Icon name="play" size={12} />
+              {t('clips.clip.watch')}
+              <span className="sr-only">
+                {' '}
+                {which} {t('clips.clip.newTab')}
+              </span>
+            </a>
+          )}
+          <DownloadLink file={file} n={clip.n} />
+        </div>
+      </div>
+      <div className="min-w-[min(100%,12rem)] sm:max-w-[16rem]">
+        <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} publishing={publishing} />
       </div>
       {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} file={file} /> : null}
-      <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} publishing={publishing} />
     </li>
   );
 }
@@ -314,10 +249,10 @@ function DownloadLink({ file, n }: { file: ClipFiles; n: number }) {
 }
 
 /**
- * A clip played in a window over the page, from its small copy: a tenth of the clip's weight, so it starts at
- * once and can be dragged through on an ordinary line, where the clip itself (60 MB and more) stalled. The
- * window says what it is showing, and the clip itself is one step away. Closed, nothing of it stays: the
- * window's content leaves the page, and the video stops with it.
+ * A clip played in a window over the details, from its small copy: a tenth of the clip's weight, so it starts at
+ * once and can be dragged through on an ordinary line, where the clip itself (60 MB and more) stalled. The window
+ * says what it is showing, and the clip itself is one step away. Closed, nothing of it stays: the window's
+ * content leaves the page, and the video stops with it. It answers Escape alone (`lib/dialog-stack.ts`).
  */
 function ClipPlayer({ open, onClose, n, file }: { open: boolean; onClose: () => void; n: number; file: ClipFiles }) {
   const t = useT();
@@ -350,7 +285,7 @@ function ClipPlayer({ open, onClose, n, file }: { open: boolean; onClose: () => 
 }
 
 /** The clips a run left out: which, at which stage, and why, in plain words. */
-function ClipsDropped({ dropped }: { dropped: readonly DroppedClip[] }) {
+export function ClipsDropped({ dropped }: { dropped: readonly DroppedClip[] }) {
   const t = useT();
   const titleId = useId();
   return (
@@ -373,5 +308,49 @@ function ClipsDropped({ dropped }: { dropped: readonly DroppedClip[] }) {
         })}
       </ul>
     </div>
+  );
+}
+
+/* ── a run's stages ─────────────────────────────────────────────────────── */
+
+const STEP_LOOK: Record<StageState, { readonly icon: IconName; readonly words: MessageKey; readonly tone: string }> = {
+  done: { icon: 'check', words: 'clips.step.done', tone: 'border-success-line bg-success-wash text-success-ink' },
+  running: { icon: 'spinner', words: 'clips.step.running', tone: 'border-info-line bg-info-wash text-info-ink' },
+  failed: { icon: 'x-circle', words: 'clips.step.failed', tone: 'border-critical-line bg-critical-wash text-critical-ink' },
+  pending: { icon: 'clock', words: 'clips.step.pending', tone: 'border-ink-200 bg-white text-ink-600' },
+  skipped: { icon: 'minus', words: 'clips.step.skipped', tone: 'border-ink-200 bg-white text-ink-600' },
+};
+
+/**
+ * Stages as a row of numbered steps, which wraps on a narrow screen. With `steps` carrying states, each says
+ * how it stands, in a word beside its glyph (never by colour alone); without, it is the order a run goes in.
+ * `last` is one more step after the run's own: publishing, which happens when the person chooses.
+ */
+export function ClipsSteps({ steps, last, label }: { steps: readonly { id: string; state?: StageState }[]; last?: string; label: string }) {
+  const t = useT();
+  const all: { id: string; name: string; state?: StageState }[] = [
+    ...steps.map((step) => ({ id: step.id, name: stageNamed(t, step.id) ?? step.id, state: step.state })),
+    ...(last ? [{ id: 'publish', name: last }] : []),
+  ];
+  return (
+    <ol aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
+      {all.map((step, i) => {
+        const look = step.state ? STEP_LOOK[step.state] : null;
+        return (
+          <li key={step.id} className="glass-tile flex min-w-0 flex-col gap-1.5 rounded-in p-3">
+            <span className="flex items-center justify-between gap-2">
+              <span className="ltr-num tnum font-mono text-mono-lg text-ink-600">{String(i + 1).padStart(2, '0')}</span>
+              {look ? (
+                <span className={cn('inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-medium', look.tone)}>
+                  <Icon name={look.icon} size={10} className={step.state === 'running' ? 'animate-spin' : undefined} />
+                  {t(look.words)}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-sm font-medium text-ink-900">{step.name}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

@@ -7083,3 +7083,66 @@ entries:
       with a 590 s limit waited without polling. The 600000 ms limit given to the background call did not stop it.
     evidence: background task b3wxpzzat (exit 1, the run's failure) and two Wait-Process calls in this conversation.
 ```
+
+## 2026-11-15 · claude/miro-pages · three pages from the owner's Miro board, for his first try on production
+
+```yaml
+entries:
+  - kind: decision
+    what: Processing is the /runs page renamed, not a new page beside it.
+    why: >-
+      The board's frame 02 and the Runs page list the same runs, and the board's own status note already counted
+      the Runs page as part of the frame. A second page would be two lists of one thing and a sixth item in a
+      phone's dock that holds five (ME-100). The address stays, so every link to it holds.
+    evidence: Miro frame 02 and its status note; lib/nav.test.ts (the dock is five); ADR-113.
+  - kind: decision
+    what: The clips module became a page of its own, /workflows/clips, and the Workflows card became its entry.
+    why: >-
+      Frame 03 calls it a module separate from the workflow editor, with a video library and a details overlay.
+      Inside the Workflows page it was rows opening in place. The card on Workflows keeps the rule that it shows
+      only where an engine holds the clips workflow.
+    evidence: Miro frame 03 and images 03A, 03B, 03C; ADR-113.
+  - kind: decision
+    what: Nothing is drawn that has nothing behind it, though the board draws it.
+    why: >-
+      The board's own frames say pause and cancel only where the engine supports them, and never claim a provider
+      capability without verifying it. So the details window has no Transcript or Settings tab, Publishing shows
+      no X or LinkedIn, and a run row has no pause or cancel. TikTok and YouTube are shown as Soon because the
+      roadmap names them next; automatic videos from a channel is Soon because the template is.
+    evidence: Miro frames 01, 02 and 03, their written rules; ROADMAP, the publishing plan; lib/templates/catalog.ts.
+  - kind: decision
+    what: A video in the module is named by when it was sent, with a frame standing for its picture.
+    why: >-
+      A run keeps no link or title of its video: the link goes from the person to the engine. Showing a title or a
+      YouTube thumbnail would need the id kept with the run (a migration) and a request to Google from the page or
+      the server. Left as a weakness with its way out (W-79) rather than done on the night of a deploy.
+    evidence: lib/templates/content-repost/engine.ts (askToStart); ISSUES W-79.
+  - kind: decision
+    what: Lists follow their clips runs that wait or work every ten seconds, three at most.
+    why: >-
+      Reports from the media service to the control plane are off on customer zero (BUG-25), so a run started
+      on the module would not move on Processing without someone asking. Each question counts in the person's
+      thirty engine calls a minute, so the cap and the slower pace keep a page with a window open under it.
+    evidence: app/(dashboard)/workflows/use-followed-runs.ts; engines/access.ts paced; ISSUES W-78.
+  - kind: decision
+    what: A dialog may open over another, and only the one on top answers the keys.
+    why: >-
+      A clip is played and published from a video's details, and both listen to the page's keys: without a
+      stack, one Escape closed both and two focus traps ran at once. A pure stack used by useDialog, five tests;
+      the UI gate learned to check a dialog opened over another with the one under it left open.
+    evidence: lib/dialog-stack.ts and its test; scripts/ui-check.mjs (over); a run of dialog-shots.mjs (2 dialogs, 1 after one Escape, 0 after two).
+  - kind: mistake
+    what: I built the app in the folder a development preview was running from, and broke both (ME-115).
+    why: >-
+      The preview had been started from this worktree, most likely by the owner. next build and next dev wrote
+      to the same .next at once; the preview answered 500 and the first next start after it could not find a
+      vendor chunk. Stopped, built again, and the preview started again from the build. ME-93 had the lesson.
+    evidence: curl of the preview (500); preview_logs (Cannot find module ./vendor-chunks/motion-dom.js); ISSUES ME-115.
+  - kind: measurement
+    what: Every gate passed on a build made with CI's two settings.
+    why: >-
+      Typecheck and lint clean; 1,054 tests in 111 files; no dead class; the UI gate's six groups with no
+      finding: pages 584, contrast 292, motion 6, dialogs 28, menus 4, sheets 4. Screenshots read at 1440 in
+      English and at 390 in Arabic for Processing, the module, its details window and Publishing's manage window.
+    evidence: the scratchpad's deploy/ui-miro.txt and deploy/shots; vitest, tsc and next lint output in this conversation.
+```

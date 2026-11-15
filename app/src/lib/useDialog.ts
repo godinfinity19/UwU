@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, type RefObject } from 'react';
 
+import { createDialogStack } from '@/lib/dialog-stack';
+
+/** One stack for the page: a dialog opened over another answers the keys alone until it closes. */
+const OPEN_DIALOGS = createDialogStack<RefObject<HTMLElement | null>>();
+
 /**
  * The four things every hand-rolled dialog forgets: Escape, focus containment,
  * restoring focus to whatever opened it, and locking the page behind it.
@@ -44,6 +49,7 @@ export function useDialog(
     const opener = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     if (lockScroll) document.body.style.overflow = 'hidden';
+    OPEN_DIALOGS.open(panel);
 
     const focusables = () =>
       Array.from(
@@ -55,6 +61,8 @@ export function useDialog(
     const raf = requestAnimationFrame(() => focusables()[0]?.focus());
 
     const onKey = (e: KeyboardEvent) => {
+      // a dialog under another one leaves the keys to it
+      if (!OPEN_DIALOGS.isTop(panel)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onCloseRef.current();
@@ -78,6 +86,7 @@ export function useDialog(
     return () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey);
+      OPEN_DIALOGS.close(panel);
       if (lockScroll) document.body.style.overflow = previousOverflow;
       opener?.focus?.();
     };

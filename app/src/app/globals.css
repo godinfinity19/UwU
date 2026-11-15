@@ -819,6 +819,44 @@
       transform: translateX(100%);
     }
   }
+
+  /* ── a run that works without saying how far it is: a segment sweeping its
+     track, from the side reading starts on. Under reduced motion it stands
+     still across the whole track, a lighter fill that reads "working", never
+     a share of it (the clamp below stops the sweep). ─────────────────────── */
+  .track-sweep {
+    width: 40%;
+    animation: track-sweep 1.8s var(--ease) infinite;
+  }
+  [dir='rtl'] .track-sweep {
+    animation-name: track-sweep-rtl;
+  }
+  @keyframes track-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+  @keyframes track-sweep-rtl {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(-250%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .track-sweep,
+    [dir='rtl'] .track-sweep {
+      width: 100%;
+      animation: none;
+      transform: none;
+      background-image: none;
+      background-color: rgba(233, 128, 111, 0.35);
+    }
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

@@ -8,6 +8,7 @@ import { fail, ok } from '@/lib/action-result';
 import { translatorFor } from '@/lib/i18n';
 import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model';
 import { progressReportSchema } from '@/lib/progress/schema';
+import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { isolate } from '@/lib/text';
 import { ACTIVE_FIXTURE } from '@/lib/workspace/fixtures';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
@@ -17,20 +18,23 @@ import {
   askableConnections,
   askTwice,
   clipFiles,
+  clipsInstallIds,
   clipsInstallOf,
+  clipsLibrary,
   curedBySetUp,
   failureOf,
   hear,
   isClipNumber,
-  isClipsProgress,
   isSetUp,
+  libraryCounts,
+  libraryTabOf,
   newerProgress,
   plainWords,
   readinessOf,
   readProgress,
   readReport,
   readyConnections,
-  recentClipRuns,
+  runSteps,
   stageNamed,
   UNREAD,
 } from './clips-model';
@@ -63,6 +67,7 @@ function run(
   startedAt: string | null,
   syncedAt = '2026-11-13T12:00:00.000Z',
   progress: RunProgress | null = null,
+  status: WorkflowRun['status'] = 'succeeded',
 ): WorkflowRun {
   return {
     id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
@@ -72,7 +77,7 @@ function run(
     engineRunId: String(n),
     engineWorkflowId: '57',
     workflowName: 'Content repost',
-    status: 'succeeded',
+    status,
     startedAt,
     finishedAt: null,
     error: null,
@@ -109,8 +114,8 @@ describe('the clips install of a connection', () => {
   });
 });
 
-describe('the recent runs of an install', () => {
-  it('are its own, newest first, five at most, a run not yet started placed by when it was written', () => {
+describe('the videos of the clips module', () => {
+  it('are the runs of its installs, newest first, a run not yet started placed by when it was written', () => {
     const runs = [
       run(1, 'a', '2026-11-13T08:00:00.000Z'),
       run(2, 'b', '2026-11-13T11:00:00.000Z'),
@@ -122,7 +127,17 @@ describe('the recent runs of an install', () => {
       run(8, 'a', '2026-11-13T06:00:00.000Z'),
       run(9, 'a', '2026-11-13T09:30:00.000Z'),
     ];
-    expect(recentClipRuns(runs, 'a').map((r) => r.engineRunId)).toEqual(['5', '3', '9', '6', '1']);
+    expect(clipsLibrary(runs, new Set(['a'])).map((r) => r.engineRunId)).toEqual(['5', '3', '9', '6', '1', '7', '8']);
+    // two engines, one list: each connection has an install of its own
+    expect(clipsLibrary(runs, new Set(['a', 'b'])).map((r) => r.engineRunId)).toEqual(['5', '2', '3', '9', '6', '1', '7', '8']);
+  });
+
+  it('are fifty at most, the newest ones', () => {
+    const runs = Array.from({ length: 60 }, (_, i) => run(i + 1, 'a', new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString()));
+    const listed = clipsLibrary(runs, new Set(['a']));
+    expect(listed).toHaveLength(50);
+    expect(listed[0]?.engineRunId).toBe('60');
+    expect(listed.at(-1)?.engineRunId).toBe('11');
   });
 
   it('are clips runs only: a server check goes through the same engine workflow, so it is linked to the same install', () => {
@@ -132,16 +147,73 @@ describe('the recent runs of an install', () => {
       // no report yet: a run just started has none, and what it is cannot be told
       run(3, 'a', '2026-11-13T10:00:00.000Z'),
     ];
-    expect(recentClipRuns(runs, 'a').map((r) => r.engineRunId)).toEqual(['3', '1']);
+    expect(clipsLibrary(runs, new Set(['a'])).map((r) => r.engineRunId)).toEqual(['3', '1']);
   });
 
   it('leave out the fixture’s server checks, which are linked to its clips install as they would be', () => {
     const clips = ACTIVE_FIXTURE.installs.find((i) => i.templateId === 'content-repost');
     const checks = ACTIVE_FIXTURE.runs.filter((r) => r.installId === clips?.id && r.progress?.stages[0]?.id === 'tools');
     expect(checks.length).toBeGreaterThan(0);
-    const listed = recentClipRuns(ACTIVE_FIXTURE.runs, clips?.id ?? '');
+    const listed = clipsLibrary(ACTIVE_FIXTURE.runs, new Set([clips?.id ?? '']));
     expect(listed.length).toBeGreaterThan(0);
     expect(listed.filter((r) => checks.includes(r))).toEqual([]);
+  });
+
+  it('are listed for every install of the template that was not removed', () => {
+    const installs = [install('a'), install('removed', { status: 'removed' }), install('other-template', { templateId: 'daily-report' }), install('b', { connectionId: OTHER_CONNECTION, status: 'error' })];
+    expect([...clipsInstallIds(installs)].sort()).toEqual(['a', 'b']);
+  });
+});
+
+describe('the stages of one run, as its details draw them', () => {
+  const report = (states: Stage['state'][]): RunProgress => ({
+    seq: 9,
+    receivedAt: '2026-11-13T12:00:00.000Z',
+    floor: 0,
+    stages: ['fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store'].map((id, i): Stage => ({ id, expected: 1, state: states[i] ?? 'pending' })),
+  });
+  const states = (steps: readonly { state: string | null }[]) => steps.map((step) => step.state);
+
+  it('are read from its report when it kept one', () => {
+    expect(states(runSteps('running', report(['done', 'done', 'running']), null))).toEqual(['done', 'done', 'running', 'pending', 'pending', 'pending', 'pending', 'pending']);
+  });
+
+  it('are all done for a run that succeeded without a report kept', () => {
+    expect(states(runSteps('succeeded', null, null))).toEqual(Array(8).fill('done'));
+  });
+
+  it('stop where its error says, with every stage before it done, for a failed run without a report', () => {
+    expect(states(runSteps('failed', null, 'fetch: download-failed'))).toEqual(['done', 'done', 'failed', 'pending', 'pending', 'pending', 'pending', 'pending']);
+  });
+
+  it('say nothing it does not know: a run that waits, works or failed without a stage named has none begun', () => {
+    for (const status of ['queued', 'running', 'cancelled'] as const) expect(states(runSteps(status, null, null))).toEqual(Array(8).fill('pending'));
+    expect(states(runSteps('failed', null, 'download-failed'))).toEqual(Array(8).fill('pending'));
+    expect(states(runSteps('failed', null, 'nowhere: download-failed'))).toEqual(Array(8).fill('pending'));
+  });
+
+  it('are named in the media service’s order', () => {
+    expect(runSteps('succeeded', null, null).map((step) => step.id)).toEqual(['fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store']);
+  });
+});
+
+describe('the counts at the top of the clips module', () => {
+  it('count the videos made into clips, the ones in progress, and how many of the finished ones worked', () => {
+    const runs = [
+      run(1, 'a', '2026-11-13T08:00:00.000Z', undefined, null, 'succeeded'),
+      run(2, 'a', '2026-11-13T09:00:00.000Z', undefined, null, 'succeeded'),
+      run(3, 'a', '2026-11-13T10:00:00.000Z', undefined, null, 'failed'),
+      run(4, 'a', '2026-11-13T11:00:00.000Z', undefined, null, 'running'),
+      run(5, 'a', null, undefined, null, 'queued'),
+      run(6, 'a', '2026-11-13T12:00:00.000Z', undefined, null, 'cancelled'),
+    ];
+    expect(libraryCounts(runs)).toEqual({ made: 2, working: 2, successRate: 2 / 3 });
+    expect(libraryCounts([])).toEqual({ made: 0, working: 0, successRate: null });
+  });
+
+  it('put a run that waits or works in the queue, and every other in the processed videos', () => {
+    expect(['queued', 'running'].map((status) => libraryTabOf(status as WorkflowRun['status']))).toEqual(['queue', 'queue']);
+    expect(['succeeded', 'failed', 'cancelled'].map((status) => libraryTabOf(status as WorkflowRun['status']))).toEqual(['processed', 'processed', 'processed']);
   });
 });
 

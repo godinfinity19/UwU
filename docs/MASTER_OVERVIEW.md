@@ -24,6 +24,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     (auth)/                login · signup · forgot — Server Actions, Supabase Auth
     (dashboard)/           the workspace (dashboard.uwumat9.com), one layout = one read
       overview engines workflows runs servers team billing settings account help · platform (operators only, ADR-087)
+                           three pages follow the owner's Miro board (ADR-113): runs/ is Processing (counts,
+                           filters, rows with a stage over one thin track), workflows/clips/ is the clips module
+                           (add a video, its stages, the videos and a window per video), publishing/ is the
+                           platforms grid with a manage window per connected platform
     api/health             liveness + the live commit
     api/auth/signout       clears the session on both hosts
     api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)
@@ -112,6 +116,10 @@ holds the two files to it.
 | `templates/content-repost/n8n-workflow.json` | the thin n8n workflow of `content-repost`: seven nodes, no code node, tokens in place of keys | its test holds the rules; not registered in `BUILDERS` while the template is `soon` |
 | `templates/catalog.ts` | the template registry + `BUILDERS` | six entries, all `soon`; `BUILDERS` typed over `BuiltTemplateId` (`never` today) |
 | `meta/graph.ts` · `meta/login.ts` · `meta/reels.ts` · `meta/names.ts` (ADR-108) | Meta's Graph API on v25.0: one call function (`appsecret_proof` with every token, a read tried again and a write never, 1 MB, zod; Meta's error codes as `expired` · `permission` · `limit` · `rejected`); the sign-in dialog (`config_id` or the six permissions), the code to a long-lived user token, the person's Pages; a Page Reel (start, the bytes to `rupload.facebook.com/video-upload`, finish, its status and link) and an Instagram Reel (a resumable container, the bytes to `ig-api-upload`, its `status_code`, `media_publish`, its link) | server-only; the bytes are a stream with a declared length (`FixedLengthStream` on Workers); links kept only when https on facebook.com or instagram.com; `metaSettings()` in `env.ts` reads `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`; not yet tried on a live account (`W-70`) |
+| `runs/processing.ts` (ADR-113) | the Processing page's rules: its five counts (today in Cairo's calendar), the rows a filter keeps and their order, a row's elapsed time, and what a run is (clips, server check, other) | pure, clock-free; `processing.test.ts` |
+| `templates/content-repost/stages.ts` (ADR-113) | the eight stages of a clips run, and `isClipsProgress` (a clips run is told from a server check by its first stage) | client-safe; its test reads the media service's own `STAGES` |
+| `publishing/platforms.ts` · `publishing/scopes.ts` (ADR-113) | the platforms the Publishing page shows, built or soon, held to the tree like the engine registry; how a platform stands from its accounts; the six Meta permissions in the reader's words | client-safe; `scopes.test.ts` holds the words to `META_SCOPES` |
+| `dialog-stack.ts` (ADR-113) | the dialogs open on a page, in order: only the one on top answers Escape and holds Tab (`useDialog`) | pure; a clip's player and the publish window open over a video's details |
 | `publishing/accounts.ts` · `publishing/publications.ts` · `publishing/meta-flow.ts` · `publishing/sealed.ts` (ADR-108) | the accounts an organisation publishes to (a Page, the Instagram account that hangs from it, tokens sealed), what was published where (once per clip per account, a failed one tried again in its row), the steps of Meta's sign-in the route and the actions share, and a value sealed in a cookie with its end inside | server-only; every function creates the service-role client itself and filters by `org_id` (ME-20); what leaves for a page never holds a token |
 | `workspace/types.ts` | zod schemas: `EngineConnection` `WorkflowInstall` `WorkflowRun` `ManagedServer` `WorkspaceData` | the product's names (camelCase) |
 | `workspace/map.ts` | row → product, `unknown` in, dropped rows counted | a renamed column becomes a counted drop, not `undefined` in a card |

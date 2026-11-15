@@ -22,13 +22,13 @@ import {
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality } from '@/lib/templates/content-repost/quality';
+import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { oneLine } from '@/lib/text';
 import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
 import { engineFailure, isFailure, reachConnection, session, type Session } from '../engines/access';
 
 import { CLIPS_TEMPLATE, doorFailure, findClipsRun, openDoor, readerSession, requireRunWorkflow } from './clips-access';
-import { isClipsProgress } from './clips-model';
 
 /**
  * ── Clips by hand: the content-repost template tried from the dashboard ────

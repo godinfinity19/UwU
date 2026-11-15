@@ -13,7 +13,9 @@ import type { WorkflowRunRow } from '@/types/db';
 
 import { engineFailure, isFailure, reachConnection, session, type Reached, type Session } from '../engines/access';
 
-import { CLIPS_TEMPLATE, isClipsProgress } from './clips-model';
+import { isClipsProgress } from '@/lib/templates/content-repost/stages';
+
+import { CLIPS_TEMPLATE } from './clips-model';
 
 /**
  * ── The steps the clips actions and the clip route share ────────────────────

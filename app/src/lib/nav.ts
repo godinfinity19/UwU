@@ -30,7 +30,7 @@ export const NAV: NavGroup[] = [
       { href: '/overview', labelKey: 'nav.overview', icon: 'dashboard', keywords: ['overview', 'home', 'نظرة', 'الرئيسية'] },
       { href: '/engines', labelKey: 'nav.engines', icon: 'automations', keywords: ['n8n', 'make', 'zapier', 'albato', 'connect', 'محرك', 'ربط'] },
       { href: '/workflows', labelKey: 'nav.workflows', icon: 'branch', owns: ['/workflows'], keywords: ['templates', 'catalogue', 'قوالب', 'مسار'] },
-      { href: '/runs', labelKey: 'nav.runs', icon: 'history', keywords: ['executions', 'history', 'تنفيذ', 'سجل'] },
+      { href: '/runs', labelKey: 'nav.runs', icon: 'activity', keywords: ['processing', 'runs', 'executions', 'history', 'معالجة', 'تشغيلات', 'تنفيذ', 'سجل'] },
       { href: '/servers', labelKey: 'nav.servers', icon: 'server', keywords: ['vps', 'managed', 'hosting', 'خادم', 'استضافة'] },
     ],
   },
