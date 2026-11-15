@@ -180,7 +180,9 @@ function pageUrls(locale) {
  * `returnsTo` names where focus belongs after Escape when that is not the
  * trigger — a dialog opened from a menu item gives focus to the menu's button.
  *
- * @typedef {{ name: string, page: string, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * `over` says `before` opened a dialog of its own, which this one opens over and leaves open when it closes.
+ *
+ * @typedef {{ name: string, page: string, over?: boolean, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
  * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
  */
 
@@ -203,10 +205,13 @@ const DIALOGS = [
     trigger: (l) => ({ name: label(l, 'wf.engine.turnOff') }),
   },
   { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
-  { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'table button' }) },
-  { name: 'watch a clip', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.clip.watch') }) },
-  { name: 'publish a clip', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
-  { name: 'disconnect an account (confirmation)', page: 'publishing', trigger: (l) => ({ name: label(l, 'pub.account.remove') }) },
+  { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'button[data-opens="steps"]' }) },
+  { name: 'a video’s details', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.lib.view') }) },
+  { name: 'a video’s details, a run that stopped', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
+  // a clip's player and the publish window open over a video's details, and close alone (`lib/dialog-stack.ts`)
+  { name: 'watch a clip', page: 'clips', over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.clip.watch') }) },
+  { name: 'publish a clip', page: 'clips', over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
+  { name: 'manage a connected platform', page: 'publishing', trigger: (l) => ({ name: label(l, 'pub.tile.manage') }) },
   { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
   { name: 'activity panel', page: 'overview', trigger: (l) => ({ name: label(l, 'a11y.activity') }) },
   {
@@ -1125,16 +1130,23 @@ async function checkDialogs(browser) {
       try {
         await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
         if (dialog.before) await locate(page, dialog.before(locale)).click();
+        // a dialog may open over another one, which `before` opened (`over`): Escape closes the one on top and leaves the rest
+        if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
+        const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
         const trigger = locate(page, dialog.trigger(locale));
         await trigger.click();
-        const focusedInside = await within(page, () => Boolean(document.activeElement?.closest('[role="dialog"]')));
+        // inside the dialog on top: the last one portalled to the end of <body>
+        const focusedInside = await within(page, (n) => {
+          const open = document.querySelectorAll('[role="dialog"]');
+          return open.length > n && Boolean(open[open.length - 1]?.contains(document.activeElement));
+        }, under);
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
         await settle(page);
         for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');
-        const closed = await within(page, () => !document.querySelector('[role="dialog"]'));
+        const closed = await within(page, (n) => document.querySelectorAll('[role="dialog"]').length === n, under);
         if (!closed) failures.push(`${where}: Escape did not close it`);
         const returned = handle ? await within(page, (el) => document.activeElement === el, handle) : false;
         if (closed && !returned) failures.push(`${where}: focus did not come back to what opened it — it is on ${await focusNow(page)}`);

@@ -3,6 +3,7 @@
 import { cn } from '@/lib/cn';
 import { stateOf, type RegistryItemId } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
+import { platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { templateState, type TemplateId } from '@/lib/templates/catalog';
 import { Icon } from '@/components/ui/Icon';
 
@@ -29,6 +30,12 @@ export function SoonBadge({ id, className }: { id: RegistryItemId; className?: s
 /** The same badge for a catalogue template: `lib/templates/catalog` answers, the call site cannot. */
 export function TemplateSoonBadge({ id, className }: { id: TemplateId; className?: string }) {
   if (templateState(id) === 'built') return null;
+  return <SoonMark className={className} />;
+}
+
+/** The same badge for a platform clips are published to: `lib/publishing/platforms` answers. */
+export function PlatformSoonBadge({ id, className }: { id: SocialPlatformId; className?: string }) {
+  if (platformState(id) === 'built') return null;
   return <SoonMark className={className} />;
 }
 

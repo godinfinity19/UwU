@@ -1,74 +1,93 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useId, useMemo, useState, useTransition } from 'react';
 
-import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
-import { duration, shortDate } from '@/lib/format';
-import { useLocale, useT } from '@/lib/prefs';
-import { progressViewOf } from '@/lib/progress/model';
+import { nowInstant } from '@/lib/now';
+import { useT } from '@/lib/prefs';
+import {
+  elapsedSeconds,
+  PROCESSING_FILTERS,
+  PROCESSING_SORTS,
+  processingCounts,
+  processingRows,
+  runKind,
+  type ProcessingFilter,
+  type ProcessingSort,
+  type RunKind,
+} from '@/lib/runs/processing';
 import { useWorkspace } from '@/lib/workspace/provider';
-import { type RunStatus, type WorkflowRun } from '@/lib/workspace/types';
-import { ENGINE_RUN_STATUSES } from '@/lib/engines/port';
+import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
-import { RunProgressBar, RunStoppedAt } from '@/components/runs/RunProgress';
 import { RUN_TONE } from '@/components/runs/run-tone';
+import { RunTrack, shareWords, useRunMoment } from '@/components/runs/RunTrack';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { inputClass } from '@/components/ui/Modal';
 import { StatusPill, Tag } from '@/components/ui/Pill';
 import { Segmented, type SegItem } from '@/components/ui/Segmented';
 import { Empty } from '@/components/ui/States';
+import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
+import { clipsInstallIds, failureOf, newerProgress, plainWords, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
-type Filter = 'all' | RunStatus;
+/** The page that shows a clips run's clips (`workflows/clips`), opened on that run. */
+const CLIPS_MODULE = '/workflows/clips';
 
-function runSeconds(run: WorkflowRun): number | null {
-  if (!run.startedAt || !run.finishedAt) return null;
-  const s = Date.parse(run.startedAt);
-  const e = Date.parse(run.finishedAt);
-  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return null;
-  return Math.round((e - s) / 1000);
-}
+const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', check: 'gauge', other: 'branch' };
 
 /**
- * The run history, as a table on wide screens and a list on narrow ones.
- * Sync is per connection and idempotent; the status filter is a view over the
- * snapshot, never a second fetch. A run's workflow opens read-only from its
- * name (ADR-075) — from a failed run straight to the steps that ran.
+ * Processing (ADR-113, the owner's Miro board, frame 02): every run of the organisation as one list, the ones
+ * working now first. Five counts, then a filter row (status, engine, order, a search), then open rows split by
+ * hairlines: what ran and where, the stage it is in above one thin track, how long it took, its status and its
+ * share. A row offers only what exists: the workflow's steps, read-only (ADR-075), and a clips run's clips.
+ * Nothing pauses, resumes, retries or cancels a run: no engine call for it is written.
+ *
+ * A clips run that waits or works is followed from here (`useFollowedRuns`), so a run started on the clips
+ * page moves on this one too, for every role; every other run moves as its reports and syncs arrive (ADR-091).
  */
 export function RunsView() {
   const t = useT();
-  const locale = useLocale();
   const { view, stateOf, toast, retry } = useWorkspace();
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<ProcessingFilter>('all');
+  const [connectionId, setConnectionId] = useState<string | null>(null);
+  const [sort, setSort] = useState<ProcessingSort>('updated');
+  const [text, setText] = useState('');
   const [pending, start] = useTransition();
   const [syncing, setSyncing] = useState<string | null>(null);
   const viewer = useWorkflowViewer();
 
-  const rows = useMemo(
-    () => (filter === 'all' ? view.data.runs : view.data.runs.filter((r) => r.status === filter)),
-    [view.data.runs, filter],
-  );
+  const { runs, installs, connections } = view.data;
+  const counts = useMemo(() => processingCounts(runs, installs, nowInstant()), [runs, installs]);
+  const clipsInstalls = useMemo(() => clipsInstallIds(installs), [installs]);
+  const unnamed = t('runs.unnamed');
+  const rows = useMemo(() => processingRows(runs, { filter, connectionId, text, sort }, unnamed), [runs, filter, connectionId, text, sort, unnamed]);
 
-  const sync = (connectionId: string) => {
-    setSyncing(connectionId);
+  // the clips runs that wait or work, newest first, are asked about from here (`useFollowedRuns` caps how many)
+  const followed = useMemo(
+    () =>
+      processingRows(runs, { filter: 'all', connectionId: null, text: '', sort: 'started' })
+        .filter((run) => (run.status === 'queued' || run.status === 'running') && runKind(run, clipsInstalls) === 'clips')
+        .map((run) => run.id),
+    [runs, clipsInstalls],
+  );
+  const heard = useFollowedRuns(followed);
+
+  const sync = (id: string) => {
+    setSyncing(id);
     start(async () => {
-      const res = await syncEngineRuns(connectionId);
+      const res = await syncEngineRuns(id);
       toast(res.ok ? 'ok' : 'bad', t(res.key, res.params));
       setSyncing(null);
       retry();
     });
   };
-
-  const items: SegItem<Filter>[] = [
-    { key: 'all', label: t('runs.filter.all') },
-    ...ENGINE_RUN_STATUSES.map((s) => ({ key: s, label: t(`runs.status.${s}`) })),
-  ];
 
   return (
     <RevealGroup className="flex flex-col gap-5">
@@ -91,96 +110,53 @@ export function RunsView() {
       <DegradedNotice />
 
       <RevealItem>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Metric label={t('runs.total')} value={String(view.data.runs.length)} />
-          <Metric label={t('runs.rate')} value={view.runs.successRate === null ? '—' : `${Math.round(view.runs.successRate * 100)}%`} />
-          <Metric label={t('runs.status.running')} value={String(view.runs.running.length)} />
-        </div>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <CountTile icon="play" label={t('runs.tile.running')} value={counts.running} />
+          <CountTile icon="layers" label={t('runs.tile.queued')} value={counts.queued} />
+          <CountTile icon="check" label={t('runs.tile.doneToday')} value={counts.doneToday} />
+          <CountTile icon="alert" label={t('runs.tile.failedToday')} value={counts.failedToday} />
+          <CountTile icon="zap" label={t('runs.tile.active')} value={counts.active} />
+        </ul>
       </RevealItem>
 
       <RevealItem>
         <Card flush>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-900/[0.07] px-5 py-3">
-            <Segmented value={filter} onChange={setFilter} items={items} label={t('runs.col.status')} size="sm" grow={false} />
-            <span className="font-mono text-mono-sm text-ink-600">{t('runs.count', { n: rows.length })}</span>
-          </div>
-
+          <Filters
+            filter={filter}
+            onFilter={setFilter}
+            connections={connections}
+            connectionId={connectionId}
+            onConnection={setConnectionId}
+            sort={sort}
+            onSort={setSort}
+            text={text}
+            onText={setText}
+            shown={rows.length}
+          />
           {stateOf('runs') === 'empty' ? (
             <div className="p-5">
               <Empty
                 icon="history"
                 headline={t('runs.none.title')}
-                body={view.connected.length === 0 ? t('runs.none.noEngine') : t('runs.none.body')}
-                action={view.connected.length === 0 ? { label: t('action.connectEngine'), href: '/engines' } : undefined}
+                body={connections.length === 0 ? t('runs.none.noEngine') : t('runs.none.body')}
+                action={connections.length === 0 ? { label: t('action.connectEngine'), href: '/engines' } : undefined}
               />
             </div>
           ) : rows.length === 0 ? (
-            <p className="px-5 py-10 text-center text-body text-ink-600">{t('cmd.empty')}</p>
+            <p className="px-5 py-10 text-center text-body text-ink-600">{t('runs.none.match')}</p>
           ) : (
-            <table className="w-full border-collapse text-start">
-              <thead className="hidden md:table-header-group">
-                <tr className="text-start">
-                  {(['status', 'workflow', 'engine', 'started', 'duration'] as const).map((k) => (
-                    <th key={k} scope="col" className="eyebrow whitespace-nowrap px-5 py-3 text-start font-semibold">
-                      {t(`runs.col.${k}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const connection = view.data.connections.find((c) => c.id === r.connectionId);
-                  const secs = runSeconds(r);
-                  return (
-                    <tr key={r.id} className="border-t border-ink-900/[0.06] align-middle transition-colors duration-150 ease-brand hover:bg-white/50">
-                      <td className="whitespace-nowrap px-5 py-3">
-                        <StatusPill tone={RUN_TONE[r.status]}>{t(`runs.status.${r.status}`)}</StatusPill>
-                      </td>
-                      {/* `max-w-0` + `w-full`: the cell takes what the other columns leave, and its name wraps there — without it a
-                          long name or error line widens the whole table past a phone's screen (the table's own min-content wins). The
-                          name wraps rather than truncates, as in a connection's list: an ellipsis on an English name in a right-to-left
-                          row cuts its beginning, the part a person recognises. */}
-                      <td className="w-full max-w-0 px-5 py-3">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {connection ? (
-                            <button
-                              type="button"
-                              onClick={() => viewer.open(connection, { id: r.engineWorkflowId, name: r.workflowName ?? t('runs.unnamed') })}
-                              className="group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-start text-body font-medium text-ink-900 underline-offset-4 hover:underline"
-                            >
-                              <span dir="auto" className="min-w-0 break-words align-page">
-                                {r.workflowName ?? t('runs.unnamed')}
-                              </span>
-                              <Icon name="eye" size={13} className="shrink-0 text-ink-400 transition-colors duration-150 ease-brand group-hover:text-ink-700" />
-                              <span className="sr-only"> — {t('wf.view.open')}</span>
-                            </button>
-                          ) : (
-                            <span dir="auto" className="min-w-0 break-words text-body font-medium text-ink-900 align-page">
-                              {r.workflowName ?? t('runs.unnamed')}
-                            </span>
-                          )}
-                          {r.installId ? <Tag>{t('runs.ours')}</Tag> : null}
-                        </div>
-                        {r.progress && progressViewOf(r.status) === 'bar' ? (
-                          <RunProgressBar progress={r.progress} name={r.workflowName ?? t('runs.unnamed')} />
-                        ) : null}
-                        {r.error ? <p className="ltr-num mt-1 truncate font-mono text-mono-sm text-critical-ink align-page">{r.error}</p> : null}
-                        {r.progress && progressViewOf(r.status) === 'stopped' ? <RunStoppedAt progress={r.progress} /> : null}
-                      </td>
-                      <td className="hidden whitespace-nowrap px-5 py-3 text-xs text-ink-600 md:table-cell">
-                        {connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '—'}
-                      </td>
-                      <td className="ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg text-ink-600 md:table-cell">
-                        {r.startedAt ? shortDate(r.startedAt, locale) : t('time.unknown')}
-                      </td>
-                      <td className={cn('ltr-num hidden whitespace-nowrap px-5 py-3 font-mono text-mono-lg md:table-cell', secs === null ? 'text-ink-600' : 'text-ink-600')}>
-                        {secs === null ? (r.status === 'running' ? <Icon name="spinner" size={13} className="animate-spin" /> : '—') : duration(secs)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <ul>
+              {rows.map((run) => (
+                <RunRow
+                  key={run.id}
+                  run={run}
+                  kind={runKind(run, clipsInstalls)}
+                  connection={connections.find((c) => c.id === run.connectionId) ?? null}
+                  heard={heard.get(run.id)}
+                  onSteps={(connection) => viewer.open(connection, { id: run.engineWorkflowId, name: run.workflowName ?? unnamed })}
+                />
+              ))}
+            </ul>
           )}
         </Card>
       </RevealItem>
@@ -189,11 +165,187 @@ export function RunsView() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+/** One of the five counts: a glyph, what it counts, and the figure. */
+function CountTile({ icon, label, value }: { icon: IconName; label: string; value: number }) {
   return (
-    <Card className="min-h-[96px]">
-      <p className="eyebrow">{label}</p>
-      <p className="tnum mt-2 text-kpi font-semibold tracking-tight text-ink-900">{value}</p>
-    </Card>
+    <li className="surface-card flex min-h-[88px] items-center gap-3 rounded-card p-4 shadow-hair">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
+        <Icon name={icon} size={18} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xs font-medium text-ink-600">{label}</span>
+        <span className="tnum mt-0.5 block text-tile font-semibold leading-tight text-ink-900">{value}</span>
+      </span>
+    </li>
   );
+}
+
+/** The row of choices above the list: status, engine, order and a search. Each narrows the list in place. */
+function Filters({
+  filter,
+  onFilter,
+  connections,
+  connectionId,
+  onConnection,
+  sort,
+  onSort,
+  text,
+  onText,
+  shown,
+}: {
+  filter: ProcessingFilter;
+  onFilter: (next: ProcessingFilter) => void;
+  connections: readonly EngineConnection[];
+  connectionId: string | null;
+  onConnection: (next: string | null) => void;
+  sort: ProcessingSort;
+  onSort: (next: ProcessingSort) => void;
+  text: string;
+  onText: (next: string) => void;
+  shown: number;
+}) {
+  const t = useT();
+  const engineId = useId();
+  const sortId = useId();
+  const items: SegItem<ProcessingFilter>[] = PROCESSING_FILTERS.map((key) => ({ key, label: key === 'all' ? t('runs.filter.all') : t(`runs.status.${key}`) }));
+  const select = cn(inputClass, 'h-[32px] w-auto min-w-0 max-w-[14rem] py-0 pe-8 text-sm');
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-ink-900/[0.07] px-5 py-3">
+      <Segmented value={filter} onChange={onFilter} items={items} label={t('runs.col.status')} size="sm" grow={false} />
+      {connections.length > 1 ? (
+        <div className="flex items-center gap-2">
+          <label htmlFor={engineId} className="whitespace-nowrap text-xs font-medium text-ink-600">
+            {t('runs.engine.label')}
+          </label>
+          <select id={engineId} value={connectionId ?? ''} onChange={(event) => onConnection(event.target.value || null)} className={select}>
+            <option value="">{t('runs.engine.all')}</option>
+            {connections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label || ENGINE_REGISTRY[c.engine].name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <label htmlFor={sortId} className="whitespace-nowrap text-xs font-medium text-ink-600">
+          {t('runs.sort.label')}
+        </label>
+        <select id={sortId} value={sort} onChange={(event) => onSort(event.target.value === 'started' ? 'started' : 'updated')} className={select}>
+          {PROCESSING_SORTS.map((key) => (
+            <option key={key} value={key}>
+              {t(`runs.sort.${key}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="relative min-w-[min(100%,14rem)] flex-1">
+        <Icon name="search" size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500" />
+        <input
+          type="search"
+          value={text}
+          onChange={(event) => onText(event.target.value)}
+          aria-label={t('runs.search.label')}
+          placeholder={t('runs.search.placeholder')}
+          className={cn(inputClass, 'h-[32px] ps-8 text-sm')}
+        />
+      </div>
+      <span className="font-mono text-mono-sm text-ink-600">{t('runs.count', { n: shown })}</span>
+    </div>
+  );
+}
+
+/**
+ * One run: its glyph, its name and where it ran; the stage, the track and its figures; its status and share;
+ * what can be opened from it. A clips run that is followed shows what its server last said when that is newer
+ * than the workspace's row.
+ */
+function RunRow({
+  run,
+  kind,
+  connection,
+  heard,
+  onSteps,
+}: {
+  run: WorkflowRun;
+  kind: RunKind;
+  connection: EngineConnection | null;
+  heard: ClipsRead | undefined;
+  onSteps: (connection: EngineConnection) => void;
+}) {
+  const t = useT();
+  const status = heard?.view?.status ?? run.status;
+  const progress = newerProgress(heard?.progress ?? null, run.progress);
+  const moment = useRunMoment(status, progress);
+  const name = run.workflowName ?? t('runs.unnamed');
+  const elapsed = elapsedSeconds({ ...run, status }, moment.now);
+  const error = heard?.view?.error ?? run.error;
+
+  return (
+    <li data-run={run.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-ink-900/[0.06] px-5 py-3.5 first:border-t-0">
+      <div className="flex min-w-0 basis-full items-center gap-3 lg:basis-[30%]">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
+          <Icon name={KIND_ICON[kind]} size={18} />
+        </span>
+        <div className="min-w-0">
+          {connection ? (
+            <button
+              type="button"
+              data-opens="steps"
+              onClick={() => onSteps(connection)}
+              className="group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-start text-body font-semibold text-ink-900 underline-offset-4 hover:underline"
+            >
+              {/* wraps rather than truncates: an ellipsis on an English name in a right-to-left row cuts its beginning */}
+              <span dir="auto" className="min-w-0 break-words align-page">
+                {name}
+              </span>
+              <Icon name="eye" size={13} className="shrink-0 text-ink-400 transition-colors duration-150 ease-brand group-hover:text-ink-700" />
+              <span className="sr-only"> — {t('wf.view.open')}</span>
+            </button>
+          ) : (
+            <span dir="auto" className="min-w-0 break-words text-body font-semibold text-ink-900 align-page">
+              {name}
+            </span>
+          )}
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            {kind === 'clips' ? <Tag caps={false}>{t('runs.source.youtube')}</Tag> : null}
+            {kind === 'check' ? <Tag>{t('runs.kind.check')}</Tag> : null}
+            {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
+            {run.installId ? <Tag>{t('runs.ours')}</Tag> : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="min-w-0 flex-1 basis-[16rem]">
+        <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsed} />
+        {status === 'failed' && error ? <RunError error={error} kind={kind} /> : null}
+      </div>
+
+      {/* fixed widths from `lg`, so every row's status, share and action sit in one column */}
+      <div className="ms-auto flex shrink-0 items-center gap-3">
+        <span className="flex lg:w-28 lg:justify-end">
+          <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
+        </span>
+        <span className="ltr-num tnum w-12 text-end font-mono text-mono-lg text-ink-700">{shareWords(status, moment.picture)}</span>
+        <span className="flex lg:w-24">
+          {kind === 'clips' ? (
+            <ButtonLink href={`${CLIPS_MODULE}?run=${run.id}`} size="sm" variant="ghost" icon="film">
+              {t('runs.row.clips')}
+              <span className="sr-only"> — {name}</span>
+            </ButtonLink>
+          ) : null}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/** Why a run failed: a clips run's in plain words, any other's as its engine said it. */
+function RunError({ error, kind }: { error: string; kind: RunKind }) {
+  const t = useT();
+  if (kind === 'clips') {
+    const { word } = failureOf(error);
+    return <p className="mt-1 text-xs text-critical-ink">{word ? plainWords(t, word) : t('clips.why.unexpected')}</p>;
+  }
+  return <p className="ltr-num mt-1 truncate font-mono text-mono-sm text-critical-ink align-page">{error}</p>;
 }

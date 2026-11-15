@@ -30,6 +30,7 @@ export function Modal({
   children,
   footer,
   width = 560,
+  tall = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -38,6 +39,8 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
+  /** a long dialog: its body scrolls inside it, under a header that stays, as far as the window allows */
+  tall?: boolean;
 }) {
   const t = useT();
   const titleId = useId();
@@ -74,10 +77,14 @@ export function Modal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
             transition={T.swap}
-            className="sheet relative z-10 overflow-hidden rounded-card"
+            className={cn(
+              'sheet relative z-10 overflow-hidden rounded-card',
+              // the window's height less the wrapper's padding above and below it
+              tall && 'flex max-h-[calc(100dvh-3.5rem)] flex-col sm:max-h-[calc(100dvh-6rem)]',
+            )}
           >
             {/* A div, not <header>/<footer>: portalled to <body>, those would be a second banner and contentinfo landmark. */}
-            <div className="flex items-start gap-4 border-b border-ink-900/[0.07] px-5 py-4">
+            <div className="flex shrink-0 items-start gap-4 border-b border-ink-900/[0.07] px-5 py-4">
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="text-sub font-semibold">
                   {title}
@@ -86,9 +93,9 @@ export function Modal({
               </div>
               <IconButton name="close" label={t('action.close')} size={30} onClick={onClose} />
             </div>
-            <div className="px-5 py-5">{children}</div>
+            <div className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
             {footer ? (
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
                 {footer}
               </div>
             ) : null}

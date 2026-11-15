@@ -4,6 +4,7 @@ import type { MessageKey } from '@/lib/messages';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
+import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { isolate } from '@/lib/text';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
@@ -23,8 +24,8 @@ import type { ClipsRunView } from './clips-actions';
 /** The template whose runs make clips (`lib/templates/catalog.ts`). */
 export const CLIPS_TEMPLATE = 'content-repost' satisfies TemplateId;
 
-/** How many of an install's runs the panel lists. */
-const RECENT_CLIP_RUNS = 5;
+/** How many videos the module lists: the workspace holds the newest runs, and a list past this is not read. */
+const LIBRARY_MAX = 50;
 
 /** How often an open run is read while it has not ended: under the media service's five-second beat (`runs.py`). */
 export const CLIPS_POLL_MS = 4_000;
@@ -104,26 +105,43 @@ export function readyConnections<C extends { readonly id: string; readonly engin
   });
 }
 
-/** The first stage of a clips run (`addons/media/uwu_media/kinds/clips.py`, `STAGES`); a server check begins with another. */
-const CLIPS_FIRST_STAGE = 'fetch-info';
-
-/**
- * Whether a run's progress is a clips run's: its first stage is the clips kind's, or it has sent none yet. A
- * server check goes through the same engine workflow, so it is linked to the same install; its stages tell it
- * apart, and it is neither listed nor opened as clips.
- */
-export function isClipsProgress(progress: { readonly stages: readonly { readonly id: string }[] } | null): boolean {
-  return progress === null || progress.stages[0]?.id === CLIPS_FIRST_STAGE;
-}
-
 const startOf = (run: WorkflowRun): number => Date.parse(run.startedAt ?? run.syncedAt) || 0;
 
-/** An install's clips runs, newest first, at most five. */
-export function recentClipRuns(runs: readonly WorkflowRun[], installId: string): WorkflowRun[] {
+/** The ids of the template's installs that were not removed, on every connection: the module lists their runs together. */
+export function clipsInstallIds(installs: readonly WorkflowInstall[]): ReadonlySet<string> {
+  return new Set(installs.filter((i) => i.templateId === CLIPS_TEMPLATE && i.status !== 'removed').map((i) => i.id));
+}
+
+/**
+ * The module's videos: the clips runs of its installs, newest first, a run not yet started placed by when it was
+ * written, fifty at most. A server check goes through the same engine workflow and is linked to the same
+ * install; its stages tell it apart (`isClipsProgress`), and it is left out.
+ */
+export function clipsLibrary(runs: readonly WorkflowRun[], installIds: ReadonlySet<string>): WorkflowRun[] {
   return runs
-    .filter((run) => run.installId === installId && isClipsProgress(run.progress))
+    .filter((run) => run.installId !== null && installIds.has(run.installId) && isClipsProgress(run.progress))
     .sort((a, b) => startOf(b) - startOf(a))
-    .slice(0, RECENT_CLIP_RUNS);
+    .slice(0, LIBRARY_MAX);
+}
+
+/** Where a video is listed: the queue while it waits or works, the processed videos once it has ended. */
+export type LibraryTab = 'processed' | 'queue';
+
+export function libraryTabOf(status: WorkflowRun['status']): LibraryTab {
+  return status === 'queued' || status === 'running' ? 'queue' : 'processed';
+}
+
+/** The figures at the top of the module: videos made into clips, the ones in progress, and how many finished ones worked. */
+export type LibraryCounts = { readonly made: number; readonly working: number; readonly successRate: number | null };
+
+export function libraryCounts(runs: readonly WorkflowRun[]): LibraryCounts {
+  const made = runs.filter((run) => run.status === 'succeeded').length;
+  const failed = runs.filter((run) => run.status === 'failed').length;
+  return {
+    made,
+    working: runs.filter((run) => libraryTabOf(run.status) === 'queue').length,
+    successRate: made + failed === 0 ? null : made / (made + failed),
+  };
 }
 
 /* ── a run's progress, read without zod ─────────────────────────────────── */
@@ -308,6 +326,24 @@ export function failureOf(error: string | null): { readonly stage: string | null
   const stage = at < 0 ? '' : text.slice(0, at).trim();
   const word = (at < 0 ? text : text.slice(at + 2)).trim();
   return { stage: stage || null, word: word || null };
+}
+
+/* ── a run's stages, as its details draw them ───────────────────────────── */
+
+export type RunStep = { readonly id: string; readonly state: StageState };
+
+/**
+ * The stages of one run and how each stands: as its report says when it kept one; otherwise from how it ended.
+ * A run that succeeded went through all of them; one that failed stopped at the stage its error names, after
+ * every stage before it, since they run in order. Nothing else is inferred: a run that waits, works or failed
+ * without naming a known stage shows none begun.
+ */
+export function runSteps(status: WorkflowRun['status'], progress: RunProgress | null, error: string | null): RunStep[] {
+  if (progress && progress.stages.length > 0) return progress.stages.map((stage) => ({ id: stage.id, state: stage.state }));
+  if (status === 'succeeded') return CLIPS_STAGES.map((id) => ({ id, state: 'done' }));
+  const stopped = status === 'failed' ? failureOf(error).stage : null;
+  const at = stopped === null ? -1 : CLIPS_STAGES.findIndex((id) => id === stopped);
+  return CLIPS_STAGES.map((id, i) => ({ id, state: at < 0 || i > at ? 'pending' : i < at ? 'done' : 'failed' }));
 }
 
 /* ── where the browser finds a finished clip ────────────────────────────── */

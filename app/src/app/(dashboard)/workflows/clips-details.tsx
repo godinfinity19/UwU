@@ -1,0 +1,158 @@
+'use client';
+
+import { useId, useState } from 'react';
+
+import { clock, duration, shortDate } from '@/lib/format';
+import type { Locale, Translator } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/prefs';
+import { elapsedSeconds } from '@/lib/runs/processing';
+import { isolate } from '@/lib/text';
+import type { EngineConnection, RunStatus, WorkflowRun } from '@/lib/workspace/types';
+import { RUN_TONE } from '@/components/runs/run-tone';
+import { Icon } from '@/components/ui/Icon';
+import { Modal } from '@/components/ui/Modal';
+import { StatusPill } from '@/components/ui/Pill';
+import { Segmented } from '@/components/ui/Segmented';
+import { ENGINE_REGISTRY } from '@/lib/engines/registry';
+
+import { failureOf, newerProgress, plainWords, runSteps } from './clips-model';
+import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
+import { ClipsTarget } from './clips-set-up';
+import { useClipsRun } from './use-clips-run';
+
+/**
+ * ── One video's details (ADR-113, the owner's Miro board, frame 03 B) ───────
+ *
+ * A wide window over the module: when the video was sent, how the run stands
+ * and how long it took; then two tabs, the clips it made (each to watch,
+ * download and publish) and its details (its stages with how each stands, the
+ * clips it left out, why it stopped). The run is read from its server while
+ * the window is open and followed until it ends (`useClipsRun`). A clip's
+ * player and the publish window open over this one and answer Escape alone.
+ *
+ * The board's "Transcript" and "Settings" tabs are not drawn: a run keeps no
+ * words of its video and no settings of its own (ADR-113).
+ */
+
+type Tab = 'clips' | 'details';
+
+/**
+ * When a run was sent, as a row and its window name it: the day, and the time as a left-to-right island, joined
+ * by the language's own comma. A run just started that the workspace has not read yet was sent just now.
+ */
+export function sentWhen(t: Translator, run: WorkflowRun | null, locale: Locale): string {
+  const at = run ? (run.startedAt ?? run.syncedAt) : null;
+  if (!at) return t('time.justNow');
+  return t('clips.lib.when', { day: shortDate(at, locale), time: isolate(clock(at, locale)) });
+}
+
+export function ClipsDetails({
+  runId,
+  run,
+  connection,
+  onClose,
+}: {
+  runId: string;
+  /** the workspace's row; null for a run just started that the workspace has not read yet */
+  run: WorkflowRun | null;
+  connection: EngineConnection | null;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const [tab, setTab] = useState<Tab>('clips');
+  const panelId = useId();
+  const tabsId = useId();
+  const { known, reading, again } = useClipsRun(runId, true);
+  const status: RunStatus = known.view?.status ?? run?.status ?? 'queued';
+  const progress = newerProgress(known.progress, run?.progress ?? null);
+  const when = sentWhen(t, run, locale);
+  const title = t('clips.lib.row', { when });
+  const took = run ? elapsedSeconds({ ...run, status }, Date.parse(run.syncedAt)) : null;
+  const error = known.view?.error ?? run?.error ?? null;
+  const label = connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '';
+
+  return (
+    <Modal open onClose={onClose} title={title} width={1000} tall>
+      <ClipsTarget connectionId={connection?.id ?? ''} label={label}>
+        <div className="flex flex-col gap-5">
+          <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <div className="flex items-center gap-2">
+              <dt className="sr-only">{t('runs.col.status')}</dt>
+              <dd>
+                <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
+              </dd>
+            </div>
+            <div className="flex items-center gap-1.5 text-ink-700">
+              <Icon name="calendar" size={13} className="text-ink-500" />
+              <dt className="text-ink-600">{t('clips.detail.sent')}</dt>
+              <dd className="font-medium text-ink-900">{when}</dd>
+            </div>
+            {took !== null && status !== 'queued' && status !== 'running' ? (
+              <div className="flex items-center gap-1.5 text-ink-700">
+                <Icon name="clock" size={13} className="text-ink-500" />
+                <dt className="text-ink-600">{t('clips.detail.took')}</dt>
+                <dd className="ltr-num tnum font-mono text-mono-lg text-ink-900">{duration(took)}</dd>
+              </div>
+            ) : null}
+            {label ? (
+              <div className="flex items-center gap-1.5 text-ink-700">
+                <Icon name="server" size={13} className="text-ink-500" />
+                <dt className="sr-only">{t('clips.add.engine')}</dt>
+                <dd dir="auto" className="font-medium text-ink-900">
+                  {label}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            items={[
+              { key: 'clips', label: t('clips.detail.tab.clips') },
+              { key: 'details', label: t('clips.detail.tab.details') },
+            ]}
+            label={t('clips.detail.tabs')}
+            grow={false}
+            className="self-start"
+            panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
+          />
+
+          <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
+            {tab === 'clips' ? (
+              <RunOutcome
+                runId={runId}
+                name={title}
+                status={status}
+                known={known}
+                progress={progress}
+                reading={reading}
+                onAgain={again}
+                onSetUp={again}
+              />
+            ) : (
+              <div className="flex flex-col gap-4">
+                <ClipsSteps steps={runSteps(status, progress, error)} label={t('clips.detail.steps')} />
+                {status === 'failed' ? <StoppedBecause error={error} /> : null}
+                {known.view && known.view.dropped.length > 0 ? <ClipsDropped dropped={known.view.dropped} /> : null}
+              </div>
+            )}
+          </div>
+        </div>
+      </ClipsTarget>
+    </Modal>
+  );
+}
+
+/** Why a run stopped, in plain words. */
+function StoppedBecause({ error }: { error: string | null }) {
+  const t = useT();
+  const { word } = failureOf(error);
+  return (
+    <p className="flex items-start gap-1.5 text-body text-critical-ink">
+      <Icon name="x-circle" size={14} className="mt-[3px] shrink-0" />
+      {word ? plainWords(t, word) : t('clips.why.unexpected')}
+    </p>
+  );
+}
