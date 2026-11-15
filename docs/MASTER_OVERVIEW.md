@@ -60,9 +60,13 @@ GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering s
 
 Beside the app: `addons/media/` is the media service (ADR-098), the add-on that does a run's heavy media
 work on an engine's own server. Python's standard library and ffmpeg; one run at a time; it reports each
-run's stages and wakes the engine's workflow when the run ends. Its first kind of run is the server check.
-It is installed on customer zero beside n8n (`addons/media/install/`), never on the Worker. The contract
-it shares with the app is `docs/CONTENT_REPOST_SPEC.md`; `npm run media:test` runs its tests.
+run's stages and wakes the engine's workflow when the run ends. Its first kind of run is the server check;
+its second is `clips` (ADR-105). It is installed on customer zero beside n8n (`addons/media/install/`), never
+on the Worker, as two containers of one image since 0.3.0: the service, and the voice cleaner, which runs
+another's program and so has no network, no key and one folder shared with the service (ADR-111). The
+contract it shares with the app is `docs/CONTENT_REPOST_SPEC.md`; `npm run media:test` runs its tests, and two
+of the app's suites read its sources (`engine.test.ts`, `clips-model.test.ts`), so a change under
+`addons/media` runs `npm test` in `app` too.
 
 Not on `main`: `prototypes/content-repost/` lives only on the branch `prototype/content-repost-clips`
 (2026-11-11). It is a throwaway clip pipeline in Python that ran on customer zero's server to answer one
@@ -148,7 +152,7 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 
 ## 5. Gates
 
-`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. From the root, `npm run media:test` runs the media service's tests (Python's standard library; in CI). `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks over the whole history; TruffleHog for live keys in the pushed range, `INF-15`) · `memory` (session-log lint and batch skill tests, then `memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1` (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/1024/768/390 (axe, width, spilled words, covered controls, stranded glass, console), the contrast of every text run against the pixels behind it at the narrowest and widest widths (ADR-083), the landing with motion on, every dialog's focus, both menus and both phone sheets from the keyboard. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
+`cd app && npm run typecheck && npm run lint && npm test && npm run build`, then `node scripts/check-dead-classes.mjs --no-build`. From the root, `npm run media:test` runs the media service's tests (Python's standard library; in CI). `npm test` includes `src/test/sql/` — every migration applied in order on PGlite (real Postgres) and the tenancy/broker policies exercised as real users (ADR-066) (the only check that catches a Tailwind class outside a replaced scale). CI: `secrets` (gitleaks over the whole history; TruffleHog for live keys in the pushed range, `INF-15`) · `memory` (session-log lint and batch skill tests, then `memory-check --strict`) · `code` (Semgrep baseline + selftest) · `verify` (tests, typecheck, lint, build, dead classes). UI (ADR-076): `cd app && npm run ui:check` against a running build with `UWU_DESIGN_PREVIEW=1`, built with the two Supabase placeholders `ui.yml` sets (the pages group stops at once on a build without them, `ME-111`) (or `npm run ui:check:worker` on the Worker bundle under workerd) — every preview, public and sign-in page in both languages at 1440/1024/768/390 (axe, width, spilled words, covered controls, stranded glass, console), the contrast of every text run against the pixels behind it at the narrowest and widest widths (ADR-083), the landing with motion on, every dialog's focus, both menus and both phone sheets from the keyboard. Deploy: `deploy.yml`, manual, from `main`, runs the UI checks on the bundle it ships, smoke verifies `/api/health.commit === GITHUB_SHA`; `ui.yml` runs them on demand.
 
 ## 6. What is not here
 
