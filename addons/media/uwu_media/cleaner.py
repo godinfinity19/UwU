@@ -20,8 +20,10 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -53,10 +55,10 @@ STALE_SECONDS = 3600.0  # what nobody collected within the hour is removed
 def clean_one(job: Path, tool: Sequence[str] = (TOOL,), timeout: float = TIMEOUT_SECONDS) -> bool:
     """Work one job: its cleaned sound beside it, or its failure marker. True when the sound was cleaned."""
     name = job.name[:-len('.wav')]
-    out = job.with_name(f'.{name}.out')
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir()
+    out: Path | None = None
     try:
+        # a folder of this try's own, under a name nothing else can already hold: hidden, so never a job
+        out = Path(tempfile.mkdtemp(prefix=f'.{name}.', dir=job.parent))
         done = subprocess.run([*tool, '--compensate-delay', '--atten-lim-db', str(ATTENUATION_DB), '-o', str(out), str(job)],
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout, check=False)
         cleaned = out / job.name
@@ -66,19 +68,29 @@ def clean_one(job: Path, tool: Sequence[str] = (TOOL,), timeout: float = TIMEOUT
     except (OSError, subprocess.SubprocessError):
         pass  # a tool that is missing, cannot start or runs past its time has failed this job, and says so below
     finally:
-        shutil.rmtree(out, ignore_errors=True)
+        if out is not None:
+            shutil.rmtree(out, ignore_errors=True)
         job.unlink(missing_ok=True)
     job.with_name(name + FAILED_SUFFIX).touch()
     return False
 
 
 def waiting(folder: Path) -> list[Path]:
-    """The jobs in the folder, oldest first. Anything else there is not a job and is never run."""
+    """The jobs in the folder, oldest first. Anything else there is not a job and is never run: a name that is
+    not a job's, a folder, a link. A job its run took back while the folder was being read is simply not there."""
     try:
-        found = [entry for entry in folder.iterdir() if JOB.fullmatch(entry.name) and entry.is_file() and not entry.is_symlink()]
+        named = [entry for entry in folder.iterdir() if JOB.fullmatch(entry.name)]
     except OSError:
         return []
-    return sorted(found, key=lambda entry: (entry.stat().st_mtime, entry.name))
+    found = []
+    for entry in named:
+        try:
+            facts = entry.lstat()  # the entry itself: a link is never taken for the file it points at
+        except OSError:
+            continue
+        if stat.S_ISREG(facts.st_mode):
+            found.append((facts.st_mtime, entry.name, entry))
+    return [entry for _, _, entry in sorted(found)]
 
 
 def sweep(folder: Path, now: float, older_than: float = STALE_SECONDS) -> int:

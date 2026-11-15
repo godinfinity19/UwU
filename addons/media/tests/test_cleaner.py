@@ -69,6 +69,11 @@ class CleanOneTest(Folder):
         self.assertFalse(cleaner.clean_one(job, [str(self.folder / 'no-such-tool')]))
         self.assertTrue((self.folder / '41-4.failed').exists())
 
+    def test_a_leftover_of_an_earlier_try_does_not_stop_the_job(self) -> None:
+        (self.folder / '.41-6.out').write_bytes(b'what a try that was cut short left behind')
+        self.assertTrue(cleaner.clean_one(self.leave('41-6.wav'), self.tool))
+        self.assertEqual((self.folder / '41-6.clean.wav').read_bytes(), b'a section of sound')
+
     def test_a_tool_past_its_time_is_stopped_and_the_job_fails(self) -> None:
         slow = self.folder / '.slow.py'
         slow.write_text('import time\ntime.sleep(30)\n', encoding='utf-8')
@@ -95,6 +100,28 @@ class WaitingTest(Folder):
 
     def test_a_folder_that_is_not_there_holds_no_job(self) -> None:
         self.assertEqual(cleaner.waiting(self.folder / 'gone'), [])
+
+    def test_jobs_given_up_while_the_folder_is_read_are_not_a_failure(self) -> None:
+        """A run that ends takes its waiting sounds back (`voice.Jobs.forget`) whenever it ends: between the
+        folder being listed and a job being looked at, too."""
+        stop = threading.Event()
+
+        def come_and_go() -> None:
+            while not stop.is_set():
+                jobs = [self.leave(f'77-{n}.wav', b'x') for n in range(40)]
+                for job in jobs:
+                    job.unlink(missing_ok=True)
+
+        runs = threading.Thread(target=come_and_go, daemon=True)
+        runs.start()
+        try:
+            until = time.monotonic() + 3
+            while time.monotonic() < until:
+                for job in cleaner.waiting(self.folder):
+                    self.assertTrue(cleaner.JOB.fullmatch(job.name))
+        finally:
+            stop.set()
+            runs.join(timeout=10)
 
 
 class SweepTest(Folder):

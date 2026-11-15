@@ -135,9 +135,16 @@ class JobsTest(Folder):
             self.assertFalse(jobs.ask(name, noisy), name)
         self.assertEqual(cleaner.waiting(self.folder), [])
 
-    def test_the_cleaned_sound_is_collected_when_it_arrives(self) -> None:
+    def asked(self, *names: str, sound: bytes = b'the section sound') -> voice.Jobs:
+        """A cleaner that is there, and these sounds left with it."""
         self.alive()
-        jobs, target = voice.Jobs(self.folder), self.folder / 'collected.wav'
+        jobs, noisy = voice.Jobs(self.folder), self.section_sound(sound)
+        for name in names:
+            self.assertTrue(jobs.ask(name, noisy))
+        return jobs
+
+    def test_the_cleaned_sound_is_collected_when_it_arrives(self) -> None:
+        jobs, target = self.asked('41-1'), self.folder / 'collected.wav'
 
         def answer() -> None:
             time.sleep(0.3)
@@ -148,8 +155,7 @@ class JobsTest(Folder):
         self.assertEqual(target.read_bytes(), b'cleaned')
 
     def test_a_failed_job_a_late_one_and_a_cleaner_that_went_away_are_not_waited_for(self) -> None:
-        jobs, target = voice.Jobs(self.folder), self.folder / 'collected.wav'
-        self.alive()
+        jobs, target = self.asked('41-1', '41-2', '41-3'), self.folder / 'collected.wav'
         (self.folder / '41-1.failed').touch()
         began = time.monotonic()
         self.assertFalse(jobs.collect('41-1', target, timeout=30))
@@ -160,8 +166,7 @@ class JobsTest(Folder):
         self.assertFalse(target.exists())
 
     def test_a_wait_is_given_up_the_moment_it_is_told_the_run_has_ended(self) -> None:
-        self.alive()
-        jobs, target, ended = voice.Jobs(self.folder), self.folder / 'collected.wav', threading.Event()
+        jobs, target, ended = self.asked('41-1', '41-2'), self.folder / 'collected.wav', threading.Event()
         threading.Timer(0.3, ended.set).start()
         began = time.monotonic()
         self.assertFalse(jobs.collect('41-1', target, timeout=60, stop=ended))
@@ -169,6 +174,63 @@ class JobsTest(Folder):
         # a voice that is already there is still taken: being told to stop ends the waiting, not the collecting
         (self.folder / '41-2.clean.wav').write_bytes(b'cleaned')
         self.assertTrue(jobs.collect('41-2', target, timeout=60, stop=ended))
+
+    def test_an_answer_is_waited_for_from_when_its_sound_was_left_not_from_when_it_is_asked_after(self) -> None:
+        """Three clips' sounds are left together and collected one after another: a cleaner that answers none
+        of them costs the run one wait, not three."""
+        jobs, target = self.asked('41-1', '41-2'), self.folder / 'collected.wav'
+        self.assertFalse(jobs.collect('41-1', target, timeout=1.0))
+        began = time.monotonic()
+        self.assertFalse(jobs.collect('41-2', target, timeout=1.0))
+        self.assertLess(time.monotonic() - began, 0.5, 'its second had already passed while the first was waited for')
+
+    def test_nothing_is_taken_under_a_name_no_sound_was_left_under(self) -> None:
+        jobs, target = self.asked('41-1'), self.folder / 'collected.wav'
+        (self.folder / '41-7.clean.wav').write_bytes(b'an answer to nothing this service asked')
+        began = time.monotonic()
+        self.assertFalse(jobs.collect('41-7', target, timeout=30))
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertFalse(target.exists())
+        jobs.forget('41-1')
+        (self.folder / '41-1.clean.wav').write_bytes(b'cleaned')
+        self.assertFalse(jobs.collect('41-1', target, timeout=30), 'a job that was forgotten is no longer waited for')
+
+    def test_an_answer_is_taken_only_when_it_is_no_larger_than_the_sound_it_answers(self) -> None:
+        """The cleaner runs another's program. Its answer is a sound the length of the one it was given, so that
+        is the most this service reads from it: never more, whatever was left in the folder."""
+        sound = b's' * 1000
+        jobs, target = self.asked('41-1', '41-2', '41-3', sound=sound), self.folder / 'collected.wav'
+        (self.folder / '41-1.clean.wav').write_bytes(b'c' * (len(sound) + voice.HEADER_ROOM))
+        self.assertTrue(jobs.collect('41-1', target, timeout=5), 'a header of its own is room it is given')
+        self.assertEqual(target.stat().st_size, len(sound) + voice.HEADER_ROOM)
+        target.unlink()
+        (self.folder / '41-2.clean.wav').write_bytes(b'c' * (len(sound) + voice.HEADER_ROOM + 1))
+        (self.folder / '41-3.clean.wav').write_bytes(b'')
+        began = time.monotonic()
+        self.assertFalse(jobs.collect('41-2', target, timeout=30), 'one byte over')
+        self.assertFalse(jobs.collect('41-3', target, timeout=30), 'nothing at all')
+        self.assertLess(time.monotonic() - began, 5, 'an answer that is there and cannot be taken is not waited on')
+        self.assertFalse(target.exists(), 'nothing of a refused answer is kept')
+
+    def test_an_answer_that_is_a_folder_is_not_taken(self) -> None:
+        jobs, target = self.asked('41-1'), self.folder / 'collected.wav'
+        (self.folder / '41-1.clean.wav').mkdir()
+        began = time.monotonic()
+        self.assertFalse(jobs.collect('41-1', target, timeout=30))
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertFalse(target.exists())
+
+    @unittest.skipUnless(hasattr(os, 'symlink') and os.name != 'nt', 'links are made freely only off Windows')
+    def test_an_answer_that_is_a_link_to_another_file_is_not_taken(self) -> None:
+        jobs, target = self.asked('41-1', '41-2'), self.folder / 'collected.wav'
+        elsewhere = self.section_sound(b'a file of the service that is no sound of the cleaner')
+        os.symlink(elsewhere, self.folder / '41-1.clean.wav')
+        os.symlink(self.folder / 'nowhere', self.folder / '41-2.clean.wav')
+        began = time.monotonic()
+        self.assertFalse(jobs.collect('41-1', target, timeout=30))
+        self.assertFalse(jobs.collect('41-2', target, timeout=30), 'a link to nothing is an answer that cannot be taken')
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertFalse(target.exists())
 
     def test_forgetting_a_job_leaves_nothing_of_it(self) -> None:
         for suffix in ('.wav', '.wav.part', '.clean.wav', '.failed'):

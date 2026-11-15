@@ -6,6 +6,10 @@ it only when it is the same sound on the same clock: as long as its source to wi
 not one sample off it. A voice that fails that, or that never comes back, is not used: the clip is mastered
 from the section's own sound, as before there was a cleaner, and says so in its checks.
 
+The cleaner runs another's program, so what comes back from it is bounded before a byte of it is read: an
+answer is taken only under a name a sound was left under, only when it is a file of its own (never a link, a
+folder or a pipe), and only when it is no larger than the sound it answers.
+
 Ported from the content-repost prototype's `voice.py`, whose figures are in
 `docs/research/content-repost-voice-cleanup.md`. numpy is asked for only where sound is compared.
 """
@@ -13,6 +17,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import threading
 import time
 import wave
@@ -27,8 +32,15 @@ RATE = 48000
 LAG_REACH = 4800  # a tenth of a second either way is far more than any filter's delay
 LAG_SECONDS = 20.0
 MOST_MISSING = RATE // 10  # the tool drops its last few hundredths of a second; a section's end is never inside a clip
-WAIT_SECONDS = 300.0  # for a voice handed over minutes before it is needed
+WAIT_SECONDS = 300.0  # from when a sound is left: it is handed over minutes before its voice is needed
 POLL_SECONDS = 0.25
+HEADER_ROOM = 4096
+"""How many bytes an answer may be larger than the sound it answers: the two are the same samples, and a tool
+may write a longer header than ffmpeg's 78 bytes."""
+COPY_BYTES = 1 << 20
+AS_IT_IS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
+"""How an answer is opened: the entry itself and never what a link points at, without waiting on a pipe, and
+byte for byte (Windows, where the tests run, would otherwise read it as text)."""
 
 
 def _numpy() -> Any:
@@ -85,11 +97,48 @@ def accept(noisy: Path, cleaned: Path, target: Path) -> None:
         writer.writeframes((numpy.clip(whole, -1.0, 1.0) * 32767.0).round().astype(numpy.int16).tobytes())
 
 
+def _copied(source: int, target: Path, at_most: int) -> bool:
+    """Copy an open file to `target`, reading no further than one byte past `at_most`. False when it held more:
+    a file that grew while it was read."""
+    left = at_most + 1
+    with open(target, 'wb') as kept:
+        while left > 0:
+            read = os.read(source, min(COPY_BYTES, left))
+            if not read:
+                return True
+            kept.write(read)
+            left -= len(read)
+    return False
+
+
+def _take(answer: Path, target: Path, at_most: int) -> bool:
+    """Copy the cleaner's answer to `target` when it is a file of its own holding between one byte and `at_most`.
+    False, with nothing kept, for anything else found under the answer's name."""
+    try:
+        source = os.open(answer, AS_IT_IS)
+    except OSError:
+        return False  # a link, a folder Windows will not open, or nothing there any more
+    try:
+        facts = os.fstat(source)
+        if stat.S_ISREG(facts.st_mode) and 0 < facts.st_size <= at_most and _copied(source, target, at_most):
+            return True
+    except OSError:
+        pass
+    finally:
+        os.close(source)
+    target.unlink(missing_ok=True)
+    return False
+
+
 class Jobs:
-    """The folder shared with the cleaner, from the side that asks."""
+    """The folder shared with the cleaner, from the side that asks. It remembers each sound it left there, how
+    large it was and when, until that sound is forgotten: an answer is waited for from when its sound was left,
+    and is never taken larger than it."""
 
     def __init__(self, folder: Path = FOLDER) -> None:
         self._folder = folder
+        self._left: dict[str, tuple[int, float]] = {}
+        self._lock = threading.Lock()
 
     def open(self) -> bool:
         """Whether a cleaner is there to be asked: the folder can be written, and the cleaner said it was alive
@@ -109,24 +158,30 @@ class Jobs:
         try:
             self.forget(name)
             shutil.copyfile(noisy, arriving)
+            size = arriving.stat().st_size
             os.replace(arriving, self._folder / f'{name}.wav')
         except OSError:
             arriving.unlink(missing_ok=True)
             return False
+        with self._lock:
+            self._left[name] = (size, time.monotonic())
         return True
 
     def collect(self, name: str, target: Path, timeout: float = WAIT_SECONDS, stop: threading.Event | None = None) -> bool:
-        """Wait for `name`'s cleaned sound and move it to `target`. False when the cleaner failed it, did not
-        answer in time, or the wait was told to `stop` (the run has ended): the caller goes on without it."""
+        """Wait for the cleaned sound of what was left under `name`, until `timeout` seconds after it was left,
+        and copy it to `target`. False when nothing was left under that name, the cleaner failed it or did not
+        answer in time, its answer is not a sound this service will read (`_take`), or the wait was told to
+        `stop` (the run has ended): the caller goes on without it."""
+        with self._lock:
+            left = self._left.get(name)
+        if left is None:
+            return False
+        size, since = left
         cleaned, failed = self._folder / f'{name}{CLEANED_SUFFIX}', self._folder / f'{name}{FAILED_SUFFIX}'
-        until = time.monotonic() + timeout
+        until = since + timeout
         while True:
-            try:
-                if cleaned.is_file():
-                    shutil.copyfile(cleaned, target)
-                    return True
-            except OSError:
-                return False
+            if os.path.lexists(cleaned):
+                return _take(cleaned, target, size + HEADER_ROOM)  # it arrives whole, so what is there is the answer
             if failed.exists() or time.monotonic() >= until or not self.open():
                 return False  # failed, late, or the cleaner went away while its answer was waited for
             if stop is None:
@@ -135,7 +190,10 @@ class Jobs:
                 return False
 
     def forget(self, name: str) -> None:
-        """Remove whatever of `name` is still in the folder: a run leaves nothing behind it there."""
+        """Remove whatever of `name` is still in the folder: a run leaves nothing behind it there. Its answer is
+        no longer waited for."""
+        with self._lock:
+            self._left.pop(name, None)
         for suffix in ('.wav', f'.wav{ARRIVING_SUFFIX}', CLEANED_SUFFIX, FAILED_SUFFIX):
             try:
                 (self._folder / f'{name}{suffix}').unlink(missing_ok=True)

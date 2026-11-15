@@ -64,8 +64,11 @@ check looks at the picture there; the clip's facts and its sound are always read
 A clip's sound is cut and mastered once, ahead of its render, on a thread of its own, and the encode takes it
 ready. The section's voice is first handed to the cleaner, through the folder the two containers share
 (`UWU_CLEAN_DIR`); the cleaned voice is used only when it comes back as long as its source and not one sample off
-it. A cleaner that is not there, does not answer in five minutes or fails costs the clip its cleaning alone: it
-is mastered from the section's own sound, and its checks say so (`voice-not-cleaned`).
+it. The cleaner runs another's program, so its answer is bounded before a byte of it is read: it is taken only
+under a name a sound was left under, only when it is a file of its own (never a link, a folder or a pipe), and
+only when it is no larger than the sound it answers. A cleaner that is not there, does not answer within five
+minutes of being handed the sound or fails costs the clip its cleaning alone: it is mastered from the section's
+own sound, and its checks say so (`voice-not-cleaned`).
 
 A clips run reaches YouTube through `UWU_EGRESS_PROXY` alone. Its sections are fetched by ffmpeg, which yt-dlp
 tells to check YouTube's certificate against certifi's bundle (ffmpeg checks none by default), from the facts
