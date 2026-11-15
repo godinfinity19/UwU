@@ -6263,6 +6263,67 @@ entries:
     evidence: .github/dependabot.yml (the ignore rule for next majors); npm view next at 16.4.6 (dependencies).
 ```
 
+## 2026-11-14 · UwU/sec-50-closed · SEC-50 — the three merges, one at a time, and GitHub's count
+
+```yaml
+entries:
+  - kind: decision
+    what: The three pull requests were merged in the order 13, 14, 15, one at a time, each by a merge commit, and main's CI was read to its end after each before the next went in.
+    why: >-
+      The owner answered "yes, one by one" to exactly that order. A merge commit keeps the commits of 13 inside 14 as
+      the same objects, which a squash would not, and no branch was deleted because 13's belongs to another session.
+      Each merge was preceded by a check that the pull request was still clean on the new main and that its diff over
+      main was only its own files.
+    evidence: >-
+      merge commits 10b97cf, 74c5eb0 and e9512ef; CI runs 43594529531, 43595037844 and 43595523645, each with secrets,
+      memory, verify and code completed as success.
+
+  - kind: measurement
+    what: GitHub's own count agreed with the lockfile simulation twice, 7 open and 29 fixed after pull request 14 and 0 open, 36 fixed and 0 dismissed after 15.
+    why: >-
+      The seven open after 14 were exactly the ones the simulation had named (glob twice, postcss four times,
+      minimatch), so the rule used (an alert stays open while any installed copy is inside its range) is the one GitHub
+      applies, and the two branches did what their pull requests said. Nothing was dismissed to reach zero.
+    evidence: >-
+      gh api repos/godinfinity19/UwU/dependabot/alerts with state open, fixed and dismissed, read after each of the
+      last two merges.
+
+  - kind: measurement
+    what: The manual UI checks on the combined branch passed before the last merge, and the second pull request's own checks had passed too.
+    why: >-
+      verify runs next build and not cf:build, so glob 14 inside OpenNext's build was covered on Linux only by the UI
+      checks workflow, which builds the Worker with cf:build and runs the UI gate on it under workerd, with no deploy
+      and no Cloudflare account. It finished green in 24 minutes, which removed the last doubt about the second pull
+      request.
+    evidence: Actions run 43457631855 (workflow UI checks, dispatched on the second branch, completed with success).
+
+  - kind: measurement
+    what: Dependabot closed seven of its own pull requests by itself, two to three minutes after the merges that made them redundant.
+    why: >-
+      Pull requests 5, 6, 7, 10, 11 and 12 closed about two and a half minutes after 14 landed, and 4 two minutes after
+      15, so nothing had to be closed by hand and the question put to the owner about closing them was never needed.
+      The routine group (9) was rebased by Dependabot and conflicts again with the new lockfile, which Dependabot
+      handles itself.
+    evidence: gh pr list for closed pull requests with their closedAt times; the forced update of the routine branch seen at fetch.
+
+  - kind: deviation
+    what: The second pull request was retargeted from the first branch to main after it was opened, and closed and reopened once.
+    why: >-
+      The plan was a stack with the second pull request on the first branch, but ci.yml runs on pull requests into
+      main only, so for about ten minutes it had GitGuardian and nothing else. The base is main now and the
+      description says the files tab shows both parts until the first is merged. The rule is in ISSUES section 3 (CI on
+      a pull request stacked on another branch).
+    evidence: gh pr checks 15 before and after the retarget; ci.yml on.pull_request.branches.
+
+  - kind: measurement
+    what: Pull request 16 (Facebook and Instagram publishing, another session's) became conflicting with main in the four registers, through the ids taken by the merged work.
+    why: >-
+      It did not conflict with main as of 6c16597. Its rows ADR-107, W-68, ME-99 and ME-100 collide with ADR-107,
+      W-68, W-69 and ME-99 that are on main now; the first to merge keeps its numbers, so its session has to merge main
+      and renumber. This session did not touch that branch.
+    evidence: git merge-tree of origin/main with origin/claude/meta-publishing, against 6c16597 and against e9512ef.
+```
+
 ## 2026-11-13 · claude/meta-publishing · Facebook and Instagram, built and not yet live
 
 ```yaml
@@ -6499,4 +6560,45 @@ entries:
       browser, and answered «تمام». PRD-24 keeps what is not about publishing (domain learning, ADR-104) and the
       lawyer's reading the legal pages still need (PRD-10).
     evidence: the owner's message; ISSUES PRD-24; OWNER_TASKS d-40 step 7.
+```
+
+## 2026-11-14 · claude/publishing-live · publishing goes live, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: 0020 on production, then the merge of pull request 16, then the Deploy, in that order.
+    why: >-
+      He answered «آه، كمّل» to the three named steps. The migration went first because the new code reads its
+      tables, and adding two empty tables changes nothing that runs (ADR-102). The production check ran before the
+      merge, so a false would have stopped everything after it.
+    evidence: the owner's message; apply_migration 0020_publishing; gh pr merge 16 (5a9e33f); deploy run 43612510258.
+  - kind: measurement
+    what: The owner's check after 0020 read all true on production, and the same check was then written down and proven.
+    why: >-
+      Eight columns, both tables empty. The query became supabase/checks/after-0020.sql with four PGlite tests that
+      read it false when a table, a privilege, a revoke or row-level security is missing, as after-0019.sql was.
+    evidence: execute_sql on production right after the migration; app/src/test/sql/owner-check.test.ts (12 passed).
+  - kind: measurement
+    what: The Deploy uploaded the Worker and failed at the routes, as INF-19 predicts, and the smoke by hand passed.
+    why: >-
+      Every gate in the run passed before the upload. Wrangler printed Uploaded uwumat9-app and the triggers, then
+      No access to the specified resource on the routes call. By hand afterwards, both hosts reported 5a9e33f on
+      /api/health, the site answered 200 without X-Robots-Tag and the dashboard with noindex, robots.txt named the
+      sitemap, www answered 301, the publishing page sent an anonymous visitor to sign in, Meta's return without its
+      seal landed on publishing with meta=failed, the clip route answered 401, and the new public text was served.
+    evidence: gh run view 43612510258 --log; curl against uwumat9.com and dashboard.uwumat9.com.
+  - kind: decision
+    what: Pull request 17 came in with these records instead of merging on its own.
+    why: >-
+      Both write ISSUES and the session log, so merging them one after the other would resolve the same lines twice.
+      Its commits are kept as they are, so merging this branch closes it too.
+    evidence: git merge origin/UwU/sec-50-closed; ISSUES CL-110 before CL-111.
+  - kind: measurement
+    what: The Bash tool and the Monitor tool both fail on this PC before running anything.
+    why: >-
+      Every call returned an unexpected end of file while looking for a matching quote, at line 70 to 73 of their
+      wrapper, whatever the command was, so the Deploy was waited on with ctx_shell in the background and
+      PowerShell's Wait-Process on the watcher's process instead.
+    evidence: the failed background calls b53vl9lil and b1ng6je91 in this conversation.
 ```

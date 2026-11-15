@@ -103,3 +103,45 @@ describe('the owner’s check after 0019, run before the deploy that reads it (A
     }
   }, 60_000)
 })
+
+describe('the owner’s check after 0020, the publishing tables (ADR-108)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0020.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+
+  it('reads true in every column once 0020 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(8)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('reads false in every column before 0020', async () => {
+    const verdict = await verdictOf(async () => undefined, '0019_run_progress.sql')
+    expect(Object.values(verdict)).toHaveLength(8)
+    expect(Object.values(verdict).some(Boolean)).toBe(false)
+  }, 60_000)
+
+  it('names a client that may read either table, even through one column', async () => {
+    for (const grant of [
+      'grant select on public.publishing_accounts to authenticated',
+      'grant select (name) on public.publishing_accounts to anon',
+      'grant select (permalink) on public.publications to authenticated',
+      'grant delete on public.publications to anon',
+    ]) {
+      const opened = await verdictOf((db) => db.exec(grant))
+      expect(opened['no client reads or writes either'], grant).toBe(false)
+    }
+  }, 60_000)
+
+  it('names a server that may not write, and a table left without row-level security', async () => {
+    const lessened = await verdictOf((db) => db.exec('revoke delete on public.publications from service_role'))
+    expect(lessened['the server reads and writes both']).toBe(false)
+    const unguarded = await verdictOf((db) => db.exec('alter table public.publishing_accounts disable row level security'))
+    expect(unguarded['row level security on both']).toBe(false)
+  }, 60_000)
+})
