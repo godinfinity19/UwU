@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { clock, fileSize, lengthInWords, shortDate } from '@/lib/format';
@@ -12,10 +12,22 @@ import { RunProgressBar } from '@/components/runs/RunProgress';
 import { RUN_TONE } from '@/components/runs/run-tone';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
 
 import type { ClipsRunView } from './clips-actions';
-import { curedBySetUp, failureOf, isClipNumber, newerProgress, plainWords, stageNamed, type Clip, type ClipsRead, type DroppedClip } from './clips-model';
+import {
+  curedBySetUp,
+  failureOf,
+  isClipNumber,
+  newerProgress,
+  plainWords,
+  stageNamed,
+  type Clip,
+  type ClipFiles,
+  type ClipsRead,
+  type DroppedClip,
+} from './clips-model';
 import { ClipPublishing, useRunPublishing } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
@@ -217,11 +229,16 @@ function ClipsMade({ runId, clips }: { runId: string; clips: readonly Clip[] }) 
   );
 }
 
-/** One finished clip: its still, its length and size in words, what its checks found, its two files, and where it was published. */
+/**
+ * One finished clip: its still, its length and size in words, what its checks found, its two files, and where it
+ * was published. "Watch" plays the clip's small copy in a window over the page (`ClipPlayer`); a clip of a run
+ * that kept none opens the clip itself in a new tab, as every clip did before small copies.
+ */
 function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: ReturnType<typeof useRunPublishing> }) {
   const t = useT();
   const locale = useLocale();
   const { files } = useClipsSource();
+  const [playing, setPlaying] = useState(false);
   const file = files(runId, clip.n);
   const facts = [clip.seconds === null ? null : lengthInWords(clip.seconds, locale), fileSize(clip.bytes, locale)].filter(
     (part): part is string => part !== null,
@@ -259,22 +276,76 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
         </ul>
       )}
       <div className="-ms-2.5 flex flex-wrap items-center gap-x-1">
-        <a href={file.watch} target="_blank" rel="noopener noreferrer" className={FILE_LINK}>
-          <Icon name="play" size={12} />
-          {t('clips.clip.watch')}
-          <span className="sr-only">
-            {' '}
-            {which} {t('clips.clip.newTab')}
-          </span>
-        </a>
-        <a href={file.download} download={`clip-${clip.n}.mp4`} className={FILE_LINK}>
-          <Icon name="download" size={13} />
-          {t('clips.clip.download')}
-          <span className="sr-only"> {which}</span>
-        </a>
+        {clip.preview ? (
+          // the window is the busy state: the button that opens it never disables itself
+          <button type="button" onClick={() => setPlaying(true)} className={FILE_LINK}>
+            <Icon name="play" size={12} />
+            {t('clips.clip.watch')}
+            <span className="sr-only"> {which}</span>
+          </button>
+        ) : (
+          <a href={file.watch} target="_blank" rel="noopener noreferrer" className={FILE_LINK}>
+            <Icon name="play" size={12} />
+            {t('clips.clip.watch')}
+            <span className="sr-only">
+              {' '}
+              {which} {t('clips.clip.newTab')}
+            </span>
+          </a>
+        )}
+        <DownloadLink file={file} n={clip.n} />
       </div>
+      {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} file={file} /> : null}
       <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} publishing={publishing} />
     </li>
+  );
+}
+
+/** The clip itself, saved as a file: the full-quality one, which is also the one that is published. */
+function DownloadLink({ file, n }: { file: ClipFiles; n: number }) {
+  const t = useT();
+  return (
+    <a href={file.download} download={`clip-${n}.mp4`} className={FILE_LINK}>
+      <Icon name="download" size={13} />
+      {t('clips.clip.download')}
+      <span className="sr-only"> {t('clips.clip.which', { n })}</span>
+    </a>
+  );
+}
+
+/**
+ * A clip played in a window over the page, from its small copy: a tenth of the clip's weight, so it starts at
+ * once and can be dragged through on an ordinary line, where the clip itself (60 MB and more) stalled. The
+ * window says what it is showing, and the clip itself is one step away. Closed, nothing of it stays: the
+ * window's content leaves the page, and the video stops with it.
+ */
+function ClipPlayer({ open, onClose, n, file }: { open: boolean; onClose: () => void; n: number; file: ClipFiles }) {
+  const t = useT();
+  const [refused, setRefused] = useState(false);
+  return (
+    <Modal open={open} onClose={onClose} title={t('clips.clip.title', { n })} width={420}>
+      <div className="flex flex-col items-center gap-3">
+        {/* its captions are part of the picture; the height leads and the width follows the clip's shape, never past the window */}
+        <video
+          src={file.preview}
+          poster={file.poster}
+          controls
+          autoPlay
+          playsInline
+          preload="auto"
+          onError={() => setRefused(true)}
+          onLoadedData={() => setRefused(false)}
+          className="aspect-[9/16] h-[min(70vh,604px)] w-auto max-w-full rounded-in bg-ink-900"
+        />
+        {refused ? (
+          <p role="alert" className="text-xs text-critical-ink">
+            {t('clips.player.refused')}
+          </p>
+        ) : null}
+        <p className="text-center text-xs text-ink-600">{t('clips.player.note')}</p>
+        <DownloadLink file={file} n={n} />
+      </div>
+    </Modal>
   );
 }
 

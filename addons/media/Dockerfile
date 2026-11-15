@@ -24,6 +24,16 @@ RUN mkdir -p /opt/models \
     && curl -fsSL -o /opt/models/face_detection_yunet.onnx \
        https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
     && echo "${YUNET_SHA256}  /opt/models/face_detection_yunet.onnx" | sha256sum -c -
+# The voice cleaner: DeepFilterNet3 as upstream's `deep-filter`, its model inside the one file (MIT or Apache-2.0).
+# Upstream publishes no checksum and has not released since 2023: this is the sum of the file the prototype
+# fetched on 2026-11-11 and measured (docs/research/content-repost-voice-cleanup.md). It is never run while the
+# image is built, and at run time only in the cleaner's container, which has no network (compose.yaml).
+ARG DEEP_FILTER_VERSION=0.5.6
+ARG DEEP_FILTER_SHA256=70775e251eee44c0f2451a1e833326cf8bcbbe304d3e7cd12851e6fce72ef7da
+RUN curl -fsSL -o /opt/bin/deep-filter \
+       "https://github.com/Rikorose/DeepFilterNet/releases/download/v${DEEP_FILTER_VERSION}/deep-filter-${DEEP_FILTER_VERSION}-x86_64-unknown-linux-musl" \
+    && echo "${DEEP_FILTER_SHA256}  /opt/bin/deep-filter" | sha256sum -c - \
+    && chmod 755 /opt/bin/deep-filter
 
 FROM ${BASE}
 RUN apt-get update \
@@ -35,6 +45,10 @@ RUN apt-get update \
 COPY --from=tools /opt/venv /opt/venv
 COPY --from=tools /opt/bin/deno /usr/local/bin/deno
 COPY --from=tools /opt/models /srv/models
+COPY --from=tools /opt/bin/deep-filter /usr/local/bin/deep-filter
+# The folder the service and its cleaner share: it exists in the image and is the service's own, so the volume
+# mounted there is born writable by both containers, which run as the same user.
+RUN install -d -o 10001 -g 10001 -m 700 /var/lib/uwu-clean && test -x /usr/local/bin/deep-filter
 # Cairo Bold, the Arabic captions' face the owner approved on the first clips (SIL Open Font License, beside it).
 COPY fonts/ /usr/local/share/fonts/uwu/
 # certifi's bundle is what ffmpeg checks YouTube's certificate against when it fetches a section (clips/youtube.py):

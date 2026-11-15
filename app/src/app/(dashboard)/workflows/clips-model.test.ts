@@ -379,14 +379,20 @@ function mediaWords(): string[] {
   const checks = [...verdict.matchAll(/\('([a-z][a-z-]*)', /g)].map((match) => match[1] ?? '');
   const runs = read('runs.py');
   const ended = ['unexpected', 'interrupted'].filter((word) => runs.includes(`: ${word}`));
-  const noneLeft = read('kinds/clips.py').includes("'no-clips'") ? ['no-clips'] : [];
-  return [...new Set([...failed, ...checks, ...ended, ...noneLeft])];
+  const kind = read('kinds/clips.py');
+  const noneLeft = kind.includes("'no-clips'") ? ['no-clips'] : [];
+  // the check a kept clip carries when its voice came back from no cleaner
+  const asRecorded = /^VOICE_AS_RECORDED = '([a-z-]+)'$/m.exec(kind)?.[1] ?? '';
+  return [...new Set([...failed, ...checks, ...ended, ...noneLeft, asRecorded])];
 }
 
 describe('the media service’s plain words', () => {
   it('finds the words it checks: failures, checks and the ends a run can have', () => {
     const words = mediaWords();
-    for (const word of ['bad-link', 'video-unavailable', 'no-presenter', 'ffmpeg-stopped', 'loudness-off', 'frozen-picture', 'interrupted', 'no-clips']) {
+    const known = ['bad-link', 'video-unavailable', 'no-presenter', 'ffmpeg-stopped', 'loudness-off', 'frozen-picture', 'interrupted', 'no-clips',
+      'no-clock', 'voice-not-cleaned'];
+    expect(words).not.toContain('');
+    for (const word of known) {
       expect(words).toContain(word);
     }
   });
@@ -438,8 +444,15 @@ describe('a finished clip’s files', () => {
       poster: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.jpg',
       watch: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4',
       download: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2.mp4?download=1',
+      preview: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2-preview.mp4',
     });
     expect(clipFiles('a/../b', 1).poster).toBe('/api/clips/a%2F..%2Fb/clip-1.jpg');
+  });
+
+  it('name the small copy as the media service keeps it and the route serves it', () => {
+    const name = clipFiles('r', 7).preview.split('/').pop() ?? '';
+    expect(name).toBe('clip-7-preview.mp4');
+    expect(new RegExp(`^${/OUT_FILE = re\.compile\(r'([^']+)'\)/.exec(read('runs.py'))?.[1] ?? 'never'}$`).test(name)).toBe(true);
   });
 
   it('exist for the numbers the route serves, one to nine', () => {

@@ -320,6 +320,29 @@ class FetchSectionTest(FolderTest):
                              'yt-dlp-missing')
         self.assertEqual(fake.calls, [])
 
+    def test_the_section_keeps_the_videos_own_clock(self) -> None:
+        # ffmpeg starts each stream at its own seek point before the asked start (YouTube's sound up to ten seconds
+        # before it) and, left alone, restarts the clock there: the file then cannot say where the asked start fell
+        args = self.section_args()
+        given = [args[index + 1] for index, arg in enumerate(args) if arg == '--downloader-args']
+        self.assertIn('ffmpeg_o:-copyts', given, 'among ffmpeg\'s output options, where yt-dlp puts what follows its inputs')
+        self.assertEqual(len(given), 2, 'the certificate check before the inputs, the clock after them')
+
+    def test_a_run_may_ask_for_a_shorter_picture_or_for_the_small_copy(self) -> None:
+        shorter = 'bv*[height<=1440][dynamic_range=SDR]+ba/bv*[height<=1440]+ba/b'
+        for picture, wanted in ((youtube.section_picture(1440), shorter), (youtube.SMALL_PICTURE, youtube.SMALL_PICTURE)):
+            fake = FakeYtDlp(section=b'the section')
+            youtube.fetch_section(VIDEO, 30.0, 100.0, self.folder / 'section.mkv', PROXY, run=fake, picture=picture)
+            args = fake.calls[0]['args']
+            self.assertEqual(args[args.index('-f') + 1], wanted)
+            self.assertEqual(args.count('-f'), 1)
+        self.assertNotIn('+ba', youtube.SMALL_PICTURE, 'the small copy is the picture alone')
+
+    def test_a_picture_no_video_offers_is_the_callers_mistake(self) -> None:
+        for odd in (0, 100, 4320, 2160.0, True, '2160'):
+            with self.subTest(odd=odd), self.assertRaises(ValueError):
+                youtube.section_picture(odd)
+
     def test_a_stretch_is_asked_at_the_best_quality_up_to_2160_lines_through_the_proxy(self) -> None:
         target = self.folder / 'clip-1' / 'section.mkv'
         fake = FakeYtDlp(section=b'the section')
@@ -328,7 +351,9 @@ class FetchSectionTest(FolderTest):
         call = fake.calls[0]
         args = call['args']
         self.assertEqual(args[args.index('--download-sections') + 1], '*12.346-80.000')
-        self.assertEqual(args[args.index('-f') + 1], 'bv*[height<=2160]+ba/b')
+        # the standard picture first: yt-dlp by itself takes a high-dynamic-range one where a video has it, and a clip
+        # cut from that with no tone mapping comes out grey; a video with no standard picture gets what there is
+        self.assertEqual(args[args.index('-f') + 1], 'bv*[height<=2160][dynamic_range=SDR]+ba/bv*[height<=2160]+ba/b')
         self.assertEqual(args[args.index('--merge-output-format') + 1], 'mkv')
         for flag in ('--no-part', '--no-playlist', '--no-cache-dir', '--quiet', '--no-warnings', '--no-progress',
                      '--ignore-config', '--force-overwrites'):

@@ -21,6 +21,7 @@ import {
   type RunView,
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
+import { DEFAULT_CLIPS_QUALITY, isClipsQuality } from '@/lib/templates/content-repost/quality';
 import { oneLine } from '@/lib/text';
 import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
@@ -54,7 +55,8 @@ export type ClipsRunView = {
   /** the run's kept progress (`RunProgress`) while it waits, runs, or where it stopped; null once it succeeded */
   progress: unknown | null;
   error: string | null;
-  clips: { n: number; seconds: number | null; bytes: number; checks: string[] }[];
+  /** `preview`: the run kept a small copy of the clip, the one the page plays */
+  clips: { n: number; seconds: number | null; bytes: number; checks: string[]; preview: boolean }[];
   dropped: { n: number; stage: string | null; why: string | null }[];
 };
 
@@ -137,9 +139,10 @@ async function keepInstall(s: Session, connectionId: string): Promise<Pick<Workf
  * Start a clips run of one YouTube video on an install of this organization. The engine is sent the video's
  * own address, built from its id, never the pasted text, and nothing at all when it no longer holds the run
  * workflow. The run is kept in the workspace under the engine's id for it, so its reports and a sync land on
- * the same row. `workflows.manage`: a member may, a viewer may not.
+ * the same row. `quality` is which picture the run fetches (`quality.ts`): anything but one of its two words
+ * is the sharpest, as before the choice existed. `workflows.manage`: a member may, a viewer may not.
  */
-export async function startClips(installId: string, link: string): Promise<ActionResult<{ runId: string }>> {
+export async function startClips(installId: string, link: string, quality?: unknown): Promise<ActionResult<{ runId: string }>> {
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
 
@@ -155,7 +158,7 @@ export async function startClips(installId: string, link: string): Promise<Actio
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const started = await askToStart(opened.door, videoId);
+  const started = await askToStart(opened.door, videoId, isClipsQuality(quality) ? quality : DEFAULT_CLIPS_QUALITY);
   if (!started.ok) return doorFailure(started.error, 'start');
 
   const kept = await keepRun(s, install, started.value.runId);
@@ -246,7 +249,7 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
     status: view.value.status,
     progress: progressViewOf(view.value.status) ? progress : null,
     error: view.value.error === null ? null : oneLine(view.value.error),
-    clips: view.value.clips.map(({ n, seconds, bytes, checks }) => ({ n, seconds, bytes, checks: [...checks] })),
+    clips: view.value.clips.map(({ n, seconds, bytes, checks, preview }) => ({ n, seconds, bytes, checks: [...checks], preview: preview === true })),
     dropped: view.value.dropped.map(({ n, stage, why }) => ({ n, stage, why })),
   });
 }

@@ -6602,3 +6602,409 @@ entries:
       PowerShell's Wait-Process on the watcher's process instead.
     evidence: the failed background calls b53vl9lil and b1ng6je91 in this conversation.
 ```
+
+## 2026-11-15 · claude/clips-true-clock · run 21 read back — the captions' clock, the stalls, the speed numbers, and the Miro board
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Clip 1 of run 21 shows its captions 6.5 to 8.5 s before the words are spoken; clip 3 sits on its speech.
+    why: >-
+      The owner said the first clip's captions ran far ahead and asked for it to be reviewed literally. The
+      measure had to be independent of the pipeline's own words, so a recogniser that never saw YouTube's
+      captions transcribed the finished clip's sound, and the burned-in lines were read from one frame a second.
+    evidence: >-
+      Customer zero, read-only. whisper.cpp large-v3-turbo-q5 on clip-1.mp4's sound against a 3 by 20 sheet of
+      the caption band. The line spoken at 7.7 s is on screen at 1 to 2 s; the first 4 s of speech carry no
+      caption; the last two lines are spoken after the clip ends.
+
+  - kind: measurement
+    what: >-
+      A section cut the way yt-dlp cuts it begins at the sound's seek point, and nothing in the file says where
+      the asked start fell.
+    why: >-
+      It is the cause. ffmpeg seeks the picture and the sound each on its own and restarts the clock at the
+      earlier one, so the words were placed against a zero that sat up to ten seconds before the asked start,
+      and the pause search reached only six.
+    evidence: >-
+      The service's own ffmpeg 6.1.1, no network. Asked start 27.3 s, picture keyframes 2 s apart, sound seek
+      points 10 s apart. First packets were sound -0.007 and picture 5.992, so the asked start sat at 7.3 s. With
+      -copyts the file's start read 19.994.
+
+  - kind: decision
+    what: >-
+      A section keeps the video's timestamps and its file's first timestamp is read as where it begins; the
+      pause-based estimate is deleted (ADR-109).
+    why: >-
+      The number existed and was thrown away by the cut. One ffmpeg flag keeps it, which removes a reach, a
+      threshold and a fallback that had each been wrong once. A file that fails the check drops its clip,
+      because a caption at the wrong moment is worse than a missing clip.
+    evidence: >-
+      Commit 4f233af. 315 media tests pass on the PC, the new ones red first. The new code fetched one section
+      of a public film through the bought address, asked 247.3 s, and read its file as beginning at 246.433 s.
+
+  - kind: rejected
+    what: >-
+      Widening the pause search from six seconds to twelve.
+    why: >-
+      It stays a guess with a larger window. The estimate also answers zero whenever no offset stands out, and
+      zero is always wrong by the whole lead.
+    evidence: >-
+      uwu_media/clips/align.py as it stood, REACH_SECONDS 6.0 and MIN_GAIN_SECONDS 0.15.
+
+  - kind: rejected
+    what: >-
+      Cutting sections exactly with yt-dlp's forced keyframes.
+    why: >-
+      It encodes every 4K section once more before the clip's own encode. That costs time the owner wants
+      back and a generation of picture quality.
+    evidence: >-
+      yt-dlp's FFmpegFD builds the cut with stream copy unless keyframes are forced, read in the container.
+
+  - kind: measurement
+    what: >-
+      ffprobe repeats the file's start for a stream whose first packet comes more than five seconds in.
+    why: >-
+      The late-picture guard in the timeline read that value, so it never saw a picture that began after the
+      sound. The guard now reads the picture's first packet.
+    evidence: >-
+      The same test file. ffprobe's stream starts were both -0.007 while the picture's first packet was at 5.992.
+
+  - kind: measurement
+    what: >-
+      One render keeps 4.7 of the server's 6 cores busy, and three renders at once finish 3 percent sooner
+      than three in a row.
+    why: >-
+      The owner asked for an engine two to three times faster. The first idea was to run the clips side by
+      side, and this number says the server has no idle cores to give.
+    evidence: >-
+      A real 4K 60 fps AV1 section in the media container. One render 8.8 s, three at once 25.5 s. Decode is
+      about a third of a render, the filters 18 percent, x264 medium 49 percent.
+
+  - kind: rejected
+    what: >-
+      Parallel renders as the main way to a faster engine.
+    why: >-
+      Measured, it gains almost nothing here. The time has to come out of the work each frame costs, and out
+      of overlapping the downloads with the processor's work.
+    evidence: >-
+      The measurement above; run 21's stages were 20, 137, 15, 115, 506 and 46 seconds.
+
+  - kind: measurement
+    what: >-
+      The clips are mastered to -14.0 LUFS, and the owner heard no change.
+    why: >-
+      Both are true. The chain is gentle by design and the voice cleaner the prototype measured was never
+      ported into the service, so on a clean recording there is little to hear.
+    evidence: >-
+      ebur128 on the three clips read I -14.0, LRA 2.7 to 3.1, peak -1.2 to -1.5. render.render is called
+      without a voice input in kinds/clips.py.
+
+  - kind: decision
+    what: >-
+      The owner's Miro board is the specification for the pages; colour and materials stay the project's
+      (ADR-110).
+    why: >-
+      He said so in chat after I reported that the board's own design frame contradicts three decisions. He
+      kept our palette, asked for the layout at 100 percent, and asked that built work be marked on the board.
+    evidence: >-
+      His message of 2026-11-14; the board's seven frames and eight reference images read at full size.
+
+  - kind: deviation
+    what: >-
+      Worked alone, with no agents and no workflow, although the session ran with ultracode on.
+    why: >-
+      His message in the same turn gave a standing order to work without sub-agents and to use skills and
+      web research instead. His words outrank a mode setting.
+    evidence: >-
+      The turn's text; memory file subagents-only-when-granted.
+
+  - kind: decision
+    what: >-
+      Fetched one two-second section of a public film through the customer's bought address to try the new
+      code before asking him to install it.
+    why: >-
+      Unit tests cannot show that yt-dlp hands the flag to ffmpeg or that YouTube's streams come back with
+      their clock. One request for one page is the least such a trial can cost, and it used 6.3 MB.
+    evidence: >-
+      The branch's code unpacked inside the service's volume, run beside the service, then removed.
+
+  - kind: mistake
+    what: >-
+      Ran the speech recogniser on customer zero in the foreground of an ssh call; the tool gave up after 120
+      seconds and the process ran on for three minutes beside the second attempt (ME-105).
+    why: >-
+      The rule was already in memory, long jobs start as a transient unit, and I did not apply it the first
+      time because the job looked short.
+    evidence: >-
+      ps on the server showed whisper-cli at 03:14 elapsed when the second attempt started; stopped by its pid.
+
+  - kind: mistake
+    what: >-
+      Measured caption timing with two detectors I had not checked against a frame, and spent three round
+      trips on numbers that meant nothing (ME-106).
+    why: >-
+      The detectors keyed on bright pixels and the speaker wears bright yellow, so nearly every frame counted
+      as a caption change. Looking at one frame first would have shown it.
+    evidence: >-
+      411 caption changes reported in 59.5 s; the contact sheet that followed.
+```
+
+## 2026-11-15 · claude/clips-true-clock · media 0.3.0 and 0.3.1 — the cleaner, the small copy, the speed, and what a second read found
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The voice cleaner runs in a second container of the service's image, with no network, no key and one
+      shared folder (ADR-111).
+    why: >-
+      Its tool is one prebuilt file from a project with no release since 2023, published without a checksum,
+      and it reads the customer's speech. The media service holds the engine's key and the bought address,
+      so the tool may not run where those are.
+    evidence: >-
+      addons/media/compose.yaml, the cleaner service; on customer zero docker inspect read network none, a
+      read-only root, every capability dropped, and the only interface inside it is lo.
+
+  - kind: rejected
+    what: >-
+      The model in Python, the tool inside the service's own container, and a sidecar called over HTTP.
+    why: >-
+      Torch and its wheels are gigabytes and a supply chain many times one file. Inside the service's
+      container the tool would sit beside the network and the key. A sidecar needs a port and a network
+      between the two, where a folder is enough.
+    evidence: >-
+      ADR-111, alternatives considered.
+
+  - kind: measurement
+    what: >-
+      Where a 4K clip's render went, on the owner's own section: the sound was cut and mastered twice, 26 s
+      each time, the second time inside the encode; the sharpening filter took more of a frame than decoding
+      it; decoding alone took 32 s.
+    why: >-
+      The first plan for speed was built before this was known, and two of its guesses were wrong. The
+      profile is what the rebuilt run stands on.
+    evidence: >-
+      The service's own code run in its image on the server: 146.5 s with the sound mastered inside the
+      encode, 124.9 s with the sound given ready, 31.9 s decoding alone at 80 frames a second.
+
+  - kind: mistake
+    what: >-
+      Planned on an isolated benchmark and compared runs made one after another on a server whose speed
+      drifts (ME-109).
+    why: >-
+      The filter alone read 26 ms a frame, so half the render was expected to go; inside the whole encode it
+      was 18.5 percent. Before that I assumed the sound chain ran at 192 kHz, and it ran at 48. Two runs back
+      to back said the new filter was no faster and another change 65 percent slower; both were the server.
+    evidence: >-
+      The same command took 30 s once and 46 s another time with steal reading zero; four interleaved turns
+      read 190.0 s against 154.9 s.
+
+  - kind: decision
+    what: >-
+      A change to a run's speed is kept only when it wins turn and turn about, A then B then A then B, at
+      least four turns, the sums deciding (ADR-112, decision 7).
+    why: >-
+      The server's own speed moves by about a fifth from one minute to the next, which is larger than most
+      of the changes being judged.
+    evidence: >-
+      ISSUES section 3, the new trap on measuring speed on customer zero.
+
+  - kind: rejected
+    what: >-
+      Two renders at once, x264 veryfast, the encode split over two ffmpegs joined by a pipe, fewer decoder
+      threads, never decoding a section's unused head and tail, and a fixed gain with a limiter in place of
+      the loudness filter.
+    why: >-
+      Each was measured or would change what is heard. Two renders finished 3 percent sooner. Veryfast read
+      a lower SSIM at the same bits and the owner asked for more quality, not less. The pipe took 181 s where
+      one process takes 125 s. The threads and the skipped head gained nothing that stood out of the drift.
+      Nobody has heard a clip mastered with a fixed gain.
+    evidence: >-
+      SSIM 0.98022 for veryfast against 0.98066 for faster at crf 19; the picture of the skipped-head trial
+      matched frame for frame, SSIM 1.0.
+
+  - kind: decision
+    what: >-
+      The clip's own encode writes its small copy, and the clip's check looks at the picture there.
+    why: >-
+      The small copy costs about a tenth more encode and saves the check a second full decode of the clip;
+      at the level of a run it is close to free, and it is what a page can play without stalling.
+    evidence: >-
+      172.2 s against 154.9 s over four turns of a 20 s encode; the check took 21.1 s by decoding the clip
+      and about 5 s on the small copy; the inspect stage went from 45.6 s to 16.5 s for three clips.
+
+  - kind: measurement
+    what: >-
+      The same three clips of the owner's 4K video took 839 s in his run on 0.2.1, 573.9 s on the first
+      build of 0.3.0, 527.0 s on the second, and 386.3 s at the 1440-line quality.
+    why: >-
+      He asked for twice to three times faster and for 4K to stay a choice. These are the numbers he will be
+      told, with the limit that each quality was run once.
+    evidence: >-
+      Trial runs beside the live service on customer zero; the two 4K runs made byte-identical files; all six
+      clips raised no check, were framed on the small copy and carry a cleaned voice.
+
+  - kind: measurement
+    what: >-
+      Captions sit on the speech in every trial clip: medians of +0.07 to +0.11 s, 90 to 99 percent of the
+      paired words within a second (BUG-27 closed as CL-112).
+    why: >-
+      The fix was tried on one two-second section before. This is the whole path, on clips whose section
+      files began 6.7, 9.4 and 8.5 s before the asked start, the case that used to go wrong.
+    evidence: >-
+      Each clip's caption file against whisper.cpp on the finished clip's sound, word by word, on the server,
+      numbers only; 139 of 161 words paired on the first clip.
+
+  - kind: rejected
+    what: >-
+      A number in the faster picture's hint, such as a quarter less waiting.
+    why: >-
+      The gap between the two qualities comes from one run each on a server that drifts, and a video with no
+      picture above 1080 lines would make the sentence false. The hint says a shorter wait and the registers
+      hold the numbers.
+    evidence: >-
+      app/src/lib/messages.ts, clips.quality.hint.max and clips.quality.hint.fast, unchanged after the
+      1440-line run.
+
+  - kind: decision
+    what: >-
+      The clips route answers a small copy in parts by holding it whole, at most 20 MiB; a clip itself is
+      always sent whole, as a stream.
+    why: >-
+      A player on an iPhone plays nothing it cannot ask for in parts, and the engine's door hands out whole
+      files. A small copy is a few megabytes; a clip is sixty and would not fit the same way in an isolate.
+    evidence: >-
+      app/src/app/api/clips/[run]/[name]/route.ts; its tests were broken once on purpose, five failed, and
+      the lines were put back (ME-110).
+
+  - kind: mistake
+    what: >-
+      Committed Python changes without running the dashboard's tests, two of which read the service's own
+      sources (ME-108); and ran the service's tests before git add, so a test that reads tracked files only
+      missed a new file (ME-107).
+    why: >-
+      The contract between the two codebases is written as tests on one side, and a test that is not run
+      protects nothing. Both were caught before a push.
+    evidence: >-
+      engine.test.ts asserts the text of runs.py OUT_FILE; clips-model.test.ts asks a translation for every
+      Failed word; tests/test_names.py lists files through git.
+
+  - kind: decision
+    what: >-
+      Installed 0.3.0 on customer zero from the committed tree, and proved the staged tree equal to the
+      commit before installing.
+    why: >-
+      The owner said he would try the cleaner and the preview himself, which needs them on the server. What
+      runs there must be exactly a commit, or a later fault cannot be traced to code.
+    evidence: >-
+      One combined sha256 over every file the installer uses, equal on the PC and on the server; the install
+      ended with exit 0 and the engine kept the run key it held.
+
+  - kind: measurement
+    what: >-
+      The installed service and the installed cleaner, asked once as a run asks them: twenty seconds of speech
+      came back in 9.5 s, as long as its source and not a sample off it, and nothing was left in the folder.
+    why: >-
+      The trial runs used docker run and trial volumes. The two containers the installer made, and the real
+      shared volume between them, had not carried a sound until this.
+    evidence: >-
+      The service's own voice.Jobs called inside the service's container, with speech from a trial clip that
+      never left the server.
+
+  - kind: mistake
+    what: >-
+      Ran that check's script from /tmp inside the service's container, where the installed code is not
+      found (ME-113).
+    why: >-
+      The installed code sits in /srv and is found from the working folder only, which my own notes on the
+      server say. The script stopped halfway and left two temporary files until the second try.
+    evidence: >-
+      ModuleNotFoundError for uwu_media; the second try ran with the working folder and PYTHONPATH set to /srv.
+
+  - kind: mistake
+    what: >-
+      Installed 0.3.0 and only then read the cleaner's boundary a second time; the read found four things
+      (ME-112).
+    why: >-
+      The second read was planned before the pull request, not before the install. An answer was copied whole
+      and read into memory before anything was asked of it, and a link was followed; the five-minute wait was
+      counted once a clip; the cleaner stopped when a waiting sound was taken back while the folder was read;
+      a working folder had a fixed name.
+    evidence: >-
+      Commit df9217d, media 0.3.1; six of its seven new tests were seen failing on 0.3.0, the vanished-file
+      race within 40 ms.
+
+  - kind: decision
+    what: >-
+      The asking side remembers each sound it left, how large and when, and bounds the answer by that; callers
+      pass nothing new.
+    why: >-
+      The rule that an answer is no larger than what was asked and no later than five minutes after asking
+      then lives in one place, behind ask and collect. A bound passed by each caller is a bound a caller can
+      forget.
+    evidence: >-
+      addons/media/uwu_media/clips/voice.py, Jobs and _take; kinds/clips.py is unchanged by 0.3.1.
+
+  - kind: rejected
+    what: >-
+      A fixed ceiling in bytes for an answer, and checking the answer after copying it.
+    why: >-
+      The sound that was left is the exact bound and it is known. The copy is the read that needs the bound,
+      so a check after it comes too late.
+    evidence: >-
+      ADR-111, amended the same day.
+
+  - kind: mistake
+    what: >-
+      Repeated ME-95 to the letter: ran the UI gate on a build made without the Supabase placeholders, got
+      the same sixteen findings, and reported their cause without proving it (ME-111).
+    why: >-
+      The rule was written twice, in ME-95 and in section 3, and I did not read either before the run. The
+      build was the one the dead-class check had just made, which builds without them.
+    evidence: >-
+      A rebuild with the two placeholders read 584 pages and no finding.
+
+  - kind: decision
+    what: >-
+      The gate's pages group asks the app whether it has its settings before it looks at a page, and says so
+      in one line with exit code 1 instead of throwing.
+    why: >-
+      A lesson met twice goes into the tool. The refusal is an expected outcome with no stack worth reading,
+      and on Node 24 on Windows a script that dies of an uncaught exception with a fetch open also prints a
+      libuv assertion.
+    evidence: >-
+      app/scripts/ui-check.mjs, buildWithoutSettings; a bare build was refused in a second, and a build with
+      the placeholders ran the group.
+
+  - kind: decision
+    what: >-
+      Removed nothing on the server: not the trial volumes, the trial container or the old images, and not
+      yet my own two temporary folders.
+    why: >-
+      The owner's rule is an explanation and his yes before any delete, with temporary files of my own checks
+      the one exception; and the door closed before I reached those.
+    evidence: >-
+      ISSUES INF-20 lists what is still there.
+
+  - kind: measurement
+    what: >-
+      SSH to customer zero timed out nine hours after the morning's install, while n8n answered through the
+      tunnel.
+    why: >-
+      That pair separates a server that is down from a door that is closed. Contabo's firewall admits the
+      owner's home address only, and the address changes without notice; only he can change the rule.
+    evidence: >-
+      Connection timed out on port 22 twice; healthz through the tunnel read 200. His address was not looked
+      up through an outside service.
+
+  - kind: deviation
+    what: >-
+      Worked with no agents and no workflow although the session ran with ultracode on, and read the diff
+      myself where the code-review skill would have sent two agents.
+    why: >-
+      His standing order is to work without sub-agents. His words outrank a mode setting and a skill's method.
+    evidence: >-
+      The memory file subagents-only-when-granted; his message of 2026-11-14.
+```

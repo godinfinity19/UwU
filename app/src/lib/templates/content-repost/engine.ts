@@ -12,6 +12,7 @@ import { progressReportSchema } from '@/lib/progress/schema';
 import { oneLine } from '@/lib/text';
 
 import { youtubeVideoId } from './link';
+import type { ClipsQuality } from './quality';
 import { mintRunToken } from './run-key';
 
 /**
@@ -53,8 +54,11 @@ const WATCH_LINK = 'https://www.youtube.com/watch?v=';
 /** A run id as the media service takes one (`addons/media/uwu_media/runs.py`, `RUN_ID`): the engine's execution id. */
 const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** What a run may hand out, and what each is (`runs.py` `OUT_FILE`, `api.py` `FILE_TYPES`). */
-const CLIP_FILE = /^clip-[1-9]\.(mp4|jpg)$/;
+/**
+ * What a run may hand out, and what each is (`runs.py` `OUT_FILE`, `api.py` `FILE_TYPES`): a clip, its poster,
+ * and the clip's small copy, the one a page plays (`clip-<n>-preview.mp4`).
+ */
+const CLIP_FILE = /^clip-[1-9](?:\.(mp4|jpg)|-preview\.(mp4))$/;
 const CLIP_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' } as const;
 export type ClipType = (typeof CLIP_TYPES)[keyof typeof CLIP_TYPES];
 
@@ -83,8 +87,17 @@ export type ClipsStatus = (typeof CLIPS_STATUSES)[number];
 /** Where the template's doors are, and the key a token for them is signed with. The key itself is never sent. */
 export type Door = { readonly baseUrl: string; readonly runKey: string };
 
-/** A finished clip as the run reports it: never its file's name, its path, or a word of the video. */
-export type ClipFacts = { readonly n: number; readonly seconds: number | null; readonly bytes: number; readonly checks: readonly string[] };
+/**
+ * A finished clip as the run reports it: never its file's name, its path, or a word of the video. `preview`
+ * says the run kept a small copy of it to watch; a run of an older media service kept none.
+ */
+export type ClipFacts = {
+  readonly n: number;
+  readonly seconds: number | null;
+  readonly bytes: number;
+  readonly checks: readonly string[];
+  readonly preview: boolean;
+};
 /** A clip that did not make it, the stage it stopped in, and the plain word for why. */
 export type DroppedClip = { readonly n: number; readonly stage: string | null; readonly why: string | null };
 
@@ -110,8 +123,12 @@ export function isRunId(value: unknown): value is string {
 /** What a clip's file name is, or null for any name a run does not hand out. */
 export function clipTypeOf(name: string): ClipType | null {
   const found = CLIP_FILE.exec(name);
-  return found ? CLIP_TYPES[found[1] === 'mp4' ? 'mp4' : 'jpg'] : null;
+  if (!found) return null;
+  return CLIP_TYPES[(found[1] ?? found[2]) === 'jpg' ? 'jpg' : 'mp4'];
 }
+
+/** The name of a clip's small copy, as the media service keeps it beside the clip (`kinds/clips.py`, `_inspect`). */
+const previewName = (n: number): string => `clip-${n}-preview.mp4`;
 
 const startAnswer = z.object({
   runId: z
@@ -126,6 +143,8 @@ const clipFacts = z.object({
   seconds: z.number().min(0).nullable(),
   bytes: z.number().int().min(0),
   checks: z.array(word).max(MAX_LIST_ITEMS),
+  // the small copy's file name, read only to learn whether the run kept this clip's own
+  preview: word.nullish(),
 });
 const droppedClip = z.object({ n: z.number().int().min(1).max(9), stage: word.nullable(), why: word.nullable() });
 
@@ -151,7 +170,7 @@ const runView = z
       finishedAt: view.finishedAt ?? null,
       error: view.error ?? null,
       progress: view.progress ?? null,
-      clips: view.result?.clips ?? [],
+      clips: (view.result?.clips ?? []).map(({ preview, ...clip }) => ({ ...clip, preview: preview === previewName(clip.n) })),
       dropped: view.result?.dropped ?? [],
     }),
   );
@@ -220,14 +239,18 @@ export async function hasRunWorkflow(creds: EngineCredentials): Promise<EngineRe
   return res.error.kind === 'rejected' && res.error.status === NOT_FOUND ? engineOk(false) : res;
 }
 
-/** Start a clips run of one YouTube video. The engine is sent the video's own address, never what was pasted. */
-export async function askToStart(door: Door, videoId: string): Promise<EngineResult<{ runId: string }>> {
+/**
+ * Start a clips run of one YouTube video. The engine is sent the video's own address, never what was pasted,
+ * and which picture to fetch in the media service's own word (`quality.ts`); its workflow hands the whole
+ * `input` on, and a service that does not know the word fetches as it always did.
+ */
+export async function askToStart(door: Door, videoId: string, quality: ClipsQuality): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
   // the id read back out of the address it makes: an id that is not one cannot be sent
   if (youtubeVideoId(link) !== videoId) return engineFail({ kind: 'malformed', detail: 'Not a YouTube video id.' });
   const url = engineUrl(door.baseUrl, START_PATH);
   if (!url) return engineFail(NOT_HTTP);
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input: { link } } }, startAnswer);
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input: { link, quality } } }, startAnswer);
 }
 
 /** Where a run is now, and once it has ended, its clips. */

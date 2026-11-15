@@ -2,11 +2,15 @@
 
 import base64
 import json
+import ssl
+import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 from unittest import mock
 
@@ -160,6 +164,34 @@ class ControlPlaneTest(unittest.TestCase):
             NOT_REACHED.format('7', 'no answer'),
             'run 5: its event is let go untold; 2 other runs wait for the control plane',
         ])
+
+
+class CertificateTest(unittest.TestCase):
+    """Python inside the image has no certificate store of its own: with the default check every HTTPS report
+    failed, and none would have reached the control plane the day reports were switched on (ISSUES BUG-25)."""
+
+    def test_an_https_report_is_checked_against_the_bundle_the_image_carries(self) -> None:
+        bundle = SimpleNamespace(where=lambda: '/opt/venv/certifi/cacert.pem')
+        with mock.patch.dict(sys.modules, {'certifi': bundle}), \
+                mock.patch.object(reporting.ssl, 'create_default_context', return_value='the check') as made:
+            self.assertEqual(reporting.checked_context(), 'the check')
+        made.assert_called_once_with(cafile='/opt/venv/certifi/cacert.pem')
+
+    def test_where_the_bundle_is_not_installed_the_systems_own_store_is_used(self) -> None:
+        with mock.patch.dict(sys.modules, {'certifi': None}), \
+                mock.patch.object(reporting.ssl, 'create_default_context', return_value='the check') as made:
+            self.assertEqual(reporting.checked_context(), 'the check')
+        made.assert_called_once_with()
+
+    def test_the_sender_of_reports_is_built_with_that_check(self) -> None:
+        check = ssl.create_default_context()
+        with mock.patch.object(reporting, 'checked_context', return_value=check):
+            opener = reporting.build_opener()
+        secure = [handler for handler in opener.handlers if isinstance(handler, urllib.request.HTTPSHandler)]
+        self.assertEqual(len(secure), 1)
+        self.assertIs(secure[0]._context, check)
+        self.assertFalse(any(isinstance(handler, urllib.request.HTTPRedirectHandler) and not isinstance(handler, reporting._NoRedirect)
+                             for handler in opener.handlers), 'and still follows no redirect')
 
 
 class EventLogTest(unittest.TestCase):

@@ -57,17 +57,31 @@ def _frozen(said: str, picture_end: float) -> list[float]:
     return [max(0.0, end - start) for start, end in zip(starts, ends)]
 
 
-def measure(video: Path, *, log: Path | None = None) -> dict[str, Any]:
+def _picture(video: Path) -> list[str]:
+    """Every frame of `video` through the picture checks; its sound is not decoded."""
+    return [*FFMPEG_INFO, '-i', str(video), '-an', '-vf', PICTURE_CHECKS, '-f', 'null', '-']
+
+
+def _sound(video: Path) -> list[str]:
+    """The sound of `video` through the loudness meter; its picture is not decoded."""
+    return [*FFMPEG_INFO, '-i', str(video), '-vn', '-af', SOUND_CHECK, '-f', 'null', '-']
+
+
+def measure(video: Path, *, checked: Path | None = None, log: Path | None = None) -> dict[str, Any]:
     """Size, length, loudness and true peak, the black and frozen stretches, and the picture's and the sound's own
-    lengths: a gap between those two means the cuts drifted apart. A file without sound measures no loudness."""
+    lengths: a gap between those two means the cuts drifted apart. A file without sound measures no loudness.
+
+    `checked` is the clip's small copy, when its encode wrote one: the same finished picture at a quarter of the
+    size, so the picture is looked at there. Decoding the clip itself for that took 21 s a clip on customer zero.
+    The clip's own facts, lengths and sound are always read from the clip."""
     facts = probe(video, log=log)
     lengths = _stream_lengths(video, log)
-    sound = ['-af', SOUND_CHECK] if 'audio' in lengths else []
-    said = run([*FFMPEG_INFO, '-i', str(video), '-vf', PICTURE_CHECKS, *sound, '-f', 'null', '-'], log=log).stderr
+    seen = run(_picture(checked or video), log=log).stderr
+    said = run(_sound(video), log=log).stderr if 'audio' in lengths else ''
     picture, heard = lengths.get('video'), lengths.get('audio')
     loudness, peak = LOUDNESS_LINE.findall(said), PEAK_LINE.findall(said)
-    black = [float(found) for found in BLACK_LINE.findall(said)]
-    frozen = _frozen(said, facts['duration'] if picture is None else picture)
+    black = [float(found) for found in BLACK_LINE.findall(seen)]
+    frozen = _frozen(seen, facts['duration'] if picture is None else picture)
     return {
         'width': facts['width'], 'height': facts['height'], 'fps': round(facts['fps'], 3),
         'duration': round(facts['duration'], 2), 'megabytes': round(video.stat().st_size / 1e6, 1),

@@ -116,6 +116,13 @@ class BuildAssTest(unittest.TestCase):
         styles = [line.split(',')[:3] for line in ass.splitlines() if line.startswith('Style:')]
         self.assertEqual(styles, [['Style: AR', 'Cairo', '67'], ['Style: EN', 'Montserrat', '48'], ['Style: TAG', 'Cairo', '34']])
 
+    def test_an_arabic_row_takes_its_direction_from_its_text_so_a_closing_mark_ends_the_line(self) -> None:
+        # a style's last field: with 1 the renderer lays every line out left to right, which drew an Arabic line's
+        # closing comma or full stop at its start (customer zero's first clips); with -1 it reads the text
+        ass = captions.build_ass([])
+        last = {line.split(',')[0]: line.rsplit(',', 1)[1] for line in ass.splitlines() if line.startswith('Style:')}
+        self.assertEqual(last, {'Style: AR': '-1', 'Style: EN': '1', 'Style: TAG': '-1'})
+
     def test_the_look_is_the_first_clips_a_fifth_larger(self) -> None:
         self.assertEqual(captions.LOOK, captions.Look(67, 48, 1.9, 3.0, 7, 53, 34))
         self.assertEqual(captions.grown(1.0), captions.FIRST_LOOK)

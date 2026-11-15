@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 from unittest import mock
 
-from uwu_media.clips import media
+from uwu_media.clips import clock, media
 from uwu_media.runs import Failed
 
 TOOLS = bool(shutil.which('ffmpeg') and shutil.which('ffprobe'))
@@ -43,27 +43,35 @@ class Folder(unittest.TestCase):
         media.run([*media.FFMPEG, *args, str(target)])
         return target
 
-    def section(self, name: str = 'section.mkv', *, seconds: float = 2, sound_from: float = 0) -> Path:
+    def section(self, name: str = 'section.mkv', *, seconds: float = 2, sound_from: float = 0, picture_from: float = 0) -> Path:
         """A moving test card with a tone, picture and sound as a section download carries them. `sound_from`
-        starts the sound that many seconds after the picture."""
-        late = ['-itsoffset', str(sound_from)] if sound_from else []
-        return self.make(name, '-f', 'lavfi', '-i', PICTURE, *late, '-f', 'lavfi', '-i', TONE, '-t', str(seconds),
+        starts the sound that many seconds after the picture, `picture_from` the picture after the sound."""
+        late_sound = ['-itsoffset', str(sound_from)] if sound_from else []
+        late_picture = ['-itsoffset', str(picture_from)] if picture_from else []
+        return self.make(name, *late_picture, '-f', 'lavfi', '-i', PICTURE, *late_sound, '-f', 'lavfi', '-i', TONE, '-t', str(seconds),
                          '-c:v', 'mpeg4', '-c:a', 'aac')
+
+    def offset(self, name: str = 'offset.mkv', *, by: float = 3, seconds: float = 2) -> Path:
+        """A file whose clock does not start at zero, as a section that kept its video's clock."""
+        return self.make(name, '-f', 'lavfi', '-i', PICTURE, '-f', 'lavfi', '-i', TONE, '-t', str(seconds),
+                         '-c:v', 'mpeg4', '-c:a', 'aac', '-output_ts_offset', str(by))
 
 
 @unittest.skipUnless(TOOLS, 'ffmpeg is not installed here')
 class ProbeTest(Folder):
-    def test_probe_reads_the_length_the_size_the_rate_and_where_each_stream_starts(self) -> None:
+    def test_probe_reads_the_length_the_size_the_rate_and_where_the_file_and_its_picture_start(self) -> None:
         facts = media.probe(self.section())
         self.assertAlmostEqual(facts['duration'], 2.0, delta=0.1)
         self.assertEqual((facts['width'], facts['height'], facts['fps'], facts['video_codec']), (160, 120, 25.0, 'mpeg4'))
-        self.assertEqual([(stream['type'], stream['codec']) for stream in facts['streams']], [('video', 'mpeg4'), ('audio', 'aac')])
-        for stream in facts['streams']:
-            self.assertAlmostEqual(stream['start'], 0.0, delta=0.05)
+        self.assertAlmostEqual(facts['start'], 0.0, delta=0.05)
+        self.assertAlmostEqual(facts['picture_start'], 0.0, delta=0.05)
 
-    def test_a_sound_that_starts_late_is_seen_starting_late(self) -> None:
-        facts = media.probe(self.section('late.mkv', seconds=3, sound_from=1))
-        self.assertAlmostEqual(facts['streams'][1]['start'], 1.0, delta=0.05)
+    def test_a_picture_that_starts_seconds_after_the_sound_is_seen_where_it_starts(self) -> None:
+        # YouTube's sound can begin up to ten seconds before the picture's keyframe. ffprobe's own start for a
+        # stream is no help that far in: it reads five seconds of the file, then repeats the file's start
+        facts = media.probe(self.section('late.mkv', seconds=9, picture_from=7))
+        self.assertAlmostEqual(facts['start'], 0.0, delta=0.05)
+        self.assertAlmostEqual(facts['picture_start'], 7.0, delta=0.05)
 
     def test_a_file_without_picture_is_refused(self) -> None:
         with self.assertRaises(Failed) as refused:
@@ -72,17 +80,38 @@ class ProbeTest(Folder):
 
 
 @unittest.skipUnless(TOOLS, 'ffmpeg is not installed here')
+class SpanTest(Folder):
+    def test_a_file_that_kept_its_videos_clock_says_where_it_begins(self) -> None:
+        start, length = media.span(self.offset(by=321.5, seconds=2))
+        self.assertAlmostEqual(start, 321.5, delta=0.05)
+        # whichever way this build of ffprobe gives the length, the file is seen ending where it was asked to
+        self.assertAlmostEqual(clock.origin(start, length, asked_start=323.0, asked_end=323.5), 321.5, delta=0.05)
+
+    def test_a_file_whose_clock_starts_at_zero_says_so(self) -> None:
+        start, length = media.span(self.section())
+        self.assertAlmostEqual(start, 0.0, delta=0.05)
+        self.assertAlmostEqual(length, 2.0, delta=0.1)
+
+    def test_a_file_that_is_not_there_is_the_tools_failure(self) -> None:
+        with self.assertRaises(Failed) as refused:
+            media.span(self.folder / 'nothing-here.mkv')
+        self.assertEqual(refused.exception.code, 'ffmpeg-stopped')
+
+
+@unittest.skipUnless(TOOLS, 'ffmpeg is not installed here')
 class NormaliseTest(Folder):
     def test_one_picture_and_one_sound_are_kept_on_a_clock_that_starts_at_zero(self) -> None:
         source = self.make('offset.mkv', '-f', 'lavfi', '-i', PICTURE, '-f', 'lavfi', '-i', TONE, '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000',
                            '-map', '0:v', '-map', '1:a', '-map', '2:a', '-t', '2', '-c:v', 'mpeg4', '-c:a', 'aac', '-output_ts_offset', '3')
-        self.assertAlmostEqual(min(stream['start'] for stream in media.probe(source)['streams']), 3.0, delta=0.05)
+        self.assertAlmostEqual(media.probe(source)['start'], 3.0, delta=0.05)
         target = self.folder / 'normal.mkv'
         media.normalise(source, target)
         facts = media.probe(target)
-        self.assertEqual([(stream['type'], stream['codec']) for stream in facts['streams']], [('video', 'mpeg4'), ('audio', 'aac')])
-        self.assertAlmostEqual(min(stream['start'] for stream in facts['streams']), 0.0, delta=0.01)
+        self.assertAlmostEqual(facts['start'], 0.0, delta=0.01)
+        self.assertAlmostEqual(facts['picture_start'], 0.0, delta=0.05)
         self.assertAlmostEqual(facts['duration'], 2.0, delta=0.1)
+        streams = json.loads(media.run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_streams', str(target)]).stdout)['streams']
+        self.assertEqual([(stream['codec_type'], stream['codec_name']) for stream in streams], [('video', 'mpeg4'), ('audio', 'aac')])
 
 
 @unittest.skipUnless(TOOLS, 'ffmpeg is not installed here')
@@ -155,7 +184,8 @@ class FrameRateTest(unittest.TestCase):
 
     def probe(self, rates: dict[str, str]) -> dict:
         video = {'codec_type': 'video', 'codec_name': 'h264', 'width': 160, 'height': 120, **rates}
-        answer = subprocess.CompletedProcess([], 0, stdout=json.dumps({'format': {'duration': '2.0'}, 'streams': [video]}), stderr='')
+        said = {'format': {'duration': '2.0'}, 'streams': [video], 'packets': [{'pts_time': '0.000000'}]}  # both of probe's questions
+        answer = subprocess.CompletedProcess([], 0, stdout=json.dumps(said), stderr='')
         with mock.patch('uwu_media.clips.media.subprocess.run', return_value=answer):
             return media.probe(Path('section.mkv'))
 

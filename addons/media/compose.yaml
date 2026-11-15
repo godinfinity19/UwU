@@ -1,6 +1,6 @@
-# The media service beside an engine (ADR-098).
+# The media service beside an engine (ADR-098), and its voice cleaner (ADR-111).
 #
-# It joins the engine's own Docker network and publishes no port: the engine reaches it as
+# The service joins the engine's own Docker network and publishes no port: the engine reaches it as
 # http://uwu-media:8080 and nothing outside the server can. It runs as its own user on a read-only
 # root, with every capability dropped, and yields the processor to the engine when both want it.
 #
@@ -18,7 +18,7 @@ name: uwu-media
 services:
   media:
     build: .
-    image: uwu-media:0.2.1
+    image: uwu-media:0.3.1
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -31,19 +31,47 @@ services:
     environment:
       UWU_MEDIA_KEY_FILE: /run/uwu/media.key
       UWU_MEDIA_HOME: /var/lib/uwu-media
+      UWU_CLEAN_DIR: /var/lib/uwu-clean
       UWU_ENGINE_URL: ${UWU_ENGINE_URL:?the engine's address on the shared network}
       UWU_REPORT_URL: ${UWU_REPORT_URL:-}
       UWU_REPORT_SECRET_FILE: ${UWU_REPORT_SECRET_FILE:-}
       UWU_EGRESS_PROXY: ${UWU_EGRESS_PROXY:-}
     volumes:
       - media-home:/var/lib/uwu-media
+      - clean-jobs:/var/lib/uwu-clean
       - ${UWU_SECRETS_DIR:?a folder holding media.key}:/run/uwu:ro
     networks:
       engine:
         aliases: [uwu-media]
 
+  # The voice cleaner (uwu_media/cleaner.py): the same image started as another program. It runs upstream's
+  # deep-filter, one file published without a checksum and not maintained since 2023, so it is given nothing
+  # but the folder it shares with the service: no network at all, no key, no other volume. A sound file left
+  # in that folder comes back cleaned; that is all it can do.
+  cleaner:
+    image: uwu-media:0.3.1
+    command: ['python3', '-m', 'uwu_media.cleaner']
+    restart: unless-stopped
+    depends_on: [media]  # the image is built for `media`
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 1500m
+    cpu_shares: 256
+    healthcheck:
+      disable: true  # the image's check asks the service's port, which this program never opens
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    environment:
+      UWU_CLEAN_DIR: /var/lib/uwu-clean
+    volumes:
+      - clean-jobs:/var/lib/uwu-clean
+
 volumes:
   media-home:
+  clean-jobs:
 
 networks:
   engine:

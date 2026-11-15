@@ -48,7 +48,15 @@ COMMON_FLAGS = ['--ignore-config', '--no-cache-dir', '--quiet', '--no-warnings',
 # failure a warning: the facts are written, and the missing captions read 'no-captions', not 'video-unavailable'.
 FACTS_FLAGS = ['--skip-download', '--write-info-json', '--write-auto-subs', '--sub-langs', ','.join(CAPTION_LANGUAGES),
                '--sub-format', 'json3', '--no-playlist', '--ignore-errors']
-SECTION_FLAGS = ['-f', 'bv*[height<=2160]+ba/b', '--merge-output-format', 'mkv', '--no-part', '--no-playlist']
+TALLEST_LINES = 2160
+SECTION_FLAGS = ['--merge-output-format', 'mkv', '--no-part', '--no-playlist']
+SMALL_PICTURE = 'bv*[height<=360]/bv*[height<=480]/wv*'
+"""A section's small copy: the picture alone at a few hundred lines, a megabyte or two, for finding the presenter
+without decoding the 4K section a second time."""
+KEPT_CLOCK = ['--downloader-args', 'ffmpeg_o:-copyts']
+"""Among ffmpeg's output options, where yt-dlp puts what follows the inputs: the section's file keeps the video's
+timestamps. Without it ffmpeg restarts the clock at the earliest packet it copied, seconds before the asked start,
+and nothing in the file says how many (`clock`)."""
 FACTS_NAME = 'meta'
 SECTION_FACTS_NAME = f'{FACTS_NAME}.sections.json'
 PAGE_KEYS = ('webpage_url', 'original_url')
@@ -183,19 +191,32 @@ def facts_file(folder: Path) -> Path:
     return folder / SECTION_FACTS_NAME
 
 
+def section_picture(lines: int = TALLEST_LINES) -> str:
+    """What yt-dlp is asked for a section: the best standard-range picture up to `lines` tall, with the best sound.
+
+    Left to itself yt-dlp takes a high-dynamic-range picture where a video has one (its own order of preference),
+    and a clip is cut with no tone mapping: from such a picture it would come out grey and flat. A video with no
+    standard picture at that height gets what there is."""
+    if not isinstance(lines, int) or isinstance(lines, bool) or not 144 <= lines <= TALLEST_LINES:
+        raise ValueError('a picture is between 144 and 2160 lines tall')
+    return f'bv*[height<={lines}][dynamic_range=SDR]+ba/bv*[height<={lines}]+ba/b'
+
+
 def fetch_section(video_id: str, start: float, end: float, target: Path, proxy: str | None,
-                  run: Runner = run_ytdlp, *, facts: Path | None = None) -> None:
-    """One stretch of the video, `start` to `end` in video seconds, at the best quality up to 2160 lines, into
-    `target`, an .mkv file. Failed('download-failed') when yt-dlp fails or leaves no file, or an empty one.
+                  run: Runner = run_ytdlp, *, facts: Path | None = None, picture: str | None = None) -> None:
+    """One stretch of the video, `start` to `end` in video seconds, into `target`, an .mkv file: at the best
+    quality up to 2160 lines, or as `picture` asks (`section_picture`, `SMALL_PICTURE`).
+    Failed('download-failed') when yt-dlp fails or leaves no file, or an empty one.
 
     With `facts` (`facts_file`, what `fetch_facts` wrote), yt-dlp downloads from those facts and does not ask
     YouTube for the video's page again, not even when the download fails: on customer zero (2026-11-13) the
     second of four page requests in a minute was answered "Sign in to confirm you're not a bot", and one page
     request a run is the fewest there can be.
 
-    ffmpeg fetches the section, told to check YouTube's certificate (`_checked_certificates`). yt-dlp cuts
-    without encoding, so the file starts at the keyframe before `start`, and its picture can start seconds
-    after its sound: the caller measures the file before trusting its times.
+    ffmpeg fetches the section, told to check YouTube's certificate (`_checked_certificates`) and to keep the
+    video's own timestamps (`KEPT_CLOCK`). yt-dlp cuts without encoding, so each stream begins at its own seek
+    point before `start`, the sound up to ten seconds before it and the picture some seconds after the sound:
+    the file's first timestamp says which second of the video it begins at (`clock.origin`).
     """
     url, egress, checked = _watch_url(video_id), _egress(proxy), _checked_certificates()
     source = ['--load-info-json', str(facts)] if facts is not None and facts.is_file() else [url]
@@ -205,7 +226,7 @@ def fetch_section(video_id: str, start: float, end: float, target: Path, proxy: 
     folder.mkdir(parents=True, exist_ok=True)
     target.unlink(missing_ok=True)  # a file left by an earlier attempt is never taken as this one's
     args = ['yt-dlp', *COMMON_FLAGS, '--proxy', egress, '--download-sections', f'*{start:.3f}-{end:.3f}',
-            *SECTION_FLAGS, *checked, '-o', _template(target), *source]
+            '-f', picture or section_picture(), *SECTION_FLAGS, *checked, *KEPT_CLOCK, '-o', _template(target), *source]
     code = run(args, env=_environment(folder), folder=folder, timeout=SECTION_TIMEOUT_SECONDS)
     if code != 0 or not target.is_file() or target.stat().st_size == 0:
         raise Failed('download-failed')

@@ -1,9 +1,16 @@
-"""One ffmpeg graph per layout: keep the edit list's intervals, crop, scale, grade lightly, burn the captions,
-master the voice, encode for the platforms.
+"""A clip from its section: the sound cut and mastered first, in an ffmpeg of its own, then one ffmpeg graph per
+layout for the picture: keep the edit list's intervals, crop, scale, grade lightly, burn the captions, encode
+for the platforms with the ready sound beside it.
 
 Ported from the content-repost prototype. The voice chain, the two loudness passes, the declick around the
 joins, the look, the encoding and the caption burn-in are the ones the owner's clips were made with. `follow`
 is the layout of the first try; `dynamic` and `stack` share its graph code and work as they did there.
+
+The prototype mastered the sound inside the encode's own graph, after a first pass that only measured it. Both
+passes cut and mastered the whole sound, and the second ran in the one thread that also feeds every picture
+filter. Measured on customer zero (2026-11-15, a 67 s clip of a 4K section): 26 s for each pass, and the encode
+21 s longer with the sound in it than with the sound given ready. Here the sound is cut and mastered once, kept
+as it is while its loudness is measured, and its loudness is then set on what was kept.
 """
 from __future__ import annotations
 
@@ -24,30 +31,72 @@ PANEL_H = OUT_H // 2
 FFMPEG_INFO = ['ffmpeg', '-nostdin', '-hide_banner']
 """ffmpeg as `media.FFMPEG` starts it, less `-loglevel error`: loudnorm and the picture and sound detectors say
 what they measured at ffmpeg's informational level, which that level silences."""
-# A spoken-voice chain: rumble out, a spectral gate, warmth, less mud, presence, de-ess, gentle compression.
-# Loudness comes after it, in two passes: measure, then normalise by one fixed gain. The gate is `afftdn` told
-# that the noise floor is at -30 dB, so that whatever is quieter than that, band by band, is turned down by up
-# to 8 dB: breath, the room's tail, a card. A cleaned voice, when there is one, comes before this chain: the
-# prototype measured the two better together than either alone.
+# A spoken-voice chain: rumble out, a spectral gate, then the owner's broadcast voice: chest warmth, less mud,
+# presence, de-ess, air, and two gentle compressors where the first clips had one (the first evens the phrases,
+# the second holds what still stands out). Loudness comes after it, in two passes: measure, then normalise with
+# what was measured. A voice brought up to -14 LUFS has peaks over the ceiling, so the loudness filter cannot do
+# it by one fixed gain and rides the level instead, holding the peaks (measured on customer zero: it works as
+# `dynamic` on every clip so far); the first pass is what lets it land on the target to a tenth of a unit.
+# The gate is `afftdn` told that the noise floor is at -30 dB, so that whatever is quieter than
+# that, band by band, is turned down by up to 8 dB: breath, the room's tail, a card. A cleaned voice, when there
+# is one, comes before this chain: the prototype measured the two better together than either alone.
+#
+# The first clips' chain (`FIRST_TAIL`) was right and too gentle to hear on a clean recording: the owner, on run
+# 21, heard no change. The figures of both are in ISSUES `W-72`.
 VOICE_HEAD = 'highpass=f=80'
 GATE = 'afftdn=nr=8:nf=-30'
-VOICE_TAIL = (
+FIRST_TAIL = (
     'equalizer=f=130:t=q:w=1.0:g=2.0,equalizer=f=320:t=q:w=1.2:g=-2.0,equalizer=f=2900:t=q:w=1.0:g=2.5,'
     'deesser,acompressor=threshold=-21dB:ratio=3:attack=8:release=140:makeup=2'
+)
+VOICE_TAIL = (
+    'equalizer=f=125:t=q:w=1.0:g=3.5,equalizer=f=320:t=q:w=1.2:g=-3.0,equalizer=f=2850:t=q:w=1.0:g=3.2,'
+    'deesser,highshelf=f=9000:t=q:w=0.7:g=2.0,'
+    'acompressor=threshold=-24dB:ratio=2.5:attack=15:release=180:makeup=1.4,'
+    'acompressor=threshold=-15dB:ratio=4:attack=5:release=90:makeup=1.2'
 )
 TARGET_LUFS = -14
 LOUDNESS = f'I={TARGET_LUFS}:TP=-1.5:LRA=11'  # the ceiling is set under -1 dBTP so the measured peak stays under it
 LOUDNESS_FIELDS = ('input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset')
 MEASUREMENT = re.compile(r'\{[^{}]*"input_i"[^{}]*\}')
 DECLICK_SECONDS = 0.012  # how long the level takes to fall to nothing, and to come back, around a join
-LOOK = 'unsharp=5:5:0.45:5:5:0.0,eq=contrast=1.04:saturation=1.07'
+CUT_FRAMES = 'asetnsamples=n=96:p=0'
+"""The sound is cut in frames of 2 ms: a frame is kept or dropped whole, and the level steps once a frame around a join."""
+WIDE_FRAMES = 'asetnsamples=n=4096:p=0'
+"""After the cut it goes on in frames of 85 ms. The chain needs no small ones, and five hundred frames a second
+through a dozen filters took 26 s a pass where wide ones take 14 s, to the same numbers (customer zero, 2026-11-15)."""
+SHARPEN = "convolution=0m='0 -1 0 -1 9 -1 0 -1 0':0rdiv=1/5"
+"""The picture plus a fifth of what its four neighbours take from it, on the luma alone. The first clips were
+sharpened with `unsharp=5:5:0.45`, which on customer zero took 26 ms of every frame, more than decoding it from
+4K: the filter is plain C. This 3x3 kernel is done with the processor's vector instructions and takes 2 ms; of
+the strengths tried, a fifth gives the picture nearest the first clips' (SSIM 0.9989 against it, where no
+sharpening at all gives 0.9970; 150 frames of the owner's own section, 2026-11-15)."""
+LOOK = f'{SHARPEN},eq=contrast=1.04:saturation=1.07'
+OUT_FPS = 30
 # Quality-targeted with a ceiling: about 7 Mbit/s measured on a seated speaker, never bursts past 10.
+# `faster` at 19, where the first clips had `medium` at 20: measured on customer zero (2026-11-15, 15 s of the
+# owner's own 4K section, best of three) the whole picture chain took 23.4 s against 39.0 s, and against one
+# lossless reference the picture read the same (SSIM 0.98066 against 0.98059) for 8% more bits. `veryfast` at 18
+# and a bicubic scale were both slower than this, and `fast` at 20 saved half as much.
 ENCODE = [
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '10M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-r', '30',
+    '-c:v', 'libx264', '-preset', 'faster', '-crf', '19', '-maxrate', '10M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-r', str(OUT_FPS),
     '-x264-params', 'keyint=60:min-keyint=60:scenecut=0',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart',
 ]
+PREVIEW_SIZE = '540:960'  # half the clip's frame each way
+PREVIEW_ENCODE = [
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-maxrate', '1200k', '-bufsize', '2400k', '-pix_fmt', 'yuv420p', '-r', str(OUT_FPS),
+    '-x264-params', 'keyint=30:min-keyint=30:scenecut=0',
+    '-c:a', 'aac', '-b:a', '96k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart',
+]
+"""The small copy, the one a page plays: never over 1.3 Mbit/s with its sound, so a minute is under 10 MB, where
+the clip weighs 60 MB or more and stalls on an ordinary line; a keyframe every second, so a player lands where
+it is dragged; its index first, so it plays while it arrives. It is written by the clip's own encode, from the
+finished picture: made afterwards from the clip, it cost 18 s more a clip on customer zero."""
 TWO_CHANNELS = 'pan=stereo|c0=c0|c1=c0'  # one channel onto both, at its own level
+ONE_OF_TWO = 'dual_mono=true'
+"""Said to the loudness filter of a voice on one channel that will be heard on two: it is then measured, and set,
+as the clip carries it. Without it the clip would come out three units over its target."""
 OPTION_SPECIAL = re.compile(r"[\\':=]")
 GRAPH_SPECIAL = re.compile(r"[\\'\[\],;]")
 
@@ -98,27 +147,35 @@ def voice_chain(gate: str = GATE) -> str:
     return ','.join(part for part in (VOICE_HEAD, gate, VOICE_TAIL) if part)
 
 
-def _kept_sound(intervals: list[Interval], source: str = '[0:a]', chain: str | None = None, one_channel: bool = False) -> str:
-    """The kept stretches of sound, joined, then mastered.
+def voice_graph(intervals: list[Interval], one_channel: bool = False, chain: str | None = None) -> str:
+    """The sound's graph as text: the kept stretches joined and mastered, then two branches of the same sound.
+    `[measured]` is what the loudness filter read to measure it; `[kept]` is the mastered voice as it is, for that
+    filter to set afterwards without the cut and the chain being done a second time.
 
     The level dips to nothing and back around every join and at both ends, so a join that lands on a small
-    noise does not tick. A cleaned voice comes on one channel: it is put on both before the chain, so that the
-    compressor meets the level it met in the section's own sound and loudness is measured on what the clip carries.
+    noise does not tick. A cleaned voice comes on one channel and stays on one through the chain: the same sound
+    on two channels is the same work done twice, and every filter of the chain treats a channel by itself (the
+    compressors follow the channels' mean, which for one sound on both is that sound). The loudness filter is
+    told it will be heard on two (`ONE_OF_TWO`). Another `chain` can stand where the voice chain does, to compare
+    one with another.
     """
     joins = [0.0, *cut_times(intervals), total_length(intervals)]
     dips = '*'.join(f'min(1,abs(t-{at:.4f})/{DECLICK_SECONDS})' for at in joins)
-    both = f'{TWO_CHANNELS},' if one_channel else ''
-    return (f"{source}aresample=async=1:first_pts=0,{both}asetnsamples=n=96:p=0,aselect='{select_expression(intervals)}',"
-            f"asetpts=N/SR/TB,volume='{dips}':eval=frame,{chain or voice_chain()}")
+    heard_on_two = f':{ONE_OF_TWO}' if one_channel else ''
+    return (f"[0:a]aresample=async=1:first_pts=0,{CUT_FRAMES},aselect='{select_expression(intervals)}',"
+            f"asetpts=N/SR/TB,volume='{dips}':eval=frame,{WIDE_FRAMES},{chain or voice_chain()},"
+            f'asplit=2[tomeasure][kept];[tomeasure]loudnorm={LOUDNESS}{heard_on_two}:print_format=json[measured]')
 
 
-def _loudness(measured: Mapping[str, str] | None) -> str:
-    """The loudness filter: one fixed gain from the first pass's measurement, or one pass without it."""
+def loudness(measured: Mapping[str, str] | None, one_channel: bool = False) -> str:
+    """The loudness filter: set from the first pass's measurement, or in one pass without it. A voice on one
+    channel is set as it will be heard on two, brought back to 48 kHz, and only then put on both."""
     second_pass = (
         f':measured_I={measured["input_i"]}:measured_TP={measured["input_tp"]}:measured_LRA={measured["input_lra"]}'
         f':measured_thresh={measured["input_thresh"]}:offset={measured["target_offset"]}:linear=true'
     ) if measured else ''
-    return f'loudnorm={LOUDNESS}{second_pass}'
+    on_both = f':{ONE_OF_TWO},aresample=48000,{TWO_CHANNELS}' if one_channel else ''
+    return f'loudnorm={LOUDNESS}{second_pass}{on_both}'
 
 
 def _finite(value: Any) -> bool:
@@ -129,12 +186,8 @@ def _finite(value: Any) -> bool:
         return False
 
 
-def measure_voice(sound: Path, intervals: list[Interval], chain: str | None = None, one_channel: bool = False, *,
-                  log: Path | None = None) -> dict[str, str] | None:
-    """The first loudness pass: what the mastered voice measures. None when it cannot be measured (silence), and
-    the clip is then normalised in one pass. `sound` is the section itself, or its cleaned voice (`one_channel`)."""
-    graph_text = f'{_kept_sound(intervals, chain=chain, one_channel=one_channel)},loudnorm={LOUDNESS}:print_format=json[aout]'
-    said = run([*FFMPEG_INFO, '-i', str(sound), '-filter_complex', graph_text, '-map', '[aout]', '-f', 'null', '-'], log=log).stderr
+def _measurement(said: str) -> dict[str, str] | None:
+    """What the loudness filter said it measured, or None when it measured nothing it can be given back (silence)."""
     block = MEASUREMENT.search(said)
     try:
         measured = json.loads(block.group(0)) if block else {}
@@ -145,44 +198,58 @@ def measure_voice(sound: Path, intervals: list[Interval], chain: str | None = No
     return {name: measured[name] for name in LOUDNESS_FIELDS}
 
 
+def master(sound: Path, out: Path, intervals: list[Interval], chain: str | None = None, one_channel: bool = False, *,
+           log: Path | None = None) -> dict[str, str] | None:
+    """The clip's sound, cut and mastered as the clip carries it, written to `out` as a WAV at 48 kHz.
+
+    `sound` is the section itself, or its cleaned voice on one channel (`one_channel`). One pass cuts it, masters
+    it, measures its loudness and keeps it as it is; a second sets the loudness of what was kept, from what was
+    measured. Answers that measurement, or None when there was none to give back (silence), and the loudness
+    was then set in one pass.
+    """
+    voice = out.with_name(f'{out.stem}-voice.wav')
+    try:
+        said = run([*FFMPEG_INFO, '-y', '-i', str(sound), '-filter_complex', voice_graph(intervals, one_channel, chain),
+                    '-map', '[measured]', '-f', 'null', '-', '-map', '[kept]', '-c:a', 'pcm_f32le', str(voice)], log=log).stderr
+        measured = _measurement(said)
+        run(FFMPEG + ['-i', str(voice), '-af', loudness(measured, one_channel), '-ar', '48000', '-c:a', 'pcm_s24le', str(out)], log=log)
+    finally:
+        voice.unlink(missing_ok=True)
+    return measured
+
+
 def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], captions: PurePath | None,
-          tight: Sequence[Interval], measured: Mapping[str, str] | None, sound: str = '[0:a]') -> str:
-    """The filter graph as text. `captions` is left out for a clean (no-text) render. `sound` names the input the
-    voice comes from: the section itself, or the cleaned voice given as a second input."""
+          tight: Sequence[Interval], small: bool = False) -> str:
+    """The picture's filter graph as text. `captions` is left out for a clean (no-text) render. With `small`, the
+    finished picture also leaves as `[small]`, at the small copy's size."""
     burn = f',ass={_filter_path(captions)}' if captions else ''
-    video = _framed(layout, framing, f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,", tight) + f'{burn}[vout]'
-    return f'{video};\n{_kept_sound(intervals, sound, one_channel=sound != "[0:a]")},{_loudness(measured)}[aout]\n'
+    # The clip is 30 frames a second. A 50 or 60 frame source is brought down to that before the crop, the scale
+    # and the look, not after them by the encoder: half of that work was done on frames nobody sees.
+    kept = f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,fps={OUT_FPS},"
+    whole = _framed(layout, framing, kept, tight) + burn
+    if not small:
+        return f'{whole}[vout]\n'
+    return f'{whole},split=2[vout][whole];[whole]scale={PREVIEW_SIZE}:flags=bicubic[small]\n'
 
 
 def render(media: Path, out: Path, layout: str, framing: Mapping[str, Any], intervals: list[Interval],
-           captions: Path | None, folder: Path, tight: Sequence[Interval] = (), voice: Path | None = None, *,
-           progress: Callable[[float], None], log: Path, timeout: float = TIMEOUT_SECONDS) -> dict[str, str] | None:
+           captions: Path | None, folder: Path, tight: Sequence[Interval] = (), *, sound: Path, preview: Path | None = None,
+           progress: Callable[[float], None], log: Path, timeout: float = TIMEOUT_SECONDS) -> None:
     """Render the clip to `out`, saying how far the encode is through `progress` (0 to 1).
 
-    The sound is the section's own, or the cleaned `voice` when there is one. ffmpeg's own words go to `log`, and
-    the graph is kept in `folder`. Answers the first loudness pass's measurement, or None when the clip was
-    normalised in one pass.
+    `sound` is the clip's sound, ready (`master`): the encode does no work on it but to pack it. With `preview`,
+    the same encode writes the clip's small copy there, from the same finished picture. ffmpeg's own words go to
+    `log`, and the picture's graph is kept in `folder`.
     """
     if layout not in LAYOUTS:
         raise Failed('unknown-layout')
     if not intervals:
         raise Failed('nothing-kept')
-    measured = measure_voice(voice or media, intervals, one_channel=voice is not None, log=log)
     script = folder / f'graph-{layout}.txt'
-    script.write_text(graph(layout, framing, intervals, captions, tight, measured, '[1:a]' if voice else '[0:a]'), encoding='utf-8')
-    inputs = ['-i', str(media)] + (['-i', str(voice)] if voice else [])
-    ffmpeg.run(['-y', *inputs, '-filter_complex_script', str(script), '-map', '[vout]', '-map', '[aout]', *ENCODE, str(out)],
-               total_length(intervals), progress, log, timeout)
-    return measured
-
-
-def master(sound: Path, out: Path, intervals: list[Interval], chain: str | None = None, one_channel: bool = False, *,
-           log: Path | None = None) -> dict[str, str] | None:
-    """The clip's sound alone, cut and mastered as the clip will carry it: a chain measured without rendering the picture."""
-    measured = measure_voice(sound, intervals, chain, one_channel, log=log)
-    run(FFMPEG + ['-i', str(sound), '-filter_complex', f'{_kept_sound(intervals, chain=chain, one_channel=one_channel)},{_loudness(measured)}[aout]',
-                  '-map', '[aout]', '-ar', '48000', '-c:a', 'pcm_s16le', str(out)], log=log)
-    return measured
+    script.write_text(graph(layout, framing, intervals, captions, tight, small=preview is not None), encoding='utf-8')
+    small = ['-map', '[small]', '-map', '1:a', *PREVIEW_ENCODE, str(preview)] if preview is not None else []
+    ffmpeg.run(['-y', '-i', str(media), '-i', str(sound), '-filter_complex_script', str(script),
+                '-map', '[vout]', '-map', '1:a', *ENCODE, str(out), *small], total_length(intervals), progress, log, timeout)
 
 
 def still(media: Path, out: Path, layout: str, framing: Mapping[str, Any], source_time: float, output_time: float,

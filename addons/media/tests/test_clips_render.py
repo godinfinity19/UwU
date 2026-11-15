@@ -40,57 +40,97 @@ def stream(path: Path) -> dict:
 
 class GraphTest(unittest.TestCase):
     def test_a_two_interval_follow_plan_keeps_both_stretches_cropped_and_scaled(self) -> None:
-        text = render.graph('follow', SHAPE, TWO, None, [], None)
-        picture = f"[0:v]select='{KEPT}',setpts=N/FRAME_RATE/TB,crop=608:1080:656:0,scale=1080:1920:flags=lanczos,{render.LOOK}"
-        self.assertTrue(text.startswith(picture), text)
-        self.assertIn(f"aselect='{KEPT}',asetpts=N/SR/TB", text)
+        text = render.graph('follow', SHAPE, TWO, None, [])
+        # brought down to the clip's 30 frames a second before the crop and the scale, so a 60-frame source is not
+        # cropped, scaled and sharpened twice as often as the clip shows
+        self.assertEqual(text, f"[0:v]select='{KEPT}',setpts=N/FRAME_RATE/TB,fps=30,crop=608:1080:656:0,scale=1080:1920:flags=lanczos,{render.LOOK}[vout]\n")
+
+    def test_the_look_sharpens_with_a_small_kernel_on_the_luma_and_grades_lightly(self) -> None:
+        # the first clips were sharpened with `unsharp=5:5:0.45`, which took 26 ms of every frame on customer zero,
+        # more than decoding it. This kernel takes 2 ms and gives the picture nearest it (SSIM 0.9989; 2026-11-15)
+        self.assertEqual(render.LOOK, "convolution=0m='0 -1 0 -1 9 -1 0 -1 0':0rdiv=1/5,eq=contrast=1.04:saturation=1.07")
+
+    def test_the_small_copy_is_drawn_from_the_finished_picture(self) -> None:
+        # after the look and the captions, so what is watched in the page is the clip itself, made smaller
+        text = render.graph('follow', SHAPE, TWO, CAPTIONS, [], small=True)
+        self.assertTrue(text.endswith(',ass=/var/lib/uwu-media/runs/r1/captions.ass,split=2[vout][whole];[whole]scale=540:960:flags=bicubic[small]\n'), text)
+        self.assertNotIn('[small]', render.graph('follow', SHAPE, TWO, CAPTIONS, []))
+
+    def test_the_pictures_graph_does_no_work_on_the_sound(self) -> None:
+        # the sound is mastered before the encode, in a process of its own: inside the encode it ran in the one
+        # thread that also feeds every picture filter, and cost a 67 s clip 21 s (customer zero, 2026-11-15)
+        for layout in render.LAYOUTS:
+            text = render.graph(layout, SHAPE, TWO, CAPTIONS, [Interval(1.5, 2.5)])
+            for word in ('[0:a]', '[1:a]', 'aselect', 'loudnorm', '[aout]'):
+                self.assertNotIn(word, text, layout)
 
     def test_captions_are_burnt_in_last_and_left_out_without_a_file(self) -> None:
-        captioned = render.graph('follow', SHAPE, TWO, CAPTIONS, [], None)
-        self.assertIn(f'{render.LOOK},ass=/var/lib/uwu-media/runs/r1/captions.ass[vout];', captioned)
-        bare = render.graph('follow', SHAPE, TWO, None, [], None)
-        self.assertIn(f'{render.LOOK}[vout];', bare)
+        captioned = render.graph('follow', SHAPE, TWO, CAPTIONS, [])
+        self.assertTrue(captioned.endswith(f'{render.LOOK},ass=/var/lib/uwu-media/runs/r1/captions.ass[vout]\n'), captioned)
+        bare = render.graph('follow', SHAPE, TWO, None, [])
+        self.assertTrue(bare.endswith(f'{render.LOOK}[vout]\n'), bare)
         self.assertNotIn(',ass=', bare)
 
     def test_a_captions_path_with_a_drive_letter_is_escaped_for_the_graph(self) -> None:
         # The option's level first (\ ' : =), then the graph's (\ ' [ ] , ;): ffmpeg undoes the graph's, then the option's.
-        text = render.graph('follow', SHAPE, TWO, PureWindowsPath(r'C:\runs\r1\captions.ass'), [], None)
+        text = render.graph('follow', SHAPE, TWO, PureWindowsPath(r'C:\runs\r1\captions.ass'), [])
         self.assertIn(r',ass=C\\:\\\\runs\\\\r1\\\\captions.ass[vout]', text)
 
-    def test_the_sound_dips_around_the_join_and_at_both_ends(self) -> None:
+    def test_the_sound_keeps_the_same_stretches_as_the_picture(self) -> None:
+        self.assertIn(f"aselect='{KEPT}',asetpts=N/SR/TB", render.voice_graph(TWO))
+
+    def test_the_sound_dips_around_the_join_and_at_both_ends_then_goes_on_in_wide_frames(self) -> None:
+        # the cut needs frames of 2 ms; the chain after it does not, and five hundred frames a second through a
+        # dozen filters took 26 s a pass where wide ones take 14 s, to the same numbers (customer zero, 2026-11-15)
         joins = '*'.join(f'min(1,abs(t-{at})/0.012)' for at in ('0.0000', '1.5000', '2.5000'))
-        self.assertIn(f"volume='{joins}':eval=frame,{render.voice_chain()}", render.graph('follow', SHAPE, TWO, None, [], None))
+        self.assertIn(f"asetnsamples=n=96:p=0,aselect='{KEPT}',asetpts=N/SR/TB,volume='{joins}':eval=frame,asetnsamples=n=4096:p=0,{render.voice_chain()},",
+                      render.voice_graph(TWO))
 
-    def test_the_voice_is_normalised_in_one_pass_or_by_the_gain_the_first_pass_measured(self) -> None:
-        one = render.graph('follow', SHAPE, TWO, None, [], None)
-        self.assertTrue(one.endswith(f'{render.voice_chain()},loudnorm=I=-14:TP=-1.5:LRA=11[aout]\n'), one)
-        two = render.graph('follow', SHAPE, TWO, None, [], MEASURED)
-        self.assertIn('loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-20.51:measured_TP=-5.20:measured_LRA=3.40'
-                      ':measured_thresh=-30.86:offset=0.31:linear=true[aout]', two)
+    def test_the_mastered_voice_is_kept_as_it_is_while_its_loudness_is_measured(self) -> None:
+        text = render.voice_graph(TWO)
+        self.assertTrue(text.endswith(f'{render.voice_chain()},asplit=2[tomeasure][kept];[tomeasure]loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json[measured]'), text)
 
-    def test_a_cleaned_voice_comes_from_the_second_input_on_both_channels(self) -> None:
-        text = render.graph('follow', SHAPE, TWO, None, [], None, '[1:a]')
-        self.assertIn('[1:a]aresample=async=1:first_pts=0,pan=stereo|c0=c0|c1=c0,asetnsamples=n=96:p=0,', text)
-        self.assertIn('[0:a]aresample=async=1:first_pts=0,asetnsamples', render.graph('follow', SHAPE, TWO, None, [], None))
+    def test_another_chain_can_stand_where_the_voice_chain_does(self) -> None:
+        first = ','.join([render.VOICE_HEAD, render.GATE, render.FIRST_TAIL])
+        self.assertIn(f'asetnsamples=n=4096:p=0,{first},asplit=2', render.voice_graph(TWO, chain=first))
+
+    def test_loudness_is_set_in_one_pass_or_from_what_the_first_pass_measured(self) -> None:
+        self.assertEqual(render.loudness(None), 'loudnorm=I=-14:TP=-1.5:LRA=11')
+        self.assertEqual(render.loudness(MEASURED), 'loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-20.51:measured_TP=-5.20:measured_LRA=3.40'
+                                                    ':measured_thresh=-30.86:offset=0.31:linear=true')
+
+    def test_a_cleaned_voice_is_mastered_on_its_one_channel_and_put_on_both_last(self) -> None:
+        # the same sound on two channels is the same work done twice: the chain and the loudness filter run on the
+        # one channel, told that it will be heard on two (`dual_mono`), and the last step puts it on both
+        one = render.voice_graph(TWO, one_channel=True)
+        self.assertTrue(one.startswith('[0:a]aresample=async=1:first_pts=0,asetnsamples=n=96:p=0,'), one)
+        self.assertNotIn('pan=', one)
+        self.assertTrue(one.endswith('[tomeasure]loudnorm=I=-14:TP=-1.5:LRA=11:dual_mono=true:print_format=json[measured]'), one)
+        self.assertEqual(render.loudness(None, one_channel=True), 'loudnorm=I=-14:TP=-1.5:LRA=11:dual_mono=true,aresample=48000,pan=stereo|c0=c0|c1=c0')
+        self.assertTrue(render.loudness(MEASURED, one_channel=True).endswith(':offset=0.31:linear=true:dual_mono=true,aresample=48000,pan=stereo|c0=c0|c1=c0'))
+        # the section's own sound keeps its channels through the chain
+        both = render.voice_graph(TWO)
+        self.assertTrue(both.startswith('[0:a]aresample=async=1:first_pts=0,asetnsamples=n=96:p=0,'))
+        self.assertNotIn('dual_mono', both)
 
     def test_dynamic_switches_to_the_tight_crop_in_its_shots_and_stack_shows_two_panels(self) -> None:
-        dynamic = render.graph('dynamic', SHAPE, TWO, None, [Interval(1.5, 2.5)], None)
+        dynamic = render.graph('dynamic', SHAPE, TWO, None, [Interval(1.5, 2.5)])
         self.assertIn('split=2[forwide][fortight];[forwide]crop=608:1080:656:0,scale=1080:1920:flags=lanczos[wide];', dynamic)
         self.assertIn(f"[wide][tight]overlay=enable='gte(t,1.4990)*lt(t,2.4990)',{render.LOOK}[vout]", dynamic)
-        self.assertIn("overlay=enable='0'", render.graph('dynamic', SHAPE, TWO, None, [], None))
-        stack = render.graph('stack', SHAPE, TWO, CAPTIONS, [], None)
+        self.assertIn("overlay=enable='0'", render.graph('dynamic', SHAPE, TWO, None, []))
+        stack = render.graph('stack', SHAPE, TWO, CAPTIONS, [])
         self.assertIn('scale=1080:960:flags=lanczos[top];', stack)
         self.assertIn(f'[top][bottom]vstack=inputs=2,{render.LOOK},ass=', stack)
 
     def test_an_unknown_layout_or_an_empty_edit_is_refused_before_any_work(self) -> None:
         with self.assertRaises(Failed) as refused:
-            render.graph('zoom', SHAPE, TWO, None, [], None)
+            render.graph('zoom', SHAPE, TWO, None, [])
         self.assertEqual(refused.exception.code, 'unknown-layout')
         with tempfile.TemporaryDirectory() as folder:
             nowhere = Path(folder) / 'missing.mp4'
             for layout, intervals, word in (('zoom', TWO, 'unknown-layout'), ('follow', [], 'nothing-kept')):
                 with self.assertRaises(Failed) as refused:
-                    render.render(nowhere, Path(folder) / 'out.mp4', layout, SHAPE, intervals, None, Path(folder),
+                    render.render(nowhere, Path(folder) / 'out.mp4', layout, SHAPE, intervals, None, Path(folder), sound=nowhere,
                                   progress=lambda fraction: None, log=Path(folder) / 'ffmpeg.log')
                 self.assertEqual(refused.exception.code, word)
             self.assertEqual(list(Path(folder).iterdir()), [], 'nothing was run or written')
@@ -117,19 +157,51 @@ class RealRenderTest(unittest.TestCase):
 
     def test_a_follow_render_is_a_vertical_clip_as_long_as_what_it_keeps(self) -> None:
         said: list[float] = []
-        out = self.folder / 'follow.mp4'
-        measured = render.render(self.source, out, 'follow', SHAPE, self.kept, self.captions, self.folder,
-                                 progress=said.append, log=self.folder / 'ffmpeg.log')
+        out, sound = self.folder / 'follow.mp4', self.folder / 'follow-sound.wav'
+        measured = render.master(self.source, sound, self.kept)
+        render.render(self.source, out, 'follow', SHAPE, self.kept, self.captions, self.folder, sound=sound,
+                      progress=said.append, log=self.folder / 'ffmpeg.log')
         facts = inspect.measure(out)
         self.assertEqual((facts['width'], facts['height']), (1080, 1920))
         self.assertAlmostEqual(facts['picture_seconds'], 2.8, delta=0.04)
         self.assertAlmostEqual(facts['duration'], 2.8, delta=0.15)
-        self.assertIsNotNone(measured, 'the voice was measured first, then set by one fixed gain')
+        self.assertIsNotNone(measured, 'the voice was measured before its loudness was set')
         self.assertTrue(said, 'the encode said how far it was')
         self.assertTrue(all(0 <= fraction <= 1 for fraction in said))
         self.assertGreaterEqual(max(said), 0.9)
         self.assertEqual(inspect.verdict(facts), ['too-short'], facts)
         self.assertTrue((self.folder / 'graph-follow.txt').is_file(), 'the graph is kept beside the run')
+        # the sound was mastered first and given to the encode ready: it is as long as the picture, at the clip's loudness
+        self.assertAlmostEqual(facts['sound_seconds'], 2.8, delta=0.06)
+        self.assertLess(abs(facts['picture_minus_sound_seconds']), 0.06, facts)
+        self.assertAlmostEqual(facts['loudness_lufs'], render.TARGET_LUFS, delta=1.5)
+
+    def test_the_same_encode_writes_the_clips_small_copy(self) -> None:
+        # the page plays this one: a tenth of the clip's weight, a keyframe every second, its index first
+        out, sound, small = self.folder / 'with-small.mp4', self.folder / 'with-small-sound.wav', self.folder / 'with-small-preview.mp4'
+        render.master(self.source, sound, self.kept)
+        render.render(self.source, out, 'follow', SHAPE, self.kept, self.captions, self.folder, sound=sound, preview=small,
+                      progress=lambda fraction: None, log=self.folder / 'ffmpeg.log')
+        answer = json.loads(media.run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(small)]).stdout)
+        picture = next(one for one in answer['streams'] if one['codec_type'] == 'video')
+        heard = next(one for one in answer['streams'] if one['codec_type'] == 'audio')
+        self.assertEqual((picture['codec_name'], picture['width'], picture['height']), ('h264', 540, 960))
+        self.assertEqual((heard['codec_name'], heard['channels']), ('aac', 2))
+        self.assertAlmostEqual(float(answer['format']['duration']), 2.8, delta=0.15)
+        self.assertEqual((stream(out)['width'], stream(out)['height']), (1080, 1920), 'and the clip itself is whole beside it')
+
+    def test_a_cleaned_voice_given_on_one_channel_is_the_clips_sound_on_both_at_its_loudness(self) -> None:
+        voice, out = self.folder / 'one-channel.wav', self.folder / 'one-channel-out.wav'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'sine=frequency=330:sample_rate=48000', '-t', '3', '-ac', '1', '-c:a', 'pcm_s16le', str(voice)])
+        self.assertIsNotNone(render.master(voice, out, self.kept, one_channel=True))
+        heard = stream(out)
+        self.assertEqual((heard['sample_rate'], heard['channels']), ('48000', 2))
+        self.assertAlmostEqual(float(heard['duration']), 2.8, delta=0.03)
+        said = media.run([*render.FFMPEG_INFO, '-i', str(out), '-af', inspect.SOUND_CHECK, '-f', 'null', '-']).stderr
+        # measured as the clip carries it, on both channels: the target, not three units under it
+        self.assertAlmostEqual(float(inspect.LOUDNESS_LINE.findall(said)[-1]), render.TARGET_LUFS, delta=1.5)
+        apart = media.run([*render.FFMPEG_INFO, '-i', str(out), '-af', 'pan=mono|c0=c0-c1,astats=metadata=0', '-f', 'null', '-']).stderr
+        self.assertIn('Peak level dB: -inf', apart, 'the two channels are the same sound')
 
     def test_a_still_is_one_finished_vertical_frame(self) -> None:
         out = self.folder / 'still.jpg'
@@ -144,6 +216,14 @@ class RealRenderTest(unittest.TestCase):
         self.assertEqual((sound['sample_rate'], sound['channels']), ('48000', 2), 'as many channels as the section, at 48 kHz')
         self.assertAlmostEqual(float(sound['duration']), 2.8, delta=0.03)
         self.assertIsNotNone(measured)
+        self.assertEqual(sorted(path.name for path in self.folder.glob('voice*')), ['voice.wav'], 'what it worked from is gone')
+
+    def test_silence_is_mastered_in_one_pass_and_says_it_measured_nothing(self) -> None:
+        silent = self.folder / 'silent.wav'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000', '-t', '3', '-c:a', 'pcm_s16le', str(silent)])
+        out = self.folder / 'silence-out.wav'
+        self.assertIsNone(render.master(silent, out, self.kept))
+        self.assertAlmostEqual(float(stream(out)['duration']), 2.8, delta=0.03)
 
 
 if __name__ == '__main__':

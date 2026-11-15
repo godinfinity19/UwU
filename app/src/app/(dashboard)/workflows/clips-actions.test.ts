@@ -364,7 +364,8 @@ describe('startClips', () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `);
 
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO);
+    // not told which picture to fetch: the sharpest, as before the choice existed
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, 'max');
     const [insert, ...more] = writes();
     expect(more).toEqual([]);
     expect(insert).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'insert' });
@@ -384,6 +385,21 @@ describe('startClips', () => {
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
     expect(state.revalidated).toEqual(['/runs', '/overview']);
     expectEveryQueryScoped();
+  });
+
+  it('asks for the picture the person chose, and for the sharpest when it is told anything else', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const asked = async (quality: unknown): Promise<unknown> => {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, quality as never)).ok).toBe(true);
+      return state.engine.askToStart.mock.calls[0]?.[2];
+    };
+    expect(await asked('fast')).toBe('fast');
+    expect(await asked('max')).toBe('max');
+    for (const other of ['4k', 'FAST', '', 2160, null, { quality: 'fast' }, ['fast']]) {
+      expect(await asked(other)).toBe('max');
+    }
   });
 
   it('answers with the run its own first report already stored, and keeps no second one', async () => {
@@ -495,7 +511,10 @@ describe('readClips', () => {
           finishedAt: '2026-11-13T10:21:00.000Z',
           progress: report(12, 'done'),
           // whatever else a clip carries never reaches the page
-          clips: [{ n: 1, seconds: 74.2, bytes: 31_457_280, checks: ['loudness-off'], file: 'clip-1.mp4', from: 120.5 }],
+          clips: [
+            { n: 1, seconds: 74.2, bytes: 31_457_280, checks: ['loudness-off'], preview: true, file: 'clip-1.mp4', from: 120.5 },
+            { n: 3, seconds: 61, bytes: 20_000_000, checks: [] },
+          ],
           dropped: [{ n: 2, stage: 'inspect', why: 'black-picture', path: '/data/runs/42' }],
         }),
       ),
@@ -507,7 +526,11 @@ describe('readClips', () => {
         status: 'succeeded',
         progress: null,
         error: null,
-        clips: [{ n: 1, seconds: 74.2, bytes: 31_457_280, checks: ['loudness-off'] }],
+        clips: [
+          { n: 1, seconds: 74.2, bytes: 31_457_280, checks: ['loudness-off'], preview: true },
+          // a clip the engine said nothing of a small copy for has none to play
+          { n: 3, seconds: 61, bytes: 20_000_000, checks: [], preview: false },
+        ],
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
       },
     });

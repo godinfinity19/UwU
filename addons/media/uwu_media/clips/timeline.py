@@ -108,7 +108,7 @@ def _source_range(facts: dict, words: list[dict], edit: dict) -> tuple[int, floa
     first_word, last_word = edit['start_word'], edit['end_word']
     start = max(0.0, words[first_word]['t0'] - LEAD_SECONDS)
     end = min(facts['duration'], words[last_word]['t1'] + TAIL_SECONDS)
-    first_frame = max((stream['start'] for stream in facts['streams'] if stream['type'] == 'video'), default=0.0)
+    first_frame = facts['picture_start']
     if start >= first_frame:
         return first_word, start, end
     later = next((index for index in range(first_word, last_word + 1) if words[index]['t0'] >= first_frame + PICTURE_MARGIN), None)

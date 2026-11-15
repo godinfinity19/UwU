@@ -7,19 +7,31 @@ step comes from the content-repost prototype, whose clips he has seen.
 Each stage works through every clip before the next stage starts, so the bar moves one step at a time.
 A clip that fails a step is dropped and the others go on; the run fails only when no clip is left, with
 the plain word of the last failure. A clip is made among the working files and moved to the run's `out`
-folder, with its poster, only once its check has passed: `out` holds the kept clips and nothing else. Working
-files go when the run ends; the finished clips stay.
+folder, with its poster and its small copy, only once its check has passed: `out` holds the kept clips and
+nothing else. Working files go when the run ends; the finished clips stay, and with them `clips.json`: what
+each clip was made from, in numbers and plain words, for whoever reads the server after a clip looks wrong.
+
+What takes the time is the render: decoding a 4K section and encoding the clip keep the server's processors
+busy by themselves, so nothing is gained by rendering two clips at once (measured: 3%). Everything else is kept
+out of its way. The sections are fetched three at a time. The presenter is found on a small copy of each
+section instead of the 4K one. Each section's voice is cleaned in the cleaner's own container, and each clip's
+sound is then mastered on a thread of its own, while the stages before its render work: the encode is given
+the sound ready. The same encode writes the clip's small copy, the one a page plays, and the clip's check
+looks at the picture there.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
 
-from ..clips import align, framing, inspect, media, pick, render, timeline, youtube
+from ..clips import clock, framing, inspect, media, pick, render, timeline, voice, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Work
 
@@ -28,18 +40,39 @@ SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
 LONGEST_LINK = 300
 SECTION_LEAD_SECONDS = 6.0  # a section's picture can start a few seconds after its sound (the prototype's lesson 5)
 SECTION_TAIL_SECONDS = 2.0
+FACTS_NAME = 'clips.json'
 LAYOUT = 'follow'
+QUALITY_LINES = {'max': 2160, 'fast': 1440}
+"""How tall a picture a run fetches. The 9:16 crop of a 2160-line picture is 1215 pixels wide, so every one of
+the clip's 1080 is real; of a 1440-line picture it is 810, drawn a third larger. `fast` fetches and decodes
+under half the pixels. The owner's word (2026-11-15): 4K stays there for whoever wants it."""
+DEFAULT_QUALITY = 'max'
+FETCHED_AT_ONCE = 6
+"""How many downloads a run has in flight: for three clips, every section and every small copy at once. YouTube
+hands a stream out little faster than it plays, so a section of 80 s takes about 45 s whatever it weighs; three
+downloads at a time made a three-clip run wait two rounds (84 s on customer zero)."""
+LIGHT_AT_ONCE = 3
+"""How many clips a light stage works side by side: reading a section's words, finding its presenter and
+checking the finished clip each keep about one of the server's six processors busy. The render is not one of
+them: it keeps them all busy by itself."""
+SMALL = 'small'
+"""The folder of a clip's small copy: the same stretch of the video at a few hundred lines, picture alone,
+which the presenter is found on. Decoding the 4K section for that took 38 s a clip on customer zero."""
 POSTER_AT_SECONDS = 1.0
 POSTER_WIDTH = 540
 SOUND_TAG = re.compile(r'\[[^\]]*\]')
 """YouTube's captions name a sound in brackets ([موسيقى], [تصفيق]): a caption shows what is said, not that."""
 FATAL_CHECKS = frozenset({'no-sound', 'too-short', 'black-picture'})
 """What `inspect` finds that drops a clip. The other findings travel with the clip for the owner to judge."""
+VOICE_AS_RECORDED = 'voice-not-cleaned'
+"""A clip's check when its voice came back from no cleaner: it is mastered from the section's own sound."""
 
-EXPECTED_ONCE = {'fetch-info': 20.0, 'pick': 2.0, 'store': 3.0}
-EXPECTED_PER_CLIP = {'fetch': 60.0, 'words': 15.0, 'frame': 150.0, 'render': 330.0, 'inspect': 25.0}
-"""Seconds on customer zero's server (6 cores, 2017 design), as the prototype measured a 4K section of about
-85 s: the face pass about 2.5 minutes, the render 4 to 6.5 minutes."""
+EXPECTED_ONCE = {'fetch-info': 10.0, 'pick': 2.0, 'store': 3.0}
+EXPECTED_PER_CLIP = {'fetch': 15.0, 'words': 5.0, 'frame': 10.0, 'render': 135.0, 'inspect': 6.0}
+"""Seconds a clip, on customer zero's server (6 processors), from a run of three 65 s clips of a 4K video on
+2026-11-15: 44 s to fetch them all together, 13 s for their words and 28 s for their presenters side by side,
+139 s to render each in turn, 17 s to check them side by side. A run of one clip takes longer a clip than
+that in the stages that work side by side; the bar only needs each stage's share of the whole."""
 STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store')
 
 Progress = Callable[[float], None]
@@ -54,10 +87,21 @@ class Clip:
     failure: str | None = None
     stage: str | None = None
     file_start: float = 0.0
+    """Where its section was asked to start and to end, in the video's seconds."""
+    file_end: float = 0.0
+    origin: float | None = None
+    """The second of the video its section's file begins at (`clock.origin`); None until the file is read."""
+    small: Path | None = None
+    """Its small copy, once fetched; None when there is none and the presenter is found on the section itself."""
+    framed_on: str | None = None
+    voice_job: str | None = None
+    """The name its sound waits under at the cleaner; None when no cleaner was asked."""
+    cleaned: bool = False
     facts: dict = field(default_factory=dict)
     plan: timeline.Timeline | None = None
     framing: dict = field(default_factory=dict)
     file: Path | None = None
+    preview: str | None = None
     measured: dict = field(default_factory=dict)
     checks: list[str] = field(default_factory=list)
 
@@ -67,6 +111,12 @@ def _count(given: Mapping[str, object]) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MOST_CLIPS else DEFAULT_COUNT
 
 
+def _quality(given: Mapping[str, object]) -> str:
+    """What the run was asked to fetch, `max` when it was not told or was told something else."""
+    value = given.get('quality', DEFAULT_QUALITY)
+    return value if isinstance(value, str) and value in QUALITY_LINES else DEFAULT_QUALITY
+
+
 def _link(given: Mapping[str, object]) -> str:
     value = given.get('link')
     if not isinstance(value, str) or not 0 < len(value) <= LONGEST_LINK:
@@ -74,27 +124,52 @@ def _link(given: Mapping[str, object]) -> str:
     return value
 
 
-def _each(work: Work, stage_id: str, clips: list[Clip], step: Callable[[Clip, Progress], None]) -> None:
-    """Do one stage for every clip still standing. A clip that fails is dropped; none left fails the stage."""
+Step = Callable[[Clip, Progress], None]
+
+
+def _in_turn(work: Work, stage_id: str, alive: list[Clip], step: Step) -> None:
+    """One clip after another, each saying how far it is: the stage's share is the clips done and the one at work."""
+    for index, clip in enumerate(alive):
+        def progress(fraction: float, index: int = index) -> None:
+            work.at((index + min(1.0, max(0.0, fraction))) / len(alive))
+        try:
+            step(clip, progress)
+        except Failed as failure:
+            clip.failure, clip.stage = failure.code, stage_id
+        progress(1.0)
+
+
+def _side_by_side(work: Work, stage_id: str, alive: list[Clip], step: Step, at_once: int) -> None:
+    """`at_once` clips at a time. The stage's share is the clips that have finished: a step is not asked how far it is."""
+    with ThreadPoolExecutor(max_workers=at_once, thread_name_prefix=f'clip-{stage_id}') as pool:
+        asked = {pool.submit(step, clip, lambda fraction: None): clip for clip in alive}
+        for done, future in enumerate(as_completed(asked), start=1):
+            try:
+                future.result()
+            except Failed as failure:
+                asked[future].failure, asked[future].stage = failure.code, stage_id
+            work.at(done / len(alive))
+
+
+def _each(work: Work, stage_id: str, clips: list[Clip], step: Step, at_once: int = 1) -> None:
+    """Do one stage for every clip still standing, `at_once` of them side by side. A clip that fails is dropped;
+    none left fails the stage."""
     with work.stage(stage_id):
         alive = [clip for clip in clips if clip.failure is None]
-        for index, clip in enumerate(alive):
-            def progress(fraction: float, index: int = index) -> None:
-                work.at((index + min(1.0, max(0.0, fraction))) / len(alive))
-            try:
-                step(clip, progress)
-            except Failed as failure:
-                clip.failure, clip.stage = failure.code, stage_id
-            progress(1.0)
+        if at_once > 1 and len(alive) > 1:
+            _side_by_side(work, stage_id, alive, step, at_once)
+        else:
+            _in_turn(work, stage_id, alive, step)
         if alive and all(clip.failure for clip in alive):
             raise Failed(alive[-1].failure or 'no-clips')
 
 
 class Clips:
-    """The clips kind, made with the address this server reaches YouTube through."""
+    """The clips kind, made with the address this server reaches YouTube through and the cleaner it shares a folder with."""
 
-    def __init__(self, proxy: str) -> None:
+    def __init__(self, proxy: str, jobs: voice.Jobs | None = None) -> None:
         self._proxy = proxy
+        self._jobs = jobs if jobs is not None else voice.Jobs()
 
     def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]:
         count = _count(given)
@@ -104,6 +179,10 @@ class Clips:
         scratch, out, log = work.folder / WORK, work.folder / OUT, work.folder / 'tools.log'
         scratch.mkdir(parents=True, exist_ok=True)
         out.mkdir(parents=True, exist_ok=True)
+        clips: list[Clip] = []
+        run_id, jobs, quality = work.folder.name, self._jobs, _quality(work.given)
+        ended = threading.Event()
+        sounds = ThreadPoolExecutor(max_workers=1, thread_name_prefix='clip-sound')
         try:
             with work.stage('fetch-info'):
                 video = youtube.video_id(_link(work.given))
@@ -111,23 +190,57 @@ class Clips:
             with work.stage('pick'):
                 moments = pick.pick(facts.words, facts.heatmap, facts.duration, count=_count(work.given),
                                     shortest=SHORTEST_SECONDS, longest=LONGEST_SECONDS)
-            clips = [Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}') for i, m in enumerate(moments)]
-            _each(work, 'fetch', clips, lambda clip, at: self._fetch(video, clip, facts.duration, youtube.facts_file(scratch)))
-            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log))
-            _each(work, 'frame', clips, lambda clip, at: _frame(clip, log))
-            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log))
-            _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log))
+            clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}') for i, m in enumerate(moments))
+            self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality])
+            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id), LIGHT_AT_ONCE)
+            # From here each clip's sound is mastered, one after another, beside the stages that do not need it
+            # yet: a clip's render asks for its sound and waits only if it is not ready.
+            ready = {clip.n: sounds.submit(_sound, clip, jobs, log, ended) for clip in clips if clip.failure is None}
+            _each(work, 'frame', clips, lambda clip, at: _frame(clip, log), LIGHT_AT_ONCE)
+            for clip in clips:
+                if clip.failure is not None and clip.n in ready:
+                    ready[clip.n].cancel()  # no render will ask for it
+            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n]))
+            _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log), LIGHT_AT_ONCE)
             with work.stage('store'):
                 return _result(clips)
         finally:
+            ended.set()  # a voice still waited for is given up, and no sound is mastered for a run that has ended
+            sounds.shutdown(wait=True, cancel_futures=True)
+            for clip in clips:
+                if clip.voice_job is not None:
+                    jobs.forget(clip.voice_job)
             _keep_logs(scratch, work.folder)
+            _keep_facts(clips, work.folder, quality)
             shutil.rmtree(scratch, ignore_errors=True)
 
-    def _fetch(self, video: str, clip: Clip, duration: float, facts: Path) -> None:
-        clip.folder.mkdir(parents=True, exist_ok=True)
-        clip.file_start = max(0.0, clip.moment.start - SECTION_LEAD_SECONDS)
-        end = min(duration, clip.moment.end + SECTION_TAIL_SECONDS)
-        youtube.fetch_section(video, clip.file_start, end, clip.folder / 'section.mkv', self._proxy, facts=facts)
+    def _fetch(self, work: Work, video: str, clips: list[Clip], duration: float, facts: Path, lines: int) -> None:
+        """Every clip's section and its small copy, the sections asked for first. A section that fails drops its
+        clip; a small copy that fails drops nothing, and its clip's presenter is then found on the section itself."""
+        with work.stage('fetch'):
+            for clip in clips:
+                clip.folder.mkdir(parents=True, exist_ok=True)
+                clip.file_start = max(0.0, clip.moment.start - SECTION_LEAD_SECONDS)
+                clip.file_end = min(duration, clip.moment.end + SECTION_TAIL_SECONDS)
+            wanted = [(clip, False, clip.folder / 'section.mkv', youtube.section_picture(lines)) for clip in clips]
+            wanted += [(clip, True, clip.folder / SMALL / 'section.mkv', youtube.SMALL_PICTURE) for clip in clips]
+            with ThreadPoolExecutor(max_workers=FETCHED_AT_ONCE) as pool:
+                asked = {}
+                for clip, small, target, picture in wanted:
+                    asked[pool.submit(youtube.fetch_section, video, clip.file_start, clip.file_end, target, self._proxy,
+                                      facts=facts, picture=picture)] = (clip, small, target)
+                for done, future in enumerate(as_completed(asked), start=1):
+                    clip, small, target = asked[future]
+                    try:
+                        future.result()
+                        if small:
+                            clip.small = target
+                    except Failed as failure:
+                        if not small:
+                            clip.failure, clip.stage = failure.code, 'fetch'
+                    work.at(done / len(asked))
+            if all(clip.failure for clip in clips):
+                raise Failed(clips[-1].failure or 'no-clips')
 
 
 def _keep_logs(scratch: Path, folder: Path) -> None:
@@ -142,41 +255,145 @@ def _keep_logs(scratch: Path, folder: Path) -> None:
             continue  # a log that cannot be kept is not the run's failure
 
 
-def _words(clip: Clip, words: list[dict], log: Path) -> None:
-    """YouTube's words for this section, moved onto its own sound, and the edit they make."""
-    source = clip.folder / 'src.mkv'
-    media.normalise(clip.folder / 'section.mkv', source, log=log)
+def _keep_facts(clips: list[Clip], folder: Path, quality: str) -> None:
+    """What each clip was made from stays with the run when the working files go: where its moment and its section
+    sat in the video, where the section's file began, what its presenter was found on, whether its voice was
+    cleaned, and what its check found. Numbers and plain words only, never a path or a word of the video. Without
+    it a clip that looks wrong cannot be traced: run 21's early captions were measured from the finished clip,
+    because nothing had kept where its section began."""
+    kept = [{
+        'n': clip.n,
+        'quality': quality,
+        'moment': [round(clip.moment.start, 3), round(clip.moment.end, 3)],
+        'asked': [round(clip.file_start, 3), round(clip.file_end, 3)],
+        'begins': clip.origin,
+        'picture_from': clip.facts.get('picture_start'),
+        'source': [clip.facts.get('width'), clip.facts.get('height'), clip.facts.get('fps')],
+        'seconds': clip.plan.output_length if clip.plan else None,
+        'tightened': clip.plan.tightened_seconds if clip.plan else None,
+        'frame': clip.framing.get('mode'),
+        'framed_on': clip.framed_on,
+        'voice': 'cleaned' if clip.cleaned else 'as-recorded',
+        'checks': clip.checks,
+        'dropped': {'stage': clip.stage, 'why': clip.failure} if clip.failure else None,
+    } for clip in clips]
+    try:
+        (folder / FACTS_NAME).write_text(json.dumps(kept, ensure_ascii=False), encoding='utf-8')
+    except OSError:
+        pass  # facts that cannot be kept are not the run's failure
+
+
+def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: str) -> None:
+    """YouTube's words for this section, placed on its own clock, and the edit they make.
+
+    The section's file kept the video's timestamps, so its first one says which second of the video it begins at
+    (`clock.origin`); `normalise` then starts the file's clock at zero, and a word spoken at second T of the video
+    sits at T less that origin, to within a few milliseconds. A section whose clock cannot be read is dropped here.
+    The section's sound is handed to the cleaner as soon as it is on that clock: its voice is needed back only at
+    the render, minutes from now.
+    """
+    section, source = clip.folder / 'section.mkv', clip.folder / 'src.mkv'
+    clip.origin = clock.origin(*media.span(section, log=log), clip.file_start, clip.file_end)
+    media.normalise(section, source, log=log)
     clip.facts = media.probe(source, log=log)
+    _ask_for_voice(clip, jobs, run_id, log)
     silences = media.silences(source, log=log)
-    local = [w for w in youtube.words_in_section(words, clip.file_start, clip.facts['duration']) if not SOUND_TAG.fullmatch(w['w'])]
+    local = [w for w in youtube.words_in_section(words, clip.origin, clip.facts['duration']) if not SOUND_TAG.fullmatch(w['w'])]
     # The section's words are rounded to the millisecond; the moment's ends are rounded the same way, or a
     # subtraction's last digit could leave the first word a hair before the moment and drop it.
-    first, last = timeline.words_for(round(clip.moment.start - clip.file_start, 3), round(clip.moment.end - clip.file_start, 3), local)
-    local = align.shifted(local, align.offset(local, silences))
+    first, last = timeline.words_for(round(clip.moment.start - clip.origin, 3), round(clip.moment.end - clip.origin, 3), local)
     clip.plan = timeline.plan_timeline(clip.facts, local, silences, timeline.auto_edit(local, first, last))
     (clip.folder / 'captions.ass').write_text(clip.plan.ass, encoding='utf-8')
 
 
-def _frame(clip: Clip, log: Path) -> None:
+def _ask_for_voice(clip: Clip, jobs: voice.Jobs, run_id: str, log: Path) -> None:
+    """Leave the section's sound with the cleaner. Whatever goes wrong here costs the clip its cleaned voice and
+    nothing else: it is then mastered from the section's own sound, and its checks say so."""
+    if not jobs.open():
+        return
+    noisy = clip.folder / 'noisy.wav'
+    try:
+        voice.extract(clip.folder / 'src.mkv', noisy, log=log)
+    except Failed:
+        return
+    name = f'{run_id}-{clip.n}'
+    if jobs.ask(name, noisy):
+        clip.voice_job = name
+
+
+def _sound(clip: Clip, jobs: voice.Jobs, log: Path, ended: threading.Event) -> Path:
+    """The clip's sound, mastered ahead of its render: from its cleaned voice when the cleaner gave one back that
+    sits on the section's clock, from the section's own sound otherwise. Done on the sound's own thread; a run
+    that has ended while the voice was waited for gets nothing mastered."""
     assert clip.plan is not None
-    clip.framing = framing.plan(clip.folder / 'src.mkv', clip.plan.start, clip.plan.end,
-                                clip.facts['width'], clip.facts['height'], clip.folder, log=log)
+    cleaned = _cleaned_voice(clip, jobs, ended)
+    if ended.is_set():
+        raise Failed('interrupted')
+    target = clip.folder / 'sound.wav'
+    render.master(cleaned or clip.folder / 'src.mkv', target, clip.plan.intervals, one_channel=cleaned is not None, log=log)
+    clip.cleaned = cleaned is not None
+    return target
 
 
-def _render(clip: Clip, at: Progress, log: Path) -> None:
-    """The clip, made in its own working folder: a render that stops partway leaves its half there, never in `out`."""
+def _cleaned_voice(clip: Clip, jobs: voice.Jobs, ended: threading.Event) -> Path | None:
+    """The clip's cleaned voice, once the cleaner has answered and the answer sits on the section's clock."""
+    if clip.voice_job is None:
+        return None
+    answered, target = clip.folder / 'cleaned.wav', clip.folder / 'voice.wav'
+    try:
+        if not jobs.collect(clip.voice_job, answered, stop=ended):
+            return None
+        voice.accept(clip.folder / 'noisy.wav', answered, target)
+    except Failed:
+        return None
+    finally:
+        jobs.forget(clip.voice_job)
+    return target
+
+
+def _frame(clip: Clip, log: Path) -> None:
+    """Where the picture is cropped. The presenter is looked for on the clip's small copy, the same stretch of the
+    same video in a file of its own, whose clock starts where its own first packet fell. A small copy that cannot
+    be read, or shows no presenter, decides nothing: the section itself is then looked at, as it always was."""
+    assert clip.plan is not None and clip.origin is not None
+    start, end, width, height = clip.plan.start, clip.plan.end, clip.facts['width'], clip.facts['height']
+    if clip.small is not None:
+        try:
+            shift = clip.origin - clock.origin(*media.span(clip.small, log=log), clip.file_start, clip.file_end)
+            on_zero = clip.small.with_name('src.mkv')
+            media.normalise(clip.small, on_zero, sound=False, log=log)
+            clip.framing = framing.plan(on_zero, start + shift, end + shift, width, height, clip.folder, log=log)
+            clip.framed_on = 'small-copy'
+            return
+        except Failed:
+            pass
+    clip.framing = framing.plan(clip.folder / 'src.mkv', start, end, width, height, clip.folder, log=log)
+    clip.framed_on = 'section'
+
+
+def _small_copy(clip: Clip) -> Path:
+    return clip.folder / f'clip-{clip.n}-preview.mp4'
+
+
+def _render(clip: Clip, at: Progress, log: Path, sound: Future[Path]) -> None:
+    """The clip and its small copy, made in its own working folder: a render that stops partway leaves its half
+    there, never in `out`. Its sound was mastered ahead of it; a sound that could not be drops the clip here."""
     assert clip.plan is not None
     target = clip.folder / f'clip-{clip.n}.mp4'
-    render.render(clip.folder / 'src.mkv', target, LAYOUT, clip.framing, clip.plan.intervals,
-                  clip.folder / 'captions.ass', clip.folder, [], progress=at, log=log)
+    render.render(clip.folder / 'src.mkv', target, LAYOUT, clip.framing, clip.plan.intervals, clip.folder / 'captions.ass',
+                  clip.folder, [], sound=sound.result(), preview=_small_copy(clip), progress=at, log=log)
     clip.file = target
 
 
 def _inspect(clip: Clip, out: Path, log: Path) -> None:
-    """The clip's check, then its poster; only a clip that passed, and has its poster, is moved into `out` with it."""
+    """The clip's check, then its poster. The picture is looked at in the clip's small copy when its encode wrote
+    one. Only a clip that passed, and has its poster, is moved into `out`, the clip itself last: a clip found
+    there is whole."""
     assert clip.file is not None
-    clip.measured = inspect.measure(clip.file, log=log)
-    clip.checks = inspect.verdict(clip.measured)
+    preview = _small_copy(clip)
+    small = preview if preview.is_file() and preview.stat().st_size > 0 else None
+    clip.measured = inspect.measure(clip.file, checked=small, log=log)
+    clip.checks = inspect.verdict(clip.measured) + ([] if clip.cleaned else [VOICE_AS_RECORDED])
     fatal = sorted(FATAL_CHECKS.intersection(clip.checks))
     if fatal:
         raise Failed(fatal[0])
@@ -186,6 +403,9 @@ def _inspect(clip: Clip, out: Path, log: Path) -> None:
     if not poster.is_file() or poster.stat().st_size == 0:
         raise Failed('no-picture')  # ffmpeg found no frame to make it from, and said nothing went wrong
     os.replace(poster, out / poster.name)
+    if small is not None:
+        os.replace(small, out / small.name)
+        clip.preview = small.name
     os.replace(clip.file, out / clip.file.name)
     clip.file = out / clip.file.name
 
@@ -198,6 +418,7 @@ def _result(clips: list[Clip]) -> dict[str, object]:
             'n': clip.n,
             'file': clip.file.name,
             'poster': f'clip-{clip.n}.jpg',
+            'preview': clip.preview,
             'seconds': round(float(clip.plan.output_length), 1) if clip.plan else None,
             'bytes': clip.file.stat().st_size,
             'from': round(clip.moment.start, 1),

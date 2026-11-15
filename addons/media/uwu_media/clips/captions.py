@@ -36,6 +36,10 @@ GRADIENT_TOP, GRADIENT_BOTTOM = (0xFF, 0xD8, 0x00), (0xFF, 0x7A, 0x00)  # yellow
 GRADIENT_SLICES = 10
 # A soft dark glow under each line keeps thin strokes readable on a white table or a busy pattern.
 HALO = r'\1a&HFF&\3c&H000000&\3a&H55&\bord9\blur7\shad0'
+DIRECTION_FROM_TEXT = -1
+"""A style's last field (Encoding) for the Arabic rows: the renderer reads a line's direction from its own
+letters. With 1 it lays every line out left to right, and an Arabic line's closing comma or full stop is drawn
+at its start: customer zero's first clips showed «،بيهتم لكلام الناس»."""
 
 
 @dataclass(frozen=True)
@@ -201,9 +205,9 @@ def head(look: Look) -> str:
         '[V4+ Styles]',
         'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, '
         'Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-        f'Style: AR,Cairo,{look.arabic_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,{look.arabic_stroke},0,2,30,30,0,1',
+        f'Style: AR,Cairo,{look.arabic_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,{look.arabic_stroke},0,2,30,30,0,{DIRECTION_FROM_TEXT}',
         f'Style: EN,Montserrat,{look.english_size},{_bgr(_mix(GRADIENT_TOP, GRADIENT_BOTTOM, 0.5))},&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,{look.english_stroke},0,2,30,30,0,1',
-        f'Style: TAG,Cairo,{TAG_SIZE},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,30,30,0,1',
+        f'Style: TAG,Cairo,{TAG_SIZE},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,30,30,0,{DIRECTION_FROM_TEXT}',
         '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ])
 
