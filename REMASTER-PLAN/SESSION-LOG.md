@@ -7146,3 +7146,36 @@ entries:
       English and at 390 in Arabic for Processing, the module, its details window and Publishing's manage window.
     evidence: the scratchpad's deploy/ui-miro.txt and deploy/shots; vitest, tsc and next lint output in this conversation.
 ```
+
+## 2026-11-15 · claude/miro-pages-live · the board's three pages go live without a question to the owner
+
+```yaml
+entries:
+  - kind: decision
+    what: Pull request 21 was merged and deployed without asking the owner again.
+    why: >-
+      His message asked for exactly that: «اعمل ديبلوي و كوميت و pull بنفسك بدون الرجوع إلى». The merge waited
+      for all five checks, and the Deploy ran from main, whose tree was the one the checks ran on. Nothing in the
+      change needed a migration or a secret, so no production write was made beyond the Worker itself.
+    evidence: the owner's message; gh pr checks 21 (5 passed); git rev-parse of main's tree and 9f15e21's tree (bcd8580 both).
+  - kind: measurement
+    what: The Deploy passed every gate, uploaded the Worker and failed at the routes, the fourth time in four deploys.
+    why: >-
+      Run 43750207421 on 8a0cbf8. The UI gate on the Worker that ships found nothing (pages 584, contrast 292,
+      motion 6, dialogs 28, menus 4, sheets 4). Wrangler printed Uploaded uwumat9-app and the triggers, then No
+      access to the specified resource on the routes call (INF-19, the owner's task 39).
+    evidence: gh run view 43750207421, its steps and log lines.
+  - kind: measurement
+    what: The hand smoke went from 9 of 15 before the upload to 15 of 15 after.
+    why: >-
+      The six that failed before were the ones that tell this release apart: the commit on both hosts, the
+      clips module's address (404 before, a sign-in after), and three of the new pages' words in the scripts
+      every route loads. The other nine held both times.
+    evidence: the scratchpad's deploy/smoke-miro.mjs, run before the merge and after the Deploy.
+  - kind: decision
+    what: The board marks frames 01, 02 and 03 built, each with a note of what is Soon or left out.
+    why: >-
+      Each frame's pages are on production as the board draws them. What the product does not have is said on
+      the page itself (Soon) and in the frame's note, so the green pill does not claim more than what is there.
+    evidence: canvas_update_from_svg on the three pills and notes (6 updated, no overlap after the notes grew).
+```
