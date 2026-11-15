@@ -7008,3 +7008,78 @@ entries:
     evidence: >-
       The memory file subagents-only-when-granted; his message of 2026-11-14.
 ```
+
+## 2026-11-15 · claude/clips-player-live · media 0.3's dashboard side goes live, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Pull request 18 was merged first and carried 17 in, then 19; the owner had been asked for 17, 18, 19 in that order.
+    why: >-
+      He answered «ادمج وانشر» to a question that named the three in order. Read before merging, 17 conflicted
+      with main on its own (its register lines met pull request 16's), and its one commit had been an ancestor of
+      18's head since the merge of 2026-11-14 made for exactly this. So 18 went in as ea000b1, GitHub marked 17
+      merged two seconds later, and 19 went in as 665d45a. The content landed in the order he approved; only the
+      number of merge commits differs, and he was told so.
+    evidence: gh pr list (17 CONFLICTING, 18 and 19 CLEAN); git merge-base --is-ancestor ecccfcb 61044c3; gh pr merge 18 and 19.
+  - kind: measurement
+    what: What was deployed is the tree every check ran on.
+    why: >-
+      The three branches sit in one line, so main after the two merges has the tree of d78e36e, the head of pull
+      request 19 (a9aa6a8 on both sides). Its five checks had passed, pull request 18's five too, and main's own
+      CI passed on 665d45a; the run on ea000b1 was cancelled by the push that followed it 23 seconds later.
+    evidence: git rev-parse of both trees; gh pr checks 18; the session's pull request status for 19; gh run list on main.
+  - kind: measurement
+    what: The Deploy passed every gate, uploaded the Worker and failed at the routes, the third time in three deploys.
+    why: >-
+      Run 43736549983 on 665d45a. Tests, typecheck, lint, the build, the dead-class check and the UI gate on the
+      Worker that ships all passed (pages 584, contrast 292, motion 6, dialogs 24, menus 4, sheets 4, no finding,
+      22 min 38 s). Wrangler printed Uploaded uwumat9-app and the triggers, then No access to the specified
+      resource on the routes call, so the workflow's own smoke was skipped again (INF-19, the owner's task 39).
+    evidence: gh run view 43736549983, its steps and annotations.
+  - kind: measurement
+    what: The hand smoke failed five of thirteen before the upload and passed thirteen of thirteen after.
+    why: >-
+      The two earlier hand smokes were typed after the deploy, so they could only agree. This one was a script
+      with five questions the old release had to answer wrongly, run while the gates were still going. Before, both
+      hosts named 5a9e33f, a small copy's name answered 404 whole and in part, and the player's words were in
+      none of the sign-in page's 21 scripts. After, both hosts named 665d45a, the same name reached the session
+      check and answered 401, and the words were in one chunk. The other eight held both times.
+    evidence: the scratchpad's deploy/smoke.mjs, run at about 16:44 and 17:05 UTC against both hosts.
+  - kind: decision
+    what: The smoke script stays a throwaway; it was not added to the repository.
+    why: >-
+      The workflow's own Smoke step runs again as soon as the deploy token may edit routes, and a second smoke
+      in the repository would have to be kept equal to deploy.yml by hand. Making deploy.yml call one script is
+      a change to the pipeline, which nobody asked for in a merge and a deploy.
+    evidence: .github/workflows/deploy.yml, the Smoke step; ISSUES INF-19.
+  - kind: mistake
+    what: The page's description in docs/PRD.md was not touched when the page's behaviour changed (ME-114).
+    why: >-
+      Commit 16758ba gave the clips card a window that plays a clip and a choice of picture, and updated
+      docs/api.md only. Opening the row to stamp the release showed more than that. The clips card had no word
+      there since it shipped on 2026-11-13, and the row still called the installed list empty. Written with these
+      records. The memory check counts rows and ids; it cannot read a page against its description.
+    evidence: git show --stat 16758ba; docs/PRD.md, the /workflows row before and after.
+  - kind: measurement
+    what: The server's door was still closed at the merge, so media 0.3.1 is still not on customer zero.
+    why: >-
+      One SSH attempt timed out on port 22 as before, while n8n on the same server answered 200 through the
+      tunnel. The owner's step now has a task of its own (41), with the firewall's and the rule's names as he
+      set them up.
+    evidence: ssh with a 20 s limit, exit 255; curl of n8n-zero's healthz; docs/OWNER_TASKS.md task 41; ISSUES INF-20.
+  - kind: decision
+    what: The board's note on frame 03 now counts playing a clip in the page as built; its pill stays partly built.
+    why: >-
+      The owner asked that what is built be marked on the board, and the board's own legend says the build
+      session writes each frame's state. One text item was changed, kept to the old length so nothing moved. The
+      video library, the details overlay and the settings flow are still not built, so the pill did not change.
+    evidence: canvas_update_from_svg on item 3458764690476630853 (1 updated, the same bounds).
+  - kind: measurement
+    what: PowerShell's own background run notifies when it ends, and its Wait-Process can block for ten minutes.
+    why: >-
+      The Bash and Monitor tools failed on this PC on 2026-11-14 and were not tried again. gh run watch was started with the PowerShell tool in
+      the background and its end arrived as a notification. In between, Wait-Process on the watcher's process
+      with a 590 s limit waited without polling. The 600000 ms limit given to the background call did not stop it.
+    evidence: background task b3wxpzzat (exit 1, the run's failure) and two Wait-Process calls in this conversation.
+```
