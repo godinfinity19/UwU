@@ -41,7 +41,7 @@ class OriginTest(unittest.TestCase):
         # the first packet of YouTube's Opus sound sits 7 ms before zero; kept or restarted, this clock is the video's
         self.assertEqual(clock.origin(start=-0.007, length=72.1, asked_start=0.0, asked_end=72.0), -0.007)
 
-    def test_a_number_that_is_not_one_is_refused(self) -> None:
+    def test_what_is_not_a_finite_number_is_refused(self) -> None:
         for odd in (float('nan'), float('inf'), None, '321.9', True):
             with self.subTest(odd=odd):
                 self.assertEqual(self.refused(start=odd), 'no-clock')

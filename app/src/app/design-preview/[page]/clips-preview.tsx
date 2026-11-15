@@ -35,6 +35,8 @@ const OPEN = [QUEUED, RENDERING, MADE, STOPPED, KEY_CHANGED];
 
 /** Every clip's still is the hero's picture, cropped to the clip's shape: the files themselves live on a server. */
 const STILL = '/brand/eco-hero-640.webp';
+/** And the clip the player plays is the hero's own loop: a real video, with no server to ask. */
+const MOVING = '/brand/eco-hero.webm';
 
 const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<ClipsRunView> = {}): ClipsRunView => ({
   status,
@@ -56,8 +58,9 @@ function answerFor(runId: string, read: number): ClipsAnswer {
       return ok(
         view('succeeded', { seq: 420, stages: clipsStages(null) }, {
           clips: [
-            { n: 1, seconds: 84.6, bytes: 18_430_000, checks: [] },
-            { n: 3, seconds: 71.2, bytes: 15_120_000, checks: ['loudness-off'] },
+            // clip 1 has a small copy, played in the page; clip 3 is of a run that kept none, and opens in a tab
+            { n: 1, seconds: 84.6, bytes: 18_430_000, checks: [], preview: true },
+            { n: 3, seconds: 71.2, bytes: 15_120_000, checks: ['loudness-off', 'voice-not-cleaned'], preview: false },
           ],
           dropped: [{ n: 2, stage: 'frame', why: 'no-presenter' }],
         }),
@@ -120,7 +123,7 @@ function previewSource(): ClipsSource {
       reads += 1;
       return answerFor(runId, reads);
     },
-    files: (runId, n) => ({ ...clipFiles(runId, n), poster: STILL }),
+    files: (runId, n) => ({ ...clipFiles(runId, n), poster: STILL, preview: MOVING }),
     publishing: {
       read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       publish: async ({ accountIds }) => ok({ outcomes: accountIds.map((accountId) => ({ accountId, status: 'processing' as const, key: null })) }),

@@ -9,6 +9,7 @@ import { can } from '@/lib/org/types';
 import { useRole } from '@/lib/org/role-context';
 import { useT } from '@/lib/prefs';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
+import { CLIPS_QUALITIES, DEFAULT_CLIPS_QUALITY, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
 import { Button } from '@/components/ui/Button';
@@ -151,9 +152,9 @@ function ClipsRuns({
 }
 
 /**
- * The link field and "Make clips". The link is checked as it is typed, by the
- * same rule the server and the media service use, and the button waits for a
- * video's link; the server checks it again.
+ * The link field, which picture to take, and "Make clips". The link is checked
+ * as it is typed, by the same rule the server and the media service use, and
+ * the button waits for a video's link; the server checks it again.
  *
  * The button is disabled with `aria-disabled`, never `disabled`: a disabled
  * `Button` fades to 45% and its words with it, and a button that disables
@@ -170,6 +171,7 @@ function ClipsMaker({ installId, focusLink, onStarted }: { installId: string; fo
   const mayMake = can(useRole(), 'workflows.manage');
   const { toast, retry } = useWorkspace();
   const [link, setLink] = useState('');
+  const [quality, setQuality] = useState<ClipsQuality>(DEFAULT_CLIPS_QUALITY);
   const [refusal, setRefusal] = useState<Failure | null>(null);
   const [pending, start] = useTransition();
   const field = useRef<HTMLInputElement | null>(null);
@@ -198,7 +200,7 @@ function ClipsMaker({ installId, focusLink, onStarted }: { installId: string; fo
     event.preventDefault();
     if (pending || !isVideo) return;
     start(async () => {
-      const res = await startClips(installId, link);
+      const res = await startClips(installId, link, quality);
       if (!res.ok) {
         setRefusal(res);
         return;
@@ -255,8 +257,42 @@ function ClipsMaker({ installId, focusLink, onStarted }: { installId: string; fo
       <p id={hintId} className={cn('text-xs', wrong ? 'text-critical-ink' : 'text-ink-600')}>
         {wrong ? t('clips.link.invalid') : t('clips.link.hint')}
       </p>
+      <PictureChoice value={quality} onChange={setQuality} />
       {refusal ? <Refusal failure={refusal} /> : null}
       {curedBySetUp(refusal) ? <SetUpControl again onSetUp={setUpAgain} /> : null}
     </form>
+  );
+}
+
+/**
+ * Which picture the run takes from the video: the sharpest it has, or a smaller one for a shorter wait. Native
+ * radios, as the engine choice is: the arrow keys, the focus and the group's name come from the platform. The
+ * line under them says what the chosen one costs and gives.
+ */
+function PictureChoice({ value, onChange }: { value: ClipsQuality; onChange: (next: ClipsQuality) => void }) {
+  const t = useT();
+  const name = useId();
+  const hintId = useId();
+  return (
+    <fieldset aria-describedby={hintId} className="mt-1 min-w-0">
+      <legend className="eyebrow mb-2">{t('clips.quality.label')}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {CLIPS_QUALITIES.map((quality) => (
+          <label
+            key={quality}
+            className={cn(
+              'inline-flex h-[30px] cursor-pointer items-center rounded-full border px-3 text-sm font-medium transition-colors duration-150 ease-brand has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-500/40',
+              value === quality ? 'border-brand-500 bg-white text-ink-900' : 'border-ink-200 bg-white/70 text-ink-600 hover:text-ink-900',
+            )}
+          >
+            <input type="radio" name={name} value={quality} checked={value === quality} onChange={() => onChange(quality)} className="sr-only" />
+            {t(`clips.quality.${quality}`)}
+          </label>
+        ))}
+      </div>
+      <p id={hintId} className="mt-2 text-xs text-ink-600">
+        {t(`clips.quality.hint.${value}`)}
+      </p>
+    </fieldset>
   );
 }

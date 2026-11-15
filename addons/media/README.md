@@ -7,7 +7,9 @@ wakes the workflow when the run has ended.
 It is installed only on a server whose workflows need it. It holds no customer credential and publishes no
 port. Its core is Python's standard library and ffmpeg; a clips run adds yt-dlp (with deno for YouTube's
 player), OpenCV's YuNet face finder and numpy, each pinned to its exact file (`requirements.txt`, the
-Dockerfile's checksums), and the Cairo font the owner approved for the captions (`fonts/`, with its licence).
+Dockerfile's checksums), the Cairo font the owner approved for the captions (`fonts/`, with its licence), and
+the voice cleaner's tool (`deep-filter`, by checksum), which runs in a second container of the same image that
+has no network at all (ADR-111).
 
 Two kinds of run (ADR-105): `check`, the server check, and `clips`, one YouTube link in and up to three
 vertical captioned clips out (`uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`, ported from the
@@ -23,7 +25,8 @@ content-repost prototype).
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, on the engine's own address only, with a token that expires |
 | `uwu_media/api.py` | The four addresses the engine may call |
 | `uwu_media/kinds/` | The kinds of run: `check` (the server check) and `clips` (a link in, clips out) |
-| `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the render (`render.py`) and its check (`inspect.py`) |
+| `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the voice handed to the cleaner and taken back (`voice.py`), the sound's mastering and the render (`render.py`) and the clip's check (`inspect.py`) |
+| `uwu_media/cleaner.py` | The voice cleaner: the other container's whole program, standard library alone. It takes a sound left in the folder the two share and leaves the cleaned one there |
 | `stages.json` | The names a stage may have, per kind: the list this service and the control plane both read |
 | `Dockerfile`, `compose.yaml` | The image and how it sits beside an engine |
 | `install/` | The operator's interim install and run tools (ISSUES `INF-13`) |
@@ -34,19 +37,35 @@ content-repost prototype).
 
 ```
 POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", "resumeUrl" }, "input": {} }
-                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5 } }
+                { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" } }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
 GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
-GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4 or its poster clip-<n>.jpg
+GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
+                                                            or its small copy clip-<n>-preview.mp4
 GET  /healthz                                               no key; says only that the service is up
 ```
 
+`quality` is how tall a picture the run fetches: `max` (the default, and what any other value means) takes the
+video at up to 2160 lines, so every pixel of a clip's 1080 is the video's own; `fast` takes it at up to 1440 and
+draws it a third larger, and has under half the pixels to fetch and decode.
+
 A clips run's result names its clips by number and length, never by a word of the video:
-`{ "clips": [{ "n", "file", "poster", "seconds", "bytes", "from", "to", "checks" }], "dropped": [{ "n", "stage", "why" }] }`.
+`{ "clips": [{ "n", "file", "poster", "preview", "seconds", "bytes", "from", "to", "checks" }], "dropped": [{ "n", "stage", "why" }] }`.
 The finished clips stay in the run's folder (`runs/<id>/out/`), and nothing else is there: a clip is made among
-the working files and moved into `out/`, with its poster, only once its check has passed. The working files
-(`runs/<id>/work/`) are removed when the run ends, or at the next start for a run a restart cut short.
+the working files and moved into `out/`, with its poster and its small copy, only once its check has passed. The
+working files (`runs/<id>/work/`) are removed when the run ends, or at the next start for a run a restart cut short.
 The control plane reads a run and its clips through the engine (`n8n-files-workflow.json`), never here.
+
+A clip's small copy (`preview`, null when none was written) is the clip itself at half its size each way and
+never over 1.3 Mbit/s, with a keyframe every second: a page plays that one, where the clip (60 MB and more)
+stalled on an ordinary line. The clip's own encode writes it, from the same finished picture, and the clip's
+check looks at the picture there; the clip's facts and its sound are always read from the clip.
+
+A clip's sound is cut and mastered once, ahead of its render, on a thread of its own, and the encode takes it
+ready. The section's voice is first handed to the cleaner, through the folder the two containers share
+(`UWU_CLEAN_DIR`); the cleaned voice is used only when it comes back as long as its source and not one sample off
+it. A cleaner that is not there, does not answer in five minutes or fails costs the clip its cleaning alone: it
+is mastered from the section's own sound, and its checks say so (`voice-not-cleaned`).
 
 A clips run reaches YouTube through `UWU_EGRESS_PROXY` alone. Its sections are fetched by ffmpeg, which yt-dlp
 tells to check YouTube's certificate against certifi's bundle (ffmpeg checks none by default), from the facts
@@ -106,6 +125,7 @@ A report never carries what a run was asked for, a path, or a tool's own message
 | `UWU_MEDIA_PORT` | Default `8080` |
 | `UWU_REPORT_URL`, `UWU_REPORT_SECRET_FILE` | The control plane's run-event address for this connection and the file with its signing secret. Both or neither |
 | `UWU_EGRESS_PROXY` | `http://host:port` of the address bought for this server (ADR-097), `http://` written in lowercase: ffmpeg passes any other spelling by, so the service refuses to start on one. A clips run reaches YouTube through it and nothing else; without it a clips run fails at its first stage (`no-egress`) |
+| `UWU_CLEAN_DIR` | The folder shared with the voice cleaner (default `/var/lib/uwu-clean`; `compose.yaml` gives both containers the same volume there). The cleaner reads `UWU_DEEP_FILTER` for its tool's path (default `/usr/local/bin/deep-filter`) |
 
 ## Tests
 

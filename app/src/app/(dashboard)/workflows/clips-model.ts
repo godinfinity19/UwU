@@ -269,6 +269,7 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['no-face-model', 'clips.why.tool-missing'],
   ['no-moments', 'clips.why.no-moments'],
   ['no-words', 'clips.why.no-words'],
+  ['no-clock', 'clips.why.no-clock'],
   ['no-picture', 'clips.why.no-picture'],
   ['no-frame-rate', 'clips.why.no-picture'],
   ['proxy-unreadable', 'clips.why.no-picture'],
@@ -280,6 +281,8 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['black-picture', 'clips.why.black-picture'],
   ['frozen-picture', 'clips.why.frozen-picture'],
   ['loudness-off', 'clips.why.loudness-off'],
+  ['voice-not-cleaned', 'clips.why.voice-not-cleaned'],
+  ['voice-off', 'clips.why.voice-off'],
   ['interrupted', 'clips.why.interrupted'],
   ['no-clips', 'clips.why.no-clips'],
   ['unexpected', 'clips.why.unexpected'],
@@ -314,10 +317,13 @@ export function isClipNumber(n: number): boolean {
   return Number.isInteger(n) && n >= 1 && n <= 9;
 }
 
-export type ClipFiles = { readonly poster: string; readonly watch: string; readonly download: string };
+export type ClipFiles = { readonly poster: string; readonly watch: string; readonly download: string; readonly preview: string };
 
-/** A finished clip's poster, the clip itself, and the clip as a download (`app/api/clips/[run]/[name]`). */
+/**
+ * A finished clip's poster, the clip itself, the clip as a download, and its small copy, the one the page plays
+ * (`app/api/clips/[run]/[name]`). Only a clip whose run kept a small copy has one to ask for (`Clip.preview`).
+ */
 export function clipFiles(runId: string, n: number): ClipFiles {
   const base = `/api/clips/${encodeURIComponent(runId)}/clip-${n}`;
-  return { poster: `${base}.jpg`, watch: `${base}.mp4`, download: `${base}.mp4?download=1` };
+  return { poster: `${base}.jpg`, watch: `${base}.mp4`, download: `${base}.mp4?download=1`, preview: `${base}-preview.mp4` };
 }

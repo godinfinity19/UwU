@@ -30,16 +30,19 @@ class Quick:
 
 CLIP = b'\x00\x00\x00\x18ftypmp42' + bytes(range(256)) * 9000  # over two of the door's pieces
 POSTER = b'\xff\xd8\xff\xe0 a poster'
+PREVIEW = b'\x00\x00\x00\x18ftypmp42 the small copy to watch'
 
 
 class Maker(Quick):
-    """A run that leaves a clip and its poster, as a clips run does, beside a file it must never hand out."""
+    """A run that leaves a clip, its poster and its small copy, as a clips run does, beside a file it must never hand out."""
 
     def do(self, work: Work) -> dict[str, object]:
         out = work.folder / 'out'
         out.mkdir()
         (out / 'clip-1.mp4').write_bytes(CLIP)
         (out / 'clip-1.jpg').write_bytes(POSTER)
+        (out / 'clip-1-preview.mp4').write_bytes(PREVIEW)
+        (out / 'clip-1-preview.jpg').write_bytes(b'no such file is ever made, and none is handed out')
         (out / 'clip-1.mkv').write_bytes(b'not for handing out')
         return super().do(work)
 
@@ -119,13 +122,16 @@ class ApiTest(unittest.TestCase):
         self.assertTrue(self.ended.wait(5))
         self.assertEqual(self.fetch('/v1/files/51/clip-1.mp4'), (200, 'video/mp4', CLIP))
         self.assertEqual(self.fetch('/v1/files/51/clip-1.jpg'), (200, 'image/jpeg', POSTER))
+        self.assertEqual(self.fetch('/v1/files/51/clip-1-preview.mp4'), (200, 'video/mp4', PREVIEW), 'the small copy a page plays')
+        self.assertEqual(self.fetch('/v1/files/51/clip-1-preview.mp4', key=None)[0], 401)
         self.assertEqual(self.fetch('/v1/files/51/clip-1.mp4', key=None)[0], 401)
         self.assertEqual(self.fetch('/v1/files/51/clip-1.mp4', key='wrong')[0], 401)
 
     def test_no_other_file_is_handed_out(self) -> None:
         self.call('POST', '/v1/runs', {'kind': 'clips', 'run': {'id': '52', 'workflowId': 'w'}})
         self.assertTrue(self.ended.wait(5))
-        for name in ('clip-1.mkv', 'run.json', 'events.jsonl', 'clip-2.mp4', '..', 'clip-1.mp4.', 'CLIP-1.MP4'):
+        for name in ('clip-1.mkv', 'run.json', 'events.jsonl', 'clip-2.mp4', '..', 'clip-1.mp4.', 'CLIP-1.MP4',
+                     'clip-1-preview.jpg', 'clip-2-preview.mp4', 'clip-1-previews.mp4', 'clip-1-preview.mp4.', 'clips.json'):
             self.assertEqual(self.fetch(f'/v1/files/52/{name}')[0], 404, name)
         for path in ('/v1/files/52/../52/out/clip-1.mp4', '/v1/files/99/clip-1.mp4', '/v1/files/52', '/v1/files/52/out/clip-1.mp4'):
             self.assertEqual(self.fetch(path)[0], 404, path)

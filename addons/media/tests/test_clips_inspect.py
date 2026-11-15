@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from uwu_media.clips import inspect, media
@@ -98,6 +99,41 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual((measured['loudness_lufs'], measured['true_peak_dbfs']), (None, None))
         self.assertAlmostEqual(measured['picture_seconds'], 2.0, delta=0.05)
         self.assertEqual(inspect.verdict(measured), ['no-sound', 'too-short'])
+
+    def test_the_picture_is_looked_at_in_the_small_copy_when_there_is_one_and_the_rest_in_the_clip(self) -> None:
+        # the small copy is the same finished picture, written by the clip's own encode: what is black or frozen in
+        # the one is so in the other, and decoding it costs a fraction of decoding the clip (21 s a clip on
+        # customer zero, for a look that found nothing)
+        with tempfile.TemporaryDirectory() as folder:
+            clip = make(Path(folder) / 'clip.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=540x960:rate=30:duration=6',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6', '-c:a', 'aac')
+            small = make(Path(folder) / 'clip-preview.mp4',
+                         '-f', 'lavfi', '-i', 'testsrc2=size=270x480:rate=30:duration=3',
+                         '-f', 'lavfi', '-i', 'color=c=black:size=270x480:rate=30:duration=3',
+                         '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]')
+            measured = inspect.measure(clip, checked=small)
+            alone = inspect.measure(clip)
+        self.assertEqual((measured['width'], measured['height']), (540, 960), 'the facts are the clip\'s own')
+        self.assertAlmostEqual(measured['picture_seconds'], 6.0, delta=0.05)
+        self.assertGreater(measured['megabytes'], 0)
+        self.assertEqual(measured['loudness_lufs'], alone['loudness_lufs'], 'and so is the sound')
+        self.assertIsNotNone(measured['loudness_lufs'])
+        self.assertEqual((measured['black_stretches'], alone['black_stretches']), (1, 0), 'the black is the small copy\'s: that is the picture looked at')
+        self.assertAlmostEqual(measured['black_seconds'], 3.0, delta=0.1)
+
+    def test_the_sound_is_measured_without_decoding_the_picture(self) -> None:
+        # a picture ffmpeg cannot decode still leaves the sound measured: the two are separate passes
+        with tempfile.TemporaryDirectory() as folder:
+            clip = make(Path(folder) / 'clip.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30:duration=2',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-c:a', 'aac')
+            asked: list[list[str]] = []
+            real = inspect.run
+            with unittest.mock.patch.object(inspect, 'run', lambda args, **kw: asked.append(args) or real(args, **kw)):
+                inspect.measure(clip)
+        passes = [args for args in asked if args[0] == 'ffmpeg']
+        self.assertEqual(len(passes), 2)
+        self.assertIn('-an', passes[0])
+        self.assertIn('-vn', passes[1])
 
     def test_a_contact_sheet_is_ten_frames_in_one_small_picture(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

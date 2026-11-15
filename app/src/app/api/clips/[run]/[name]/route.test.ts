@@ -55,8 +55,14 @@ function engineAnswers(handler: () => Response): void {
 const video = (headers: Record<string, string> = {}): Response =>
   new Response(new Uint8Array([0, 0, 0, 24, 102, 116]), { headers: { 'content-type': 'video/mp4', 'content-length': '6', ...headers } })
 
-const ask = (run: string, name: string, query = ''): Promise<Response> =>
-  GET(new Request(`https://dashboard.shop.example.com/api/clips/${run}/${name}${query}`), { params: Promise.resolve({ run, name }) })
+const ask = (run: string, name: string, query = '', headers: Record<string, string> = {}): Promise<Response> =>
+  GET(new Request(`https://dashboard.shop.example.com/api/clips/${run}/${name}${query}`, { headers }), { params: Promise.resolve({ run, name }) })
+
+/** A small copy of ten bytes, 0 to 9, as the engine would answer it. */
+const TEN = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+const small = (headers: Record<string, string> = {}): Response =>
+  new Response(TEN.slice(), { headers: { 'content-type': 'video/mp4', 'content-length': '10', ...headers } })
+const bytesOf = async (res: Response): Promise<number[]> => [...new Uint8Array(await res.arrayBuffer())]
 
 const run = (overrides: Row = {}): Row => ({
   id: RUN,
@@ -146,9 +152,86 @@ describe('GET /api/clips/[run]/[name]', () => {
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([255, 216, 255]))
   })
 
+  it('serves a clip’s small copy whole, and says it can be asked for in parts', async () => {
+    engineAnswers(() => small())
+    const res = await ask(RUN, 'clip-2-preview.mp4')
+
+    expect(res.status).toBe(200)
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ runId: '42', name: 'clip-2-preview.mp4' })
+    expect([...res.headers.keys()].sort()).toEqual(['accept-ranges', 'cache-control', 'content-length', 'content-type'])
+    expect(res.headers.get('accept-ranges')).toBe('bytes')
+    expect(res.headers.get('content-type')).toBe('video/mp4')
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    expect(await bytesOf(res)).toEqual([...TEN])
+  })
+
+  it('answers a part of a small copy with that part: a player on an iPhone plays nothing it cannot ask for in parts', async () => {
+    const parts: Array<[string, number[], string]> = [
+      ['bytes=0-1', [0, 1], 'bytes 0-1/10'],
+      ['bytes=4-', [4, 5, 6, 7, 8, 9], 'bytes 4-9/10'],
+      ['bytes=-3', [7, 8, 9], 'bytes 7-9/10'],
+      ['bytes=8-200', [8, 9], 'bytes 8-9/10'],
+      ['bytes=0-9', [...TEN], 'bytes 0-9/10'],
+    ]
+    for (const [range, bytes, said] of parts) {
+      engineAnswers(() => small())
+      const res = await ask(RUN, 'clip-2-preview.mp4', '', { range })
+      expect(res.status, range).toBe(206)
+      expect(res.headers.get('content-range'), range).toBe(said)
+      expect(res.headers.get('content-length'), range).toBe(String(bytes.length))
+      expect(res.headers.get('accept-ranges')).toBe('bytes')
+      expect(res.headers.get('content-type')).toBe('video/mp4')
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await bytesOf(res), range).toEqual(bytes)
+    }
+  })
+
+  it('answers 416 for a part past the small copy’s end, and the whole of it for a range it does not read', async () => {
+    for (const range of ['bytes=10-', 'bytes=25-30', 'bytes=-0']) {
+      engineAnswers(() => small())
+      const res = await ask(RUN, 'clip-2-preview.mp4', '', { range })
+      expect(res.status, range).toBe(416)
+      expect(res.headers.get('content-range'), range).toBe('bytes */10')
+      expect(res.body).toBeNull()
+    }
+    for (const range of ['bytes=0-1,4-5', 'bytes=5-2', 'items=0-1', 'bytes=a-b', 'bytes=', 'bytes=1-2-3']) {
+      engineAnswers(() => small())
+      const res = await ask(RUN, 'clip-2-preview.mp4', '', { range })
+      expect(res.status, range).toBe(200)
+      expect(await bytesOf(res), range).toEqual([...TEN])
+    }
+  })
+
+  it('holds no small copy that is larger than one, or that says no length: it is passed on whole, as a stream', async () => {
+    for (const headers of [{ 'content-length': String(40 * 1024 * 1024) }, { 'content-length': '' }]) {
+      engineAnswers(() => new Response(TEN.slice(), { headers: { 'content-type': 'video/mp4', ...headers } }))
+      const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+      expect(res.status).toBe(200)
+      expect(res.headers.has('content-range')).toBe(false)
+      expect(res.headers.has('accept-ranges')).toBe(false)
+      expect(await bytesOf(res)).toEqual([...TEN])
+    }
+  })
+
+  it('answers 502 for a small copy that is not the length the engine said', async () => {
+    engineAnswers(() => new Response(TEN.slice(0, 6), { headers: { 'content-type': 'video/mp4', 'content-length': '10' } }))
+    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+    expect(res.status).toBe(502)
+    expect(res.body).toBeNull()
+  })
+
+  it('answers the clip itself whole whatever part is asked for: sixty megabytes are never held here', async () => {
+    engineAnswers(() => video())
+    const res = await ask(RUN, 'clip-2.mp4', '', { range: 'bytes=0-1' })
+    expect(res.status).toBe(200)
+    expect(res.headers.has('accept-ranges')).toBe(false)
+    expect(res.headers.has('content-range')).toBe(false)
+    expect(await bytesOf(res)).toEqual([0, 0, 0, 24, 102, 116])
+  })
+
   it('answers 404 for any other name before anything is read or asked', async () => {
     engineAnswers(() => video())
-    for (const name of ['clip-0.mp4', 'clip-10.mp4', 'clip-1.mkv', 'clip-1.mp4.html', 'run.json', '..%2Fclip-1.mp4']) {
+    for (const name of ['clip-0.mp4', 'clip-10.mp4', 'clip-1.mkv', 'clip-1.mp4.html', 'run.json', '..%2Fclip-1.mp4', 'clip-1-preview.jpg', 'clip-0-preview.mp4']) {
       expect((await ask(RUN, name)).status).toBe(404)
     }
     expect(state.db.queries).toHaveLength(0)

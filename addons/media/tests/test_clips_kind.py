@@ -5,6 +5,8 @@ they are called in and what the run says and keeps.
 """
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,45 +26,103 @@ def moments(count: int) -> list[SimpleNamespace]:
 
 LEAD = 7.3
 """How long before its asked start a section's file begins here: at the sound's seek point, as on customer zero."""
+SMALL_LEAD = 2.1
+"""And its small copy's file, which holds a picture alone and begins at that picture's own keyframe."""
+
+
+def clip_number(path: Path) -> int:
+    return int(next(part for part in reversed(path.parts) if part.startswith('clip-')).split('-')[1].split('.')[0])
+
+
+def is_small(path: Path) -> bool:
+    return kind.SMALL in path.parts
+
+
+class Cleaner:
+    """A stand-in for the folder shared with the cleaner (`voice.Jobs`). `there` is whether a cleaner is alive;
+    `fails` names the clips whose voice it never gives back."""
+
+    def __init__(self, there: bool = True, fails: tuple = ()) -> None:
+        self.there, self.fails = there, set(fails)
+        self.calls: list[str] = []
+        self.asked: list[str] = []
+        self.forgotten: list[str] = []
+        self.stops: list = []
+
+    def open(self) -> bool:
+        return self.there
+
+    def ask(self, name: str, noisy: Path) -> bool:
+        self.asked.append(name)
+        self.calls.append(f'ask:{name}')
+        return True
+
+    def collect(self, name: str, target: Path, timeout: float = 0.0, stop=None) -> bool:
+        self.calls.append(f'collect:{name}')
+        self.stops.append(stop)
+        if int(name.rsplit('-', 1)[1]) in self.fails:
+            return False
+        Path(target).write_bytes(b'cleaned')
+        return True
+
+    def forget(self, name: str) -> None:
+        self.forgotten.append(name)
 
 
 class Steps:
     """Fakes for every step, recording the order they were called in. `fail` maps (step, clip number) to a word;
-    `no_poster` names the clips whose poster ffmpeg leaves unwritten while saying it succeeded; `lost_clock` names
-    the clips whose section came back with its clock restarted at zero."""
+    `no_poster` and `no_preview` name the clips whose poster or small copy ffmpeg leaves unwritten while saying it
+    succeeded; `lost_clock` names the clips whose section came back with its clock restarted at zero; `voice_off`
+    those whose cleaned voice came back off the section's clock. A clip's sound is mastered on a thread of its
+    own, beside the stages: between a `master` and the steps of other clips the order is not fixed, and no test
+    reads one."""
 
     def __init__(self, count: int = 3, fail: dict | None = None, checks: dict | None = None, no_poster: tuple = (),
-                 lost_clock: tuple = ()) -> None:
+                 lost_clock: tuple = (), no_preview: tuple = (), voice_off: tuple = (), cleaner: Cleaner | None = None,
+                 side_by_side: bool = False) -> None:
         self.calls: list[str] = []
+        self.side_by_side = side_by_side
+        self.together = threading.Barrier(count, timeout=10) if side_by_side else None
+        self.met: set[int] = set()
         self.count, self.fail, self.checks, self.no_poster = count, fail or {}, checks or {}, set(no_poster)
-        self.lost_clock = set(lost_clock)
+        self.lost_clock, self.no_preview, self.voice_off = set(lost_clock), set(no_preview), set(voice_off)
+        self.cleaner = cleaner if cleaner is not None else Cleaner()
+        self.cleaner.calls = self.calls  # one order of events for the steps and the cleaner
         self.rendered: list[Path] = []
         self.measured: list[tuple[Path, dict]] = []
         self.facts_handed: list[Path | None] = []
         self.asked: dict[int, tuple[float, float]] = {}
+        self.pictures: dict[tuple[int, bool], str | None] = {}
         self.sections: list[float] = []
         self.ranges: list[tuple[float, float]] = []
-
-    def _number(self, path: Path) -> int:
-        return int(next(part for part in reversed(path.parts) if part.startswith('clip-')).split('-')[1].split('.')[0])
+        self.framed: list[tuple[Path, float, float]] = []
+        self.mastered: dict[int, tuple[Path, bool]] = {}
+        self.sounds: dict[int, Path] = {}
+        self.previews: list[Path] = []
 
     def _maybe_fail(self, step: str, path: Path) -> None:
-        self.calls.append(f'{step}:{self._number(path)}')
-        word = self.fail.get((step, self._number(path)))
+        self.calls.append(f'{step}:{clip_number(path)}')
+        word = self.fail.get((step, clip_number(path)))
         if word:
             raise Failed(word)
 
     def patches(self) -> list:
         def fetch_section(video, start, end, target, proxy, **kw):
+            target = Path(target)
             self.facts_handed.append(kw.get('facts'))
-            self.asked[self._number(Path(target))] = (start, end)
-            self._maybe_fail('fetch', Path(target))
-            Path(target).write_bytes(b'section')
+            self.asked[clip_number(target)] = (start, end)
+            self.pictures[(clip_number(target), is_small(target))] = kw.get('picture')
+            self._maybe_fail('small' if is_small(target) else 'fetch', target)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'section')
 
         def span(media, **_):
-            """ffprobe's start and "duration" of a section: begun LEAD before its asked start, and ended where asked."""
-            number = self._number(Path(media))
+            """ffprobe's start and "duration" of a section: begun before its asked start, and ended where asked."""
+            media = Path(media)
+            number = clip_number(media)
             start, end = self.asked[number]
+            if is_small(media):
+                return start - SMALL_LEAD, end + 0.1
             if number in self.lost_clock:
                 return -0.007, end - start + LEAD
             return start - LEAD, end + 0.1
@@ -75,26 +135,53 @@ class Steps:
             self.ranges.append((first, last))
             return 10, 150
 
-        def render(source, target, layout, framing, intervals, captions, work, tight, **kw):
-            Path(target).write_bytes(b'half a clip')  # what ffmpeg leaves behind when it stops partway
-            self.rendered.append(Path(target))
-            self._maybe_fail('render', Path(target))
-            kw['progress'](0.5)
-            Path(target).write_bytes(b'x' * 1000)
+        def frame(media, start, end, width, height, folder, **_):
+            media = Path(media)
+            if self.together is not None and clip_number(media) not in self.met:
+                self.met.add(clip_number(media))
+                self.together.wait()  # passes only once every clip's presenter is being looked for at the same moment
+            self.framed.append((media, round(start, 3), round(end, 3)))
+            self._maybe_fail('frame-small' if is_small(media) else 'frame', media)
+            return {'follow': [0, 0, 1214, 2160], 'mode': 'stationary'}
+
+        def accept(noisy, cleaned, target):
+            if clip_number(Path(target)) in self.voice_off:
+                raise Failed('voice-off')
+            Path(target).write_bytes(b'the voice')
+
+        def master(sound, out, intervals, chain=None, one_channel=False, **_):
+            self.mastered[clip_number(Path(out))] = (Path(sound), one_channel)
+            self._maybe_fail('master', Path(out))
+            Path(out).write_bytes(b'the sound')
+
+        def render(source, target, layout, framing, intervals, captions, work, tight, *, sound, preview=None, progress, **_):
+            target = Path(target)
+            target.write_bytes(b'half a clip')  # what ffmpeg leaves behind when it stops partway
+            self.rendered.append(target)
+            self.sounds[clip_number(target)] = Path(sound)
+            self._maybe_fail('render', target)
+            progress(0.5)
+            target.write_bytes(b'x' * 1000)
+            if preview is not None:
+                self.previews.append(Path(preview))
+                if clip_number(target) not in self.no_preview:
+                    Path(preview).write_bytes(b'small copy')
 
         def measure(video, **kw):
             self.measured.append((Path(video), kw))
-            return {'n': self._number(Path(video)), 'duration': 68.4}
+            return {'n': clip_number(Path(video)), 'duration': 68.4}
 
         def poster(args, **_):
             self._maybe_fail('poster', Path(args[-1]))
-            if self._number(Path(args[-1])) not in self.no_poster:
+            if clip_number(Path(args[-1])) not in self.no_poster:
                 Path(args[-1]).write_bytes(b'jpg')
 
         def verdict(measured):
-            return self.checks.get(measured['n'], [])
+            return list(self.checks.get(measured['n'], []))
 
-        return [
+        # one at a time here, so the order of the calls is the order asked; `side_by_side` keeps the service's own numbers
+        in_turn = [] if self.side_by_side else [mock.patch.object(kind, 'FETCHED_AT_ONCE', 1), mock.patch.object(kind, 'LIGHT_AT_ONCE', 1)]
+        return in_turn + [
             mock.patch.object(kind.youtube, 'fetch_facts', lambda video, folder, proxy, **_: SimpleNamespace(duration=900.0, heatmap=[], words=WORDS)),
             mock.patch.object(kind.pick, 'pick', lambda *a, **k: moments(self.count)),
             mock.patch.object(kind.youtube, 'fetch_section', fetch_section),
@@ -103,13 +190,15 @@ class Steps:
             mock.patch.object(kind.media, 'probe', lambda media, **_: {'duration': 80.0, 'width': 3840, 'height': 2160, 'fps': 30.0,
                                                                        'start': 0.0, 'picture_start': 6.0}),
             mock.patch.object(kind.media, 'silences', lambda media, **_: []),
+            mock.patch.object(kind.voice, 'extract', lambda media, wav, **_: Path(wav).write_bytes(b'noisy')),
+            mock.patch.object(kind.voice, 'accept', accept),
             mock.patch.object(kind.youtube, 'words_in_section', words_in_section),
             mock.patch.object(kind.timeline, 'words_for', words_for),
             mock.patch.object(kind.timeline, 'auto_edit', lambda words, a, b: {}),
             mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: SimpleNamespace(
                 start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6)),
-            mock.patch.object(kind.framing, 'plan', lambda media, *a, **k: self._maybe_fail('frame', Path(media)) or {
-                'follow': [0, 0, 1214, 2160], 'mode': 'stationary'}),
+            mock.patch.object(kind.framing, 'plan', frame),
+            mock.patch.object(kind.render, 'master', master),
             mock.patch.object(kind.render, 'render', render),
             mock.patch.object(kind.inspect, 'measure', measure),
             mock.patch.object(kind.inspect, 'verdict', verdict),
@@ -123,7 +212,7 @@ class ClipsKindTest(unittest.TestCase):
         self.addCleanup(lambda: __import__('shutil').rmtree(self.home, ignore_errors=True))
 
     def start(self, steps: Steps, given: dict | None = None):
-        clips = kind.Clips('http://203.0.113.7:12323')
+        clips = kind.Clips('http://203.0.113.7:12323', jobs=steps.cleaner)
         given = {'link': LINK} if given is None else given
         run = Run(id='r1', kind='clips', workflow_id='w', workflow_name=None, resume_url=None, given=given,
                   plan=Plan(clips.plan(given, {})), accepted_at=0.0)
@@ -141,13 +230,36 @@ class ClipsKindTest(unittest.TestCase):
         result = clips.do(work)
         self.assertEqual([c['file'] for c in result['clips']], ['clip-1.mp4', 'clip-2.mp4', 'clip-3.mp4'])
         self.assertEqual(result['dropped'], [])
-        self.assertEqual(steps.calls[:3], ['fetch:1', 'fetch:2', 'fetch:3'])
-        self.assertLess(steps.calls.index('fetch:3'), steps.calls.index('frame:1'))
+        self.assertEqual(steps.calls[:6], ['fetch:1', 'fetch:2', 'fetch:3', 'small:1', 'small:2', 'small:3'],
+                         'the sections are asked for first: a clip cannot be made without its section')
+        self.assertLess(steps.calls.index('small:3'), steps.calls.index('frame-small:1'))
         self.assertTrue(all(s['state'] == 'done' for s in run.plan.report()['stages']))
         self.assertFalse((folder / 'work').exists(), 'working files are removed when the run ends')
-        self.assertTrue((folder / 'out' / 'clip-2.mp4').exists() and (folder / 'out' / 'clip-2.jpg').exists())
+        self.assertTrue(all((folder / 'out' / name).exists() for name in ('clip-2.mp4', 'clip-2.jpg', 'clip-2-preview.mp4')))
         first = result['clips'][0]
-        self.assertEqual((first['n'], first['seconds'], first['bytes'], first['poster']), (1, 68.4, 1000, 'clip-1.jpg'))
+        self.assertEqual((first['n'], first['seconds'], first['bytes'], first['poster'], first['preview'], first['checks']),
+                         (1, 68.4, 1000, 'clip-1.jpg', 'clip-1-preview.mp4', []))
+
+    def test_the_light_stages_work_their_clips_side_by_side_and_the_render_one_at_a_time(self):
+        # reading a section's words, finding its presenter and checking the finished clip each keep one processor
+        # busy on a server with six; the render keeps them all busy by itself
+        steps = Steps(side_by_side=True, fail={('frame-small', 2): 'no-presenter', ('frame', 2): 'no-presenter'})
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)  # the frame fake lets go only once three clips are in it together
+        self.assertEqual([c['n'] for c in result['clips']], [1, 3])
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'frame', 'why': 'no-presenter'}])
+        renders = [call for call in steps.calls if call.startswith('render:')]
+        self.assertEqual(renders, ['render:1', 'render:3'])
+        self.assertEqual(sorted(path.name for path in (folder / 'out').iterdir()),
+                         ['clip-1-preview.mp4', 'clip-1.jpg', 'clip-1.mp4', 'clip-3-preview.mp4', 'clip-3.jpg', 'clip-3.mp4'])
+        self.assertTrue(all(s['state'] == 'done' for s in run.plan.report()['stages']))
+
+    def test_a_light_stage_whose_every_clip_fails_side_by_side_still_fails_the_run_with_its_word(self):
+        steps = Steps(side_by_side=True, fail={(step, n): 'no-presenter' for n in (1, 2, 3) for step in ('frame', 'frame-small')})
+        clips, run, folder, work = self.start(steps)
+        with self.assertRaises(Failed) as failed:
+            clips.do(work)
+        self.assertEqual((failed.exception.code, run.plan.stopped_in()), ('no-presenter', 'frame'))
 
     def test_a_clip_that_fails_is_dropped_and_the_others_go_on(self):
         clips, run, folder, work = self.start(Steps(fail={('render', 2): 'ffmpeg-stopped'}))
@@ -156,7 +268,7 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'render', 'why': 'ffmpeg-stopped'}])
 
     def test_the_run_fails_where_every_clip_failed(self):
-        steps = Steps(fail={('frame', n): 'no-presenter' for n in (1, 2, 3)})
+        steps = Steps(fail={(step, n): 'no-presenter' for n in (1, 2, 3) for step in ('frame', 'frame-small')})
         clips, run, folder, work = self.start(steps)
         with self.assertRaises(Failed) as failed:
             clips.do(work)
@@ -164,25 +276,44 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(run.plan.stopped_in(), 'frame')
         self.assertFalse((folder / 'work').exists())
 
+    def test_a_section_that_cannot_be_fetched_drops_its_clip_and_the_run_fails_when_none_can(self):
+        clips, run, folder, work = self.start(Steps(fail={('fetch', 2): 'download-failed'}))
+        result = clips.do(work)
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'fetch', 'why': 'download-failed'}])
+        self.assertEqual([c['n'] for c in result['clips']], [1, 3])
+        clips, run, folder, work = self._again(Steps(fail={('fetch', n): 'download-failed' for n in (1, 2, 3)}))
+        with self.assertRaises(Failed) as failed:
+            clips.do(work)
+        self.assertEqual((failed.exception.code, run.plan.stopped_in()), ('download-failed', 'fetch'))
+
+    def _again(self, steps: Steps, given: dict | None = None):
+        """Another run in the same test: the one before it has its patches stopped, and this one a home of its own."""
+        mock.patch.stopall()
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda home=self.home: __import__('shutil').rmtree(home, ignore_errors=True))
+        return self.start(steps, given)
+
     def test_a_fatal_check_drops_the_clip_and_its_file(self):
         clips, run, folder, work = self.start(Steps(checks={1: ['loudness-off'], 3: ['no-sound']}))
         result = clips.do(work)
         self.assertEqual([(c['n'], c['checks']) for c in result['clips']], [(1, ['loudness-off']), (2, [])])
         self.assertEqual(result['dropped'], [{'n': 3, 'stage': 'inspect', 'why': 'no-sound'}])
         self.assertFalse((folder / 'out' / 'clip-3.mp4').exists())
+        self.assertFalse((folder / 'out' / 'clip-3-preview.mp4').exists(), 'nor the small copy its encode wrote beside it')
 
     def test_a_clip_is_made_among_the_working_files_and_reaches_out_only_once_it_has_passed(self):
         steps = Steps()
         clips, run, folder, work = self.start(steps)
         result = clips.do(work)
-        made = steps.rendered + [video for video, _ in steps.measured]
-        self.assertEqual(len(made), 6)
+        made = steps.rendered + [video for video, _ in steps.measured] + steps.previews + list(steps.sounds.values())
+        self.assertEqual(len(made), 12)
         for path in made:
             self.assertTrue(path.is_relative_to(folder / 'work'), path)
         self.assertEqual(sorted(path.name for path in (folder / 'out').iterdir()),
-                         ['clip-1.jpg', 'clip-1.mp4', 'clip-2.jpg', 'clip-2.mp4', 'clip-3.jpg', 'clip-3.mp4'])
-        self.assertEqual([(c['file'], c['poster'], c['bytes']) for c in result['clips']],
-                         [('clip-1.mp4', 'clip-1.jpg', 1000), ('clip-2.mp4', 'clip-2.jpg', 1000), ('clip-3.mp4', 'clip-3.jpg', 1000)])
+                         ['clip-1-preview.mp4', 'clip-1.jpg', 'clip-1.mp4', 'clip-2-preview.mp4', 'clip-2.jpg', 'clip-2.mp4',
+                          'clip-3-preview.mp4', 'clip-3.jpg', 'clip-3.mp4'])
+        self.assertEqual([(c['file'], c['poster'], c['preview'], c['bytes']) for c in result['clips']],
+                         [(f'clip-{n}.mp4', f'clip-{n}.jpg', f'clip-{n}-preview.mp4', 1000) for n in (1, 2, 3)])
 
     def test_a_dropped_clip_leaves_no_file_in_out_whatever_step_dropped_it(self):
         steps = Steps(count=5, fail={('render', 1): 'ffmpeg-stopped', ('poster', 3): 'ffmpeg-stopped'},
@@ -195,7 +326,23 @@ class ClipsKindTest(unittest.TestCase):
             {'n': 3, 'stage': 'inspect', 'why': 'ffmpeg-stopped'},  # its poster could not be made
             {'n': 4, 'stage': 'inspect', 'why': 'no-picture'},  # ffmpeg said it made the poster, and there is none
         ])
-        self.assertEqual(sorted(path.name for path in (folder / 'out').iterdir()), ['clip-5.jpg', 'clip-5.mp4'])
+        self.assertEqual(sorted(path.name for path in (folder / 'out').iterdir()), ['clip-5-preview.mp4', 'clip-5.jpg', 'clip-5.mp4'])
+
+    def test_a_clip_whose_small_copy_was_not_written_is_kept_and_names_none(self):
+        clips, run, folder, work = self.start(Steps(count=2, no_preview=(1,)))
+        result = clips.do(work)
+        self.assertEqual([(c['n'], c['preview']) for c in result['clips']], [(1, None), (2, 'clip-2-preview.mp4')])
+        self.assertTrue((folder / 'out' / 'clip-1.mp4').exists())
+
+    def test_the_picture_is_looked_at_in_the_small_copy_and_in_the_clip_itself_when_there_is_none(self):
+        steps = Steps(count=2, no_preview=(1,))
+        clips, run, folder, work = self.start(steps)
+        clips.do(work)
+        work_folder = folder / 'work'
+        self.assertEqual([(video, kw.get('checked')) for video, kw in steps.measured], [
+            (work_folder / 'clip-1' / 'clip-1.mp4', None),
+            (work_folder / 'clip-2' / 'clip-2.mp4', work_folder / 'clip-2' / 'clip-2-preview.mp4'),
+        ])
 
     def test_what_the_check_of_a_clip_says_goes_to_the_runs_tool_log(self):
         steps = Steps(count=1)
@@ -203,11 +350,111 @@ class ClipsKindTest(unittest.TestCase):
         clips.do(work)
         self.assertEqual([kw.get('log') for _, kw in steps.measured], [folder / 'tools.log'])
 
-    def test_each_section_is_fetched_from_the_facts_the_run_fetched_once(self):
+    def test_each_section_and_its_small_copy_are_fetched_from_the_facts_the_run_fetched_once(self):
         steps = Steps()
         clips, run, folder, work = self.start(steps)
         clips.do(work)
-        self.assertEqual(steps.facts_handed, [kind.youtube.facts_file(folder / 'work')] * 3)
+        self.assertEqual(steps.facts_handed, [kind.youtube.facts_file(folder / 'work')] * 6)
+
+    def test_a_run_fetches_4k_unless_it_is_asked_for_the_faster_picture(self):
+        for given, lines in (({}, 2160), ({'quality': 'max'}, 2160), ({'quality': 'fast'}, 1440), ({'quality': 'ultra'}, 2160), ({'quality': 7}, 2160)):
+            with self.subTest(given=given):
+                steps = Steps(count=1)
+                clips, run, folder, work = self._again(steps, {'link': LINK, 'count': 1, **given})
+                clips.do(work)
+                self.assertEqual(steps.pictures[(1, False)], kind.youtube.section_picture(lines))
+                self.assertIn(f'[height<={lines}]', steps.pictures[(1, False)])
+                self.assertEqual(steps.pictures[(1, True)], kind.youtube.SMALL_PICTURE, 'the small copy is the same whatever the clip is cut from')
+
+    def test_the_presenter_is_found_on_the_small_copy_on_its_own_clock(self):
+        steps = Steps(count=1)
+        clips, run, folder, work = self.start(steps)
+        clips.do(work)
+        # the section's file begins 7.3 s before the asked start and the small copy's 2.1 s before it, so the
+        # clip's stretch (6.0 to 76.0 s of the section) lies 5.2 s earlier in the small copy
+        self.assertEqual(steps.framed, [(folder / 'work' / 'clip-1' / kind.SMALL / 'src.mkv', 0.8, 70.8)])
+
+    def test_a_small_copy_that_fails_or_shows_no_presenter_sends_the_look_to_the_section(self):
+        for fail in ({('small', 1): 'download-failed'}, {('frame-small', 1): 'no-presenter'}):
+            with self.subTest(fail=fail):
+                steps = Steps(count=1, fail=fail)
+                clips, run, folder, work = self._again(steps)
+                result = clips.do(work)
+                self.assertEqual([c['n'] for c in result['clips']], [1], 'the clip is not lost with its small copy')
+                self.assertEqual(steps.framed[-1], (folder / 'work' / 'clip-1' / 'src.mkv', 6.0, 76.0))
+                self.assertEqual(json.loads((folder / 'clips.json').read_text(encoding='utf-8'))[0]['framed_on'], 'section')
+
+    def test_each_sections_voice_is_handed_over_before_any_render_and_used_when_it_is_back(self):
+        steps = Steps()
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)
+        self.assertEqual(steps.cleaner.asked, ['r1-1', 'r1-2', 'r1-3'])
+        self.assertLess(steps.calls.index('ask:r1-3'), steps.calls.index('render:1'), 'the cleaner works while the earlier stages do')
+        self.assertLess(steps.calls.index('collect:r1-2'), steps.calls.index('render:2'))
+        self.assertEqual(steps.mastered, {n: (folder / 'work' / f'clip-{n}' / 'voice.wav', True) for n in (1, 2, 3)},
+                         'from the cleaned voice, which is on one channel')
+        self.assertEqual([c['checks'] for c in result['clips']], [[], [], []])
+
+    def test_each_clips_sound_is_mastered_ahead_of_its_render_and_given_to_it_ready(self):
+        steps = Steps()
+        clips, run, folder, work = self.start(steps)
+        clips.do(work)
+        for n in (1, 2, 3):
+            self.assertLess(steps.calls.index(f'master:{n}'), steps.calls.index(f'render:{n}'))
+        self.assertLess(steps.calls.index('ask:r1-3'), steps.calls.index('master:1'), 'no sound is mastered before every section has its words')
+        self.assertEqual(steps.sounds, {n: folder / 'work' / f'clip-{n}' / 'sound.wav' for n in (1, 2, 3)})
+
+    def test_a_clip_whose_sound_cannot_be_mastered_is_dropped_where_its_render_would_start(self):
+        clips, run, folder, work = self.start(Steps(fail={('master', 2): 'ffmpeg-stopped'}))
+        result = clips.do(work)
+        self.assertEqual(result['dropped'], [{'n': 2, 'stage': 'render', 'why': 'ffmpeg-stopped'}])
+        self.assertEqual([c['n'] for c in result['clips']], [1, 3])
+
+    def test_a_run_that_ends_early_stops_waiting_for_voices_and_leaves_no_work_behind(self):
+        class Silent(Cleaner):
+            """A cleaner that never answers: a voice is waited for until the wait is told the run has ended."""
+
+            def collect(self, name, target, timeout=0.0, stop=None):
+                self.stops.append(stop)
+                return not stop.wait(30)
+
+        steps = Steps(cleaner=Silent(), fail={(step, n): 'no-presenter' for n in (1, 2, 3) for step in ('frame', 'frame-small')})
+        clips, run, folder, work = self.start(steps)
+        began = time.monotonic()
+        with self.assertRaises(Failed):
+            clips.do(work)
+        self.assertLess(time.monotonic() - began, 10, 'the run did not sit out a voice nobody will use')
+        self.assertTrue(all(stop.is_set() for stop in steps.cleaner.stops), 'every wait was told the run had ended')
+        self.assertEqual([thread.name for thread in threading.enumerate() if thread.name.startswith('clip-sound')], [])
+        self.assertFalse(any(call.startswith(('render:', 'master:')) for call in steps.calls))
+        self.assertFalse((folder / 'work').exists())
+
+    def test_a_voice_that_does_not_come_back_or_is_off_the_clock_costs_the_clip_its_cleaning_alone(self):
+        steps = Steps(cleaner=Cleaner(fails=(2,)), voice_off=(3,))
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)
+        self.assertEqual(result['dropped'], [])
+        self.assertEqual([(c['n'], c['checks']) for c in result['clips']],
+                         [(1, []), (2, [kind.VOICE_AS_RECORDED]), (3, [kind.VOICE_AS_RECORDED])])
+        source = lambda n: (folder / 'work' / f'clip-{n}' / 'src.mkv', False)  # noqa: E731
+        self.assertEqual((steps.mastered[2], steps.mastered[3]), (source(2), source(3)), 'mastered from the section\'s own sound')
+        kept = json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+        self.assertEqual([clip['voice'] for clip in kept], ['cleaned', 'as-recorded', 'as-recorded'])
+
+    def test_a_server_with_no_cleaner_asks_nothing_waits_for_nothing_and_says_so(self):
+        steps = Steps(count=2, cleaner=Cleaner(there=False))
+        clips, run, folder, work = self.start(steps)
+        result = clips.do(work)
+        self.assertEqual(steps.cleaner.asked, [])
+        self.assertFalse(any(call.startswith('collect:') for call in steps.calls))
+        self.assertEqual([c['checks'] for c in result['clips']], [[kind.VOICE_AS_RECORDED]] * 2)
+
+    def test_nothing_of_a_run_is_left_with_the_cleaner_however_the_run_ends(self):
+        steps = Steps(fail={('render', n): 'ffmpeg-stopped' for n in (1, 2, 3)})
+        clips, run, folder, work = self.start(steps)
+        with self.assertRaises(Failed):
+            clips.do(work)
+        self.assertEqual(sorted(set(steps.cleaner.forgotten)), ['r1-1', 'r1-2', 'r1-3'])
 
     def test_the_words_are_placed_by_where_the_section_begins_in_the_videos_clock(self):
         steps = Steps(count=1)  # the moment runs from 30 s to 100 s of the video, so its section is asked from 24 s
@@ -227,14 +474,15 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(len(steps.sections), 2, 'no word of the video was placed on a clock nobody can read')
 
     def test_what_each_clip_was_made_from_stays_with_the_run_on_this_server(self):
-        steps = Steps(count=2, fail={('frame', 2): 'no-presenter'})
+        steps = Steps(count=2, fail={('frame', 2): 'no-presenter', ('frame-small', 2): 'no-presenter'})
         clips, run, folder, work = self.start(steps)
         clips.do(work)
         written = (folder / 'clips.json').read_text(encoding='utf-8')
         first, second = json.loads(written)
         self.assertEqual(first, {
-            'n': 1, 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'begins': 16.7, 'picture_from': 6.0,
-            'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'checks': [], 'dropped': None,
+            'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'begins': 16.7, 'picture_from': 6.0,
+            'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
+            'voice': 'cleaned', 'checks': [], 'dropped': None,
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'no-presenter'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')

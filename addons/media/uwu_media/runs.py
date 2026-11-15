@@ -26,8 +26,9 @@ from .reporting import LOG, utc
 # Matched whole (`fullmatch`): a pattern's `$` also matches before a final line break, which would let one through.
 RUN_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 ERROR_CODE = re.compile(r'[a-z0-9-]{1,40}')
-OUT_FILE = re.compile(r'clip-[1-9]\.(?:mp4|jpg)')
-"""What a run may hand out: a finished clip and its poster, named by the run, never by what it was asked."""
+OUT_FILE = re.compile(r'clip-[1-9](?:\.mp4|\.jpg|-preview\.mp4)')
+"""What a run may hand out: a finished clip, its poster, and the small copy of it a page plays, named by the
+run, never by what it was asked."""
 MAX_WAITING = 20
 MAX_REMEMBERED = 200
 """How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or

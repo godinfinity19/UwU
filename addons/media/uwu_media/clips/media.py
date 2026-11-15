@@ -101,9 +101,11 @@ def span(media: Path, *, log: Path | None = None) -> tuple[float, float]:
     return _seconds(said.get('start_time')) or 0.0, length
 
 
-def normalise(source: Path, target: Path, *, log: Path | None = None) -> None:
-    """Copy the streams with the earliest timestamp at zero, so every later step shares one clock."""
-    run(FFMPEG + ['-i', str(source), '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', '-avoid_negative_ts', 'make_zero', str(target)], log=log)
+def normalise(source: Path, target: Path, *, sound: bool = True, log: Path | None = None) -> None:
+    """Copy the streams with the earliest timestamp at zero, so every later step shares one clock. `sound` is
+    False for a file that holds a picture alone (a clip's small copy)."""
+    streams = ['-map', '0:v:0', *(['-map', '0:a:0'] if sound else [])]
+    run(FFMPEG + ['-i', str(source), *streams, '-c', 'copy', '-avoid_negative_ts', 'make_zero', str(target)], log=log)
 
 
 def extract_wav(media: Path, wav: Path, *, log: Path | None = None) -> None:

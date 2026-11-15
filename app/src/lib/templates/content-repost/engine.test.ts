@@ -20,6 +20,7 @@ import {
 } from './engine';
 import filesDocument from './n8n-files-workflow.json';
 import runDocument from './n8n-workflow.json';
+import { CLIPS_QUALITIES } from './quality';
 
 /**
  * The template's calls to the engine, at their boundary: a fake `fetch` plays the engine, and each assertion
@@ -220,39 +221,49 @@ describe('hasRunWorkflow', () => {
 describe('askToStart', () => {
   it('knocks on the start door with a token for a run, and sends the video’s own address, never a key', async () => {
     respond(() => json({ runId: '42', status: 'queued', stages: ['fetch-info', 'pick', 'store'] }, 202));
-    expect(await askToStart(door, VIDEO)).toEqual({ ok: true, value: { runId: '42' } });
+    expect(await askToStart(door, VIDEO, 'max')).toEqual({ ok: true, value: { runId: '42' } });
 
     expect(calls[0]?.url).toBe(doorUrl('Run requested'));
     expect(calls[0]?.init?.method).toBe('POST');
-    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}` } });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max' } });
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
   });
 
+  it('says which picture the run is to fetch, in the media service’s own word', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    await askToStart(door, VIDEO, 'fast');
+    expect(bodyOf(calls[0])).toMatchObject({ input: { quality: 'fast' } });
+    // the words the service reads a run's quality by (`kinds/clips.py`)
+    const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
+    expect(kind).toContain("QUALITY_LINES = {'max': 2160, 'fast': 1440}");
+    expect(CLIPS_QUALITIES).toEqual(['max', 'fast']);
+  });
+
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
-    expect(await askToStart(door, VIDEO)).toEqual({ ok: true, value: { runId: '1234' } });
+    expect(await askToStart(door, VIDEO, 'max')).toEqual({ ok: true, value: { runId: '1234' } });
 
     respond(() => json({ runId: '../1234' }, 202));
-    expect((await askToStart(door, VIDEO)).ok).toBe(false);
+    expect((await askToStart(door, VIDEO, 'max')).ok).toBe(false);
     respond(() => json({ status: 'queued' }, 202));
-    expect((await askToStart(door, VIDEO)).ok).toBe(false);
+    expect((await askToStart(door, VIDEO, 'max')).ok).toBe(false);
   });
 
   it('sends nothing for an id that is not a video’s', async () => {
     respond(() => json({ runId: '42' }, 202));
     for (const id of ['dQw4w9WgXc', 'dQw4w9WgXc&', `${VIDEO}&list=x`, '']) {
-      expect((await askToStart(door, id)).ok).toBe(false);
+      expect((await askToStart(door, id, 'max')).ok).toBe(false);
     }
     expect(calls).toHaveLength(0);
   });
 
   it('answers a refused token and a missing door as values', async () => {
     respond(() => json({ message: 'Authorization data is wrong!' }, 403));
-    expect(await askToStart(door, VIDEO)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Authorization data is wrong!' } });
+    expect(await askToStart(door, VIDEO, 'max')).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Authorization data is wrong!' } });
 
     respond(() => json({ message: 'The requested webhook "POST uwu/content-repost" is not registered.' }, 404));
-    expect(await askToStart(door, VIDEO)).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
+    expect(await askToStart(door, VIDEO, 'max')).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
   });
 });
 
@@ -280,12 +291,33 @@ describe('askAboutRun', () => {
         error: null,
         progress: REPORT,
         clips: [
-          { n: 1, seconds: 74.2, bytes: 31_457_280, checks: [] },
-          { n: 3, seconds: 88, bytes: 40_000_000, checks: ['loudness-off'] },
+          { n: 1, seconds: 74.2, bytes: 31_457_280, checks: [], preview: false },
+          { n: 3, seconds: 88, bytes: 40_000_000, checks: ['loudness-off'], preview: false },
         ],
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
       },
     });
+  });
+
+  it('says a clip has a small copy to watch only when the run names that clip’s own', async () => {
+    const clip = { seconds: 70, bytes: 60_000_000, checks: [] };
+    respond(() =>
+      json({
+        ...succeededView,
+        result: {
+          clips: [
+            { ...clip, n: 1, preview: 'clip-1-preview.mp4' },
+            { ...clip, n: 2, preview: null },
+            { ...clip, n: 3, preview: 'clip-1-preview.mp4' },
+            { ...clip, n: 4, preview: '../clip-4-preview.mp4' },
+          ],
+        },
+      }),
+    );
+    const res = await askAboutRun(door, '42');
+    expect(res.ok && res.value.clips.map((c) => c.preview)).toEqual([true, false, false, false]);
+    // the name itself is never kept
+    expect(JSON.stringify(res)).not.toContain('preview.mp4');
   });
 
   it('takes a run that failed with its plain error', async () => {
@@ -606,10 +638,13 @@ describe('askForClip', () => {
 });
 
 describe('clipTypeOf', () => {
-  it('names a clip a video and its poster a picture, and nothing else', () => {
+  it('names a clip and its small copy a video and its poster a picture, and nothing else', () => {
     expect(clipTypeOf('clip-1.mp4')).toBe('video/mp4');
     expect(clipTypeOf('clip-9.jpg')).toBe('image/jpeg');
-    for (const name of ['clip-0.mp4', 'clip-10.jpg', 'clip-1.MP4', 'clip-1.mp4 ', 'clip-1.jpeg', 'poster.jpg', '']) {
+    expect(clipTypeOf('clip-4-preview.mp4')).toBe('video/mp4');
+    const refused = ['clip-0.mp4', 'clip-10.jpg', 'clip-1.MP4', 'clip-1.mp4 ', 'clip-1.jpeg', 'poster.jpg', '',
+      'clip-1-preview.jpg', 'clip-0-preview.mp4', 'clip-1-preview', 'clip-1-preview.mp4x', 'clip-1-preview-preview.mp4', 'clip-1.mp4-preview.mp4'];
+    for (const name of refused) {
       expect(clipTypeOf(name)).toBeNull();
     }
   });
@@ -629,6 +664,6 @@ describe('the doors, as the two workflow documents open them', () => {
   it('belong to the run workflow the install names, as the add-on imports it', () => {
     expect(runDocument.name).toBe(RUN_WORKFLOW_NAME);
     expect(fromRepo('addons/media/install/install.sh')).toMatch(new RegExp(`^WORKFLOW_ID=${RUN_WORKFLOW_ID}\\r?$`, 'm'));
-    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("OUT_FILE = re.compile(r'clip-[1-9]\\.(?:mp4|jpg)')");
+    expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("OUT_FILE = re.compile(r'clip-[1-9](?:\\.mp4|\\.jpg|-preview\\.mp4)')");
   });
 });
