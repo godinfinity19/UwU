@@ -42,6 +42,8 @@
  * It needs the app served with the preview switched on:
  *   UWU_DESIGN_PREVIEW=1 npx next start -p 3100 &
  *   npm run ui:check
+ * and built with the two Supabase placeholders `.github/workflows/ui.yml` sets: the pages group stops at once
+ * on a build that has none (`buildWithoutSettings`).
  *
  * Environment:
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
@@ -1268,9 +1270,36 @@ function annotate(level, title, lines) {
   console.log(`::${level} title=${escapeCommand(title, true)}::${escapeCommand(shown.join('\n'))}`);
 }
 
+/**
+ * A build made without Supabase settings answers the preview's own server actions with a 500, and the pages
+ * group then reports one at every width of the workflows page: sixteen findings that say nothing of the
+ * product, met twice (ISSUES ME-95, ME-111). The app says of itself whether it has them (`/api/health`), so the
+ * pages group asks before it looks at a page. An app that does not answer the question is measured as it is.
+ *
+ * @returns {Promise<string | null>} why the pages group will not run on this build, or null when it will
+ */
+async function buildWithoutSettings() {
+  const health = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(NAVIGATION_TIMEOUT_MS) })
+    .then((response) => response.json())
+    .catch(() => null);
+  if (health?.supabaseConfigured !== false) return null;
+  return (
+    `The app at ${BASE} was built without Supabase settings, so its preview pages get a 500 from their own server. ` +
+    'Build it with the two placeholders .github/workflows/ui.yml sets (NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY), then start it again.'
+  );
+}
+
 async function main() {
   const chosen = ONLY ? Object.entries(GROUPS).filter(([name]) => name === ONLY) : Object.entries(GROUPS);
   if (chosen.length === 0) throw new Error(`UI_CHECK_ONLY must be one of ${Object.keys(GROUPS).join(', ')}`);
+  const refused = chosen.some(([name]) => name === 'pages') ? await buildWithoutSettings() : null;
+  if (refused) {
+    // said and counted as a failure, not thrown: nothing was measured, and there is no stack worth reading
+    console.error(`✘ ${refused}`);
+    annotate('error', 'UI check stopped', [refused]);
+    process.exitCode = 1;
+    return;
+  }
   const browser = await launch();
   let failed = 0;
   /** @type {string[]} */
