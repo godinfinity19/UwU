@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
-import { MAX_ANSWER_BYTES, appSecretProof, graphCall, graphErrorOf } from './graph'
+import { MAX_ANSWER_BYTES, appSecretProof, graphCall, graphErrorOf, metaLogLine } from './graph'
 
 /**
  * Tested at its boundary: a fake `fetch` plays Meta. What is pinned is what every publishing call relies on —
@@ -59,6 +59,24 @@ describe('graphErrorOf — what Meta’s refusal means for the caller', () => {
       'The video is too long.',
     )
     expect(graphErrorOf(502, 'Bad gateway\nupstream')).toEqual({ kind: 'rejected', status: 502, code: null, detail: 'Bad gateway' })
+  })
+})
+
+describe('metaLogLine — what of a Meta refusal the server’s log keeps (ADR-108)', () => {
+  it('keeps Meta’s own words, with the status and the code when Meta gave them', () => {
+    expect(metaLogLine({ kind: 'rejected', status: 400, code: 352, detail: 'The video format is not supported.' })).toBe(
+      'rejected (HTTP 400, code 352): The video format is not supported.',
+    )
+    expect(metaLogLine({ kind: 'rejected', status: 502, code: null, detail: 'Bad gateway' })).toBe('rejected (HTTP 502): Bad gateway')
+    expect(metaLogLine({ kind: 'permission', detail: 'Requires instagram_content_publish' })).toBe('permission: Requires instagram_content_publish')
+    expect(metaLogLine({ kind: 'malformed', detail: 'Meta answered with a body that is not JSON.' })).toBe(
+      'malformed: Meta answered with a body that is not JSON.',
+    )
+  })
+
+  it('never keeps the line of a request that did not reach Meta, which may carry its address', () => {
+    const address = 'https://graph.facebook.com/v25.0/555?fields=status&marker=kept-out-of-the-log'
+    expect(metaLogLine({ kind: 'unreachable', detail: `connection lost: ${address}` })).toBe('unreachable')
   })
 })
 

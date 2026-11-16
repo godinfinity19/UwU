@@ -148,4 +148,21 @@ describe('GET /auth/facebook/callback', () => {
     state.exchangeCode.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 100, detail: 'used' } });
     expect(landedOn(await call(`code=c&state=${STATE}`))).toBe('https://dashboard.example.com/publishing?meta=failed');
   });
+
+  it('writes Meta’s words for a code or a list of Pages it refused to the server’s log, never those of a call that did not arrive', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const used = 'This authorization code has been used';
+    state.exchangeCode.mockResolvedValueOnce({ ok: false, error: { kind: 'rejected', status: 400, code: 100, detail: used } });
+    await call(`code=c&state=${STATE}`);
+    state.listPages.mockResolvedValueOnce({ ok: false, error: { kind: 'rejected', status: 400, code: 100, detail: 'Unsupported get request' } });
+    await call(`code=c&state=${STATE}`);
+    const address = 'https://graph.facebook.com/v25.0/me/accounts?marker=kept-out-of-the-log';
+    state.listPages.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: `connection lost: ${address}` } });
+    await call(`code=c&state=${STATE}`);
+    const lines = logged.mock.calls.flat().join('\n');
+    expect(lines).toMatch(/code was not exchanged: rejected \(HTTP 400, code 100\): This authorization code has been used/);
+    expect(lines).toMatch(/Pages were not listed: rejected \(HTTP 400, code 100\): Unsupported get request/);
+    expect(lines).toMatch(/Pages were not listed: unreachable$/m);
+    expect(lines).not.toContain('kept-out-of-the-log');
+  });
 });

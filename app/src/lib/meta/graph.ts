@@ -82,6 +82,20 @@ export function graphErrorOf(status: number, text: string): MetaError {
   return { kind: 'rejected', status, code: code ?? null, detail };
 }
 
+/**
+ * A Meta refusal as the server's log keeps it (ADR-108): Meta's own words, with the status and the code when Meta
+ * gave them. A request that never reached Meta keeps its kind only: its line is the fetch's, which may carry the
+ * address, and a read's address carries its token. Every line that logs a `MetaError` is written by it.
+ */
+export function metaLogLine(error: MetaError): string {
+  if (error.kind === 'unreachable') return 'unreachable';
+  if (error.kind === 'rejected') {
+    const code = error.code === null ? '' : `, code ${error.code}`;
+    return `rejected (HTTP ${error.status}${code}): ${error.detail}`;
+  }
+  return `${error.kind}: ${error.detail}`;
+}
+
 const toHex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
 /** `appsecret_proof`: HMAC-SHA256 of the token under the app's secret, as Meta asks for it. Exported for its tests. */

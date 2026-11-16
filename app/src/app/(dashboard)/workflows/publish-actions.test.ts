@@ -291,6 +291,26 @@ describe('publishClip', () => {
     expect(next.ok && next.value.outcomes.find((outcome) => outcome.accountId === PAGE)).toMatchObject({ key: 'pub.err.expired' });
   });
 
+  it('writes Meta’s words for a clip it refused to the server’s log, and only our words to its row', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const words = 'The video format is not supported. Please check spec for supported codec formats';
+    state.meta.startInstagramReel.mockResolvedValueOnce({ ok: false, error: { kind: 'rejected', status: 400, code: 352, detail: words } });
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [INSTAGRAM], caption: '' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.rejected' }] } });
+    expect(logged.mock.calls.flat().join(' ')).toMatch(/not sent to instagram: rejected \(HTTP 400, code 352\): The video format is not supported/);
+    expect(JSON.stringify(rowsOf('publications'))).not.toContain('supported');
+  });
+
+  it('writes a clip that never reached Meta to the server’s log by its kind only', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const address = 'https://rupload.facebook.com/video-upload/v25.0/555?marker=kept-out-of-the-log';
+    state.meta.publishPageReel.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: `connection lost: ${address}` } });
+    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: '' });
+    const line = logged.mock.calls.flat().join(' ');
+    expect(line).toMatch(/not sent to facebook: unreachable/);
+    expect(line).not.toContain('kept-out-of-the-log');
+  });
+
   it('refuses a clip the run did not make', async () => {
     const res = await publishClip({ runId: RUN, clip: 7, accountIds: [PAGE], caption: '' });
     expect(res).toMatchObject({ ok: false, key: 'clips.err.notFound' });
@@ -352,6 +372,53 @@ describe('advancePublications', () => {
     state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'processing', permalink: null, reason: null } });
     await advancePublications(RUN);
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', permalink: null, published_at: null });
+  });
+
+  it('writes Meta’s words for a Reel status it would not give to the server’s log, and leaves it processing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication({ account_id: PAGE, container_id: null, external_id: '555' })];
+    const words = "Unsupported get request. Object with ID '555' does not exist";
+    state.meta.pageReelProgress.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 100, detail: words } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', permalink: null });
+    expect(logged.mock.calls.flat().join(' ')).toMatch(/Reel 555 could not be read from Meta: rejected \(HTTP 400, code 100\): Unsupported get request/);
+  });
+
+  it('marks an Instagram container Meta could not process as failed, and writes Meta’s words to the server’s log only', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    const words = 'Error: Media upload has failed with error code 2207026';
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'ERROR', detail: words } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(logged.mock.calls.flat().join(' ')).toMatch(/Instagram container 9001: ERROR, Error: Media upload has failed with error code 2207026/);
+    expect(JSON.stringify(rowsOf('publications'))).not.toContain('2207026');
+  });
+
+  it('writes an Instagram container Meta would not say anything about to the server’s log, and leaves it processing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({
+      ok: false,
+      error: { kind: 'rejected', status: 400, code: 100, detail: 'Unsupported get request' },
+    });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing' });
+    expect(logged.mock.calls.flat().join(' ')).toMatch(
+      /Instagram container 9001 could not be read from Meta: rejected \(HTTP 400, code 100\): Unsupported get request/,
+    );
+  });
+
+  it('marks a container Meta would not publish as failed, and writes Meta’s words to the server’s log only', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    const words = 'The Instagram account is restricted from publishing';
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 400, code: 9004, detail: words } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(logged.mock.calls.flat().join(' ')).toMatch(/Instagram container 9001 was not published by Meta: rejected \(HTTP 400, code 9004\): The Instagram account/);
+    expect(JSON.stringify(rowsOf('publications'))).not.toContain('restricted');
   });
 });
 
