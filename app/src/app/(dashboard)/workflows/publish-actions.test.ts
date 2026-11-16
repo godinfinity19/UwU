@@ -62,7 +62,7 @@ vi.mock('@/lib/meta/reels', async (importOriginal) => ({
   ...state.meta,
 }));
 
-const { advancePublications, publishClip, readPublishing } = await import('./publish-actions');
+const { advancePublications, publishClip, readDestinations, readPublishing } = await import('./publish-actions');
 
 const connection: Row = {
   id: CONN,
@@ -295,5 +295,18 @@ describe('readPublishing', () => {
     expect(shown).not.toContain('sealed(');
     expect(shown).not.toContain('their-token');
     expect(res.ok && res.value.accounts.map((shownAccount) => shownAccount.id)).toEqual([PAGE, INSTAGRAM]);
+  });
+});
+
+describe('readDestinations', () => {
+  it('lets any member read the organisation’s own accounts before a run exists, and hands out no token', async () => {
+    state.role = 'viewer';
+    const res = await readDestinations();
+    expect(res.ok && res.value.accounts.map((shownAccount) => shownAccount.id)).toEqual([PAGE, INSTAGRAM]);
+    const shown = JSON.stringify(res);
+    expect(shown).not.toContain('page-token');
+    expect(shown).not.toContain('sealed(');
+    expect(shown).not.toContain('Someone else');
+    expectEveryQueryScoped();
   });
 });

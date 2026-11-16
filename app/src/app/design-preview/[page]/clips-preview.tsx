@@ -3,21 +3,23 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import { CLIPS_FAILED, CLIPS_RUNNING, clipsStages, fixtureRunId } from '@/lib/workspace/fixtures';
+import { CLIPS_FAILED, CLIPS_RUNNING, clipsStages, FIXTURE_INSTAGRAM_ACCOUNT, FIXTURE_PAGE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
 import type { ClipsRunView } from '@/app/(dashboard)/workflows/clips-actions';
 import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-model';
-import { ClipsModule } from '@/app/(dashboard)/workflows/clips-module';
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
+import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
 
 /**
- * The clips module (ADR-113) on the fixture's content-repost install (`lib/workspace/fixtures.ts`), each run
- * answered here instead of by its server: one waiting its turn and one rendering in the queue; in the processed
- * videos, one finished with two clips and one left out, one stopped while reading its video, and one whose
- * engine no longer takes the run key, with the control that sets clips up again. Both n8n connections answer
- * that their engines hold the clips workflow; the other one is not set up. The fixture's two server checks are
- * linked to the same install, as they would be, and are not listed. `?role=viewer` shows what a viewer gets;
- * `?state=empty` is an organization with no engine clips can be made on.
+ * Long to Shorts, the workflow's page (ADR-114), on the fixture's content-repost install
+ * (`lib/workspace/fixtures.ts`), each run answered here instead of by its server: one waiting its turn and one
+ * rendering in the queue; in the processed videos, one finished with two clips and one left out, one stopped
+ * while reading its video, and one whose engine no longer takes the run key, with the control that sets clips
+ * up again. Three of the videos kept their title and picture, one of them titled in Arabic; the two older ones
+ * kept neither. Both n8n connections answer that their engines hold the workflow; the other one is not set up.
+ * The fixture's two server checks are linked to the same install, as they would be, and are not listed.
+ * `?role=viewer` shows what a viewer gets; `?state=empty` is an organization with no engine clips can be made
+ * on. A start answers with the fixture's waiting run, so the window shows a run with one ahead of it.
  */
 
 const QUEUED = fixtureRunId(12);
@@ -67,8 +69,8 @@ function answerFor(runId: string, read: number): ClipsAnswer {
   }
 }
 
-const PAGE_ACCOUNT = 'a0000000-0000-4000-8000-000000000001';
-const INSTAGRAM_ACCOUNT = 'a0000000-0000-4000-8000-000000000002';
+const PAGE_ACCOUNT = FIXTURE_PAGE_ACCOUNT;
+const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
 
 /** The fixture organisation publishes to a Page and the Instagram account linked to it: clip 1 is up on the Page and on its way to Instagram. */
 const PUBLISHING: RunPublishing = {
@@ -122,6 +124,9 @@ function previewSource(): ClipsSource {
       publish: async ({ accountIds }) => ok({ outcomes: accountIds.map((accountId) => ({ accountId, status: 'processing' as const, key: null })) }),
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
     },
+    start: async () => ok({ runId: QUEUED }),
+    destinations: async () => ok({ accounts: PUBLISHING.accounts }),
+    picture: () => STILL,
   };
 }
 
@@ -131,11 +136,11 @@ function previewSource(): ClipsSource {
  */
 export const PREVIEW_CLIPS_SOURCE = previewSource();
 
-/** The module as the Workflows page opens it, every run of the fixture's install answered here rather than by a server. */
+/** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
 export function ClipsPreview(): JSX.Element {
   return (
     <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
-      <ClipsModule openRun={null} />
+      <LongToShortsView openRun={null} autoTour={false} />
     </ClipsSourceProvider>
   );
 }

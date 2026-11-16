@@ -3,19 +3,19 @@ import type { BuildState } from '@/lib/engines/registry';
 /**
  * ── The social platforms clips are published to: built or soon ─────────────
  *
- * The Publishing page draws one tile per platform here (ADR-113, the owner's
- * Miro board, frame 01), and its "Soon" badge asks this file, never a page
- * (ADR-058). Only platforms the roadmap names are listed: the board's own rule
- * is never to claim a capability that is not verified, and a tile marked
- * "Soon" is a claim that it is coming. `platforms.test.ts` holds each entry to
- * the tree: a built platform's `home` under `app/src/lib/` has code, a soon
- * one's does not exist yet. Facebook and Instagram share one sign-in and one
- * client (`lib/meta`, ADR-108).
+ * The Publishing page and the setup window's publishing step draw one tile per
+ * platform here (ADR-113, ADR-114), and a "Soon" badge asks this file, never a
+ * page (ADR-058). Every platform the product means to publish to is listed, by
+ * the owner's word of 2026-11-16: the built ones work, and the others are
+ * shown locked. `platforms.test.ts` holds each entry to the tree: a built
+ * platform's `home` under `app/src/lib/` has code, a soon one's does not exist
+ * yet. Facebook and Instagram share one sign-in and one client (`lib/meta`,
+ * ADR-108).
  *
  * Client-safe, and no copy: a brand name is a fact and stays with its entry.
  */
 
-export const PLATFORM_ORDER = ['facebook', 'instagram', 'tiktok', 'youtube'] as const;
+export const PLATFORM_ORDER = ['facebook', 'instagram', 'tiktok', 'youtube', 'x', 'linkedin', 'snapchat', 'pinterest', 'threads'] as const;
 export type SocialPlatformId = (typeof PLATFORM_ORDER)[number];
 
 export type PlatformEntry = {
@@ -33,6 +33,12 @@ export const PLATFORM_REGISTRY = {
   // the roadmap's next two, in its order (ROADMAP, "After")
   tiktok: { id: 'tiktok', name: 'TikTok', state: 'soon', home: 'tiktok' },
   youtube: { id: 'youtube', name: 'YouTube', state: 'soon', home: 'youtube' },
+  // listed by the owner's word (ADR-114 #8), each locked until its client is written
+  x: { id: 'x', name: 'X', state: 'soon', home: 'x' },
+  linkedin: { id: 'linkedin', name: 'LinkedIn', state: 'soon', home: 'linkedin' },
+  snapchat: { id: 'snapchat', name: 'Snapchat', state: 'soon', home: 'snapchat' },
+  pinterest: { id: 'pinterest', name: 'Pinterest', state: 'soon', home: 'pinterest' },
+  threads: { id: 'threads', name: 'Threads', state: 'soon', home: 'threads' },
 } as const satisfies Record<SocialPlatformId, PlatformEntry>;
 
 export function platformState(id: SocialPlatformId): BuildState {

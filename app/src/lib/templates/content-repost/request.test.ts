@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildRunRequest, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from './request';
+
+const PAGE = 'a0000000-0000-4000-8000-000000000001';
+const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
+
+const request = (rest: Partial<RunRequest> = {}): RunRequest => ({
+  v: 1,
+  source: 'youtube',
+  videoId: 'dQw4w9WgXcQ',
+  title: 'A long talk about shops',
+  channel: 'Corner Shop',
+  quality: 'max',
+  count: 3,
+  destinations: [PAGE],
+  ...rest,
+});
+
+describe('a run’s request, as it is kept with the run', () => {
+  it('is built from what the start checked: the video, what its public listing said of it, the choices and the destinations', () => {
+    expect(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: { title: 'A long talk about shops', channel: 'Corner Shop' }, quality: 'max', count: 3, destinations: [PAGE] })).toEqual(
+      request(),
+    );
+    // a video whose listing could not be read is kept without a title: the run goes on
+    expect(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'fast', count: 1, destinations: [] })).toEqual(
+      request({ title: null, channel: null, quality: 'fast', count: 1, destinations: [] }),
+    );
+  });
+
+  it('comes back as it was stored', () => {
+    const stored: unknown = JSON.parse(JSON.stringify(request({ destinations: [PAGE, INSTAGRAM] })));
+    expect(readRunRequest(stored)).toEqual(request({ destinations: [PAGE, INSTAGRAM] }));
+  });
+
+  it('is nothing for a run that kept none, and for anything that is not one: a run never costs its page over it', () => {
+    for (const stored of [null, undefined, 'a sentence', 42, [], {}, { v: 2 }, { ...request(), v: 2 }]) expect(readRunRequest(stored)).toBeNull();
+    expect(readRunRequest({ ...request(), videoId: 'not-a-video-id!' })).toBeNull();
+    expect(readRunRequest({ ...request(), source: 'vimeo' })).toBeNull();
+    expect(readRunRequest({ ...request(), quality: 'ultra' })).toBeNull();
+    expect(readRunRequest({ ...request(), count: 9 })).toBeNull();
+    expect(readRunRequest({ ...request(), destinations: ['not-an-id'] })).toBeNull();
+    expect(readRunRequest({ ...request(), destinations: Array.from({ length: MAX_REQUEST_DESTINATIONS + 1 }, () => PAGE) })).toBeNull();
+  });
+
+  it('drops any member it does not name, so nothing else stored with a run reaches a page', () => {
+    expect(readRunRequest({ ...request(), token: 'kept by mistake', link: 'https://youtu.be/dQw4w9WgXcQ?si=tracker' })).toEqual(request());
+  });
+
+  it('keeps a title and a channel no longer than a page shows, cut at a whole character', () => {
+    const long = buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: { title: `${'ط'.repeat(300)}`, channel: 'c'.repeat(300) }, quality: 'max', count: 3, destinations: [] });
+    expect(Array.from(long.title ?? '')).toHaveLength(200);
+    expect(long.channel).toHaveLength(100);
+    expect(readRunRequest(long)).toEqual(long);
+  });
+});

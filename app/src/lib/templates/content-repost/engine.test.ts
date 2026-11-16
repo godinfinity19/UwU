@@ -219,21 +219,24 @@ describe('hasRunWorkflow', () => {
 });
 
 describe('askToStart', () => {
+  /** What a start is told when the person changed nothing: the sharpest picture, three clips. */
+  const MAX = { quality: 'max', count: 3 } as const;
+
   it('knocks on the start door with a token for a run, and sends the video’s own address, never a key', async () => {
     respond(() => json({ runId: '42', status: 'queued', stages: ['fetch-info', 'pick', 'store'] }, 202));
-    expect(await askToStart(door, VIDEO, 'max')).toEqual({ ok: true, value: { runId: '42' } });
+    expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '42' } });
 
     expect(calls[0]?.url).toBe(doorUrl('Run requested'));
     expect(calls[0]?.init?.method).toBe('POST');
-    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max' } });
+    expect(bodyOf(calls[0])).toEqual({ kind: 'clips', input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 3 } });
     expect(tokenOf(calls[0]).sub).toBe('run');
     expectNoKey(calls[0]);
   });
 
-  it('says which picture the run is to fetch, in the media service’s own word', async () => {
+  it('says which picture the run is to fetch and how many clips to make, in the media service’s own words', async () => {
     respond(() => json({ runId: '42' }, 202));
-    await askToStart(door, VIDEO, 'fast');
-    expect(bodyOf(calls[0])).toMatchObject({ input: { quality: 'fast' } });
+    await askToStart(door, VIDEO, { quality: 'fast', count: 2 });
+    expect(bodyOf(calls[0])).toMatchObject({ input: { quality: 'fast', count: 2 } });
     // the words the service reads a run's quality by (`kinds/clips.py`)
     const kind = readFileSync(fileURLToPath(new URL('../../../../../addons/media/uwu_media/kinds/clips.py', import.meta.url)), 'utf8');
     expect(kind).toContain("QUALITY_LINES = {'max': 2160, 'fast': 1440}");
@@ -242,28 +245,28 @@ describe('askToStart', () => {
 
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
-    expect(await askToStart(door, VIDEO, 'max')).toEqual({ ok: true, value: { runId: '1234' } });
+    expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });
 
     respond(() => json({ runId: '../1234' }, 202));
-    expect((await askToStart(door, VIDEO, 'max')).ok).toBe(false);
+    expect((await askToStart(door, VIDEO, MAX)).ok).toBe(false);
     respond(() => json({ status: 'queued' }, 202));
-    expect((await askToStart(door, VIDEO, 'max')).ok).toBe(false);
+    expect((await askToStart(door, VIDEO, MAX)).ok).toBe(false);
   });
 
   it('sends nothing for an id that is not a video’s', async () => {
     respond(() => json({ runId: '42' }, 202));
     for (const id of ['dQw4w9WgXc', 'dQw4w9WgXc&', `${VIDEO}&list=x`, '']) {
-      expect((await askToStart(door, id, 'max')).ok).toBe(false);
+      expect((await askToStart(door, id, MAX)).ok).toBe(false);
     }
     expect(calls).toHaveLength(0);
   });
 
   it('answers a refused token and a missing door as values', async () => {
     respond(() => json({ message: 'Authorization data is wrong!' }, 403));
-    expect(await askToStart(door, VIDEO, 'max')).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Authorization data is wrong!' } });
+    expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: false, error: { kind: 'forbidden', detail: 'Authorization data is wrong!' } });
 
     respond(() => json({ message: 'The requested webhook "POST uwu/content-repost" is not registered.' }, 404));
-    expect(await askToStart(door, VIDEO, 'max')).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
+    expect(await askToStart(door, VIDEO, MAX)).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
   });
 });
 

@@ -125,6 +125,11 @@ const CONTRAST_SETTLE_TRIES = 10;
  * arriving. What fails twice is the page; what fails once was the camera.
  */
 const CONTRAST_SECOND_LOOK_MS = 450;
+/**
+ * The dock is the layer fixed to the window's bottom across at least this share of its width (the phone's
+ * navigation). A narrower layer down there is not one, so the lines beside it are still measured.
+ */
+const DOCK_MIN_WIDTH_SHARE = 0.6;
 const NO_TEXT_CLASS = 'ui-check-no-text';
 /**
  * Words painted by a background clipped to their letters (`background-clip: text`, the living colour's word, ADR-090)
@@ -182,12 +187,17 @@ function pageUrls(locale) {
  *
  * `over` says `before` opened a dialog of its own, which this one opens over and leaves open when it closes.
  *
- * @typedef {{ name: string, page: string, over?: boolean, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * `tab` is a tab of the page to open before anything else, for a control that lives on one that is not shown
+ * first. `type` is words to type into a field before the trigger is pressed, for a control that waits for them.
+ *
+ * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
  * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
  */
 
 /** @param {'en' | 'ar'} l */
 const orgButton = (l) => ({ name: label(l, 'org.current').replace('{name}', PREVIEW_ORG), exact: true });
+/** The History tab of a workflow's page (ADR-114): its videos, and the windows they open, live there. */
+const historyTab = () => ({ css: '[role="tab"][id$="-history"]' });
 /** @type {DialogCheck[]} */
 const DIALOGS = [
   { name: 'connect an engine', page: 'engines', trigger: (l) => ({ name: label(l, 'action.connectEngine'), exact: true }) },
@@ -206,11 +216,19 @@ const DIALOGS = [
   },
   { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
   { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'button[data-opens="steps"]' }) },
-  { name: 'a video’s details', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.lib.view') }) },
-  { name: 'a video’s details, a run that stopped', page: 'clips', trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
+  // the setup window waits for a video's link: the button that opens it does nothing until one is typed
+  {
+    name: 'set up a video',
+    page: 'clips',
+    type: () => ({ into: { css: 'input[data-tour="lts-link"]' }, text: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }),
+    trigger: (l) => ({ name: label(l, 'lts.manual.go') }),
+  },
+  { name: 'the tour of a workflow’s page', page: 'clips', trigger: (l) => ({ name: label(l, 'lts.how.tour') }) },
+  { name: 'a video’s details', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.view') }) },
+  { name: 'a video’s details, a run that stopped', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
   // a clip's player and the publish window open over a video's details, and close alone (`lib/dialog-stack.ts`)
-  { name: 'watch a clip', page: 'clips', over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.clip.watch') }) },
-  { name: 'publish a clip', page: 'clips', over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
+  { name: 'watch a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.clip.watch') }) },
+  { name: 'publish a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
   { name: 'manage a connected platform', page: 'publishing', trigger: (l) => ({ name: label(l, 'pub.tile.manage') }) },
   { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
   { name: 'activity panel', page: 'overview', trigger: (l) => ({ name: label(l, 'a11y.activity') }) },
@@ -446,16 +464,32 @@ async function revealAll(page) {
   return [`${unsettled.length} reveal(s) still faded or out of place, even held in the middle of the window: ${unsettled.slice(0, 3).join(', ')}`];
 }
 
-/** @param {import('playwright-core').Page} page @returns {Promise<string[]>} */
-function runAxe(page, skip = /** @type {readonly string[]} */ ([])) {
-  return page.evaluate(async ({ tags, off }) => {
+/**
+ * `underDialog` says a dialog is open. Every control under it is behind its scrim, a button as wide as the
+ * window; axe reads a control that straddles the window's edge as partly covered by that button, and calls
+ * what is left of it too small a target (`target-size`). Nothing under an open dialog can be pressed, so that
+ * one rule is judged inside the dialog on top only; every other rule still reads the whole page (ISSUES `W-81`).
+ *
+ * @param {import('playwright-core').Page} page @returns {Promise<string[]>}
+ */
+function runAxe(page, skip = /** @type {readonly string[]} */ ([]), underDialog = false) {
+  return page.evaluate(async ({ tags, off, covered }) => {
     const axe = /** @type {any} */ (window).axe;
     const rules = Object.fromEntries(off.map((id) => [id, { enabled: false }]));
     const result = await axe.run(document, { runOnly: { type: 'tag', values: tags }, rules, resultTypes: ['violations'] });
-    return result.violations.map(
-      (v) => `axe ${v.id} (${v.impact}): ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`,
-    );
-  }, { tags: AXE_TAGS, off: [...skip] });
+    const top = covered ? (Array.from(document.querySelectorAll('[role="dialog"]')).pop() ?? null) : null;
+    const judged = (/** @type {any} */ v) => {
+      if (v.id !== 'target-size' || !top) return v.nodes;
+      return v.nodes.filter((/** @type {any} */ n) => {
+        const found = document.querySelector(String(n.target[n.target.length - 1]));
+        return found ? top.contains(found) : true;
+      });
+    };
+    return result.violations
+      .map((/** @type {any} */ v) => ({ v, nodes: judged(v) }))
+      .filter((/** @type {any} */ kept) => kept.nodes.length > 0)
+      .map((/** @type {any} */ kept) => `axe ${kept.v.id} (${kept.v.impact}): ${kept.nodes.slice(0, 3).map((/** @type {any} */ n) => n.target.join(' ')).join(' | ')}`);
+  }, { tags: AXE_TAGS, off: [...skip], covered: underDialog });
 }
 
 /**
@@ -465,11 +499,11 @@ function runAxe(page, skip = /** @type {readonly string[]} */ ([])) {
  *
  * @param {import('playwright-core').Page} page
  */
-async function axeFindings(page, skip = /** @type {readonly string[]} */ ([])) {
-  const first = await runAxe(page, skip);
+async function axeFindings(page, skip = /** @type {readonly string[]} */ ([]), underDialog = false) {
+  const first = await runAxe(page, skip, underDialog);
   if (first.length === 0) return first;
   await page.waitForTimeout(SECOND_LOOK_MS);
-  return runAxe(page, skip);
+  return runAxe(page, skip, underDialog);
 }
 
 /**
@@ -765,7 +799,7 @@ function focusNow(page) {
  * @param {import('playwright-core').Page} page
  */
 function textRuns(page) {
-  return page.evaluate((clipped) => {
+  return page.evaluate(({ clipped, dockShare }) => {
     const clipOf = (el) => {
       let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -794,14 +828,35 @@ function textRuns(page) {
       }
       return hit;
     };
+    // A layer fixed to the window's bottom across most of its width (the phone's dock), or null. Between it and the
+    // window's edge is its margin, where only its shadow falls: a line of the page cut off there was measured 12%
+    // darker than its own pane (the wash #e9f1fb read as #ccd3dc), and it is no more readable there than one under
+    // the dock. A narrow layer down there (a toast, a floating button) is not one: lines beside it are still read.
+    const dock = (() => {
+      for (const y of [innerHeight - 24, innerHeight - 48, innerHeight - 72]) {
+        const hit = document.elementFromPoint(innerWidth / 2, y);
+        if (!hit) continue;
+        const layer = layerOf(hit);
+        if (getComputedStyle(layer).position !== 'fixed') continue;
+        const box = layer.getBoundingClientRect();
+        if (box.top > innerHeight / 2 && box.bottom > innerHeight - 40 && box.width > innerWidth * dockShare) return layer;
+      }
+      return null;
+    })();
+    const dockTop = dock ? dock.getBoundingClientRect().top : null;
+    // the dock's own words are read where they stand; every other line stops at its top
+    const underDock = (el) => dock !== null && !dock.contains(el);
     // The part of a line nothing covers: none when its middle is covered, and a
     // line that slides under a bar is cut at the bar's edge — the bar's pixels are
     // not what the words are read against, the reader just does not see them there.
+    // A line is also cut at the top of a dock fixed to the window's bottom (`dockTop`).
     const visiblePart = (el, r) => {
       const xs = [r.left + 2, (r.left + r.right) / 2, r.right - 2];
       const middle = (r.top + r.bottom) / 2;
       if (xs.every((x) => coverAt(el, x, middle) !== null)) return null;
+      if (dockTop !== null && underDock(el) && r.top >= dockTop) return null;
       let { top, bottom } = r;
+      if (dockTop !== null && underDock(el)) bottom = Math.min(bottom, dockTop);
       for (const x of xs) {
         const above = coverAt(el, x, top + 1);
         if (above) top = Math.max(top, layerOf(above).getBoundingClientRect().bottom);
@@ -839,7 +894,7 @@ function textRuns(page) {
       runs.push({ text: text.slice(0, 40), where: describe(el), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight) || 400, opacity: opacityOf(el), rects });
     }
     return runs;
-  }, CLIPPED_TEXT_ATTR);
+  }, { clipped: CLIPPED_TEXT_ATTR, dockShare: DOCK_MIN_WIDTH_SHARE });
 }
 
 /**
@@ -884,14 +939,16 @@ function contrastOf(page, runs, photo) {
             const [br, bg, bb] = [data[i], data[i + 1], data[i + 2]];
             const text = luminance(r * alpha + br * (1 - alpha), g * alpha + bg * (1 - alpha), b * alpha + bb * (1 - alpha));
             const back = luminance(br, bg, bb);
-            ratios.push((Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05));
+            ratios.push({ ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05), behind: [br, bg, bb] });
           }
         }
         if (ratios.length === 0) continue;
-        ratios.sort((x, y) => x - y);
-        const ratio = ratios[Math.floor(ratios.length * percentile)];
+        ratios.sort((x, y) => x.ratio - y.ratio);
+        const { ratio, behind } = ratios[Math.floor(ratios.length * percentile)];
         const need = run.size >= 24 || (run.size >= 18.66 && run.weight >= 700) ? large : normal;
-        if (ratio < need) found.push({ key: `${run.text}|${run.where}|${run.size}`, message: `"${run.text}" (${run.where}, ${run.size}px) is ${ratio.toFixed(2)}:1 over what is behind it, needs ${need}:1` });
+        // the colour measured behind the words is named: a finding then says whether it is the pane, the sky or something laid over them
+        const hex = `#${behind.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+        if (ratio < need) found.push({ key: `${run.text}|${run.where}|${run.size}`, message: `"${run.text}" (${run.where}, ${run.size}px, ${run.color}) is ${ratio.toFixed(2)}:1 over what is behind it (${hex}), needs ${need}:1` });
       }
       return found;
     },
@@ -1129,6 +1186,11 @@ async function checkDialogs(browser) {
       await answerServerActions(page);
       try {
         await page.goto(`${BASE}/design-preview/${dialog.page}?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        if (dialog.tab) await locate(page, dialog.tab()).click();
+        if (dialog.type) {
+          const typed = dialog.type();
+          await locate(page, typed.into).fill(typed.text);
+        }
         if (dialog.before) await locate(page, dialog.before(locale)).click();
         // a dialog may open over another one, which `before` opened (`over`): Escape closes the one on top and leaves the rest
         if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
@@ -1142,7 +1204,7 @@ async function checkDialogs(browser) {
         }, under);
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
         await settle(page);
-        for (const finding of [...(await axeFindings(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
+        for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');

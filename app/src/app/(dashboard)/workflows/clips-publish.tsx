@@ -14,6 +14,7 @@ import { Field, Modal, textareaClass } from '@/components/ui/Modal';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import type { PublicationStatus } from '@/types/db';
 
+import { tickedAtOpen } from './clips-model';
 import { useClipsSource } from './clips-source';
 import type { RunPublishing } from './publish-actions';
 
@@ -101,9 +102,12 @@ export function ClipPublishing({
 }) {
   const t = useT();
   const mayPost = can(useRole(), 'publishing.post');
+  const { view } = useWorkspace();
   const [open, setOpen] = useState(false);
   const { state } = publishing;
   if (!state) return null;
+  // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
+  const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
 
   const accounts = state.accounts.filter((account) => account.status === 'connected');
   const nameOf = (id: string): string => {
@@ -151,6 +155,7 @@ export function ClipPublishing({
           n={n}
           seconds={seconds}
           accounts={accounts.map((account) => ({ id: account.id, platform: account.platform, name: nameOf(account.id) }))}
+          meant={meant}
           onClose={() => setOpen(false)}
           onSent={publishing.reload}
         />
@@ -166,6 +171,7 @@ function PublishDialog({
   n,
   seconds,
   accounts,
+  meant,
   onClose,
   onSent,
 }: {
@@ -173,6 +179,8 @@ function PublishDialog({
   n: number;
   seconds: number | null;
   accounts: readonly Destination[];
+  /** the accounts the run's clips were meant for; none for a run that named none */
+  meant: readonly string[];
   onClose: () => void;
   onSent: () => Promise<void>;
 }) {
@@ -181,7 +189,15 @@ function PublishDialog({
   const { publishing } = useClipsSource();
   const fitsPageReel = seconds !== null && seconds >= PAGE_REEL.min && seconds <= PAGE_REEL.max;
   const usable = accounts.filter((account) => account.platform !== 'facebook' || fitsPageReel);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(usable.map((account) => account.id)));
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        tickedAtOpen(
+          usable.map((account) => account.id),
+          meant,
+        ),
+      ),
+  );
   const [caption, setCaption] = useState('');
   const [pending, start] = useTransition();
 

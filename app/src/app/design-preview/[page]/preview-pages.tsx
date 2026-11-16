@@ -113,11 +113,20 @@ function RunsPreview(): JSX.Element {
   );
 }
 
+/** Workflows asks each engine whether it holds the clips workflow: here they answer as they do on the clips preview. */
+function WorkflowsPreview(): JSX.Element {
+  return (
+    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
+      <WorkflowsView />
+    </ClipsSourceProvider>
+  );
+}
+
 /** `empty` is the preview's `?state=empty` — the views that read the workspace get it from the fixture instead. */
 const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Element> = {
   overview: OverviewView,
   engines: EnginesView,
-  workflows: WorkflowsView,
+  workflows: WorkflowsPreview,
   publishing: PublishingPreview,
   runs: RunsPreview,
   servers: ServersView,

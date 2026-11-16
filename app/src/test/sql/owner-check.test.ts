@@ -145,3 +145,34 @@ describe('the owner’s check after 0020, the publishing tables (ADR-108)', () =
     expect(unguarded['row level security on both']).toBe(false)
   }, 60_000)
 })
+
+describe('the owner’s check after 0021, a run’s request (ADR-114), run before the deploy that writes it', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0021.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+
+  it('reads true in every column once 0021 has run', async () => {
+    const verdict = await verdictOf(async () => undefined)
+    expect(Object.values(verdict)).toHaveLength(4)
+    expect(verdict).toEqual(Object.fromEntries(Object.keys(verdict).map((column) => [column, true])))
+  }, 60_000)
+
+  it('names 0021 when it has not run, and still reads the runs closed to clients and open to the server', async () => {
+    expect(await verdictOf(async () => undefined, '0020_publishing.sql')).toEqual({
+      '0021 request column': false,
+      '0021 request shape check': false,
+      'no client writes the runs': true,
+      'the server writes the runs': true,
+    })
+  }, 60_000)
+
+  it('names a client that may write the new column alone', async () => {
+    const opened = await verdictOf((db) => db.exec('grant update (request) on public.workflow_runs to authenticated'))
+    expect(opened['no client writes the runs']).toBe(false)
+  }, 60_000)
+})

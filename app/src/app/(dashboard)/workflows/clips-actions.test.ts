@@ -42,6 +42,8 @@ const state = vi.hoisted(() => ({
   published: [] as Array<{ orgId: string; topic: string }>,
   revalidated: [] as string[],
   engine: { hasRunWorkflow: vi.fn(), setRunKey: vi.fn(), askToStart: vi.fn(), askAboutRun: vi.fn() },
+  /** YouTube's public listing of a video (`video-facts.ts`): nothing, unless a test says what it answers */
+  lookUp: vi.fn(),
 }));
 
 vi.mock('next/cache', () => ({
@@ -72,6 +74,8 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
   askToStart: state.engine.askToStart,
   askAboutRun: state.engine.askAboutRun,
 }));
+
+vi.mock('@/lib/templates/content-repost/video-facts', () => ({ lookUpVideo: state.lookUp }));
 
 const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
 
@@ -167,6 +171,8 @@ beforeEach(() => {
   state.published = [];
   state.revalidated = [];
   for (const fn of Object.values(state.engine)) fn.mockReset();
+  state.lookUp.mockReset();
+  state.lookUp.mockResolvedValue(null);
   // an engine with the media add-on installed, unless a test says otherwise
   state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: true });
 });
@@ -310,24 +316,58 @@ describe('setUpClips', () => {
 });
 
 describe('startClips', () => {
+  /** The person's word that the video is theirs to reuse: every start that gets past the link carries it. */
+  const MINE = { rights: true } as const;
+  const PAGE = 'a0000000-0000-4000-8000-000000000001';
+  const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
+  const FOREIGN_PAGE = 'a0000000-0000-4000-8000-00000000f001';
+  const account = (overrides: Row = {}): Row => ({
+    id: PAGE,
+    org_id: ORG,
+    platform: 'facebook',
+    name: 'Corner Shop',
+    handle: null,
+    parent_id: null,
+    status: 'connected',
+    connected_at: '2026-11-14T16:50:00.000Z',
+    ...overrides,
+  });
+
   beforeEach(() => {
     state.role = 'member';
     state.db.tables.workflow_installs = [install()];
+    state.db.tables.publishing_accounts = [
+      account(),
+      account({ id: INSTAGRAM, platform: 'instagram', name: 'cornershop', handle: 'cornershop', parent_id: PAGE }),
+      account({ id: FOREIGN_PAGE, org_id: OTHER_ORG, name: 'Another shop' }),
+    ];
+    state.lookUp.mockResolvedValue(null);
   });
 
   it('refuses a viewer before any query or engine call', async () => {
     state.role = 'viewer';
-    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: 'err.forbidden' });
+    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'err.forbidden' });
     expect(state.db.queries).toHaveLength(0);
     expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(state.lookUp).not.toHaveBeenCalled();
   });
 
   it('refuses a link that is not a YouTube video’s before any query or engine call', async () => {
     for (const link of ['https://vimeo.com/123456', `https://youtube.com.evil.example/watch?v=${VIDEO}`, '', 42 as unknown as string]) {
-      expect(await startClips(INSTALL, link)).toEqual({ ok: false, key: 'clips.err.badLink' });
+      expect(await startClips(INSTALL, link, MINE)).toEqual({ ok: false, key: 'clips.err.badLink' });
     }
     expect(state.db.queries).toHaveLength(0);
     expect(state.engine.askToStart).not.toHaveBeenCalled();
+  });
+
+  it('refuses a start without the person’s word that the video is theirs to reuse, before any query or engine call', async () => {
+    const notSaid: unknown[] = [undefined, {}, { rights: false }, { rights: 'true' }, { rights: 1 }, null, 'max', [true]];
+    for (const choices of notSaid) {
+      expect(await startClips(INSTALL, LINK, choices as never)).toEqual({ ok: false, key: 'clips.err.rights' });
+    }
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(state.lookUp).not.toHaveBeenCalled();
   });
 
   it('starts only on an active install of this template in the caller’s organization', async () => {
@@ -340,7 +380,7 @@ describe('startClips', () => {
       install({ id: removed, status: 'removed' }),
     ];
     for (const id of [elsewhere, otherTemplate, removed, INSTALL, 'not-an-install']) {
-      expect(await startClips(id, LINK)).toEqual({ ok: false, key: 'clips.err.notSetUp' });
+      expect(await startClips(id, LINK, MINE)).toEqual({ ok: false, key: 'clips.err.notSetUp' });
     }
     expect(state.engine.askToStart).not.toHaveBeenCalled();
     expect(writes()).toHaveLength(0);
@@ -348,24 +388,25 @@ describe('startClips', () => {
 
   it('starts on an n8n connection only', async () => {
     state.db.tables.workflow_installs = [install({ connection_id: MAKE_CONN })];
-    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: NOT_N8N });
+    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: NOT_N8N });
     expect(state.engine.askToStart).not.toHaveBeenCalled();
   });
 
   it('starts nothing on an engine that no longer has the clips workflow, and keeps nothing', async () => {
     state.engine.hasRunWorkflow.mockResolvedValue({ ok: true, value: false });
-    expect(await startClips(INSTALL, LINK)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
+    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'clips.err.notInstalled' });
     expect(state.engine.hasRunWorkflow).toHaveBeenCalledWith({ baseUrl: STORED_HOST, apiKey: API_KEY });
     expect(state.engine.askToStart).not.toHaveBeenCalled();
+    expect(state.lookUp).not.toHaveBeenCalled();
     expect(writes()).toHaveLength(0);
   });
 
   it('sends the engine the video’s id, never the pasted text, and keeps the run under the engine’s id for it', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `);
+    const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `, MINE);
 
-    // not told which picture to fetch: the sharpest, as before the choice existed
-    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, 'max');
+    // told nothing else: the sharpest picture and three clips, as before the choices existed
+    expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 });
     const [insert, ...more] = writes();
     expect(more).toEqual([]);
     expect(insert).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'insert' });
@@ -383,32 +424,99 @@ describe('startClips', () => {
     expect(res).toEqual({ ok: true, value: { runId: values.id } });
     expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
-    expect(state.revalidated).toEqual(['/runs', '/overview']);
+    expect(state.revalidated).toEqual(['/runs', '/overview', '/workflows']);
     expectEveryQueryScoped();
   });
 
-  it('asks for the picture the person chose, and for the sharpest when it is told anything else', async () => {
+  it('asks for the picture and the count the person chose, and for the sharpest and three when it is told anything else', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
-    const asked = async (quality: unknown): Promise<unknown> => {
+    const asked = async (choices: Row): Promise<unknown> => {
       state.engine.askToStart.mockClear();
       state.db.tables.workflow_runs = [];
-      expect((await startClips(INSTALL, LINK, quality as never)).ok).toBe(true);
+      expect((await startClips(INSTALL, LINK, { ...MINE, ...choices })).ok).toBe(true);
       return state.engine.askToStart.mock.calls[0]?.[2];
     };
-    expect(await asked('fast')).toBe('fast');
-    expect(await asked('max')).toBe('max');
+    expect(await asked({ quality: 'fast', count: 1 })).toEqual({ quality: 'fast', count: 1 });
+    expect(await asked({ quality: 'max', count: 5 })).toEqual({ quality: 'max', count: 5 });
     for (const other of ['4k', 'FAST', '', 2160, null, { quality: 'fast' }, ['fast']]) {
-      expect(await asked(other)).toBe('max');
+      expect(await asked({ quality: other })).toEqual({ quality: 'max', count: 3 });
+    }
+    for (const other of [0, 6, 2.5, '3', null, [3], Number.NaN]) {
+      expect(await asked({ count: other })).toEqual({ quality: 'max', count: 3 });
     }
   });
 
-  it('answers with the run its own first report already stored, and keeps no second one', async () => {
+  it('keeps what the run was asked to do: the video by its id, its public title, the choices, and this organization’s accounts alone', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    state.lookUp.mockResolvedValue({ title: 'A long talk about shops', channel: 'Corner Shop' });
+    const res = await startClips(INSTALL, `https://youtu.be/${VIDEO}?si=share-tracker-123`, {
+      ...MINE,
+      quality: 'fast',
+      count: 2,
+      // another organization's account, an id that is none, a repeat, and something that is not an id
+      destinations: [INSTAGRAM, FOREIGN_PAGE, 'a0000000-0000-4000-8000-00000000dead', PAGE, INSTAGRAM, 7],
+    });
+
+    expect(res.ok).toBe(true);
+    expect(state.lookUp).toHaveBeenCalledWith(VIDEO);
+    const insert = writes().find((q) => q.table === 'workflow_runs' && q.op === 'insert');
+    expect((insert?.values as Row).request).toEqual({
+      v: 1,
+      source: 'youtube',
+      videoId: VIDEO,
+      title: 'A long talk about shops',
+      channel: 'Corner Shop',
+      quality: 'fast',
+      count: 2,
+      destinations: [INSTAGRAM, PAGE],
+    });
+    expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
+    // the accounts were read for this organization, and no other table was written
+    expect(state.db.queries.find((q) => q.table === 'publishing_accounts')?.filters).toContainEqual(['org_id', 'eq', ORG]);
+    expect(writes().map((q) => q.table)).toEqual(['workflow_runs']);
+    expectEveryQueryScoped();
+  });
+
+  it('reads no account when the start names none, and keeps the run meant for nobody', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    for (const destinations of [undefined, [], 'all', { 0: PAGE }]) {
+      state.db.tables.workflow_runs = [];
+      state.db.queries.length = 0;
+      expect((await startClips(INSTALL, LINK, { ...MINE, destinations })).ok).toBe(true);
+      expect(state.db.queries.some((q) => q.table === 'publishing_accounts')).toBe(false);
+      expect(((writes()[0]?.values as Row).request as Row).destinations).toEqual([]);
+    }
+  });
+
+  it('starts the run though the video’s public listing cannot be read, and keeps it without a title', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    state.lookUp.mockResolvedValue(null);
+    expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+    expect((writes()[0]?.values as Row).request).toMatchObject({ videoId: VIDEO, title: null, channel: null });
+  });
+
+  it('answers with the run its own first report already stored, gives it its request, and keeps no second one', async () => {
     state.db.tables.workflow_runs = [run({ status: 'queued' }), run({ id: OTHER_RUN, org_id: OTHER_ORG, connection_id: FOREIGN_CONN })];
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    state.lookUp.mockResolvedValue({ title: 'A long talk about shops', channel: null });
 
-    expect(await startClips(INSTALL, LINK)).toEqual({ ok: true, value: { runId: RUN } });
+    expect(await startClips(INSTALL, LINK, { ...MINE, destinations: [PAGE] })).toEqual({ ok: true, value: { runId: RUN } });
     expect(state.db.tables.workflow_runs).toHaveLength(2);
+    const [ours, theirs] = state.db.tables.workflow_runs ?? [];
+    expect(ours).toMatchObject({ id: RUN, status: 'queued', request: { videoId: VIDEO, title: 'A long talk about shops', destinations: [PAGE] } });
+    // the other organization's run of the same engine id is untouched
+    expect(theirs?.request).toBeUndefined();
     expectEveryQueryScoped();
+  });
+
+  it('still answers the run when its request cannot be written to the row a report made, and says so in the log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.workflow_runs = [run({ status: 'queued' })];
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    state.db.failures['workflow_runs:update'] = { code: '42703', message: 'column "request" does not exist' };
+
+    expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: true, value: { runId: RUN } });
+    expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([expect.stringContaining('what a run was asked to do')]);
   });
 
   it('says what the start door said in words of its own, the engine’s only to the server’s log, and keeps nothing', async () => {
@@ -425,7 +533,7 @@ describe('startClips', () => {
     ];
     for (const [error, expected] of said) {
       state.engine.askToStart.mockResolvedValueOnce(refusal(error));
-      expect(await startClips(INSTALL, LINK)).toEqual(expected);
+      expect(await startClips(INSTALL, LINK, MINE)).toEqual(expected);
     }
     expect(logged.mock.calls.map((args) => args.join(' '))).toEqual([
       expect.stringContaining('HTTP 500: Error in workflow'),

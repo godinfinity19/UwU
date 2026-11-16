@@ -36,7 +36,9 @@ import {
   readyConnections,
   runSteps,
   stageNamed,
+  tickedAtOpen,
   UNREAD,
+  videoPicture,
 } from './clips-model';
 
 const en = translatorFor('en');
@@ -530,5 +532,31 @@ describe('a finished clip’s files', () => {
   it('exist for the numbers the route serves, one to nine', () => {
     expect([1, 9].every(isClipNumber)).toBe(true);
     expect([0, 10, 1.5, Number.NaN, -1].some(isClipNumber)).toBe(false);
+  });
+});
+
+describe('the picture of a run’s video', () => {
+  it('is asked of the control plane by the run, never by a video’s own address', () => {
+    expect(videoPicture('44444444-4444-4444-8444-000000000013')).toBe('/api/clips/44444444-4444-4444-8444-000000000013/picture');
+    expect(videoPicture('a/../b')).toBe('/api/clips/a%2F..%2Fb/picture');
+  });
+});
+
+describe('the accounts ticked when a clip’s publish window opens', () => {
+  const PAGE = 'a0000000-0000-4000-8000-000000000001';
+  const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
+
+  it('are the ones the run’s clips were meant for', () => {
+    expect(tickedAtOpen([PAGE, INSTAGRAM], [INSTAGRAM])).toEqual([INSTAGRAM]);
+  });
+
+  it('are every account that can take the clip, for a run that named none', () => {
+    expect(tickedAtOpen([PAGE, INSTAGRAM], [])).toEqual([PAGE, INSTAGRAM]);
+  });
+
+  it('never include an account that cannot take this clip, or one that is no longer connected', () => {
+    // the clip is too long for a Page Reel, so the Page is not among the usable ones
+    expect(tickedAtOpen([INSTAGRAM], [PAGE, INSTAGRAM])).toEqual([INSTAGRAM]);
+    expect(tickedAtOpen([INSTAGRAM], [PAGE])).toEqual([]);
   });
 });

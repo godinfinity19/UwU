@@ -239,18 +239,21 @@ export async function hasRunWorkflow(creds: EngineCredentials): Promise<EngineRe
   return res.error.kind === 'rejected' && res.error.status === NOT_FOUND ? engineOk(false) : res;
 }
 
+/** What a run is told beside its video: which picture to fetch (`quality.ts`) and how many clips to make (`options.ts`). */
+export type StartChoices = { readonly quality: ClipsQuality; readonly count: number };
+
 /**
  * Start a clips run of one YouTube video. The engine is sent the video's own address, never what was pasted,
- * and which picture to fetch in the media service's own word (`quality.ts`); its workflow hands the whole
- * `input` on, and a service that does not know the word fetches as it always did.
+ * and the choices in the media service's own words; its workflow hands the whole `input` on, and a service
+ * that does not know a word works as it always did.
  */
-export async function askToStart(door: Door, videoId: string, quality: ClipsQuality): Promise<EngineResult<{ runId: string }>> {
+export async function askToStart(door: Door, videoId: string, { quality, count }: StartChoices): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
   // the id read back out of the address it makes: an id that is not one cannot be sent
   if (youtubeVideoId(link) !== videoId) return engineFail({ kind: 'malformed', detail: 'Not a YouTube video id.' });
   const url = engineUrl(door.baseUrl, START_PATH);
   if (!url) return engineFail(NOT_HTTP);
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input: { link, quality } } }, startAnswer);
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input: { link, quality, count } } }, startAnswer);
 }
 
 /** Where a run is now, and once it has ended, its clips. */

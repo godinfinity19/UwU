@@ -7,6 +7,7 @@ import { fail, ok, readFailed, saveFailed, type ActionResult, type Failure } fro
 import { publishLive } from '@/lib/live/publish';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
+import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
@@ -21,8 +22,11 @@ import {
   type RunView,
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
+import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality } from '@/lib/templates/content-repost/quality';
+import { buildRunRequest, MAX_REQUEST_DESTINATIONS, type RunRequest } from '@/lib/templates/content-repost/request';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
+import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
 import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
@@ -135,19 +139,36 @@ async function keepInstall(s: Session, connectionId: string): Promise<Pick<Workf
   return error ? saveFailed(error) : { id };
 }
 
+/** The choices a start takes beside the link, as a page sends them: each one is read again here. */
+export type StartChoices = {
+  /** which picture the run fetches (`quality.ts`): anything but one of its two words is the sharpest */
+  readonly quality?: unknown;
+  /** how many clips the run makes (`options.ts`): anything but a count it takes is three */
+  readonly count?: unknown;
+  /** the publishing accounts the clips are meant for, by id */
+  readonly destinations?: unknown;
+  /** the person's word that the video is theirs to reuse: a start without it is refused */
+  readonly rights?: unknown;
+};
+
 /**
- * Start a clips run of one YouTube video on an install of this organization. The engine is sent the video's
- * own address, built from its id, never the pasted text, and nothing at all when it no longer holds the run
- * workflow. The run is kept in the workspace under the engine's id for it, so its reports and a sync land on
- * the same row. `quality` is which picture the run fetches (`quality.ts`): anything but one of its two words
- * is the sharpest, as before the choice existed. `workflows.manage`: a member may, a viewer may not.
+ * Start a clips run of one YouTube video on an install of this organization. The person says first that the
+ * video is theirs to reuse (ADR-114 #7): their word is asked of every start and kept nowhere. The engine is
+ * sent the video's own address, built from its id, never the pasted text, and nothing at all when it no
+ * longer holds the run workflow. The run is kept in the workspace under the engine's id for it, so its
+ * reports and a sync land on the same row, with what it was asked to do (`request.ts`): the video's id, its
+ * public title, the choices, and the accounts of this organization its clips are meant for.
+ * `workflows.manage`: a member may, a viewer may not.
  */
-export async function startClips(installId: string, link: string, quality?: unknown): Promise<ActionResult<{ runId: string }>> {
+export async function startClips(installId: string, link: string, choices: StartChoices = {}): Promise<ActionResult<{ runId: string }>> {
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
 
   const videoId = typeof link === 'string' ? youtubeVideoId(link) : null;
   if (!videoId) return fail('clips.err.badLink');
+  // a server action can be called with anything: what is not a set of choices is none
+  const asked: StartChoices = typeof choices === 'object' && choices !== null ? choices : {};
+  if (asked.rights !== true) return fail('clips.err.rights');
 
   const install = await findInstall(s, installId);
   if (isFailure(install)) return install;
@@ -158,15 +179,22 @@ export async function startClips(installId: string, link: string, quality?: unkn
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
-  const started = await askToStart(opened.door, videoId, isClipsQuality(quality) ? quality : DEFAULT_CLIPS_QUALITY);
+  const destinations = await meantAccounts(s.orgId, asked.destinations);
+  if (isFailure(destinations)) return destinations;
+
+  const quality = isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY;
+  const count = isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT;
+  // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
+  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, { quality, count }), lookUpVideo(videoId)]);
   if (!started.ok) return doorFailure(started.error, 'start');
 
-  const kept = await keepRun(s, install, started.value.runId);
+  const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, quality, count, destinations }));
   if (isFailure(kept)) return kept;
   await publishLive(s.orgId, 'runs');
 
   revalidatePath('/runs');
   revalidatePath('/overview');
+  revalidatePath('/workflows');
   return ok({ runId: kept.id });
 }
 
@@ -187,11 +215,30 @@ async function findInstall(s: Session, installId: unknown): Promise<InstallRef |
 }
 
 /**
- * The run the engine started, kept for this organization. Its own first report can reach us before the
- * engine's answer does (the media service reports the moment it accepts a run): then that report's row is
- * this run, and its id is the answer.
+ * The accounts of this organization among the ones a start names, in the order they were named, each once.
+ * An id that is not one of them is dropped, never refused: an account can be removed between the choice and
+ * the start, and a run that makes clips for nobody is still a run. Nothing is read when none is named.
  */
-async function keepRun(s: Session, install: InstallRef, engineRunId: string): Promise<Pick<WorkflowRunRow, 'id'> | Failure> {
+async function meantAccounts(orgId: string, named: unknown): Promise<string[] | Failure> {
+  if (!Array.isArray(named) || named.length === 0) return [];
+  const accounts = await listAccounts(orgId);
+  if (isFailure(accounts)) return accounts;
+  const own = new Set(accounts.map((account) => account.id));
+  const meant: string[] = [];
+  for (const id of named) {
+    if (meant.length === MAX_REQUEST_DESTINATIONS) break;
+    if (typeof id === 'string' && own.has(id) && !meant.includes(id)) meant.push(id);
+  }
+  return meant;
+}
+
+/**
+ * The run the engine started, kept for this organization with what it was asked to do. Its own first report
+ * can reach us before the engine's answer does (the media service reports the moment it accepts a run): then
+ * that report's row is this run, its id is the answer, and it is given its request. A request that cannot be
+ * written there is logged and costs the run nothing but its name.
+ */
+async function keepRun(s: Session, install: InstallRef, engineRunId: string, request: RunRequest): Promise<Pick<WorkflowRunRow, 'id'> | Failure> {
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const db = createSupabaseAdminClient();
@@ -206,6 +253,7 @@ async function keepRun(s: Session, install: InstallRef, engineRunId: string): Pr
     status: 'running',
     started_at: now,
     synced_at: now,
+    request,
   });
   if (!error) return { id };
   if (error.code !== UNIQUE_VIOLATION) return saveFailed(error);
@@ -218,7 +266,11 @@ async function keepRun(s: Session, install: InstallRef, engineRunId: string): Pr
     .eq('engine_run_id', engineRunId)
     .maybeSingle();
   if (storedError) return readFailed('clips start', 'workflow_runs', storedError);
-  return stored ?? saveFailed(error);
+  if (!stored) return saveFailed(error);
+
+  const { error: requestError } = await db.from('workflow_runs').update({ request }).eq('org_id', s.orgId).eq('id', stored.id);
+  if (requestError) console.error('[clips] keeping what a run was asked to do failed:', requestError.code ?? '', requestError.message);
+  return stored;
 }
 
 /**

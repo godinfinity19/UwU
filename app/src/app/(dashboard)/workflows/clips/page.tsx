@@ -1,19 +1,18 @@
-import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
-import { ClipsModule } from '../clips-module';
+import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 
-export const metadata: Metadata = { title: 'Clips — UwUMat9' };
 export const dynamic = 'force-dynamic';
 
 const runId = z.guid();
 
 /**
- * Clips from a YouTube video, the module (ADR-113). `?run=` opens one video's details at once: the Processing
- * page links a clips run here. Only an id of the right shape is passed on; whether the run is this
- * organisation's is the server's question each time the details read it (`readClips`).
+ * The clips module's old address (ADR-113). The workflow's page is named after the workflow now (ADR-114 #2),
+ * and a link kept from before still lands on it, with the run it asked to open. Only an id of the right shape
+ * is carried over.
  */
-export default async function ClipsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function ClipsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<never> {
   const asked = runId.safeParse((await searchParams).run);
-  return <ClipsModule openRun={asked.success ? asked.data : null} />;
+  redirect(asked.success ? `${LONG_TO_SHORTS_PATH}?run=${asked.data}` : LONG_TO_SHORTS_PATH);
 }
