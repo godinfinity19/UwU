@@ -2,49 +2,124 @@
 
 import { useEffect, useId, useState, type FormEvent, type RefObject } from 'react';
 
+import Image from 'next/image';
+
 import { cn } from '@/lib/cn';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
+import { PLATFORM_IDS, PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
+import { isolate } from '@/lib/text';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
+import { PlatformMark, usePlatformCycle } from '@/components/platforms/PlatformTheme';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { inputClass } from '@/components/ui/Modal';
+import { inputClass, tallInputClass } from '@/components/ui/Modal';
 import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
 import { Empty } from '@/components/ui/States';
 
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
+import { ScreenArt, StackArt } from './art';
 
 /**
- * ── Add content (ADR-114 #3 and #4, the owner's Miro board, frame 14) ───────
+ * ── Add content (ADR-114 #3 and #4; the owner's frame-14 design, 2026-11-16) ──
  *
- * The board's three bands, in its order: full automation, drawn in its place
- * and locked; one video by its link, which is what works today and holds the
- * page's one filled control; and how a video goes, with the way to the tour.
+ * The design's three bands, in its order and shape: full automation, drawn in its place and locked (its plates in
+ * the page's colour, the platform's own logo on them); one video by its link, which is what works today and holds
+ * the page's one ink control; and how a video goes, with the way to the tour.
  */
 
 /** What a video was asked to be processed with: the install it goes through and the connection that holds it. */
 export type ProcessRequest = { readonly installId: string; readonly connectionId: string; readonly label: string; readonly link: string };
 
+/**
+ * What full automation does, in the order a video goes: picked up from YouTube (its own icon), cut, voiced and
+ * captioned, published to the platform the page shows now (that platform's own logo) and read back. Each line
+ * under a step names the platform shown, so the five steps read as that platform's.
+ */
+type FeatureTile = { readonly kind: 'source' } | { readonly kind: 'platform' } | { readonly kind: 'icon'; readonly icon: IconName };
 const AUTO_FEATURES = [
-  { icon: 'download', words: 'lts.auto.f.import' },
-  { icon: 'scissors', words: 'lts.auto.f.process' },
-  { icon: 'globe', words: 'lts.auto.f.language' },
-  { icon: 'calendar', words: 'lts.auto.f.publish' },
-  { icon: 'gauge', words: 'lts.auto.f.insights' },
-] as const satisfies readonly { icon: IconName; words: MessageKey }[];
+  { title: 'lts.auto.f.import', detail: 'lts.auto.d.import', tile: { kind: 'source' } },
+  { title: 'lts.auto.f.process', detail: 'lts.auto.d.process', tile: { kind: 'icon', icon: 'scissors' } },
+  { title: 'lts.auto.f.language', detail: 'lts.auto.d.language', tile: { kind: 'icon', icon: 'captions' } },
+  { title: 'lts.auto.f.publish', detail: 'lts.auto.d.publish', tile: { kind: 'platform' } },
+  { title: 'lts.auto.f.insights', detail: 'lts.auto.d.insights', tile: { kind: 'icon', icon: 'trending-up' } },
+] as const satisfies readonly { title: MessageKey; detail: MessageKey; tile: FeatureTile }[];
 
 const HOW_STEPS = [
-  { title: 'lts.how.1', body: 'lts.how.1.body' },
-  { title: 'lts.how.2', body: 'lts.how.2.body' },
-  { title: 'lts.how.3', body: 'lts.how.3.body' },
-] as const satisfies readonly { title: MessageKey; body: MessageKey }[];
+  { title: 'lts.how.1', icon: 'link' },
+  { title: 'lts.how.2', icon: 'layers' },
+  { title: 'lts.how.3', icon: 'send' },
+] as const satisfies readonly { title: MessageKey; icon: IconName }[];
+
+/** A band of the page: the paper, the design's large radius, its padding. */
+const BAND = 'surface-paper rounded-shell p-5 sm:p-6 lg:p-7';
+
+/** The white tile an icon sits in, beside a band's title. */
+function TitleTile({ icon }: { icon: IconName }) {
+  return (
+    <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white text-[color:var(--platform-ink)] shadow-card ring-1 ring-ink-150">
+      <Icon name={icon} size={20} />
+    </span>
+  );
+}
+
+/** YouTube's own icon, untouched, where a part of the page is YouTube's: its source and its links. */
+function YouTubeIcon({ width }: { width: number }) {
+  const brand = PLATFORMS.youtube;
+  return <Image src={brand.logo} alt="" aria-hidden width={brand.width} height={brand.height} unoptimized style={{ width, height: 'auto' }} className="shrink-0" />;
+}
+
+/** A step's tile: YouTube's icon for the source, the shown platform's logo on its ground, or a glyph on its grade. */
+function StepTile({ tile }: { tile: FeatureTile }) {
+  const shape = 'relative z-[1] grid h-12 w-12 shrink-0 place-items-center rounded-[14px]';
+  if (tile.kind === 'source') {
+    return (
+      <span aria-hidden className={cn(shape, 'bg-white shadow-card ring-1 ring-ink-150')}>
+        <YouTubeIcon width={26} />
+      </span>
+    );
+  }
+  if (tile.kind === 'platform') {
+    return (
+      <span aria-hidden className={cn(shape, 'bg-[color:var(--platform-ground)] shadow-card ring-1 ring-ink-150')}>
+        <PlatformMark size={26} />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className={cn(shape, 'platform-tile')}>
+      <Icon name={tile.icon} size={20} />
+    </span>
+  );
+}
+
+/**
+ * A line in the shown platform's words. Every platform's line waits in the same cell, so the step keeps its
+ * height as they swap, and only the one shown is read out.
+ */
+function PlatformLine({ words }: { words: MessageKey }) {
+  const t = useT();
+  const { current } = usePlatformCycle();
+  return (
+    <span className="grid">
+      {PLATFORM_IDS.map((id) => (
+        <span
+          key={id}
+          aria-hidden={id !== current}
+          className={cn('[grid-area:1/1] transition-opacity duration-500 ease-brand', id === current ? 'opacity-100' : 'opacity-0')}
+        >
+          {t(words, { platform: isolate(PLATFORMS[id].name) })}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** Where the tour finds the parts of this tab it speaks of. */
 export const TOUR_PARTS = { link: 'lts-link', go: 'lts-go', publish: 'lts-how-3' } as const;
@@ -62,7 +137,7 @@ export function AddContent({
   onTour: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 lg:gap-8">
       <FullAutomation />
       <OneVideo connections={connections} linkField={linkField} onProcess={onProcess} />
       <HowItWorks onTour={onTour} />
@@ -80,49 +155,76 @@ function FullAutomation() {
   const t = useT();
   const titleId = useId();
   return (
-    <Card>
-      <div role="group" aria-labelledby={titleId} aria-disabled="true" className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id={titleId} className="text-card font-semibold text-ink-900">
-              {t('lts.auto.title')}
-            </h2>
-            <TemplateSoonBadge id="content-repost" />
+    <section
+      aria-labelledby={titleId}
+      className={cn(BAND, 'border-[color:var(--platform-line)] bg-[linear-gradient(100deg,var(--platform-wash)_0%,rgba(255,255,255,0)_62%)]')}
+    >
+      {/* wide: the picture down the start, the name and the two controls side by side, the five steps across under
+          both. Narrower: the picture beside one column of the name, the steps and the controls, in that order */}
+      <div
+        role="group"
+        aria-labelledby={titleId}
+        aria-disabled="true"
+        className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-x-7 min-[1400px]:grid-cols-[210px_minmax(0,1fr)_minmax(0,310px)]"
+      >
+        <StackArt className="hidden w-full lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:block min-[1400px]:row-span-2" />
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <div className="flex items-center gap-4">
+            <TitleTile icon="zap" />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
+                {t('lts.auto.title')}
+              </h2>
+              <TemplateSoonBadge id="content-repost" />
+            </div>
           </div>
-          <p className="mt-1 max-w-prose text-body text-ink-700">{t('lts.auto.body')}</p>
-          <ul aria-label={t('lts.auto.features')} className="mt-4 hidden grid-cols-2 gap-x-4 gap-y-3 sm:grid sm:grid-cols-3 xl:grid-cols-5">
-            {AUTO_FEATURES.map((feature) => (
-              <li key={feature.words} className="flex items-start gap-2 text-xs leading-snug text-ink-700">
-                <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-600">
-                  <Icon name={feature.icon} size={15} />
-                </span>
-                <span className="min-w-0 self-center">{t(feature.words)}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t('lts.auto.body')}</p>
         </div>
-        <div className="glass-tile hidden flex-col gap-3 rounded-in p-4 sm:flex">
+        <ol
+          aria-label={t('lts.auto.features')}
+          className="hidden grid-cols-3 gap-x-4 gap-y-5 sm:grid lg:col-start-2 lg:row-start-2 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-span-2 min-[1400px]:grid-cols-5"
+        >
+          {AUTO_FEATURES.map((feature, i) => (
+            <li
+              key={feature.title}
+              className={cn(
+                'relative flex flex-col items-center gap-2.5 text-center',
+                // the way a video goes: a dashed line from each step's tile to the next, when the five sit in a row
+                i < AUTO_FEATURES.length - 1 &&
+                  'min-[1400px]:after:absolute min-[1400px]:after:top-6 min-[1400px]:after:start-[calc(50%+32px)] min-[1400px]:after:end-[calc(-50%+16px)] min-[1400px]:after:border-t min-[1400px]:after:border-dashed min-[1400px]:after:border-ink-200',
+              )}
+            >
+              <StepTile tile={feature.tile} />
+              <span className="min-w-0 text-sm font-semibold leading-snug text-ink-900">{t(feature.title)}</span>
+              <span className="min-w-0 text-xs leading-snug text-ink-600">
+                <PlatformLine words={feature.detail} />
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="hidden flex-col gap-4 sm:flex lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-body font-medium text-ink-700">{t('lts.auto.enable')}</span>
+            <span className="text-sub font-semibold text-ink-900">{t('lts.auto.enable')}</span>
             {/* a switch as it will stand, off: drawn, never a control */}
-            <span aria-hidden className="relative h-[22px] w-[38px] shrink-0 rounded-full border border-ink-200 bg-ink-100">
-              <span className="absolute start-[2px] top-[2px] h-4 w-4 rounded-full bg-white shadow-hair" />
+            <span aria-hidden className="relative h-[30px] w-[52px] shrink-0 rounded-full bg-ink-150 ring-1 ring-ink-200">
+              <span className="absolute start-[3px] top-[3px] h-6 w-6 rounded-full bg-white shadow-card" />
             </span>
           </div>
           <div>
-            <span className="eyebrow mb-1.5 block">{t('lts.auto.channel')}</span>
-            <span className="flex h-[38px] items-center justify-between gap-2 rounded-in border border-dashed border-ink-300 bg-white/50 px-3 text-body text-ink-600">
-              <span className="min-w-0 truncate">{t('lts.auto.channel.pick')}</span>
-              <Icon name="chevron-down" size={14} className="shrink-0" />
+            <span className="mb-2 block text-card font-semibold text-ink-900">{t('lts.auto.channel')}</span>
+            <span className="flex h-12 items-center gap-3 rounded-in bg-white px-3.5 text-body text-ink-700 shadow-hair ring-1 ring-ink-150">
+              <YouTubeIcon width={24} />
+              <span className="min-w-0 flex-1 truncate">{t('lts.auto.channel.pick')}</span>
+              <Icon name="chevron-down" size={15} className="shrink-0 text-ink-500" />
             </span>
           </div>
-          <p className="flex items-start gap-1.5 text-xs text-ink-600">
-            <Icon name="info" size={12} className="mt-[2px] shrink-0" />
+          <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-600">
+            <Icon name="info" size={13} className="mt-[2px] shrink-0" />
             {t('lts.auto.note')}
           </p>
         </div>
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -153,37 +255,43 @@ function OneVideo({
   }, [justSetUp, linkField]);
 
   return (
-    <Card>
-      <section aria-labelledby={titleId}>
-        <h2 id={titleId} className="text-card font-semibold text-ink-900">
-          {t('lts.manual.title')}
-        </h2>
-        <p className="mt-1 max-w-prose text-body text-ink-700">{t('lts.manual.body')}</p>
-        <div className="mt-4">
-          {!connection ? (
-            <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
-          ) : (
-            <div className="flex flex-col gap-3">
-              {connections.length > 1 ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor={engineId} className="text-xs font-medium text-ink-600">
-                    {t('clips.add.engine')}
-                  </label>
-                  <select id={engineId} value={connection.id} onChange={(event) => setChosen(event.target.value)} className={cn(inputClass, 'h-[32px] w-auto py-0 pe-8 text-sm')}>
-                    {connections.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label || ENGINE_REGISTRY[c.engine].name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-              <OnConnection connection={connection} linkField={linkField} onSetUp={() => setJustSetUp(true)} onProcess={onProcess} />
-            </div>
-          )}
+    <section aria-labelledby={titleId} className={BAND}>
+      <div className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)]">
+        <ScreenArt className="hidden w-full lg:block" />
+        <div className="min-w-0">
+          <div className="flex items-center gap-4">
+            <TitleTile icon="link" />
+            <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
+              {t('lts.manual.title')}
+            </h2>
+          </div>
+          <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t('lts.manual.body')}</p>
+          <div className="mt-5">
+            {!connection ? (
+              <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
+            ) : (
+              <div className="flex flex-col gap-3">
+                {connections.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label htmlFor={engineId} className="text-xs font-medium text-ink-600">
+                      {t('clips.add.engine')}
+                    </label>
+                    <select id={engineId} value={connection.id} onChange={(event) => setChosen(event.target.value)} className={cn(inputClass, 'h-[32px] w-auto py-0 pe-8 text-sm')}>
+                      {connections.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label || ENGINE_REGISTRY[c.engine].name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                <OnConnection connection={connection} linkField={linkField} onSetUp={() => setJustSetUp(true)} onProcess={onProcess} />
+              </div>
+            )}
+          </div>
         </div>
-      </section>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -251,73 +359,87 @@ function LinkForm({ linkField, onProcess }: { linkField: RefObject<HTMLInputElem
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-2">
-      <label htmlFor={fieldId} className="eyebrow">
+      <label htmlFor={fieldId} className="sr-only">
         {t('clips.link.label')}
       </label>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          ref={linkField}
-          id={fieldId}
-          data-tour={TOUR_PARTS.link}
-          value={link}
-          onChange={(event) => setLink(event.target.value)}
-          // text, not url: a link pasted without its https:// is still a video's link
-          type="text"
-          inputMode="url"
-          dir="ltr"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={MAX_LINK_LENGTH}
-          placeholder="https://www.youtube.com/watch?v=…"
-          aria-invalid={wrong || undefined}
-          aria-describedby={hintId}
-          className={cn(inputClass, 'min-w-0 flex-1')}
-        />
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <span className="pointer-events-none absolute inset-y-0 start-4 grid place-items-center">
+            <YouTubeIcon width={26} />
+          </span>
+          <input
+            ref={linkField}
+            id={fieldId}
+            data-tour={TOUR_PARTS.link}
+            value={link}
+            onChange={(event) => setLink(event.target.value)}
+            // text, not url: a link pasted without its https:// is still a video's link
+            type="text"
+            inputMode="url"
+            // a link reads left to right; the empty field keeps the page's direction, so its hint does too
+            dir={link ? 'ltr' : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={MAX_LINK_LENGTH}
+            placeholder={t('lts.manual.placeholder')}
+            aria-invalid={wrong || undefined}
+            aria-describedby={hintId}
+            className={cn(tallInputClass, 'ps-14')}
+          />
+        </div>
         <Button
           type="submit"
           data-tour={TOUR_PARTS.go}
-          variant={isVideo ? 'solid' : 'outline'}
-          icon="scissors"
-          iconAfter="arrow-right"
+          variant="ink"
+          size="xl"
+          shape="tile"
+          icon="sparkles"
           aria-disabled={!isVideo || undefined}
-          className="shrink-0 aria-disabled:cursor-not-allowed"
+          className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:bg-ink-600"
         >
           {t('lts.manual.go')}
         </Button>
       </div>
-      <p id={hintId} className={cn('text-xs', wrong ? 'text-critical-ink' : 'text-ink-600')}>
+      <p id={hintId} className={cn('text-xs', wrong ? 'text-critical-ink' : 'sr-only')}>
         {wrong ? t('clips.link.invalid') : t('clips.link.hint')}
       </p>
     </form>
   );
 }
 
-/** How a video goes, in the board's three steps, and the way to the tour that shows it on the page itself. */
+/** How a video goes, in the design's three steps, and the way to the tour that shows it on the page itself. */
 function HowItWorks({ onTour }: { onTour: () => void }) {
   const t = useT();
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} className="surface-card flex flex-wrap items-center gap-x-6 gap-y-4 rounded-card p-5 shadow-hair">
-      <h2 id={titleId} className="text-card font-semibold text-ink-900">
+    // one row when the window holds the title, the three steps and the tour side by side; otherwise the title and
+    // the tour on top and the steps under them across the band, so a step never wraps word by word
+    <section
+      aria-labelledby={titleId}
+      className="surface-paper grid items-center gap-x-8 gap-y-4 rounded-shell px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6 min-[1400px]:grid-cols-[auto_minmax(0,1fr)_auto]"
+    >
+      <h2 id={titleId} className="flex items-center gap-2.5 text-card font-bold text-ink-900 sm:col-start-1 sm:row-start-1">
+        <Icon name="info" size={18} className="shrink-0 text-ink-600" />
         {t('clips.how.title')}
       </h2>
-      <ol className="flex min-w-[min(100%,20rem)] flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-2">
+      <ol className="flex flex-col gap-3 sm:col-span-2 sm:row-start-2 sm:flex-row sm:items-center sm:gap-4 min-[1400px]:col-span-1 min-[1400px]:col-start-2 min-[1400px]:row-start-1">
         {HOW_STEPS.map((step, i) => (
-          <li key={step.title} className="flex flex-1 items-center gap-2">
-            <div data-tour={i === HOW_STEPS.length - 1 ? TOUR_PARTS.publish : undefined} className="flex min-w-0 items-center gap-2.5 rounded-in">
-              <span aria-hidden className="tnum grid h-7 w-7 shrink-0 place-items-center rounded-full border border-ink-200 bg-white/70 text-xs font-semibold text-ink-700">
-                {i + 1}
+          <li key={step.title} className="flex flex-1 items-center gap-4">
+            <div data-tour={i === HOW_STEPS.length - 1 ? TOUR_PARTS.publish : undefined} className="flex min-w-0 items-center gap-3 rounded-in">
+              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink-50 text-[color:var(--platform-ink)] ring-1 ring-ink-150">
+                <Icon name={step.icon} size={18} />
               </span>
-              <span className="min-w-0">
-                <span className="block text-body font-semibold text-ink-900">{t(step.title)}</span>
-                <span className="block text-xs text-ink-600">{t(step.body)}</span>
+              <span className="min-w-0 text-body font-medium text-ink-900">
+                {/* plain text on purpose: in Arabic the point lands on the number's left and is read after it, as an
+                    Arabic list writes "1."; an isolated left-to-right run would put it first (ISSUES ME-124) */}
+                <span className="tnum">{i + 1}.</span> {t(step.title)}
               </span>
             </div>
-            {i < HOW_STEPS.length - 1 ? <Icon name="arrow-right" size={14} className="ms-auto hidden shrink-0 text-ink-400 sm:block rtl:rotate-180" /> : null}
+            {i < HOW_STEPS.length - 1 ? <Icon name="arrow-right" size={16} className="ms-auto hidden shrink-0 text-ink-500 sm:block rtl:rotate-180" /> : null}
           </li>
         ))}
       </ol>
-      <Button size="sm" icon="sparkles" onClick={onTour}>
+      <Button icon="play" shape="tile" onClick={onTour} className="justify-self-start sm:col-start-2 sm:row-start-1 sm:justify-self-end min-[1400px]:col-start-3">
         {t('lts.how.tour')}
       </Button>
     </section>

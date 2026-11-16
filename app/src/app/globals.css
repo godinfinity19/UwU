@@ -117,6 +117,10 @@
   --glass-line-ink: rgba(18, 17, 21, 0.08);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.86), inset 0 0 0 1px rgba(255, 255, 255, 0.24);
   --glass-lift: 1.12;
+  /* paper — a workflow page's panes, after the owner's frame-14 design (2026-11-16): white, nearly opaque,
+     an ink hairline and a soft lifted shadow; the sky shows at their edges and in the gaps between them */
+  --glass-paper: rgba(255, 255, 255, 0.86);
+  --paper-line: rgba(18, 17, 21, 0.08);
   --blur-regular: 24px;
   --blur-chrome: 30px;
   --blur-thick: 40px;
@@ -126,6 +130,7 @@
   --shadow-hair: 0 0 0 1px rgba(18, 17, 21, 0.06);
   --shadow-card: 0 1px 2px rgba(18, 17, 21, 0.04), 0 10px 28px -10px rgba(18, 17, 21, 0.14);
   --shadow-pop: 0 4px 10px rgba(18, 17, 21, 0.06), 0 26px 52px -18px rgba(18, 17, 21, 0.26);
+  --shadow-paper: 0 1px 2px rgba(18, 17, 21, 0.04), 0 16px 36px -20px rgba(18, 17, 21, 0.2);
 
   --hatch-lt: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 9px);
 }
@@ -302,6 +307,16 @@
     backdrop-filter: blur(var(--blur-thick)) saturate(var(--saturate));
     border: 1px solid var(--glass-line-lt);
     box-shadow: var(--glass-specular), var(--shadow-pop);
+  }
+
+  /* paper — a workflow page's panes (the owner's frame-14 design): white over the sky, an ink hairline,
+     the soft lifted shadow. Words on it are ink on white, so no backdrop lift is needed */
+  .surface-paper {
+    background-color: var(--glass-paper);
+    -webkit-backdrop-filter: blur(var(--blur-thick)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-thick)) saturate(var(--saturate));
+    border: 1px solid var(--paper-line);
+    box-shadow: var(--glass-specular), var(--shadow-paper);
   }
 
   /* tile — a pane INSIDE a pane: fill and hairline, no blur of its own
@@ -860,6 +875,110 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
+   PLATFORM THEME — a workflow page takes the colours of the platform its marks
+   show (the owner's word, 2026-11-16 and 17; `components/platforms/PlatformTheme.tsx`).
+   Four stops per platform, measured from its own files (`lib/platforms/brand.ts`),
+   registered as colours so the grade itself glides from one platform to the next,
+   with the ink words take and the colour a glyph takes on the grade. Colour only:
+   nothing here fades, so a pane of glass inside keeps its blur (ADR-089).
+   ══════════════════════════════════════════════════════════════════════════ */
+@property --platform-1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ff0033;
+}
+@property --platform-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ff0033;
+}
+@property --platform-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ff0033;
+}
+@property --platform-4 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ff2791;
+}
+@property --platform-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e0022f;
+}
+@property --platform-on {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --platform-ground {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+.platform-theme {
+  /* the grade at 45 degrees, bottom-left to top-right, as the brands' own gradients run, mixed in oklab so the
+     colours between the measured stops stay even (empty where a browser cannot name the space; 45deg keeps the
+     gradient's preamble valid either way) */
+  --in-oklab: ;
+  --platform-grade: linear-gradient(45deg var(--in-oklab), var(--platform-1), var(--platform-2) 34%, var(--platform-3) 67%, var(--platform-4));
+  --platform-wash: color-mix(in oklab, var(--platform-1) 9%, #ffffff);
+  --platform-wash-2: color-mix(in oklab, var(--platform-4) 9%, #ffffff);
+  --platform-line: color-mix(in oklab, var(--platform-1) 24%, #ffffff);
+  transition:
+    --platform-1 900ms var(--ease),
+    --platform-2 900ms var(--ease),
+    --platform-3 900ms var(--ease),
+    --platform-4 900ms var(--ease),
+    --platform-ink 900ms var(--ease),
+    --platform-on 900ms var(--ease),
+    --platform-ground 900ms var(--ease);
+}
+@supports (background: linear-gradient(in oklab, white, black)) {
+  .platform-theme {
+    --in-oklab: in oklab;
+  }
+}
+/* the light behind a picture: the grade's two ends, one on each side */
+.platform-glow {
+  background:
+    radial-gradient(55% 55% at 32% 58%, color-mix(in oklab, var(--platform-1) 30%, transparent), transparent 70%),
+    radial-gradient(55% 55% at 72% 42%, color-mix(in oklab, var(--platform-4) 30%, transparent), transparent 70%);
+  filter: blur(28px);
+}
+/* a tile filled with the grade: a highlight on its top edge and a shadow in its own colour */
+.platform-tile {
+  background: var(--platform-grade);
+  color: var(--platform-on);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12),
+    0 10px 20px -12px color-mix(in oklab, var(--platform-4) 70%, transparent);
+}
+/* a 3D piece drifting a few pixels, as if it floats: transform only, so nothing that holds glass fades */
+@keyframes art-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.art-float {
+  animation: art-float 6s var(--ease) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-theme {
+    transition: none;
+  }
+  .art-float {
+    animation: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
    FALLBACKS — one block each, every material at once.
    Add a material above → add it to both lists below.
    ══════════════════════════════════════════════════════════════════════════ */
@@ -870,7 +989,8 @@
   .surface-chrome,
   .surface-sidenav,
   .over-words,
-  .sheet {
+  .sheet,
+  .surface-paper {
     background-color: #ffffff;
   }
   .glass-tile {
@@ -888,6 +1008,7 @@
   .surface-chrome,
   .surface-sidenav,
   .sheet,
+  .surface-paper,
   .scrim-dialog {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -898,7 +1019,8 @@
   .surface-chrome,
   .surface-sidenav,
   .over-words,
-  .sheet {
+  .sheet,
+  .surface-paper {
     background-color: #ffffff;
   }
   .glass-tile {

@@ -79,7 +79,13 @@ const walk = (dir, out = []) => {
  * whitespace-stripped comparison. Building the escaped selector the way Tailwind
  * does is the only comparison that holds.
  */
-const escapeSelector = (cls) => '.' + cls.replace(/([:./[\]()%!#,+*>~'"&$])/g, '\\$1');
+const escapeSelector = (cls) =>
+  '.' +
+  cls
+    .replace(/([:./[\]()%!#,+*>~'"&$])/g, '\\$1')
+    // a class may not begin with a digit, so Tailwind writes `2xl:` as a hex escape, `\32xl\:` once minified: the
+    // space that ends an escape is kept only where the next character could be read as part of it
+    .replace(/^(\d)(.)/, (_, digit, next) => `\\3${digit}${/[0-9a-f]/i.test(next) ? ' ' : ''}${next}`);
 
 if (!process.argv.includes('--no-build')) {
   console.log(`building — ${BUILD_CMD}`);

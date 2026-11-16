@@ -3,31 +3,31 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useT } from '@/lib/prefs';
-import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
-import { PageHeader } from '@/components/shell/PageHeader';
-import { StatusPill, Tag } from '@/components/ui/Pill';
+import { PlatformTheme, PlatformTile } from '@/components/platforms/PlatformTheme';
+import { WorkflowHeader } from '@/components/shell/WorkflowHeader';
 import { Segmented } from '@/components/ui/Segmented';
 import { Tour, type TourStep } from '@/components/tour/Tour';
 
 import { ClipsDetails } from '../clips-details';
-import { CLIPS_TEMPLATE, clipsInstallIds, clipsInstallOf, clipsLibrary, isSetUp, libraryTabOf, type LibraryTab } from '../clips-model';
+import { clipsInstallIds, clipsInstallOf, clipsLibrary, isSetUp, libraryTabOf, type LibraryTab } from '../clips-model';
 import { useClipsConnections } from '../use-clips-connections';
 import { AddContent, TOUR_PARTS, type ProcessRequest } from './add-content';
-import { LongToShortsArt } from './art';
+import { HeroArt } from './art';
 import { History } from './history';
 import { AutomationTab, SettingsTab } from './other-tabs';
 import { SetupWindow } from './setup-window';
 
 /**
- * ── Long to Shorts: the workflow's own page (ADR-114, the owner's Miro board, frame 14) ──
+ * ── Long to Shorts: the workflow's own page (ADR-114, ADR-116; the owner's Miro board, frame 14) ──
  *
- * Reached from Workflows. A band says what the workflow is and how it stands;
- * four tabs hold the rest: Add content (full automation in its place and
- * locked, one video by its link, how a video goes), Automation, History (every
- * video, the processed ones and the queue, each opening onto its clips), and
+ * Reached from Workflows. The page wears the platforms its clips go to: every few seconds the next one's logo
+ * takes the header's tile and the pictures' plates, and the page's colours glide to its own (`PlatformTheme`;
+ * the tile pauses it). A band says what the workflow is, with its picture rendered in Blender; four tabs hold
+ * the rest: Add content (full automation in its place and locked, one video by its link, how a video goes),
+ * Automation, History (every video, the processed ones and the queue, each opening onto its clips), and
  * Settings (where it runs, what a run does).
  *
  * "Process video" opens the setup window over the page; a run that starts
@@ -148,63 +148,58 @@ export function LongToShortsView({
   };
 
   return (
-    <RevealGroup className="flex flex-col gap-5">
-      <RevealItem>
-        <div className="surface-card rounded-card p-5 shadow-hair sm:p-6">
-          <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-            <div className="min-w-[min(100%,18rem)] flex-1">
-              <PageHeader back={{ href: '/workflows', label: t('nav.workflows') }} title={t('tpl.content-repost.name')} lede={t('lts.lede')} />
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <StatusPill tone={setUp ? 'ok' : 'muted'}>{setUp ? t('clips.module.ready') : t('clips.module.notSetUp')}</StatusPill>
-                <Tag>{t(`wf.cat.${TEMPLATE_REGISTRY[CLIPS_TEMPLATE].category}`)}</Tag>
-                <Tag caps={false}>{t('runs.source.youtube')}</Tag>
-              </div>
-            </div>
-            <LongToShortsArt className="hidden h-auto w-[272px] shrink-0 md:block" />
+    <PlatformTheme>
+      <RevealGroup className="flex flex-col gap-6 lg:gap-8">
+        <RevealItem>
+          <WorkflowHeader
+            crumbs={{ label: t('lts.crumbs'), parent: { href: '/workflows', label: t('nav.workflows') } }}
+            title={t('tpl.content-repost.name')}
+            lede={t('lts.lede')}
+            tile={<PlatformTile size={80} pauseLabel={t('lts.platforms.pause')} playLabel={t('lts.platforms.play')} />}
+            art={<HeroArt className="w-full" />}
+          >
+            <Segmented
+              look="page"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { key: 'add', label: t('lts.tab.add'), icon: 'layers' },
+                { key: 'automation', label: t('lts.tab.automation'), icon: 'zap' },
+                { key: 'history', label: t('lts.tab.history'), icon: 'clock' },
+                { key: 'settings', label: t('lts.tab.settings'), icon: 'settings' },
+              ]}
+              label={t('lts.tabs')}
+              grow={false}
+              panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
+            />
+          </WorkflowHeader>
+        </RevealItem>
+
+        <RevealItem>
+          <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
+            {tab === 'add' ? <AddContent key={formTurn} connections={connections} linkField={linkField} onProcess={setSetup} onTour={takeTour} /> : null}
+            {tab === 'automation' ? <AutomationTab /> : null}
+            {tab === 'history' ? <History library={library} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
+            {tab === 'settings' ? <SettingsTab connections={connections} /> : null}
           </div>
-        </div>
-      </RevealItem>
+        </RevealItem>
 
-      <RevealItem>
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          items={[
-            { key: 'add', label: t('lts.tab.add') },
-            { key: 'automation', label: t('lts.tab.automation') },
-            { key: 'history', label: t('lts.tab.history') },
-            { key: 'settings', label: t('lts.tab.settings') },
-          ]}
-          label={t('lts.tabs')}
-          grow={false}
-          panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
-        />
-      </RevealItem>
-
-      <RevealItem>
-        <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
-          {tab === 'add' ? <AddContent key={formTurn} connections={connections} linkField={linkField} onProcess={setSetup} onTour={takeTour} /> : null}
-          {tab === 'automation' ? <AutomationTab /> : null}
-          {tab === 'history' ? <History library={library} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
-          {tab === 'settings' ? <SettingsTab connections={connections} /> : null}
-        </div>
-      </RevealItem>
-
-      {details ? <ClipsDetails runId={details} run={shownRun} connection={connectionOf(shownRun)} onClose={() => setDetails(null)} /> : null}
-      {setup ? (
-        <SetupWindow
-          installId={setup.installId}
-          connectionId={setup.connectionId}
-          label={setup.label}
-          link={setup.link}
-          onStarted={() => {
-            started.current = true;
-          }}
-          onClose={closeSetup}
-          onAnother={addAnother}
-        />
-      ) : null}
-      <Tour open={touring} steps={tourSteps} onClose={() => setTouring(false)} />
-    </RevealGroup>
+        {details ? <ClipsDetails runId={details} run={shownRun} connection={connectionOf(shownRun)} onClose={() => setDetails(null)} /> : null}
+        {setup ? (
+          <SetupWindow
+            installId={setup.installId}
+            connectionId={setup.connectionId}
+            label={setup.label}
+            link={setup.link}
+            onStarted={() => {
+              started.current = true;
+            }}
+            onClose={closeSetup}
+            onAnother={addAnother}
+          />
+        ) : null}
+        <Tour open={touring} steps={tourSteps} onClose={() => setTouring(false)} />
+      </RevealGroup>
+    </PlatformTheme>
   );
 }
