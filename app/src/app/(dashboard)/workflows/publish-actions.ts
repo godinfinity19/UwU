@@ -15,6 +15,7 @@ import {
   publishInstagramContainer,
   publishPageReel,
   startInstagramReel,
+  type InstagramStart,
 } from '@/lib/meta/reels';
 import { listAccounts, markExpired, reachAccount, type PublishingAccount, type ReachableAccount } from '@/lib/publishing/accounts';
 import { metaErrorKey } from '@/lib/publishing/meta-flow';
@@ -121,15 +122,21 @@ async function publishTo(
   const sent =
     account.platform === 'facebook'
       ? await publishPageReel({ pageId: account.externalId, auth, clip: bytes, description: caption, state: 'PUBLISHED' })
-      : await startInstagramReel({ instagramId: account.externalId, auth, clip: bytes, caption });
+      : await startInstagramReel({ instagramId: account.externalId, auth, clip: bytes, reopen: () => openClip(clip), caption });
   if (!sent.ok) {
     if (sent.error.kind === 'expired') await markExpired(who.orgId, account.id, sent.error.detail);
     else console.error(`[publishing] a clip was not sent to ${account.platform}: ${metaLogLine(sent.error)}`);
     return settle('failed', metaErrorKey(sent.error));
   }
-  return 'videoId' in sent.value
-    ? settle('processing', null, { external_id: sent.value.videoId })
-    : settle('processing', null, { container_id: sent.value.containerId });
+  if ('videoId' in sent.value) return settle('processing', null, { external_id: sent.value.videoId });
+  logRefusals(sent.value);
+  return settle('processing', null, { container_id: sent.value.containerId });
+}
+
+/** Meta's refusals of an Instagram container's file, for the server's log; the container stays and its own status decides (BUG-32). */
+function logRefusals({ containerId, refused, delivered }: InstagramStart): void {
+  for (const error of refused) console.error(`[publishing] Instagram container ${containerId} refused a send of its file: ${metaLogLine(error)}`);
+  if (!delivered) console.error(`[publishing] Instagram container ${containerId} took no file; its own status decides`);
 }
 
 /** One clip of a run, to each account chosen. */
