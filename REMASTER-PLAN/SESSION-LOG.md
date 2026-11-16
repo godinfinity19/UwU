@@ -7761,3 +7761,64 @@ entries:
       whether the Reel goes up is a different defect with its own row, BUG-31, which keeps that closing condition.
     evidence: ISSUES CL-115 and BUG-31.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the Meta app was in Development mode, and Meta's refusal words reach the log (INF-21, BUG-32)
+
+```yaml
+entries:
+  - kind: measurement
+    what: The publication row the owner approved resetting was gone, and he had published clip 1 again to Facebook and Instagram.
+    why: >-
+      Read-only queries on production, with no token column, showed no row 87542279 and two new rows created at
+      19:39:03 UTC. Instagram failed at 19:39:50 with pub.err.rejected and no container id; Facebook was processing
+      since 19:40:05 as Reel 1527395002533391. keepAccount updates an existing account in place, so the old row went
+      with an account removed through Disconnect (0020's cascade), and no write to production was needed.
+    evidence: publications joined to publishing_accounts; lib/publishing/accounts.ts keepAccount and removeAccount.
+  - kind: decision
+    what: Every MetaError is written to the server's log through metaLogLine, an unreachable request by its kind only.
+    why: >-
+      The Instagram refusal's reason was lost because the publishing path logged a refusal's kind or nothing, against
+      ADR-108. Only an unreachable request's line can carry an address, and a read's address its token; Meta's own
+      words cannot.
+    evidence: PR 29 (ff7f74a, merged as 5566df0); 11 new tests; 15 deliberate breaks each turned a test red.
+  - kind: measurement
+    what: The Meta app UwUMat9 Publishing was Unpublished, that is in Development mode.
+    why: >-
+      The owner showed his Reel published by the app with the public globe, seen only from the Page and its admins,
+      with no views, and asked for the real cause without guessing. Meta's App Modes page says what an app makes in
+      Development mode is seen only by role users; the app dashboard, once he signed in, showed Unpublished.
+    evidence: developers.facebook.com app dashboard (Publish, Unpublished); Meta's App Modes page; the owner's screenshot.
+  - kind: decision
+    what: The app was published to Live at the owner's word.
+    why: >-
+      He answered the boxed question with his sign-in done and the instruction to switch it. The Publish page said all
+      required settings were complete and asked for no review, since Standard Access serves people with a role on
+      the app; Meta confirmed with its success window, the Published status and an Alert Inbox entry.
+    evidence: the Go live page and the Alert Inbox entry App Mode Change, 2026-11-16.
+  - kind: measurement
+    what: Both clip-1 Reels play for a visitor with no sign-in once the app is Live.
+    why: >-
+      Facebook's public video player handed out hd_src and sd_src for videos 1527395002533391 and 1861893291483026,
+      which it does only for a video people can see; a plain curl of the Reel link answered 400 and was dropped as
+      evidence. So the afternoon's Reel had gone up all along, hidden by the app's mode.
+    evidence: facebook.com/plugins/video.php for both ids, fetched with no cookies.
+  - kind: mistake
+    what: I diagnosed BUG-31 from a Meta documentation example without looking at the Reel, and told the owner the dashboard lied.
+    why: >-
+      The well-known cause of exactly his symptom, an app in Development mode, never made the list, and a cheap check
+      that needs no token, Facebook's public player, was there. The failed look at the Reel in the in-app browser was
+      dropped instead of routed around.
+    evidence: ISSUES ME-123, INF-21, BUG-31.
+  - kind: rejected
+    what: Uploading the app icon from the in-app browser.
+    why: >-
+      The built-in browser has no file upload tool, and setting a file input by script would change a third party's
+      page outside its own controls; the owner uploads app/public/brand/logo.png himself.
+    evidence: the App settings Basic page (App icon empty).
+  - kind: decision
+    what: BUG-31 stays open at low severity, and its stricter reading of Meta's status is kept.
+    why: >-
+      The premise that the dashboard said Published too early is no longer supported, but waiting for the publishing
+      phase to finish does no harm; the row closes when the new code reads a Reel that has gone up as published.
+    evidence: ISSUES BUG-31; production at 587b377 since 20:13:22 UTC.
+```
