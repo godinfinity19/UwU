@@ -7695,3 +7695,69 @@ entries:
       cannot be answered as already published. The first real upload to Meta from the control plane happens there.
     evidence: app/src/lib/publishing/publications.ts claimPublication, where a failed row is updated back and claimed.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · a Facebook Reel read as published when it was only asked for (BUG-31)
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner's second publish reached Meta, and the row said published although nothing was on his Page.
+    why: >-
+      He reported that the dashboard said the clip was published while Meta Business Suite showed it nowhere, not
+      in posts, drafts or the schedule. A read-only query on production, with no token column selected, showed the
+      row published at 13:48:47 UTC with external_id 1861893291483026 and the link /reel/1861893291483026/. The id
+      and the processing status before it mean the start, the upload and the finish call were all accepted, which
+      also measures the BUG-30 fix on workerd and Meta for the first time.
+    evidence: select on publications joined to publishing_accounts (non-token columns); workflow_runs b7806a7a progress.
+  - kind: decision
+    what: A Page Reel reads as published only once its publishing phase is complete or completed.
+    why: >-
+      Meta's own example of a status read in its Page Stories guide shows publish_status published while the
+      upload is still in progress and processing has not started, so publish_status is the state the finish call
+      asked for. Developers' reports of a live Reel show every phase complete, and the Reels guide lists completed
+      as the value. Both spellings are accepted because Meta's own pages use both.
+    evidence: >-
+      developers.facebook.com/docs/page-stories-api (status example); the Reels publishing guide (values of
+      publishing_phase.status); github.com/getopenpost/openpost issue 336; reels.test.ts ASKED_ONLY was read
+      published before the fix.
+  - kind: decision
+    what: An error object in any phase is a failure, and Meta's words for it go to the server's log only.
+    why: >-
+      Meta's processing-error example carries the error under a phase whose status is still not_started, so a
+      check on status error alone reads it as still processing forever. ADR-108 keeps Meta's words in the log and
+      ours on the page, which pub.err.rejected already says.
+    evidence: reels.ts stopped and reasonOf; publish-actions.ts advancePageReel; 13 deliberate breaks each turned a test red.
+  - kind: decision
+    what: A status read Meta refuses is logged by its kind only, never its detail.
+    why: >-
+      The detail of an unreachable request is the fetch error's message, which may carry the request's address,
+      and a GET to the Graph API carries the Page token in its query. publishTo already logs the kind only for the
+      same reason. A test plants a marker in the detail and checks it never reaches the log.
+    evidence: publish-actions.test.ts, the test of a Reel Meta would not say anything about.
+  - kind: rejected
+    what: Reading the owner's Reel status from Meta myself with the Page token taken from the database.
+    why: >-
+      It would answer at once what became of his Reel, but the standing rule is never to select a token column.
+      The fixed code can ask Meta itself if the row goes back to processing, a one-row write to production that
+      waits for the owner's word.
+    evidence: the owner's constraints for this session; publicationsInFlight reads processing rows only.
+  - kind: rejected
+    what: Opening the Reel's link in the in-app browser as proof either way.
+    why: >-
+      The page rendered nothing while the app window was hidden, and a public view could not tell a Reel that
+      failed processing from one hidden by the app's mode, so it was dropped as evidence.
+    evidence: get_page_text and innerText of facebook.com/reel/1861893291483026 returned an empty body.
+  - kind: mistake
+    what: I read publish_status by its name as the outcome when the Reel code was written on 2026-11-13.
+    why: >-
+      The tests used status shapes I wrote, with the publishing phase complete beside published, so they could not
+      catch the reading; Meta's own in-progress and error examples were never put into a test. The owner was told
+      Published for a Reel that was not on his Page.
+    evidence: ISSUES ME-121; reels.test.ts before this session's change.
+  - kind: decision
+    what: BUG-30 is closed although its row said it closes when a clip is actually published.
+    why: >-
+      The defect it named, the clip never reaching Meta, is measured fixed on production by the second press;
+      whether the Reel goes up is a different defect with its own row, BUG-31, which keeps that closing condition.
+    evidence: ISSUES CL-115 and BUG-31.
+```

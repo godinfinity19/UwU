@@ -11,7 +11,8 @@ import { GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth,
  *
  * As Meta's own pages describe it on 2026-11-13 (ADR-108):
  *   · a Page Reel: `video_reels` with `upload_phase=start`, the bytes to `rupload.facebook.com/video-upload`,
- *     then `video_reels` with `upload_phase=finish`; Meta then processes it, and its `status` says when it is up;
+ *     then `video_reels` with `upload_phase=finish`; Meta then processes it, and its `status` says when it is up
+ *     (its publishing phase done: `publish_status` is only what was asked, BUG-31);
  *   · an Instagram Reel: a container (`media_type=REELS`, `upload_type=resumable`), the bytes to
  *     `rupload.facebook.com/ig-api-upload`, the container's `status_code` read until `FINISHED`, then
  *     `media_publish`.
@@ -122,14 +123,25 @@ export async function publishPageReel(input: PageReelInput): Promise<MetaResult<
   return finish.ok ? metaOk({ videoId }) : finish;
 }
 
-const phaseSchema = z.object({ status: z.string().max(40).optional(), publish_status: z.string().max(40).optional() }).partial();
+const phaseSchema = z
+  .object({
+    status: z.string().max(40),
+    publish_status: z.string().max(40),
+    // why Meta stopped a phase, in its own words: for the server's log, never for a page
+    error: z
+      .object({ message: z.string().transform((text) => oneLine(text)) })
+      .partial()
+      .nullable(),
+  })
+  .partial();
 
 const reelStatusAnswer = z.object({
   status: z
     .object({
-      video_status: z.string().max(40).optional(),
-      processing_phase: phaseSchema.optional(),
-      publishing_phase: phaseSchema.optional(),
+      video_status: z.string().max(40),
+      uploading_phase: phaseSchema,
+      processing_phase: phaseSchema,
+      publishing_phase: phaseSchema,
     })
     .partial()
     .optional(),
@@ -137,22 +149,41 @@ const reelStatusAnswer = z.object({
 });
 
 type ReelStatus = NonNullable<z.infer<typeof reelStatusAnswer>['status']>;
+type Phase = z.infer<typeof phaseSchema>;
 
 export type PublishState = 'processing' | 'published' | 'draft' | 'failed';
 
 const FAILED_VIDEO = new Set(['error', 'expired', 'upload_failed']);
+/** A phase Meta has finished: its examples write `complete`, its list of values `completed`. */
+const DONE = new Set(['complete', 'completed']);
 
-/** Where a Page Reel stands, from Meta's `status` object. Exported for its tests. */
+function phasesOf(status: ReelStatus | undefined): readonly (Phase | undefined)[] {
+  return [status?.uploading_phase, status?.processing_phase, status?.publishing_phase];
+}
+
+/** A phase Meta stopped: its status says so, or it carries an error (Meta's own example leaves it `not_started`). */
+function stopped(phase: Phase | undefined): boolean {
+  return phase?.status === 'error' || Boolean(phase?.error);
+}
+
+/**
+ * Where a Page Reel stands, from Meta's `status` object. `publish_status` is what the finish call asked for, not
+ * what happened: Meta's own example shows `published` while the file is still arriving (ISSUES BUG-31). A Reel is
+ * up only once its publishing phase is done, and then only one asked to go up now (a scheduled one waits for its
+ * time). Exported for its tests.
+ */
 export function reelStateOf(status: ReelStatus | undefined): PublishState {
   const video = status?.video_status;
-  const processing = status?.processing_phase?.status;
   const publishing = status?.publishing_phase;
-  if ((video && FAILED_VIDEO.has(video)) || processing === 'error' || publishing?.status === 'error' || publishing?.publish_status === 'error') {
-    return 'failed';
-  }
-  if (publishing?.publish_status === 'published') return 'published';
+  if ((video && FAILED_VIDEO.has(video)) || phasesOf(status).some(stopped) || publishing?.publish_status === 'error') return 'failed';
   if (publishing?.publish_status === 'draft' && video === 'ready') return 'draft';
-  return 'processing';
+  const done = publishing?.status !== undefined && DONE.has(publishing.status);
+  return done && (publishing?.publish_status ?? 'published') === 'published' ? 'published' : 'processing';
+}
+
+/** Meta's own words for why a Page Reel stopped, from the first phase that has them. */
+function reasonOf(status: ReelStatus | undefined): string | null {
+  return phasesOf(status).find((phase) => phase?.error?.message)?.error?.message ?? null;
 }
 
 /** A Facebook link as an absolute https address on facebook.com: Meta often answers with a path. Exported for its tests. */
@@ -167,15 +198,20 @@ export function facebookLink(permalink: string | undefined): string | null {
   }
 }
 
-export type Progress = { readonly state: PublishState; readonly permalink: string | null };
+/** Where a Page Reel is; its link once it is up; and, once it has failed, Meta's own words for why (for the server's log). */
+export type Progress = { readonly state: PublishState; readonly permalink: string | null; readonly reason: string | null };
 
-/** Where a Page Reel is, and its link once Meta has one. */
+/** Where a Page Reel is, its link once it is up, and why Meta stopped it if it did. */
 export async function pageReelProgress(videoId: string, auth: MetaAuth): Promise<MetaResult<Progress>> {
   if (!NUMERIC_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
   const read = await graphCall({ method: 'GET', path: `/${videoId}`, params: { fields: 'status,permalink_url' }, auth }, reelStatusAnswer);
   if (!read.ok) return read;
   const state = reelStateOf(read.value.status);
-  return metaOk({ state, permalink: state === 'published' ? facebookLink(read.value.permalink_url) : null });
+  return metaOk({
+    state,
+    permalink: state === 'published' ? facebookLink(read.value.permalink_url) : null,
+    reason: state === 'failed' ? reasonOf(read.value.status) : null,
+  });
 }
 
 const containerAnswer = z.object({ id: z.string().regex(NUMERIC_ID) });

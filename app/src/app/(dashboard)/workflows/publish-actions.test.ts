@@ -319,9 +319,39 @@ describe('advancePublications', () => {
 
   it('keeps a Page Reel’s link once Meta has published it', async () => {
     state.db.tables.publications = [publication({ account_id: PAGE, container_id: null, external_id: '555' })];
-    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/' } });
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/', reason: null } });
     await advancePublications(RUN);
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/reel/555/' });
+  });
+
+  it('marks a Page Reel Meta did not publish as failed, and writes Meta’s reason to the server’s log only (BUG-31)', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication({ account_id: PAGE, container_id: null, external_id: '555' })];
+    const reason = 'Resolution too low. Video must have a minimum resolution of 540p.';
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'failed', permalink: null, reason } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected', permalink: null, published_at: null });
+    expect(logged.mock.calls.flat().join(' ')).toMatch(/Reel 555 .*Resolution too low/);
+    expect(JSON.stringify(rowsOf('publications'))).not.toContain('Resolution');
+  });
+
+  it('writes a Reel Meta would not say anything about to the server’s log, by its kind only, and leaves it processing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication({ account_id: PAGE, container_id: null, external_id: '555' })];
+    const address = 'https://graph.facebook.com/v25.0/555?fields=status&marker=kept-out-of-the-log';
+    state.meta.pageReelProgress.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: `connection lost: ${address}` } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', permalink: null });
+    const line = logged.mock.calls.flat().join(' ');
+    expect(line).toMatch(/Reel 555 .*unreachable/);
+    expect(line).not.toContain('kept-out-of-the-log');
+  });
+
+  it('leaves a Page Reel Meta is still working on as processing, with no link', async () => {
+    state.db.tables.publications = [publication({ account_id: PAGE, container_id: null, external_id: '555' })];
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'processing', permalink: null, reason: null } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', permalink: null, published_at: null });
   });
 });
 
