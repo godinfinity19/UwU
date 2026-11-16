@@ -1,5 +1,5 @@
 import type { Failure } from '@/lib/action-result'
-import { askForClip, clipTypeOf } from '@/lib/templates/content-repost/engine'
+import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
 
 import { isFailure, session } from '@/app/(dashboard)/engines/access'
 import { findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
@@ -134,18 +134,20 @@ function resumed(read: Uint8Array[], reader: ReadableStreamDefaultReader<Uint8Ar
   })
 }
 
+/** A part asked for past a file's end: 416, naming the file's length. */
+function pastTheEnd(length: number, headers: Headers): Response {
+  headers.set('Content-Range', `bytes */${length}`)
+  return new Response(null, { status: 416, headers })
+}
+
 /** A small copy held whole, answered whole or in the one part asked for, so a player can ask for any part of it. */
-function answerHeld(bytes: Uint8Array, range: string | null, headers: Headers): Response {
+function answerHeld(bytes: Uint8Array, part: Part | 'whole' | null, headers: Headers): Response {
   headers.set('Accept-Ranges', 'bytes')
-  const part = partOf(range, bytes.byteLength)
   if (part === 'whole') {
     headers.set('Content-Length', String(bytes.byteLength))
     return new Response(bytes, { status: 200, headers })
   }
-  if (part === null) {
-    headers.set('Content-Range', `bytes */${bytes.byteLength}`)
-    return new Response(null, { status: 416, headers })
-  }
+  if (part === null) return pastTheEnd(bytes.byteLength, headers)
   headers.set('Content-Range', `bytes ${part.start}-${part.end}/${bytes.byteLength}`)
   headers.set('Content-Length', String(part.end - part.start + 1))
   return new Response(bytes.subarray(part.start, part.end + 1), { status: 206, headers })
@@ -155,23 +157,19 @@ function answerHeld(bytes: Uint8Array, range: string | null, headers: Headers): 
 async function answerUnsized(body: ReadableStream<Uint8Array>, range: string | null, headers: Headers): Promise<Response> {
   const read = await readSmallCopy(body)
   if (!read) return answer(502)
-  return 'rest' in read ? new Response(read.rest, { status: 200, headers }) : answerHeld(read.bytes, range, headers)
+  if ('rest' in read) return new Response(read.rest, { status: 200, headers })
+  return answerHeld(read.bytes, partOf(range, read.bytes.byteLength), headers)
 }
 
 /**
  * The file the engine handed over, answered: a small copy whole or in the part asked for (held, and read first when
  * the engine gave no length), anything else whole, as a stream, with the length the engine gave if it gave one.
  */
-async function answerFile(
-  file: { readonly body: ReadableStream<Uint8Array>; readonly length: number | null },
-  small: boolean,
-  range: string | null,
-  headers: Headers,
-): Promise<Response> {
+async function answerFile(file: ClipFile, small: boolean, range: string | null, headers: Headers): Promise<Response> {
   const { body, length } = file
   if (small && length === null) return answerUnsized(body, range, headers)
 
-  // only a small copy of a known, small length is answered in parts
+  // the engine gave a length: a small copy within the ceiling is answered in parts, anything else whole
   const heldLength = small && length !== null && length <= MAX_HELD_BYTES ? length : null
   const part = heldLength === null ? 'whole' : partOf(range, heldLength)
   if (heldLength !== null) headers.set('Accept-Ranges', 'bytes')
@@ -182,11 +180,10 @@ async function answerFile(
   }
   if (part === null) {
     await body.cancel().catch(() => undefined)
-    headers.set('Content-Range', `bytes */${heldLength}`)
-    return new Response(null, { status: 416, headers })
+    return pastTheEnd(heldLength, headers)
   }
   const bytes = await held(body, heldLength)
-  return bytes ? answerHeld(bytes, range, headers) : answer(502)
+  return bytes ? answerHeld(bytes, part, headers) : answer(502)
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ run: string; name: string }> }): Promise<Response> {

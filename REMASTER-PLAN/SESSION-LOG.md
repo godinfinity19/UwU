@@ -7622,3 +7622,49 @@ entries:
       put to him with chapter 2.
     evidence: DECISIONS ADR-108, its alternatives and its amendment of 2026-11-16.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the read of the whole diff before the merge (BUG-30, ME-120)
+
+```yaml
+entries:
+  - kind: mistake
+    what: The pull request was opened before the whole diff was read, where the owner's standing order puts the read first (ME-120).
+    why: >-
+      The read then ran while the checks did and changed the code, so the request needed a second commit and a
+      second round of checks. Its findings were small, and the order exists so that what the owner reviews has
+      already been read against the project's standards and against what he asked.
+    evidence: PR 26 opened at 04db1e1; the second commit on the same branch; ISSUES ME-120.
+  - kind: decision
+    what: The log line takes the engine's words through oneLine alone, without a second limit of 200 characters.
+    why: >-
+      lib/text.ts says oneLine is the one place that decides how much of a remote message is kept, and it already
+      stops at 200 characters with an ellipsis. The second slice repeated that decision and cut the ellipsis off.
+    evidence: app/src/lib/text.ts oneLine; publish-actions.ts engineLine.
+  - kind: decision
+    what: The route names the engine's file with ClipFile from the engine module, and the 416 answer is built in one function.
+    why: >-
+      The inline type repeated the one the engine module exports for the same value, and the 416 response was
+      written twice, with the asked part worked out twice on the known-length path. One source each keeps the two
+      paths from drifting apart.
+    evidence: lib/templates/content-repost/engine.ts ClipFile; route.ts pastTheEnd and answerHeld.
+  - kind: decision
+    what: A small copy with no length whose stream breaks before its end now has a test, answered 502.
+    why: >-
+      The failure path of the new reader had no test, so removing its catch would have turned a 502 into a thrown
+      error unseen. Three new deliberate breaks joined the six, and all nine turned a test red.
+    evidence: route.test.ts, the test of a stream that breaks; mutate.mjs (9 KILLED); 1,159 tests in 121 files.
+  - kind: rejected
+    what: Renaming declarable, and sharing one log formatter with engineSaid in clips-access.ts.
+    why: >-
+      declarable reads plainly where it is used, beside its doc comment, and a rename would only move words. The
+      two log lines answer different questions, a door that refused a run against a clip that could not be opened
+      for Meta, and merging them would change the log lines the clips pages already write.
+    evidence: publish-actions.ts declarable and openClip; clips-access.ts engineSaid.
+  - kind: measurement
+    what: Cloudflare's own page says a FixedLengthStream errors when too many or too few bytes pass through it.
+    why: >-
+      The fix declares a size read from a second source, so the guarantee that a wrong size cannot reach Meta as a
+      wrong file rests on that behaviour. Vitest runs on Node, which has no FixedLengthStream, so no test of ours can
+      show it.
+    evidence: developers.cloudflare.com/workers/runtime-apis/streams/transformstream (FixedLengthStream); lib/meta/reels.ts sized.
+```

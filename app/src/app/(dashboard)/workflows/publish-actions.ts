@@ -62,13 +62,10 @@ const ADVANCE_MAX = 12;
 /** The clip of a run to send: where its engine is, and the size the run reported for its file (`clips.json`). */
 type Clip = { readonly door: Door; readonly engineRunId: string; readonly n: number; readonly reportedBytes: number };
 
-/** How much of what an engine said goes to the server's log with a refusal. */
-const LOG_DETAIL_MAX = 200;
-
 /** One line for the server's log: why the engine did not hand a clip over, in its kind and its own words. */
 function engineLine(error: EngineError): string {
   const status = error.kind === 'rejected' ? ` ${error.status}` : '';
-  const said = 'detail' in error && error.detail ? `: ${oneLine(error.detail).slice(0, LOG_DETAIL_MAX)}` : '';
+  const said = 'detail' in error && error.detail ? `: ${oneLine(error.detail)}` : '';
   return `${error.kind}${status}${said}`;
 }
 

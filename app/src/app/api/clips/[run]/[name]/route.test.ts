@@ -261,6 +261,23 @@ describe('GET /api/clips/[run]/[name]', () => {
     expect([bytes[0], bytes[MEGABYTE], bytes[20 * MEGABYTE], bytes[bytes.byteLength - 1]]).toEqual([0, 1, 20, 20])
   })
 
+  it('answers 502 for a small copy with no length whose stream breaks before its end', async () => {
+    engineAnswers(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(TEN.slice(0, 4))
+              controller.error(new Error('the engine went away'))
+            },
+          }),
+          { headers: { 'content-type': 'video/mp4' } },
+        ),
+    )
+    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+    expect(res.status).toBe(502)
+  })
+
   it('answers 502 for a small copy that is not the length the engine said', async () => {
     engineAnswers(() => new Response(TEN.slice(0, 6), { headers: { 'content-type': 'video/mp4', 'content-length': '10' } }))
     const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
