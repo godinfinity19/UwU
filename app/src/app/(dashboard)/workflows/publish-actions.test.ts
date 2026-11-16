@@ -178,7 +178,7 @@ beforeEach(() => {
   });
   state.engine.askForClip.mockImplementation(async () => clipStream());
   state.meta.publishPageReel.mockResolvedValue({ ok: true, value: { videoId: '555' } });
-  state.meta.startInstagramReel.mockResolvedValue({ ok: true, value: { containerId: '9001' } });
+  state.meta.startInstagramReel.mockResolvedValue({ ok: true, value: { containerId: '9001', refused: [], delivered: true } });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -299,6 +299,32 @@ describe('publishClip', () => {
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.rejected' }] } });
     expect(logged.mock.calls.flat().join(' ')).toMatch(/not sent to instagram: rejected \(HTTP 400, code 352\): The video format is not supported/);
     expect(JSON.stringify(rowsOf('publications'))).not.toContain('supported');
+  });
+
+  it('keeps an Instagram container whose file Meta refused as processing, with Meta’s words in the server’s log only (BUG-32)', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const refusal = {
+      kind: 'rejected',
+      status: 400,
+      code: null,
+      detail: '{"debug_info":{"retriable":false,"type":"ProcessingFailedError","message":"Request processing failed"}}',
+    };
+    state.meta.startInstagramReel.mockResolvedValueOnce({ ok: true, value: { containerId: '9001', refused: [refusal, refusal], delivered: false } });
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [INSTAGRAM], caption: '' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
+    expect(rowsOf('publications')).toEqual([expect.objectContaining({ account_id: INSTAGRAM, status: 'processing', container_id: '9001', error: null })]);
+    const lines = logged.mock.calls.flat().join('\n');
+    expect(lines.match(/container 9001 refused a send of its file: rejected \(HTTP 400\): .*ProcessingFailedError/g)).toHaveLength(2);
+    expect(lines).toMatch(/container 9001 took no file; its own status decides/);
+    expect(JSON.stringify(rowsOf('publications'))).not.toContain('ProcessingFailedError');
+  });
+
+  it('opens the clip from the engine again when Instagram is sent it a second time', async () => {
+    await publishClip({ runId: RUN, clip: 1, accountIds: [INSTAGRAM], caption: '' });
+    expect(state.engine.askForClip).toHaveBeenCalledTimes(1);
+    const reopened = await state.meta.startInstagramReel.mock.calls[0]?.[0].reopen();
+    expect(state.engine.askForClip).toHaveBeenCalledTimes(2);
+    expect(reopened).toMatchObject({ length: 5 });
   });
 
   it('writes a clip that never reached Meta to the server’s log by its kind only', async () => {

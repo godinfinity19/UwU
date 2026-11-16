@@ -223,11 +223,22 @@ describe('pageReelProgress', () => {
   })
 })
 
+/** Meta's answer to an Instagram upload it would not take, as it came back on 2026-11-16 (ISSUES BUG-32). */
+const NOT_PROCESSED = { debug_info: { retriable: false, type: 'ProcessingFailedError', message: 'Request processing failed' } }
+const notProcessed = { kind: 'rejected', status: 400, code: null, detail: JSON.stringify(NOT_PROCESSED) }
+
+/** Meta answering the container first, then each upload in turn with the next of `uploads`. */
+function instagramAnswers(...uploads: Response[]) {
+  respond((url) => (url.hostname === 'rupload.facebook.com' ? (uploads.shift() ?? json({ success: true })) : json({ id: '9001' })))
+}
+
 describe('an Instagram Reel', () => {
+  const unused = () => Promise.resolve(null)
+
   it('opens a resumable Reels container shown in the feed too, then uploads the clip to it', async () => {
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ success: true, message: 'Upload successful.' }) : json({ id: '9001' })))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([7, 8, 9]), caption: 'caption #tag' })
-    expect(answer).toEqual({ ok: true, value: { containerId: '9001' } })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([7, 8, 9]), reopen: unused, caption: 'caption #tag' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [], delivered: true } })
     const container = formOf(calls[0])
     expect(calls[0]?.url.pathname).toBe('/v25.0/17841/media')
     expect([container.get('media_type'), container.get('upload_type'), container.get('caption'), container.get('share_to_feed')]).toEqual([
@@ -238,6 +249,43 @@ describe('an Instagram Reel', () => {
     ])
     expect(calls[1]?.url.href).toBe('https://rupload.facebook.com/ig-api-upload/v25.0/9001')
     expect(calls[1]?.body).toEqual(new Uint8Array([7, 8, 9]))
+  })
+
+  it('sends the clip again to the same container when Meta refuses its file, and keeps the second send', async () => {
+    instagramAnswers(json(NOT_PROCESSED, 400), json({ success: true, message: 'Upload successful.' }))
+    const reopen = vi.fn(() => Promise.resolve(clipOf([7, 8, 9])))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([7, 8, 9]), reopen, caption: '' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed], delivered: true } })
+    expect(reopen).toHaveBeenCalledTimes(1)
+    expect(calls.map((call) => call.url.href)).toEqual([
+      'https://graph.facebook.com/v25.0/17841/media',
+      'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
+      'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
+    ])
+    expect(calls[2]?.body).toEqual(new Uint8Array([7, 8, 9]))
+  })
+
+  it('keeps the container when Meta refuses its file twice, so the container’s own status decides', async () => {
+    instagramAnswers(json(NOT_PROCESSED, 400), json(NOT_PROCESSED, 400))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([1]), reopen: () => Promise.resolve(clipOf([1])), caption: '' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed, notProcessed], delivered: false } })
+    expect(calls).toHaveLength(3)
+  })
+
+  it('keeps the container with Meta’s refusal when the clip cannot be opened again', async () => {
+    instagramAnswers(json(NOT_PROCESSED, 400))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([1]), reopen: unused, caption: '' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed], delivered: false } })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('sends once only when Meta refuses for a reason that is not the file', async () => {
+    instagramAnswers(json({ error: { message: 'Error validating access token', code: 190 } }, 401))
+    const reopen = vi.fn(() => Promise.resolve(clipOf([1])))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, clip: clipOf([1]), reopen, caption: '' })
+    expect(answer).toEqual({ ok: false, error: { kind: 'expired', detail: 'Error validating access token' } })
+    expect(reopen).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(2)
   })
 
   it('reads the container’s status, and refuses a status Meta does not document', async () => {

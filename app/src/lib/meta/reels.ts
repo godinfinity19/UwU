@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { oneLine } from '@/lib/text';
 
-import { GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth, type MetaResult } from './graph';
+import { GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth, type MetaError, type MetaResult } from './graph';
 
 /**
  * ── A clip as a Reel, on a Facebook Page and on Instagram ────────────────────
@@ -220,11 +220,24 @@ export type InstagramReelInput = {
   readonly instagramId: string;
   readonly auth: MetaAuth;
   readonly clip: ClipBytes;
+  /** The same clip opened again, for a second send when Meta refuses the file (ISSUES BUG-32). */
+  readonly reopen: () => Promise<ClipBytes | null>;
   readonly caption: string;
 };
 
-/** A clip into an Instagram Reel container, shown in the feed as well as the Reels tab. Publishing it follows once Meta has processed it. */
-export async function startInstagramReel(input: InstagramReelInput): Promise<MetaResult<{ containerId: string }>> {
+/**
+ * The container Meta made, every refusal of its file in order, and whether a send was taken. A container whose file
+ * was refused is kept: its own status then says whether Meta has the file after all (`FINISHED`) or why not (`ERROR`).
+ */
+export type InstagramStart = { readonly containerId: string; readonly refused: readonly MetaError[]; readonly delivered: boolean };
+
+/**
+ * A clip into an Instagram Reel container, shown in the feed as well as the Reels tab. Publishing it follows once Meta
+ * has processed it. When Meta refuses the file itself (a `rejected` upload, such as `ProcessingFailedError`, BUG-32), the
+ * clip is sent once more to the same container: developers report Meta's ingest taking the same file on a second send.
+ * Any other refusal (an expired token, a permission, a limit, an unreachable Meta) ends it.
+ */
+export async function startInstagramReel(input: InstagramReelInput): Promise<MetaResult<InstagramStart>> {
   if (!NUMERIC_ID.test(input.instagramId)) {
     await release(input.clip);
     return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
@@ -242,8 +255,14 @@ export async function startInstagramReel(input: InstagramReelInput): Promise<Met
     await release(input.clip);
     return created;
   }
-  const sent = await uploadClip('ig-api-upload', created.value.id, input.auth.token, input.clip);
-  return sent.ok ? metaOk({ containerId: created.value.id }) : sent;
+  const containerId = created.value.id;
+  const first = await uploadClip('ig-api-upload', containerId, input.auth.token, input.clip);
+  if (first.ok) return metaOk({ containerId, refused: [], delivered: true });
+  if (first.error.kind !== 'rejected') return metaFail(first.error);
+  const again = await input.reopen();
+  if (!again) return metaOk({ containerId, refused: [first.error], delivered: false });
+  const second = await uploadClip('ig-api-upload', containerId, input.auth.token, again);
+  return metaOk({ containerId, refused: second.ok ? [first.error] : [first.error, second.error], delivered: second.ok });
 }
 
 const CONTAINER_CODES = ['IN_PROGRESS', 'FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'] as const;
