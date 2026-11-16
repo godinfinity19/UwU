@@ -42,7 +42,10 @@ type Tab = 'add' | 'automation' | 'history' | 'settings';
 /** Where the browser remembers that this page's tour was shown. */
 const TOUR_SEEN_KEY = 'uwu.long-to-shorts.tour.v1';
 
-/** A browser may refuse its storage: the tour is then offered again, never lost. */
+/**
+ * Whether this browser has been shown the tour. A browser may refuse its storage: the tour then never opens by
+ * itself, since that could not be remembered and it would open on every visit; "Take the tour" still plays it.
+ */
 function tourSeen(): boolean {
   try {
     return window.localStorage.getItem(TOUR_SEEN_KEY) !== null;
