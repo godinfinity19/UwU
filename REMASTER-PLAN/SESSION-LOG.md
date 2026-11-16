@@ -7392,3 +7392,33 @@ entries:
       failed are the ones that tell this release apart.
     evidence: npm run typecheck, lint and test in app; node scripts/check-dead-classes.mjs; the scratchpad's run-ui-check.mjs and smoke-lts.mjs.
 ```
+
+## 2026-11-16 · claude/long-to-shorts-page · a test's sample read as a password, and the branch rebuilt before the merge
+
+```yaml
+entries:
+  - kind: mistake
+    what: A sample in a test read as a password to GitGuardian and turned pull request 23 red (ME-118).
+    why: >-
+      A list of values that are not a video's id held a path ending in the word passwd, and right after it a
+      quoted string that looked random. GitGuardian read the two together as a generic password. Nothing
+      secret was written, and gitleaks passed the line both on the machine and in CI. The trap had been in
+      the register since October under another shape, a field named password, and the word inside a string
+      was not read as the same thing.
+    evidence: gh api on the commit's check runs (incident 40133413, video-facts.test.ts line 28, commit c116986); ISSUES section 3 and ME-118.
+  - kind: decision
+    what: The line was mended in the commit that brought it, and the pull request's branch was rebuilt and pushed over.
+    why: >-
+      GitGuardian scans every commit of a pull request on its own, so a mending commit on top leaves the mark
+      red and the line in main's history for good. The branch was minutes old and nobody else's. The first
+      commit was amended, the four after it were picked onto it, and the tree was compared with the one
+      before, where one test line differs. The old commits are kept on a local backup branch.
+    evidence: git diff --stat between the backup branch and the new head (one file, 2 insertions and 1 deletion); c116986 became 87e0578.
+  - kind: rejected
+    what: Merging with the mark red and leaving the false alarm to the dashboard.
+    why: >-
+      It leaves a red security check on a merged change for a reader to explain away, and the line in main's
+      history. The owner can still close the incident in the dashboard, and the branch no longer needs him
+      to.
+    evidence: gh pr checks 23 before the rebuild (GitGuardian failing, secrets passing, the other three pending).
+```
