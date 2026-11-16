@@ -125,6 +125,11 @@ const CONTRAST_SETTLE_TRIES = 10;
  * arriving. What fails twice is the page; what fails once was the camera.
  */
 const CONTRAST_SECOND_LOOK_MS = 450;
+/**
+ * The dock is the layer fixed to the window's bottom across at least this share of its width (the phone's
+ * navigation). A narrower layer down there is not one, so the lines beside it are still measured.
+ */
+const DOCK_MIN_WIDTH_SHARE = 0.6;
 const NO_TEXT_CLASS = 'ui-check-no-text';
 /**
  * Words painted by a background clipped to their letters (`background-clip: text`, the living colour's word, ADR-090)
@@ -794,7 +799,7 @@ function focusNow(page) {
  * @param {import('playwright-core').Page} page
  */
 function textRuns(page) {
-  return page.evaluate((clipped) => {
+  return page.evaluate(({ clipped, dockShare }) => {
     const clipOf = (el) => {
       let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -823,9 +828,10 @@ function textRuns(page) {
       }
       return hit;
     };
-    // A layer fixed to the window's bottom (the phone's dock), or null. Between it and the window's edge is its
-    // margin, where only its shadow falls: a line of the page cut off there was measured 12% darker than its own
-    // pane (the wash #e9f1fb read as #ccd3dc), and it is no more readable there than one under the dock.
+    // A layer fixed to the window's bottom across most of its width (the phone's dock), or null. Between it and the
+    // window's edge is its margin, where only its shadow falls: a line of the page cut off there was measured 12%
+    // darker than its own pane (the wash #e9f1fb read as #ccd3dc), and it is no more readable there than one under
+    // the dock. A narrow layer down there (a toast, a floating button) is not one: lines beside it are still read.
     const dock = (() => {
       for (const y of [innerHeight - 24, innerHeight - 48, innerHeight - 72]) {
         const hit = document.elementFromPoint(innerWidth / 2, y);
@@ -833,7 +839,7 @@ function textRuns(page) {
         const layer = layerOf(hit);
         if (getComputedStyle(layer).position !== 'fixed') continue;
         const box = layer.getBoundingClientRect();
-        if (box.top > innerHeight / 2 && box.bottom > innerHeight - 40) return layer;
+        if (box.top > innerHeight / 2 && box.bottom > innerHeight - 40 && box.width > innerWidth * dockShare) return layer;
       }
       return null;
     })();
@@ -888,7 +894,7 @@ function textRuns(page) {
       runs.push({ text: text.slice(0, 40), where: describe(el), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight) || 400, opacity: opacityOf(el), rects });
     }
     return runs;
-  }, CLIPPED_TEXT_ATTR);
+  }, { clipped: CLIPPED_TEXT_ATTR, dockShare: DOCK_MIN_WIDTH_SHARE });
 }
 
 /**
