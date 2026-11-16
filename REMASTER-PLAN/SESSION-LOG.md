@@ -7422,3 +7422,67 @@ entries:
       to.
     evidence: gh pr checks 23 before the rebuild (GitGuardian failing, secrets passing, the other three pending).
 ```
+
+## 2026-11-16 · claude/long-to-shorts-live · the pages of Long to Shorts go live, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Pull request 23 was merged and deployed without asking the owner again.
+    why: >-
+      His order for this work ended with a commit, a push and a deploy, so that he sees the change on
+      production and tries it himself. The merge waited for all five checks on the rebuilt branch, and the
+      Deploy ran from main, whose tree is the one the checks ran on and whose own CI passed.
+    evidence: the owner's message of 2026-11-16; gh pr checks 23 (5 passed); gh run view 43790720134 (main's CI on bbed23d, 4 jobs passed).
+  - kind: measurement
+    what: The Deploy passed every gate, uploaded the Worker and failed at the routes, the fifth time in five deploys.
+    why: >-
+      Run 43790747586 on bbed23d. The tests, the types, the lint, the build, the dead-class check and the UI
+      gate on the Worker that ships all passed. The gate took 29 min 52 s and the job 34 min 36 s of its 40,
+      which is now registered (W-84). Wrangler then answered No access to the specified resource on the
+      routes call and said the successful trigger changes were not rolled back (INF-19, the owner's task 39).
+    evidence: gh run view 43790747586, its steps with their times, and the failed step's log.
+  - kind: measurement
+    what: The hand smoke went from 4 of 13 before the upload to 13 of 13 after.
+    why: >-
+      The nine that failed before are the ones that tell this release apart. They are the commit on both
+      hosts, the workflow page's address and a run's picture (404 before, a sign-in and a 401 after), four of
+      the new pages' words in the sign-in page's scripts, and the old card's words gone. The four that held
+      both times are the ones any release must keep. The Deploy's own four smoke questions, which its red
+      end skips, were asked by hand and passed.
+    evidence: the scratchpad's smoke-lts.mjs, run before the merge, before the upload and after it; smoke-seo.mjs (4 of 4).
+  - kind: measurement
+    what: Every deploy's log warns that the Room class is not exported from the worker, and nobody had written it down (W-85).
+    why: >-
+      The failed step's log was read to confirm the routes error, and the warning stood beside it. The same
+      words are in the log of the deploy before this one, so it is not this change's doing. Whether it is
+      about an intermediate bundle or the worker that ships was not looked into, and the live socket was
+      not tried on production.
+    evidence: gh run view --log-failed on 43790747586 and on 43750207421 (the same warning in both).
+  - kind: measurement
+    what: YouTube's two public addresses answer what the new code relies on, asked from the owner's PC.
+    why: >-
+      On production the listing and the picture are read by the control plane, where no test reaches them
+      without a signed-in person and a run. Asked here with the same request shape, the listing answered JSON
+      with a title and an author, and the picture a JPEG of 10,303 bytes, under the limit of 200,000. What
+      they answer to Cloudflare's network is not measured.
+    evidence: the scratchpad's youtube-contract.mjs (status 200 twice, the picture's first bytes ff d8 ff).
+  - kind: measurement
+    what: The new pages were looked at as pictures, at a desktop's width and at a phone's, in Arabic.
+    why: >-
+      The gate measures overflow, contrast and focus, and it does not look. Nine pictures at 1440 px and nine
+      at 390 px were taken from a headless Chrome on the build the gate passed, where the entrances play as
+      they do for a person, and the ones that matter were read one by one. The list, the page, the tour, the
+      window's steps and the start read as meant, and seven of them were sent to the owner.
+    evidence: the scratchpad's shots.mjs (18 files); eleven of the pictures read in the session.
+  - kind: decision
+    what: The board marks the new frame 01 built and frame 14 partly built, and two older notes were brought up to date.
+    why: >-
+      His rule is that what is built is marked on the board. Frame 14 draws full automation and a channel
+      picker as working, and both are locked in the product, so its pill is the blue one and its note names
+      what says Soon. The notes on the older Publishing and clips frames said X and LinkedIn were not shown
+      and that the clips had a page of their own, and neither is true any more. A first try wrapped the new
+      marks in a bare group, which placed them over frame 01 without making them its children, so a second
+      call moved them into the frame.
+    evidence: canvas_update_from_svg (4 created and 2 updated, then 2 moved into the frame); canvas_search shows both marks with frame 01 as their parent.
+```
