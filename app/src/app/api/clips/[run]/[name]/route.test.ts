@@ -202,15 +202,80 @@ describe('GET /api/clips/[run]/[name]', () => {
     }
   })
 
-  it('holds no small copy that is larger than one, or that says no length: it is passed on whole, as a stream', async () => {
-    for (const headers of [{ 'content-length': String(40 * 1024 * 1024) }, { 'content-length': '' }]) {
-      engineAnswers(() => new Response(TEN.slice(), { headers: { 'content-type': 'video/mp4', ...headers } }))
-      const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
-      expect(res.status).toBe(200)
-      expect(res.headers.has('content-range')).toBe(false)
-      expect(res.headers.has('accept-ranges')).toBe(false)
-      expect(await bytesOf(res)).toEqual([...TEN])
+  it('holds no small copy the engine says is larger than one: it is passed on whole, as a stream', async () => {
+    engineAnswers(() => new Response(TEN.slice(), { headers: { 'content-type': 'video/mp4', 'content-length': String(40 * 1024 * 1024) } }))
+    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+    expect(res.status).toBe(200)
+    expect(res.headers.has('content-range')).toBe(false)
+    expect(res.headers.has('accept-ranges')).toBe(false)
+    expect(await bytesOf(res)).toEqual([...TEN])
+  })
+
+  it('reads a small copy the engine sent with no length, and answers it in parts (BUG-30: n8n 2.x never says one)', async () => {
+    // no length at all, as n8n 2.x streams it, and an empty one
+    const shapes: Array<Record<string, string>> = [{ 'content-type': 'video/mp4' }, { 'content-type': 'video/mp4', 'content-length': '' }]
+    for (const headers of shapes) {
+      engineAnswers(() => new Response(TEN.slice(), { headers }))
+      const part = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+      expect(part.status).toBe(206)
+      expect(part.headers.get('content-range')).toBe('bytes 0-1/10')
+      expect(part.headers.get('content-length')).toBe('2')
+      expect(part.headers.get('accept-ranges')).toBe('bytes')
+      expect(await bytesOf(part)).toEqual([0, 1])
+
+      engineAnswers(() => new Response(TEN.slice(), { headers }))
+      const whole = await ask(RUN, 'clip-2-preview.mp4')
+      expect(whole.status).toBe(200)
+      expect(whole.headers.get('content-length')).toBe('10')
+      expect(whole.headers.get('accept-ranges')).toBe('bytes')
+      expect(await bytesOf(whole)).toEqual([...TEN])
+
+      engineAnswers(() => new Response(TEN.slice(), { headers }))
+      const past = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=10-' })
+      expect(past.status).toBe(416)
+      expect(past.headers.get('content-range')).toBe('bytes */10')
     }
+  })
+
+  it('passes on whole, as a stream, a small copy with no length that turns out larger than one is held', async () => {
+    const MEGABYTE = 1024 * 1024
+    const CHUNKS = 21
+    engineAnswers(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              for (let n = 0; n < CHUNKS; n += 1) controller.enqueue(new Uint8Array(MEGABYTE).fill(n))
+              controller.close()
+            },
+          }),
+          { headers: { 'content-type': 'video/mp4' } },
+        ),
+    )
+    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+    expect(res.status).toBe(200)
+    expect(res.headers.has('accept-ranges')).toBe(false)
+    expect(res.headers.has('content-length')).toBe(false)
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    expect(bytes.byteLength).toBe(CHUNKS * MEGABYTE)
+    expect([bytes[0], bytes[MEGABYTE], bytes[20 * MEGABYTE], bytes[bytes.byteLength - 1]]).toEqual([0, 1, 20, 20])
+  })
+
+  it('answers 502 for a small copy with no length whose stream breaks before its end', async () => {
+    engineAnswers(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(TEN.slice(0, 4))
+              controller.error(new Error('the engine went away'))
+            },
+          }),
+          { headers: { 'content-type': 'video/mp4' } },
+        ),
+    )
+    const res = await ask(RUN, 'clip-2-preview.mp4', '', { range: 'bytes=0-1' })
+    expect(res.status).toBe(502)
   })
 
   it('answers 502 for a small copy that is not the length the engine said', async () => {

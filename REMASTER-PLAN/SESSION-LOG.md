@@ -7521,3 +7521,150 @@ entries:
       setting of the app is not his word.
     evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the turn.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the first publish stops at the clip door (BUG-30, ME-119)
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner's first publish failed with pub.err.clip 2.15 seconds after its row was claimed, before anything reached Meta.
+    why: >-
+      Read from production, read-only: status failed, error pub.err.clip, no external id, claimed 11:16:52 UTC
+      and settled 11:16:54. The key has one source, openClip, which refuses when the clip door fails or answers
+      without a Content-Length.
+    evidence: execute_sql on public.publications joined to publishing_accounts (no token column read); publish-actions.ts openClip.
+  - kind: measurement
+    what: n8n 2.x answers a binary Respond to Webhook from its binary store with no Content-Length.
+    why: >-
+      n8n 2.0 removed the in-memory binary mode and keeps files on the filesystem by default in regular mode, and
+      getBinaryResponse sets content-length only for an inline buffer; a stored file is piped by
+      sendResponseNodeResponse with the node's own headers alone. Customer zero runs n8n 2.47.3 in regular mode.
+      The media service does send the length to n8n, and n8n does not pass it on.
+    evidence: docs.n8n.io/2-0-breaking-changes; n8n master RespondToWebhook/utils/binary.ts and cli/src/webhooks/webhook-helpers.ts; api.py _send_file.
+  - kind: measurement
+    what: A test of publishClip with a clip answered without a length reproduces the owner's exact error, twice.
+    why: >-
+      The same seam the existing tests use, with the one change the real engine makes, a length of null. The
+      outcome was failed with pub.err.clip, the line the owner saw. The test was taken out again and becomes the
+      regression test with the fix.
+    evidence: npx vitest run publish-actions.test.ts -t DEBUG-7c3e (1 failed, twice); the test text kept in the scratchpad.
+  - kind: rejected
+    what: The door refusing, a wrong type, a timeout and the 200 MB ceiling, as causes.
+    why: >-
+      The failure came after 2.15 seconds, so the 60-second wait did not run out, and 71.9 MB is under the
+      ceiling. The same door serves the clip's poster and its small copy, which the page showed and played, so it
+      neither refused this run nor named mp4 wrongly. The timing fits n8n copying the 72 MB file before it
+      answered.
+    evidence: the publication's two timestamps; MAX_CLIP_BYTES and CLIP_ANSWER_TIMEOUT_MS in engine.ts; the owner's screenshot.
+  - kind: mistake
+    what: Publishing was built on the clip door declaring its length, and no measurement had read its headers (ME-119).
+    why: >-
+      ADR-108 streams the clip into Meta's upload with its declared length. Every test gave the clip a length of
+      5, and the one measurement of the door, on 2026-11-13, compared the file's hash only. openClip also
+      returned null without logging why, so the page showed a general line and the server's log nothing.
+    evidence: publish-actions.test.ts clipStream; the 2026-11-13 block (a 90 MB clip, sha256 equal); ISSUES ME-119.
+  - kind: decision
+    what: The cause and the fixes were put to the owner before any change, with the size from the run's own numbers recommended.
+    why: >-
+      He asked to be told the cause and the solutions first. The run already reports each clip's exact size (the
+      file's st_size in clips.json), so the dashboard can declare it without touching n8n or the server, whose
+      SSH is closed. Having n8n declare the length is also sound, and it belongs in chapter 2's one workflow.
+    evidence: addons/media/uwu_media/kinds/clips.py _result; ISSUES BUG-30.
+```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the clip's length from the run's own numbers (BUG-30 fixed in code)
+
+```yaml
+entries:
+  - kind: decision
+    what: The dashboard now declares to Meta the size the run reported for a clip whenever the engine's door gives none.
+    why: >-
+      The owner chose this of the solutions put to him. It needs no change on the server or in n8n, whose SSH is
+      closed, and the run's bytes are the st_size of the very file the clip door streams. The engine's own length still
+      wins when it sends one, and FixedLengthStream stops a body of any other length on its way to Meta, so a wrong
+      number cannot reach Meta as a wrong file.
+    evidence: publish-actions.ts openClip and declarable; addons/media/uwu_media/kinds/clips.py _result; ISSUES BUG-30.
+  - kind: decision
+    what: Every refusal at the clip door now writes why to the server's log, with the error's kind, status and at most 200 characters of the engine's words.
+    why: >-
+      The first failure gave the page a general line and the server's log nothing, so its cause had to be read from
+      n8n's source from the outside (ME-119). The line carries no token, which a test checks by sealing an account and
+      searching the logged line for its token.
+    evidence: publish-actions.ts engineLine; the test named says in the server's log why the engine did not hand a clip over.
+  - kind: decision
+    what: A small copy sent with no length is read whole up to 20 MB and answered in parts, and a larger one goes on whole as a stream.
+    why: >-
+      Safari asks for a video in parts, and the route used to pass on whole every small copy that came without a length,
+      which on n8n 2.x is every one. Holding at most 20 MB keeps the isolate's memory bounded, and a copy that turns out
+      larger is handed on with the pieces already read in front of the rest, nothing lost.
+    evidence: route.ts readSmallCopy, resumed, answerHeld and answerUnsized; route.test.ts, three tests on the small copy.
+  - kind: measurement
+    what: The regression test went red on the owner's exact error before the fix and green after it, and six deliberate breaks of the new guards each turned a test red.
+    why: >-
+      A test that cannot fail proves nothing, so each guard was removed once (the size from the run, the floor of one
+      byte, both log lines, the reading of a small copy without length, the held prefix) and the two suites were run
+      against it. Every file was restored and checked by digest afterwards.
+    evidence: mutate.mjs in the scratchpad (6 KILLED, file restored true); 34 targeted tests; the full suite 1,158 tests in 121 files; typecheck and lint clean.
+  - kind: measurement
+    what: The owner asked whether an upload runs on the server's own fast connection, and the code and the compose file say it does.
+    why: >-
+      The browser sends only the request to publish. The Worker reads the clip from the engine's door through the
+      server's Cloudflare Tunnel, which cloudflared holds open on the server's own connection, and streams it to Meta's
+      upload host. UWU_EGRESS_PROXY reaches only yt-dlp as its proxy argument, the compose file sets no HTTP_PROXY, and a
+      test holds that yt-dlp's environment carries none, so the address set for YouTube never carries a clip and the
+      owner's PC is not on the path.
+    evidence: publish-actions.ts; lib/meta/reels.ts; addons/media/uwu_media/clips/youtube.py; the media compose file; ADR-108 decision 5.
+  - kind: rejected
+    what: Sending the clip from the server straight to Meta, for now.
+    why: >-
+      It would put the Page's token on the customer's server, the alternative ADR-108 set aside, and it needs the
+      server's SSH, which is closed. Its one gain, an upload that goes on after the page is closed, is the owner's call,
+      put to him with chapter 2.
+    evidence: DECISIONS ADR-108, its alternatives and its amendment of 2026-11-16.
+```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the read of the whole diff before the merge (BUG-30, ME-120)
+
+```yaml
+entries:
+  - kind: mistake
+    what: The pull request was opened before the whole diff was read, where the owner's standing order puts the read first (ME-120).
+    why: >-
+      The read then ran while the checks did and changed the code, so the request needed a second commit and a
+      second round of checks. Its findings were small, and the order exists so that what the owner reviews has
+      already been read against the project's standards and against what he asked.
+    evidence: PR 26 opened at 04db1e1; the second commit on the same branch; ISSUES ME-120.
+  - kind: decision
+    what: The log line takes the engine's words through oneLine alone, without a second limit of 200 characters.
+    why: >-
+      lib/text.ts says oneLine is the one place that decides how much of a remote message is kept, and it already
+      stops at 200 characters with an ellipsis. The second slice repeated that decision and cut the ellipsis off.
+    evidence: app/src/lib/text.ts oneLine; publish-actions.ts engineLine.
+  - kind: decision
+    what: The route names the engine's file with ClipFile from the engine module, and the 416 answer is built in one function.
+    why: >-
+      The inline type repeated the one the engine module exports for the same value, and the 416 response was
+      written twice, with the asked part worked out twice on the known-length path. One source each keeps the two
+      paths from drifting apart.
+    evidence: lib/templates/content-repost/engine.ts ClipFile; route.ts pastTheEnd and answerHeld.
+  - kind: decision
+    what: A small copy with no length whose stream breaks before its end now has a test, answered 502.
+    why: >-
+      The failure path of the new reader had no test, so removing its catch would have turned a 502 into a thrown
+      error unseen. Three new deliberate breaks joined the six, and all nine turned a test red.
+    evidence: route.test.ts, the test of a stream that breaks; mutate.mjs (9 KILLED); 1,159 tests in 121 files.
+  - kind: rejected
+    what: Renaming declarable, and sharing one log formatter with engineSaid in clips-access.ts.
+    why: >-
+      declarable reads plainly where it is used, beside its doc comment, and a rename would only move words. The
+      two log lines answer different questions, a door that refused a run against a clip that could not be opened
+      for Meta, and merging them would change the log lines the clips pages already write.
+    evidence: publish-actions.ts declarable and openClip; clips-access.ts engineSaid.
+  - kind: measurement
+    what: Cloudflare's own page says a FixedLengthStream errors when too many or too few bytes pass through it.
+    why: >-
+      The fix declares a size read from a second source, so the guarantee that a wrong size cannot reach Meta as a
+      wrong file rests on that behaviour. Vitest runs on Node, which has no FixedLengthStream, so no test of ours can
+      show it.
+    evidence: developers.cloudflare.com/workers/runtime-apis/streams/transformstream (FixedLengthStream); lib/meta/reels.ts sized.
+```

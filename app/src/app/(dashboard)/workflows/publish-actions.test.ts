@@ -203,6 +203,47 @@ describe('publishClip', () => {
     expectEveryQueryScoped();
   });
 
+  it('sends a clip the engine streamed without a declared length, with the size the run reported (BUG-30)', async () => {
+    // an n8n 2.x engine streams a file from its binary store with no Content-Length (Respond to Webhook, binary)
+    state.engine.askForClip.mockImplementation(async () => ({ ok: true, value: { body: clipStream().value.body, length: null } }));
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
+    expect(state.meta.publishPageReel.mock.calls[0]?.[0].clip.length).toBe(5);
+  });
+
+  it('keeps the length the engine declared over the size the run reported', async () => {
+    state.engine.askAboutRun.mockResolvedValue({
+      ok: true,
+      value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 999, checks: [] }], dropped: [] },
+    });
+    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(state.meta.publishPageReel.mock.calls[0]?.[0].clip.length).toBe(5);
+  });
+
+  it('sends nothing when neither the engine nor the run says how long the clip is, and says why in the server’s log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.engine.askAboutRun.mockResolvedValue({
+      ok: true,
+      value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 0, checks: [] }], dropped: [] },
+    });
+    state.engine.askForClip.mockImplementation(async () => ({ ok: true, value: { body: clipStream().value.body, length: null } }));
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.clip' }] } });
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(logged.mock.calls.map((call) => call.join(' ')).join('\n')).toMatch(/clip 1 .*no length/);
+  });
+
+  it('says in the server’s log why the engine did not hand a clip over', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.engine.askForClip.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 500, detail: 'Error in workflow' } });
+    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.clip' }] } });
+    const lines = logged.mock.calls.map((call) => call.join(' ')).join('\n');
+    expect(lines).toMatch(/clip 1 .*rejected 500.*Error in workflow/);
+    // the Page's key as it is opened from its row: it never reaches the log
+    expect(lines).not.toContain(String(account().token_ciphertext).replace(/^sealed\((.*)\)$/, '$1'));
+  });
+
   it('sends a clip to one account once: a second click finds the first', async () => {
     await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
     const again = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
