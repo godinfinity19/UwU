@@ -7668,3 +7668,30 @@ entries:
       show it.
     evidence: developers.cloudflare.com/workers/runtime-apis/streams/transformstream (FixedLengthStream); lib/meta/reels.ts sized.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the publishing fix on production (af7e56a)
+
+```yaml
+entries:
+  - kind: measurement
+    what: The fix is on production; both hosts answer af7e56a, and the hand smoke went from 11 of 13 before the upload to 13 of 13 after.
+    why: >-
+      The Deploy (run 43868476723) passed every gate, the UI gate on the Worker that ships among them (27 minutes),
+      uploaded the Worker, and failed on the routes for the sixth time, so its own smoke step was skipped and was run
+      by hand. Before the upload only the two questions that name the live commit failed, which is what tells this
+      release from the last.
+    evidence: gh run view 43868476723 (steps and times); smoke-lts.mjs af7e56a before and after; smoke-seo.mjs 4 of 4.
+  - kind: measurement
+    what: The Deploy log shows TOKEN_ENCRYPTION_KEY unmasked, and it is the documented build-time placeholder, not the Worker's key.
+    why: >-
+      GitHub masks only values that come from secrets, and lean-ctx blanked this one as a long secret, so it read like a
+      leak. deploy.yml sets it as a literal under a comment saying it only satisfies the 32-byte check while static
+      pages generate, and that the Worker's real key is a Worker secret never in the repository.
+    evidence: .github/workflows/deploy.yml lines 61 to 64; the same literal in ci.yml and ui.yml.
+  - kind: decision
+    what: The owner is asked to press Publish again on the same clip, where the failed row is tried again.
+    why: >-
+      claimPublication resets a failed row and sends it again, so his second press re-uses the row of the first and
+      cannot be answered as already published. The first real upload to Meta from the control plane happens there.
+    evidence: app/src/lib/publishing/publications.ts claimPublication, where a failed row is updated back and claimed.
+```
