@@ -3,7 +3,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { fail, type Failure } from '@/lib/action-result';
-import type { MetaError } from '@/lib/meta/graph';
+import { metaLogLine, type MetaError } from '@/lib/meta/graph';
 import { listPages, mayPublish } from '@/lib/meta/login';
 import type { MessageKey } from '@/lib/messages';
 import { dashboardUrl } from '@/lib/urls';
@@ -51,7 +51,7 @@ export function sameState(given: string, sealed: string): boolean {
 /** Meta's refusal in our words; its own line goes to the server's log, never to a page (ADR-087). */
 export function metaFailure(error: MetaError, where: string): Failure {
   if (error.kind !== 'expired' && error.kind !== 'permission' && error.kind !== 'limit') {
-    console.error(`[publishing] ${where}: Meta answered ${error.kind}: ${'detail' in error ? error.detail : ''}`);
+    console.error(`[publishing] ${where}: Meta answered ${metaLogLine(error)}`);
   }
   return fail(metaErrorKey(error));
 }

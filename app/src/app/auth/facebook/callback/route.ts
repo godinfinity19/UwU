@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 
 import { isFailure, session } from '@/app/(dashboard)/engines/access';
 import { isProduction, metaSettings } from '@/lib/env';
+import { metaLogLine } from '@/lib/meta/graph';
 import { exchangeCode, listPages, mayPublish } from '@/lib/meta/login';
 import { keepMetaPage } from '@/lib/publishing/accounts';
 import {
@@ -55,12 +56,12 @@ export async function GET(request: Request): Promise<Response> {
 
   const user = await exchangeCode({ appId: settings.appId, appSecret: settings.appSecret, redirectUri: metaRedirectUri(), code });
   if (!user.ok) {
-    console.error(`[publishing] Meta's code was not exchanged: ${user.error.kind}`);
+    console.error(`[publishing] Meta's code was not exchanged: ${metaLogLine(user.error)}`);
     return landOn('failed');
   }
   const pages = await listPages({ token: user.value.token, appSecret: settings.appSecret });
   if (!pages.ok) {
-    console.error(`[publishing] Meta's Pages were not listed: ${pages.error.kind}`);
+    console.error(`[publishing] Meta's Pages were not listed: ${metaLogLine(pages.error)}`);
     return landOn('failed');
   }
 

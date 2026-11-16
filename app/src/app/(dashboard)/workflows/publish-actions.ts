@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { fail, ok, type ActionResult } from '@/lib/action-result';
 import { metaSettings } from '@/lib/env';
 import type { MessageKey } from '@/lib/messages';
-import type { MetaAuth } from '@/lib/meta/graph';
+import { metaLogLine, type MetaAuth } from '@/lib/meta/graph';
 import {
   INSTAGRAM_CAPTION_MAX,
   PAGE_REEL_SECONDS,
@@ -124,7 +124,7 @@ async function publishTo(
       : await startInstagramReel({ instagramId: account.externalId, auth, clip: bytes, caption });
   if (!sent.ok) {
     if (sent.error.kind === 'expired') await markExpired(who.orgId, account.id, sent.error.detail);
-    else console.error(`[publishing] a clip was not sent to ${account.platform}: ${sent.error.kind}`);
+    else console.error(`[publishing] a clip was not sent to ${account.platform}: ${metaLogLine(sent.error)}`);
     return settle('failed', metaErrorKey(sent.error));
   }
   return 'videoId' in sent.value
@@ -182,9 +182,14 @@ async function advance(orgId: string, item: InFlight, appSecret: string, now: nu
   // Instagram: Meta asks for a container's status once a minute; the row's last touch says when it was asked
   if (!item.container_id || now - Date.parse(item.updated_at) < INSTAGRAM_CHECK_MS) return;
   const status = await instagramContainerStatus(item.container_id, auth);
-  if (!status.ok) return;
-  const { code } = status.value;
+  if (!status.ok) {
+    console.error(`[publishing] Instagram container ${item.container_id} could not be read from Meta: ${metaLogLine(status.error)}`);
+    return;
+  }
+  const { code, detail } = status.value;
   if (code === 'ERROR' || code === 'EXPIRED') {
+    // Meta's own words go to the server's log; the page reads ours (ADR-108)
+    console.error(`[publishing] Meta did not process Instagram container ${item.container_id}: ${code}${detail ? `, ${detail}` : ''}`);
     await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.rejected' });
   } else if (code === 'FINISHED' || code === 'PUBLISHED') {
     await publishFinished(orgId, item, account.externalId, item.container_id, auth, now);
@@ -198,8 +203,7 @@ async function advancePageReel(orgId: string, item: InFlight, auth: MetaAuth, no
   if (!item.external_id) return;
   const progress = await pageReelProgress(item.external_id, auth);
   if (!progress.ok) {
-    // its kind only: the line of a request that never arrived may carry its address, and the address its token
-    console.error(`[publishing] Reel ${item.external_id} could not be read from Meta: ${progress.error.kind}`);
+    console.error(`[publishing] Reel ${item.external_id} could not be read from Meta: ${metaLogLine(progress.error)}`);
     return;
   }
   const { state, permalink, reason } = progress.value;
@@ -218,6 +222,7 @@ async function advancePageReel(orgId: string, item: InFlight, auth: MetaAuth, no
 async function publishFinished(orgId: string, item: InFlight, instagramId: string, containerId: string, auth: MetaAuth, now: number): Promise<void> {
   const published = await publishInstagramContainer(instagramId, containerId, auth);
   if (!published.ok) {
+    console.error(`[publishing] Instagram container ${containerId} was not published by Meta: ${metaLogLine(published.error)}`);
     await settlePublication(orgId, item.id, { status: 'failed', error: metaErrorKey(published.error) });
     return;
   }
