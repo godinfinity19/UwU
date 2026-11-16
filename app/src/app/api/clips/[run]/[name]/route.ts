@@ -10,9 +10,10 @@ import { findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access
  * and go on as a stream, never held here. Nothing the engine said of the file is passed on but its length: the
  * type is the one the name says, so an engine (an address someone typed) cannot have this origin serve a page.
  *
- * The one file held whole is a small copy asked for in part. A player asks for a video in parts (`Range`), and
- * one on an iPhone plays nothing it cannot ask for that way; the engine's door hands out whole files only. A
- * small copy is a few megabytes, so the part is cut from it here. The clip itself (60 MB and more) is never
+ * The one file held whole is a small copy. A player asks for a video in parts (`Range`), and one on an iPhone
+ * plays nothing it cannot ask for that way; the engine's door hands out whole files only. A small copy is a few
+ * megabytes, so the part is cut from it here; one the engine gave no length for (n8n 2.x gives none, ISSUES
+ * BUG-30) is read whole first, up to `MAX_HELD_BYTES`, to learn it. The clip itself (60 MB and more) is never
  * held: whatever part of it is asked for, it is answered whole, as a stream.
  */
 export const dynamic = 'force-dynamic'
@@ -79,6 +80,115 @@ async function held(body: ReadableStream<Uint8Array>, length: number): Promise<U
   }
 }
 
+/**
+ * A small copy the engine gave no length for, read whole while it is no larger than `MAX_HELD_BYTES`, so its parts
+ * can be answered. One that turns out larger goes on as one stream of what was read and what follows. Null when the
+ * engine's stream failed.
+ */
+async function readSmallCopy(
+  body: ReadableStream<Uint8Array>,
+): Promise<{ readonly bytes: Uint8Array } | { readonly rest: ReadableStream<Uint8Array> } | null> {
+  const reader = body.getReader()
+  const read: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return { bytes: joined(read, size) }
+      read.push(value)
+      size += value.byteLength
+      if (size > MAX_HELD_BYTES) return { rest: resumed(read, reader) }
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Pieces of a file laid end to end, `size` bytes in all. */
+function joined(pieces: readonly Uint8Array[], size: number): Uint8Array {
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const piece of pieces) {
+    bytes.set(piece, at)
+    at += piece.byteLength
+  }
+  return bytes
+}
+
+/** What was read of a stream, then the rest of it, as one stream; the source is let go of when this one is. */
+function resumed(read: Uint8Array[], reader: ReadableStreamDefaultReader<Uint8Array>): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = read.shift()
+      if (next) {
+        controller.enqueue(next)
+        return
+      }
+      const { done, value } = await reader.read()
+      if (done) controller.close()
+      else controller.enqueue(value)
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    },
+  })
+}
+
+/** A small copy held whole, answered whole or in the one part asked for, so a player can ask for any part of it. */
+function answerHeld(bytes: Uint8Array, range: string | null, headers: Headers): Response {
+  headers.set('Accept-Ranges', 'bytes')
+  const part = partOf(range, bytes.byteLength)
+  if (part === 'whole') {
+    headers.set('Content-Length', String(bytes.byteLength))
+    return new Response(bytes, { status: 200, headers })
+  }
+  if (part === null) {
+    headers.set('Content-Range', `bytes */${bytes.byteLength}`)
+    return new Response(null, { status: 416, headers })
+  }
+  headers.set('Content-Range', `bytes ${part.start}-${part.end}/${bytes.byteLength}`)
+  headers.set('Content-Length', String(part.end - part.start + 1))
+  return new Response(bytes.subarray(part.start, part.end + 1), { status: 206, headers })
+}
+
+/** A small copy the engine gave no length for (n8n 2.x gives none): learnt by reading it, then answered in parts. */
+async function answerUnsized(body: ReadableStream<Uint8Array>, range: string | null, headers: Headers): Promise<Response> {
+  const read = await readSmallCopy(body)
+  if (!read) return answer(502)
+  return 'rest' in read ? new Response(read.rest, { status: 200, headers }) : answerHeld(read.bytes, range, headers)
+}
+
+/**
+ * The file the engine handed over, answered: a small copy whole or in the part asked for (held, and read first when
+ * the engine gave no length), anything else whole, as a stream, with the length the engine gave if it gave one.
+ */
+async function answerFile(
+  file: { readonly body: ReadableStream<Uint8Array>; readonly length: number | null },
+  small: boolean,
+  range: string | null,
+  headers: Headers,
+): Promise<Response> {
+  const { body, length } = file
+  if (small && length === null) return answerUnsized(body, range, headers)
+
+  // only a small copy of a known, small length is answered in parts
+  const heldLength = small && length !== null && length <= MAX_HELD_BYTES ? length : null
+  const part = heldLength === null ? 'whole' : partOf(range, heldLength)
+  if (heldLength !== null) headers.set('Accept-Ranges', 'bytes')
+
+  if (heldLength === null || part === 'whole') {
+    if (length !== null) headers.set('Content-Length', String(length))
+    return new Response(body, { status: 200, headers })
+  }
+  if (part === null) {
+    await body.cancel().catch(() => undefined)
+    headers.set('Content-Range', `bytes */${heldLength}`)
+    return new Response(null, { status: 416, headers })
+  }
+  const bytes = await held(body, heldLength)
+  return bytes ? answerHeld(bytes, range, headers) : answer(502)
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ run: string; name: string }> }): Promise<Response> {
   const { run, name } = await params
   const type = clipTypeOf(name)
@@ -96,27 +206,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ run:
   const clip = await askForClip(opened.door, found.engine_run_id, name)
   if (!clip.ok) return answer(clip.error.kind === 'rejected' && clip.error.status === 404 ? 404 : 502)
 
-  const { body, length } = clip.value
   const headers = new Headers({ 'Content-Type': type, 'Cache-Control': NO_STORE })
   if (new URL(request.url).searchParams.get('download') === '1') headers.set('Content-Disposition', `attachment; filename="${name}"`)
-
-  // only a small copy of a known, small length is answered in parts
-  const heldLength = SMALL_COPY.test(name) && length !== null && length <= MAX_HELD_BYTES ? length : null
-  const part = heldLength === null ? 'whole' : partOf(request.headers.get('range'), heldLength)
-  if (heldLength !== null) headers.set('Accept-Ranges', 'bytes')
-
-  if (heldLength === null || part === 'whole') {
-    if (length !== null) headers.set('Content-Length', String(length))
-    return new Response(body, { status: 200, headers })
-  }
-  if (part === null) {
-    await body.cancel().catch(() => undefined)
-    headers.set('Content-Range', `bytes */${heldLength}`)
-    return new Response(null, { status: 416, headers })
-  }
-  const bytes = await held(body, heldLength)
-  if (!bytes) return answer(502)
-  headers.set('Content-Range', `bytes ${part.start}-${part.end}/${heldLength}`)
-  headers.set('Content-Length', String(part.end - part.start + 1))
-  return new Response(bytes.subarray(part.start, part.end + 1), { status: 206, headers })
+  return answerFile(clip.value, SMALL_COPY.test(name), request.headers.get('range'), headers)
 }

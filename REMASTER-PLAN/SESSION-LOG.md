@@ -7571,3 +7571,54 @@ entries:
       SSH is closed. Having n8n declare the length is also sound, and it belongs in chapter 2's one workflow.
     evidence: addons/media/uwu_media/kinds/clips.py _result; ISSUES BUG-30.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the clip's length from the run's own numbers (BUG-30 fixed in code)
+
+```yaml
+entries:
+  - kind: decision
+    what: The dashboard now declares to Meta the size the run reported for a clip whenever the engine's door gives none.
+    why: >-
+      The owner chose this of the solutions put to him. It needs no change on the server or in n8n, whose SSH is
+      closed, and the run's bytes are the st_size of the very file the clip door streams. The engine's own length still
+      wins when it sends one, and FixedLengthStream stops a body of any other length on its way to Meta, so a wrong
+      number cannot reach Meta as a wrong file.
+    evidence: publish-actions.ts openClip and declarable; addons/media/uwu_media/kinds/clips.py _result; ISSUES BUG-30.
+  - kind: decision
+    what: Every refusal at the clip door now writes why to the server's log, with the error's kind, status and at most 200 characters of the engine's words.
+    why: >-
+      The first failure gave the page a general line and the server's log nothing, so its cause had to be read from
+      n8n's source from the outside (ME-119). The line carries no token, which a test checks by sealing an account and
+      searching the logged line for its token.
+    evidence: publish-actions.ts engineLine; the test named says in the server's log why the engine did not hand a clip over.
+  - kind: decision
+    what: A small copy sent with no length is read whole up to 20 MB and answered in parts, and a larger one goes on whole as a stream.
+    why: >-
+      Safari asks for a video in parts, and the route used to pass on whole every small copy that came without a length,
+      which on n8n 2.x is every one. Holding at most 20 MB keeps the isolate's memory bounded, and a copy that turns out
+      larger is handed on with the pieces already read in front of the rest, nothing lost.
+    evidence: route.ts readSmallCopy, resumed, answerHeld and answerUnsized; route.test.ts, three tests on the small copy.
+  - kind: measurement
+    what: The regression test went red on the owner's exact error before the fix and green after it, and six deliberate breaks of the new guards each turned a test red.
+    why: >-
+      A test that cannot fail proves nothing, so each guard was removed once (the size from the run, the floor of one
+      byte, both log lines, the reading of a small copy without length, the held prefix) and the two suites were run
+      against it. Every file was restored and checked by digest afterwards.
+    evidence: mutate.mjs in the scratchpad (6 KILLED, file restored true); 34 targeted tests; the full suite 1,158 tests in 121 files; typecheck and lint clean.
+  - kind: measurement
+    what: The owner asked whether an upload runs on the server's own fast connection, and the code and the compose file say it does.
+    why: >-
+      The browser sends only the request to publish. The Worker reads the clip from the engine's door through the
+      server's Cloudflare Tunnel, which cloudflared holds open on the server's own connection, and streams it to Meta's
+      upload host. UWU_EGRESS_PROXY reaches only yt-dlp as its proxy argument, the compose file sets no HTTP_PROXY, and a
+      test holds that yt-dlp's environment carries none, so the address set for YouTube never carries a clip and the
+      owner's PC is not on the path.
+    evidence: publish-actions.ts; lib/meta/reels.ts; addons/media/uwu_media/clips/youtube.py; the media compose file; ADR-108 decision 5.
+  - kind: rejected
+    what: Sending the clip from the server straight to Meta, for now.
+    why: >-
+      It would put the Page's token on the customer's server, the alternative ADR-108 set aside, and it needs the
+      server's SSH, which is closed. Its one gain, an upload that goes on after the page is closed, is the owner's call,
+      put to him with chapter 2.
+    evidence: DECISIONS ADR-108, its alternatives and its amendment of 2026-11-16.
+```

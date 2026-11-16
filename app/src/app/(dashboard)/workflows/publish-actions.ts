@@ -26,7 +26,9 @@ import {
   type InFlight,
   type Publication,
 } from '@/lib/publishing/publications';
-import { askAboutRun, askForClip, type Door } from '@/lib/templates/content-repost/engine';
+import type { EngineError } from '@/lib/engines/port';
+import { askAboutRun, askForClip, MAX_CLIP_BYTES, type Door } from '@/lib/templates/content-repost/engine';
+import { oneLine } from '@/lib/text';
 import type { PublicationStatus } from '@/types/db';
 
 import { engineFailure, isFailure, session } from '../engines/access';
@@ -57,18 +59,44 @@ const INSTAGRAM_CHECK_MS = 60_000;
 /** The most publications advanced in one call: a run makes three clips, and each goes to two accounts. */
 const ADVANCE_MAX = 12;
 
-type Clip = { readonly door: Door; readonly engineRunId: string; readonly n: number };
+/** The clip of a run to send: where its engine is, and the size the run reported for its file (`clips.json`). */
+type Clip = { readonly door: Door; readonly engineRunId: string; readonly n: number; readonly reportedBytes: number };
 
-/** The clip's bytes from the engine, opened for one destination: a consumed stream cannot be sent twice. */
+/** How much of what an engine said goes to the server's log with a refusal. */
+const LOG_DETAIL_MAX = 200;
+
+/** One line for the server's log: why the engine did not hand a clip over, in its kind and its own words. */
+function engineLine(error: EngineError): string {
+  const status = error.kind === 'rejected' ? ` ${error.status}` : '';
+  const said = 'detail' in error && error.detail ? `: ${oneLine(error.detail).slice(0, LOG_DETAIL_MAX)}` : '';
+  return `${error.kind}${status}${said}`;
+}
+
+/** A size a run reported that an upload may declare: a whole number of bytes, more than none, no more than a clip. */
+function declarable(bytes: number): number | null {
+  return Number.isInteger(bytes) && bytes > 0 && bytes <= MAX_CLIP_BYTES ? bytes : null;
+}
+
+/**
+ * The clip's bytes from the engine, opened for one destination (a consumed stream cannot be sent twice), with the
+ * length Meta's upload must declare: the engine's own when it said one, otherwise the size the run reported for the
+ * same file. n8n 2.x streams a stored file with no Content-Length at all (ISSUES BUG-30); a stream that turns out
+ * longer or shorter than the length declared is stopped on its way to Meta (`FixedLengthStream`, `lib/meta/reels.ts`).
+ * Why a clip could not be opened goes to the server's log; the page reads `pub.err.clip`.
+ */
 async function openClip(clip: Clip): Promise<{ body: ReadableStream<Uint8Array>; length: number } | null> {
   const file = await askForClip(clip.door, clip.engineRunId, `clip-${clip.n}.mp4`);
-  if (!file.ok) return null;
-  if (file.value.length === null) {
-    // Meta's upload must declare the size: an engine that did not say it cannot be sent on
+  if (!file.ok) {
+    console.error(`[publishing] clip ${clip.n} could not be read from the engine: ${engineLine(file.error)}`);
+    return null;
+  }
+  const length = file.value.length ?? declarable(clip.reportedBytes);
+  if (length === null) {
+    console.error(`[publishing] clip ${clip.n} came with no length, and its run reported no size to declare`);
     await file.value.body.cancel().catch(() => undefined);
     return null;
   }
-  return { body: file.value.body, length: file.value.length };
+  return { body: file.value.body, length };
 }
 
 /** One account's publication: claimed, sent, and its row settled with what Meta said. */
@@ -127,7 +155,7 @@ export async function publishClip(input: z.input<typeof inputSchema>): Promise<A
   const facts = view.value.clips.find((made) => made.n === n);
   if (!facts) return fail('clips.err.notFound');
 
-  const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n };
+  const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes };
   const fitsPageReel = facts.seconds !== null && facts.seconds >= PAGE_REEL_SECONDS.min && facts.seconds <= PAGE_REEL_SECONDS.max;
   const outcomes: PublishOutcome[] = [];
   for (const accountId of accountIds) {
