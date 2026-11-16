@@ -1,54 +1,32 @@
 'use client';
 
-import Link from 'next/link';
 import { useId, type ReactNode, type RefObject } from 'react';
 
-import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import type { Translator } from '@/lib/i18n';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
-import { PLATFORM_ORDER, PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { CLIPS_COUNTS, PROCESSING_OPTION_ORDER, processingOptionState, type ProcessingOptionId } from '@/lib/templates/content-repost/options';
 import { CLIPS_QUALITIES } from '@/lib/templates/content-repost/quality';
 import { SOURCE_ORDER, SOURCE_REGISTRY, sourceState, type SourceEntry, type SourceId } from '@/lib/templates/content-repost/sources';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
-import { StatusPill, Tag } from '@/components/ui/Pill';
-import { PlatformMark } from '@/components/ui/PlatformMark';
-import { OptionSoonBadge, PlatformSoonBadge, SourceSoonBadge, TemplateSoonBadge } from '@/components/ui/SoonBadge';
+import { StatusPill } from '@/components/ui/Pill';
+import { OptionSoonBadge, SourceSoonBadge, TemplateSoonBadge } from '@/components/ui/SoonBadge';
 
-import { curedBySetUp } from '../clips-model';
-import { Refusal, SetUpControl } from '../clips-set-up';
-import type { RunPublishing } from '../publish-actions';
-import type { SetupDraft, SetupStepId, StepProblem } from './setup-model';
+import type { SetupDraft, StepProblem } from './setup-model';
+import { CHOSEN, ROW, TILE, TileIcon, type Change } from './setup-parts';
 
 /**
- * ── The setup window's five steps, as it draws them (ADR-114 #5 to #9) ──────
+ * ── The setup window's first three steps, as it draws them (ADR-114 #5 to #7) ─
  *
  * Each step shows what the product means to offer there and offers only what
  * works: a registry answers which is which, never this file (ADR-058). The
  * window owns the draft and the order of the steps (`setup-model.ts`); a step
- * here reads the draft and says what changed.
+ * here reads the draft and says what changed. The publishing and the review
+ * are `setup-publishing-step.tsx` and `setup-review-step.tsx`.
  */
-
-export type Account = RunPublishing['accounts'][number];
-
-/** The organization's publishing accounts, as the window knows them: being read, read, or not readable just now. */
-export type AccountsState = { readonly state: 'reading' } | { readonly state: 'read'; readonly accounts: readonly Account[] } | { readonly state: 'unread' };
-
-type Change = (patch: Partial<SetupDraft>) => void;
-
-const TILE = 'glass-tile flex h-full flex-col gap-2 rounded-in p-4';
-/** A chosen tile is marked by its edge, never by a fill. */
-const CHOSEN = 'border-brand-500 ring-1 ring-brand-500/40';
-const ROW = 'border-t border-ink-900/[0.06] py-3 first:border-t-0 first:pt-0';
-
-/** An account as a person reads it: an Instagram account by its handle, a Page by its name. */
-export function accountName(account: Account): string {
-  return account.platform === 'instagram' && account.handle ? `@${account.handle}` : account.name;
-}
 
 /** A source's name: the brand, the same in every language, or our words for one that is not a brand. */
 function sourceName(t: Translator, id: SourceId): string {
@@ -87,14 +65,6 @@ export function ModeStep() {
         </div>
       </li>
     </ul>
-  );
-}
-
-function TileIcon({ name, muted = false }: { name: IconName; muted?: boolean }) {
-  return (
-    <span aria-hidden className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70', muted ? 'text-ink-500' : 'text-ink-700')}>
-      <Icon name={name} size={16} />
-    </span>
   );
 }
 
@@ -348,192 +318,5 @@ function Pills<V extends string | number>({
         {hint}
       </p>
     </fieldset>
-  );
-}
-
-/* ── 4 · the publishing ────────────────────────────────────────────────────── */
-
-/**
- * Where the clips are meant to go: every platform the product means to publish to, the organization's accounts
- * on the built ones to tick, and the rule that holds whatever is ticked: a clip is published when a person
- * says so, never by itself.
- */
-export function PublishingStep({ draft, onChange, accounts }: { draft: SetupDraft; onChange: Change; accounts: AccountsState }) {
-  const t = useT();
-  const chosen = new Set(draft.destinations);
-  const toggle = (id: string) => {
-    const next = new Set(chosen);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onChange({ destinations: [...next] });
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <p className="text-body text-ink-700">{t('runsetup.pub.body')}</p>
-      {accounts.state === 'read' ? null : (
-        <p role="status" className="flex items-start gap-1.5 text-xs text-ink-600">
-          <Icon name={accounts.state === 'reading' ? 'spinner' : 'info'} size={12} className="mt-[2px] shrink-0" />
-          {t(accounts.state === 'reading' ? 'runsetup.pub.reading' : 'runsetup.pub.unread')}
-        </p>
-      )}
-      <ul className="flex flex-col">
-        {PLATFORM_ORDER.map((id) => (
-          <PlatformRow key={id} id={id} accounts={accounts.state === 'read' ? accounts.accounts : null} chosen={chosen} onToggle={toggle} />
-        ))}
-      </ul>
-      <div className="glass-tile flex items-start gap-3 rounded-in p-3.5">
-        <TileIcon name="shield" />
-        <div className="min-w-0">
-          <p className="text-body font-semibold text-ink-900">{t('runsetup.pub.approval.title')}</p>
-          <p className="text-xs leading-relaxed text-ink-700">{t('runsetup.pub.approval.body')}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** One platform: its accounts to tick where it is built and has any, the way to connect one where it has none, and "Soon" where it is not built. */
-function PlatformRow({
-  id,
-  accounts,
-  chosen,
-  onToggle,
-}: {
-  id: SocialPlatformId;
-  /** the organization's accounts; null while they are not known */
-  accounts: readonly Account[] | null;
-  chosen: ReadonlySet<string>;
-  onToggle: (accountId: string) => void;
-}) {
-  const t = useT();
-  const nameId = useId();
-  const entry = PLATFORM_REGISTRY[id];
-  const soon = entry.state === 'soon';
-  const mine = accounts?.filter((account) => account.platform === id) ?? [];
-
-  return (
-    <li className={ROW}>
-      <div role="group" aria-labelledby={nameId} aria-disabled={soon || undefined} className="flex flex-wrap items-start gap-3">
-        <PlatformMark id={id} size="sm" />
-        <div className="min-w-[min(100%,11rem)] flex-1 self-center">
-          <h4 id={nameId} className={cn('text-body font-semibold', soon ? 'text-ink-600' : 'text-ink-900')}>
-            <bdi>{entry.name}</bdi>
-          </h4>
-          {soon || accounts === null ? null : mine.length === 0 ? (
-            <p className="text-xs text-ink-600">
-              {t('runsetup.pub.none')}
-              {' · '}
-              <Link href="/publishing" className="font-medium text-brand-700 hover:underline">
-                {t('runsetup.pub.connect')}
-              </Link>
-            </p>
-          ) : (
-            <ul className="mt-1.5 flex flex-col gap-1.5">
-              {mine.map((account) => (
-                <li key={account.id}>
-                  <label className="flex items-start gap-2.5 text-body text-ink-900">
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-brand-600"
-                      checked={chosen.has(account.id)}
-                      disabled={account.status !== 'connected'}
-                      onChange={() => onToggle(account.id)}
-                    />
-                    <span className="min-w-0">
-                      <bdi className="break-words">{accountName(account)}</bdi>
-                      {account.status === 'connected' ? null : <span className="block text-xs text-critical-ink">{t('pubstate.needsSignIn')}</span>}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {soon ? <PlatformSoonBadge id={id} className="self-center" /> : null}
-      </div>
-    </li>
-  );
-}
-
-/* ── 5 · the review ────────────────────────────────────────────────────────── */
-
-/**
- * What is about to start, each line with the way back to the step that set it; under it, what the server said
- * if a start was refused, and the control that sets clips up again when that is what it asked for.
- */
-export function ReviewStep({
-  draft,
-  accounts,
-  failure,
-  onGo,
-  onSetUpAgain,
-}: {
-  draft: SetupDraft;
-  accounts: AccountsState;
-  failure: Failure | null;
-  onGo: (step: SetupStepId) => void;
-  onSetUpAgain: () => void;
-}) {
-  const t = useT();
-  const videoId = youtubeVideoId(draft.link);
-  const known = accounts.state === 'read' ? accounts.accounts : [];
-  const meant = known.filter((account) => draft.destinations.includes(account.id));
-
-  return (
-    <div className="flex flex-col gap-4">
-      <ul className="flex flex-col">
-        <ReviewLine label={t('runsetup.review.video')} onChange={() => onGo('source')}>
-          <span dir="ltr" className="ltr-num break-all font-mono text-mono-lg text-ink-900">
-            {videoId ? `youtu.be/${videoId}` : draft.link}
-          </span>
-        </ReviewLine>
-        <ReviewLine label={t('runsetup.review.rights')} onChange={() => onGo('source')}>
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="check" size={13} strokeWidth={2.25} className="text-success-ink" />
-            {t('runsetup.review.rights.yes')}
-          </span>
-        </ReviewLine>
-        <ReviewLine label={t('clips.quality.label')} onChange={() => onGo('processing')}>
-          {t(`clips.quality.${draft.quality}`)}
-        </ReviewLine>
-        <ReviewLine label={t('runsetup.review.count')} onChange={() => onGo('processing')}>
-          {t('runsetup.proc.count.option', { n: draft.count })}
-        </ReviewLine>
-        <ReviewLine label={t('runsetup.review.dest')} onChange={() => onGo('publishing')}>
-          {meant.length === 0 ? (
-            <span className="text-ink-700">{t('runsetup.review.dest.none')}</span>
-          ) : (
-            <span className="flex flex-wrap gap-1.5">
-              {meant.map((account) => (
-                <Tag key={account.id} caps={false}>
-                  <bdi>{accountName(account)}</bdi>
-                </Tag>
-              ))}
-            </span>
-          )}
-        </ReviewLine>
-      </ul>
-      <p className="flex items-start gap-1.5 text-xs text-ink-600">
-        <Icon name="info" size={12} className="mt-[2px] shrink-0" />
-        {t('runsetup.review.note')}
-      </p>
-      {failure ? <Refusal failure={failure} /> : null}
-      {curedBySetUp(failure) ? <SetUpControl again onSetUp={onSetUpAgain} /> : null}
-    </div>
-  );
-}
-
-function ReviewLine({ label, children, onChange }: { label: string; children: ReactNode; onChange: () => void }) {
-  const t = useT();
-  return (
-    <li className={cn(ROW, 'flex flex-wrap items-center gap-x-4 gap-y-1')}>
-      <span className="w-36 shrink-0 text-xs font-medium text-ink-600">{label}</span>
-      <span className="min-w-[min(100%,10rem)] flex-1 text-body text-ink-900">{children}</span>
-      <button type="button" onClick={onChange} className="rounded-sm text-xs font-medium text-brand-700 hover:underline">
-        {t('runsetup.review.change')}
-        <span className="sr-only">: {label}</span>
-      </button>
-    </li>
   );
 }

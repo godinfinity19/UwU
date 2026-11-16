@@ -30,7 +30,10 @@ import {
   type SetupDraft,
   type SetupStepId,
 } from './setup-model';
-import { ModeStep, ProcessingStep, PublishingStep, ReviewStep, SourceStep, type AccountsState } from './setup-steps';
+import type { AccountsState } from './setup-parts';
+import { PublishingStep } from './setup-publishing-step';
+import { ReviewStep } from './setup-review-step';
+import { ModeStep, ProcessingStep, SourceStep } from './setup-steps';
 import { Started } from './started';
 
 /**

@@ -30,6 +30,7 @@ export const runRequestSchema = z.object({
   v: z.literal(RUN_REQUEST_VERSION),
   source: z.literal('youtube'),
   videoId: z.string().regex(VIDEO_ID),
+  // twice the characters `cut` keeps: zod counts UTF-16 units, and a character outside the basic plane is two of them
   title: z.string().max(MAX_TITLE_CHARS * 2).nullable(),
   channel: z.string().max(MAX_CHANNEL_CHARS * 2).nullable(),
   quality: z.enum(CLIPS_QUALITIES),
