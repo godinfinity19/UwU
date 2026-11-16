@@ -4,6 +4,7 @@ import {
   facebookLink,
   instagramContainerStatus,
   instagramLink,
+  pageReelProgress,
   publishInstagramContainer,
   publishPageReel,
   reelStateOf,
@@ -143,9 +144,46 @@ describe('uploadClip', () => {
   })
 })
 
+/**
+ * Meta's own examples of a status read (the Page Stories guide and the Reels publishing guide, read 2026-11-16): the
+ * first while the file is still arriving, the second a processing error. In the first, `publish_status` already says
+ * `published` before anything has been processed: it is what the finish call asked for, not what has happened.
+ */
+const ASKED_ONLY = {
+  video_status: 'processing',
+  uploading_phase: { status: 'in_progress' },
+  processing_phase: { status: 'not_started' },
+  publishing_phase: { status: 'not_started', publish_status: 'published' },
+}
+const TOO_LOW = 'Resolution too low. Video must have a minimum resolution of 540p.'
+const PROCESSING_ERROR = {
+  video_status: 'processing',
+  uploading_phase: { status: 'complete' },
+  processing_phase: { status: 'not_started', error: { message: TOO_LOW } },
+  publishing_phase: { status: 'not_started' },
+}
+/** A Reel that is up, as developers report Meta answering for one: every phase done. */
+const LIVE = {
+  video_status: 'ready',
+  uploading_phase: { status: 'complete' },
+  processing_phase: { status: 'complete' },
+  publishing_phase: { status: 'complete', publish_status: 'published' },
+}
+
 describe('a Page Reel’s state and link', () => {
+  it('keeps a Reel Meta was only asked to publish as processing (ISSUES BUG-31)', () => {
+    expect(reelStateOf(ASKED_ONLY)).toBe('processing')
+  })
+
+  it('reads an error in any phase as a failure, even under a phase that has not started', () => {
+    expect(reelStateOf(PROCESSING_ERROR)).toBe('failed')
+  })
+
   it('reads Meta’s status into processing, published, draft or failed', () => {
-    expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'complete', publish_status: 'published' } })).toBe('published')
+    expect(reelStateOf(LIVE)).toBe('published')
+    expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'completed', publish_status: 'published' } })).toBe('published')
+    expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'complete', publish_status: 'scheduled' } })).toBe('processing')
+    expect(reelStateOf({ video_status: 'uploading', uploading_phase: { status: 'error' } })).toBe('failed')
     expect(reelStateOf({ video_status: 'ready', publishing_phase: { publish_status: 'draft' } })).toBe('draft')
     expect(reelStateOf({ video_status: 'processing', publishing_phase: { publish_status: 'draft' } })).toBe('processing')
     expect(reelStateOf({ video_status: 'upload_failed' })).toBe('failed')
@@ -159,6 +197,29 @@ describe('a Page Reel’s state and link', () => {
     expect(facebookLink('http://www.facebook.com/reel/1')).toBeNull()
     expect(facebookLink('https://facebook.com.evil.example/reel/1')).toBeNull()
     expect(facebookLink(undefined)).toBeNull()
+  })
+})
+
+describe('pageReelProgress', () => {
+  it('gives no link while Meta has only been asked to publish the Reel', async () => {
+    respond(() => json({ status: ASKED_ONLY, permalink_url: '/reel/555/', id: '555' }))
+    expect(await pageReelProgress('555', auth)).toEqual({ ok: true, value: { state: 'processing', permalink: null, reason: null } })
+  })
+
+  it('reads a processing error as a failure in Meta’s own words, with no link', async () => {
+    respond(() => json({ status: PROCESSING_ERROR, permalink_url: '/reel/555/', id: '555' }))
+    expect(await pageReelProgress('555', auth)).toEqual({ ok: true, value: { state: 'failed', permalink: null, reason: TOO_LOW } })
+  })
+
+  it('gives the Reel’s link once Meta has published it', async () => {
+    const live = { ...LIVE, publishing_phase: { ...LIVE.publishing_phase, publish_time: 1763300000 } }
+    respond(() => json({ status: live, permalink_url: '/reel/555/', id: '555' }))
+    expect(await pageReelProgress('555', auth)).toEqual({
+      ok: true,
+      value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/', reason: null },
+    })
+    expect(calls[0]?.url.pathname).toBe('/v25.0/555')
+    expect(calls[0]?.url.searchParams.get('fields')).toBe('status,permalink_url')
   })
 })
 

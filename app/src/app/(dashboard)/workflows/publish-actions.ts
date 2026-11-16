@@ -175,12 +175,7 @@ async function advance(orgId: string, item: InFlight, appSecret: string, now: nu
   const auth: MetaAuth = { token: account.token, appSecret };
 
   if (account.platform === 'facebook') {
-    if (!item.external_id) return;
-    const progress = await pageReelProgress(item.external_id, auth);
-    if (!progress.ok) return;
-    const { state, permalink } = progress.value;
-    if (state === 'published') await settlePublication(orgId, item.id, { status: 'published', permalink, published_at: new Date(now).toISOString() });
-    else if (state === 'draft' || state === 'failed') await settlePublication(orgId, item.id, { status: state, error: state === 'failed' ? 'pub.err.rejected' : null });
+    await advancePageReel(orgId, item, auth, now);
     return;
   }
 
@@ -195,6 +190,27 @@ async function advance(orgId: string, item: InFlight, appSecret: string, now: nu
     await publishFinished(orgId, item, account.externalId, item.container_id, auth, now);
   } else {
     await settlePublication(orgId, item.id, { status: 'processing' });
+  }
+}
+
+/** A Page Reel Meta is working on: written up once Meta has published it, and failed with Meta's reason in the server's log. */
+async function advancePageReel(orgId: string, item: InFlight, auth: MetaAuth, now: number): Promise<void> {
+  if (!item.external_id) return;
+  const progress = await pageReelProgress(item.external_id, auth);
+  if (!progress.ok) {
+    // its kind only: the line of a request that never arrived may carry its address, and the address its token
+    console.error(`[publishing] Reel ${item.external_id} could not be read from Meta: ${progress.error.kind}`);
+    return;
+  }
+  const { state, permalink, reason } = progress.value;
+  if (state === 'published') {
+    await settlePublication(orgId, item.id, { status: 'published', permalink, published_at: new Date(now).toISOString() });
+  } else if (state === 'draft') {
+    await settlePublication(orgId, item.id, { status: 'draft', error: null });
+  } else if (state === 'failed') {
+    // Meta's own words go to the server's log; the page reads ours (ADR-108)
+    console.error(`[publishing] Meta did not publish Reel ${item.external_id} on its Page: ${reason ?? 'it gave no reason'}`);
+    await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.rejected' });
   }
 }
 
