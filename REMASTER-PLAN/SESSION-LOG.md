@@ -7486,3 +7486,38 @@ entries:
       call moved them into the frame.
     evidence: canvas_update_from_svg (4 created and 2 updated, then 2 moved into the frame); canvas_search shows both marks with frame 01 as their parent.
 ```
+
+## 2026-11-16 · claude/deploy-time-limit · the Deploy job gets 55 minutes, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: The Deploy job's limit went from 40 minutes to 55.
+    why: >-
+      The last deploy took 34 min 36 s of 40, and 29 min 52 s of that was the UI gate, which grows with every
+      page and dialog it is given. A job cut off by its limit deploys nothing. The owner was asked whether to
+      raise it to 55 and answered «آه، زوّدها». Fifty-five leaves about twenty minutes over the last
+      measurement.
+    evidence: the deploy job in .github/workflows/deploy.yml (timeout-minutes 55 and the comment above it); gh run view 43790747586; ISSUES W-84.
+  - kind: rejected
+    what: Running the gate's six groups side by side now, in place of a longer limit.
+    why: >-
+      It is the change that shortens the job, and it changes how the Worker is started for the gate and how
+      the groups' findings come back as annotations. That is a change to the gate itself, to be measured on
+      the runner over several runs, and the question the owner answered was about the limit.
+    evidence: ISSUES W-84 (its exit stays open); app/scripts/ui-check.mjs runs its groups one after another.
+  - kind: deviation
+    what: The manual UI checks workflow keeps its 40 minutes, though it runs the same gate.
+    why: >-
+      The question put to the owner named the Deploy job, and his yes covers that. The manual workflow
+      installs, builds and runs the gate with none of the Deploy's other steps, and it publishes nothing when
+      it is cut off. It is written into W-84 so the next reader sees both limits.
+    evidence: the ui job in .github/workflows/ui.yml (timeout-minutes 40, untouched); ISSUES W-84.
+  - kind: decision
+    what: The session's multi-agent setting did not start a workflow for this.
+    why: >-
+      The setting asks for a workflow on every substantive task and leaves trivial edits alone. This is one
+      number and its records. The owner's standing word is also no agents unless he grants them, and a
+      setting of the app is not his word.
+    evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the turn.
+```

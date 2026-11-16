@@ -38,9 +38,12 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
     runs-on: ubuntu-latest
-    # The UI checks alone take 16 to 19 minutes on the runner (runs 40225831794,
-    # 40276638631); the whole job took 20.5 of the 25 minutes this used to allow.
-    timeout-minutes: 40
+    # The UI checks alone took 29 min 52 s on the runner and the whole job
+    # 34 min 36 s of the 40 minutes this used to allow (run 43790747586,
+    # 2026-11-16); they took 16 to 19 minutes when that limit was set (runs
+    # 40225831794, 40276638631). The gate grows with every page and dialog it
+    # is given, and a job cut off by its limit deploys nothing (ISSUES W-84).
+    timeout-minutes: 55
     environment:
       name: production
       url: https://uwumat9.com
