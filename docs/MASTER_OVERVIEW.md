@@ -24,10 +24,15 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     (auth)/                login · signup · forgot — Server Actions, Supabase Auth
     (dashboard)/           the workspace (dashboard.uwumat9.com), one layout = one read
       overview engines workflows runs servers team billing settings account help · platform (operators only, ADR-087)
-                           three pages follow the owner's Miro board (ADR-113): runs/ is Processing (counts,
-                           filters, rows with a stage over one thin track), workflows/clips/ is the clips module
-                           (add a video, its stages, the videos and a window per video), publishing/ is the
-                           platforms grid with a manage window per connected platform
+                           the pages follow the owner's Miro board (ADR-113, ADR-114): runs/ is Processing
+                           (counts, filters, rows with a stage over one thin track); workflows/ is the list of
+                           workflows, one row each; workflows/long-to-shorts/ is that workflow's own page (a
+                           band, four tabs, the setup window in five steps, the started state, History with a
+                           window per video; workflows/clips/ redirects to it), its rules in setup-model.ts;
+                           publishing/ is the platforms grid with a manage window per connected platform;
+                           the first-open tour of a workflow's page is one component, src/components/tour/
+    api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105)
+    api/clips/[run]/picture  the picture of the run's video, read by the control plane (ADR-114)
     api/health             liveness + the live commit
     api/auth/signout       clears the session on both hosts
     api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)

@@ -7179,3 +7179,216 @@ entries:
       the page itself (Soon) and in the frame's note, so the green pill does not claim more than what is there.
     evidence: canvas_update_from_svg on the three pills and notes (6 updated, no overlap after the notes grew).
 ```
+
+## 2026-11-16 · claude/long-to-shorts-page · Long to Shorts gets its own page, a setup window and a tour; one workflow per template becomes a rule
+
+```yaml
+entries:
+  - kind: decision
+    what: The owner's standing word against subagents held over the session's multi-agent setting.
+    why: >-
+      The session was started with a setting that invites many agents. His saved instruction says none unless
+      he grants them, and a setting of the app is not his word. Everything was done inline, and the reply
+      said so.
+    evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in this session.
+  - kind: mistake
+    what: A second n8n workflow had been added for one template without a word to the owner (ME-116).
+    why: >-
+      On 2026-11-13 the run and clip doors went into a new workflow beside the first one. He follows his
+      workflows in n8n itself, opened it, found two for the one he was working on and was confused and
+      angry. He ordered one project workflow per template, kept in memory and in the project's files.
+    evidence: git show efa00e3 (n8n-files-workflow.json added); his message of 2026-11-16; ISSUES ME-116, PRD-30; CLAUDE.md.
+  - kind: decision
+    what: The work was put to him as three chapters with seven questions, each with a recommended answer, and he took them all.
+    why: >-
+      His order mixed pages, an engine rebuild, a caption fault and a builder space. The pages need no
+      server, the engine needs the server's door and a model key he must create, and the builder space
+      stands on both. His answer was to go on with all seven recommendations.
+    evidence: his reply, «آه، امشي بيها»; DECISIONS ADR-114 and ADR-115; docs/CONTENT_REPOST_SPEC.md T14 to T22.
+  - kind: decision
+    what: A workflow has a page of its own at /workflows/<its name>, and the old address redirects.
+    why: >-
+      His route is Workflows, then the chosen workflow, then a space made for it; the board's frame 14 draws
+      that page. One file holds the address, the list, the Processing link and the redirect read it, and a
+      test holds it to a page in the tree.
+    evidence: lib/templates/pages.ts and pages.test.ts; app/(dashboard)/workflows/clips/page.tsx; ADR-114 decision 2.
+  - kind: decision
+    what: A step of the setup window offers only what works, from a registry held to the tree by a test.
+    why: >-
+      The board's own rule is backend-supported settings only, and the project's is that nothing unbuilt is
+      shown as working. The processing registry reads the media service's source, so a choice cannot be
+      offered that a run would silently ignore. Two choices are live today, four are listed locked.
+    evidence: content-repost/options.ts and its test (it reads addons/media/uwu_media/kinds/clips.py); sources.ts; platforms.ts.
+  - kind: decision
+    what: The person's word that the video is theirs is asked for every start and refused by the server without it.
+    why: >-
+      The board says the source's permission must be verified, and a pasted link proves nothing. The word is
+      never kept with the draft, so it cannot be given once and reused. Removing the server's check made
+      exactly its test fail.
+    evidence: clips-actions.ts (clips.err.rights) and its test; setup-model.ts writeDraft; the mutation run in this session.
+  - kind: decision
+    what: A run keeps what it was asked, and a video's title and picture are read by the server.
+    why: >-
+      The library named a video by when it was sent. The run now holds the video's id, its public title and
+      channel, the choices and the destinations, never the link as it was pasted, since a share link can
+      carry a tracker.
+    evidence: supabase/migrations/0021_run_request.sql; content-repost/request.ts, video-facts.ts and their tests.
+  - kind: rejected
+    what: Loading a video's picture straight from the platform in the visitor's browser.
+    why: >-
+      It would hand every dashboard visitor's address to a third party on each look at the library. The
+      project keeps its fonts and its listing calls on the server for the same reason.
+    evidence: app/api/clips/[run]/picture/route.ts; content-repost/video-picture.ts.
+  - kind: rejected
+    what: A picture route addressed by the video's id.
+    why: >-
+      Sign-up is open, so any signed-in person could use the control plane to fetch any video's picture.
+      Addressed by the run, a page can only ask for the video of a run in its own organisation, at the cost
+      of one read of the run.
+    evidence: clips-access.ts findRunRequest; route.test.ts (another organisation's run answers 404 and nothing is fetched).
+  - kind: rejected
+    what: A tour library.
+    why: >-
+      Each brings its own styling and focus handling beside the product's. The parts already existed: a
+      portal, a dialog hook, an anchor measure. The tour is a few hundred lines on them, with its placing
+      as pure functions under test.
+    evidence: components/tour/Tour.tsx, place.ts, place.test.ts; ADR-114 alternatives.
+  - kind: measurement
+    what: A CHECK written for the new column accepted a value without its version, and the live check on progress had the same hole.
+    why: >-
+      On the SQL harness {"source":"youtube"} passed the request check. jsonb_typeof of a missing member is
+      NULL, the comparison is NULL, and a CHECK passes on NULL. The same test against migration 0019 passed
+      {} and {"stages":[]} too. Both now wrap each test in coalesce(..., false).
+    evidence: app/src/test/sql/tenancy.test.ts (the hole before 0022, the stop on an offending row, the refusal after); 0022_progress_check_strict.sql.
+  - kind: mistake
+    what: I wrote over a tracked file after a search tool said it was not there (ME-117).
+    why: >-
+      The glob walk does not enter .claude, so it answered zero files for .claude/launch.json. The write
+      tool answered updated, which is how it showed. Restored from git within the minute; the file held two
+      preview configurations that were then used as they were.
+    evidence: git status (M .claude/launch.json), git checkout of the file; ISSUES ME-117.
+  - kind: measurement
+    what: The tour's light flew in from a box as large as the window; its style was right from the first frame.
+    why: >-
+      Screenshots taken while it moved showed the light in the wrong place. Sampling the element's style on
+      every frame showed the right place throughout. The plain dimming and the light were two divs in one
+      slot, so React kept one node and the browser played the travel between their two boxes.
+    evidence: the per-frame sample run in the preview's page; Tour.tsx (key on both elements, the glide worn after the first placing).
+  - kind: decision
+    what: Under an open dialog the UI gate judges target-size inside the dialog only (W-81).
+    why: >-
+      Five more platform tiles made the Publishing page tall enough for the checker to centre a button it
+      used to reach without centring. A control under the dialog then sat half past the window's top, and
+      axe read it as partly covered by the scrim. Nothing under an open dialog can be pressed.
+    evidence: the gate's dialogs run (2 findings, both the first Choose button behind the manage window); the positions measured in the preview (Manage at 1044 px).
+  - kind: rejected
+    what: Making the page under an open dialog inert now.
+    why: >-
+      It is the real cure and it also silences live announcements that sit in the page, such as a toast
+      said while a dialog is open. That needs a pass of its own over every dialog.
+    evidence: lib/useDialog.ts; ISSUES W-81.
+  - kind: deviation
+    what: The YouTube channel connect was not built in this chapter, though he had been told it would be (PRD-31).
+    why: >-
+      It needs two values from his Google app, which have not arrived, and without them it cannot be tried
+      once. It is drawn in its place and locked, which is also what the board's frame 21 says of it.
+    evidence: add-content.tsx (the locked card), setup-steps.tsx (the locked line); ISSUES PRD-31; spec T20.
+  - kind: deviation
+    what: On a phone the full-automation card keeps its name and its sentence only.
+    why: >-
+      The board is drawn for a desktop. On a phone the locked card pushed the link field, the one thing that
+      works, a screen away. Its features and its drawn controls are hidden below the small breakpoint.
+    evidence: add-content.tsx (hidden sm:grid, hidden sm:flex); the preview read at 375 px.
+  - kind: deviation
+    what: On a phone the Workflows header shows one action, and Configure is left to wider windows.
+    why: >-
+      Two buttons beside the title squeezed it to two words a line at 390 px. Configure leads where the
+      workflow's own row already leads, so nothing is out of reach without it.
+    evidence: workflows-view.tsx (hidden sm:inline-flex on the Configure link); the page read at 390 px.
+  - kind: decision
+    what: The link stays in its field while the setup window is open, and the form is made anew only after a run starts.
+    why: >-
+      The first build emptied the field when the window opened, so closing the window to mend one character
+      meant pasting the link again. A person who closes without starting finds the link as they left it.
+    evidence: add-content.tsx LinkForm; long-to-shorts-view.tsx (formTurn); the preview walked by hand.
+  - kind: decision
+    what: After the started window closes, the focus goes to the History tab.
+    why: >-
+      The button that opened the window lives in a tab the page has just left, so the focus fell to the
+      document and a keyboard user was sent back to the top. The History tab is where the page now stands.
+    evidence: long-to-shorts-view.tsx closeSetup; document.activeElement read in the preview after closing.
+  - kind: rejected
+    what: A Soon mark typed by the page for the full-automation card.
+    why: >-
+      A badge a page types can say Soon about something that is built, which is what the registries exist to
+      stop. The card asks the template registry by id, like every other locked thing.
+    evidence: add-content.tsx (TemplateSoonBadge with the id content-repost); components/ui/SoonBadge.tsx keeps SoonMark private.
+  - kind: measurement
+    what: The graph showed one edge nobody intended, from the shared clips source into the workflow's own folder.
+    why: >-
+      clips-source.tsx imported a type from long-to-shorts/setup-model.ts, so a module every clips page reads
+      depended on one page's folder. The type moved to clips-model.ts, and the graph built again no longer
+      draws the edge. The same queries named nine files that reach startClips only through the source's
+      context, which a search for the function's name does not find.
+    evidence: graphify update . (7,302 nodes, 16,376 edges); graphify affected on startClips, setup-model.ts, long-to-shorts-view.tsx and Tour.tsx; every edge relied on was EXTRACTED.
+  - kind: measurement
+    what: A contrast finding on a phone named the colour behind the words, and it was not the pill's own.
+    why: >-
+      "3 running" read 4.27 to 1 at 390 px, in a pill that passes everywhere else. The gate was made to print
+      what it measured behind the words, #ccd3dc, where the pill's wash is #e9f1fb. The line sat in the margin
+      under the floating dock, inside the dock's shadow, where nobody reads it.
+    evidence: the gate's contrast run at 390 px (2 findings, the same pill on two pages, the same colour behind both); ui-check.mjs contrastOf.
+  - kind: rejected
+    what: A darker ink for the status pill, to pass that finding.
+    why: >-
+      The ink was not at fault. By the WCAG formula it reads about 5.7 to 1 on its own wash. A darker token
+      would have changed every pill in the product to answer a strip under the dock.
+    evidence: the two colours through the formula by hand; tailwind.config.ts and globals.css are not in the change.
+  - kind: decision
+    what: The contrast check stops a line of the page at the top of the phone's dock, and only a wide layer counts as the dock.
+    why: >-
+      A line cut off in the dock's margin is no more readable than one under the dock, which the check
+      already left out. A narrow layer fixed down there is not a dock, and dropping the lines beside it would
+      make the check measure less without saying so, so the layer must span most of the window.
+    evidence: ui-check.mjs textRuns (dock, DOCK_MIN_WIDTH_SHARE); the contrast group run again with the rule, 292 checked and no finding.
+  - kind: decision
+    what: The review before the pull request was done inline on both axes, with no reviewer agents.
+    why: >-
+      The review skill asks for two parallel sub-agents, one for the standards and one for the spec. The
+      owner's standing word is no agents unless he grants them, and his word outranks a skill. The standards
+      were read against CLAUDE.md on the server files and the largest client ones, the spec against tickets
+      T14 to T19.
+    evidence: git diff 6a18fe7...HEAD --stat (70 files before the split); docs/CONTENT_REPOST_SPEC.md T14 to T19; no Agent call in the session.
+  - kind: measurement
+    what: That read found the window's five steps in one file of 540 lines.
+    why: >-
+      The project's aim for a file is 300 to 400 lines, and nothing checks it but a reader. The steps were
+      split by step into three files over a small shared one, with nothing drawn differently, and every check
+      was run again on the split. The same count showed the Publishing page's file at 596 lines, which is
+      older work and is registered, not touched.
+    evidence: the scratchpad's long-files.mjs (14 files of 330 lines or more); setup-parts.tsx, setup-publishing-step.tsx, setup-review-step.tsx; ISSUES W-83.
+  - kind: measurement
+    what: The count a person chooses is read by the service installed on customer zero, not only by the one in the tree.
+    why: >-
+      The registry's test reads the repository's clips.py, which is one version ahead of the server. The
+      member the window sends has been read there since the service's first clips version, so the installed
+      0.3.0 takes it. A choice offered on production that the installed engine ignored would have been the
+      very thing the registry exists to stop.
+    evidence: git log -S for the read of count in addons/media/uwu_media/kinds/clips.py (efa00e3, 2026-11-13).
+  - kind: decision
+    what: Migrations 0021 and 0022 went onto the production database before the deploy, each named to the owner first.
+    why: >-
+      His answer to the seventh question allowed this work's migrations on production if each was named to him
+      before it ran. The code that reads the new column must find it there (ADR-102). The check that had to
+      come back empty before 0022 was run first and answered no rows.
+    evidence: list_migrations (0020, 0021, 0022); before-0022.sql answered 0 rows; after-0021.sql read four true; both constraints read back with COALESCE around each test.
+  - kind: measurement
+    what: The checks on the commit that ships, and a smoke that fails before the deploy on what the release changes.
+    why: >-
+      Typecheck and lint were clean, 1,152 tests passed in 121 files, no class was dead, and the UI gate's six
+      groups found nothing on a build made with CI's settings (pages 584, contrast 292, motion 6, dialogs 32,
+      menus 4, sheets 4), and the same six again, with the same counts, on the build made after the steps
+      were split. The hand smoke answered 4 of 13 on production, which still serves 8a0cbf8. The nine that
+      failed are the ones that tell this release apart.
+    evidence: npm run typecheck, lint and test in app; node scripts/check-dead-classes.mjs; the scratchpad's run-ui-check.mjs and smoke-lts.mjs.
+```
