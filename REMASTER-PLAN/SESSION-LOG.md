@@ -7521,3 +7521,53 @@ entries:
       setting of the app is not his word.
     evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the turn.
 ```
+
+## 2026-11-16 · UwU/major-project-modification-e202a5 · the first publish stops at the clip door (BUG-30, ME-119)
+
+```yaml
+entries:
+  - kind: measurement
+    what: The owner's first publish failed with pub.err.clip 2.15 seconds after its row was claimed, before anything reached Meta.
+    why: >-
+      Read from production, read-only: status failed, error pub.err.clip, no external id, claimed 11:16:52 UTC
+      and settled 11:16:54. The key has one source, openClip, which refuses when the clip door fails or answers
+      without a Content-Length.
+    evidence: execute_sql on public.publications joined to publishing_accounts (no token column read); publish-actions.ts openClip.
+  - kind: measurement
+    what: n8n 2.x answers a binary Respond to Webhook from its binary store with no Content-Length.
+    why: >-
+      n8n 2.0 removed the in-memory binary mode and keeps files on the filesystem by default in regular mode, and
+      getBinaryResponse sets content-length only for an inline buffer; a stored file is piped by
+      sendResponseNodeResponse with the node's own headers alone. Customer zero runs n8n 2.47.3 in regular mode.
+      The media service does send the length to n8n, and n8n does not pass it on.
+    evidence: docs.n8n.io/2-0-breaking-changes; n8n master RespondToWebhook/utils/binary.ts and cli/src/webhooks/webhook-helpers.ts; api.py _send_file.
+  - kind: measurement
+    what: A test of publishClip with a clip answered without a length reproduces the owner's exact error, twice.
+    why: >-
+      The same seam the existing tests use, with the one change the real engine makes, a length of null. The
+      outcome was failed with pub.err.clip, the line the owner saw. The test was taken out again and becomes the
+      regression test with the fix.
+    evidence: npx vitest run publish-actions.test.ts -t DEBUG-7c3e (1 failed, twice); the test text kept in the scratchpad.
+  - kind: rejected
+    what: The door refusing, a wrong type, a timeout and the 200 MB ceiling, as causes.
+    why: >-
+      The failure came after 2.15 seconds, so the 60-second wait did not run out, and 71.9 MB is under the
+      ceiling. The same door serves the clip's poster and its small copy, which the page showed and played, so it
+      neither refused this run nor named mp4 wrongly. The timing fits n8n copying the 72 MB file before it
+      answered.
+    evidence: the publication's two timestamps; MAX_CLIP_BYTES and CLIP_ANSWER_TIMEOUT_MS in engine.ts; the owner's screenshot.
+  - kind: mistake
+    what: Publishing was built on the clip door declaring its length, and no measurement had read its headers (ME-119).
+    why: >-
+      ADR-108 streams the clip into Meta's upload with its declared length. Every test gave the clip a length of
+      5, and the one measurement of the door, on 2026-11-13, compared the file's hash only. openClip also
+      returned null without logging why, so the page showed a general line and the server's log nothing.
+    evidence: publish-actions.test.ts clipStream; the 2026-11-13 block (a 90 MB clip, sha256 equal); ISSUES ME-119.
+  - kind: decision
+    what: The cause and the fixes were put to the owner before any change, with the size from the run's own numbers recommended.
+    why: >-
+      He asked to be told the cause and the solutions first. The run already reports each clip's exact size (the
+      file's st_size in clips.json), so the dashboard can declare it without touching n8n or the server, whose
+      SSH is closed. Having n8n declare the length is also sound, and it belongs in chapter 2's one workflow.
+    evidence: addons/media/uwu_media/kinds/clips.py _result; ISSUES BUG-30.
+```
