@@ -4,6 +4,7 @@ import type { MessageKey } from '@/lib/messages';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
+import type { ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { isolate } from '@/lib/text';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
@@ -35,6 +36,19 @@ export type ClipsAnswer = ActionResult<ClipsRunView>;
 
 export type Clip = ClipsRunView['clips'][number];
 export type DroppedClip = ClipsRunView['dropped'][number];
+
+/**
+ * What a start sends (`startClips`, through `ClipsSource.start`): the link as pasted, which the server reads
+ * again; the picture and the count; each account the clips are meant for, once; and the person's word that the
+ * video is theirs to reuse, which only a true can carry.
+ */
+export type StartRequest = {
+  readonly link: string;
+  readonly quality: ClipsQuality;
+  readonly count: number;
+  readonly destinations: string[];
+  readonly rights: true;
+};
 
 /** A run that has ended says nothing new: reading it again would show the same clips. */
 export function isEnded(status: string): boolean {
@@ -362,4 +376,22 @@ export type ClipFiles = { readonly poster: string; readonly watch: string; reado
 export function clipFiles(runId: string, n: number): ClipFiles {
   const base = `/api/clips/${encodeURIComponent(runId)}/clip-${n}`;
   return { poster: `${base}.jpg`, watch: `${base}.mp4`, download: `${base}.mp4?download=1`, preview: `${base}-preview.mp4` };
+}
+
+/**
+ * The accounts ticked when a clip's publish window opens: the ones the run's clips were meant for (chosen in
+ * the setup window, ADR-114 #9) among the accounts that can take this clip; every account that can, for a run
+ * that named none. Ticked is only a start: the person publishes, and unticks what they do not want.
+ */
+export function tickedAtOpen(usable: readonly string[], meant: readonly string[]): string[] {
+  return meant.length === 0 ? [...usable] : usable.filter((id) => meant.includes(id));
+}
+
+/**
+ * Where the browser finds the picture of a run's video (`app/api/clips/[run]/picture`): asked of the control
+ * plane by the run, which reads the video's public picture itself, so a page never talks to the video's
+ * platform and never names a video of its own choosing.
+ */
+export function videoPicture(runId: string): string {
+  return `/api/clips/${encodeURIComponent(runId)}/picture`;
 }

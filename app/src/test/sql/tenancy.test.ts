@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -371,7 +374,8 @@ describe('after 0019 — a run’s progress is read by its organization and writ
 
   it('the server stores a newer report, and the table refuses what is not one', async () => {
     expect(await store(PROGRESS.replace('"seq":3', '"seq":4'))).toEqual({ ok: true, rows: 1 })
-    for (const junk of ['"a sentence"', '{"seq":"four","stages":[]}', '{"seq":4,"stages":"none"}']) {
+    // the last two have a member missing: the comparison is NULL there, which 0019's check let through (0022)
+    for (const junk of ['"a sentence"', '{"seq":"four","stages":[]}', '{"seq":4,"stages":"none"}', '{"stages":[]}', '{"seq":4}']) {
       const res = await store(junk)
       expect(res.ok).toBe(false)
       if (!res.ok) expect(res.code).toBe('23514') // check_violation
@@ -422,6 +426,117 @@ describe('0019 on a database that already has runs, the way the owner’s SQL ed
     expect(runs.rows).toEqual([{ engine_run_id: 'before-0019', status: 'succeeded', progress: null }])
     const shape = await c.db.query(`select count(*)::int as n from pg_constraint where conname = 'workflow_runs_progress_shape'`)
     expect(shape.rows).toEqual([{ n: 1 }])
+    await c.db.close()
+  }, 60_000)
+})
+
+describe('after 0021 — a run’s request is read by its organization and written by the server', () => {
+  let c: Cast
+  let connectionId: string
+  const REQUEST = `{"v":1,"source":"youtube","videoId":"dQw4w9WgXcQ","title":"A long talk","channel":"Corner Shop","quality":"max","count":3,"destinations":[]}`
+  const store = (request: string): Promise<Attempt> =>
+    asServiceRole(c.db, () => attempt(c.db, `update public.workflow_runs set request = $1::jsonb where org_id = $2 and engine_run_id = 'run-1'`, [request, c.orgId]))
+
+  beforeAll(async () => {
+    c = await castInOneOrganization(await freshDatabase())
+    connectionId = await seedConnection(c)
+    await asServiceRole(c.db, () =>
+      c.db.query(
+        `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status, request) values ($1, $2, 'run-1', 'wf-1', 'running', $3::jsonb)`,
+        [c.orgId, connectionId, REQUEST],
+      ),
+    )
+  }, 60_000)
+  afterAll(async () => {
+    await c.db.close()
+  })
+
+  it('a member reads it; another organization does not see the run', async () => {
+    const mine = await asUser(c.db, c.viewer, () => c.db.query<{ video: string }>(`select request ->> 'videoId' as video from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(mine.rows).toEqual([{ video: 'dQw4w9WgXcQ' }])
+    const theirs = await asUser(c.db, c.outsider, () => c.db.query(`select request from public.workflow_runs where org_id = $1`, [c.orgId]))
+    expect(theirs.rows).toHaveLength(0)
+  })
+
+  it('no client role writes it, not even the owner', async () => {
+    for (const user of [c.owner, c.member]) {
+      const res = await asUser(c.db, user, () => attempt(c.db, `update public.workflow_runs set request = '{"v":1}'::jsonb where org_id = $1`, [c.orgId]))
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.code).toBe('42501') // insufficient_privilege
+    }
+  })
+
+  it('the server stores a request, and the table refuses what is not one or is past the size the app never sends', async () => {
+    expect(await store(REQUEST.replace('"count":3', '"count":2'))).toEqual({ ok: true, rows: 1 })
+    for (const junk of ['"a sentence"', '[]', '{"source":"youtube"}', '{"v":"one"}', JSON.stringify({ v: 1, title: 'x'.repeat(5_000) })]) {
+      const res = await store(junk)
+      expect(res.ok, junk.slice(0, 40)).toBe(false)
+      if (!res.ok) expect(res.code).toBe('23514') // check_violation
+    }
+  })
+})
+
+describe('0021 on a database that already has runs, the way it meets production', () => {
+  it('adds the column empty to every run, keeps the runs and their progress, and a second run of it changes nothing', async () => {
+    const c = await castInOneOrganization(await freshDatabase({ through: '0020_publishing.sql' }))
+    const connectionId = await seedConnection(c)
+    await asServiceRole(c.db, () =>
+      c.db.query(
+        `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status, progress) values ($1, $2, 'before-0021', 'wf-1', 'succeeded', '{"seq":1,"stages":[]}'::jsonb)`,
+        [c.orgId, connectionId],
+      ),
+    )
+
+    await c.db.exec(readMigration('0021_run_request.sql'))
+    await c.db.exec(readMigration('0021_run_request.sql'))
+
+    const runs = await c.db.query(`select engine_run_id, status, progress ->> 'seq' as seq, request from public.workflow_runs`)
+    expect(runs.rows).toEqual([{ engine_run_id: 'before-0021', status: 'succeeded', seq: '1', request: null }])
+    const shape = await c.db.query(`select count(*)::int as n from pg_constraint where conname = 'workflow_runs_request_shape'`)
+    expect(shape.rows).toEqual([{ n: 1 }])
+    await c.db.close()
+  }, 60_000)
+})
+
+describe('0022 — the progress check refuses a report with a member missing', () => {
+  const BEFORE = readFileSync(fileURLToPath(new URL('../../../../supabase/checks/before-0022.sql', import.meta.url)), 'utf8')
+  const NO_SEQ = '{"stages":[]}'
+
+  it('lets such a report through before it, counts it, stops on it, and refuses it once it has run', async () => {
+    const c = await castInOneOrganization(await freshDatabase({ through: '0021_run_request.sql' }))
+    const connectionId = await seedConnection(c)
+    const insert = (id: string, progress: string): Promise<Attempt> =>
+      asServiceRole(c.db, () =>
+        attempt(
+          c.db,
+          `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status, progress) values ($1, $2, $3, 'wf-1', 'running', $4::jsonb)`,
+          [c.orgId, connectionId, id, progress],
+        ),
+      )
+    const wouldRefuse = async (): Promise<number> => (await c.db.query<{ 'runs 0022 would refuse': number }>(BEFORE)).rows[0]?.['runs 0022 would refuse'] ?? -1
+
+    // 0019's check as it was: the missing member makes the comparison NULL, and the row is stored
+    expect(await insert('good', '{"seq":1,"stages":[]}')).toEqual({ ok: true, rows: 1 })
+    expect(await wouldRefuse()).toBe(0)
+    expect(await insert('no-seq', NO_SEQ)).toEqual({ ok: true, rows: 1 })
+    expect(await wouldRefuse()).toBe(1)
+
+    // with such a row in the table the migration stops and changes nothing
+    await expect(c.db.exec(readMigration('0022_progress_check_strict.sql'))).rejects.toThrow()
+    await c.db.exec('rollback')
+    expect(await insert('no-seq-again', NO_SEQ)).toEqual({ ok: true, rows: 1 })
+
+    await asServiceRole(c.db, () => c.db.query(`delete from public.workflow_runs where engine_run_id like 'no-seq%'`))
+    expect(await wouldRefuse()).toBe(0)
+    await c.db.exec(readMigration('0022_progress_check_strict.sql'))
+    await c.db.exec(readMigration('0022_progress_check_strict.sql'))
+
+    for (const junk of [NO_SEQ, '{"seq":1}']) {
+      const res = await insert(`after-${junk.length}`, junk)
+      expect(res.ok, junk).toBe(false)
+      if (!res.ok) expect(res.code).toBe('23514') // check_violation
+    }
+    expect(await insert('good-after', '{"seq":2,"stages":[]}')).toEqual({ ok: true, rows: 1 })
     await c.db.close()
   }, 60_000)
 })

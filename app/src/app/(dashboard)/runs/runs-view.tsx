@@ -16,6 +16,7 @@ import {
   type ProcessingSort,
   type RunKind,
 } from '@/lib/runs/processing';
+import { LONG_TO_SHORTS_PATH } from '@/lib/templates/pages';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
@@ -37,8 +38,8 @@ import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer
 import { clipsInstallIds, failureOf, newerProgress, plainWords, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
-/** The page that shows a clips run's clips (`workflows/clips`), opened on that run. */
-const CLIPS_MODULE = '/workflows/clips';
+/** The page that shows a clips run's clips, opened on that run: the workflow's own page (ADR-114). */
+const CLIPS_MODULE = LONG_TO_SHORTS_PATH;
 
 const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', check: 'gauge', other: 'branch' };
 
@@ -307,6 +308,12 @@ function RunRow({
               {name}
             </span>
           )}
+          {/* the video a clips run was asked to make clips from, by its own title where the run kept it (ADR-114 #10) */}
+          {run.request?.title ? (
+            <p dir="auto" className="align-page mt-0.5 break-words text-xs text-ink-700">
+              {run.request.title}
+            </p>
+          ) : null}
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {kind === 'clips' ? <Tag caps={false}>{t('runs.source.youtube')}</Tag> : null}
             {kind === 'check' ? <Tag>{t('runs.kind.check')}</Tag> : null}

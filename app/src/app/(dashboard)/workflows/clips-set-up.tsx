@@ -95,6 +95,18 @@ export function SetUpControl({ again = false, onSetUp }: { again?: boolean; onSe
   );
 }
 
+/** Not set up, or set up and since changed: what the server would say, and the one control that sets it up. */
+export function ClipsSetUp({ again, onSetUp }: { again: boolean; onSetUp: () => void }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {/* an install that is no longer active says what the server says when it is asked to make clips through one */}
+      <p className="text-body text-ink-600">{again ? t('clips.err.notSetUp') : t('clips.setUp.needed')}</p>
+      <SetUpControl again={again} onSetUp={onSetUp} />
+    </div>
+  );
+}
+
 /** What the server answered when it refused, in place, until the next try. */
 export function Refusal({ failure }: { failure: Failure }) {
   const t = useT();

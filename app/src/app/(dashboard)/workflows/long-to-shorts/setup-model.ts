@@ -1,0 +1,148 @@
+import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
+import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
+import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
+import type { WorkflowRun } from '@/lib/workspace/types';
+
+import type { StartRequest } from '../clips-model';
+
+/**
+ * ── The setup window, as a model (ADR-114 #5 to #9) ─────────────────────────
+ *
+ * The board's five steps and what the person has chosen so far (the draft):
+ * which step may be left, which the rail may reach, how each stands beside the
+ * open one, and what a start sends. A run starts only when no step is blocked;
+ * today that is the source alone, which wants a video's link and the person's
+ * word that the video is theirs to reuse.
+ *
+ * The draft is kept for the tab while the person signs in at a platform and
+ * comes back (`writeDraft`, `readDraft`): it holds a link and choices, never a
+ * secret, and what comes back is checked member by member.
+ *
+ * Pure and free of zod, so the window can import it.
+ */
+
+export const SETUP_STEPS = ['mode', 'source', 'processing', 'publishing', 'review'] as const;
+export type SetupStepId = (typeof SETUP_STEPS)[number];
+
+/** Where the window opens: asking for one video chose the mode already. */
+export const FIRST_STEP: SetupStepId = 'source';
+
+export type SetupDraft = {
+  readonly link: string;
+  /** the person's word that the video is theirs to reuse; given again for each start */
+  readonly rights: boolean;
+  readonly quality: ClipsQuality;
+  readonly count: number;
+  /** the publishing accounts the clips are meant for, by id */
+  readonly destinations: readonly string[];
+};
+
+export const EMPTY_DRAFT: SetupDraft = { link: '', rights: false, quality: DEFAULT_CLIPS_QUALITY, count: DEFAULT_CLIPS_COUNT, destinations: [] };
+
+/** What holds the person at a step: the link is not a video's, or they have not said the video is theirs. */
+export type StepProblem = 'link' | 'rights';
+
+const indexOf = (step: SetupStepId): number => SETUP_STEPS.indexOf(step);
+
+export function stepAfter(step: SetupStepId): SetupStepId | null {
+  return SETUP_STEPS[indexOf(step) + 1] ?? null;
+}
+
+export function stepBefore(step: SetupStepId): SetupStepId | null {
+  return SETUP_STEPS[indexOf(step) - 1] ?? null;
+}
+
+/** What stops a step from being left, or null. Only the source can: every other choice has a default. */
+export function stepProblem(step: SetupStepId, draft: SetupDraft): StepProblem | null {
+  if (step !== 'source') return null;
+  if (youtubeVideoId(draft.link) === null) return 'link';
+  return draft.rights ? null : 'rights';
+}
+
+/** The first step that stops a start, or null when a run may start. */
+export function blockedStep(draft: SetupDraft): SetupStepId | null {
+  return SETUP_STEPS.find((step) => stepProblem(step, draft) !== null) ?? null;
+}
+
+/** Whether the rail may open a step: any step up to the blocked one, and every step once none is. */
+export function canVisit(target: SetupStepId, draft: SetupDraft): boolean {
+  const blocked = blockedStep(draft);
+  return blocked === null || indexOf(target) <= indexOf(blocked);
+}
+
+/** How a step stands beside the open one: the open one, one behind it with nothing left to do, or one still to do. */
+export type StepStanding = 'done' | 'current' | 'todo';
+
+export function standingOf(step: SetupStepId, current: SetupStepId, draft: SetupDraft): StepStanding {
+  if (step === current) return 'current';
+  // a step with a problem is never done, wherever the person is: they came back and emptied the link
+  if (stepProblem(step, draft) !== null) return 'todo';
+  return indexOf(step) < indexOf(current) ? 'done' : 'todo';
+}
+
+/** What a start sends, from a draft nothing holds back: the link as pasted, the choices, and each destination once. */
+export function startRequestOf(draft: SetupDraft): StartRequest | null {
+  if (blockedStep(draft) !== null) return null;
+  return { link: draft.link, quality: draft.quality, count: draft.count, destinations: [...new Set(draft.destinations)], rights: true };
+}
+
+/* ── the draft, kept for the tab ───────────────────────────────────────────── */
+
+/** The draft as text. The person's word on the video is not written: it is given again for each start. */
+export function writeDraft(draft: SetupDraft): string {
+  return JSON.stringify({ link: draft.link, quality: draft.quality, count: draft.count, destinations: draft.destinations });
+}
+
+/**
+ * A draft read back, or null for what is not one. Nothing is trusted: a link longer than a run takes is no
+ * link, a choice it does not know is the default, and a destination that is not one of the organization's
+ * accounts today is dropped.
+ */
+export function readDraft(stored: string | null, knownAccounts: ReadonlySet<string>): SetupDraft | null {
+  if (!stored) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(stored);
+  } catch {
+    return null;
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const link: unknown = Reflect.get(value, 'link');
+  const quality: unknown = Reflect.get(value, 'quality');
+  const count: unknown = Reflect.get(value, 'count');
+  const destinations: unknown = Reflect.get(value, 'destinations');
+  return {
+    link: typeof link === 'string' && Array.from(link).length <= MAX_LINK_LENGTH ? link : '',
+    rights: false,
+    quality: isClipsQuality(quality) ? quality : DEFAULT_CLIPS_QUALITY,
+    count: isClipsCount(count) ? count : DEFAULT_CLIPS_COUNT,
+    destinations: Array.isArray(destinations) ? destinations.filter((id): id is string => typeof id === 'string' && knownAccounts.has(id)) : [],
+  };
+}
+
+/**
+ * The accounts ticked when the window opens: the ones kept from before that can still be published to, or
+ * every connected account for a person who has not chosen yet. An account that needs a new sign-in is never
+ * ticked: a clip could not be sent to it.
+ */
+export function openingDestinations(stored: string | null, accounts: readonly { readonly id: string; readonly status: string }[]): string[] {
+  const connected = accounts.filter((account) => account.status === 'connected').map((account) => account.id);
+  const kept = readDraft(stored, new Set(connected));
+  return kept ? [...kept.destinations] : connected;
+}
+
+/* ── the queue ─────────────────────────────────────────────────────────────── */
+
+const startOf = (run: WorkflowRun): number => Date.parse(run.startedAt ?? run.syncedAt) || 0;
+const isWorking = (run: WorkflowRun): boolean => run.status === 'queued' || run.status === 'running';
+
+/**
+ * The workflow's runs that wait or work ahead of one run, oldest first: the ones started before it. A run the
+ * list does not hold yet was started a moment ago, so every run that waits or works is ahead of it.
+ */
+export function queueAhead(runs: readonly WorkflowRun[], runId: string): WorkflowRun[] {
+  const mine = runs.find((run) => run.id === runId);
+  return runs
+    .filter((run) => run.id !== runId && isWorking(run) && (mine === undefined || startOf(run) < startOf(mine)))
+    .sort((a, b) => startOf(a) - startOf(b));
+}

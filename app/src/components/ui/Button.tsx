@@ -55,7 +55,7 @@ export function Button({
   className,
   children,
   ...rest
-}: Common & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: Common & ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> }) {
   const iconSize = size === 'lg' ? 17 : size === 'md' ? 15 : 13;
   return (
     <button type="button" className={cn(base, sizes[size], variants[variant], className)} {...rest}>

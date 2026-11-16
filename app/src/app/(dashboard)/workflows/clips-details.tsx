@@ -46,6 +46,11 @@ export function sentWhen(t: Translator, run: WorkflowRun | null, locale: Locale)
   return t('clips.lib.when', { day: shortDate(at, locale), time: isolate(clock(at, locale)) });
 }
 
+/** What a video is called: its own title where the run kept one (ADR-114 #10), otherwise when it was sent. */
+export function videoName(t: Translator, run: WorkflowRun | null, locale: Locale): string {
+  return run?.request?.title ?? t('clips.lib.row', { when: sentWhen(t, run, locale) });
+}
+
 export function ClipsDetails({
   runId,
   run,
@@ -67,7 +72,8 @@ export function ClipsDetails({
   const status: RunStatus = known.view?.status ?? run?.status ?? 'queued';
   const progress = newerProgress(known.progress, run?.progress ?? null);
   const when = sentWhen(t, run, locale);
-  const title = t('clips.lib.row', { when });
+  const title = videoName(t, run, locale);
+  const channel = run?.request?.channel ?? null;
   const took = run ? elapsedSeconds({ ...run, status }, Date.parse(run.syncedAt)) : null;
   const error = known.view?.error ?? run?.error ?? null;
   const label = connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '';
@@ -93,6 +99,15 @@ export function ClipsDetails({
                 <Icon name="clock" size={13} className="text-ink-500" />
                 <dt className="text-ink-600">{t('clips.detail.took')}</dt>
                 <dd className="ltr-num tnum font-mono text-mono-lg text-ink-900">{duration(took)}</dd>
+              </div>
+            ) : null}
+            {channel ? (
+              <div className="flex min-w-0 items-center gap-1.5 text-ink-700">
+                <Icon name="user" size={13} className="shrink-0 text-ink-500" />
+                <dt className="sr-only">{t('clips.detail.channel')}</dt>
+                <dd dir="auto" className="min-w-0 truncate font-medium text-ink-900">
+                  {channel}
+                </dd>
               </div>
             ) : null}
             {label ? (

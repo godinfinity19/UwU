@@ -4,6 +4,7 @@ import { ENGINE_ORDER } from '@/lib/engines/registry';
 import { storedEngineErrorSchema } from '@/lib/engines/error-codec';
 import { ENGINE_RUN_STATUSES } from '@/lib/engines/port';
 import { runProgressSchema } from '@/lib/progress/schema';
+import { runRequestSchema } from '@/lib/templates/content-repost/request';
 
 /**
  * ── The workspace vocabulary ────────────────────────────────────────────────
@@ -88,6 +89,8 @@ export const workflowRunSchema = z.object({
   syncedAt: iso,
   /** how far the run is, when its workflow reports its stages (ADR-098); null for every other run */
   progress: runProgressSchema.nullable(),
+  /** what the run was asked to do, when it was started from a workflow's own page (ADR-114); absent or null for every other run */
+  request: runRequestSchema.nullish(),
 });
 export type WorkflowRun = z.infer<typeof workflowRunSchema>;
 

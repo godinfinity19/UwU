@@ -138,6 +138,8 @@ export type WorkflowRunRow = {
   synced_at: string
   /** the newest progress report (0019); untrusted until `readRunProgress` has read it */
   progress?: unknown
+  /** what the run was asked to do (0021); untrusted until `readRunRequest` has read it */
+  request?: unknown
 }
 
 export type ManagedServerStatus = 'requested' | 'provisioning' | 'ready' | 'error' | 'suspended' | 'retired'

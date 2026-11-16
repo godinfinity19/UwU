@@ -5,9 +5,9 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { ActionResult } from '@/lib/action-result';
 import type { Publication } from '@/lib/publishing/publications';
 
-import { checkClipsReady, readClips } from './clips-actions';
-import { clipFiles, readinessOf, type ClipFiles, type ClipsAnswer } from './clips-model';
-import { advancePublications, publishClip, readPublishing, type PublishOutcome, type RunPublishing } from './publish-actions';
+import { checkClipsReady, readClips, startClips } from './clips-actions';
+import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
+import { advancePublications, publishClip, readDestinations, readPublishing, type PublishOutcome, type RunPublishing } from './publish-actions';
 
 /** Where a run's publishing is read, a clip is published, and what Meta is processing is moved on (ADR-108). */
 export type PublishingSource = {
@@ -35,6 +35,12 @@ export type ClipsSource = {
   readonly read: (runId: string) => Promise<ClipsAnswer>;
   readonly files: (runId: string, n: number) => ClipFiles;
   readonly publishing: PublishingSource;
+  /** starts a run for one video through an install, with what the setup window chose (`startClips`) */
+  readonly start: (installId: string, request: StartRequest) => Promise<ActionResult<{ runId: string }>>;
+  /** the accounts a run's clips can be meant for, read before the run exists (`readDestinations`) */
+  readonly destinations: () => Promise<ActionResult<{ accounts: RunPublishing['accounts'] }>>;
+  /** where a run's video picture is read: the run's own video, through the control plane */
+  readonly picture: (runId: string) => string;
 };
 
 /** What an engine says of a connection, as the card takes it: its yes or its no, and null for what could not be asked. */
@@ -52,6 +58,9 @@ const LIVE: ClipsSource = {
   read: readClips,
   files: clipFiles,
   publishing: { read: readPublishing, publish: publishClip, advance: advancePublications },
+  start: (installId, request) => startClips(installId, request.link, request),
+  destinations: readDestinations,
+  picture: videoPicture,
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);

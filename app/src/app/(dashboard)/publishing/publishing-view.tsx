@@ -11,7 +11,7 @@ import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { META_SCOPE_WORDS } from '@/lib/publishing/scopes';
-import { PLATFORM_ORDER, PLATFORM_REGISTRY, platformState, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { PLATFORM_ORDER, PLATFORM_REGISTRY, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +19,7 @@ import { Callout } from '@/components/ui/Callout';
 import { Card, CardHead } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass, Modal } from '@/components/ui/Modal';
+import { PlatformMark } from '@/components/ui/PlatformMark';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
@@ -77,6 +78,11 @@ const TILE_WORDS = {
   instagram: 'pub.tile.instagram',
   tiktok: 'pub.tile.tiktok',
   youtube: 'pub.tile.youtube',
+  x: 'pub.tile.x',
+  linkedin: 'pub.tile.linkedin',
+  snapchat: 'pub.tile.snapchat',
+  pinterest: 'pub.tile.pinterest',
+  threads: 'pub.tile.threads',
 } as const satisfies Record<SocialPlatformId, MessageKey>;
 
 export function PublishingView({ accounts, choice, outcome, available, problem }: PublishingProps) {
@@ -236,19 +242,6 @@ function Hero({ available, connected }: { available: boolean; connected: boolean
         </div>
       </div>
     </Card>
-  );
-}
-
-/**
- * A platform's mark: its initial, as an engine's is until its logo file is in the project (a logo is never
- * redrawn by hand, `W-38`). Decorative: the platform's name is written beside it.
- */
-function PlatformMark({ id }: { id: SocialPlatformId }) {
-  const soon = platformState(id) === 'soon';
-  return (
-    <span aria-hidden data-contrast="logo" className="grid h-11 w-11 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/80 text-stat font-bold leading-none">
-      <span className={soon ? 'text-ink-300' : 'brand-mark-ink'}>{PLATFORM_REGISTRY[id].name.slice(0, 1)}</span>
-    </span>
   );
 }
 

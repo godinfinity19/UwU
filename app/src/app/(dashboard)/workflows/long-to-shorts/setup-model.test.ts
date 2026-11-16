@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest';
+
+import { MAX_LINK_LENGTH } from '@/lib/templates/content-repost/link';
+import type { WorkflowRun } from '@/lib/workspace/types';
+
+import {
+  blockedStep,
+  canVisit,
+  EMPTY_DRAFT,
+  FIRST_STEP,
+  openingDestinations,
+  queueAhead,
+  readDraft,
+  SETUP_STEPS,
+  standingOf,
+  startRequestOf,
+  stepAfter,
+  stepBefore,
+  stepProblem,
+  writeDraft,
+  type SetupDraft,
+} from './setup-model';
+
+const VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const PAGE = 'a0000000-0000-4000-8000-000000000001';
+const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
+
+const draft = (rest: Partial<SetupDraft> = {}): SetupDraft => ({ ...EMPTY_DRAFT, ...rest });
+const ready = draft({ link: VIDEO, rights: true });
+
+describe('the setup window’s steps', () => {
+  it('are the board’s five, in its order, and the window opens on the source: the mode was chosen by asking for one video', () => {
+    expect(SETUP_STEPS).toEqual(['mode', 'source', 'processing', 'publishing', 'review']);
+    expect(FIRST_STEP).toBe('source');
+  });
+
+  it('walk forward and back, and stop at either end', () => {
+    expect(stepAfter('mode')).toBe('source');
+    expect(stepAfter('publishing')).toBe('review');
+    expect(stepAfter('review')).toBeNull();
+    expect(stepBefore('source')).toBe('mode');
+    expect(stepBefore('mode')).toBeNull();
+  });
+
+  it('hold the person at the source until the link is a video’s and they have said it is theirs to reuse', () => {
+    expect(stepProblem('source', draft())).toBe('link');
+    expect(stepProblem('source', draft({ link: 'https://example.com/watch?v=dQw4w9WgXcQ', rights: true }))).toBe('link');
+    expect(stepProblem('source', draft({ link: VIDEO }))).toBe('rights');
+    expect(stepProblem('source', ready)).toBeNull();
+    // no other step can stop a start: its choices all have a default, and publishing to nobody is allowed
+    for (const step of ['mode', 'processing', 'publishing', 'review'] as const) expect(stepProblem(step, draft())).toBeNull();
+  });
+
+  it('name the first step that stops a start, or none', () => {
+    expect(blockedStep(draft())).toBe('source');
+    expect(blockedStep(draft({ link: VIDEO }))).toBe('source');
+    expect(blockedStep(ready)).toBeNull();
+  });
+
+  it('let the rail reach any step up to the one that is blocked, and none past it', () => {
+    expect(canVisit('mode', draft())).toBe(true);
+    expect(canVisit('source', draft())).toBe(true);
+    expect(canVisit('processing', draft())).toBe(false);
+    expect(canVisit('review', draft())).toBe(false);
+    for (const step of SETUP_STEPS) expect(canVisit(step, ready)).toBe(true);
+  });
+
+  it('say how each step stands beside the one that is open', () => {
+    expect(SETUP_STEPS.map((step) => standingOf(step, 'processing', ready))).toEqual(['done', 'done', 'current', 'todo', 'todo']);
+    // a step behind the open one that still has a problem is not done: the person went back and emptied the link
+    expect(standingOf('source', 'mode', draft())).toBe('todo');
+    expect(standingOf('source', 'processing', draft())).toBe('todo');
+    expect(standingOf('mode', 'source', draft())).toBe('done');
+  });
+});
+
+describe('what a start sends', () => {
+  it('is nothing while a step is blocked', () => {
+    expect(startRequestOf(draft())).toBeNull();
+    expect(startRequestOf(draft({ link: VIDEO }))).toBeNull();
+  });
+
+  it('is the link as pasted, the choices, and the destinations once, in the order they were chosen', () => {
+    expect(startRequestOf(draft({ link: ` ${VIDEO} `, rights: true, quality: 'fast', count: 2, destinations: [INSTAGRAM, PAGE, INSTAGRAM] }))).toEqual({
+      link: ` ${VIDEO} `,
+      quality: 'fast',
+      count: 2,
+      destinations: [INSTAGRAM, PAGE],
+      rights: true,
+    });
+  });
+});
+
+describe('the draft kept for the tab, across a sign-in at a platform', () => {
+  const known = new Set([PAGE, INSTAGRAM]);
+
+  it('comes back as it was written, except the person’s word on the video, which is given again for each start', () => {
+    const written = writeDraft(draft({ link: VIDEO, rights: true, quality: 'fast', count: 4, destinations: [PAGE] }));
+    expect(readDraft(written, known)).toEqual(draft({ link: VIDEO, rights: false, quality: 'fast', count: 4, destinations: [PAGE] }));
+  });
+
+  it('drops a destination that is no longer one of the organization’s accounts', () => {
+    const written = writeDraft(draft({ link: VIDEO, destinations: [PAGE, 'a0000000-0000-4000-8000-00000000dead'] }));
+    expect(readDraft(written, known)?.destinations).toEqual([PAGE]);
+    expect(readDraft(written, new Set())?.destinations).toEqual([]);
+  });
+
+  it('takes a choice it does not know for the default, and never a link longer than a run takes', () => {
+    const odd = JSON.stringify({ link: VIDEO, quality: 'ultra', count: 9, destinations: 'all' });
+    expect(readDraft(odd, known)).toEqual(draft({ link: VIDEO }));
+    const long = JSON.stringify({ link: 'x'.repeat(MAX_LINK_LENGTH + 1) });
+    expect(readDraft(long, known)?.link).toBe('');
+  });
+
+  it('is nothing for what is not a draft: no text, text that is not JSON, or JSON of another shape', () => {
+    for (const stored of [null, '', 'not json', '[]', '"a link"', 'null', '42']) expect(readDraft(stored, known)).toBeNull();
+  });
+});
+
+describe('the accounts ticked when the window opens', () => {
+  const accounts = [
+    { id: PAGE, status: 'connected' },
+    { id: INSTAGRAM, status: 'error' },
+  ] as const;
+
+  it('are every connected account, for a person who has not chosen yet', () => {
+    expect(openingDestinations(null, accounts)).toEqual([PAGE]);
+    expect(openingDestinations('not json', accounts)).toEqual([PAGE]);
+    expect(openingDestinations(null, [])).toEqual([]);
+  });
+
+  it('are the ones chosen before that can still be published to', () => {
+    const both = writeDraft(draft({ link: VIDEO, destinations: [PAGE, INSTAGRAM] }));
+    // the Instagram account needs a new sign-in: it is not ticked for a run it could not take
+    expect(openingDestinations(both, accounts)).toEqual([PAGE]);
+    expect(openingDestinations(both, [{ id: PAGE, status: 'connected' }, { id: INSTAGRAM, status: 'connected' }])).toEqual([PAGE, INSTAGRAM]);
+  });
+
+  it('stay none for a person who unticked them all', () => {
+    expect(openingDestinations(writeDraft(draft({ link: VIDEO, destinations: [] })), accounts)).toEqual([]);
+  });
+});
+
+describe('a run’s place in the queue', () => {
+  function run(n: number, status: WorkflowRun['status'], startedAt: string): WorkflowRun {
+    return {
+      id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
+      orgId: '11111111-1111-4111-8111-111111111111',
+      connectionId: '22222222-2222-4222-8222-222222222222',
+      installId: '33333333-3333-4333-8333-333333333333',
+      engineRunId: String(n),
+      engineWorkflowId: 'uwuContentRepost',
+      workflowName: 'Content repost',
+      status,
+      startedAt,
+      finishedAt: null,
+      error: null,
+      syncedAt: startedAt,
+      progress: null,
+    };
+  }
+  const runs = [
+    run(1, 'succeeded', '2026-11-16T08:00:00.000Z'),
+    run(2, 'running', '2026-11-16T09:00:00.000Z'),
+    run(3, 'queued', '2026-11-16T09:05:00.000Z'),
+    run(4, 'queued', '2026-11-16T09:10:00.000Z'),
+  ];
+
+  const aheadOf = (list: readonly WorkflowRun[], runId: string): number => queueAhead(list, runId).length;
+
+  it('lists the runs ahead oldest first, whatever order it was handed them in', () => {
+    const newestFirst = [...runs].reverse();
+    expect(queueAhead(newestFirst, '44444444-4444-4444-8444-000000000099').map((ahead) => ahead.engineRunId)).toEqual(['2', '3', '4']);
+    expect(queueAhead(newestFirst, runs[3]?.id ?? '').map((ahead) => ahead.engineRunId)).toEqual(['2', '3']);
+  });
+
+  it('counts the runs that wait or work and were started before it', () => {
+    expect(aheadOf(runs, runs[3]?.id ?? '')).toBe(2);
+    expect(aheadOf(runs, runs[2]?.id ?? '')).toBe(1);
+    expect(aheadOf(runs, runs[1]?.id ?? '')).toBe(0);
+  });
+
+  it('counts every run that waits or works for a run the list does not hold yet: it was started a moment ago', () => {
+    expect(aheadOf(runs, '44444444-4444-4444-8444-000000000099')).toBe(3);
+    expect(aheadOf([], '44444444-4444-4444-8444-000000000099')).toBe(0);
+  });
+});

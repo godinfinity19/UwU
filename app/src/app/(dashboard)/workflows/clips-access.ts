@@ -7,6 +7,7 @@ import { decryptSecret } from '@/lib/crypto/encryption';
 import type { EngineError } from '@/lib/engines';
 import { readRunProgress } from '@/lib/progress/schema';
 import { hasRunWorkflow, type Door } from '@/lib/templates/content-repost/engine';
+import { readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
 import { oneLine } from '@/lib/text';
 import type { WorkflowRunRow } from '@/types/db';
@@ -72,6 +73,19 @@ export async function findClipsRun(s: Session, runId: unknown): Promise<Workflow
     .maybeSingle();
   if (installError) return readFailed('clips', 'workflow_installs', installError);
   return install ? run : fail('clips.err.notFound');
+}
+
+/**
+ * What a run of the caller's organization kept of its request (`workflow_runs.request`), or null for a run that
+ * kept none and for one that is not there. One read, through the person's own client: only `startClips` writes
+ * a request, so a run that holds one is a clips run, and no install is looked up for it.
+ */
+export async function findRunRequest(s: Session, runId: unknown): Promise<RunRequest | null | Failure> {
+  const id = z.guid().safeParse(runId);
+  if (!id.success) return null;
+  const { data: run, error } = await s.supabase.from('workflow_runs').select('request').eq('org_id', s.orgId).eq('id', id.data).maybeSingle();
+  if (error) return readFailed('clips', 'workflow_runs', error);
+  return readRunRequest(run?.request);
 }
 
 /**

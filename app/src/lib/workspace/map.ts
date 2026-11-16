@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { decodeEngineError } from '@/lib/engines/error-codec';
 import { progressViewOf } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
+import { readRunRequest } from '@/lib/templates/content-repost/request';
 import {
   engineConnectionSchema,
   managedServerSchema,
@@ -66,6 +67,8 @@ const runRow = z.object({
   synced_at: z.string(),
   /** absent on a database that has not run 0019 yet: read as no progress (zod 4 refuses a missing key unless it is optional) */
   progress: z.unknown().optional(),
+  /** absent on a database that has not run 0021 yet: read as no request */
+  request: z.unknown().optional(),
 });
 
 const serverRow = z.object({
@@ -147,6 +150,8 @@ export const mapRun = mapWith(
     // a progress that cannot be read never costs the page its run; one no page draws is not sent (every dashboard
     // page carries every loaded run)
     progress: progressViewOf(r.status) ? readRunProgress(r.progress) : null,
+    // a request that cannot be read never costs the page its run: the run is then named by when it was sent
+    request: readRunRequest(r.request),
   }),
   workflowRunSchema satisfies z.ZodType<WorkflowRun>,
 );

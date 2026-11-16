@@ -1,4 +1,5 @@
 import type { RunProgress, Stage } from '@/lib/progress/model';
+import type { RunRequest } from '@/lib/templates/content-repost/request';
 import type { WorkspaceData } from '@/lib/workspace/types';
 
 /**
@@ -11,6 +12,10 @@ const CONN_SHOP = '22222222-2222-4222-8222-222222222222';
 const CONN_CLOUD = '22222222-2222-4222-8222-222222222223';
 const INSTALL = '33333333-3333-4333-8333-333333333333';
 const INSTALL_CLIPS = '33333333-3333-4333-8333-333333333334';
+
+/** The fixture organisation's Facebook Page and the Instagram account linked to it, as its publishing accounts name them. */
+export const FIXTURE_PAGE_ACCOUNT = 'a0000000-0000-4000-8000-000000000001';
+export const FIXTURE_INSTAGRAM_ACCOUNT = 'a0000000-0000-4000-8000-000000000002';
 
 const at = (iso: string) => iso;
 
@@ -151,9 +156,43 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
     run(8, '41', 'Order confirmation', 'succeeded', '2026-10-22T15:45:00.000Z', '2026-10-22T15:45:05.000Z', INSTALL),
     run(10, '57', 'Content repost', 'failed', '2026-10-23T07:40:00.000Z', '2026-10-23T07:40:12.000Z', INSTALL_CLIPS, 'encode: the encoder stopped with code 1', CHECK_FAILED),
     // clips from a YouTube video, made through the content-repost install: one waits while one renders
-    run(11, '57', 'Content repost', 'running', '2026-10-23T08:01:40.000Z', null, INSTALL_CLIPS, null, CLIPS_RUNNING),
-    run(12, '57', 'Content repost', 'queued', '2026-10-23T08:14:55.000Z', null, INSTALL_CLIPS),
-    run(13, '57', 'Content repost', 'succeeded', '2026-10-23T07:24:00.000Z', '2026-10-23T07:52:10.000Z', INSTALL_CLIPS),
+    run(
+      11,
+      '57',
+      'Content repost',
+      'running',
+      '2026-10-23T08:01:40.000Z',
+      null,
+      INSTALL_CLIPS,
+      null,
+      CLIPS_RUNNING,
+      asked('aBcDeFgHiJ1', 'How we doubled a corner shop’s weekend sales', 'Corner Shop', [FIXTURE_PAGE_ACCOUNT]),
+    ),
+    run(
+      12,
+      '57',
+      'Content repost',
+      'queued',
+      '2026-10-23T08:14:55.000Z',
+      null,
+      INSTALL_CLIPS,
+      null,
+      null,
+      asked('aBcDeFgHiJ2', 'كيف تبدأ متجرًا صغيرًا برأس مال محدود', 'دكان الحي', [FIXTURE_PAGE_ACCOUNT], { quality: 'fast', count: 2 }),
+    ),
+    run(
+      13,
+      '57',
+      'Content repost',
+      'succeeded',
+      '2026-10-23T07:24:00.000Z',
+      '2026-10-23T07:52:10.000Z',
+      INSTALL_CLIPS,
+      null,
+      null,
+      asked('aBcDeFgHiJ3', 'Three pricing mistakes small shops make', 'Corner Shop', [FIXTURE_PAGE_ACCOUNT, FIXTURE_INSTAGRAM_ACCOUNT]),
+    ),
+    // the two below are older runs: they kept no request, and are named by when they were sent
     run(14, '57', 'Content repost', 'failed', '2026-10-23T07:20:00.000Z', '2026-10-23T07:20:24.000Z', INSTALL_CLIPS, 'fetch-info: video-unavailable', CLIPS_FAILED),
     run(15, '57', 'Content repost', 'succeeded', '2026-10-22T16:00:00.000Z', '2026-10-22T16:29:40.000Z', INSTALL_CLIPS),
   ],
@@ -190,6 +229,7 @@ function run(
   installId: string | null,
   error: string | null = null,
   progress: RunProgress | null = null,
+  request: RunRequest | null = null,
 ): WorkspaceData['runs'][number] {
   return {
     id: fixtureRunId(n),
@@ -205,5 +245,11 @@ function run(
     error,
     syncedAt: at('2026-10-23T08:15:00.000Z'),
     progress,
+    request,
   };
+}
+
+/** What a clips run kept of its video and its choices (`workflow_runs.request`): invented videos, one of them titled in Arabic. */
+function asked(videoId: string, title: string, channel: string, destinations: string[], rest: Partial<RunRequest> = {}): RunRequest {
+  return { v: 1, source: 'youtube', videoId, title, channel, quality: 'max', count: 3, destinations, ...rest };
 }
