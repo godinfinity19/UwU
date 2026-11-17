@@ -947,14 +947,30 @@
     radial-gradient(55% 55% at 72% 42%, color-mix(in oklab, var(--platform-4) 30%, transparent), transparent 70%);
   filter: blur(28px);
 }
-/* a tile filled with the grade: a highlight on its top edge and a shadow in its own colour */
+/* a tile filled with the grade, a highlight on its top edge and no shadow under it: the page carries none (the
+   owner's word of 2026-11-17, "a shadow dulls the scene") */
 .platform-tile {
   background: var(--platform-grade);
   color: var(--platform-on);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+/* a white tile lit faintly in the platform's colour, its edge a hairline of that colour: what an icon or a logo
+   sits on beside a band's title or in a step, flat, with no shadow */
+.platform-chip {
+  background: linear-gradient(180deg, #ffffff 30%, var(--platform-wash));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.12),
-    0 10px 20px -12px color-mix(in oklab, var(--platform-4) 70%, transparent);
+    inset 0 0 0 1px var(--platform-line),
+    inset 0 1px 0 #ffffff;
+}
+/* a workflow page's one action: an ink face with white words (19:1 on every platform, where the grade under white
+   words is not: Instagram's yellow reads 1.6:1) and the shown platform's grade as its edge. The face is a
+   variable so a held-back button can be quieter without losing the edge */
+.platform-edge {
+  --edge-face: theme('colors.ink.900');
+  border-color: transparent;
+  background:
+    linear-gradient(var(--edge-face), var(--edge-face)) padding-box,
+    var(--platform-grade) border-box;
 }
 /* a 3D piece drifting a few pixels, as if it floats: transform only, so nothing that holds glass fades */
 @keyframes art-float {
@@ -969,12 +985,98 @@
 .art-float {
   animation: art-float 6s var(--ease) infinite;
 }
+/* One video by its link (art.tsx `ScreenSweep`): over the long video's timeline, as Blender measured it, a playhead
+   runs once a platform's turn, and each cut it reaches lights and lifts a clip in the platform's grade. Nothing
+   here holds glass, so the clips may fade. Still (paused, or less motion asked for): the cuts lit, the clips up. */
+@keyframes lts-playhead {
+  from {
+    left: 0%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@keyframes lts-cut {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.7;
+  }
+}
+@keyframes lts-clip {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.55);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+/* physical sides on purpose: in Arabic the picture and this line are mirrored together (`rtl:-scale-x-100`), so a
+   logical side would be turned twice */
+.lts-sweep {
+  height: 0;
+  transform-origin: 0 50%;
+}
+.lts-cut {
+  position: absolute;
+  top: -3px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--platform-grade);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--platform-1) 70%, transparent);
+  opacity: 0.7;
+  animation: lts-cut calc(var(--lts-dwell) * 0.5) var(--ease) both;
+  animation-delay: calc(var(--at) * var(--lts-dwell) * 0.8);
+}
+/* a clip's size is a share of the timeline, so it keeps to the room between the play button and the timeline at
+   every width the picture is drawn */
+.lts-clip {
+  position: absolute;
+  bottom: 7px;
+  display: grid;
+  place-items: center;
+  width: 9%;
+  aspect-ratio: 9 / 16;
+  border-radius: 4px;
+  transform: translate(-50%, 0);
+  animation: lts-clip 420ms var(--ease) both;
+  animation-delay: calc(var(--at) * var(--lts-dwell) * 0.8 + 120ms);
+}
+.lts-playhead {
+  position: absolute;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--platform-1) 55%, transparent);
+  animation: lts-playhead calc(var(--lts-dwell) * 0.8) linear both;
+}
+.lts-still .lts-cut,
+.lts-still .lts-clip {
+  animation: none;
+}
+.lts-still .lts-playhead {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .platform-theme {
     transition: none;
   }
-  .art-float {
+  .art-float,
+  .lts-cut,
+  .lts-clip {
     animation: none;
+  }
+  .lts-playhead {
+    display: none;
   }
 }
 

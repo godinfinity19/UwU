@@ -60,10 +60,10 @@ const HOW_STEPS = [
 /** A band of the page: the paper, the design's large radius, its padding. */
 const BAND = 'surface-paper rounded-shell p-5 sm:p-6 lg:p-7';
 
-/** The white tile an icon sits in, beside a band's title. */
+/** The tile an icon sits in beside a band's title: white lit faintly in the platform's colour, flat, no shadow. */
 function TitleTile({ icon }: { icon: IconName }) {
   return (
-    <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white text-[color:var(--platform-ink)] shadow-card ring-1 ring-ink-150">
+    <span aria-hidden className="platform-chip grid h-12 w-12 shrink-0 place-items-center rounded-xl text-[color:var(--platform-ink)]">
       <Icon name={icon} size={20} />
     </span>
   );
@@ -80,14 +80,14 @@ function StepTile({ tile }: { tile: FeatureTile }) {
   const shape = 'relative z-[1] grid h-12 w-12 shrink-0 place-items-center rounded-[14px]';
   if (tile.kind === 'source') {
     return (
-      <span aria-hidden className={cn(shape, 'bg-white shadow-card ring-1 ring-ink-150')}>
+      <span aria-hidden className={cn(shape, 'platform-chip')}>
         <YouTubeIcon width={26} />
       </span>
     );
   }
   if (tile.kind === 'platform') {
     return (
-      <span aria-hidden className={cn(shape, 'bg-[color:var(--platform-ground)] shadow-card ring-1 ring-ink-150')}>
+      <span aria-hidden className={cn(shape, 'bg-[color:var(--platform-ground)] ring-1 ring-inset ring-[color:var(--platform-line)]')}>
         <PlatformMark size={26} />
       </span>
     );
@@ -157,7 +157,11 @@ function FullAutomation() {
   return (
     <section
       aria-labelledby={titleId}
-      className={cn(BAND, 'border-[color:var(--platform-line)] bg-[linear-gradient(100deg,var(--platform-wash)_0%,rgba(255,255,255,0)_62%)]')}
+      className={cn(
+        BAND,
+        // the platform's light from the side the picture stands on: the start, which is the right in Arabic
+        'border-[color:var(--platform-line)] bg-[linear-gradient(100deg,var(--platform-wash)_0%,rgba(255,255,255,0)_62%)] rtl:bg-[linear-gradient(260deg,var(--platform-wash)_0%,rgba(255,255,255,0)_62%)]',
+      )}
     >
       {/* wide: the picture down the start, the name and the two controls side by side, the five steps across under
           both. Narrower: the picture beside one column of the name, the steps and the controls, in that order */}
@@ -167,7 +171,7 @@ function FullAutomation() {
         aria-disabled="true"
         className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-x-7 min-[1400px]:grid-cols-[210px_minmax(0,1fr)_minmax(0,310px)]"
       >
-        <StackArt className="hidden w-full lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:block min-[1400px]:row-span-2" />
+        <StackArt className="hidden w-full lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:block min-[1400px]:row-span-2 min-[1400px]:row-start-1" />
         <div className="min-w-0 lg:col-start-2 lg:row-start-1">
           <div className="flex items-center gap-4">
             <TitleTile icon="zap" />
@@ -182,16 +186,17 @@ function FullAutomation() {
         </div>
         <ol
           aria-label={t('lts.auto.features')}
-          className="hidden grid-cols-3 gap-x-4 gap-y-5 sm:grid lg:col-start-2 lg:row-start-2 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-span-2 min-[1400px]:grid-cols-5"
+          className="hidden grid-cols-3 gap-x-4 gap-y-5 sm:grid lg:col-start-2 lg:row-start-2 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-span-2 min-[1400px]:col-start-2 min-[1400px]:grid-cols-5"
         >
           {AUTO_FEATURES.map((feature, i) => (
             <li
               key={feature.title}
               className={cn(
                 'relative flex flex-col items-center gap-2.5 text-center',
-                // the way a video goes: a dashed line from each step's tile to the next, when the five sit in a row
+                // the way a video goes: a hairline in the platform's grade from each step's tile to the next, when the
+                // five sit in a row
                 i < AUTO_FEATURES.length - 1 &&
-                  'min-[1400px]:after:absolute min-[1400px]:after:top-6 min-[1400px]:after:start-[calc(50%+32px)] min-[1400px]:after:end-[calc(-50%+16px)] min-[1400px]:after:border-t min-[1400px]:after:border-dashed min-[1400px]:after:border-ink-200',
+                  'min-[1400px]:after:absolute min-[1400px]:after:top-6 min-[1400px]:after:start-[calc(50%+32px)] min-[1400px]:after:end-[calc(-50%+16px)] min-[1400px]:after:h-px min-[1400px]:after:bg-[linear-gradient(90deg,var(--platform-1),var(--platform-4))] min-[1400px]:after:opacity-50',
               )}
             >
               <StepTile tile={feature.tile} />
@@ -207,12 +212,12 @@ function FullAutomation() {
             <span className="text-sub font-semibold text-ink-900">{t('lts.auto.enable')}</span>
             {/* a switch as it will stand, off: drawn, never a control */}
             <span aria-hidden className="relative h-[30px] w-[52px] shrink-0 rounded-full bg-ink-150 ring-1 ring-ink-200">
-              <span className="absolute start-[3px] top-[3px] h-6 w-6 rounded-full bg-white shadow-card" />
+              <span className="absolute start-[3px] top-[3px] h-6 w-6 rounded-full bg-white ring-1 ring-ink-200" />
             </span>
           </div>
           <div>
             <span className="mb-2 block text-card font-semibold text-ink-900">{t('lts.auto.channel')}</span>
-            <span className="flex h-12 items-center gap-3 rounded-in bg-white px-3.5 text-body text-ink-700 shadow-hair ring-1 ring-ink-150">
+            <span className="flex h-12 items-center gap-3 rounded-in bg-white px-3.5 text-body text-ink-700 ring-1 ring-ink-150">
               <YouTubeIcon width={24} />
               <span className="min-w-0 flex-1 truncate">{t('lts.auto.channel.pick')}</span>
               <Icon name="chevron-down" size={15} className="shrink-0 text-ink-500" />
@@ -255,7 +260,14 @@ function OneVideo({
   }, [justSetUp, linkField]);
 
   return (
-    <section aria-labelledby={titleId} className={BAND}>
+    <section
+      aria-labelledby={titleId}
+      className={cn(
+        BAND,
+        // the other end of the platform's grade, so the two bands read as one platform without repeating each other
+        'border-[color:var(--platform-line)] bg-[linear-gradient(100deg,var(--platform-wash-2)_0%,rgba(255,255,255,0)_58%)] rtl:bg-[linear-gradient(260deg,var(--platform-wash-2)_0%,rgba(255,255,255,0)_58%)]',
+      )}
+    >
       <div className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)]">
         <ScreenArt className="hidden w-full lg:block" />
         <div className="min-w-0">
@@ -390,12 +402,12 @@ function LinkForm({ linkField, onProcess }: { linkField: RefObject<HTMLInputElem
         <Button
           type="submit"
           data-tour={TOUR_PARTS.go}
-          variant="ink"
+          variant="platform"
           size="xl"
           shape="tile"
           icon="sparkles"
           aria-disabled={!isVideo || undefined}
-          className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:bg-ink-600"
+          className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:[--edge-face:theme(colors.ink.600)]"
         >
           {t('lts.manual.go')}
         </Button>
@@ -426,7 +438,7 @@ function HowItWorks({ onTour }: { onTour: () => void }) {
         {HOW_STEPS.map((step, i) => (
           <li key={step.title} className="flex flex-1 items-center gap-4">
             <div data-tour={i === HOW_STEPS.length - 1 ? TOUR_PARTS.publish : undefined} className="flex min-w-0 items-center gap-3 rounded-in">
-              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink-50 text-[color:var(--platform-ink)] ring-1 ring-ink-150">
+              <span aria-hidden className="platform-chip grid h-11 w-11 shrink-0 place-items-center rounded-full text-[color:var(--platform-ink)]">
                 <Icon name={step.icon} size={18} />
               </span>
               <span className="min-w-0 text-body font-medium text-ink-900">

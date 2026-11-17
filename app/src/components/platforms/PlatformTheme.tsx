@@ -114,7 +114,7 @@ export function PlatformMark({ size, className }: { size: number; className?: st
 export function PlatformTile({ size, pauseLabel, playLabel, className }: { size: number; pauseLabel: string; playLabel: string; className?: string }) {
   const { paused, canMove, toggle } = usePlatformCycle();
   const tile = cn(
-    'relative grid shrink-0 place-items-center rounded-card bg-[color:var(--platform-ground)] shadow-card ring-1 ring-ink-150',
+    'relative grid shrink-0 place-items-center rounded-card bg-[color:var(--platform-ground)] ring-1 ring-inset ring-[color:var(--platform-line)]',
     className,
   );
   const box = { width: size, height: size };
@@ -138,7 +138,7 @@ export function PlatformTile({ size, pauseLabel, playLabel, className }: { size:
       <span
         aria-hidden
         className={cn(
-          'absolute -bottom-1 -end-1 grid h-6 w-6 place-items-center rounded-full bg-ink-900 text-white shadow-card transition-[opacity,scale] duration-200 ease-brand',
+          'absolute -bottom-1 -end-1 grid h-6 w-6 place-items-center rounded-full bg-ink-900 text-white ring-2 ring-white transition-[opacity,scale] duration-200 ease-brand',
           paused ? 'scale-100 opacity-100' : 'scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100',
         )}
       >

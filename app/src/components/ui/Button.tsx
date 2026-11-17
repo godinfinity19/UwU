@@ -6,7 +6,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
-type Variant = 'solid' | 'ink' | 'outline' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
+type Variant = 'solid' | 'ink' | 'platform' | 'outline' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
 type Size = 'xl' | 'lg' | 'md' | 'sm' | 'xs';
 /** `capsule` everywhere; `tile` is a workflow page's rounded rectangle, after the owner's frame-14 design. */
 type Shape = 'capsule' | 'tile';
@@ -39,6 +39,9 @@ const variants: Record<Variant, string> = {
   /* the ink capsule — a workflow page's one action, after the owner's frame-14 design (2026-11-16):
      white words on the ink, 19:1, where that page's own colour belongs to the platform it shows */
   ink: 'border-transparent bg-ink-900 font-semibold text-white shadow-card hover:bg-ink-700 active:scale-[0.97]',
+  /* the ink face inside the shown platform's grade (`.platform-edge`), flat: on a page that wears its platforms
+     (ADR-116) the one action carries the platform too, its white words still on ink. Inside a `PlatformTheme` only */
+  platform: 'platform-edge border-2 font-semibold text-white hover:[--edge-face:theme(colors.ink.700)] active:scale-[0.97]',
   outline:
     'border-white/70 bg-white/55 text-ink-700 shadow-hair backdrop-blur-glass hover:bg-white/75 hover:text-ink-900 active:scale-[0.97]',
   ghost: 'border-transparent bg-transparent text-ink-700 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',
