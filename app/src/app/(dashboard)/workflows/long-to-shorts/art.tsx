@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
 import { cn } from '@/lib/cn';
-import { PLATFORM_IDS, PLATFORMS, nextPlatform, type PlatformId } from '@/lib/platforms/brand';
+import { PLATFORM_DWELL_MS, PLATFORM_IDS, PLATFORMS, nextPlatform, type PlatformId } from '@/lib/platforms/brand';
 import { usePlatformCycle } from '@/components/platforms/PlatformTheme';
 
 import anchors from './lts-art.json';
@@ -15,7 +15,8 @@ import anchors from './lts-art.json';
  * Built and rendered from `app/scripts/lts-art/render.py`, never drawn by hand: a vertical short in front of the
  * long video it was cut from, two clips on the way between them; three clips fanned; the long video with its cuts
  * marked. One render per platform, lit in that platform's colours, cross-fading with the page's platform; only the
- * pictures the page has reached are fetched (every one shown so far, and the next while it moves).
+ * pictures the page has reached are fetched: every one shown so far, and the next a moment after the page starts
+ * moving, so a reader who asked for less motion fetches one platform's pictures, never a second.
  *
  * No platform logo is rendered (W-38: a lit, turned or extruded copy of a logo is a redrawn one). Each picture
  * holds a plate square to the camera and the official file is laid on it here, at the place Blender measured
@@ -32,13 +33,28 @@ const ANCHORS: Readonly<Record<Piece, Anchor>> = anchors;
 /** The ground under a logo is inset from the plate's edge so the plate's own rim shows around it. */
 const GROUND_INSET = 0.04;
 
-/** The platforms whose pictures the page has asked for. */
+/**
+ * How long the shown platform stays alone before the next one's pictures are fetched: past the first commit, where
+ * `moving` is still the server's guess (`useReduce()` reads the preference one commit later), and well before the
+ * first swap.
+ */
+const PRELOAD_NEXT_AFTER_MS = PLATFORM_DWELL_MS / 4;
+
+/** `was` with `ids` in it: the same set when nothing is new, so React keeps its render. */
+function withPlatforms(was: ReadonlySet<PlatformId>, ids: readonly PlatformId[]): ReadonlySet<PlatformId> {
+  return ids.every((id) => was.has(id)) ? was : new Set([...was, ...ids]);
+}
+
+/** The platforms whose pictures the page has asked for: every one shown so far, and the next once the page moves. */
 function useReached(): ReadonlySet<PlatformId> {
   const { current, moving } = usePlatformCycle();
   const [reached, setReached] = useState<ReadonlySet<PlatformId>>(() => new Set([current]));
   useEffect(() => {
-    const wanted = moving ? [current, nextPlatform(current)] : [current];
-    setReached((was) => (wanted.every((id) => was.has(id)) ? was : new Set([...was, ...wanted])));
+    setReached((was) => withPlatforms(was, [current]));
+    if (!moving) return;
+    // under reduced motion `moving` turns false one commit in, before this fires, and the cleanup clears it
+    const timer = window.setTimeout(() => setReached((was) => withPlatforms(was, [nextPlatform(current)])), PRELOAD_NEXT_AFTER_MS);
+    return () => window.clearTimeout(timer);
   }, [current, moving]);
   return reached;
 }

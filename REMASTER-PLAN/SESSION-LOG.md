@@ -7932,3 +7932,145 @@ entries:
       a lib file reaching into a route. The page's own test now holds its pictures and plates; lib keeps the registry.
     evidence: graph-ask.py over graphify-out/graph.json; lts-art.test.ts; brand.test.ts.
 ```
+
+## 2026-11-17 · claude/lts-gate-fix · The platform page's first Deploy stopped at the UI gate, and both causes are fixed
+
+```yaml
+entries:
+  - kind: measurement
+    what: Pull request 32 merged as 4edd26f after its five checks, at the owner's word.
+    why: >-
+      GitGuardian, code, memory, secrets and verify passed and GitHub read the branch as mergeable and clean; the
+      owner answered the question the last report ended on with «آه، ادمج وانشر».
+    evidence: gh pr checks 32; gh pr view 32 (mergedAt 2026-11-17T07:51:49Z).
+  - kind: decision
+    what: Wrote a release smoke of its own (smoke-adr116.mjs) instead of rerunning the last release's.
+    why: >-
+      The questions that tell this release from the last are new: the thirteen renders and six logos served as
+      committed, the page's new words present and old ones gone, and the platform colours registered in the
+      stylesheet. Before the upload it read 5 of 19, the fourteen release questions failing as they must; an old
+      Arabic string found then proves the script searches Arabic, so its new Arabic question means something after.
+    evidence: smoke-adr116.mjs 4edd26f before the upload; git show origin/main:app/src/lib/messages.ts.
+  - kind: measurement
+    what: The Deploy stopped at the UI checks on the Worker that ships, so nothing was uploaded.
+    why: >-
+      Pages 72 findings and dialogs 28, all on Long to Shorts' preview (24 variants, three findings each) and its
+      six dialogs in two languages; contrast, motion, menus and sheets found nothing. Production stayed on 518e450.
+    evidence: gh run view 44042018175 --log-failed; the job annotations.
+  - kind: measurement
+    what: BUG-31's closing condition was met on production, read from the database, read-only.
+    why: >-
+      Clip 1's Facebook Reel, left processing by the old code, turned published at 20:52:11 UTC the first time the
+      new code read it, and clip 2's went from its row at 20:53:48 to published at 20:57:38 and reached people. No
+      Instagram publish was tried after 20:53 UTC. Closed as CL-118; W-86 keeps the first measured Reel, 3 min 50 s.
+    evidence: a select on publications joined to publishing_accounts, no token column read.
+  - kind: decision
+    what: Built the feedback loop before reading any code, a script that loads the page as the gate does.
+    why: >-
+      The full gate takes about half an hour; the loop loads two pages in under a minute with reduced motion at
+      1440 px and runs fadingGlass read out of ui-check.mjs, so the two cannot drift. It reproduced all three
+      findings in both languages before anything changed.
+    evidence: repro-lts.mjs, RED with 6 findings, then GREEN.
+  - kind: measurement
+    what: The hydration failure exists only under reduced motion.
+    why: >-
+      With no-preference the loop found no hydration error and with reduce it did; React's development diff named
+      the two places, the picture's art-float class and the platform tile, a button on the server and a span on
+      the client.
+    evidence: FULL=1 repro-lts.mjs; MOTION=no-preference repro-lts.mjs.
+  - kind: decision
+    what: Fixed the hydration with the project's useReduce() and guarded the import with ESLint.
+    why: >-
+      useReduce() exists for exactly this and says so in its comment; a mounted flag inside PlatformTheme would be a
+      second rule for one fact. The trap lived only in that comment, so no-restricted-imports (reduce.ts exempt)
+      makes it impossible to miss; it went red on PlatformTheme.tsx before the fix.
+    evidence: app/.eslintrc.json; npx next lint --file src/components/platforms/PlatformTheme.tsx.
+  - kind: decision
+    what: Guarded the reveals' list of glass with a test that reads globals.css with PostCSS.
+    why: >-
+      The list is written seven times and a material that blurs must be in it and in both fallbacks; the comment
+      above the fallbacks named two of the three. The test failed on .surface-paper alone before the fix, which
+      also showed that no older material was missing.
+    evidence: app/src/app/globals.test.ts, one red then five green.
+  - kind: rejected
+    what: A unit test that renders PlatformTheme on a server and then hydrates it.
+    why: >-
+      The suites run in Node without a DOM library, and under jsdom the server pass would see window as well, so
+      the mismatch could not appear; the gate in a real browser with reduced motion is the seam that shows it.
+    evidence: app/vitest.config.ts (environment node); no jsdom in app/package.json.
+  - kind: mistake
+    what: Merged ADR-116 without running the UI gate locally.
+    why: >-
+      The constitution asks for npm run ui:check after any UI change and the pull request's checks never run the
+      gate; screenshots and a width measurement do not see a pane under a fading box or a console error under
+      reduced motion.
+    evidence: ISSUES ME-126; .github/workflows/ui.yml (workflow_dispatch only).
+  - kind: mistake
+    what: Added .surface-paper to the two fallbacks but not to the reveals' list of glass.
+    why: >-
+      The comment above the fallbacks said both lists, and the third sits in another block; a reveal then faded the
+      box around each pane, which blurs nothing while it does.
+    evidence: ISSUES ME-127, CL-119.
+  - kind: mistake
+    what: Branched PlatformTheme's render on framer-motion's useReducedMotion.
+    why: >-
+      The project's useReduce() was made for this after the same hook cost a page; I did not look for a wrapper
+      before reaching for the library.
+    evidence: ISSUES ME-128, CL-120.
+  - kind: deviation
+    what: Restarted the local dev server, whose build files had been replaced under it.
+    why: >-
+      It answered 500 with missing chunks because a production build had run in the same .next while it was up; a
+      restart rebuilt them, and the dev server was stopped before the next production build.
+    evidence: preview_logs, "Cannot find module './vendor-chunks/next.js'".
+  - kind: measurement
+    what: The UI gate's pages and dialogs groups found nothing on a production build of the fix.
+    why: >-
+      Built with the ui.yml placeholders and served by next start with the preview on, the dialogs group checked 32
+      in 73 s and the pages group 584 in 407 s with zero findings, where the Deploy had found 28 and 72; the whole
+      suite (1,217 tests in 125 files), typecheck, lint and the dead-class gate pass. The contrast, motion, menus and
+      sheets groups were not rerun here: they had found nothing, and the Deploy runs them on the build that ships.
+    evidence: run-ui-check.mjs dialogs and pages against next start with the ui.yml placeholders.
+```
+
+## 2026-11-17 · claude/lts-gate-fix · A reader who asked for less motion fetches one platform's pictures, and the push gate's stamp
+
+```yaml
+entries:
+  - kind: mistake
+    what: Ran graphify update before the commit, though the §3 trap says after.
+    why: >-
+      memory:strict reported the graph one commit behind (the merge commit), and I updated it to make the check pass
+      before committing; after the commit the graph matched the code, graphify wrote nothing (not even with --force),
+      its stamp stayed on the commit before, and the pre-push hook stopped the push.
+    evidence: ISSUES ME-129; the §3 row on graphify and the push gate; graphify update . --force, "outputs left untouched".
+  - kind: rejected
+    what: Deleting GRAPH_REPORT.md or editing its stamp to let the push through.
+    why: >-
+      The §3 trap names deleting the report as success by hiding the evidence, and an edited stamp is the same thing;
+      the trap's own way out is a commit with a real change to the code, with graphify run after it.
+    evidence: ISSUES §3, graphify and the push gate.
+  - kind: measurement
+    what: The switch to useReduce() made a reader who asked for less motion fetch the next platform's pictures.
+    why: >-
+      On the first commit moving is the server's guess, so useReached() asked for Instagram's hero and stack
+      pictures, 63,640 bytes, which that reader never sees; a browser probe counted five pictures from two platforms
+      under reduced motion before the change.
+    evidence: images-lts.mjs against next dev, before and after.
+  - kind: decision
+    what: The next platform's pictures wait a quarter of the dwell and are fetched only while the page still moves.
+    why: >-
+      A timer outlives the first commit, so under reduced motion its cleanup clears it when moving turns false, and a
+      moving page still has three seconds to fetch the pictures before the first swap at four. A named helper keeps
+      the set the same object when nothing is new, so React keeps its render.
+    evidence: >-
+      art.tsx PRELOAD_NEXT_AFTER_MS and withPlatforms; images-lts.mjs, three pictures from one platform under reduced
+      motion and five from two without it.
+  - kind: measurement
+    what: The checks pass with the preload change.
+    why: >-
+      Typecheck, lint and 1,217 tests pass; the loop that loads the page as the gate does still finds nothing, and the
+      UI gate on a production build of this commit checked 32 dialogs and 584 pages with no findings; the picture
+      probe read the same there as on next dev.
+    evidence: npm run typecheck; npx vitest run; repro-lts.mjs; run-ui-check.mjs dialogs and pages.
+```
