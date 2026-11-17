@@ -173,8 +173,12 @@ const publication = (overrides: Row = {}): Row => ({
   status: 'processing',
   external_id: null,
   container_id: '9001',
+  ab_test_id: null,
   permalink: null,
   caption: '',
+  // a row as the table holds it since 0023: a column it has is null, never missing
+  options: {},
+  scheduled_for: null,
   error: null,
   created_at: '2026-11-13T10:00:00.000Z',
   updated_at: new Date(Date.now() - 5 * 60_000).toISOString(),
@@ -545,6 +549,14 @@ describe('advancePublications', () => {
     await advancePublications(RUN);
     expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled' });
+  });
+
+  it('asks Meta nothing about an A/B test that starts later, and leaves it testing', async () => {
+    const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    state.db.tables.publications = [publication({ account_id: PAGE, status: 'testing', container_id: null, external_id: '1001', ab_test_id: '777', scheduled_for: later })];
+    await advancePublications(RUN);
+    expect(state.tests.readAbTest).not.toHaveBeenCalled();
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'testing' });
   });
 
   it('asks about a Page Reel Meta held once its time has come, and keeps its link when Meta published it', async () => {

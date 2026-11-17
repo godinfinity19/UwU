@@ -10,8 +10,8 @@ import { COVER_UPLOAD_MAX_BYTES } from '@/lib/publishing/options/limits';
 
 /** A cover's longest side: the size of the clip itself, 1080 by 1920. */
 const MAX_SIDE = 1920;
-/** From the best quality down, until one fits. */
-const QUALITIES = [0.92, 0.85, 0.75, 0.65] as const;
+/** From the best quality down, until one fits: a busy photograph at 1080 by 1920 needs the lower steps. */
+const QUALITIES = [0.92, 0.85, 0.75, 0.65, 0.55] as const;
 const PICKABLE = new Set(['image/jpeg', 'image/png']);
 
 function jpegOf(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {

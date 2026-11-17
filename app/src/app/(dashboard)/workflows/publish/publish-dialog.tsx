@@ -137,7 +137,13 @@ export function PublishDialog({
       if (image) covers.set(`cover-${index + 1}`, image, `cover-${index + 1}.jpg`);
     });
     start(async () => {
-      const res = await publishing.publish(built.request, covers);
+      const res = await publishing.publish(built.request, covers).catch(() => null);
+      // no answer at all (the network, a deploy in between): the window stays open with everything typed in it, and
+      // the person is told to look before sending again, since part of it may have gone
+      if (res === null) {
+        toast('bad', t('pub.window.noAnswer'));
+        return;
+      }
       if (!res.ok) {
         toast('bad', t(res.key, res.params));
         return;

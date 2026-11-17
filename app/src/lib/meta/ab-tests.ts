@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import type { AbGoal } from '@/lib/publishing/options/limits';
 
-import { graphCall, metaFail, metaOk, type MetaAuth, type MetaResult } from './graph';
+import { GRAPH_ID, graphCall, metaFail, metaOk, type MetaAuth, type MetaResult } from './graph';
 
 /**
  * ── A Facebook Reel tested against other versions of itself ─────────────────
@@ -17,7 +17,6 @@ import { graphCall, metaFail, metaOk, type MetaAuth, type MetaResult } from './g
  * can be longer than a JavaScript number holds exactly.
  */
 
-const NUMERIC_ID = /^[0-9]{1,30}$/;
 
 export type AbTestInput = {
   readonly pageId: string;
@@ -57,11 +56,11 @@ const createdAnswer = z.object({ id: idSchema });
 /** An A/B test of a Page's draft versions; the answer is its id. */
 export async function createAbTest(input: AbTestInput, auth: MetaAuth): Promise<MetaResult<{ id: string }>> {
   const ids = [input.pageId, input.controlId, ...input.videoIds];
-  if (!ids.every((id) => NUMERIC_ID.test(id))) return metaFail({ kind: 'malformed', detail: 'An id was not one.' });
+  if (!ids.every((id) => GRAPH_ID.test(id))) return metaFail({ kind: 'malformed', detail: 'An id was not one.' });
   if (!input.videoIds.includes(input.controlId)) return metaFail({ kind: 'malformed', detail: 'The control was not one of the versions.' });
   const created = await graphCall({ method: 'POST', path: `/${input.pageId}/ab_tests`, params: abTestParams(input), auth }, createdAnswer);
   if (!created.ok) return created;
-  return NUMERIC_ID.test(created.value.id) ? metaOk({ id: created.value.id }) : metaFail({ kind: 'malformed', detail: 'Meta gave a test id that is not one.' });
+  return GRAPH_ID.test(created.value.id) ? metaOk({ id: created.value.id }) : metaFail({ kind: 'malformed', detail: 'Meta gave a test id that is not one.' });
 }
 
 const testAnswer = z.object({
@@ -72,9 +71,9 @@ const testAnswer = z.object({
 
 /** Where an A/B test stands: the winner once Meta has declared one, and null until then. */
 export async function readAbTest(testId: string, auth: MetaAuth): Promise<MetaResult<{ winner: string | null }>> {
-  if (!NUMERIC_ID.test(testId)) return metaFail({ kind: 'malformed', detail: 'A test id was not one.' });
+  if (!GRAPH_ID.test(testId)) return metaFail({ kind: 'malformed', detail: 'A test id was not one.' });
   const read = await graphCall({ method: 'GET', path: `/${testId}`, params: { fields: 'publish_status,test_insights' }, auth }, testAnswer);
   if (!read.ok) return read;
   const winner = read.value.test_insights?.declared_winning_video ?? null;
-  return metaOk({ winner: winner !== null && NUMERIC_ID.test(winner) ? winner : null });
+  return metaOk({ winner: winner !== null && GRAPH_ID.test(winner) ? winner : null });
 }

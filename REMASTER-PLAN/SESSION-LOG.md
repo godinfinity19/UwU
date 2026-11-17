@@ -8272,3 +8272,60 @@ entries:
       The owner's standing word is no agents unless he grants them, and a setting of the app is not his word.
     evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the session.
 ```
+
+## 2026-11-18 · claude/publish-options · The read of the whole diff before the pull request, and what it fixed
+
+```yaml
+entries:
+  - kind: deviation
+    what: The code-review skill's two axes were read inline, one after the other, instead of by two sub-agents.
+    why: >-
+      The skill asks for parallel sub-agents so the axes do not colour each other. The owner's standing word is
+      no reviewer agents, so the standards axis was read first and the spec axis after it, and the report keeps
+      them apart.
+    evidence: the memory notes strict-build-orders and subagents-only-when-granted.
+  - kind: mistake
+    what: A cover could be 1.5 MB while one request carries up to four covers and Next refuses a server action past 2 MB.
+    why: >-
+      The page's limit was set against Meta's 10 MB for a thumbnail and never against the limit on the path the
+      file travels. A request with an A/B test and a cover per version would have failed before our code read a
+      byte, and the window would have shown a thrown request instead of our words. ME-133.
+    evidence: >-
+      app/next.config.mjs serverActions.bodySizeLimit 2mb; limits.test.ts went red at 6065536 bytes against
+      2097152, and green at 450 KB a cover.
+  - kind: mistake
+    what: An A/B test scheduled for later was asked about every minute before it started.
+    why: >-
+      askableNow states that what Meta holds for a time is not asked about before it, and applied it to the
+      scheduled Reel only. A scheduled test is testing from the moment it is made, so a test four weeks ahead
+      would have cost forty thousand reads. ME-133.
+    evidence: >-
+      scheduler.test.ts asked 3 where 2 were due, and publish-actions.test.ts asked about a test not started,
+      both red before the fix; heldAcrossOrgs now reads tests started at once and tests whose time has come.
+  - kind: decision
+    what: A request with no answer keeps the publish window open with its words.
+    why: >-
+      The window keeps no draft, unlike the setup window, so a request lost to the network or a deploy took
+      everything typed with it to the page's error boundary. The message asks the person to check where the clip
+      went before sending again, since part of it may have gone.
+    evidence: workflows/publish/publish-dialog.tsx send; the key pub.window.noAnswer in both languages.
+  - kind: decision
+    what: The genie's picture skips a file field, guarded in code without a test.
+    why: >-
+      A file field takes no value but an empty one, and setting a name throws; today the cover field empties
+      itself after a pick, but the genie is a prop any window can take. The project runs Vitest in Node with no
+      DOM environment, and adding one for a one-line guard is not worth a dependency.
+    evidence: components/motion/genie.ts pictureOf; app/vitest.config.ts environment node.
+  - kind: decision
+    what: The four copies of the Meta id pattern became one constant, GRAPH_ID, in lib/meta/graph.ts.
+    why: >-
+      Two copies were on main and this change added two more; every file that held one already imports graph.ts,
+      the one door to Meta.
+    evidence: lib/meta/graph.ts, ab-tests.ts, covers.ts, login.ts, reels.ts.
+  - kind: rejected
+    what: Running the publish window's checks through the zod schema on the client to remove the duplicated limits.
+    why: >-
+      A client module that imports a zod schema ships zod (CLAUDE.md). Both sides already share compose.ts and
+      limits.ts, so the duplication is only the composition of the checks.
+    evidence: workflows/publish/draft.ts facebookFits and instagramFits; lib/publishing/options/schema.ts.
+```

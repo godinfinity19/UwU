@@ -148,14 +148,16 @@ export type InFlight = Pick<
 const IN_FLIGHT = 'id, account_id, status, external_id, container_id, ab_test_id, scheduled_for, updated_at';
 
 /**
- * Whether a platform holds the publication and may be asked about it now: one it is processing, an A/B test it
- * runs, or a Facebook Reel it held for its time once that time has come (asked before then, a Reel scheduled four
- * weeks ahead would be asked about forty thousand times for nothing). A publication the control plane itself holds
+ * Whether a platform holds the publication and may be asked about it now: one it is processing, and one it holds
+ * for a time once that time has come, a Facebook Reel scheduled for later or an A/B test that starts later (asked
+ * before then, a Reel scheduled four weeks ahead would be asked about forty thousand times for nothing). A test
+ * started at once has no time and is asked about from the start. A publication the control plane itself holds
  * until its time (no platform id yet) is the scheduler's to start, not to ask about.
  */
 function askableNow(row: InFlight, nowMs: number): boolean {
-  if (row.status === 'processing' || row.status === 'testing') return true;
+  if (row.status === 'processing') return true;
   const due = row.scheduled_for ? Date.parse(row.scheduled_for) <= nowMs : false;
+  if (row.status === 'testing') return row.scheduled_for === null || due;
   return row.status === 'scheduled' && row.external_id !== null && due;
 }
 
@@ -260,8 +262,9 @@ export async function claimDue(id: string, now: string): Promise<Scheduled | nul
 
 /**
  * The publications a platform holds, across organisations, the least recently asked first (`claimCheck` sends a
- * row it asks about to the back): the ones it is processing or testing, and the Facebook Reels it held for a time
- * that has come. A Reel held for a time still to come is never read, so it can never crowd out the rest.
+ * row it asks about to the back): the ones it is processing, the A/B tests it runs since they were made, and what
+ * it held for a time that has come (a Reel, a test that started later). Nothing held for a time still to come is
+ * read, so it can never crowd out the rest (`askableNow` is the same rule for a page's call).
  */
 export async function heldAcrossOrgs(now: string, limit: number): Promise<readonly Scheduled[] | Failure> {
   const admin = createSupabaseAdminClient();
@@ -269,20 +272,29 @@ export async function heldAcrossOrgs(now: string, limit: number): Promise<readon
   const moving = await admin
     .from('publications')
     .select(SCHEDULED)
-    .in('status', ['processing', 'testing'])
+    .eq('status', 'processing')
     .order('updated_at', { ascending: true })
     .limit(limit);
   if (moving.error) return readFailed('publishing', 'publications', moving.error);
-  // nosemgrep: no-admin-client-query-without-org-filter — the Facebook Reels Meta held for a time that has come, in every organisation; each is then read and written within its own
+  // nosemgrep: no-admin-client-query-without-org-filter — the A/B tests Meta runs since they were made, in every organisation; each is then read and written within its own
+  const testing = await admin
+    .from('publications')
+    .select(SCHEDULED)
+    .eq('status', 'testing')
+    .is('scheduled_for', null)
+    .order('updated_at', { ascending: true })
+    .limit(limit);
+  if (testing.error) return readFailed('publishing', 'publications', testing.error);
+  // nosemgrep: no-admin-client-query-without-org-filter — what Meta held for a time that has come (a Reel, a test), in every organisation; each is then read and written within its own
   const released = await admin
     .from('publications')
     .select(SCHEDULED)
-    .eq('status', 'scheduled')
+    .in('status', ['scheduled', 'testing'])
     .not('external_id', 'is', null)
     .lte('scheduled_for', now)
     .order('updated_at', { ascending: true })
     .limit(limit);
   if (released.error) return readFailed('publishing', 'publications', released.error);
-  const rows = [...(moving.data ?? []), ...(released.data ?? [])] as Scheduled[];
+  const rows = [...(moving.data ?? []), ...(testing.data ?? []), ...(released.data ?? [])] as Scheduled[];
   return rows.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at)).slice(0, limit);
 }

@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { oneLine } from '@/lib/text';
 
-import { GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth, type MetaError, type MetaResult } from './graph';
+import { GRAPH_ID, GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth, type MetaError, type MetaResult } from './graph';
 
 /**
  * ── A clip as a Reel, on a Facebook Page and on Instagram ────────────────────
@@ -22,7 +22,6 @@ import { GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth,
 const RUPLOAD_ORIGIN = 'https://rupload.facebook.com';
 /** How long one clip's upload may take in all: tens of megabytes at a slow link, never an hour. */
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
-const NUMERIC_ID = /^[0-9]{1,30}$/;
 
 /** A Page Reel is 3 to 90 seconds long (Meta's Reels publishing guide). */
 export const PAGE_REEL_SECONDS = { min: 3, max: 90 } as const;
@@ -54,7 +53,7 @@ export async function uploadClip(
   token: string,
   clip: ClipBytes,
 ): Promise<MetaResult<void>> {
-  if (!NUMERIC_ID.test(id)) {
+  if (!GRAPH_ID.test(id)) {
     await release(clip);
     return metaFail({ kind: 'malformed', detail: 'Meta gave an upload id that is not one.' });
   }
@@ -81,7 +80,7 @@ export async function uploadClip(
   return answer.ok ? metaOk(undefined) : answer;
 }
 
-const startAnswer = z.object({ video_id: z.string().regex(NUMERIC_ID) });
+const startAnswer = z.object({ video_id: z.string().regex(GRAPH_ID) });
 const successAnswer = z.object({ success: z.literal(true) });
 
 /** Published now, left as a draft on the Page for a person to publish, or held by Meta until its time. */
@@ -133,7 +132,7 @@ export function pageReelFinishParams(videoId: string, input: Omit<PageReelInput,
 
 /** A clip as a Reel on a Page: start, upload, finish. Meta processes it after; `pageReelProgress` says when it is up. */
 export async function publishPageReel(input: PageReelInput): Promise<MetaResult<{ videoId: string }>> {
-  if (!NUMERIC_ID.test(input.pageId)) {
+  if (!GRAPH_ID.test(input.pageId)) {
     await release(input.clip);
     return metaFail({ kind: 'malformed', detail: 'A Page id was not one.' });
   }
@@ -232,7 +231,7 @@ export type Progress = { readonly state: PublishState; readonly permalink: strin
 
 /** Where a Page Reel is, its link once it is up, and why Meta stopped it if it did. */
 export async function pageReelProgress(videoId: string, auth: MetaAuth): Promise<MetaResult<Progress>> {
-  if (!NUMERIC_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
+  if (!GRAPH_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
   const read = await graphCall({ method: 'GET', path: `/${videoId}`, params: { fields: 'status,permalink_url' }, auth }, reelStatusAnswer);
   if (!read.ok) return read;
   const state = reelStateOf(read.value.status);
@@ -245,7 +244,7 @@ export async function pageReelProgress(videoId: string, auth: MetaAuth): Promise
 
 /** A Reel a Page holds, taken down: how a scheduled Reel is called off before its time (ADR-117). */
 export async function deleteReel(videoId: string, auth: MetaAuth): Promise<MetaResult<void>> {
-  if (!NUMERIC_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
+  if (!GRAPH_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
   const deleted = await graphCall({ method: 'DELETE', path: `/${videoId}`, auth }, successAnswer);
   return deleted.ok ? metaOk(undefined) : deleted;
 }
@@ -254,12 +253,12 @@ const permalinkUrlAnswer = z.object({ permalink_url: z.string().max(500).optiona
 
 /** A published Reel's link on Facebook: the winner of an A/B test once Meta has published it. */
 export async function reelPermalink(videoId: string, auth: MetaAuth): Promise<MetaResult<string | null>> {
-  if (!NUMERIC_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
+  if (!GRAPH_ID.test(videoId)) return metaFail({ kind: 'malformed', detail: 'A video id was not one.' });
   const read = await graphCall({ method: 'GET', path: `/${videoId}`, params: { fields: 'permalink_url' }, auth }, permalinkUrlAnswer);
   return read.ok ? metaOk(facebookLink(read.value.permalink_url)) : read;
 }
 
-const containerAnswer = z.object({ id: z.string().regex(NUMERIC_ID) });
+const containerAnswer = z.object({ id: z.string().regex(GRAPH_ID) });
 
 /** How a trial Reel graduates to everyone: by the person in Instagram's app, or by itself when it does well. */
 const GRADUATION = { manual: 'MANUAL', performance: 'SS_PERFORMANCE' } as const;
@@ -317,7 +316,7 @@ export type InstagramStart = { readonly containerId: string; readonly refused: r
  * Any other refusal (an expired token, a permission, a limit, an unreachable Meta) ends it.
  */
 export async function startInstagramReel(input: InstagramReelInput): Promise<MetaResult<InstagramStart>> {
-  if (!NUMERIC_ID.test(input.instagramId)) {
+  if (!GRAPH_ID.test(input.instagramId)) {
     await release(input.clip);
     return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
   }
@@ -352,13 +351,13 @@ export async function instagramContainerStatus(
   containerId: string,
   auth: MetaAuth,
 ): Promise<MetaResult<{ code: ContainerCode; detail: string | null }>> {
-  if (!NUMERIC_ID.test(containerId)) return metaFail({ kind: 'malformed', detail: 'A container id was not one.' });
+  if (!GRAPH_ID.test(containerId)) return metaFail({ kind: 'malformed', detail: 'A container id was not one.' });
   const read = await graphCall({ method: 'GET', path: `/${containerId}`, params: { fields: 'status_code,status' }, auth }, containerStatusAnswer);
   if (!read.ok) return read;
   return metaOk({ code: read.value.status_code ?? 'IN_PROGRESS', detail: read.value.status ? oneLine(read.value.status) : null });
 }
 
-const mediaAnswer = z.object({ id: z.string().regex(NUMERIC_ID) });
+const mediaAnswer = z.object({ id: z.string().regex(GRAPH_ID) });
 
 /** A processed container, published on the account. */
 export async function publishInstagramContainer(
@@ -366,7 +365,7 @@ export async function publishInstagramContainer(
   containerId: string,
   auth: MetaAuth,
 ): Promise<MetaResult<{ mediaId: string }>> {
-  if (!NUMERIC_ID.test(instagramId) || !NUMERIC_ID.test(containerId)) return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
+  if (!GRAPH_ID.test(instagramId) || !GRAPH_ID.test(containerId)) return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
   const published = await graphCall(
     { method: 'POST', path: `/${instagramId}/media_publish`, params: { creation_id: containerId }, auth },
     mediaAnswer,
@@ -389,7 +388,7 @@ export function instagramLink(permalink: string | undefined): string | null {
 
 /** A published Instagram media's link. */
 export async function instagramPermalink(mediaId: string, auth: MetaAuth): Promise<MetaResult<string | null>> {
-  if (!NUMERIC_ID.test(mediaId)) return metaFail({ kind: 'malformed', detail: 'A media id was not one.' });
+  if (!GRAPH_ID.test(mediaId)) return metaFail({ kind: 'malformed', detail: 'A media id was not one.' });
   const read = await graphCall({ method: 'GET', path: `/${mediaId}`, params: { fields: 'permalink' }, auth }, permalinkAnswer);
   return read.ok ? metaOk(instagramLink(read.value.permalink)) : read;
 }

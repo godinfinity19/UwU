@@ -58,5 +58,9 @@ export type TrialMode = (typeof TRIAL_MODES)[number];
  */
 export const SCHEDULE_WINDOW = { minAheadMs: 10 * 60_000, maxAheadMs: 29 * 24 * 3600_000 } as const;
 
-/** The largest image a cover may be once the page has made it (a frame of the clip, or one picked and resized). */
-export const COVER_UPLOAD_MAX_BYTES = 1_500_000;
+/**
+ * The largest image a cover may be once the page has made it (a frame of the clip, or one picked and resized). A
+ * request carries a cover for the Reel and one for each A/B version, four at most, and Next refuses a server
+ * action's body past 2 MB (`next.config.mjs`): four of these fit with room for the rest (`limits.test.ts`).
+ */
+export const COVER_UPLOAD_MAX_BYTES = 450_000;

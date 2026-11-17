@@ -229,6 +229,20 @@ describe('planPublishing', () => {
     expect(state.meta.pageReelProgress).toHaveBeenCalledWith('558', expect.anything());
   });
 
+  it('asks nothing about an A/B test that starts later, and asks about one started at once or whose time has come', async () => {
+    state.tests.readAbTest.mockResolvedValue({ ok: true, value: { winner: null } });
+    state.db.tables.publications = [
+      publication({ id: 'b0000000-0000-4000-8000-000000000011', status: 'testing', external_id: '561', ab_test_id: '7001', scheduled_for: minutesFromNow(60 * 24 * 20) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000012', status: 'testing', external_id: '562', ab_test_id: '7002', scheduled_for: minutesFromNow(-2) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000013', status: 'testing', external_id: '563', ab_test_id: '7003', scheduled_for: null }),
+    ];
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(plan).toEqual({ asked: 2, due: [] });
+    expect(state.tests.readAbTest.mock.calls.map(([testId]) => testId).sort()).toEqual(['7002', '7003']);
+  });
+
   it('names the Instagram Reels whose time has come, the oldest first, and none still to come or held by Meta', async () => {
     state.db.tables.publications = [
       heldReel({ id: 'b0000000-0000-4000-8000-000000000005', scheduled_for: minutesFromNow(-2) }),

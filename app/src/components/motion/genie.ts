@@ -58,7 +58,8 @@ function pictureOf(panel: HTMLElement): HTMLElement {
   const copies = copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
   fields.forEach((field, i) => {
     const twin = copies[i];
-    if (!twin) return;
+    // a file field takes no value but an empty one (setting a name throws), and a picture needs none
+    if (!twin || (field instanceof HTMLInputElement && field.type === 'file')) return;
     twin.value = field.value;
     if (field instanceof HTMLInputElement && twin instanceof HTMLInputElement) twin.checked = field.checked;
   });

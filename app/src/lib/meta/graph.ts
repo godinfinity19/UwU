@@ -22,6 +22,9 @@ import { oneLine } from '@/lib/text';
  */
 
 export const GRAPH_VERSION = 'v25.0';
+
+/** A Graph API object's id as Meta writes it, digits only: a Page, a video, a container, a test. */
+export const GRAPH_ID = /^[0-9]{1,30}$/;
 const GRAPH_ORIGIN = 'https://graph.facebook.com';
 
 const REQUEST_TIMEOUT_MS = 15_000;
