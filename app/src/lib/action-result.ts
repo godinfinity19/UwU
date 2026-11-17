@@ -35,6 +35,11 @@ export function fail(key: MessageKey, params?: Params): Failure {
   return params ? { ok: false, key, params } : { ok: false, key };
 }
 
+/** Every step answers with what it found or why it stopped; this tells them apart. */
+export function isFailure(value: object): value is Failure {
+  return 'ok' in value && value.ok === false;
+}
+
 /** A failed write, answered with the first line of what the database said — isolated, since it is English inside either language. */
 export function saveFailed(error: { readonly message: string }): Failure {
   return fail('err.saveFailed', { detail: isolate(oneLine(error.message)) });

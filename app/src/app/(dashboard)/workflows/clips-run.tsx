@@ -229,7 +229,7 @@ function ClipRow({ runId, clip, publishing }: { runId: string; clip: Clip; publi
         </div>
       </div>
       <div className="min-w-[min(100%,12rem)] sm:max-w-[16rem]">
-        <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} publishing={publishing} />
+        <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} preview={clip.preview ? file.preview : null} publishing={publishing} />
       </div>
       {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} file={file} /> : null}
     </li>

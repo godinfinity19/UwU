@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 
+import { isFailure } from '@/lib/action-result';
 import { metaSettings } from '@/lib/env';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { META_PICK_COOKIE, pendingChoice } from '@/lib/publishing/meta-flow';
 
-import { isFailure, session } from '../engines/access';
+import { session } from '../engines/access';
 
 import { PublishingView, type MetaOutcome, type PublishingProps } from './publishing-view';
 

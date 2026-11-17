@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { fail, readFailed, type Failure } from '@/lib/action-result';
+import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import type { EngineError } from '@/lib/engines';
 import { readRunProgress } from '@/lib/progress/schema';
@@ -12,7 +12,7 @@ import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
 import { oneLine } from '@/lib/text';
 import type { WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, isFailure, reachConnection, session, type Reached, type Session } from '../engines/access';
+import { engineFailure, reachConnection, session, type Reached, type Session } from '../engines/access';
 
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 

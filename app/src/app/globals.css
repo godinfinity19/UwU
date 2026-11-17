@@ -67,6 +67,9 @@
   --brand-700: #823e3b;
   /* the logo's pink: words on ink (11:1), and the filled control's base under its flow */
   --brand-lift: #f7b6ad;
+  /* the thick sheet as the eye sees it over the dimmed page (80% white over the scrim), solid: the genie's clones
+     wear it in place of the blur they drop (`.genie-strip`) */
+  --genie-paper: #ebebee;
   /* the glow under the one filled control: tight, so it reads as the button's own colour, not a bloom */
   --shadow-brand: 0 6px 16px -8px rgba(210, 102, 90, 0.5);
   /* The living colour: the logo's gradient, pink to salmon to peach to its cream
@@ -386,6 +389,52 @@
     font-size: 11.5px;
     font-weight: 500;
     color: var(--ink-700);
+  }
+
+  /* An on/off control (`components/ui/Switch.tsx`): a native checkbox, so it keeps its keyboard, its label and its
+     form value, drawn as a capsule. The thumb is a background, since not every browser draws a pseudo-element on an
+     input. Off, the track is ink-400, 3.3:1 against the sheet (WCAG 1.4.11); on, it is `--switch-on`, a platform's
+     own ink where a row wears one. 24 high, the smallest target WCAG 2.5.8 counts without spacing. */
+  .switch {
+    appearance: none;
+    flex-shrink: 0;
+    inline-size: 40px;
+    block-size: 24px;
+    margin: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    background-color: var(--ink-400);
+    background-image: radial-gradient(circle closest-side, #ffffff calc(100% - 1px), transparent 100%);
+    background-size: 20px 20px;
+    background-repeat: no-repeat;
+    background-position: 2px 50%;
+    transition:
+      background-color var(--dur-med) var(--ease),
+      background-position var(--dur-med) var(--ease);
+  }
+  .switch:checked {
+    background-color: var(--switch-on, var(--ink-900));
+    background-position: calc(100% - 2px) 50%;
+  }
+  [dir='rtl'] .switch {
+    background-position: calc(100% - 2px) 50%;
+  }
+  [dir='rtl'] .switch:checked {
+    background-position: 2px 50%;
+  }
+  .switch:focus-visible {
+    outline: 2px solid var(--brand-600);
+    outline-offset: 3px;
+  }
+  .switch:disabled {
+    cursor: not-allowed;
+    background-color: var(--ink-200);
+  }
+  /* high contrast draws no backgrounds: the native checkbox comes back, with its state */
+  @media (forced-colors: active) {
+    .switch {
+      appearance: auto;
+    }
   }
 
   .hatch-lt {
@@ -961,6 +1010,83 @@
   box-shadow:
     inset 0 0 0 1px var(--platform-line),
     inset 0 1px 0 #ffffff;
+}
+/* The publish window's platforms, one row at its top (ADR-117): an account is a capsule, grey until it is on, then
+   in its platform's colours (`platform-theme` and `platformStyle` on it) with a check on its logo; the one shown is
+   ringed in its platform's ink. A platform not built yet is a grey dot. The words never change colour, so they keep
+   their contrast either way; the lift on hover is a transform. */
+.platform-pill {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--ink-150);
+  transition:
+    box-shadow var(--dur-med) var(--ease),
+    transform var(--dur-med) var(--ease);
+}
+.platform-pill[data-on='true'] {
+  background: linear-gradient(90deg, var(--platform-wash), #ffffff 80%);
+  box-shadow: inset 0 0 0 1px var(--platform-line);
+}
+[dir='rtl'] .platform-pill[data-on='true'] {
+  background: linear-gradient(270deg, var(--platform-wash), #ffffff 80%);
+}
+.platform-pill[aria-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--platform-ink);
+}
+.platform-dot {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--ink-150);
+  transition:
+    box-shadow var(--dur-med) var(--ease),
+    transform var(--dur-med) var(--ease);
+}
+.platform-dot[aria-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink-700);
+}
+@media (hover: hover) {
+  .platform-pill:hover {
+    transform: translateY(-1px);
+  }
+  .platform-dot:hover {
+    transform: translateY(-1px) scale(1.05);
+  }
+}
+.platform-logo {
+  filter: grayscale(1);
+  transition: filter var(--dur-swap) var(--ease);
+}
+.platform-pill[data-on='true'] .platform-logo {
+  filter: none;
+}
+/* a folded section (the publish window's "Advanced"): its one row grows from nothing to its content's height, the
+   browser's own transition of a grid row, so nothing is measured; under less motion the global rule makes it instant */
+.collapse-rows {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-swap) var(--ease);
+}
+.collapse-rows[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+/* the genie's clones (`components/motion/genie.ts`): a picture of a window on the sheet's own paper, with no blur,
+   no motion of its own, and nothing a pointer can reach; the real window waits hidden while its picture unfolds */
+.genie-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+.genie-strip {
+  background: var(--genie-paper) !important;
+}
+.genie-strip,
+.genie-strip * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+.genie-hidden {
+  opacity: 0 !important;
 }
 /* a workflow page's one action: an ink face with white words (19:1 on every platform, where the grade under white
    words is not: Instagram's yellow reads 1.6:1) and the shown platform's grade as its edge. The face is a

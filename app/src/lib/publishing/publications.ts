@@ -13,7 +13,7 @@ import type { PublicationRow, PublicationStatus } from '@/types/db';
  * function creates the service-role client itself and filters by the organisation it is given.
  */
 
-/** A publication as a page may see it. */
+/** A publication as a page may see it: never its options' words beyond what it shows, never a platform's id. */
 export type Publication = {
   readonly id: string;
   readonly accountId: string;
@@ -22,12 +22,14 @@ export type Publication = {
   readonly status: PublicationStatus;
   readonly permalink: string | null;
   readonly error: string | null;
+  /** when it goes out, for one waiting for its time (ADR-117) */
+  readonly scheduledFor: string | null;
   readonly updatedAt: string;
 };
 
-const VISIBLE = 'id, account_id, run_id, clip_number, status, permalink, error, updated_at';
+const VISIBLE = 'id, account_id, run_id, clip_number, status, permalink, error, scheduled_for, updated_at';
 
-type VisibleRow = Pick<PublicationRow, 'id' | 'account_id' | 'run_id' | 'clip_number' | 'status' | 'permalink' | 'error' | 'updated_at'>;
+type VisibleRow = Pick<PublicationRow, 'id' | 'account_id' | 'run_id' | 'clip_number' | 'status' | 'permalink' | 'error' | 'scheduled_for' | 'updated_at'>;
 
 function visible(row: VisibleRow): Publication {
   return {
@@ -38,9 +40,13 @@ function visible(row: VisibleRow): Publication {
     status: row.status,
     permalink: row.permalink,
     error: row.error,
+    scheduledFor: row.scheduled_for ?? null,
     updatedAt: row.updated_at,
   };
 }
+
+/** A row a new claim may take over: one that failed, or a schedule called off (ADR-117). */
+const RECLAIMABLE: readonly PublicationStatus[] = ['failed', 'cancelled'];
 
 /** Every publication of one run, oldest first. */
 export async function listPublications(orgId: string, runId: string): Promise<readonly Publication[] | Failure> {
@@ -64,9 +70,18 @@ export type ClaimInput = {
   readonly runId: string;
   readonly clipNumber: number;
   readonly caption: string;
+  /** what the publish window asked for this account's platform (ADR-117) */
+  readonly options?: Readonly<Record<string, unknown>>;
+  /** when it goes out; null to go now */
+  readonly scheduledFor?: string | null;
+  /** `scheduled` for one the control plane holds until its time, `uploading` for one sent now */
+  readonly status?: 'uploading' | 'scheduled';
 };
 
-/** A clip claimed for one account: a new row, or a failed one tried again; the one already on its way or up is left as it is. */
+/**
+ * A clip claimed for one account: a new row, or one that failed or was called off taken over; the one already on
+ * its way, waiting for its time or up is left as it is.
+ */
 export async function claimPublication(input: ClaimInput): Promise<Claim | Failure> {
   const admin = createSupabaseAdminClient();
   const { data: existing, error: readError } = await admin
@@ -80,8 +95,11 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
   if (readError) return readFailed('publishing', 'publications', readError);
 
   const fresh = {
-    status: 'uploading' as const,
+    status: input.status ?? ('uploading' as const),
     caption: input.caption,
+    options: input.options ?? {},
+    scheduled_for: input.scheduledFor ?? null,
+    ab_test_id: null,
     error: null,
     external_id: null,
     container_id: null,
@@ -90,8 +108,8 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
     published_by: input.userId,
   };
   if (existing) {
-    if (existing.status !== 'failed') return { kind: 'already', status: existing.status };
-    const { error } = await admin.from('publications').update(fresh).eq('org_id', input.orgId).eq('id', existing.id).eq('status', 'failed');
+    if (!RECLAIMABLE.includes(existing.status)) return { kind: 'already', status: existing.status };
+    const { error } = await admin.from('publications').update(fresh).eq('org_id', input.orgId).eq('id', existing.id).eq('status', existing.status);
     return error ? saveFailed(error) : { kind: 'claimed', id: existing.id };
   }
 
@@ -109,7 +127,7 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
   return error ? saveFailed(error) : { kind: 'claimed', id };
 }
 
-export type Settled = Partial<Pick<PublicationRow, 'status' | 'external_id' | 'container_id' | 'permalink' | 'published_at'>> & {
+export type Settled = Partial<Pick<PublicationRow, 'status' | 'external_id' | 'container_id' | 'permalink' | 'published_at' | 'ab_test_id'>> & {
   readonly error?: string | null;
 };
 
@@ -121,17 +139,150 @@ export async function settlePublication(orgId: string, id: string, settled: Sett
   return error ? saveFailed(error) : null;
 }
 
-/** The run's publications that a platform is still processing, with what is needed to ask it about them. */
-export type InFlight = Pick<PublicationRow, 'id' | 'account_id' | 'external_id' | 'container_id' | 'updated_at'>;
+/** The run's publications a platform still holds, with what is needed to ask it about them. */
+export type InFlight = Pick<
+  PublicationRow,
+  'id' | 'account_id' | 'status' | 'external_id' | 'container_id' | 'ab_test_id' | 'scheduled_for' | 'updated_at'
+>;
 
-export async function publicationsInFlight(orgId: string, runId: string): Promise<readonly InFlight[] | Failure> {
+const IN_FLIGHT = 'id, account_id, status, external_id, container_id, ab_test_id, scheduled_for, updated_at';
+
+/**
+ * Whether a platform holds the publication and may be asked about it now: one it is processing, an A/B test it
+ * runs, or a Facebook Reel it held for its time once that time has come (asked before then, a Reel scheduled four
+ * weeks ahead would be asked about forty thousand times for nothing). A publication the control plane itself holds
+ * until its time (no platform id yet) is the scheduler's to start, not to ask about.
+ */
+function askableNow(row: InFlight, nowMs: number): boolean {
+  if (row.status === 'processing' || row.status === 'testing') return true;
+  const due = row.scheduled_for ? Date.parse(row.scheduled_for) <= nowMs : false;
+  return row.status === 'scheduled' && row.external_id !== null && due;
+}
+
+export async function publicationsInFlight(orgId: string, runId: string, nowMs: number): Promise<readonly InFlight[] | Failure> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('publications')
-    .select('id, account_id, external_id, container_id, updated_at')
+    .select(IN_FLIGHT)
     .eq('org_id', orgId)
     .eq('run_id', runId)
-    .eq('status', 'processing');
+    .in('status', ['processing', 'testing', 'scheduled']);
   if (error) return readFailed('publishing', 'publications', error);
-  return (data ?? []) as InFlight[];
+  return ((data ?? []) as InFlight[]).filter((row) => askableNow(row, nowMs));
+}
+
+/**
+ * The right to ask a platform about a publication now, taken once (ADR-117): the row's last touch moves only if
+ * nobody moved it since it was read, so a page's call and the minute's that read it together ask once, and an
+ * Instagram container is never published twice. The touch is also what sends the row to the back of the minute's
+ * line and what Instagram's once-a-minute check reads. False when another call took it first or it moved on.
+ */
+export async function claimCheck(orgId: string, item: InFlight, now: string): Promise<boolean | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    // the table's trigger moves updated_at as well; written here, the claim does not rest on the trigger alone
+    .update({ status: item.status, updated_at: now })
+    .eq('org_id', orgId)
+    .eq('id', item.id)
+    .eq('status', item.status)
+    .eq('updated_at', item.updated_at)
+    .select('id');
+  if (error) return saveFailed(error);
+  return (data ?? []).length > 0;
+}
+
+/** One publication of an organisation, as cancelling it needs it. */
+export async function readPublication(orgId: string, id: string): Promise<(InFlight & Pick<PublicationRow, 'run_id'>) | null | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('publications').select(`${IN_FLIGHT}, run_id`).eq('org_id', orgId).eq('id', id).maybeSingle();
+  if (error) return readFailed('publishing', 'publications', error);
+  return (data ?? null) as (InFlight & Pick<PublicationRow, 'run_id'>) | null;
+}
+
+/** A schedule called off while it still waits; nothing else is touched. `moved` when it no longer waits. */
+export async function cancelWaiting(orgId: string, id: string): Promise<'cancelled' | 'moved' | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    .update({ status: 'cancelled' })
+    .eq('org_id', orgId)
+    .eq('id', id)
+    .eq('status', 'scheduled')
+    .select('id');
+  if (error) return saveFailed(error);
+  return (data ?? []).length > 0 ? 'cancelled' : 'moved';
+}
+
+// ── the scheduler's own reads (ADR-117): every organisation's, each row then handled in its own organisation ──
+
+/** A publication the scheduler acts on, with the organisation it belongs to. */
+export type Scheduled = InFlight & Pick<PublicationRow, 'org_id' | 'run_id' | 'clip_number' | 'caption' | 'scheduled_for' | 'published_by'> & {
+  readonly options?: unknown;
+};
+
+const SCHEDULED = `${IN_FLIGHT}, org_id, run_id, clip_number, caption, scheduled_for, published_by, options`;
+
+/** The publications the control plane holds whose time has come, the oldest first: ids only, each started apart. */
+export async function dueToStart(now: string, limit: number): Promise<readonly string[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — the scheduler serves every organisation; each id is then claimed and published within its own row's organisation
+  const { data, error } = await admin
+    .from('publications')
+    .select('id')
+    .eq('status', 'scheduled')
+    .is('external_id', null)
+    .lte('scheduled_for', now)
+    .order('scheduled_for', { ascending: true })
+    .limit(limit);
+  if (error) return readFailed('publishing', 'publications', error);
+  return (data ?? []).map((row) => row.id as string);
+}
+
+/**
+ * A due publication taken for sending, once: the update succeeds for the first claim and finds nothing for any
+ * other (a queue may deliver a message twice, two minutes may overlap). Null when another claim took it.
+ */
+export async function claimDue(id: string, now: string): Promise<Scheduled | null | Failure> {
+  const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — the scheduler claims one row by its id; the row carries its organisation and every step after is scoped by it
+  const { data, error } = await admin
+    .from('publications')
+    .update({ status: 'uploading' })
+    .eq('id', id)
+    .eq('status', 'scheduled')
+    .is('external_id', null)
+    .lte('scheduled_for', now)
+    .select(SCHEDULED);
+  if (error) return saveFailed(error);
+  return ((data ?? [])[0] as Scheduled | undefined) ?? null;
+}
+
+/**
+ * The publications a platform holds, across organisations, the least recently asked first (`claimCheck` sends a
+ * row it asks about to the back): the ones it is processing or testing, and the Facebook Reels it held for a time
+ * that has come. A Reel held for a time still to come is never read, so it can never crowd out the rest.
+ */
+export async function heldAcrossOrgs(now: string, limit: number): Promise<readonly Scheduled[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — the scheduler moves every organisation's publications; each row is then read and written within its own organisation
+  const moving = await admin
+    .from('publications')
+    .select(SCHEDULED)
+    .in('status', ['processing', 'testing'])
+    .order('updated_at', { ascending: true })
+    .limit(limit);
+  if (moving.error) return readFailed('publishing', 'publications', moving.error);
+  // nosemgrep: no-admin-client-query-without-org-filter — the Facebook Reels Meta held for a time that has come, in every organisation; each is then read and written within its own
+  const released = await admin
+    .from('publications')
+    .select(SCHEDULED)
+    .eq('status', 'scheduled')
+    .not('external_id', 'is', null)
+    .lte('scheduled_for', now)
+    .order('updated_at', { ascending: true })
+    .limit(limit);
+  if (released.error) return readFailed('publishing', 'publications', released.error);
+  const rows = [...(moving.data ?? []), ...(released.data ?? [])] as Scheduled[];
+  return rows.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at)).slice(0, limit);
 }

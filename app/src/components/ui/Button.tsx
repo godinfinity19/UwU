@@ -6,7 +6,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
-type Variant = 'solid' | 'ink' | 'platform' | 'outline' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
+type Variant = 'solid' | 'ink' | 'platform' | 'outline' | 'paper' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
 type Size = 'xl' | 'lg' | 'md' | 'sm' | 'xs';
 /** `capsule` everywhere; `tile` is a workflow page's rounded rectangle, after the owner's frame-14 design. */
 type Shape = 'capsule' | 'tile';
@@ -44,6 +44,9 @@ const variants: Record<Variant, string> = {
   platform: 'platform-edge border-2 font-semibold text-white hover:[--edge-face:theme(colors.ink.700)] active:scale-[0.97]',
   outline:
     'border-white/70 bg-white/55 text-ink-700 shadow-hair backdrop-blur-glass hover:bg-white/75 hover:text-ink-900 active:scale-[0.97]',
+  /* the secondary capsule with no blur, white on an ink hairline: for content that moves (a window's steps slide
+     and fade, and nothing that fades may hold glass, ADR-089) */
+  paper: 'border-ink-200 bg-white text-ink-800 hover:border-ink-300 hover:text-ink-900 active:scale-[0.97]',
   ghost: 'border-transparent bg-transparent text-ink-700 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',
   onInk: 'border-white/20 bg-white/10 text-white backdrop-blur-glass hover:border-white/35 hover:bg-white/[0.18] active:scale-[0.97]',
   onInkSolid: 'border-white bg-white font-semibold text-ink-900 hover:bg-ink-50 active:scale-[0.97]',

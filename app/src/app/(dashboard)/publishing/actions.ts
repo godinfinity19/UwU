@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 
-import { fail, ok, succeed, type ActionResult } from '@/lib/action-result';
+import { fail, isFailure, ok, succeed, type ActionResult } from '@/lib/action-result';
 import { isProduction, metaSettings } from '@/lib/env';
 import { authorizeUrl, listPages, mayPublish } from '@/lib/meta/login';
 import { keepMetaPage, removeAccount } from '@/lib/publishing/accounts';
@@ -20,7 +20,7 @@ import {
 } from '@/lib/publishing/meta-flow';
 import { seal, unseal } from '@/lib/publishing/sealed';
 
-import { isFailure, session } from '../engines/access';
+import { session } from '../engines/access';
 
 /**
  * ── Connecting the accounts clips are published to ───────────────────────────

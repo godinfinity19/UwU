@@ -9,6 +9,8 @@ export const SCOPE_WORDS = {
   pages_show_list: 'pub.scope.pages_show_list',
   pages_read_engagement: 'pub.scope.pages_read_engagement',
   pages_manage_posts: 'pub.scope.pages_manage_posts',
+  pages_manage_engagement: 'pub.scope.pages_manage_engagement',
+  pages_read_user_content: 'pub.scope.pages_read_user_content',
   instagram_basic: 'pub.scope.instagram_basic',
   instagram_content_publish: 'pub.scope.instagram_content_publish',
   business_management: 'pub.scope.business_management',

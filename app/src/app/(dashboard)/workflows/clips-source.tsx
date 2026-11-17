@@ -3,22 +3,31 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
+import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
 import { checkClipsReady, readClips, startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
-import { advancePublications, publishClip, readDestinations, readPublishing, type PublishOutcome, type RunPublishing } from './publish-actions';
+import {
+  advancePublications,
+  cancelPublication,
+  publishClip,
+  readDestinations,
+  readPublishing,
+  type PublishOutcome,
+  type RunPublishing,
+} from './publish-actions';
 
-/** Where a run's publishing is read, a clip is published, and what Meta is processing is moved on (ADR-108). */
+/**
+ * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
+ * beside it), what a platform holds is moved on, and a publication waiting for its time is called off (ADR-108,
+ * ADR-117).
+ */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
-  readonly publish: (input: {
-    runId: string;
-    clip: number;
-    accountIds: string[];
-    caption: string;
-  }) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
+  readonly publish: (request: PublishRequest, covers?: FormData) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
   readonly advance: (runId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
+  readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
 };
 
 /**
@@ -57,7 +66,7 @@ const LIVE: ClipsSource = {
   ready: askReady,
   read: readClips,
   files: clipFiles,
-  publishing: { read: readPublishing, publish: publishClip, advance: advancePublications },
+  publishing: { read: readPublishing, publish: publishClip, advance: advancePublications, cancel: cancelPublication },
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,
   picture: videoPicture,

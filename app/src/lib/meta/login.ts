@@ -16,12 +16,17 @@ import { GRAPH_VERSION, graphCall, metaOk, type MetaAuth, type MetaResult } from
 /**
  * What publishing a Reel to a Page and to its Instagram account needs, and nothing kept "in case": Meta's App
  * Review asks each permission to be shown in use. `business_management` is there because, without it,
- * `/me/accounts` leaves out the Instagram account of a Page a business portfolio owns.
+ * `/me/accounts` leaves out the Instagram account of a Page a business portfolio owns. A Reel's cover and an A/B
+ * test of its versions need `pages_manage_engagement` and `pages_read_user_content` (ADR-117, the owner's word of
+ * 2026-11-17); the app's Facebook Login for Business configuration must name them too, and a Page connected before
+ * them is connected again for them.
  */
 export const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
   'pages_manage_posts',
+  'pages_manage_engagement',
+  'pages_read_user_content',
   'instagram_basic',
   'instagram_content_publish',
   'business_management',

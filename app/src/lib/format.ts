@@ -258,6 +258,30 @@ export function monthTitle(d: Date, locale: Locale = DEFAULT_LOCALE): string {
   return monthFmt(locale).format(d);
 }
 
+/* No `timeZone`: the reader's own clock, built where it is read. */
+const ownClockFmt = memo(
+  (l) =>
+    new Intl.DateTimeFormat(tagOf(l), {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZoneName: 'short',
+      numberingSystem: NUMERALS,
+    }),
+);
+
+/**
+ * An instant in the reader's own clock, the clock named ("Fri 20 Nov, 18:30 GMT+2"): for a time a person chose in a
+ * `datetime-local` field, which is their own clock and not the product's pinned zone (`TZ`). Client-only: a server
+ * has no reader's clock, so it is never rendered there.
+ */
+export function inOwnClock(iso: string, locale: Locale = DEFAULT_LOCALE): string {
+  return ownClockFmt(locale).format(new Date(iso));
+}
+
 /** wall-clock hour 0–23 in the owner's timezone, for bucketing */
 export function hourIn(iso: string): number {
   const parts = new Intl.DateTimeFormat('en-US', { hour: '2-digit', hour12: false, timeZone: TZ }).formatToParts(

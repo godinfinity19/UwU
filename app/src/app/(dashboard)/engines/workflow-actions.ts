@@ -1,12 +1,12 @@
 'use server';
 
-import { fail, succeed, type ActionResult, type Failure } from '@/lib/action-result';
+import { fail, isFailure, succeed, type ActionResult, type Failure } from '@/lib/action-result';
 import { isEngineWorkflowId, type EngineError, type EngineWorkflowGraph, type EngineWorkflowSummary } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
 
-import { engineFailure, isFailure, reachConnection, session } from './access';
+import { engineFailure, reachConnection, session } from './access';
 
 /**
  * ── The engine's own workflows ───────────────────────────────────────────────

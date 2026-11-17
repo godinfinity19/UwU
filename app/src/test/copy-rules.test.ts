@@ -44,6 +44,8 @@ const NAMES = new Set([
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
   'Contabo', 'Discord', 'Postgres',
   'AES-256-GCM', 'HTTPS', 'TLS',
+  // the picture formats a cover may be (ADR-117): standards, named as every phone and camera names them
+  'JPEG', 'PNG',
   'Enter', 'Esc',
 ])
 

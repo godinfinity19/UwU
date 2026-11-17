@@ -27,7 +27,8 @@
 
 export type Row = Record<string, unknown>
 export type ClientKind = 'user' | 'admin'
-const FILTER_TESTS = ['eq', 'neq', 'in', 'is', 'gt', 'ilike'] as const
+/** `not.is` is supabase-js's `not(column, 'is', null)`: the one negation the server code uses */
+const FILTER_TESTS = ['eq', 'neq', 'in', 'is', 'not.is', 'gt', 'lte', 'ilike'] as const
 export type FilterTest = (typeof FILTER_TESTS)[number]
 const isFilterTest = (operator: string): operator is FilterTest => (FILTER_TESTS as readonly string[]).includes(operator)
 export type Operation = 'select' | 'insert' | 'update' | 'upsert' | 'delete'
@@ -80,7 +81,11 @@ export type FakeQuery = PromiseLike<unknown> & {
   neq(column: string, value: unknown): FakeQuery
   in(column: string, values: unknown): FakeQuery
   is(column: string, value: null): FakeQuery
+  /** only `not(column, 'is', null)`; any other negation fails loudly instead of matching nothing */
+  not(column: string, operator: string, value: unknown): FakeQuery
   gt(column: string, value: unknown): FakeQuery
+  /** compared as text, which orders ISO instants written the same way (`toISOString`) */
+  lte(column: string, value: unknown): FakeQuery
   ilike(column: string, pattern: string): FakeQuery
   /** supabase-js's `filter(column, operator, value)`, for the operators this fake models */
   filter(column: string, operator: string, value: unknown): FakeQuery
@@ -149,8 +154,12 @@ function matches(row: Row, filters: RecordedQuery['filters']): boolean {
         return Array.isArray(value) && value.includes(cell)
       case 'is':
         return cell === null || cell === undefined
+      case 'not.is':
+        return cell !== null && cell !== undefined
       case 'gt':
         return cell !== null && cell !== undefined && String(cell) > String(value)
+      case 'lte':
+        return cell !== null && cell !== undefined && String(cell) <= String(value)
       case 'ilike':
         return typeof cell === 'string' && likePattern(String(value)).test(cell)
     }
@@ -270,7 +279,12 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
         neq: (column, value) => filter(column, 'neq', value),
         in: (column, values) => filter(column, 'in', values),
         is: (column, value) => filter(column, 'is', value),
+        not: (column, operator, value) => {
+          if (operator !== 'is' || value !== null) throw new Error(`fake-supabase models not(column, 'is', null) only, not ${operator}`)
+          return filter(column, 'not.is', null)
+        },
         gt: (column, value) => filter(column, 'gt', value),
+        lte: (column, value) => filter(column, 'lte', value),
         ilike: (column, pattern) => filter(column, 'ilike', pattern),
         filter: (column, operator, value) => {
           if (!isFilterTest(operator)) throw new Error(`fake-supabase does not model the operator ${operator}`)

@@ -1,7 +1,7 @@
-import type { Failure } from '@/lib/action-result'
+import { isFailure, type Failure } from '@/lib/action-result'
 import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
 
-import { isFailure, session } from '@/app/(dashboard)/engines/access'
+import { session } from '@/app/(dashboard)/engines/access'
 import { findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
 
 /**

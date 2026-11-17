@@ -12,6 +12,8 @@ import { sameText } from './compare'
 
 export const INTERNAL_PATH_PREFIX = '/api/internal/'
 export const INTERNAL_HEALTH_PATH = '/api/internal/health'
+/** the scheduler's half of the minute (ADR-117): publications a platform holds moved on, and the due ones started */
+export const INTERNAL_PUBLISHING_PATH = '/api/internal/publishing'
 
 const INFO = 'uwumat9 internal calls v1'
 

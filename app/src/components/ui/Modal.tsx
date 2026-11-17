@@ -1,15 +1,45 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useId, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
 import { useDialog } from '@/lib/useDialog';
+import { playGenie, pointOf, type GenieRun } from '@/components/motion/genie';
 import { useReduce } from '@/components/motion/reduce';
 import { IconButton } from '@/components/ui/Button';
 import { Portal } from '@/components/ui/Portal';
+
+/**
+ * The genie (`components/motion/genie.ts`): the window comes out of the button that opened it and goes back into it.
+ * Taken as the dialog opens, before `useDialog` moves focus inside, so the button is still the focused element. A
+ * close that a second run of the effect cancels never shows (React runs effects twice while developing).
+ */
+function useGenie(open: boolean, folds: boolean, panel: { readonly current: HTMLElement | null }): void {
+  const opener = useRef<HTMLElement | null>(null);
+  const openerBox = useRef<DOMRect | null>(null);
+  const closing = useRef<GenieRun | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !folds) return undefined;
+    closing.current?.cancel();
+    closing.current = null;
+    const element = panel.current;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && !element?.contains(active)) {
+      opener.current = active;
+      openerBox.current = active.getBoundingClientRect();
+    }
+    if (!element) return undefined;
+    const opening = playGenie(element, pointOf(opener.current, openerBox.current), 'open');
+    return () => {
+      opening.cancel();
+      // still in the document here, as it closes or as it leaves: its picture is taken now
+      if (element.isConnected) closing.current = playGenie(element, pointOf(opener.current, openerBox.current), 'close');
+    };
+  }, [open, folds, panel]);
+}
 
 /**
  * One dialog implementation. Handles the four things every hand-rolled modal
@@ -31,6 +61,7 @@ export function Modal({
   footer,
   width = 560,
   tall = false,
+  genie = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,13 +72,17 @@ export function Modal({
   width?: number;
   /** a long dialog: its body scrolls inside it, under a header that stays, as far as the window allows */
   tall?: boolean;
+  /** opens out of the button that opened it and closes back into it, as a Mac window does into the Dock */
+  genie?: boolean;
 }) {
   const t = useT();
   const titleId = useId();
   const panel = useRef<HTMLDivElement | null>(null);
   const reduce = useReduce();
+  const folds = genie && !reduce;
 
   useDialog(open, onClose, panel);
+  useGenie(open, folds, panel);
 
   /* Portalled: `fixed` resolves against the nearest transformed ancestor, and
      every card in this app sits inside a Framer Motion element — so an in-place
@@ -73,12 +108,15 @@ export function Modal({
             aria-modal="true"
             aria-labelledby={titleId}
             style={{ width: '100%', maxWidth: width }}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.985 }}
+            // a genie window is drawn in and out by its picture: the window itself only appears and goes
+            initial={folds ? false : reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
+            exit={folds ? { opacity: 0, transition: { duration: 0 } } : reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99 }}
             transition={T.swap}
             className={cn(
-              'sheet relative z-10 overflow-hidden rounded-card',
+              // clip, not hidden: a box that hides overflow can still be scrolled by focus, and a field placed outside
+              // a tall dialog's scrolling body once scrolled the whole sheet out of sight; a clipped box never scrolls
+              'sheet relative z-10 overflow-clip rounded-card',
               // the window's height less the wrapper's padding above and below it
               tall && 'flex max-h-[calc(100dvh-3.5rem)] flex-col sm:max-h-[calc(100dvh-6rem)]',
             )}

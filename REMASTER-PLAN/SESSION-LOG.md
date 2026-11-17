@@ -8153,3 +8153,122 @@ entries:
       The owner's standing word is no agents unless he grants them, and a setting of the app is not his word.
     evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the session.
 ```
+
+## 2026-11-17 · claude/publish-options · Each platform's own options in a window of three steps that folds out of its button, and a scheduler in the Worker's minute
+
+```yaml
+entries:
+  - kind: decision
+    what: Every platform's publish fields became one catalogue with three states, built, soon and not-in-api.
+    why: >-
+      The owner asked for every field of every platform, Facebook's whole list first. A field that only a
+      platform's own app has must be said plainly, never drawn as a control that does nothing, and one source
+      keeps the window, the server's schema and the locked previews of the seven platforms not built from
+      disagreeing.
+    evidence: >-
+      app/src/lib/publishing/options/catalogue.ts and catalogue.test.ts (a platform not built has no built
+      field); docs/research/publish-options-by-platform.md, read from each platform's own pages.
+  - kind: decision
+    what: Instagram's schedule is held by the control plane and started by the Worker's minute, while Meta holds a Facebook one.
+    why: >-
+      Instagram's API schedules nothing, and the owner chose to build our own scheduler. Meta holds a scheduled
+      Facebook Reel itself, so it is never asked about before its time. The minute and its queue already exist
+      for the health check; one more kind of message costs less than a new store, and runEach keeps one job's
+      failure from stopping the other.
+    evidence: >-
+      lib/publishing/scheduler.ts, lib/live/publishing-dispatch.ts, lib/live/minute.ts, worker/index.ts
+      (splitQueued); scheduler.test.ts 11 tests, route.test.ts 8 tests.
+  - kind: rejected
+    what: A Durable Object alarm per scheduled Reel.
+    why: >-
+      Exact to the second, but a new store of state for what a minute's plan and the existing queue already do,
+      and a minute's lateness is acceptable for a scheduled post.
+    evidence: ADR-117, alternatives.
+  - kind: decision
+    what: A row a platform holds is claimed by a conditional update on updated_at before Meta is asked.
+    why: >-
+      The page's poll and the minute can read the same row in the same second. Without the claim both would ask
+      Meta and both could act on the answer, publishing a finished container twice or writing one result twice.
+      The same touch moves the row to the back of the minute's line, so a busy row cannot starve the others.
+    evidence: >-
+      lib/publishing/publications.ts claimCheck; publish-actions.test.ts, the race test that writes between the
+      read and the claim (beforeWrite).
+  - kind: mistake
+    what: The first publish window drew every account's fields one under another, and the owner rejected it.
+    why: >-
+      I read "every option" as every option on the screen at once. At 720 px it was a long scroll where the eye
+      loses which account a field belongs to, and he called it unprofessional, annoying and long. ME-130.
+    evidence: the owner's message of 2026-11-17 with a screenshot of the first window; ISSUES ME-130.
+  - kind: decision
+    what: The window was rebuilt as three steps with a row of tabs, one account's options at a time and a folded Advanced.
+    why: >-
+      The owner named YouTube's upload steps, a compact row of platforms, and a collapsed area for the
+      professional options. Choosing a tab changes nothing; the account's own switch decides whether the clip goes
+      there, so looking at an account can never publish to it.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publish/ (stepper, platform-bar, advanced, review); the UI gate's dialogs
+      group, 32 dialogs, 0 findings.
+  - kind: mistake
+    what: The first genie was a staircase and the second broke between its keyframes.
+    why: >-
+      A uniform scale per strip cannot follow a funnel, so the window became steps. Then WAAPI keyframes of
+      projective matrices were trusted to blend, and checked only at the keyframes, where they are exact. A
+      browser decomposes two matrix3d values instead of blending them, so the strips flew off the funnel between
+      two. ME-131 and the trap in ISSUES section 3.
+    evidence: >-
+      frames sampled at 110, 250 and 370 ms; a probe test tagged DEBUG-g3n1 showed the pure geometry exact at
+      every t, and was deleted after.
+  - kind: decision
+    what: The genie warps each strip with its exact homography on every animation frame.
+    why: >-
+      Only an exact warp per frame keeps the strips on the funnel. Only transform changes, so each frame is a
+      composite; the picture of the window is inert, hidden from assistive technology, without ids, names or blur,
+      and nothing folds under reduced motion.
+    evidence: lib/genie.ts and genie.test.ts (9 tests); components/motion/genie.ts; Modal genie.
+  - kind: mistake
+    what: Moving isFailure to action-result while leaving a re-export of it in engines/access.ts broke next build.
+    why: >-
+      Typecheck and the tests passed; only the build of the server actions failed, with Export isFailure is not
+      defined. Every caller now imports it from lib/action-result. ME-132 and the trap in ISSUES section 3.
+    evidence: next build output before the fix; ten callers changed; the comment in engines/access.ts.
+  - kind: decision
+    what: The words are per platform, so two Pages chosen together share them, registered as W-94 and not built per account.
+    why: >-
+      The request carries one set of words per platform and the owner has one Page today. Words per account would
+      double the request and the window for a case nobody has yet.
+    evidence: workflows/publish/draft.ts buildRequest; ISSUES W-94.
+  - kind: decision
+    what: The new calls stay on Graph API v25.0, and the gap with the v27.0 pages they were read from is W-95.
+    why: >-
+      A version bump touches every Meta call already proven live, the Page Reel and the Instagram container. It
+      belongs in a change of its own once the first live publish shows whether v25.0 takes the new fields.
+    evidence: lib/meta/graph.ts GRAPH_VERSION; ISSUES W-95.
+  - kind: measurement
+    what: Every gate passed on this branch's tree before the commit.
+    why: >-
+      A UI change is checked by the UI gate before it merges (ME-126). Vitest 137 files and 1346 tests, the 12
+      new files 153 tests; tsc, lint and the Worker's types clean; next build exit 0; no dead class; the UI gate
+      on a production build with the ui.yml placeholders found nothing in any group.
+    evidence: >-
+      ui:check per group, pages 584, contrast 292, motion 6, dialogs 32, menus 4, sheets 4, each 0 findings;
+      vitest run on the new files, 12 passed, 153 passed.
+  - kind: decision
+    what: Migration 0023 was proven on the SQL harness and not applied to production.
+    why: >-
+      Production writes need the owner's word for each migration, named to him first, and it must land before
+      the deploy that reads it. INF-22 holds it with the two Meta permissions only he can add.
+    evidence: src/test/sql/publication-options.test.ts; ISSUES INF-22.
+  - kind: deviation
+    what: The owner's new request mid-turn, a master prompt for a 3D clay-morph icon, was answered inline instead of handing this task off.
+    why: >-
+      The app's rule hands the task in progress to its own session when a message about something else arrives.
+      The answer was writing alone, with no tool call, while this task was uncommitted with the UI gate running
+      in this worktree; a fresh worktree would have needed an install, a build and a new graph, and the owner's
+      standing word is to work inline.
+    evidence: the turn of 2026-11-17 evening; no session started.
+  - kind: decision
+    what: No agent or workflow was started for this.
+    why: >-
+      The owner's standing word is no agents unless he grants them, and a setting of the app is not his word.
+    evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the session.
+```
