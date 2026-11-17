@@ -8074,3 +8074,82 @@ entries:
       probe read the same there as on next dev.
     evidence: npm run typecheck; npx vitest run; repro-lts.mjs; run-ui-check.mjs dialogs and pages.
 ```
+
+## 2026-11-17 · claude/lts-platforms-live · Long to Shorts' platform page goes live with its fix, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Pull request 33 was merged and deployed once its five checks had passed.
+    why: >-
+      The owner answered «آه، ادمج وانشر» to merging and deploying once the checks were done. All five had
+      passed (verify in 4 min 30 s) and GitHub read the pull request as clean. Main had not moved since 4edd26f,
+      so the merge commit's tree is the one the checks ran on, and main's own CI passed on it.
+    evidence: >-
+      gh pr checks 33 (5 pass); gh pr view 33 (MERGEABLE and CLEAN, then merged at 14:19:53 UTC as e72bb21); git
+      fetch (4edd26f..e72bb21); gh run list on main (CI 44101926896 success on e72bb21).
+  - kind: measurement
+    what: The release smoke read 5 of 20 before the upload.
+    why: >-
+      The fifteen that failed are the ones that tell this release apart, namely the commit on both hosts, the
+      thirteen pictures and six logos (404 before), the page's new words and the old ones, and the platform colours
+      and the reveals' list of glass in the stylesheet. The five that held are the ones any release keeps.
+      Production read 518e450 on both hosts.
+    evidence: the scratchpad's smoke-adr116.mjs, run with e72bb21 while the Deploy was in its UI gate.
+  - kind: measurement
+    what: The Deploy passed every gate, uploaded the Worker and failed at the routes, the seventh time.
+    why: >-
+      Run 44101949738. Tests, types, lint, the build, dead classes, and the UI gate on the Worker that ships with
+      no finding in its six groups (pages 584 in 648 s, contrast 292 in 575 s, motion 6, dialogs 32, menus 4,
+      sheets 4), 23 min 56 s; the job took 27 min 11 s of its 55. Wrangler uploaded the Worker and its triggers,
+      and the routes call answered No access to the specified resource (INF-19). The Room warning stood in the
+      log again (W-85).
+    evidence: gh run view 44101949738, its steps with their times and the failed step's log.
+  - kind: measurement
+    what: The smoke read 20 of 20 after the upload, and the Deploy's own four questions passed by hand.
+    why: >-
+      Both hosts name e72bb21; the thirteen Blender pictures and six logos answer 200 with their type, their first
+      bytes and the committed size; the new words are in the scripts the sign-in page loads and the old ones are
+      gone; the stylesheet registers the platform colours and names .surface-paper in the reveals' list of glass.
+      The Deploy's red end skipped its smoke, so its questions on robots.txt, X-Robots-Tag and www were asked by
+      hand.
+    evidence: smoke-adr116.mjs e72bb21 (20 of 20); smoke-seo.mjs (4 of 4).
+  - kind: decision
+    what: The board's frame-14 note was sent only after the smoke passed.
+    why: >-
+      Its text says the page is on production, and it was written before the Deploy; sent earlier, it would have
+      been false for half an hour, or for good had the Deploy stopped at the gate again. The owner's rule is that
+      what is built is marked on the board.
+    evidence: canvas_update_from_svg on the note's textArea (0 created, 1 updated).
+  - kind: decision
+    what: The production evidence goes on a branch of its own and a pull request, as the releases before it did.
+    why: >-
+      The records can only be written once the Deploy has answered, after pull request 33 is merged. The last two
+      such pull requests (22 and 24) touched documents only and passed the push gate, so a session block's new
+      heading is expected to move the graph's stamp (the §3 trap with graphify).
+    evidence: >-
+      git diff --stat 8a0cbf8 6a18fe7 and bbed23d e794682 (documents only); the -live sessions of 2026-11-15 and
+      2026-11-16 in this log.
+  - kind: decision
+    what: The overview's gates name the two new guards, and its note on the dead-class gate is back beside it.
+    why: >-
+      Its gates section said the migration tests were the only check that catches a Tailwind class outside a
+      replaced scale, which CLAUDE.md gives to check-dead-classes.mjs. The two guards from CL-119 and CL-120 run
+      inside npm test and npm run lint, so the section was not wrong without them, but it is where a reader looks
+      for what fails a build.
+    evidence: docs/MASTER_OVERVIEW.md section 5; CLAUDE.md on the token bridge (check-dead-classes.mjs is the only gate).
+  - kind: mistake
+    what: A draft line in W-84 compared today's gate with runs it said had 28 dialogs; their logs say 32.
+    why: >-
+      The 28 was the dialog count of the deploy of 2026-11-15, carried from memory into a comparison with the two
+      deploys of 2026-11-16. Reading those two runs' own logs before committing showed the same checks in all
+      three (584 pages, 292 contrast, 32 dialogs), so the line now says the same checks took 29 min 52 s, 27 min
+      1 s and 23 min 56 s. Caught before the commit, and written into ME-10, whose lesson it repeats.
+    evidence: gh run view 43790747586 and 43868476723 --log (dialogs 32 checked in both); ISSUES ME-10 and W-84.
+  - kind: decision
+    what: The session's multi-agent setting did not start a workflow for this.
+    why: >-
+      What followed the merge was a Deploy to wait for, two smoke scripts, one note on the board and the records.
+      The owner's standing word is no agents unless he grants them, and a setting of the app is not his word.
+    evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the session.
+```
