@@ -8032,3 +8032,45 @@ entries:
       sheets groups were not rerun here: they had found nothing, and the Deploy runs them on the build that ships.
     evidence: run-ui-check.mjs dialogs and pages against next start with the ui.yml placeholders.
 ```
+
+## 2026-11-17 · claude/lts-gate-fix · A reader who asked for less motion fetches one platform's pictures, and the push gate's stamp
+
+```yaml
+entries:
+  - kind: mistake
+    what: Ran graphify update before the commit, though the §3 trap says after.
+    why: >-
+      memory:strict reported the graph one commit behind (the merge commit), and I updated it to make the check pass
+      before committing; after the commit the graph matched the code, graphify wrote nothing (not even with --force),
+      its stamp stayed on the commit before, and the pre-push hook stopped the push.
+    evidence: ISSUES ME-129; the §3 row on graphify and the push gate; graphify update . --force, "outputs left untouched".
+  - kind: rejected
+    what: Deleting GRAPH_REPORT.md or editing its stamp to let the push through.
+    why: >-
+      The §3 trap names deleting the report as success by hiding the evidence, and an edited stamp is the same thing;
+      the trap's own way out is a commit with a real change to the code, with graphify run after it.
+    evidence: ISSUES §3, graphify and the push gate.
+  - kind: measurement
+    what: The switch to useReduce() made a reader who asked for less motion fetch the next platform's pictures.
+    why: >-
+      On the first commit moving is the server's guess, so useReached() asked for Instagram's hero and stack
+      pictures, 63,640 bytes, which that reader never sees; a browser probe counted five pictures from two platforms
+      under reduced motion before the change.
+    evidence: images-lts.mjs against next dev, before and after.
+  - kind: decision
+    what: The next platform's pictures wait a quarter of the dwell and are fetched only while the page still moves.
+    why: >-
+      A timer outlives the first commit, so under reduced motion its cleanup clears it when moving turns false, and a
+      moving page still has three seconds to fetch the pictures before the first swap at four. A named helper keeps
+      the set the same object when nothing is new, so React keeps its render.
+    evidence: >-
+      art.tsx PRELOAD_NEXT_AFTER_MS and withPlatforms; images-lts.mjs, three pictures from one platform under reduced
+      motion and five from two without it.
+  - kind: measurement
+    what: The checks pass with the preload change.
+    why: >-
+      Typecheck, lint and 1,217 tests pass; the loop that loads the page as the gate does still finds nothing, and the
+      UI gate on a production build of this commit checked 32 dialogs and 584 pages with no findings; the picture
+      probe read the same there as on next dev.
+    evidence: npm run typecheck; npx vitest run; repro-lts.mjs; run-ui-check.mjs dialogs and pages.
+```
