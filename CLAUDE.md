@@ -299,7 +299,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   The success ink is `#08613F` since the glass went clear.
 - **Every material has two fallbacks in ONE block each** (bottom of `globals.css`):
   `@supports not (backdrop-filter)` → solid white; `prefers-reduced-transparency` → solid white,
-  no blur, no field. Add a material → add it to both lists.
+  no blur, no field. Add a material → add it to both lists, and a material that blurs to the reveals' list of glass too (the seven `:is(.card, …)` of "reveals fade their parts"); `globals.test.ts` fails on any of the three missing (`ME-127`).
 - **Type ladder (named steps, not Tailwind's):** `xs` 11.5 · `sm` 12.5 · `body` 13.5 · `card`
   14.5 · `sub` 15.5 · `lead` 16.5 · `stat` 18 · `tile` 20 · `page` 24 · `hero` 26 · `kpi` 32 ·
   `display` 38; mono `mono-xs|sm|lg`; `.eyebrow` for label caps (no tracking in Arabic).
@@ -308,7 +308,7 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   better on every stop of the flow); secondary = glass capsule (`Button` `outline`); press =
   `active:scale-[0.97]`, never a translate. Fields: `inputClass` (white 70%, ink hairline).
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
-  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. An exit is the
+  same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. A render that branches on it reads `useReduce()` (`components/motion/reduce.ts`), never framer-motion's `useReducedMotion()`, which is `null` on the server and the real value on the client's first render (React #418, `ME-128`); ESLint refuses that import. An exit is the
   one other curve, `EASE_EXIT` (accelerating away), and only on the site's stage.
 - **Two reveal modes, one component (ADR-088):** the dashboard is **quiet** (`Reveal*` arrive once, 12px, and stay); the
   public site is a **stage** (`RevealStage` in `(site)/layout.tsx`): on a desktop with a pointer and motion allowed,

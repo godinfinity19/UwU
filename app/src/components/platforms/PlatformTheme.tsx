@@ -1,11 +1,11 @@
 'use client';
 
-import { useReducedMotion } from 'framer-motion';
 import Image from 'next/image';
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { PLATFORM_DWELL_MS, PLATFORM_IDS, PLATFORMS, nextPlatform, platformStyle, type PlatformId } from '@/lib/platforms/brand';
+import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
 /**
@@ -43,7 +43,9 @@ function usePageVisible(): boolean {
 }
 
 export function PlatformTheme({ children, className }: { children: ReactNode; className?: string }) {
-  const canMove = !(useReducedMotion() ?? false);
+  // what the tile renders (a button, or a plain tile) and the picture's float branch on this, so it must agree
+  // with the server's render on the first client render: useReduce() reads the preference one commit later
+  const canMove = !useReduce();
   const visible = usePageVisible();
   const [current, setCurrent] = useState<PlatformId>(PLATFORM_IDS[0]);
   const [paused, setPaused] = useState(false);

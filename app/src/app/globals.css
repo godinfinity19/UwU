@@ -980,7 +980,9 @@
 
 /* ══════════════════════════════════════════════════════════════════════════
    FALLBACKS — one block each, every material at once.
-   Add a material above → add it to both lists below.
+   Add a material above → add it to both lists below, and a material that
+   blurs to the reveals' list of glass too (REVEALS FADE THEIR PARTS, the
+   seven `:is(.card, …)`): `globals.test.ts` holds all three.
    ══════════════════════════════════════════════════════════════════════════ */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .surface-card,
@@ -1133,11 +1135,11 @@
    lifted to 1. The UI gate fades every reveal halfway and checks that no pane
    sits under a fading box and that nothing is left unfaded.
    ══════════════════════════════════════════════════════════════════════════ */
-:where([data-reveal]:not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))) {
+:where([data-reveal]:not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))) {
   opacity: var(--reveal, 1);
 }
-:where([data-reveal]:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur']))
-  :is(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur']), :not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))):not([data-reveal]:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])) :is(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur']), :not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))) *)) {
+:where([data-reveal]:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur']))
+  :is(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur']), :not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))):not([data-reveal]:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur'])) :is(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur']), :not(:has(:is(.card, .glass, .surface-card, .surface-chrome, .surface-sidenav, .sheet, .surface-paper, .scrim-dialog, .on-ink, [class*='backdrop-blur'])))) *)) {
   opacity: var(--reveal, 1);
 }
 

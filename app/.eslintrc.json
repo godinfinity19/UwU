@@ -1,6 +1,24 @@
 {
   "extends": "next/core-web-vitals",
   "rules": {
-    "no-console": ["warn", { "allow": ["warn", "error"] }]
-  }
+    "no-console": ["warn", { "allow": ["warn", "error"] }],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "framer-motion",
+            "importNames": ["useReducedMotion"],
+            "message": "Branch a render on useReduce() from @/components/motion/reduce: framer-motion's hook reads the media query during render, so the server and the first client render disagree (React #418, ISSUES ME-128)."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/components/motion/reduce.ts"],
+      "rules": { "no-restricted-imports": "off" }
+    }
+  ]
 }
