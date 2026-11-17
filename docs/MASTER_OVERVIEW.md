@@ -29,6 +29,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            workflows, one row each; workflows/long-to-shorts/ is that workflow's own page (a
                            band, four tabs, the setup window in five steps, the started state, History with a
                            window per video; workflows/clips/ redirects to it), its rules in setup-model.ts;
+                           it wears six platforms in turn (src/lib/platforms/brand.ts, src/components/platforms/,
+                           ADR-116), its pictures Blender renders from app/scripts/lts-art/ with the logo laid
+                           on a plate the render measured (lts-art.json);
                            publishing/ is the platforms grid with a manage window per connected platform;
                            the first-open tour of a workflow's page is one component, src/components/tour/
     api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105)

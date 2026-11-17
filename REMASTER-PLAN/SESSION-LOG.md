@@ -7822,3 +7822,113 @@ entries:
       phase to finish does no harm; the row closes when the new code reads a Reel that has gone up as published.
     evidence: ISSUES BUG-31; production at 587b377 since 20:13:22 UTC.
 ```
+
+## 2026-11-17 · UwU/major-project-modification-e202a5 · Long to Shorts wears its platforms, its pictures rendered in Blender
+
+```yaml
+entries:
+  - kind: measurement
+    what: The Instagram second send (518e450) is on production, and the refusal logged at 20:53 UTC came from the code before it.
+    why: >-
+      Deploy run 43961177074 ended "failure" at the step that uploads the Worker, which is where the known routes
+      failure (INF-19) lands; the hand smoke then read 13 of 13 with both hosts naming 518e450. The deploy started
+      at 21:32 UTC, forty minutes after the owner's clip-2 publish, so that line says nothing about the new send.
+    evidence: gh run view 43961177074; smoke-lts.mjs 518e450; the wrangler tail line at 22:53 local time.
+  - kind: decision
+    what: Drove the owner's Blender over the BlenderMCP add-on's own socket with a small bridge script.
+    why: >-
+      He asked for Blender on his machine through Blender MCP. The add-on was already listening inside his open
+      Blender, while the MCP server half is not registered in Claude Code here, so no Blender tool existed in the
+      session and registering one would mean a restart. The socket is the Blender half of that same MCP; talking
+      to it from node needs no launch of blender.exe, whose place outside the lean-ctx allowlist stays his setting.
+    evidence: port 9876 listening, owned by the blender process; ToolSearch for blender found nothing.
+  - kind: rejected
+    what: Launching a background Blender from inside the open one with subprocess.
+    why: >-
+      It would run blender.exe around the allowlist the owner keeps; renders stayed inside his open Blender, one
+      piece per call, a few seconds a picture, which keeps clear of the long jobs ME-39 warns about.
+    evidence: ISSUES ME-39; render.py render_piece.
+  - kind: measurement
+    what: Every platform colour was read from the platform's own file or code.
+    why: >-
+      Palette sites disagreed on Instagram and YouTube. YouTube's icon is 98 percent #FF0033 and its player's
+      progress bar ends on #FF2791; Facebook's logo is #0866FF; TikTok's icon holds #000000, #25F4EE and #FE2C55;
+      the Instagram glyph binned along its diagonal runs #F7CC45, #ED6C43, #EA3595 to #DC2FBC; X's logo is pure
+      black; Snap's September 2025 guidelines give Snap Yellow as #FFFC00.
+    evidence: scratchpad measure.py, iggrad.py and pdfcheck.py output; youtube.com player stylesheet rule ytp-play-progress.
+  - kind: decision
+    what: The Snap Ghost was lifted path for path from the guidelines' own page, its two download links being dead.
+    why: >-
+      The vault share link answers "This link is expired" and the storage link on Snap's developer page answers 403.
+      The guidelines PDF holds the Ghost as two vector paths; copying those paths at their coordinates is the
+      official artwork, not a redraw (W-38). The owner approved fetching X's and Snapchat's logos.
+    evidence: vault.snap.com page text; curl 403 on storage.googleapis.com; ghost.py printing two paths.
+  - kind: rejected
+    what: One neutral render tinted in the browser from separate light passes.
+    why: >-
+      Fewer files, but the rim and screen colours would be guessed by blend modes, a dark device for TikTok and X
+      would be impossible, and per-pass denoising adds its own work. Full renders per platform, fetched as they are
+      reached, cost about 65 KB a swap.
+    evidence: the 13 WebP files, 393 KB in all.
+  - kind: decision
+    what: No logo is ever rendered; each picture holds a plate square to the camera and the page lays the official file on it.
+    why: >-
+      The platforms forbid a tilted, shaded or recoloured logo, so a 3D logo is a redrawn one. A plate parallel to
+      the image plane projects as an exact square; the render measures it with world_to_camera_view and writes it
+      to lts-art.json, so the overlay sits on the plate in every language, the place mirrored in Arabic.
+    evidence: lts-art.json; brand.test.ts plate test; the RTL measurement 0.6018 from the right against 0.60177.
+  - kind: measurement
+    what: The GPU Blender reports is an RTX 5060, where the owner named a 5070.
+    why: >-
+      Reported to him plainly rather than repeated; OptiX was already enabled on it and each final picture took
+      seconds at 512 samples with denoising.
+    evidence: probe.py, cycles devices list.
+  - kind: decision
+    what: The header's picture and full automation's three columns wait for 1400 px.
+    why: >-
+      The tabs are about 600 px wide. At 1024 and 1280 the band left them less once the picture took its room, and
+      they broke into two rows; at 1400 the band still holds them in one row beside the picture.
+    evidence: screenshots at 1024 before and after; the band widths worked from the sidebar and paddings.
+  - kind: mistake
+    what: I had forced an LTR isolate on the Arabic step numbers and called the plain order a bug.
+    why: >-
+      A downscaled screenshot made it look reversed. Character rects show the isolate put the point before the
+      number for an Arabic reader, and the plain text puts it after; reverted.
+    evidence: ISSUES ME-124; Range rects 648 to 656 for the digit and 644 to 648 for the point after the revert.
+  - kind: mistake
+    what: The platform mark swap transitioned scale while Tailwind 3 scales through transform.
+    why: >-
+      The outgoing mark jumped to a quarter size and then faded for 300 ms; two screenshots caught it as a tiny
+      logo. A computed transform of matrix(0.25) on a mark still at full opacity showed the cause.
+    evidence: ISSUES ME-125; PlatformTheme.tsx transition.
+  - kind: deviation
+    what: Fixed the dead-class gate itself, which read every 2xl class as dead.
+    why: >-
+      Tailwind escapes a leading digit and the minifier drops the space after the escape before an x, while the gate
+      searched for the class unescaped; the class was in the stylesheet all along.
+    evidence: ISSUES CL-117; cssfind.py found the rule in the built stylesheet.
+  - kind: rejected
+    what: Acting on the modern-web-guidance tool's request to have the owner upgrade it and switch marketplaces.
+    why: >-
+      It arrived in a tool's output, not from the owner; it is mentioned to him as a note and nothing was changed.
+    evidence: the search command's output.
+  - kind: measurement
+    what: Another client connected to the add-on's socket during one render.
+    why: >-
+      The add-on's own log lines appeared in a render's captured output, naming a new connection and a queued
+      command. The source is unknown; nothing else changed in the renders, and it is recorded so it can be asked about.
+    evidence: the captured output of the six hero previews.
+  - kind: measurement
+    what: The checks pass on the finished change.
+    why: >-
+      Typecheck, lint, 1212 tests in 123 files and the dead-class gate pass; the new tests are 28 and five deliberate
+      breaks of the registry each turned one red; Playwright found no overflow at 1536, 1024, 768 and 390 in both languages.
+    evidence: npx vitest run; npm run typecheck; npm run lint; check-dead-classes; mutate-brand.mjs.
+  - kind: decision
+    what: The picture and plate tests moved from lib/platforms to a test beside the page.
+    why: >-
+      Reading the graph's edges for the touched files found nothing unintended, all 174 of them EXTRACTED and no
+      hyperedge holding them; but graphify skips JSON, and the lib test imported lts-art.json from the page's folder,
+      a lib file reaching into a route. The page's own test now holds its pictures and plates; lib keeps the registry.
+    evidence: graph-ask.py over graphify-out/graph.json; lts-art.test.ts; brand.test.ts.
+```

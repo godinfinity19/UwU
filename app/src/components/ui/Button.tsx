@@ -6,13 +6,19 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 import { Icon, type IconName } from '@/components/ui/Icon';
 
-type Variant = 'solid' | 'outline' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
-type Size = 'lg' | 'md' | 'sm' | 'xs';
+type Variant = 'solid' | 'ink' | 'outline' | 'ghost' | 'onInk' | 'onInkSolid' | 'danger';
+type Size = 'xl' | 'lg' | 'md' | 'sm' | 'xs';
+/** `capsule` everywhere; `tile` is a workflow page's rounded rectangle, after the owner's frame-14 design. */
+type Shape = 'capsule' | 'tile';
 
 const base =
-  'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full border font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-brand disabled:pointer-events-none disabled:opacity-45';
+  'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap border font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-brand disabled:pointer-events-none disabled:opacity-45';
+
+const shapes: Record<Shape, string> = { capsule: 'rounded-full', tile: 'rounded-in' };
 
 const sizes: Record<Size, string> = {
+  /** a workflow page's one action, the height of its tall field */
+  xl: 'h-14 px-7 text-sub font-semibold',
   /** the first screen's two actions — the only place a control is this large */
   lg: 'h-[48px] px-6 text-sub font-semibold',
   md: 'h-[38px] px-5 text-body',
@@ -30,6 +36,9 @@ const sizes: Record<Size, string> = {
 const variants: Record<Variant, string> = {
   solid:
     'brand-fill border-transparent active:scale-[0.97]',
+  /* the ink capsule — a workflow page's one action, after the owner's frame-14 design (2026-11-16):
+     white words on the ink, 19:1, where that page's own colour belongs to the platform it shows */
+  ink: 'border-transparent bg-ink-900 font-semibold text-white shadow-card hover:bg-ink-700 active:scale-[0.97]',
   outline:
     'border-white/70 bg-white/55 text-ink-700 shadow-hair backdrop-blur-glass hover:bg-white/75 hover:text-ink-900 active:scale-[0.97]',
   ghost: 'border-transparent bg-transparent text-ink-700 hover:bg-white/60 hover:text-ink-900 active:scale-[0.97]',
@@ -41,24 +50,28 @@ const variants: Record<Variant, string> = {
 type Common = {
   variant?: Variant;
   size?: Size;
+  shape?: Shape;
   icon?: IconName;
   iconAfter?: IconName;
   className?: string;
   children?: ReactNode;
 };
 
+const iconSizeOf = (size: Size): number => (size === 'xl' || size === 'lg' ? 17 : size === 'md' ? 15 : 13);
+
 export function Button({
   variant = 'outline',
   size = 'md',
+  shape = 'capsule',
   icon,
   iconAfter,
   className,
   children,
   ...rest
 }: Common & ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> }) {
-  const iconSize = size === 'lg' ? 17 : size === 'md' ? 15 : 13;
+  const iconSize = iconSizeOf(size);
   return (
-    <button type="button" className={cn(base, sizes[size], variants[variant], className)} {...rest}>
+    <button type="button" className={cn(base, shapes[shape], sizes[size], variants[variant], className)} {...rest}>
       {icon ? <Icon name={icon} size={iconSize} /> : null}
       {children}
       {iconAfter ? <Icon name={iconAfter} size={iconSize} /> : null}
@@ -70,18 +83,19 @@ export function ButtonLink({
   href,
   variant = 'outline',
   size = 'md',
+  shape = 'capsule',
   icon,
   iconAfter,
   className,
   children,
   ariaLabel,
 }: Common & { href: string; ariaLabel?: string }) {
-  const iconSize = size === 'lg' ? 17 : size === 'md' ? 15 : 13;
+  const iconSize = iconSizeOf(size);
   return (
     <Link
       href={href}
       aria-label={ariaLabel}
-      className={cn(base, sizes[size], variants[variant], className)}
+      className={cn(base, shapes[shape], sizes[size], variants[variant], className)}
     >
       {icon ? <Icon name={icon} size={iconSize} /> : null}
       {children}

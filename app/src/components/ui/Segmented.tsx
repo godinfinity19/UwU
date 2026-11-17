@@ -6,13 +6,34 @@ import { useId, useRef, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
+import { Icon, type IconName } from '@/components/ui/Icon';
 
 export type SegItem<T extends string> = {
   key: T;
   label: string;
+  /** shown before the label by the `page` look */
+  icon?: IconName;
   /** rendered as a dashed outline + a hint that clicking repairs instead of filters */
   disabledReason?: string;
 };
+
+/**
+ * `filter` is the small capsule row that narrows a list. `page` is a page's own tabs, after the owner's frame-14
+ * design (2026-11-16): a white paper bar, an icon and a word for each tab, the open one in ink.
+ */
+type Look = 'filter' | 'page';
+
+/**
+ * The `page` look: the radii are concentric, the open tab's 14 inside the bar's 20 with 6 between them. The bar sits
+ * inside a band of glass, so it is a white tile with no blur of its own (a pane inside a pane is a tile).
+ */
+const PAGE = {
+  bar: 'gap-1 rounded-card bg-white/90 p-1.5 shadow-hair ring-1 ring-[color:var(--paper-line)]',
+  item: 'flex items-center gap-2.5 rounded-lg px-4 py-3 text-sub font-medium sm:px-6',
+  on: 'text-white',
+  off: 'text-ink-700 hover:bg-ink-50 hover:text-ink-900',
+  pill: 'rounded-lg bg-ink-900 shadow-card',
+} as const;
 
 /**
  * One tablist implementation for the whole product (hero state preview, Ideas /
@@ -25,6 +46,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   tone = 'paper',
+  look = 'filter',
   size = 'md',
   grow = true,
   className,
@@ -35,6 +57,7 @@ export function Segmented<T extends string>({
   onChange: (next: T) => void;
   label: string;
   tone?: 'paper' | 'ink';
+  look?: Look;
   size?: 'md' | 'sm';
   grow?: boolean;
   className?: string;
@@ -81,13 +104,14 @@ export function Segmented<T extends string>({
     move(i, dir);
   };
 
+  const page = look === 'page';
   return (
     <div
       role="tablist"
       aria-label={label}
       className={cn(
-        'inline-flex gap-1 rounded-full border p-[3px]',
-        tone === 'ink' ? 'border-white/15 bg-white/10' : 'border-ink-150 bg-ink-100',
+        'inline-flex',
+        page ? PAGE.bar : cn('gap-1 rounded-full border p-[3px]', tone === 'ink' ? 'border-white/15 bg-white/10' : 'border-ink-150 bg-ink-100'),
         /* a filter row can carry six long labels — wrap rather than overflow the
            card, but never wrap when the control is stretched to a fixed width */
         grow ? 'w-full' : 'flex-wrap',
@@ -96,6 +120,13 @@ export function Segmented<T extends string>({
     >
       {items.map((item, i) => {
         const active = item.key === value;
+        const itemLook = page
+          ? cn(PAGE.item, active ? PAGE.on : PAGE.off)
+          : cn(
+              'rounded-full font-mono uppercase tracking-wider',
+              size === 'md' ? 'px-3 py-[6px] text-mono' : 'px-2 py-[5px] text-mono-sm',
+              active ? 'font-semibold text-ink-900' : tone === 'ink' ? 'text-white/60 hover:text-white' : 'text-ink-600 hover:text-ink-900',
+            );
         return (
           <button
             key={item.key}
@@ -110,29 +141,16 @@ export function Segmented<T extends string>({
             tabIndex={active ? 0 : -1}
             onKeyDown={(e) => onKeyDown(e, i)}
             onClick={() => onChange(item.key)}
-            className={cn(
-              'relative isolate rounded-full font-mono uppercase tracking-wider transition-colors duration-150 ease-brand',
-              size === 'md' ? 'px-3 py-[6px] text-mono' : 'px-2 py-[5px] text-mono-sm',
-              grow && 'flex-1',
-              active
-                ? tone === 'ink'
-                  ? 'font-semibold text-ink-900'
-                  : 'font-semibold text-ink-900'
-                : tone === 'ink'
-                  ? 'text-white/60 hover:text-white'
-                  : 'text-ink-600 hover:text-ink-900',
-            )}
+            className={cn('relative isolate transition-colors duration-150 ease-brand', itemLook, grow && 'flex-1')}
           >
             {active ? (
               <motion.span
                 layoutId={`seg-${groupId}`}
                 transition={T.med}
-                className={cn(
-                  'absolute inset-0 -z-10 rounded-full',
-                  tone === 'ink' ? 'bg-white' : 'bg-white shadow-hair',
-                )}
+                className={cn('absolute inset-0 -z-10', page ? PAGE.pill : cn('rounded-full', tone === 'ink' ? 'bg-white' : 'bg-white shadow-hair'))}
               />
             ) : null}
+            {page && item.icon ? <Icon name={item.icon} size={17} className="shrink-0" /> : null}
             {item.label}
           </button>
         );

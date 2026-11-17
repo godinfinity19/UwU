@@ -129,9 +129,15 @@ export function Field({
 }
 
 const FIELD_SURFACE =
-  'w-full rounded-in border border-ink-200 bg-white px-3 text-body text-ink-900 placeholder:text-ink-500 transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
+  'w-full rounded-in border border-ink-200 bg-white text-ink-900 placeholder:text-ink-500 transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20';
 
-export const inputClass = `h-[38px] ${FIELD_SURFACE}`;
+export const inputClass = `h-[38px] px-3 text-body ${FIELD_SURFACE}`;
+
+/**
+ * The tall field of a workflow page (the owner's frame-14 design): 56 high, its inline start left to the caller,
+ * who puts a mark there (`ps-14`). `cn` joins and never resolves a conflict, so each size is named once.
+ */
+export const tallInputClass = `h-14 pe-4 text-sub ${FIELD_SURFACE}`;
 
 /** The same field, as many lines as the text needs. */
-export const textareaClass = `min-h-28 resize-y py-2 ${FIELD_SURFACE}`;
+export const textareaClass = `min-h-28 resize-y px-3 py-2 text-body ${FIELD_SURFACE}`;
