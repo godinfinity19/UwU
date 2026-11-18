@@ -8595,3 +8595,84 @@ entries:
       never measured on; the gate measures every page at four widths in both languages, on a fresh build.
     evidence: UI_CHECK_ONLY pages, then contrast, against next start on port 3100 built with ui.yml's placeholders.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · The owner saw the picture and the shadows on production; the fix was made, not shipped
+
+```yaml
+entries:
+  - kind: measurement
+    what: Production answers e72bb21 on /api/health, the merge of pull request 33 deployed on 2026-11-17.
+    why: >-
+      The owner asked whether production had been deployed. The commit the Worker reports is the answer, not the
+      date of a fix; and every Deploy since 2026-11-13 ends red at the routes after the Worker uploads, so a red run
+      does not mean the old code is still live (INF-19).
+    evidence: curl dashboard.uwumat9.com/api/health; gh run list for deploy.yml, the last run 44101949738.
+  - kind: decision
+    what: Wrote no new code for the picture's place, and measured the fix of 2026-11-17 on the branch at his width.
+    why: >-
+      92875e0 closed exactly this (CL-121), with a test that reads every className, and removed the shadows; a second
+      fix would be a second answer to one question. At 1500 pixels the grid is 210, 490 and 310 pixels, the picture
+      in the first column beside the title and the steps under both.
+    evidence: Playwright at 1500 by 900 on design-preview/clips, the grid's children measured, a screenshot sent.
+  - kind: rejected
+    what: Merging the fix into main and running Deploy without the owner's word.
+    why: >-
+      A merge into main and a production deploy are his calls. The fix can ship alone, since it sits on main with one
+      docs commit and no migration, or with pull request 35, which needs migration 0023 first.
+    evidence: git log origin/main..92875e0 lists 3b67ef3 and 92875e0; no file under supabase/migrations between them.
+```
+
+## 2026-11-18 · claude/production-2026-11-18 · Production matches the commits, migrations first
+
+```yaml
+entries:
+  - kind: decision
+    what: Read the owner's reply as the word for all three migrations, both merges and the deploy.
+    why: >-
+      He asked to do the migration first and then every step to match the commits; matching the commits means
+      pull request 36 too, which reads 0024 and 0025, so the three migrations and both merges are one order.
+    evidence: the owner's reply of 2026-11-18, to do the migration first and every step to match the commits.
+  - kind: measurement
+    what: Before any migration, every new check was run against the rows already on production, and all passed.
+    why: >-
+      Adding a CHECK validates the rows already there, so a migration can fail half way on data nobody looked at.
+      Four publications, statuses failed and published, no id outside the wider shape, the longest caption 47
+      characters, two accounts on Facebook and Instagram.
+    evidence: execute_sql, read only, no token column selected; the old checks read from pg_constraint.
+  - kind: deviation
+    what: Applied each migration without its own begin and commit lines, the rest of the file unchanged.
+    why: >-
+      The migration tool runs each one in its own transaction and records it after; a commit inside would end that
+      transaction before the tool's own record.
+    evidence: apply_migration for 0023, 0024 and 0025; list_migrations shows all three after 0022.
+  - kind: measurement
+    what: After the migrations, the five columns, the seven platforms and no client grant were measured on production.
+    why: >-
+      A success from the tool says the statements ran; the columns, the check and the grants say what they did,
+      and the tables must stay the server's only (0020).
+    evidence: information_schema columns and role_table_grants, pg_get_constraintdef of the platform check.
+  - kind: decision
+    what: Checked that a platform without its app shows a sentence, not a connect button, before deploying five such platforms.
+    why: >-
+      None of the five apps or their values are on the Worker yet; a connect button that only answers not set up
+      would be a dead control on production.
+    evidence: publishing-view.tsx, the tile shows UNAVAILABLE_WORDS when its app is not available.
+  - kind: measurement
+    what: The deploy ended red at the routes after the upload, and the manual smoke went from 5 of 9 to 21 of 21.
+    why: >-
+      INF-19 for the eighth time; the health answer and the live pages are the proof the new bundle serves, so the
+      smoke read what this deploy changed, the legal text and the renders by their sizes, besides deploy.yml's four.
+    evidence: run 44285182866 on 2aad5de; curl of both health endpoints, five legal and FAQ pages, four renders.
+  - kind: rejected
+    what: Running the smoke as a script through the native shell after the command allowlist refused bash.
+    why: >-
+      That would route around the allowlist instead of living with it; the same checks ran inline as curl and grep,
+      which the allowlist admits.
+    evidence: the ctx_shell refusal of bash; the inline smoke in its place.
+  - kind: decision
+    what: The records went on a new branch from main, with the earlier local note cherry-picked, and wait there for the next code commit.
+    why: >-
+      The branch they were written on is merged; and a docs-only commit after the graph stops the push until a code
+      commit carries it (ME-139), so they are committed and named to the owner, not pushed by force.
+    evidence: claude/production-2026-11-18 from origin/main, 052f0a0 cherry-picked as 491a1f9.
+```

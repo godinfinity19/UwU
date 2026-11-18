@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
+### Deployed
+- **Production runs `2aad5de` (2026-11-18), at the owner's word («خلينا نعمل المجريشن الأول و نعمل كل الخطوات عشان نطابق الكوميتس»).** Migrations `0023_publication_options`, `0024_publishing_youtube_tiktok` and `0025_publishing_snapchat_x_pinterest` applied to production first, after the rows already there were checked against every new constraint; pull requests 35 (`84b70a3`) and 36 (`2aad5de`) merged; the Deploy workflow (run `44285182866`) passed every gate and uploaded the Worker, then failed at the routes as every run since 2026-11-13 (ISSUES `INF-19`); the manual smoke passed 21 of 21 (`/api/health` on both hosts, the legal text on five pages, the shadowless renders at their new sizes, the clips route refusing a stranger). What this put live: each platform's own options and the scheduler (ADR-117), YouTube, TikTok, Snapchat, X and Pinterest (ADR-118…ADR-121, each waiting for its app), the legal text (`PRD-24`), and Full automation's picture in its place with no shadow (`CL-121`).
+
 ### Added
 - **A clip is pinned on Pinterest as a video Pin with its cover, now, on the board chosen for each account (2026-11-18, ADR-121, ISSUES `INF-26`), in the owner's same order.**
   - **Pinterest** (`lib/pinterest/`, `channels/pinterest.ts`, `sign-in/pinterest.ts`, `/auth/pinterest/callback`): Pinterest's sign-in with the app's Basic header and a continuous refresh token replaced at each renewal; the clip streamed into Pinterest's own S3 bucket as a form at its declared length (`clipForm`), never held whole and never sent elsewhere; the media read every 4 seconds for at most 2 minutes; the Pin made with its cover as Base64. A Pin for later, or one without a cover, is refused before anything is claimed.
