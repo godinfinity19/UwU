@@ -138,17 +138,22 @@ export function warpOf(width: number, top: number, bottom: number, quad: Quad, o
 
 /** The most one frame may move the genie's clock: two frames of a 60 Hz screen. */
 export const GENIE_MAX_STEP_MS = 34;
-/** The most the genie's clock may fall behind the clock on the wall. */
-export const GENIE_MAX_LAG_MS = 160;
+/**
+ * The most the genie's clock may fall behind the clock on the wall: one stall of the screen, with room. A browser
+ * just started stops for 367 to 383 ms three frames into its first opening, while its graphics process draws a
+ * warped picture for the first time (measured 2026-11-18; a page loaded again in the same browser does not). Held
+ * to less than that, the clock caught the stall up at once and the opening jumped over a third of itself.
+ */
+export const GENIE_MAX_LAG_MS = 420;
 
 export type GenieClock = { readonly started: number; readonly last: number; readonly elapsed: number };
 
 /**
  * The genie's own clock. A window's picture is painted for the first time on its first frames, and those come late:
  * read against the clock on the wall, the motion would open already part of the way through, which is what the eye
- * calls catching. So a frame that comes late moves the motion one step, never a jump. That alone would play the
- * genie in slow motion over a hidden window wherever frames stay rare (a slow device, a window behind another), so
- * the motion is never allowed further behind the wall than a moment no eye misses.
+ * calls catching. So a frame that comes late moves the motion one step, never a jump: a stall is a pause, and the
+ * whole motion is drawn after it. That alone would play the genie in slow motion wherever frames stay rare (a slow
+ * device, a window behind another), so the motion is never allowed further behind the wall than one stall.
  */
 export const genieClock = {
   start: (now: number): GenieClock => ({ started: now, last: now, elapsed: 0 }),

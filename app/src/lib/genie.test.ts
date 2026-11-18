@@ -160,4 +160,15 @@ describe('genieClock', () => {
     for (const now of [400, 800, 1_200]) clock = genieClock.tick(clock, now);
     expect(clock.elapsed).toBe(1_200 - GENIE_MAX_LAG_MS);
   });
+
+  it('takes one stall of the screen as a pause, and skips nothing of the motion', () => {
+    // measured on a browser just started (2026-11-18): three frames into its first opening the screen stops for 367
+    // to 383 ms, while the graphics process draws a warped picture for the first time. Caught up at once, the
+    // opening jumped over a third of itself; the eye forgives a pause near the button, not that
+    let clock = genieClock.start(0);
+    for (const now of [17, 33, 50]) clock = genieClock.tick(clock, now);
+    const before = clock.elapsed;
+    clock = genieClock.tick(clock, 50 + 383);
+    expect(clock.elapsed - before).toBe(GENIE_MAX_STEP_MS);
+  });
 });
