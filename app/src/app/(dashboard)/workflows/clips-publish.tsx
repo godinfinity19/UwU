@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
+import { UndoButton } from '@/components/ui/UndoButton';
 
 import { useClipsSource } from './clips-source';
 import type { RunPublishing } from './publish-actions';
@@ -172,9 +173,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
       <div className="sheet-note flex w-full flex-col gap-1.5 p-2">
         <p className="text-ink-800">{t('pub.cancel.confirm')}</p>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="danger" aria-disabled={pending || undefined} onClick={pending ? undefined : callOff}>
-            {t('pub.cancel.yes')}
-          </Button>
+          <UndoButton label={t('pub.cancel.yes')} doneLabel={t('undo.cancelled')} icon="close" tone="danger" context={name} disabled={pending} onCommit={callOff} />
           <Button ref={keep} size="sm" variant="ghost" onClick={() => setAsking(false)}>
             {t('pub.cancel.no')}
           </Button>

@@ -1,22 +1,27 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 
 import { cn } from '@/lib/cn';
+import { LOCALES, LOCALE_META } from '@/lib/i18n';
 import { EASE } from '@/lib/motion';
 import type { MemberRole } from '@/lib/org/types';
-import { useT } from '@/lib/prefs';
-import { useMenu } from '@/lib/usePopover';
+import { usePrefs, useT } from '@/lib/prefs';
+import { usePopover } from '@/lib/usePopover';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
+import { StackPanel, type StackPage } from '@/components/ui/StackPanel';
 import { useMascot } from '@/components/uwu/useMascot';
 
 /**
  * The person, at the top of the rail: avatar, name, role in this workspace,
- * and the account menu. Sign-out is a real request to the signout route — a
- * client redirect would leave the httpOnly session cookie perfectly valid.
+ * and the account menu — a stack panel that drills into the person's profile,
+ * their language and their workspace's pages (Kokonut UI's Stack Panel, the
+ * owner's word of 2026-11-18, ADR-124). Every row is real: a page, a choice
+ * the product makes at once, or a link. Sign-out is a real request to the
+ * signout route — a client redirect would leave the httpOnly session cookie
+ * perfectly valid.
  */
 
 const MENU_WIDTH = 264;
@@ -53,6 +58,7 @@ export function UserCard({
   role: MemberRole;
 }) {
   const t = useT();
+  const { locale, setLocale } = usePrefs();
   const { flash } = useMascot();
 
   const [open, setOpen] = useState(false);
@@ -62,12 +68,13 @@ export function UserCard({
   const triggerId = useId();
 
   /*
-   * Focus on the first item as it appears, the arrows, Escape and Tab back to
-   * the button, a click outside — `useMenu` (CL-71, W-29). It matters most here:
-   * the menu is portalled to the end of `<body>`, so a keyboard could not
-   * otherwise reach it without tabbing through the whole page.
+   * Focus on the first row as it appears, Escape and Tab back to the button, a
+   * click outside — `usePopover` (CL-71, W-29). It matters most here: the panel
+   * is portalled to the end of `<body>`, so a keyboard could not otherwise
+   * reach it without tabbing through the whole page. Escape on a deeper page
+   * goes back a page first (`StackPanel`).
    */
-  const { panelRef, onMenuKey } = useMenu({ open, onClose: () => setOpen(false), trigger });
+  const { panelRef, onPanelKey } = usePopover({ open, onClose: () => setOpen(false), trigger });
 
   const handleSignOut = useCallback(async () => {
     if (signingOut) return;
@@ -99,6 +106,62 @@ export function UserCard({
   }, [open, place]);
 
   const roleLabel = t(`role.${role}`);
+  const close = (): void => setOpen(false);
+  const pages: Record<string, StackPage> = {
+    root: {
+      title: t('nav.account'),
+      sections: [
+        {
+          rows: [
+            { id: 'profile', label: t('acct.menu.profile'), icon: 'user', detail: handle ? `@${handle}` : email, detailLtr: true, to: 'profile' },
+            { id: 'language', label: t('acct.menu.language'), icon: 'globe', detail: LOCALE_META[locale].label, to: 'language' },
+            { id: 'workspace', label: t('acct.menu.workspace'), icon: 'settings', to: 'workspace' },
+          ],
+        },
+        {
+          rows: [
+            {
+              id: 'signout',
+              label: signingOut ? t('action.working') : t('action.signOut'),
+              icon: 'logout',
+              tone: 'danger',
+              disabled: signingOut,
+              onSelect: () => void handleSignOut(),
+            },
+          ],
+        },
+      ],
+    },
+    profile: {
+      title: t('acct.menu.profile'),
+      sections: [
+        {
+          rows: [
+            { id: 'name', label: t('acct.menu.name'), detail: userName },
+            { id: 'email', label: t('acct.menu.email'), detail: email, detailLtr: true },
+            { id: 'role', label: t('acct.menu.role'), detail: roleLabel },
+          ],
+        },
+        { rows: [{ id: 'account', label: t('acct.menu.open'), icon: 'user', href: '/account' }] },
+      ],
+    },
+    language: {
+      title: t('acct.menu.language'),
+      sections: [{ rows: LOCALES.map((code) => ({ id: code, label: LOCALE_META[code].label, selected: locale === code, onSelect: () => setLocale(code) })) }],
+    },
+    workspace: {
+      title: t('acct.menu.workspace'),
+      sections: [
+        {
+          rows: [
+            { id: 'settings', label: t('nav.settings'), icon: 'settings', href: '/settings' },
+            { id: 'team', label: t('nav.team'), icon: 'team', href: '/team' },
+            { id: 'billing', label: t('nav.billing'), icon: 'credits', href: '/billing' },
+          ],
+        },
+      ],
+    },
+  };
 
   return (
     <>
@@ -108,7 +171,7 @@ export function UserCard({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         className={cn(
           // folded (the rail's `.rail-person`), the plate keeps its face and lets its glass go
           'rail-person glass-tile group/plate flex w-full items-center gap-3 rounded-card p-[10px] text-start',
@@ -138,51 +201,31 @@ export function UserCard({
           <Portal>
             <motion.div
               ref={panelRef}
-              role="menu"
+              role="dialog"
               aria-labelledby={triggerId}
-              onKeyDown={onMenuKey}
+              onKeyDown={onPanelKey}
               initial={{ opacity: 0, x: 10, scale: 0.98 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 8, scale: 0.98 }}
               transition={{ duration: 0.19, ease: EASE }}
               style={placeMenu(rect)}
-              className="sheet rounded-card p-2 shadow-pop"
+              className="sheet overflow-hidden rounded-card shadow-pop"
             >
-              <div className="flex items-center gap-[10px] px-2 py-2">
-                <PersonMark name={userName} url={avatarUrl} size={34} />
-                <div className="min-w-0">
-                  <p className="truncate text-body font-semibold text-ink-900">{userName}</p>
-                  <p className="ltr-num truncate font-mono text-mono-sm text-ink-600">{handle ? `@${handle}` : email}</p>
-                </div>
-              </div>
-
-              <div role="separator" className="my-1 h-px bg-ink-900/[0.07]" />
-
-              <MenuLink href="/account" icon="user" onGo={() => setOpen(false)}>
-                {t('nav.account')}
-              </MenuLink>
-              <MenuLink href="/billing" icon="credits" onGo={() => setOpen(false)}>
-                {t('nav.billing')}
-              </MenuLink>
-              <MenuLink href="/settings" icon="settings" onGo={() => setOpen(false)}>
-                {t('nav.settings')}
-              </MenuLink>
-              <MenuLink href="/team" icon="team" onGo={() => setOpen(false)}>
-                {t('nav.team')}
-              </MenuLink>
-
-              <div role="separator" className="my-1 h-px bg-ink-900/[0.07]" />
-
-              <button
-                type="button"
-                role="menuitem"
-                disabled={signingOut}
-                onClick={() => void handleSignOut()}
-                className="flex w-full items-center gap-2 rounded-in px-2 py-[7px] text-body font-medium text-critical-ink transition-colors duration-150 ease-brand hover:bg-critical-wash disabled:opacity-50"
-              >
-                <Icon name="logout" size={14} />
-                {signingOut ? t('action.working') : t('action.signOut')}
-              </button>
+              <StackPanel
+                pages={pages}
+                root="root"
+                onLeave={close}
+                backLabel={t('action.back')}
+                header={
+                  <div className="flex items-center gap-[10px] px-4 pb-2 pt-3.5">
+                    <PersonMark name={userName} url={avatarUrl} size={34} />
+                    <div className="min-w-0">
+                      <p className="truncate text-body font-semibold text-ink-900">{userName}</p>
+                      <p className="ltr-num truncate font-mono text-mono-sm text-ink-600">{handle ? `@${handle}` : email}</p>
+                    </div>
+                  </div>
+                }
+              />
             </motion.div>
           </Portal>
         ) : null}
@@ -208,29 +251,5 @@ export function PersonMark({ name, url, size }: { name: string; url: string | nu
       className="grid shrink-0 place-items-center rounded-full bg-ink-900 font-semibold text-white shadow-hair before:content-[attr(data-initial)]"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
     />
-  );
-}
-
-function MenuLink({
-  href,
-  icon,
-  children,
-  onGo,
-}: {
-  href: string;
-  icon: IconName;
-  children: React.ReactNode;
-  onGo: () => void;
-}) {
-  return (
-    <Link
-      href={href}
-      role="menuitem"
-      onClick={onGo}
-      className="flex items-center gap-2 rounded-in px-2 py-[7px] text-body text-ink-600 transition-colors duration-150 ease-brand hover:bg-white/70 hover:text-ink-900"
-    >
-      <Icon name={icon} size={14} />
-      {children}
-    </Link>
   );
 }

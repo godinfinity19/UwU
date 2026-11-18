@@ -17,6 +17,7 @@ import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
 import { SpringSelect } from '@/components/ui/SpringSelect';
+import { UndoButton } from '@/components/ui/UndoButton';
 
 /**
  * The roster, the invitations, and what a role actually buys.
@@ -126,14 +127,15 @@ export function TeamClient({
 
                     {/* hidden, not offered-then-refused: the last owner, yourself, and anyone above your rank */}
                     {!isMe && canRemoveMember(myRole, m.role) && !(m.role === 'owner' && owners.length === 1) ? (
-                      <button
-                        type="button"
+                      <UndoButton
+                        label={t('action.remove')}
+                        doneLabel={t('undo.removed')}
+                        icon="trash"
+                        tone="danger"
+                        context={name}
                         disabled={pending}
-                        onClick={() => run(() => removeMember(m.userId))}
-                        className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
-                      >
-                        {t('action.remove')}
-                      </button>
+                        onCommit={() => run(() => removeMember(m.userId))}
+                      />
                     ) : null}
                   </div>
                 </li>
@@ -184,14 +186,15 @@ export function TeamClient({
                         <code className="ltr-num max-w-[220px] shrink-0 truncate rounded-sm bg-ink-50 px-[6px] py-[2px] font-mono text-mono-sm text-ink-600">
                           /invite/{i.token}
                         </code>
-                        <button
-                          type="button"
+                        <UndoButton
+                          label={t('team.invite.revoke')}
+                          doneLabel={t('undo.revoked')}
+                          icon="unlink"
+                          tone="danger"
+                          context={i.email}
                           disabled={pending}
-                          onClick={() => run(() => revokeInvite(i.id))}
-                          className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
-                        >
-                          {t('team.invite.revoke')}
-                        </button>
+                          onCommit={() => run(() => revokeInvite(i.id))}
+                        />
                       </>
                     ) : (
                       <span className="shrink-0 text-xs text-ink-600">{t('team.invite.linkOwnerOnly')}</span>

@@ -15,6 +15,7 @@ import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Button } from '@/components/ui/Button';
+import { UndoButton } from '@/components/ui/UndoButton';
 import { Callout } from '@/components/ui/Callout';
 import { Card, CardHead } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -634,9 +635,15 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(false)}>
               {t('action.cancel')}
             </Button>
-            <Button size="sm" variant="danger" disabled={pending} onClick={remove}>
-              {pending ? t('action.working') : t('pub.account.remove')}
-            </Button>
+            <UndoButton
+              label={pending ? t('action.working') : t('pub.account.remove')}
+              doneLabel={t('undo.disconnected')}
+              icon="unlink"
+              tone="danger"
+              context={shownName}
+              disabled={pending}
+              onCommit={remove}
+            />
           </div>
         </div>
       ) : null}

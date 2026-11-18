@@ -309,10 +309,18 @@ const DIALOGS = [
  * @typedef {{ name: string, find: (page: import('playwright-core').Page, l: 'en' | 'ar') => import('playwright-core').Locator }} MenuCheck
  */
 /** @type {MenuCheck[]} */
-const MENUS = [
-  { name: 'account menu', find: (page, l) => page.locator('button[aria-haspopup="menu"]').filter({ hasText: label(l, 'nav.account') }).first() },
-  { name: 'organization menu', find: (page, l) => locate(page, orgButton(l)) },
-];
+const MENUS = [{ name: 'organization menu', find: (page, l) => locate(page, orgButton(l)) }];
+
+/**
+ * The account panel is a stack panel since ADR-124, not a menu: a non-modal dialog whose rows push pages. From the
+ * keyboard, Enter opens it with focus on its first row; Enter on a row that opens a page puts focus on Back; Escape
+ * goes back a page, with focus on the row that opened it; Escape again closes it, with focus on its button.
+ */
+const ACCOUNT_PANEL = {
+  name: 'account panel',
+  find: (/** @type {import('playwright-core').Page} */ page, /** @type {'en' | 'ar'} */ l) =>
+    page.locator('button[aria-haspopup="dialog"]').filter({ hasText: label(l, 'nav.account') }).first(),
+};
 
 /**
  * The sheets a phone opens from its bar: a button that shows links under it (a
@@ -1411,8 +1419,54 @@ async function checkMenus(browser) {
         await context.close();
       }
     }
+    count += 1;
+    for (const failure of await checkAccountPanel(browser, locale)) failures.push(failure);
   }
   return { name: 'menus', count, failures };
+}
+
+/** The account panel's pages, by keyboard (`ACCOUNT_PANEL`). @param {import('playwright-core').Browser} browser @param {'en' | 'ar'} locale */
+async function checkAccountPanel(browser, locale) {
+  /** @type {string[]} */
+  const failures = [];
+  const where = `${ACCOUNT_PANEL.name} [${locale}]`;
+  const context = await newContext(browser, locale, WIDTHS[0]);
+  const page = await context.newPage();
+  const errors = collectErrors(page);
+  const PANEL = '[role="dialog"]';
+  try {
+    await page.goto(`${BASE}/design-preview/overview?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+    const trigger = ACCOUNT_PANEL.find(page, locale);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const onFirst = await within(page, (panel) => {
+      const root = document.querySelector(panel);
+      return root !== null && root.contains(document.activeElement) && document.activeElement?.getAttribute('data-row') === 'profile';
+    }, PANEL);
+    if (!onFirst) failures.push(`${where}: Enter did not put focus on its first row — it is on ${await focusNow(page)}`);
+    await settle(page);
+    for (const finding of [...(await axeFindings(page, OPEN_MENU_SKIPS)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
+    await page.locator(`${PANEL} [data-row="language"]`).focus();
+    await page.keyboard.press('Enter');
+    const back = label(locale, 'action.back');
+    const onBack = await within(page, (word) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(word), back);
+    if (!onBack) failures.push(`${where}: a row that opens a page did not put focus on Back — it is on ${await focusNow(page)}`);
+    await settle(page);
+    for (const finding of await axeFindings(page, OPEN_MENU_SKIPS)) failures.push(`${where}, on a page: ${finding}`);
+    await page.keyboard.press('Escape');
+    const onOpener = await within(page, () => document.activeElement?.getAttribute('data-row') === 'language' && document.activeElement.closest('[inert]') === null);
+    if (!onOpener) failures.push(`${where}: Escape on a page did not go back to the row that opened it — focus is on ${await focusNow(page)}`);
+    await page.keyboard.press('Escape');
+    const handle = await trigger.elementHandle();
+    const closed = handle ? await within(page, (el) => !document.querySelector('[role="dialog"]') && document.activeElement === el, handle) : false;
+    if (!closed) failures.push(`${where}: Escape did not close it with focus on its button — focus is on ${await focusNow(page)}`);
+    for (const error of errors) failures.push(`${where}: ${error}`);
+  } catch (error) {
+    failures.push(`${where}: ${String(error).split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+  return failures;
 }
 
 /** @param {import('playwright-core').Browser} browser */
