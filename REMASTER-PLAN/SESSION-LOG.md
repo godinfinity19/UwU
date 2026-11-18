@@ -8595,3 +8595,29 @@ entries:
       never measured on; the gate measures every page at four widths in both languages, on a fresh build.
     evidence: UI_CHECK_ONLY pages, then contrast, against next start on port 3100 built with ui.yml's placeholders.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · The owner saw the picture and the shadows on production; the fix was made, not shipped
+
+```yaml
+entries:
+  - kind: measurement
+    what: Production answers e72bb21 on /api/health, the merge of pull request 33 deployed on 2026-11-17.
+    why: >-
+      The owner asked whether production had been deployed. The commit the Worker reports is the answer, not the
+      date of a fix; and every Deploy since 2026-11-13 ends red at the routes after the Worker uploads, so a red run
+      does not mean the old code is still live (INF-19).
+    evidence: curl dashboard.uwumat9.com/api/health; gh run list for deploy.yml, the last run 44101949738.
+  - kind: decision
+    what: Wrote no new code for the picture's place, and measured the fix of 2026-11-17 on the branch at his width.
+    why: >-
+      92875e0 closed exactly this (CL-121), with a test that reads every className, and removed the shadows; a second
+      fix would be a second answer to one question. At 1500 pixels the grid is 210, 490 and 310 pixels, the picture
+      in the first column beside the title and the steps under both.
+    evidence: Playwright at 1500 by 900 on design-preview/clips, the grid's children measured, a screenshot sent.
+  - kind: rejected
+    what: Merging the fix into main and running Deploy without the owner's word.
+    why: >-
+      A merge into main and a production deploy are his calls. The fix can ship alone, since it sits on main with one
+      docs commit and no migration, or with pull request 35, which needs migration 0023 first.
+    evidence: git log origin/main..92875e0 lists 3b67ef3 and 92875e0; no file under supabase/migrations between them.
+```
