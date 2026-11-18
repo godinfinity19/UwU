@@ -223,31 +223,38 @@ export function ClipWent({ n, publishing }: { n: number; publishing: RunPublishi
             const account = state.accounts.find((candidate) => candidate.id === publication.accountId);
             const name = nameOf(publication.accountId);
             return (
-              <li key={publication.id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700">
-                {account ? <PlatformLogo id={account.platform} box="size-5 shrink-0 rounded-full ring-1 ring-ink-150" /> : null}
-                <span dir="auto" className="align-page min-w-0 flex-1 truncate font-medium text-ink-900">
-                  {name}
-                </span>
-                <motion.span key={publication.status} initial={reduce ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING.pop} className="shrink-0">
-                  <StatusPill tone={STATE_TONE[publication.status]} live={isMoving(publication.status)}>
-                    {t(`pubstate.${publication.status}`)}
-                  </StatusPill>
-                </motion.span>
-                {publication.permalink ? (
-                  <a
-                    href={publication.permalink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="grid size-6 shrink-0 place-items-center rounded-full text-brand-700 transition-colors duration-150 ease-brand hover:bg-ink-50"
-                  >
-                    <Icon name="external" size={13} />
-                    <span className="sr-only">
-                      {t('pubstate.open')} — {name} {t('clips.clip.newTab')}
+              // the name on a line of its own, so a card's width never cuts it for the badge; how it stands under it
+              <li key={publication.id} className="flex items-start gap-1.5 text-xs text-ink-700">
+                {account ? <PlatformLogo id={account.platform} box="mt-0.5 size-5 shrink-0 rounded-full ring-1 ring-ink-150" /> : null}
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-h-6 items-center gap-1.5">
+                    <span dir="auto" className="align-page min-w-0 flex-1 truncate font-medium text-ink-900">
+                      {name}
                     </span>
-                  </a>
-                ) : null}
-                {publication.status === 'scheduled' ? <WaitingLine publication={publication} name={name} mayCancel={mayPost} onCalledOff={publishing.replace} /> : null}
-                {publication.status === 'failed' ? <span className="w-full text-critical-ink">{t(failureWords(publication.error))}</span> : null}
+                    {publication.permalink ? (
+                      <a
+                        href={publication.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="grid size-6 shrink-0 place-items-center rounded-full text-brand-700 transition-colors duration-150 ease-brand hover:bg-ink-50"
+                      >
+                        <Icon name="external" size={13} />
+                        <span className="sr-only">
+                          {t('pubstate.open')} — {name} {t('clips.clip.newTab')}
+                        </span>
+                      </a>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <motion.span key={publication.status} initial={reduce ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING.pop} className="shrink-0">
+                      <StatusPill tone={STATE_TONE[publication.status]} live={isMoving(publication.status)}>
+                        {t(`pubstate.${publication.status}`)}
+                      </StatusPill>
+                    </motion.span>
+                    {publication.status === 'scheduled' ? <WaitingLine publication={publication} name={name} mayCancel={mayPost} onCalledOff={publishing.replace} /> : null}
+                  </div>
+                  {publication.status === 'failed' ? <p className="mt-1 text-critical-ink">{t(failureWords(publication.error))}</p> : null}
+                </div>
               </li>
             );
           })}
