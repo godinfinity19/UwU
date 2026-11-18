@@ -115,6 +115,7 @@ function bandCopy(panel: HTMLElement, plan: Plan, top: number, bottom: number): 
     }
     const clear = rect.bottom < top - REACH_PX || rect.top > bottom + REACH_PX;
     if (clear && rect.width + rect.height > 0 && plan.apart.has(node) && copy instanceof HTMLElement) {
+      // the size measured is the box with its edge, which is how every element here is sized (Tailwind's base)
       Object.assign(copy.style, {
         width: `${rect.width}px`,
         height: `${rect.height}px`,
@@ -123,7 +124,6 @@ function bandCopy(panel: HTMLElement, plan: Plan, top: number, bottom: number): 
         maxWidth: 'none',
         maxHeight: 'none',
         flex: 'none',
-        boxSizing: 'border-box',
       });
       return copy;
     }
