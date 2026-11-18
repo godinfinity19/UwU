@@ -76,6 +76,35 @@ def mute(hex_value, amount, toward='#1B1B22'):
     return '#' + ''.join(f'{round(x + (y - x) * amount):02X}' for x, y in zip(a, b))
 
 
+def luminance(hex_value):
+    """A colour's relative luminance, as WCAG measures it."""
+    r, g, b = linear(hex_value)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(one, other):
+    """How far two colours stand apart: 1 for the same colour, 21 for black on white."""
+    high, low = sorted((luminance(one), luminance(other)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+SPEAKER_CONTRAST = 2.6
+"""How far a speaker stands from a dark picture behind them. A light platform's darker shade stands 2.0 to 3.0 from
+its picture; a fixed step toward grey left TikTok's and X's at 1.1, a figure nobody could see (ISSUES ME-142)."""
+
+
+def speaker_tone(ground, dark):
+    """The speaker as a shade of the picture behind them: darker on a light platform, and on a dark one lighter by
+    as much as it takes to be seen, never by a fixed step (black moved halfway to grey is still black)."""
+    if not dark:
+        return mute(ground, 0.42, '#0B0B0E')
+    for step in range(1, 101):
+        tone = mute(ground, step / 100, '#E6E6EC')
+        if contrast(tone, ground) >= SPEAKER_CONTRAST:
+            return tone
+    return '#E6E6EC'
+
+
 # ── nodes ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def socket(sockets, key):
@@ -590,7 +619,7 @@ def grade(scene, piece, platform):
     for name, base in ((f'{piece}:MAT-speaker', front), (f'{piece}:MAT-speaker-back', mute(stops[1], 0.58))):
         mat = bpy.data.materials.get(name)
         if mat is not None:
-            tone = mute(base, 0.5, '#3A3A46') if p['dark'] else mute(base, 0.42, '#0B0B0E')
+            tone = speaker_tone(base, p['dark'])
             next(n for n in mat.node_tree.nodes if n.type == 'EMISSION').inputs['Color'].default_value = rgba(tone)
     start, end = p['bar']
     set_ramp(bpy.data.materials[f'{piece}:MAT-ui-bar'].node_tree.nodes['grade'], (start, start, end), 1.0, [0.0, 0.75, 1.0])
@@ -658,13 +687,54 @@ def measured_of(scene, piece):
     return anchor(scene, piece) if piece != 'screen' else track_of(scene, piece)
 
 
-def keep(piece, measured, anchors_out):
+def seen_first(scene, point):
+    """What the camera sees first on its way to a point of the scene, or None."""
+    origin = scene.camera.matrix_world.translation
+    hit, _, _, _, obj, _ = scene.ray_cast(scene.view_layers[0].depsgraph, origin, (point - origin).normalized())
+    return obj if hit else None
+
+
+def in_frame(scene, point):
+    """A point of the scene as fractions of the picture (top-left origin)."""
+    p = world_to_camera_view(scene, scene.camera, point)
+    return [round(p.x, 5), round(1 - p.y, 5)]
+
+
+def speaker_probes(scene, piece):
+    """For each speaker of a piece, a point on them and a point of the picture beside them, both seen by the camera
+    with nothing in front. The page's test reads every served picture at the two and holds them apart, so a speaker
+    nobody can see does not ship again (ISSUES ME-142)."""
+    scene.view_layers[0].update()
+    probes = []
+    for shoulders in sorted((o for o in scene.collection.all_objects if o.name.endswith('speaker-shoulders')), key=lambda o: o.name):
+        head = bpy.data.objects.get(shoulders.name.replace('-shoulders', '-head'))
+        screen_face = shoulders.parent
+        if head is None or screen_face is None:
+            continue
+        # the head's middle: a screen draws its timeline across the shoulders, and out of focus that line bleeds over them
+        on = next((p for p, part in ((head.matrix_world @ Vector((0, 0, 0)), head), (shoulders.matrix_world @ Vector((0, 0, 0)), shoulders))
+                   if seen_first(scene, p) == part), None)
+        # close beside the head, well inside the screen: nearer its edge a blurred frame bleeds in too
+        reach = head.dimensions.x * 1.1
+        around = (Vector((-reach, 0, 0)), Vector((reach, 0, 0)), Vector((0, head.dimensions.y * 1.2, 0)))
+        beside = next((p for p in (head.matrix_world @ offset for offset in around) if seen_first(scene, p) == screen_face), None)
+        if on is not None and beside is not None:
+            probes.append({'on': in_frame(scene, on), 'beside': in_frame(scene, beside)})
+    return probes
+
+
+def keep(piece, measured, anchors_out, probes=None):
     """A piece's measurement into the page's JSON, the other pieces' left as they are."""
     if not anchors_out or not measured:
         return
     target = Path(anchors_out)
     known = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
     known[piece] = measured
+    speakers = known.setdefault('speakers', {})
+    if probes:
+        speakers[piece] = probes
+    else:
+        speakers.pop(piece, None)
     target.write_text(json.dumps(known, indent=2) + '\n', encoding='utf-8')
 
 
@@ -676,7 +746,7 @@ def run(piece, platform, out, preview=False, rebuild=False, anchors_out=None):
     grade(scene, piece, platform)
     render(scene, out, preview)
     measured = measured_of(scene, piece)
-    keep(piece, measured, anchors_out)
+    keep(piece, measured, anchors_out, speaker_probes(scene, piece))
     print(json.dumps({'piece': piece, 'platform': platform, 'out': str(out), 'anchor': measured}))
 
 
@@ -685,8 +755,9 @@ def measure(piece, anchors_out):
     scene = fresh_scene(piece)
     BUILDERS[piece](scene)
     measured = measured_of(scene, piece)
-    keep(piece, measured, anchors_out)
-    print(json.dumps({'piece': piece, 'anchor': measured}))
+    probes = speaker_probes(scene, piece)
+    keep(piece, measured, anchors_out, probes)
+    print(json.dumps({'piece': piece, 'anchor': measured, 'speakers': probes}))
 
 
 JOBS = {
