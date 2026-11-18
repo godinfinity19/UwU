@@ -60,7 +60,11 @@ const TAKE = (lateMs) => {
   return { ms: Math.round(last - first), frames: frames.length, usual: Math.round((gaps[Math.floor(gaps.length / 2)] ?? 0) * 10) / 10, longest: Math.round(gaps[gaps.length - 1] ?? 0), late: gaps.filter((gap) => gap > lateMs).length };
 };
 
-await page.goto(`${BASE}/design-preview/clips?state=active&locale=en`, { waitUntil: 'networkidle', timeout: 120_000 });
+// the design preview's clips page, with its fixtures active (a page of the app, not a query to the database)
+const PREVIEW = new URL('/design-preview/clips', BASE);
+PREVIEW.searchParams.set('state', 'active');
+PREVIEW.searchParams.set('locale', 'en');
+await page.goto(PREVIEW.href, { waitUntil: 'networkidle', timeout: 120_000 });
 await page.locator('[role="tab"][id$="-history"]').click();
 await page.getByRole('button', { name: 'View clips' }).first().click();
 await page.waitForTimeout(2_000);
