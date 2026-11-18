@@ -200,8 +200,8 @@ function pageUrls(locale) {
 const orgButton = (l) => ({ name: label(l, 'org.current').replace('{name}', PREVIEW_ORG), exact: true });
 /** The History tab of a workflow's page (ADR-114): its videos, and the windows they open, live there. */
 const historyTab = () => ({ css: '[role="tab"][id$="-history"]' });
-/** A platform's tab in the publish window, by the platform's name its capsule shows in both languages. */
-const platformTab = (/** @type {string} */ platform) => ({ css: `[role="dialog"] [role="tab"]:has-text("${platform}")` });
+/** A platform's tab in the publish window, by its capsule's line `<platform> · On|Off`, the brand the same in both languages. */
+const platformTab = (/** @type {string} */ platform) => ({ css: `[role="dialog"] [role="tab"]:has-text("${platform} ·")` });
 /** The switch that turns the shown account on, the first switch of its panel. */
 const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
 /**
@@ -210,7 +210,7 @@ const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
  */
 const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
-  ...['YouTube', 'TikTok', 'Snapchat'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
+  ...['YouTube', 'TikTok', 'Snapchat', 'X'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
 ];
 /** @type {DialogCheck[]} */
 const DIALOGS = [

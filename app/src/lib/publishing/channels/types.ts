@@ -3,7 +3,7 @@ import type { Door } from '@/lib/templates/content-repost/engine';
 import type { PublicationStatus } from '@/types/db';
 
 import type { ReachableAccount } from '../accounts';
-import type { FacebookOptions, InstagramOptions, PublishWhen, SnapchatOptions, TikTokOptions, YouTubeOptions } from '../options/types';
+import type { FacebookOptions, InstagramOptions, PublishWhen, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from '../options/types';
 import type { InFlight } from '../publications';
 
 /**
@@ -42,17 +42,19 @@ export type Delivery = {
   readonly youtube: YouTubeOptions | null;
   readonly tiktok: TikTokOptions | null;
   readonly snapchat: SnapchatOptions | null;
+  readonly x: XOptions | null;
   readonly covers: Covers;
 };
 
 /**
- * What a settled publication keeps: the platform's id for it, a container's, an A/B test's, and when it went up for a
- * platform that answers a post with no id to follow (a Snapchat Story is up once Snap has taken it).
+ * What a settled publication keeps: the platform's id for it, a container's, an A/B test's, its address, and when it
+ * went up for one published as it is sent (a Snapchat Story once Snap has taken it, an X post at once).
  */
 export type SettledIds = {
   readonly external_id?: string;
   readonly container_id?: string;
   readonly ab_test_id?: string;
+  readonly permalink?: string;
   readonly published_at?: string;
 };
 

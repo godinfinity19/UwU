@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { META_SCOPES } from '@/lib/meta/login';
 import { MESSAGES } from '@/lib/messages';
 
-import { META_SCOPE_WORDS, SCOPE_WORDS, SNAPCHAT_SCOPE_WORDS, TIKTOK_SCOPE_WORDS, YOUTUBE_SCOPE_WORDS } from './scopes';
+import { META_SCOPE_WORDS, SCOPE_WORDS, SNAPCHAT_SCOPE_WORDS, TIKTOK_SCOPE_WORDS, X_SCOPE_WORDS, YOUTUBE_SCOPE_WORDS } from './scopes';
 
 vi.mock('server-only', () => ({}));
 
 const { YOUTUBE_SCOPES } = await import('@/lib/youtube/google');
 const { TIKTOK_SCOPES } = await import('@/lib/tiktok/oauth');
 const { SNAPCHAT_SCOPES } = await import('@/lib/snapchat/oauth');
+const { X_SCOPES } = await import('@/lib/x/oauth');
 
 describe('the permissions the Publishing page lists', () => {
   it('are exactly the ones Meta’s sign-in asks for, in its order', () => {
@@ -17,14 +18,21 @@ describe('the permissions the Publishing page lists', () => {
     expect(META_SCOPE_WORDS).toEqual(META_SCOPES.map((scope) => SCOPE_WORDS[scope]));
   });
 
-  it('are exactly the ones Google’s, TikTok’s and Snap’s sign-ins ask for (ADR-118, ADR-119)', () => {
+  it('are exactly the ones Google’s, TikTok’s, Snap’s and X’s sign-ins ask for (ADR-118, ADR-119, ADR-120)', () => {
     expect(Object.keys(YOUTUBE_SCOPE_WORDS)).toEqual([...YOUTUBE_SCOPES]);
     expect(Object.keys(TIKTOK_SCOPE_WORDS)).toEqual([...TIKTOK_SCOPES]);
     expect(Object.keys(SNAPCHAT_SCOPE_WORDS)).toEqual([...SNAPCHAT_SCOPES]);
+    expect(Object.keys(X_SCOPE_WORDS)).toEqual([...X_SCOPES]);
   });
 
   it('each have words in both languages', () => {
-    const keys = [...META_SCOPE_WORDS, ...Object.values(YOUTUBE_SCOPE_WORDS), ...Object.values(TIKTOK_SCOPE_WORDS), ...Object.values(SNAPCHAT_SCOPE_WORDS)];
+    const keys = [
+      ...META_SCOPE_WORDS,
+      ...Object.values(YOUTUBE_SCOPE_WORDS),
+      ...Object.values(TIKTOK_SCOPE_WORDS),
+      ...Object.values(SNAPCHAT_SCOPE_WORDS),
+      ...Object.values(X_SCOPE_WORDS),
+    ];
     for (const key of keys) {
       expect(MESSAGES.en[key]).toBeTruthy();
       expect(MESSAGES.ar[key]).toBeTruthy();

@@ -77,7 +77,7 @@ export const TIKTOK = {
 export const TIKTOK_PRIVACY_LEVELS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] as const;
 export type TikTokPrivacy = (typeof TIKTOK_PRIVACY_LEVELS)[number];
 
-/** A Spotlight or a Story on a Snapchat public profile: the Public Profile API's asset pages (read 2026-11-18, ADR-118). */
+/** A Spotlight or a Story on a Snapchat public profile: the Public Profile API's asset pages (read 2026-11-18, ADR-119). */
 export const SNAPCHAT = {
   /** a Spotlight's `description`, its hashtags included: 160 characters */
   descriptionMax: 160,
@@ -101,6 +101,22 @@ export type SnapchatStoryDays = (typeof SNAPCHAT_STORY_DAYS)[number];
 /** The language a Spotlight's words are in (`locale`): the product's two languages (ISSUES `W-101`). */
 export const SNAPCHAT_LOCALES = ['en_US', 'ar_AE'] as const;
 export type SnapchatLocale = (typeof SNAPCHAT_LOCALES)[number];
+
+/** A post on X: its API v2 pages (read 2026-11-18, ADR-120). */
+export const X_POST = {
+  /** `text` as X weighs it (most letters one, others two, a link 23): 280, unless the account has Premium */
+  textMax: 280,
+  /** the words as typed, links at their full length: the product's own bound on what is read */
+  rawMax: 4000,
+  /** hashtags appended to the words: the product's own bound, inside the 280 */
+  hashtagsMax: 10,
+  /** a `tweet_video` of most accounts: 20 minutes */
+  secondsMax: 20 * 60,
+} as const;
+
+/** Who may reply: everyone, or a circle X names (`reply_settings`); its "subscribers" needs Subscriptions and is not offered. */
+export const X_REPLY_SETTINGS = ['everyone', 'following', 'mentionedUsers', 'verified'] as const;
+export type XReplySetting = (typeof X_REPLY_SETTINGS)[number];
 
 /** How a trial Reel graduates to everyone (`trial_params.graduation_strategy`), or no trial at all. */
 export const TRIAL_MODES = ['off', 'manual', 'performance'] as const;

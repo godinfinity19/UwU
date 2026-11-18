@@ -139,13 +139,16 @@ export async function settlePublication(orgId: string, id: string, settled: Sett
   return error ? saveFailed(error) : null;
 }
 
-/** The run's publications a platform still holds, with what is needed to ask it about them. */
+/**
+ * The run's publications a platform still holds, with what is needed to ask it about them, and the words and options
+ * a post made only once its platform is ready is made with (an X post waits for X to process its video).
+ */
 export type InFlight = Pick<
   PublicationRow,
-  'id' | 'account_id' | 'status' | 'external_id' | 'container_id' | 'ab_test_id' | 'scheduled_for' | 'updated_at'
+  'id' | 'account_id' | 'status' | 'external_id' | 'container_id' | 'ab_test_id' | 'scheduled_for' | 'updated_at' | 'caption' | 'options'
 >;
 
-const IN_FLIGHT = 'id, account_id, status, external_id, container_id, ab_test_id, scheduled_for, updated_at';
+const IN_FLIGHT = 'id, account_id, status, external_id, container_id, ab_test_id, scheduled_for, updated_at, caption, options';
 
 /**
  * Whether a platform holds the publication and may be asked about it now: one it is processing, and one it holds
@@ -219,11 +222,9 @@ export async function cancelWaiting(orgId: string, id: string): Promise<'cancell
 // ── the scheduler's own reads (ADR-117): every organisation's, each row then handled in its own organisation ──
 
 /** A publication the scheduler acts on, with the organisation it belongs to. */
-export type Scheduled = InFlight & Pick<PublicationRow, 'org_id' | 'run_id' | 'clip_number' | 'caption' | 'scheduled_for' | 'published_by'> & {
-  readonly options?: unknown;
-};
+export type Scheduled = InFlight & Pick<PublicationRow, 'org_id' | 'run_id' | 'clip_number' | 'published_by'>;
 
-const SCHEDULED = `${IN_FLIGHT}, org_id, run_id, clip_number, caption, scheduled_for, published_by, options`;
+const SCHEDULED = `${IN_FLIGHT}, org_id, run_id, clip_number, published_by`;
 
 /** The publications the control plane holds whose time has come, the oldest first: ids only, each started apart. */
 export async function dueToStart(now: string, limit: number): Promise<readonly string[] | Failure> {

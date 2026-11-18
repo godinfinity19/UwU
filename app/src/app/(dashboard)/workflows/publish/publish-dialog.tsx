@@ -20,6 +20,7 @@ import {
   defaultInstagram,
   defaultSnapchat,
   defaultTikTok,
+  defaultX,
   defaultYouTube,
   tiktokProblem,
   type DraftAccount,
@@ -35,10 +36,11 @@ import { STEPS, Stepper, type StepId } from './stepper';
 import { useCreators, withCreator } from './tiktok-creator';
 import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
 import { AccountHeader, LockedView, OffNote } from './views';
+import { XAdvanced, XWords } from './x-panel';
 import { YouTubeAdvanced, YouTubeWords } from './youtube-panel';
 
 /**
- * ── Publish a clip, in three steps (the owner's design of 2026-11-17, ADR-117, ADR-118) ──
+ * ── Publish a clip, in three steps (the owner's design of 2026-11-17, ADR-117…ADR-120) ──
  *
  * As YouTube's upload window: the details, then the cover, then when and what goes where, one step at a time and
  * every step one button away. Over the first two, one row of platforms; choosing one shows only its options, and its
@@ -63,7 +65,8 @@ function answerOf(outcomes: readonly PublishOutcome[], scheduled: boolean): { to
 /** The view a window opens on: the first account the clip goes to, else the first account, else a platform to come. */
 function firstView(accounts: readonly DraftAccount[], chosen: readonly string[]): View {
   const going = accounts.find((account) => chosen.includes(account.id) && !account.blocked) ?? accounts[0];
-  return going ? `account:${going.id}` : (viewsOf(accounts)[0] ?? 'soon:x');
+  // no tab at all (no account, every platform built): the panel shows nothing
+  return going ? `account:${going.id}` : (viewsOf(accounts)[0] ?? 'account:');
 }
 
 export function PublishDialog({
@@ -111,6 +114,7 @@ export function PublishDialog({
   const [youtube, setYouTube] = useState(defaultYouTube);
   const [tiktok, setTikTok] = useState(defaultTikTok);
   const [snapchat, setSnapchat] = useState(() => defaultSnapchat(locale));
+  const [x, setX] = useState(defaultX);
   const [facebookCover, setFacebookCover] = useState<CoverPick>(AUTO_COVER);
   const [instagramCover, setInstagramCover] = useState<CoverPick>(AUTO_COVER);
   const [tiktokCover, setTikTokCover] = useState<CoverPick>(AUTO_COVER);
@@ -159,6 +163,7 @@ export function PublishDialog({
       youtube,
       tiktok: { ...tiktok, coverAtMs: momentOf(tiktokCover) },
       snapchat,
+      x,
     };
     const built = buildRequest(draft, { runId, clip: n, accounts, nowMs: Date.now(), hasCover: facebookImage !== null });
     if (!built.ok) {
@@ -197,6 +202,7 @@ export function PublishDialog({
     tiktok: <CoverPicker platform="tiktok" seconds={seconds} preview={preview} value={tiktokCover} onChange={setTikTokCover} />,
     youtube: <CoverNote platform="youtube" />,
     snapchat: <CoverNote platform="snapchat" />,
+    x: <CoverNote platform="x" />,
   } satisfies Record<DraftAccount['platform'], ReactNode>;
 
   /** What one account asks for in the step shown: its words and folded options, or its cover. */
@@ -237,6 +243,12 @@ export function PublishDialog({
         <>
           <SnapchatWords options={snapchat} onChange={setSnapchat} />
           <SnapchatAdvanced options={snapchat} onChange={setSnapchat} />
+        </>
+      ),
+      x: () => (
+        <>
+          <XWords options={x} onChange={setX} />
+          <XAdvanced options={x} onChange={setX} />
         </>
       ),
     };
@@ -312,6 +324,7 @@ export function PublishDialog({
                 youtube={youtube}
                 tiktok={tiktok}
                 snapchat={snapchat}
+                x={x}
                 covers={{ facebook: facebookCover, instagram: instagramCover, tiktok: tiktokCover }}
                 preview={preview}
                 when={when}

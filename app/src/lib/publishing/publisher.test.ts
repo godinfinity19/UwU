@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
   youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn(), deleteYouTubeVideo: vi.fn() },
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
+  x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -66,6 +67,10 @@ vi.mock('@/lib/tiktok/posting', async (importOriginal) => ({
 vi.mock('@/lib/snapchat/posting', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/snapchat/posting')>()),
   ...state.snapchat,
+}));
+vi.mock('@/lib/x/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/x/posting')>()),
+  ...state.x,
 }));
 
 const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
@@ -97,6 +102,19 @@ const snapchatAccount: ReachableAccount = {
   name: 'Corner Shop',
   handle: 'cornershop',
   token: PROFILE_ACCESS,
+  parentId: null,
+};
+const X_ACCOUNT = 'a0000000-0000-4000-8000-000000000014';
+const X_ACCESS = 'x-account-access';
+const X_MEDIA = '1880028106020515840';
+const X_POST_ID = '1346889436626259968';
+const xAccount: ReachableAccount = {
+  id: X_ACCOUNT,
+  platform: 'x',
+  externalId: '2244994945',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: X_ACCESS,
   parentId: null,
 };
 
@@ -152,6 +170,7 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
   youtube: youtubeChoices(),
   tiktok: tiktokChoices(),
   snapchat: null,
+  x: null,
   covers: { main: null, versions: [] },
   ...overrides,
 });
@@ -207,9 +226,10 @@ beforeEach(() => {
     { id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', webhook_secret_ciphertext: SEALED_WEBHOOK, status: 'connected' },
   ];
   state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '16', status: 'succeeded' }];
-  state.db.tables.publishing_accounts = [accountRow(youtubeAccount), accountRow(tiktokAccount), accountRow(snapchatAccount)];
+  state.db.tables.publishing_accounts = [accountRow(youtubeAccount), accountRow(tiktokAccount), accountRow(snapchatAccount), accountRow(xAccount)];
   state.db.tables.publications = [];
-  for (const fn of [...Object.values(state.engine), ...Object.values(state.youtube), ...Object.values(state.tiktok), ...Object.values(state.snapchat)]) fn.mockReset();
+  const stubs = [state.engine, state.youtube, state.tiktok, state.snapchat, state.x].flatMap((platform) => Object.values(platform));
+  for (const fn of stubs) fn.mockReset();
   state.engine.askAboutRun.mockResolvedValue({
     ok: true,
     value: { status: 'succeeded', finishedAt: minutesFromNow(-30), error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 5, checks: [] }], dropped: [] },
@@ -224,6 +244,8 @@ beforeEach(() => {
   state.snapchat.uploadSnapMedia.mockResolvedValue({ ok: true, value: { mediaId: 'media-1' } });
   state.snapchat.postSpotlight.mockResolvedValue({ ok: true, value: { spotlightId: 'W7_EDlXWTBiXAEEniNoMPwAAYZmJ2cHZmeGd6AYKzgDcrAYKzgDaiAAAAAA' } });
   state.snapchat.postStory.mockResolvedValue({ ok: true, value: undefined });
+  state.x.uploadXMedia.mockResolvedValue({ ok: true, value: { mediaId: X_MEDIA, media: { state: 'ready' } } });
+  state.x.createXPost.mockResolvedValue({ ok: true, value: { postId: X_POST_ID } });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -457,5 +479,87 @@ describe('a clip on Snapchat', () => {
     state.snapchat.spotlightState.mockResolvedValueOnce({ ok: true, value: 'rejected' });
     await advancePublication(ORG, held(another), NOW);
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+  });
+});
+
+describe('a clip on X', () => {
+  const xChoices = (overrides: Record<string, unknown> = {}) => ({
+    text: 'Fresh bread',
+    hashtags: ['bakery'],
+    replySettings: 'everyone' as const,
+    aiLabel: false,
+    partnership: false,
+    ...overrides,
+  });
+
+  it('is posted at once when X has the video ready as its upload ends, on the account’s own token, with its link', async () => {
+    const outcome = await publishTo(who, xAccount, clip, delivery({ x: xChoices({ replySettings: 'following', partnership: true }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: X_ACCOUNT, status: 'published', key: null });
+    expect(state.x.uploadXMedia.mock.calls[0]?.[0]).toMatchObject({ token: X_ACCESS, clip: { length: 5 } });
+    expect(state.x.createXPost.mock.calls[0]?.[0]).toEqual({
+      token: X_ACCESS,
+      mediaId: X_MEDIA,
+      fields: { text: 'Fresh bread\n\n#bakery', replySettings: 'following', aiLabel: false, partnership: true },
+    });
+    expect(rows()[0]).toMatchObject({ status: 'published', external_id: X_POST_ID, permalink: `https://x.com/cornershop/status/${X_POST_ID}` });
+  });
+
+  it('waits on its row while X processes the video, then is posted once with the words and options it kept', async () => {
+    state.x.uploadXMedia.mockResolvedValue({ ok: true, value: { mediaId: X_MEDIA, media: { state: 'processing' } } });
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices({ aiLabel: true }) }), NOW)).toEqual({ accountId: X_ACCOUNT, status: 'processing', key: null });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+    const waiting = { ...rows()[0], updated_at: minutesFromNow(-2) };
+    // the row as a second, slower call read it before the first moved it (the fake database writes rows in place)
+    const readBefore = { ...waiting };
+    state.db.tables.publications = [waiting];
+
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'ready' } });
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(state.x.createXPost).toHaveBeenCalledTimes(1);
+    expect(state.x.createXPost.mock.calls[0]?.[0]).toMatchObject({ mediaId: X_MEDIA, fields: { text: 'Fresh bread\n\n#bakery', aiLabel: true } });
+    expect(rows()[0]).toMatchObject({ status: 'published', external_id: X_POST_ID });
+
+    // a second ask about the row as it was read before, or about the row as it is now, posts nothing more
+    await advancePublication(ORG, held(readBefore), NOW + 60_000);
+    await advancePublication(ORG, held({ ...rows()[0] }), NOW + 120_000);
+    expect(state.x.createXPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves processing before X is asked for the post, so a refused post is never tried again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, caption: 'Fresh', options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
+    state.db.tables.publications = [waiting];
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'ready' } });
+    let statusWhenAsked: unknown = null;
+    state.x.createXPost.mockImplementation(async () => {
+      statusWhenAsked = rows()[0]?.status;
+      return { ok: false, error: { kind: 'unreachable', detail: 'network connection lost' } };
+    });
+
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(statusWhenAsked).toBe('uploading');
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.unreachable' });
+  });
+
+  it('fails a video X will not process, with its reason in the server’s log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
+    state.db.tables.publications = [waiting];
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'failed', reason: 'Unsupported video' } });
+
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+    expect(logged.mock.calls.flat().join(' ')).toContain('Unsupported video');
+  });
+
+  it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
+    const outcome = await publishTo(who, xAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, x: xChoices() }), NOW);
+    expect(outcome).toEqual({ accountId: X_ACCOUNT, status: 'scheduled', key: null });
+    expect(state.x.uploadXMedia).not.toHaveBeenCalled();
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'published' });
+    expect(state.x.createXPost.mock.calls[0]?.[0]).toMatchObject({ fields: { text: 'Fresh bread\n\n#bakery' } });
   });
 });

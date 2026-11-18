@@ -34,3 +34,12 @@ export const TIKTOK_SCOPE_WORDS = {
 export const SNAPCHAT_SCOPE_WORDS = {
   'snapchat-profile-api': 'pub.scope.snapchat.profile',
 } as const satisfies Record<string, MessageKey>;
+
+/** X's five scopes (ADR-120), held to `X_SCOPES` (`lib/x/oauth.ts`) by `scopes.test.ts`. */
+export const X_SCOPE_WORDS = {
+  'tweet.read': 'pub.scope.x.read',
+  'tweet.write': 'pub.scope.x.write',
+  'users.read': 'pub.scope.x.users',
+  'media.write': 'pub.scope.x.media',
+  'offline.access': 'pub.scope.x.offline',
+} as const satisfies Record<string, MessageKey>;

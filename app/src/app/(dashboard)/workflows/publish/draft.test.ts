@@ -8,6 +8,7 @@ import {
   defaultInstagram,
   defaultSnapchat,
   defaultTikTok,
+  defaultX,
   defaultYouTube,
   facebookCount,
   instagramCounts,
@@ -50,6 +51,7 @@ const draft = (overrides: Partial<Draft> = {}): Draft => ({
   youtube: { ...defaultYouTube(), title: 'New in the shop' },
   tiktok: { ...defaultTikTok(), caption: 'New in the shop', privacy: 'PUBLIC_TO_EVERYONE' },
   snapchat: { ...defaultSnapchat('en'), description: 'New in the shop' },
+  x: { ...defaultX(), text: 'New in the shop' },
   ...overrides,
 });
 
@@ -262,5 +264,29 @@ describe('buildRequest for Snapchat', () => {
   it('sends Snapchat’s options only when a Snapchat profile is turned on', () => {
     const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
     expect(pageOnly.ok && pageOnly.request.snapchat).toBeNull();
+  });
+});
+
+describe('buildRequest for X', () => {
+  const ACCOUNT: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000006', platform: 'x', name: '@cornershop', blocked: null };
+  const all = [PAGE, INSTAGRAM, ACCOUNT];
+
+  it('starts as a post anyone may reply to, with neither disclosure', () => {
+    expect(defaultX()).toEqual({ text: '', hashtags: [], replySettings: 'everyone', aiLabel: false, partnership: false });
+  });
+
+  it('weighs a link as 23 and holds the post to 280 as X weighs it, its hashtags included', () => {
+    const longLink = `https://shop.example.com/${'a'.repeat(300)}`;
+    const linked = build(draft({ chosen: [ACCOUNT.id], x: { ...defaultX(), text: `New in ${longLink}` } }), all);
+    expect(linked.ok && linked.request.x?.text).toContain(longLink);
+    const over = build(draft({ chosen: [ACCOUNT.id], x: { ...defaultX(), text: 'a'.repeat(272), hashtags: ['bakery'] } }), all);
+    expect(over).toEqual({ ok: false, key: 'pub.window.overLimit', params: { platform: 'X' } });
+  });
+
+  it('sends X’s options only when an X account is turned on', () => {
+    const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
+    expect(pageOnly.ok && pageOnly.request.x).toBeNull();
+    const posted = build(draft({ chosen: [ACCOUNT.id], x: { ...defaultX(), text: 'Fresh', replySettings: 'following', partnership: true } }), all);
+    expect(posted.ok && posted.request.x).toMatchObject({ replySettings: 'following', partnership: true });
   });
 });

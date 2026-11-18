@@ -33,10 +33,10 @@ export const PLATFORM_REGISTRY = {
   // the roadmap's next two, built at the owner's word of 2026-11-18 (ADR-118)
   tiktok: { id: 'tiktok', name: 'TikTok', state: 'built', home: 'tiktok' },
   youtube: { id: 'youtube', name: 'YouTube', state: 'built', home: 'youtube' },
-  // built at the owner's word of 2026-11-18 (ADR-119)
+  // built at the owner's word of 2026-11-18 (ADR-119, ADR-120)
   snapchat: { id: 'snapchat', name: 'Snapchat', state: 'built', home: 'snapchat' },
+  x: { id: 'x', name: 'X', state: 'built', home: 'x' },
   // listed by the owner's word (ADR-114 #8), each locked until its client is written
-  x: { id: 'x', name: 'X', state: 'soon', home: 'x' },
   linkedin: { id: 'linkedin', name: 'LinkedIn', state: 'soon', home: 'linkedin' },
   pinterest: { id: 'pinterest', name: 'Pinterest', state: 'soon', home: 'pinterest' },
   threads: { id: 'threads', name: 'Threads', state: 'soon', home: 'threads' },
@@ -47,7 +47,7 @@ export function platformState(id: SocialPlatformId): BuildState {
 }
 
 /** The platforms whose people know an account by its @name; a Page and a channel go by their name. */
-const KNOWN_BY_HANDLE: ReadonlySet<string> = new Set(['instagram', 'tiktok']);
+const KNOWN_BY_HANDLE: ReadonlySet<string> = new Set(['instagram', 'tiktok', 'x']);
 
 /** An account as a person reads it: by its @name where its platform's people know it so, otherwise by its name. */
 export function shownAccountName(account: { readonly platform: string; readonly name: string; readonly handle: string | null }): string {

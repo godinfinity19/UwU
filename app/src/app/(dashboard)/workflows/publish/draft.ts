@@ -10,14 +10,24 @@ import {
   scheduleProblem,
   utf8Bytes,
   withHashtags,
+  xWeight,
   youtubeTagsChars,
 } from '@/lib/publishing/options/compose';
-import { FACEBOOK, INSTAGRAM, SNAPCHAT, TIKTOK, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest, PublishWhen, SnapchatOptions, TikTokOptions, YouTubeOptions } from '@/lib/publishing/options/types';
+import { FACEBOOK, INSTAGRAM, SNAPCHAT, TIKTOK, X_POST, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
+import type {
+  FacebookOptions,
+  InstagramOptions,
+  PublishRequest,
+  PublishWhen,
+  SnapchatOptions,
+  TikTokOptions,
+  XOptions,
+  YouTubeOptions,
+} from '@/lib/publishing/options/types';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
- * ── The publish window's model (ADR-117, ADR-118) ────────────────────────────
+ * ── The publish window's model (ADR-117…ADR-120) ─────────────────────────────
  *
  * Pure and client-safe: what a person types becomes the request the server reads again with its own schema
  * (`lib/publishing/options/schema.ts`). The window cleans hashtags, tags and account names the way the server does,
@@ -55,6 +65,7 @@ export type Draft = {
   readonly youtube: YouTubeOptions;
   readonly tiktok: TikTokDraft;
   readonly snapchat: SnapchatOptions;
+  readonly x: XOptions;
 };
 
 export function defaultFacebook(): FacebookOptions {
@@ -67,6 +78,11 @@ export function defaultInstagram(): InstagramOptions {
 
 export function defaultYouTube(): YouTubeOptions {
   return { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false };
+}
+
+/** A post anyone may reply to, with neither disclosure. */
+export function defaultX(): XOptions {
+  return { text: '', hashtags: [], replySettings: 'everyone', aiLabel: false, partnership: false };
 }
 
 /** A Spotlight in the person's own language, a Story's day if they switch to one, and no link. */
@@ -224,6 +240,16 @@ export function snapchatProblem(options: SnapchatOptions): Problem | null {
   return snapchatCount(options) > SNAPCHAT.descriptionMax || options.hashtags.length > SNAPCHAT.hashtagsMax ? overLimit('Snapchat') : null;
 }
 
+/** An X post's words as X weighs them: its text, then the hashtags it does not already hold. */
+export function xCount(options: XOptions): number {
+  return xWeight(withHashtags(options.text, options.hashtags));
+}
+
+/** Why an X post cannot be sent as it is, or null when it can: words past what X weighs as 280. */
+export function xProblem(options: XOptions): Problem | null {
+  return xCount(options) > X_POST.textMax || options.hashtags.length > X_POST.hashtagsMax || options.text.length > X_POST.rawMax ? overLimit('X') : null;
+}
+
 /** The TikTok options a draft sends: its visibility as chosen, and what the disclosure says only while it is on. */
 function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOptions {
   return {
@@ -288,7 +314,8 @@ export function buildRequest(
   const problem =
     (on.has('youtube') ? youtubeProblem(draft.youtube) : null) ??
     (on.has('tiktok') ? tiktokProblem(draft.tiktok) : null) ??
-    (on.has('snapchat') ? snapchatProblem(draft.snapchat) : null);
+    (on.has('snapchat') ? snapchatProblem(draft.snapchat) : null) ??
+    (on.has('x') ? xProblem(draft.x) : null);
   if (problem) return { ok: false, ...problem };
 
   const when = whenOf(draft.when, context.nowMs);
@@ -299,5 +326,6 @@ export function buildRequest(
   const tiktok = on.has('tiktok') && privacy !== null ? tiktokOptionsOf(draft.tiktok, privacy) : null;
   // a Story carries no words: none are sent for it
   const snapchat = on.has('snapchat') ? (draft.snapchat.kind === 'story' ? { ...draft.snapchat, description: '', hashtags: [] } : draft.snapchat) : null;
-  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat } };
+  const x = on.has('x') ? draft.x : null;
+  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat, x } };
 }

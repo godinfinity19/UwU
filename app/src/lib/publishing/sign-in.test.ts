@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   google: { exchange: vi.fn(), revoke: vi.fn(), channel: vi.fn() },
   tiktok: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn(), creator: vi.fn() },
   snapchat: { exchange: vi.fn(), profile: vi.fn() },
+  x: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn() },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -35,6 +36,7 @@ vi.mock('@/lib/env', async (importOriginal) => ({
   youtubeSettings: () => ({ ok: true, clientId: 'google-client', clientSecret: 'google-words' }),
   tiktokSettings: () => ({ ok: true, clientId: 'tiktok-key', clientSecret: 'tiktok-words' }),
   snapchatSettings: () => ({ ok: true, clientId: 'snap-client', clientSecret: 'snap-words' }),
+  xSettings: () => ({ ok: true, clientId: 'x-client', clientSecret: 'x-words' }),
 }));
 vi.mock('@/lib/youtube/google', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/youtube/google')>()),
@@ -53,6 +55,12 @@ vi.mock('@/lib/snapchat/oauth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/snapchat/oauth')>()),
   exchangeSnapCode: state.snapchat.exchange,
   readSnapProfile: state.snapchat.profile,
+}));
+vi.mock('@/lib/x/oauth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/x/oauth')>()),
+  exchangeXCode: state.x.exchange,
+  revokeXToken: state.x.revoke,
+  readXUser: state.x.user,
 }));
 vi.mock('./sealed', () => ({
   seal: (value: unknown) => JSON.stringify(value),
@@ -73,9 +81,10 @@ const grant = { accessToken: 'access-1', accessExpiresAt: '2026-11-18T10:00:00.0
 beforeEach(() => {
   state.db = fakeDatabase();
   state.db.tables.publishing_accounts = [];
-  for (const fn of [...Object.values(state.google), ...Object.values(state.tiktok), ...Object.values(state.snapchat)]) fn.mockReset();
+  for (const fn of [...Object.values(state.google), ...Object.values(state.tiktok), ...Object.values(state.snapchat), ...Object.values(state.x)]) fn.mockReset();
   state.google.revoke.mockResolvedValue({ ok: true, value: undefined });
   state.tiktok.revoke.mockResolvedValue({ ok: true, value: undefined });
+  state.x.revoke.mockResolvedValue({ ok: true, value: undefined });
 });
 
 describe('finishSignIn', () => {
@@ -189,6 +198,36 @@ describe('finishSignIn', () => {
     expect(await finishSignIn('snapchat', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('nochannel');
     state.snapchat.profile.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
     expect(await finishSignIn('snapchat', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('failed');
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+  });
+
+  const xGrant = {
+    accessToken: 'x-act.1',
+    accessExpiresAt: '2026-11-18T11:00:00.000Z',
+    refreshToken: 'x-rft.1',
+    refreshExpiresAt: null,
+    scopes: ['tweet.read', 'tweet.write', 'users.read', 'media.write', 'offline.access'],
+  };
+
+  it('keeps an X account by its id, with its handle for a post’s link, exchanging the code with the sealed verifier', async () => {
+    state.x.exchange.mockResolvedValue({ ok: true, value: xGrant });
+    state.x.user.mockResolvedValue({ ok: true, value: { id: '2244994945', name: 'Corner Shop', username: 'cornershop' } });
+    expect(await finishSignIn('x', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('connected');
+    expect(state.x.exchange).toHaveBeenCalledWith(expect.objectContaining({ code: 'c', verifier: VERIFIER }));
+    expect(state.db.tables.publishing_accounts?.[0]).toMatchObject({
+      platform: 'x',
+      external_id: '2244994945',
+      handle: 'cornershop',
+      token_ciphertext: 'sealed(x-act.1)',
+      refresh_ciphertext: 'sealed(x-rft.1)',
+    });
+  });
+
+  it('revokes and keeps nothing when X’s answer names its scopes without the upload one', async () => {
+    state.x.exchange.mockResolvedValue({ ok: true, value: { ...xGrant, scopes: ['tweet.read', 'tweet.write', 'users.read', 'offline.access'] } });
+    expect(await finishSignIn('x', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
+    expect(state.x.revoke).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'x-client' }), 'x-rft.1');
+    expect(state.x.user).not.toHaveBeenCalled();
     expect(state.db.tables.publishing_accounts).toEqual([]);
   });
 });

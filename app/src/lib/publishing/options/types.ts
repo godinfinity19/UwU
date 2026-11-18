@@ -1,5 +1,5 @@
 import type { CountryCode } from './countries';
-import type { AbGoal, SnapchatKind, SnapchatLocale, SnapchatStoryDays, TikTokPrivacy, TrialMode, YouTubePrivacy } from './limits';
+import type { AbGoal, SnapchatKind, SnapchatLocale, SnapchatStoryDays, TikTokPrivacy, TrialMode, XReplySetting, YouTubePrivacy } from './limits';
 
 /**
  * ── What the publish window sends, per platform ──────────────────────────────
@@ -75,7 +75,7 @@ export type TikTokOptions = {
 };
 
 /**
- * A snap on a Snapchat public profile (ADR-118): a Spotlight, with words of up to 160 characters in the language they
+ * A snap on a Snapchat public profile (ADR-119): a Spotlight, with words of up to 160 characters in the language they
  * are in, or a Story that stays up for its days. Either can carry a link a viewer opens from it.
  */
 export type SnapchatOptions = {
@@ -87,6 +87,18 @@ export type SnapchatOptions = {
   readonly storyDays: SnapchatStoryDays;
   /** a full http(s) address, or empty for none */
   readonly link: string;
+};
+
+/**
+ * A post on X (ADR-120): its words with their hashtags, weighed as X weighs them against 280; who may reply; and the
+ * two disclosures X takes, media made with AI and a paid partnership.
+ */
+export type XOptions = {
+  readonly text: string;
+  readonly hashtags: readonly string[];
+  readonly replySettings: XReplySetting;
+  readonly aiLabel: boolean;
+  readonly partnership: boolean;
 };
 
 /**
@@ -118,4 +130,5 @@ export type PublishRequest = {
   readonly youtube: YouTubeOptions | null;
   readonly tiktok: TikTokOptions | null;
   readonly snapchat: SnapchatOptions | null;
+  readonly x: XOptions | null;
 };

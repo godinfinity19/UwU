@@ -12,6 +12,7 @@ import {
   normalizeYouTubeTag,
   utf8Bytes,
   withHashtags,
+  xWeight,
   youtubeTagsChars,
 } from './compose';
 import { COUNTRY_CODES } from './countries';
@@ -26,10 +27,12 @@ import {
   TIKTOK,
   TIKTOK_PRIVACY_LEVELS,
   TRIAL_MODES,
+  X_POST,
+  X_REPLY_SETTINGS,
   YOUTUBE,
   YOUTUBE_PRIVACY,
 } from './limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, YouTubeOptions } from './types';
+import type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from './types';
 
 /**
  * ── What the publish window sends, checked before anything reaches a platform ──
@@ -150,6 +153,16 @@ const snapchatSchema = z
   })
   .refine((options) => withHashtags(options.description, options.hashtags).length <= SNAPCHAT.descriptionMax, 'too long with its hashtags');
 
+const xSchema = z
+  .object({
+    text: z.string().max(X_POST.rawMax),
+    hashtags: z.array(hashtag).max(X_POST.hashtagsMax),
+    replySettings: z.enum(X_REPLY_SETTINGS),
+    aiLabel: z.boolean(),
+    partnership: z.boolean(),
+  })
+  .refine((options) => xWeight(withHashtags(options.text, options.hashtags)) <= X_POST.textMax, 'too long with its hashtags');
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -167,6 +180,7 @@ export const publishRequestSchema = z.object({
   youtube: youtubeSchema.nullable().default(null),
   tiktok: tiktokSchema.nullable().default(null),
   snapchat: snapchatSchema.nullable().default(null),
+  x: xSchema.nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
 /** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
@@ -175,5 +189,6 @@ export const facebookOptionsSchema = facebookSchema satisfies z.ZodType<Facebook
 export const youtubeOptionsSchema = youtubeSchema satisfies z.ZodType<YouTubeOptions, unknown>;
 export const tiktokOptionsSchema = tiktokSchema satisfies z.ZodType<TikTokOptions, unknown>;
 export const snapchatOptionsSchema = snapchatSchema satisfies z.ZodType<SnapchatOptions, unknown>;
+export const xOptionsSchema = xSchema satisfies z.ZodType<XOptions, unknown>;
 
-export type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, YouTubeOptions };
+export type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions };

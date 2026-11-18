@@ -74,6 +74,55 @@ export function youtubeTagsChars(tags: readonly string[]): number {
   return own + Math.max(0, tags.length - 1);
 }
 
+/** The code points X weighs as one (twitter-text's ranges: Latin, Arabic and most scripts); every other weighs two. */
+const X_LIGHT: readonly (readonly [number, number])[] = [
+  [0, 4351],
+  [8192, 8205],
+  [8208, 8223],
+  [8242, 8247],
+];
+/** What X weighs a link as, however long it is: the length of its t.co address. */
+const X_LINK_WEIGHT = 23;
+const X_LINK = /https?:\/\/\S+/giu;
+/** A word that may be a bare address (`shop.com/new`), which X may also make a link. */
+const X_BARE_ADDRESS = /(?<![\p{L}\p{N}@.])(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?:\/\S*)?/giu;
+/** An emoji grapheme: a pictograph, a flag (two regional indicators) or a keycap. */
+const PICTOGRAPH = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
+
+/** Plain words as X weighs them: an emoji two, whatever joins it; any other code point one or two by its range. */
+function weighPlain(text: string): number {
+  let weight = 0;
+  for (const { segment } of new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text)) {
+    if (PICTOGRAPH.test(segment)) {
+      weight += 2;
+      continue;
+    }
+    for (const char of segment) {
+      const code = char.codePointAt(0) ?? 0;
+      weight += X_LIGHT.some(([from, to]) => code >= from && code <= to) ? 1 : 2;
+    }
+  }
+  return weight;
+}
+
+/**
+ * Words as X weighs them against its 280 (twitter-text's rules): most letters, Latin and Arabic among them, one;
+ * others (CJK, emoji) two; a link 23 whatever its length. A bare address X may or may not make a link weighs the
+ * heavier of the two, so the window never sends what X would refuse.
+ */
+export function xWeight(text: string): number {
+  let weight = 0;
+  const unlinked = text.normalize('NFC').replace(X_LINK, () => {
+    weight += X_LINK_WEIGHT;
+    return '';
+  });
+  const plain = unlinked.replace(X_BARE_ADDRESS, (address) => {
+    weight += Math.max(weighPlain(address), X_LINK_WEIGHT);
+    return '';
+  });
+  return weight + weighPlain(plain);
+}
+
 /** Whether words are a full http(s) address a viewer can open (a Snapchat or Pinterest link): a scheme, a host with a dot. */
 export function isHttpLink(text: string): boolean {
   try {

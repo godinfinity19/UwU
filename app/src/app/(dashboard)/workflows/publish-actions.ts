@@ -63,9 +63,10 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
   if (isFailure(s)) return s;
   const parsed = publishRequestSchema.safeParse(request);
   if (!parsed.success) return fail('err.invalid');
-  const { runId, clip: n, when, facebook, instagram, youtube, tiktok, snapchat } = parsed.data;
-  const accountIds = [...new Set(parsed.data.accountIds)];
-  const images = await coversOf(covers, facebook?.abTest?.versions.length ?? 0);
+  // every field left after these is a platform's own options, handed to the publisher as they are
+  const { runId, clip: n, when, accountIds: chosen, ...platforms } = parsed.data;
+  const accountIds = [...new Set(chosen)];
+  const images = await coversOf(covers, platforms.facebook?.abTest?.versions.length ?? 0);
   if (images === 'refused') return fail('pub.err.cover');
 
   const run = await findClipsRun(s, runId);
@@ -78,7 +79,7 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
   if (!facts) return fail('clips.err.notFound');
 
   const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes, seconds: facts.seconds };
-  const delivery: Delivery = { runId, when, facebook, instagram, youtube, tiktok, snapchat, covers: images };
+  const delivery: Delivery = { runId, when, ...platforms, covers: images };
   const now = Date.now();
   const outcomes: PublishOutcome[] = [];
   for (const accountId of accountIds) {

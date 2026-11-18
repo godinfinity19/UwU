@@ -9,6 +9,7 @@ import { seal, unseal } from '../sealed';
 import { snapchatSignIn } from './snapchat';
 import { tiktokSignIn } from './tiktok';
 import type { HeldTokens, SignInOutcome, SignInPlatform, SignInProvider, Who } from './types';
+import { xSignIn } from './x';
 import { youtubeSignIn } from './youtube';
 
 /**
@@ -25,22 +26,29 @@ export type { SignInOutcome, SignInPlatform };
 export { SIGN_IN_OUTCOMES } from './types';
 
 /** Every platform signed in to through its own OAuth, and its provider. */
-const PROVIDERS: Readonly<Record<SignInPlatform, SignInProvider>> = { youtube: youtubeSignIn, tiktok: tiktokSignIn, snapchat: snapchatSignIn };
+const PROVIDERS: Readonly<Record<SignInPlatform, SignInProvider>> = { youtube: youtubeSignIn, tiktok: tiktokSignIn, snapchat: snapchatSignIn, x: xSignIn };
 
-export const SIGN_IN_PLATFORMS = ['youtube', 'tiktok', 'snapchat'] as const satisfies readonly SignInPlatform[];
+export const SIGN_IN_PLATFORMS = ['youtube', 'tiktok', 'snapchat', 'x'] as const satisfies readonly SignInPlatform[];
 export const SIGN_IN_COOKIE = {
   youtube: 'uwu_youtube_state',
   tiktok: 'uwu_tiktok_state',
   snapchat: 'uwu_snapchat_state',
+  x: 'uwu_x_state',
 } as const satisfies Record<SignInPlatform, string>;
 /** The path a state cookie is sent on: its callback's, and no other. */
-export const SIGN_IN_PATH = { youtube: '/auth/youtube', tiktok: '/auth/tiktok', snapchat: '/auth/snapchat' } as const satisfies Record<SignInPlatform, string>;
+export const SIGN_IN_PATH = {
+  youtube: '/auth/youtube',
+  tiktok: '/auth/tiktok',
+  snapchat: '/auth/snapchat',
+  x: '/auth/x',
+} as const satisfies Record<SignInPlatform, string>;
 
 const CODE_MAX = 4096;
 
 /** Whether each platform's app is set up on this installation, so its sign-in can open. */
 export function signInAvailability(): Readonly<Record<SignInPlatform, boolean>> {
-  return { youtube: PROVIDERS.youtube.settings().ok, tiktok: PROVIDERS.tiktok.settings().ok, snapchat: PROVIDERS.snapchat.settings().ok };
+  const ready = (platform: SignInPlatform): boolean => PROVIDERS[platform].settings().ok;
+  return { youtube: ready('youtube'), tiktok: ready('tiktok'), snapchat: ready('snapchat'), x: ready('x') };
 }
 
 /** Whether a platform is signed in to through its own OAuth (every platform but Meta's). */

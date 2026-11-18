@@ -132,8 +132,22 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     soon('partnership'),
     absent('earnings'),
   ],
-  // POST /2/tweets
-  x: [soon('caption'), soon('hashtags'), soon('peopleTags'), soon('replies'), soon('location'), soon('aiLabel'), soon('partnership'), soon('schedule')],
+  // POST /2/tweets (ADR-120): the words, who may reply, the two disclosures; X schedules nothing, so the control
+  // plane posts at the time
+  x: [
+    built('caption'),
+    built('hashtags'),
+    built('replies'),
+    built('aiLabel'),
+    built('partnership'),
+    built('schedule'),
+    // the accounts tagged in a video (`media.tagged_user_ids`) are ids, each read from its handle first
+    soon('peopleTags'),
+    // a post takes a place's id, and the API v2 has no way to find one
+    absent('location'),
+    // a video takes no cover through the API
+    absent('cover'),
+  ],
   // the Posts and Videos APIs
   linkedin: [soon('title'), soon('caption'), soon('hashtags'), soon('cover'), soon('captions'), soon('privacy'), soon('comments'), soon('schedule')],
   // the Public Profile API (ADR-119): a Spotlight or a Story, its words, a link; Snap schedules nothing, so the

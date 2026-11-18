@@ -92,7 +92,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
         choice={null}
         outcome={null}
         signIn={null}
-        availability={{ meta: true, youtube: true, tiktok: false, snapchat: false }}
+        availability={{ meta: true, youtube: true, tiktok: false, snapchat: false, x: false }}
         problem={null}
       />
     );
@@ -105,6 +105,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
         { id: 'a0000000-0000-4000-8000-000000000003', platform: 'facebook', name: 'Corner Shop Alexandria', handle: null, parentId: null, status: 'error' },
         { id: 'a0000000-0000-4000-8000-000000000004', platform: 'youtube', name: 'Corner Shop TV', handle: '@cornershoptv', parentId: null, status: 'connected' },
         { id: 'a0000000-0000-4000-8000-000000000005', platform: 'snapchat', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000006', platform: 'x', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
       ]}
       choice={[
         { id: '1111', name: 'Corner Shop', instagram: 'cornershop', canPublish: true },
@@ -113,7 +114,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
       ]}
       outcome="choose"
       signIn={{ platform: 'youtube', outcome: 'connected' }}
-      availability={{ meta: true, youtube: true, tiktok: true, snapchat: true }}
+      availability={{ meta: true, youtube: true, tiktok: true, snapchat: true, x: true }}
       problem={null}
     />
   );

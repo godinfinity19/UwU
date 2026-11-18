@@ -1,8 +1,9 @@
 import 'server-only';
 
-import { snapchatSettings, tiktokSettings, youtubeSettings, type OAuthAppSettings } from '@/lib/env';
+import { snapchatSettings, tiktokSettings, xSettings, youtubeSettings, type OAuthAppSettings } from '@/lib/env';
 import { renewSnapToken } from '@/lib/snapchat/oauth';
 import { renewTikTokToken } from '@/lib/tiktok/oauth';
+import { renewXToken } from '@/lib/x/oauth';
 import { renewGoogleToken } from '@/lib/youtube/google';
 import type { PublishingPlatform } from '@/types/db';
 
@@ -32,6 +33,7 @@ const RENEWERS: Readonly<Record<SignInPlatform, Renewer>> = {
   youtube: { settings: youtubeSettings, renew: (app, token, nowMs) => renewGoogleToken(app, token, nowMs) },
   tiktok: { settings: tiktokSettings, renew: (app, token, nowMs) => renewTikTokToken({ clientKey: app.clientId, clientSecret: app.clientSecret }, token, nowMs) },
   snapchat: { settings: snapchatSettings, renew: (app, token, nowMs) => renewSnapToken(app, token, nowMs) },
+  x: { settings: xSettings, renew: (app, token, nowMs) => renewXToken(app, token, nowMs) },
 };
 
 const isRenewed = (platform: PublishingPlatform): platform is SignInPlatform => Object.hasOwn(RENEWERS, platform);

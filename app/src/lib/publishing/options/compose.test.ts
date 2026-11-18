@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
-import { hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags } from './compose';
+import { hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
+
+describe('words as X weighs them (twitter-text’s rules, ADR-120)', () => {
+  it('weighs Latin and Arabic letters one each, and CJK letters two', () => {
+    expect(xWeight('hello')).toBe(5);
+    expect(xWeight('مرحبا')).toBe(5);
+    expect(xWeight('日本')).toBe(4);
+  });
+
+  it('weighs an emoji two, a flag, a keycap and a family joined into one included', () => {
+    expect(xWeight('😀')).toBe(2);
+    expect(xWeight('🇪🇬')).toBe(2);
+    expect(xWeight('1️⃣')).toBe(2);
+    expect(xWeight('👨‍👩‍👧')).toBe(2);
+  });
+
+  it('weighs every link 23 whatever its length, and a bare address no less', () => {
+    expect(xWeight(`https://shop.example.com/${'a'.repeat(200)}`)).toBe(23);
+    expect(xWeight('New https://x.co/abc')).toBe(4 + 23);
+    expect(xWeight('shop.com')).toBe(23);
+    expect(xWeight(`${'w'.repeat(40)}.com`)).toBe(44);
+  });
+});
 
 describe('a hashtag as a person types it', () => {
   it('drops the leading marks and the spaces around it, in any script', () => {

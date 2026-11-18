@@ -162,8 +162,8 @@ export type ManagedServerRow = {
 
 /* ── publishing (migration 0020, ADR-108) ─────────────────────────────────── */
 
-/** 0020's two, 0024's YouTube and TikTok (ADR-118), and 0025's Snapchat (ADR-119) */
-export type PublishingPlatform = 'facebook' | 'instagram' | 'youtube' | 'tiktok' | 'snapchat'
+/** 0020's two, 0024's YouTube and TikTok (ADR-118), and 0025's Snapchat (ADR-119) and X (ADR-120) */
+export type PublishingPlatform = 'facebook' | 'instagram' | 'youtube' | 'tiktok' | 'snapchat' | 'x'
 export type PublishingAccountStatus = 'connected' | 'error'
 
 export type PublishingAccountRow = {

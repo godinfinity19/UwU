@@ -7,6 +7,7 @@ import { instagramChannel } from './instagram';
 import { snapchatChannel } from './snapchat';
 import { tiktokChannel } from './tiktok';
 import type { PublishingChannel } from './types';
+import { xChannel } from './x';
 import { youtubeChannel } from './youtube';
 
 /**
@@ -19,6 +20,7 @@ export const CHANNELS: Readonly<Record<PublishingPlatform, PublishingChannel>> =
   youtube: youtubeChannel,
   tiktok: tiktokChannel,
   snapchat: snapchatChannel,
+  x: xChannel,
 };
 
 export type { Clip, Covers, Delivery, PublishingChannel, PublishOutcome } from './types';

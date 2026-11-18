@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import type { MessageKey } from '@/lib/messages';
 import { PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
-import type { FacebookOptions, InstagramOptions, SnapchatOptions, YouTubeOptions } from '@/lib/publishing/options/types';
+import type { FacebookOptions, InstagramOptions, SnapchatOptions, XOptions, YouTubeOptions } from '@/lib/publishing/options/types';
 import type { PublishingPlatform } from '@/types/db';
 import { Icon } from '@/components/ui/Icon';
 
@@ -16,6 +16,7 @@ import {
   instagramFits,
   snapchatProblem,
   tiktokProblem,
+  xProblem,
   youtubeProblem,
   type DraftAccount,
   type Problem,
@@ -27,7 +28,7 @@ import { TikTokAgreement } from './tiktok-panel';
 import { WhenSection } from './when';
 
 /**
- * ── The last step: when, and what goes where (ADR-117, ADR-118) ──────────────
+ * ── The last step: when, and what goes where (ADR-117…ADR-120) ──────────────
  *
  * The clip itself, the time, then one line per account switched on: the words it goes with, its hashtags, its cover
  * and what else it was set to. An account whose details cannot be sent as they are says why here, with the way back
@@ -48,6 +49,7 @@ export type ReviewProps = {
   youtube: YouTubeOptions;
   tiktok: TikTokDraft;
   snapchat: SnapchatOptions;
+  x: XOptions;
   covers: { readonly facebook: CoverPick; readonly instagram: CoverPick; readonly tiktok: CoverPick };
   /** the clip's small copy, when its run kept one: what is posted, shown before it is */
   preview: string | null;
@@ -117,6 +119,18 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
       ...(snapchat.link ? [t('pub.f.link')] : []),
     ],
     problem: snapchatProblem(snapchat),
+  }),
+  x: ({ x }, t) => ({
+    words: x.text,
+    tags: x.hashtags.length,
+    // X's API takes no cover
+    cover: null,
+    facts: [
+      ...(x.replySettings === 'everyone' ? [] : [t(`pub.x.replies.${x.replySettings}`)]),
+      ...(x.partnership ? [t('pub.f.xPartnership')] : []),
+      ...(x.aiLabel ? [t('pub.f.aiLabel')] : []),
+    ],
+    problem: xProblem(x),
   }),
 };
 
