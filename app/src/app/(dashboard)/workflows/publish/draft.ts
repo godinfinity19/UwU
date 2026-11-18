@@ -45,6 +45,8 @@ export type DraftAccount = {
   readonly platform: PublishingPlatform;
   readonly name: string;
   readonly blocked: MessageKey | null;
+  /** the account this one came with under one sign-in (an Instagram account's Page); absent or null for one that stands alone */
+  readonly pairedWith?: string | null;
 };
 
 /** Now, or a time as a `datetime-local` field holds it: the person's own clock, to the minute. */

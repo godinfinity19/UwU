@@ -158,7 +158,7 @@ function StartedMark({ count }: { count: number }) {
             initial={reduce ? false : { opacity: 0, y: 18, scale: 0.9 }}
             animate={{ opacity: 1, y: Math.abs(lean) * 5, scale: 1 }}
             transition={{ ...T.enter, delay: 0.08 * i }}
-            className="relative block h-[70px] w-[40px] origin-bottom rounded-lg border border-ink-200 bg-white shadow-hair"
+            className="relative block h-[70px] w-[40px] origin-bottom rounded-md border border-ink-150 bg-white shadow-hair"
           >
             <span className="absolute inset-x-[7px] bottom-[16px] h-[4px] rounded-full bg-brand-500" />
             <span className="absolute inset-x-[11px] bottom-[8px] h-[4px] rounded-full bg-ink-200" />

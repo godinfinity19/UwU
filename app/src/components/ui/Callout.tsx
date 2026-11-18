@@ -29,7 +29,7 @@ export function Callout({
     bad: 'border-critical-line bg-critical-wash text-critical-ink',
   } as const;
   return (
-    <div className={cn('flex gap-3 rounded-lg border p-4', map[tone])}>
+    <div className={cn('flex gap-3 rounded-in border p-4', map[tone])}>
       <Icon name={icon} size={16} className="mt-[2px] shrink-0" />
       <div className="min-w-0 text-body leading-relaxed">
         {title ? <p className="mb-1 font-semibold">{title}</p> : null}

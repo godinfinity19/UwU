@@ -36,6 +36,8 @@ const state = vi.hoisted(() => ({
   seal: (plain: string): string => `sealed(${plain})`,
   unseal: (sealed: string): string => sealed.replace(/^sealed\((.*)\)$/, '$1'),
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
+  /** what an organisation's open pages were told (`publishLive`) */
+  live: vi.fn(),
   meta: {
     publishPageReel: vi.fn(),
     startInstagramReel: vi.fn(),
@@ -49,6 +51,7 @@ const state = vi.hoisted(() => ({
   tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
 }));
 
+vi.mock('@/lib/live/publish', () => ({ publishLive: async (...told: unknown[]) => state.live(...told) }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
@@ -175,6 +178,7 @@ beforeEach(() => {
   ];
   state.db.tables.publications = [];
   for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.tests)]) fn.mockReset();
+  state.live.mockReset();
   state.engine.askAboutRun.mockResolvedValue({
     ok: true,
     value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 5, checks: [] }], dropped: [] },
@@ -381,5 +385,41 @@ describe('startScheduled', () => {
     expect(claim).toMatchObject({ table: 'publications', op: 'update' });
     expect(after.length).toBeGreaterThan(0);
     for (const query of after) expect(query.filters, `${query.op} ${query.table}`).toContainEqual(['org_id', 'eq', ORG]);
+  });
+});
+
+describe('what an organisation’s open pages are told by the minute (ADR-122)', () => {
+  // no person pressed anything: a page that is open still hears that a clip moved on, and reads it again
+  it('tells each organisation whose publications were asked about, once', async () => {
+    state.db.tables.publications = [
+      publication(),
+      publication({ id: 'b0000000-0000-4000-8000-000000000003', external_id: '557' }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000002', org_id: OTHER_ORG, account_id: OTHER_PAGE, external_id: '556' }),
+    ];
+
+    await planPublishing({ now: NOW });
+
+    expect(state.live.mock.calls.map(([org, topic]) => `${String(org)} ${String(topic)}`).sort()).toEqual([`${ORG} runs`, `${OTHER_ORG} runs`]);
+  });
+
+  it('tells nobody in a minute that had nothing to ask about', async () => {
+    await planPublishing({ now: NOW });
+    expect(state.live).not.toHaveBeenCalled();
+  });
+
+  it('tells the organisation of a Reel the minute started', async () => {
+    const reel = heldReel();
+    state.db.tables.publications = [reel];
+    await startScheduled(String(reel.id), NOW);
+    expect(state.live).toHaveBeenCalledWith(ORG, 'runs');
+  });
+
+  it('tells nobody of a Reel another delivery had taken', async () => {
+    const reel = heldReel();
+    state.db.tables.publications = [reel];
+    await startScheduled(String(reel.id), NOW);
+    state.live.mockReset();
+    await startScheduled(String(reel.id), NOW);
+    expect(state.live).not.toHaveBeenCalled();
   });
 });

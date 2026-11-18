@@ -18,13 +18,13 @@ export function Advanced({ hint, children }: { hint: string; children: ReactNode
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-lg border border-ink-150 bg-white/70">
+    <div className="sheet-tile">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((now) => !now)}
-        className="group flex w-full items-center gap-3 rounded-lg px-4 py-3 text-start transition-colors duration-150 ease-brand hover:bg-white"
+        className="group flex w-full items-center gap-3 rounded-in px-3.5 py-3 text-start transition-colors duration-150 ease-brand hover:bg-ink-50"
       >
         <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-50 text-ink-700 ring-1 ring-ink-150">
           <Icon name="sliders" size={15} />
@@ -37,7 +37,7 @@ export function Advanced({ hint, children }: { hint: string; children: ReactNode
       </button>
       <div id={id} className="collapse-rows" data-open={open}>
         <div className="min-h-0 overflow-hidden" inert={!open}>
-          <div className="flex flex-col gap-5 border-t border-ink-150 px-4 pb-5 pt-4">{children}</div>
+          <div className="flex flex-col gap-5 border-t border-ink-150 px-3.5 pb-5 pt-4">{children}</div>
         </div>
       </div>
     </div>

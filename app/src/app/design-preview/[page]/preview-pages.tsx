@@ -9,6 +9,7 @@ import { EnginesView } from '@/app/(dashboard)/engines/engines-view';
 import { HelpView } from '@/app/(dashboard)/help/help-view';
 import { PublishingView } from '@/app/(dashboard)/publishing/publishing-view';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
+import type { PublishingFeed } from '@/app/(dashboard)/runs/publishing-feed';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 import { ServersView } from '@/app/(dashboard)/servers/servers-view';
 import { OrgForm } from '@/app/(dashboard)/settings/org-form';
@@ -16,6 +17,7 @@ import { TeamClient } from '@/app/(dashboard)/team/team-client';
 import { WorkflowsView } from '@/app/(dashboard)/workflows/workflows-view';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useT } from '@/lib/prefs';
+import { FIXTURE_INSTAGRAM_ACCOUNT, FIXTURE_PAGE_ACCOUNT, FIXTURE_X_ACCOUNT, FIXTURE_YOUTUBE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
 import { PageHeader } from '@/components/shell/PageHeader';
 
 import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
@@ -121,11 +123,33 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
   );
 }
 
+/**
+ * The fixture organisation's publishing as Processing lists it (ADR-122), every way a clip can stand, timed around
+ * the preview's own instant (08:15 on 23 October 2026): one being sent, one with its platform, one waiting for its
+ * time, one up with its link, and one refused.
+ */
+const FEED: PublishingFeed = {
+  accounts: [
+    { id: FIXTURE_PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop' },
+    { id: FIXTURE_INSTAGRAM_ACCOUNT, platform: 'instagram', name: '@cornershop' },
+    { id: FIXTURE_YOUTUBE_ACCOUNT, platform: 'youtube', name: 'Corner Shop' },
+    { id: FIXTURE_X_ACCOUNT, platform: 'x', name: '@cornershop' },
+  ],
+  publications: [
+    { id: 'b1000000-0000-4000-8000-000000000001', accountId: FIXTURE_YOUTUBE_ACCOUNT, runId: fixtureRunId(13), clipNumber: 3, status: 'uploading', permalink: null, error: null, scheduledFor: null, updatedAt: '2026-10-23T08:14:10.000Z' },
+    { id: 'b1000000-0000-4000-8000-000000000002', accountId: FIXTURE_INSTAGRAM_ACCOUNT, runId: fixtureRunId(13), clipNumber: 1, status: 'processing', permalink: null, error: null, scheduledFor: null, updatedAt: '2026-10-23T08:11:00.000Z' },
+    { id: 'b1000000-0000-4000-8000-000000000003', accountId: FIXTURE_INSTAGRAM_ACCOUNT, runId: fixtureRunId(13), clipNumber: 3, status: 'scheduled', permalink: null, error: null, scheduledFor: '2026-10-23T18:30:00.000Z', updatedAt: '2026-10-23T08:02:00.000Z' },
+    { id: 'b1000000-0000-4000-8000-000000000004', accountId: FIXTURE_PAGE_ACCOUNT, runId: fixtureRunId(13), clipNumber: 1, status: 'published', permalink: 'https://www.facebook.com/reel/1', error: null, scheduledFor: null, updatedAt: '2026-10-23T07:35:00.000Z' },
+    { id: 'b1000000-0000-4000-8000-000000000005', accountId: FIXTURE_X_ACCOUNT, runId: fixtureRunId(13), clipNumber: 1, status: 'failed', permalink: null, error: 'pub.err.limit', scheduledFor: null, updatedAt: '2026-10-23T06:10:00.000Z' },
+  ],
+};
+const NO_FEED: PublishingFeed = { accounts: [], publications: [] };
+
 /** Processing follows the fixture's clips runs that wait or work: here they answer as they do on the clips preview. */
-function RunsPreview(): JSX.Element {
+function RunsPreview({ empty }: { empty: boolean }): JSX.Element {
   return (
     <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
-      <RunsView />
+      <RunsView publishing={empty ? NO_FEED : FEED} />
     </ClipsSourceProvider>
   );
 }

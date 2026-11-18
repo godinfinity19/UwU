@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { PLATFORM_IDS } from '@/lib/platforms/brand';
@@ -46,6 +47,53 @@ describe('the Long to Shorts pictures and the plates the logos lie on', () => {
       expect(end).toBeGreaterThan(start);
       expect(end).toBeLessThanOrEqual(1);
       before = end;
+    }
+  });
+});
+
+/** A served picture's mean luminance (WCAG's, 0 to 1) in a small square around a point given in fractions of it. */
+async function luminanceAt(file: string, [x = 0, y = 0]: readonly number[]): Promise<number> {
+  const SQUARE = 9;
+  const picture = sharp(file);
+  const { width = 0, height = 0 } = await picture.metadata();
+  const edge = (at: number, size: number): number => Math.max(0, Math.min(size - SQUARE, Math.round(at * size) - Math.floor(SQUARE / 2)));
+  const { data } = await picture
+    .extract({ left: edge(x, width), top: edge(y, height), width: SQUARE, height: SQUARE })
+    .flatten({ background: '#ffffff' })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const linear = (byte: number): number => {
+    const c = byte / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 3) sum += 0.2126 * linear(data[i] ?? 0) + 0.7152 * linear(data[i + 1] ?? 0) + 0.0722 * linear(data[i + 2] ?? 0);
+  return sum / (data.length / 3);
+}
+
+/**
+ * How far a speaker must stand from the picture beside them, in the pixels the page serves, at the two points
+ * `render.py` found for each (`speaker_probes`: the head's middle, and the screen close beside it). On 2026-11-18
+ * the owner found the speakers of X's and TikTok's pictures drawn and impossible to see: X measured 1.00, 1.01 and
+ * 1.18 here, TikTok's long videos 1.12 and 1.32 (ISSUES `ME-142`). The four platforms he could read measured 1.43
+ * to 2.64, and after the fix X measures 2.07 to 2.30 and TikTok 1.58 to 1.87.
+ */
+const SPEAKER_MIN = 1.4;
+
+describe('the speaker inside a picture', () => {
+  const probes = Object.entries(anchors.speakers).flatMap(([piece, speakers]) => speakers.map((speaker, i) => ({ piece, i, ...speaker })));
+
+  it('is measured where the picture shows one', () => {
+    // the hero's phone and its long video, and the one-video screen
+    expect(probes.map(({ piece }) => piece).sort()).toEqual(['hero', 'hero', 'screen']);
+  });
+
+  it.each(PLATFORM_IDS)('can be seen against the picture behind them on %s', async (id) => {
+    for (const { piece, i, on, beside } of probes) {
+      const file = join(PUBLIC, 'brand/lts', `${piece}-${id}.webp`);
+      const [figure, ground] = await Promise.all([luminanceAt(file, on), luminanceAt(file, beside)]);
+      const ratio = (Math.max(figure, ground) + 0.05) / (Math.min(figure, ground) + 0.05);
+      expect(ratio, `${piece}-${id}, speaker ${i + 1}`).toBeGreaterThanOrEqual(SPEAKER_MIN);
     }
   });
 });

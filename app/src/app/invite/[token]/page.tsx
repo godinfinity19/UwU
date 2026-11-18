@@ -66,7 +66,7 @@ export default async function InvitePage(props: { params: Promise<{ token: strin
 
   return (
     <main className="grid min-h-dvh place-items-center px-4">
-      <div className="sheet w-full max-w-[440px] rounded-canvas p-6">
+      <div className="sheet w-full max-w-[440px] rounded-card p-6">
         <h1 className="text-page font-semibold text-ink-900">{t('invite.title')}</h1>
 
         {problem || !invite ? (

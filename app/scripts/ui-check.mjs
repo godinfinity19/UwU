@@ -13,7 +13,8 @@
  *            nothing is wider than the viewport, no two controls cover each
  *            other, nothing is logged as an error.
  *   dialogs  every dialog the preview can open, in both languages: focus is
- *            inside it once it shows, axe finds nothing with it open, and
+ *            inside it once it shows, axe finds nothing with it open, Tab
+ *            and Shift+Tab never leave it past either of its ends, and
  *            Escape closes it and hands focus back to what opened it.
  *   menus    the account and organization menus by keyboard: Enter puts focus
  *            on the first item, ArrowUp wraps to the last, Escape gives focus
@@ -49,7 +50,7 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | dialogs | menus | sheets — run one group
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run one group
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
@@ -192,7 +193,7 @@ function pageUrls(locale) {
  * `inside` is controls pressed in the dialog once it is open and focus is in it, in order, for a part of it that is
  * not shown first (a platform's panel in the publish window); the dialog is measured after them.
  *
- * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: () => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
+ * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
  * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
  */
 
@@ -200,10 +201,18 @@ function pageUrls(locale) {
 const orgButton = (l) => ({ name: label(l, 'org.current').replace('{name}', PREVIEW_ORG), exact: true });
 /** The History tab of a workflow's page (ADR-114): its videos, and the windows they open, live there. */
 const historyTab = () => ({ css: '[role="tab"][id$="-history"]' });
-/** A platform's tab in the publish window, by its capsule's line `<platform> · On|Off`, the brand the same in both languages. */
+/** An account's face in the publish window, a tab named `<platform> · <account> · On|Off`, the brand the same in both languages. */
 const platformTab = (/** @type {string} */ platform) => ({ css: `[role="dialog"] [role="tab"]:has-text("${platform} ·")` });
 /** The switch that turns the shown account on, the first switch of its panel. */
 const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
+/** The round button on a clip's card that plays it, named for the first clip. @param {'en' | 'ar'} l */
+const playClip = (l) => ({ name: label(l, 'clips.card.play').replace('{which}', label(l, 'clips.clip.which').replace('{n}', '1')) });
+/** The publish window's "Next", which moves it one step on. @param {'en' | 'ar'} l */
+const nextStep = (l) => ({ name: label(l, 'pub.step.next'), exact: true });
+/** One way to choose the clip's cover: a card, named by its title. @param {'en' | 'ar'} l @param {keyof typeof MESSAGES.en} key */
+const coverWay = (l, key) => ({ css: `[role="dialog"] label:has-text("${label(l, key)}")` });
+/** The publish window's one filled control: the press that sends the clip. */
+const publishAll = () => ({ css: '[role="dialog"] button.brand-fill' });
 /**
  * Each platform's panel in the publish window, which the window does not show first: Instagram's is on in the
  * fixture's choice; the others are turned on so their fields are measured (ADR-117…ADR-120).
@@ -211,6 +220,22 @@ const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
 const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
   ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
+];
+/**
+ * The publish window's other faces (ADR-122), each measured as it stands: its one "Connect" opened, the cover step
+ * with a moment chosen and a platform's own cover unfolded, the last step, and the sending that follows the press
+ * (the fixture answers account by account, so the window is caught on its way).
+ */
+const PUBLISH_FACES = [
+  { face: 'its Connect opened', inside: (/** @type {'en' | 'ar'} */ l) => [{ name: label(l, 'pub.window.connect'), exact: true }] },
+  { face: 'the cover step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l)] },
+  {
+    face: 'a moment as the cover, and a platform’s own',
+    inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.frame'), { name: label(l, 'pub.cover.custom'), expanded: false }],
+  },
+  { face: 'a picture as the cover', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.upload')] },
+  { face: 'the last step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l)] },
+  { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l), publishAll()] },
 ];
 /** @type {DialogCheck[]} */
 const DIALOGS = [
@@ -241,7 +266,7 @@ const DIALOGS = [
   { name: 'a video’s details', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.view') }) },
   { name: 'a video’s details, a run that stopped', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
   // a clip's player and the publish window open over a video's details, and close alone (`lib/dialog-stack.ts`)
-  { name: 'watch a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.clip.watch') }) },
+  { name: 'watch a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: playClip },
   { name: 'publish a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.publish.open') }) },
   ...PANELS.map(({ platform, inside }) => ({
     name: `publish a clip, ${platform}’s panel`,
@@ -252,6 +277,17 @@ const DIALOGS = [
     trigger: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.publish.open') }),
     inside,
   })),
+  ...PUBLISH_FACES.map(({ face, inside }) => ({
+    name: `publish a clip, ${face}`,
+    page: 'clips',
+    tab: historyTab,
+    over: true,
+    before: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.lib.view') }),
+    trigger: (/** @type {'en' | 'ar'} */ l) => ({ name: label(l, 'clips.publish.open') }),
+    inside,
+  })),
+  // a clip's "Cover" opens the same window on its cover step
+  { name: 'publish a clip, opened on its cover', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.card.cover') }) },
   { name: 'manage a connected platform', page: 'publishing', trigger: (l) => ({ name: label(l, 'pub.tile.manage') }) },
   { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
   { name: 'activity panel', page: 'overview', trigger: (l) => ({ name: label(l, 'a11y.activity') }) },
@@ -810,6 +846,41 @@ function focusNow(page) {
   });
 }
 
+/** What the keyboard can stop on: the list `lib/useDialog.ts` walks, so the two agree on a dialog's ends. */
+const TAB_STOPS = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+/** The most presses one direction is walked for: past both ends of a small dialog, up to the end of a long one. */
+const TAB_WALK_MAX = 6;
+
+/**
+ * Tab and Shift+Tab stay in the dialog on top, past both of its ends. A part of it the keyboard cannot reach (what
+ * lies under a state that covers the window is inert, a row of tabs keeps one stop) must not let focus out to the
+ * page behind: the walk starts where the dialog put focus, goes backwards past its first stop, then forwards past
+ * its last. A panel that is not modal (the activity panel) hands Tab back to its button by design, and is not walked.
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<string | null>} what went wrong, or null
+ */
+async function tabEscapes(page) {
+  const stops = await page.evaluate((selector) => {
+    const open = document.querySelectorAll('[role="dialog"]');
+    const top = open[open.length - 1];
+    if (!top || top.getAttribute('aria-modal') !== 'true') return null;
+    return [...top.querySelectorAll(selector)].filter((el) => !el.closest('[inert]') && el.getClientRects().length > 0).length;
+  }, TAB_STOPS);
+  if (stops === null) return null;
+  const presses = Math.min(stops + 1, TAB_WALK_MAX);
+  for (const key of ['Shift+Tab', 'Tab']) {
+    for (let i = 0; i < presses; i += 1) {
+      await page.keyboard.press(key);
+      const inside = await page.evaluate(() => {
+        const open = document.querySelectorAll('[role="dialog"]');
+        return Boolean(open[open.length - 1]?.contains(document.activeElement));
+      });
+      if (!inside) return `${key} took focus out of the dialog — it is on ${await focusNow(page)}`;
+    }
+  }
+  return null;
+}
+
 /**
  * Every visible text run in the viewport: its colour, size and weight, and the
  * boxes of its lines, cut to what its own element and its scrolling ancestors
@@ -1195,6 +1266,58 @@ async function checkMotion(browser) {
   return { name: 'motion', count, failures };
 }
 
+/** The dashboard pages looked at on a wide desk screen: a plain one, a workflow's own page, and a list. */
+const WIDE_PAGES = /** @type {const} */ (['overview', 'clips', 'runs']);
+/** How far from a window's edge the shell may stand: a scroll bar's width, and a pixel of rounding. */
+const WIDE_EDGE_PX = 20;
+
+/**
+ * The dashboard on a wide desk screen (1920, the owner's own): the rail stands at the window's edge and the bar
+ * reaches the other one. Every other width the pages are measured at is narrower than the shell's old cap of 1440,
+ * which is how the whole dashboard stood 233 px in from both edges without a check saying so (2026-11-18).
+ *
+ * @param {import('playwright-core').Browser} browser
+ */
+async function checkWide(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  let count = 0;
+  for (const locale of LOCALES) {
+    const context = await browser.newContext({ viewport: STAGE_WIDE, reducedMotion: 'reduce' });
+    await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
+    for (const id of WIDE_PAGES) {
+      const page = await context.newPage();
+      const where = `/design-preview/${id} [${locale} ${STAGE_WIDE.width}, wide]`;
+      try {
+        await page.goto(`${BASE}/design-preview/${id}?state=active&locale=${locale}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
+        const gaps = await page.evaluate(() => {
+          const rail = document.querySelector('aside')?.getBoundingClientRect();
+          const bar = document.querySelector('header')?.getBoundingClientRect();
+          if (!rail || !bar) return null;
+          const rtl = document.documentElement.dir === 'rtl';
+          const width = document.documentElement.clientWidth;
+          // the rail at the reading side's edge, the bar from the rail to the other edge
+          return { rail: Math.round(rtl ? width - rail.right : rail.left), bar: Math.round(rtl ? bar.left : width - bar.right), shell: Math.round(rtl ? rail.left - bar.right : bar.left - rail.right) };
+        });
+        if (!gaps) failures.push(`${where} has no rail or no bar to measure`);
+        else {
+          if (gaps.rail > WIDE_EDGE_PX) failures.push(`${where} the rail stands ${gaps.rail} px in from the window's edge`);
+          if (gaps.bar > WIDE_EDGE_PX) failures.push(`${where} the bar stops ${gaps.bar} px short of the window's edge`);
+          if (Math.abs(gaps.shell) > 1) failures.push(`${where} the bar and the rail are ${gaps.shell} px apart`);
+        }
+        for (const finding of await overflow(page)) failures.push(`${where} ${finding}`);
+      } catch (error) {
+        failures.push(`${where} did not load: ${String(error).split('\n')[0]}`);
+      } finally {
+        count += 1;
+        await page.close();
+      }
+    }
+    await context.close();
+  }
+  return { name: 'wide', count, failures };
+}
+
 /** @param {import('playwright-core').Browser} browser */
 async function checkDialogs(browser) {
   /** @type {string[]} */
@@ -1226,9 +1349,11 @@ async function checkDialogs(browser) {
           return open.length > n && Boolean(open[open.length - 1]?.contains(document.activeElement));
         }, under);
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
-        for (const control of dialog.inside?.() ?? []) await locate(page, control).click();
+        for (const control of dialog.inside?.(locale) ?? []) await locate(page, control).click();
         await settle(page);
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
+        const escaped = await tabEscapes(page);
+        if (escaped) failures.push(`${where}, open: ${escaped}`);
         const owner = dialog.returnsTo ? locate(page, dialog.returnsTo(locale)) : trigger;
         const handle = await owner.elementHandle();
         await page.keyboard.press('Escape');
@@ -1333,7 +1458,7 @@ async function checkSheets(browser) {
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
-const GROUPS = { pages: checkPages, contrast: checkContrast, motion: checkMotion, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
+const GROUPS = { pages: checkPages, contrast: checkContrast, motion: checkMotion, wide: checkWide, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
 
 /**
  * On GitHub's runners every group's findings are repeated as a job annotation.

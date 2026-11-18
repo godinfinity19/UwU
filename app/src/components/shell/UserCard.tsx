@@ -110,7 +110,7 @@ export function UserCard({
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn(
-          'glass-tile group/plate flex w-full items-center gap-3 rounded-shell p-[10px] text-start',
+          'glass-tile group/plate flex w-full items-center gap-3 rounded-card p-[10px] text-start',
           'transition-[background-color,box-shadow] duration-240 ease-brand hover:bg-white/80',
         )}
       >

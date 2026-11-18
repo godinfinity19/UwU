@@ -25,6 +25,28 @@ export const T = {
   enter: { duration: DUR.enter, ease: EASE },
 } satisfies Record<string, Transition>;
 
+/* ── what answers a touch (ADR-122) ─────────────────────────────────────────
+ *
+ * The curve above carries everything that arrives, leaves or changes colour.
+ * A spring carries the three things that answer the person: a part taking a
+ * new place because of what they did (a face sliding along a row as another
+ * joins it), a mark arriving on a result (a check, a badge, a count), and a
+ * control changing shape (the publish button becoming its ring). A spring has
+ * no duration: it starts from the speed the part already has, so a second
+ * touch before the first has settled never jumps. `settle` and `morph` do not
+ * visibly overshoot; `pop` overshoots by about a seventh, on small marks only.
+ * Under reduced motion `MotionConfig` (the dashboard shell) drops the travel
+ * of every one of them.
+ */
+export const SPRING = {
+  /** a part taking its new place or size */
+  settle: { type: 'spring', stiffness: 280, damping: 27, mass: 1 },
+  /** a small mark arriving: a check on a face, a status badge, a count */
+  pop: { type: 'spring', stiffness: 520, damping: 24, mass: 1 },
+  /** a control changing into another shape */
+  morph: { type: 'spring', stiffness: 300, damping: 26, mass: 1 },
+} satisfies Record<string, Transition>;
+
 /* ── what a reveal fades (ADR-089) ──────────────────────────────────────────
  *
  * A reveal never animates `opacity`. An element whose opacity is below 1, or

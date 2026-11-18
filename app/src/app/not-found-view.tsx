@@ -36,7 +36,7 @@ export function NotFoundView({ homeHref, dashboardHref }: { homeHref: string; da
           />
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-pill border border-warning-line bg-warning-wash px-3 py-1 text-xs font-semibold text-warning-ink">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-warning-line bg-warning-wash px-3 py-1 text-xs font-semibold text-warning-ink">
           <span className="h-2 w-2 rounded-full bg-warning-lift" />
           <span className="font-mono">{t('nf.code')}</span>
         </span>

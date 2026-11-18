@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure, type Failure } from '@/lib/action-result';
+import { publishLive } from '@/lib/live/publish';
 
 import { advancePublication } from './publisher';
 import { dueToStart, heldAcrossOrgs, type Scheduled } from './publications';
@@ -45,13 +46,17 @@ export async function planPublishing(options: PlanOptions): Promise<MinutePlan |
 
   const started = clock();
   let asked = 0;
+  const touched = new Set<string>();
   for (const item of held) {
     if (clock() - started > budgetMs) break;
     await askAbout(item, now);
+    touched.add(item.org_id);
     asked += 1;
   }
   // no silent cap: a minute that ran out of time says how far it got
   if (asked < held.length) console.warn(`[publishing] the minute asked about ${asked} of ${held.length} publications a platform holds; the rest go first next minute`);
+  // each organisation's open pages read again, once, however many of its publications were asked about (ADR-122)
+  for (const orgId of touched) await publishLive(orgId, 'runs');
 
   const due = await dueToStart(at, DUE_PER_MINUTE);
   if (isFailure(due)) return due;

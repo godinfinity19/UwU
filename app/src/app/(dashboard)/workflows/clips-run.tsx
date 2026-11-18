@@ -4,51 +4,43 @@ import { useId, useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
-import { fileSize, lengthInWords } from '@/lib/format';
+import { duration, fileSize } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
+import { useRole } from '@/lib/org/role-context';
+import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import { drawProgress, progressViewOf, type RunProgress, type StageState } from '@/lib/progress/model';
 import { stoppedWords } from '@/lib/progress/words';
+import { useWorkspace } from '@/lib/workspace/provider';
 import type { RunStatus } from '@/lib/workspace/types';
+import { useReduce } from '@/components/motion/reduce';
 import { RunProgressBar } from '@/components/runs/RunProgress';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
+import { StatusPill, type Tone } from '@/components/ui/Pill';
 
 import type { ClipsRunView } from './clips-actions';
-import {
-  curedBySetUp,
-  failureOf,
-  isClipNumber,
-  plainWords,
-  stageNamed,
-  type Clip,
-  type ClipFiles,
-  type ClipsRead,
-  type DroppedClip,
-} from './clips-model';
-import { ClipPublishing, useRunPublishing } from './clips-publish';
+import { curedBySetUp, failureOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
+import { ClipWent, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
+import { useObjectUrl } from './publish/cover';
+import { useClipCovers } from './publish/cover-shelf';
+import { PublishDialog } from './publish/publish-dialog';
+import type { StepId } from './publish/stepper';
 
 /**
  * ── What one run of clips made, and how it went ──────────────────────────────
  *
- * The parts of a video's details (ADR-113, the owner's Miro board, frame 03):
- * the clips a run made, each with its still, its length and size, what its
- * checks found, "Watch" (its small copy, in a window over the details),
- * "Download" (the clip itself) and where it was published; the clips it left
- * out and why; and its stages, each with how it stands.
+ * The parts of a video's details (ADR-113, redrawn on 2026-11-18, ADR-122): the clips a run made as a gallery of
+ * cards at the clip's own shape, each with its still (or the cover chosen for it), a look at it in place under a
+ * pointer, its length and size, what its checks found, where it went and how each publication stands, "Publish" and
+ * its file; a clip the run left out keeps its place in the gallery and says why; and the run's stages, each with how
+ * it stands.
  */
 
 const SEPARATOR = ' · ';
-
-/**
- * A link that reads as a quiet button, as "Open in n8n" does on the Engines page: a clip's files open in the
- * browser itself, never through the page's router, so they are anchors and not `ButtonLink`s.
- */
-const FILE_LINK =
-  'inline-flex h-[30px] items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-ink-600 transition-colors duration-150 ease-brand hover:text-ink-900';
 
 /**
  * The clips a run made, as its server last said: "asking" until it first answers; its bar while it waits or
@@ -89,7 +81,8 @@ export function RunOutcome({
   return (
     <div className="flex flex-col gap-4">
       {view.status === 'succeeded' ? (
-        <ClipsMade runId={runId} clips={view.clips} />
+        // a clip left out keeps its place in the gallery, so it is not listed again under it
+        <ClipsMade runId={runId} clips={view.clips} dropped={view.dropped} />
       ) : view.status === 'failed' ? (
         <ClipsStopped view={view} progress={progress} />
       ) : progress ? (
@@ -97,7 +90,7 @@ export function RunOutcome({
       ) : (
         <p className="text-body text-ink-600">{view.status === 'queued' ? t('runs.progress.queued') : t('clips.run.starting')}</p>
       )}
-      {view.dropped.length > 0 ? <ClipsDropped dropped={view.dropped} /> : null}
+      {view.status !== 'succeeded' && view.dropped.length > 0 ? <ClipsDropped dropped={view.dropped} /> : null}
       {refused}
     </div>
   );
@@ -114,7 +107,7 @@ function ReadFailure({ failure, reading, onAgain, onSetUp }: { failure: Failure;
       <div role="alert" className="flex w-full flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-body text-critical-ink">{t(failure.key, failure.params)}</p>
         {/* `aria-disabled`, not `disabled`: a button that disables itself under the finger drops focus to the page */}
-        <Button size="sm" icon="refresh" aria-disabled={reading || undefined} onClick={onAgain}>
+        <Button size="sm" variant="paper" icon="refresh" aria-disabled={reading || undefined} onClick={onAgain}>
           {t('action.retry')}
         </Button>
       </div>
@@ -141,109 +134,242 @@ function ClipsStopped({ view, progress }: { view: ClipsRunView; progress: RunPro
   );
 }
 
-function ClipsMade({ runId, clips }: { runId: string; clips: readonly Clip[] }) {
+/** A clip the run made, or one it left out, in the order the run numbered them. */
+type Slot = { readonly n: number; readonly clip: Clip | null; readonly dropped: DroppedClip | null };
+
+function ClipsMade({ runId, clips, dropped }: { runId: string; clips: readonly Clip[]; dropped: readonly DroppedClip[] }) {
   const t = useT();
   const countId = useId();
   const publishing = useRunPublishing(runId);
   // the clips route serves clip-1 to clip-9; a number outside them has no file to show
   const shown = clips.filter((clip) => isClipNumber(clip.n));
-  if (shown.length === 0) return <p className="text-body text-ink-600">{t('clips.run.none')}</p>;
+  if (shown.length === 0 && dropped.length === 0) return <p className="text-body text-ink-600">{t('clips.run.none')}</p>;
+  const slots: Slot[] = [...shown.map((clip) => ({ n: clip.n, clip, dropped: null })), ...dropped.map((left) => ({ n: left.n, clip: null, dropped: left }))].sort(
+    (a, b) => a.n - b.n,
+  );
   return (
     <div>
       <p id={countId} className="eyebrow">
-        {t('clips.run.count', { n: shown.length })}
+        {shown.length === 0 ? t('clips.run.none') : t('clips.run.count', { n: shown.length })}
       </p>
-      <ul aria-labelledby={countId} className="mt-2 flex flex-col gap-2">
-        {shown.map((clip) => (
-          <ClipRow key={clip.n} runId={runId} clip={clip} publishing={publishing} />
-        ))}
+      <ul aria-labelledby={countId} className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-3">
+        {slots.map((slot) =>
+          slot.clip ? (
+            <ClipCard key={`clip-${slot.n}`} runId={runId} clip={slot.clip} publishing={publishing} />
+          ) : slot.dropped ? (
+            <LeftOut key={`left-${slot.n}`} clip={slot.dropped} />
+          ) : null,
+        )}
       </ul>
     </div>
   );
 }
 
+/** What stands on a clip's picture: white on a dark veil, readable on any frame. */
+const ON_MEDIA = 'rounded-full bg-ink-900/65 text-white';
+
 /**
- * One finished clip, as a row: its still, its length and size in words, what its checks found, its two files,
- * and where it was published. "Watch" plays the clip's small copy in a window over the details (`ClipPlayer`);
- * a clip of a run that kept none opens the clip itself in a new tab, as every clip did before small copies.
+ * One finished clip, as a card at the clip's own shape. Its picture is its still, or the cover chosen for it; under
+ * a pointer its small copy plays in place, without sound, and the round button opens it with sound in a window over
+ * this one (`ClipPlayer`); a clip of a run that kept no small copy opens the clip itself in a new tab. "Cover" opens
+ * the publish window on its cover step: the cover is the clip's, for every platform that takes one, and it stays
+ * with the clip while the page is open, whatever is closed in between (`useClipCovers`, ADR-122).
  */
-function ClipRow({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: ReturnType<typeof useRunPublishing> }) {
+function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: RunPublishingState }) {
   const t = useT();
+  const [covers, onCovers] = useClipCovers(runId, clip.n);
   const locale = useLocale();
+  const reduce = useReduce();
+  const notesId = useId();
   const { files } = useClipsSource();
+  const { view } = useWorkspace();
+  const mayPost = can(useRole(), 'publishing.post');
   const [playing, setPlaying] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [notes, setNotes] = useState(false);
+  /** the step the publish window is open on; null while it is closed */
+  const [publish, setPublish] = useState<StepId | null>(null);
   const file = files(runId, clip.n);
-  const facts = [clip.seconds === null ? null : lengthInWords(clip.seconds, locale), fileSize(clip.bytes, locale)].filter(
-    (part): part is string => part !== null,
-  );
+  const { state } = publishing;
+  const accounts = state ? draftAccountsOf(state, clip.seconds) : [];
+  // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
+  const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
+  const mine = state?.publications.filter((publication) => publication.clipNumber === clip.n) ?? [];
+  const cover = useObjectUrl(covers.shared.mode === 'auto' ? null : covers.shared.image);
   const which = t('clips.clip.which', { n: clip.n });
+  const playLabel = t('clips.card.play', { which });
+  const play = 'absolute left-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center opacity-0 transition-[opacity,background-color] duration-200 ease-brand hover:bg-ink-900/85 focus-visible:opacity-100 group-hover/media:opacity-100 [@media(hover:none)]:opacity-100';
+
   return (
-    <li className="glass-tile flex flex-wrap items-start gap-x-4 gap-y-3 rounded-in p-3">
-      {/* eslint-disable-next-line @next/next/no-img-element -- reason: a still served as it is by the clips route; `/_next/image` returns the original file on Workers */}
-      <img
-        src={file.poster}
-        alt={t('clips.clip.still', { n: clip.n })}
-        width={540}
-        height={960}
-        loading="lazy"
-        decoding="async"
-        className="aspect-[9/16] h-auto w-16 shrink-0 rounded-lg border border-ink-150 bg-ink-50 object-cover"
-      />
-      <div className="min-w-[min(100%,12rem)] flex-1">
-        <p className="text-body font-semibold text-ink-900">{t('clips.clip.title', { n: clip.n })}</p>
-        <p className="text-xs text-ink-600">{facts.join(SEPARATOR)}</p>
-        {clip.checks.length === 0 ? (
-          <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-600">
-            <Icon name="check" size={12} className="mt-[2px] shrink-0" />
-            {t('clips.clip.checked')}
-          </p>
+    <li className="sheet-tile flex flex-col p-1">
+      <div
+        className="group/media relative aspect-[9/16] overflow-clip rounded-md bg-ink-900"
+        onMouseEnter={() => setLooking(true)}
+        onMouseLeave={() => setLooking(false)}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- reason: a still served as it is by the clips route; `/_next/image` returns the original file on Workers */}
+        <img src={file.poster} alt={t('clips.clip.still', { n: clip.n })} width={540} height={960} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+        {cover ? (
+          // eslint-disable-next-line @next/next/no-img-element -- reason: the cover chosen for this clip, read from memory by its object address
+          <img src={cover} alt="" className="absolute inset-0 size-full object-cover" />
+        ) : null}
+        {looking && clip.preview && !cover && !reduce ? (
+          <video src={file.preview} muted autoPlay loop playsInline preload="auto" aria-hidden tabIndex={-1} className="absolute inset-0 size-full object-cover" />
+        ) : null}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/45 to-transparent" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/55 to-transparent" />
+
+        <span className="absolute start-2 top-2 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-ink-900">{t('clips.clip.title', { n: clip.n })}</span>
+        {mayPost && accounts.length > 0 ? (
+          // the window is the busy state: the button that opens it never disables itself
+          <button
+            type="button"
+            onClick={() => setPublish('cover')}
+            className={cn(ON_MEDIA, 'absolute end-2 top-2 inline-flex h-7 items-center gap-1 px-2.5 text-xs font-medium transition-colors duration-150 ease-brand hover:bg-ink-900/85')}
+          >
+            <Icon name="thumbnail" size={12} />
+            {t('clips.card.cover')}
+            <span className="sr-only"> — {which}</span>
+          </button>
+        ) : null}
+
+        {clip.preview ? (
+          <button type="button" onClick={() => setPlaying(true)} aria-label={playLabel} className={cn(ON_MEDIA, play)}>
+            <Icon name="play" size={20} />
+          </button>
         ) : (
-          <ul className="mt-1 flex flex-col gap-1">
-            {clip.checks.map((check) => (
-              <li key={check} className="flex items-start gap-1.5 text-xs text-warning-ink">
-                <Icon name="alert" size={12} className="mt-[2px] shrink-0" />
-                {plainWords(t, check)}
-              </li>
-            ))}
-          </ul>
+          <a href={file.watch} target="_blank" rel="noopener noreferrer" className={cn(ON_MEDIA, play)}>
+            <Icon name="play" size={20} />
+            <span className="sr-only">
+              {playLabel} {t('clips.clip.newTab')}
+            </span>
+          </a>
         )}
-        <div className="-ms-2.5 mt-1 flex flex-wrap items-center gap-x-1">
-          {clip.preview ? (
-            // the window is the busy state: the button that opens it never disables itself
-            <button type="button" onClick={() => setPlaying(true)} className={FILE_LINK}>
-              <Icon name="play" size={12} />
-              {t('clips.clip.watch')}
-              <span className="sr-only"> {which}</span>
-            </button>
+
+        {cover ? (
+          <span className="absolute bottom-2 start-2 inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-ink-900">
+            <Icon name="check" size={11} strokeWidth={2.5} />
+            {t('clips.card.coverSet')}
+          </span>
+        ) : null}
+        {clip.seconds === null ? null : (
+          <span className={cn(ON_MEDIA, 'ltr-num absolute bottom-2 end-2 px-2 py-0.5 font-mono text-mono-sm tabular-nums')}>{duration(clip.seconds)}</span>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 px-2 pb-2 pt-3">
+        <div className="flex flex-col gap-1">
+          {clip.checks.length === 0 ? (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-success-ink">
+              <Icon name="check" size={12} strokeWidth={2.5} className="shrink-0" />
+              {t('clips.clip.checked')}
+            </p>
           ) : (
-            <a href={file.watch} target="_blank" rel="noopener noreferrer" className={FILE_LINK}>
-              <Icon name="play" size={12} />
-              {t('clips.clip.watch')}
-              <span className="sr-only">
-                {' '}
-                {which} {t('clips.clip.newTab')}
-              </span>
-            </a>
+            <>
+              <button
+                type="button"
+                aria-expanded={notes}
+                aria-controls={notesId}
+                onClick={() => setNotes((now) => !now)}
+                className="flex items-center gap-1.5 text-start text-xs font-medium text-warning-ink"
+              >
+                <Icon name="alert" size={12} className="shrink-0" />
+                <span className="min-w-0 flex-1">{t('clips.card.notes', { n: clip.checks.length })}</span>
+                <Icon name="chevron-down" size={13} className={cn('shrink-0 transition-transform duration-300 ease-brand', notes && 'rotate-180')} />
+              </button>
+              <div id={notesId} className="collapse-rows" data-open={notes}>
+                <div className="min-h-0 overflow-hidden" inert={!notes}>
+                  <ul className="flex flex-col gap-1 pt-1">
+                    {clip.checks.map((check) => (
+                      <li key={check} className="text-xs leading-relaxed text-ink-700">
+                        {plainWords(t, check)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </>
+          )}
+          <p className="text-xs text-ink-600">{fileSize(clip.bytes, locale)}</p>
+        </div>
+
+        <ClipWent n={clip.n} publishing={publishing} />
+
+        <div className="mt-auto flex items-center gap-1.5">
+          {mayPost && accounts.length > 0 ? (
+            <Button size="sm" variant="ink" icon="send" className="min-w-0 flex-1" onClick={() => setPublish('details')}>
+              {t('clips.publish.open')}
+              <span className="sr-only"> {which}</span>
+            </Button>
+          ) : mayPost && state && accounts.length === 0 ? (
+            <ButtonLink href="/publishing" size="sm" variant="paper" icon="link" className="min-w-0 flex-1">
+              {t('clips.publish.connect')}
+            </ButtonLink>
+          ) : (
+            <span className="flex-1" />
           )}
           <DownloadLink file={file} n={clip.n} />
         </div>
       </div>
-      <div className="min-w-[min(100%,12rem)] sm:max-w-[16rem]">
-        <ClipPublishing runId={runId} n={clip.n} seconds={clip.seconds} preview={clip.preview ? file.preview : null} publishing={publishing} />
-      </div>
+
       {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} file={file} /> : null}
+      {publish !== null ? (
+        <PublishDialog
+          runId={runId}
+          n={clip.n}
+          seconds={clip.seconds}
+          preview={clip.preview ? file.preview : null}
+          poster={file.poster}
+          accounts={accounts}
+          meant={meant}
+          publications={mine}
+          covers={covers}
+          onCovers={onCovers}
+          startAt={publish}
+          onClose={() => setPublish(null)}
+          onSent={publishing.reload}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+/** A clip the run left out: it keeps its place in the gallery, and says at which stage and why, in plain words. */
+function LeftOut({ clip }: { clip: DroppedClip }) {
+  const t = useT();
+  const parts = [clip.stage ? stageNamed(t, clip.stage) : null, clip.why ? plainWords(t, clip.why) : null].filter((part): part is string => part !== null);
+  return (
+    // a dashed edge: a clip that is not here
+    <li className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-in border border-dashed border-ink-300 bg-ink-50 p-4 text-center">
+      <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white text-ink-500 ring-1 ring-ink-150">
+        <Icon name="scissors" size={16} />
+      </span>
+      <p className="text-sm font-semibold text-ink-900">{t('clips.clip.title', { n: clip.n })}</p>
+      <StatusPill tone="muted" icon="minus">
+        {t('clips.card.left')}
+      </StatusPill>
+      {parts.length > 0 ? <p className="text-xs leading-relaxed text-ink-600">{parts.join(SEPARATOR)}</p> : null}
     </li>
   );
 }
 
 /** The clip itself, saved as a file: the full-quality one, which is also the one that is published. */
-function DownloadLink({ file, n }: { file: ClipFiles; n: number }) {
+function DownloadLink({ file, n, words = false }: { file: ClipFiles; n: number; words?: boolean }) {
   const t = useT();
   return (
-    <a href={file.download} download={`clip-${n}.mp4`} className={FILE_LINK}>
+    <a
+      href={file.download}
+      download={`clip-${n}.mp4`}
+      className={cn(
+        'inline-flex h-[30px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-ink-200 bg-white text-sm font-medium text-ink-700 transition-colors duration-150 ease-brand hover:border-ink-300 hover:text-ink-900',
+        words ? 'px-3' : 'w-[30px]',
+      )}
+    >
       <Icon name="download" size={13} />
-      {t('clips.clip.download')}
-      <span className="sr-only"> {t('clips.clip.which', { n })}</span>
+      <span className={words ? undefined : 'sr-only'}>
+        {t('clips.clip.download')}
+        <span className="sr-only"> {t('clips.clip.which', { n })}</span>
+      </span>
     </a>
   );
 }
@@ -278,7 +404,7 @@ function ClipPlayer({ open, onClose, n, file }: { open: boolean; onClose: () => 
           </p>
         ) : null}
         <p className="text-center text-xs text-ink-600">{t('clips.player.note')}</p>
-        <DownloadLink file={file} n={n} />
+        <DownloadLink file={file} n={n} words />
       </div>
     </Modal>
   );
@@ -313,41 +439,49 @@ export function ClipsDropped({ dropped }: { dropped: readonly DroppedClip[] }) {
 
 /* ── a run's stages ─────────────────────────────────────────────────────── */
 
-const STEP_LOOK: Record<StageState, { readonly icon: IconName; readonly words: MessageKey; readonly tone: string }> = {
-  done: { icon: 'check', words: 'clips.step.done', tone: 'border-success-line bg-success-wash text-success-ink' },
-  running: { icon: 'spinner', words: 'clips.step.running', tone: 'border-info-line bg-info-wash text-info-ink' },
-  failed: { icon: 'x-circle', words: 'clips.step.failed', tone: 'border-critical-line bg-critical-wash text-critical-ink' },
-  pending: { icon: 'clock', words: 'clips.step.pending', tone: 'border-ink-200 bg-white text-ink-600' },
-  skipped: { icon: 'minus', words: 'clips.step.skipped', tone: 'border-ink-200 bg-white text-ink-600' },
+const STEP_LOOK: Record<StageState, { readonly icon: IconName; readonly words: MessageKey; readonly tone: Tone }> = {
+  done: { icon: 'check', words: 'clips.step.done', tone: 'ok' },
+  running: { icon: 'spinner', words: 'clips.step.running', tone: 'info' },
+  failed: { icon: 'x-circle', words: 'clips.step.failed', tone: 'bad' },
+  pending: { icon: 'clock', words: 'clips.step.pending', tone: 'muted' },
+  skipped: { icon: 'minus', words: 'clips.step.skipped', tone: 'neutral' },
 };
 
 /**
  * Stages as a row of numbered steps, which wraps on a narrow screen. With `steps` carrying states, each says
- * how it stands, in a word beside its glyph (never by colour alone); without, it is the order a run goes in.
- * `last` is one more step after the run's own: publishing, which happens when the person chooses.
+ * how it stands, in a badge under its name (never by colour alone); without, it is the order a run goes in.
+ * `last` is one more step after the run's own: publishing, which happens when the person chooses. On a page the
+ * steps are panes of glass on a band of glass; in a window they are blocks of the sheet (`surface`).
  */
-export function ClipsSteps({ steps, last, label }: { steps: readonly { id: string; state?: StageState }[]; last?: string; label: string }) {
+export function ClipsSteps({
+  steps,
+  last,
+  label,
+  surface = 'glass',
+}: {
+  steps: readonly { id: string; state?: StageState }[];
+  last?: string;
+  label: string;
+  surface?: 'glass' | 'sheet';
+}) {
   const t = useT();
   const all: { id: string; name: string; state?: StageState }[] = [
     ...steps.map((step) => ({ id: step.id, name: stageNamed(t, step.id) ?? step.id, state: step.state })),
     ...(last ? [{ id: 'publish', name: last }] : []),
   ];
   return (
-    <ol aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
+    <ol aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
       {all.map((step, i) => {
         const look = step.state ? STEP_LOOK[step.state] : null;
         return (
-          <li key={step.id} className="glass-tile flex min-w-0 flex-col gap-1.5 rounded-in p-3">
-            <span className="flex items-center justify-between gap-2">
-              <span className="ltr-num tnum font-mono text-mono-lg text-ink-600">{String(i + 1).padStart(2, '0')}</span>
-              {look ? (
-                <span className={cn('inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-medium', look.tone)}>
-                  <Icon name={look.icon} size={10} className={step.state === 'running' ? 'animate-spin' : undefined} />
-                  {t(look.words)}
-                </span>
-              ) : null}
-            </span>
+          <li key={step.id} className={cn('flex min-w-0 flex-col items-start gap-1.5 p-3', surface === 'sheet' ? 'sheet-tile' : 'glass-tile rounded-in')}>
+            <span className="ltr-num tnum font-mono text-mono-lg text-ink-600">{String(i + 1).padStart(2, '0')}</span>
             <span className="text-sm font-medium text-ink-900">{step.name}</span>
+            {look ? (
+              <StatusPill tone={look.tone} icon={look.icon} live={step.state === 'running'}>
+                {t(look.words)}
+              </StatusPill>
+            ) : null}
           </li>
         );
       })}

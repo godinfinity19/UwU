@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+
+import type { PublishRequest } from '@/lib/publishing/options/types';
+
+import { defaultFacebook, defaultInstagram, defaultPinterest, type DraftAccount } from './draft';
+import { groupedAccounts, overallOf, perAccount, pressGate, progressOf, verdictOf, type Sent } from './send-model';
+
+const PAGE = '11111111-1111-4111-8111-111111111111';
+const INSTAGRAM = '22222222-2222-4222-8222-222222222222';
+const PINS = '33333333-3333-4333-8333-333333333333';
+const MORE_PINS = '44444444-4444-4444-8444-444444444444';
+
+const account = (id: string, platform: DraftAccount['platform'], pairedWith: string | null = null): DraftAccount => ({ id, platform, name: platform, blocked: null, pairedWith });
+
+const ACCOUNTS = [account(PAGE, 'facebook'), account(INSTAGRAM, 'instagram', PAGE), account(PINS, 'pinterest'), account(MORE_PINS, 'pinterest')];
+
+const REQUEST: PublishRequest = {
+  runId: '99999999-9999-4999-8999-999999999999',
+  clip: 1,
+  accountIds: [PAGE, INSTAGRAM, PINS],
+  when: { mode: 'now' },
+  facebook: { ...defaultFacebook(), title: 'A Reel' },
+  instagram: { ...defaultInstagram(), caption: 'A caption' },
+  youtube: null,
+  tiktok: null,
+  snapchat: null,
+  x: null,
+  pinterest: { ...defaultPinterest(), title: 'A Pin', boards: { [PINS]: '549755885175', [MORE_PINS]: '549755885176' } },
+};
+
+describe('one request for each account, so each answers on its own', () => {
+  it('sends each account its own platform’s words and nobody else’s', () => {
+    const [page, instagram, pins] = perAccount(REQUEST, ACCOUNTS);
+    expect(page?.request).toMatchObject({ accountIds: [PAGE], facebook: { title: 'A Reel' }, instagram: null, pinterest: null });
+    expect(instagram?.request).toMatchObject({ accountIds: [INSTAGRAM], facebook: null, instagram: { caption: 'A caption' }, pinterest: null });
+    expect(pins?.request).toMatchObject({ accountIds: [PINS], facebook: null, instagram: null });
+  });
+
+  it('keeps the order the accounts were chosen in, and the clip, the run and the time', () => {
+    const parts = perAccount(REQUEST, ACCOUNTS);
+    expect(parts.map((part) => part.accountId)).toEqual([PAGE, INSTAGRAM, PINS]);
+    for (const part of parts) expect(part.request).toMatchObject({ runId: REQUEST.runId, clip: 1, when: { mode: 'now' } });
+  });
+
+  it('sends a Pinterest account its own board alone', () => {
+    const pins = perAccount(REQUEST, ACCOUNTS).find((part) => part.accountId === PINS);
+    expect(pins?.request.pinterest?.boards).toEqual({ [PINS]: '549755885175' });
+  });
+
+  it('leaves out an account the window does not know', () => {
+    const parts = perAccount({ ...REQUEST, accountIds: [PAGE, '55555555-5555-4555-8555-555555555555'] }, ACCOUNTS);
+    expect(parts.map((part) => part.accountId)).toEqual([PAGE]);
+  });
+});
+
+describe('how one account’s publication stands', () => {
+  it('is done when it is up, kept as a draft, or waiting for its time', () => {
+    for (const status of ['published', 'draft', 'scheduled'] as const) expect(verdictOf({ kind: 'answered', status, key: null })).toBe('done');
+  });
+
+  it('is moving while its platform still holds it', () => {
+    for (const status of ['uploading', 'processing', 'testing'] as const) expect(verdictOf({ kind: 'answered', status, key: null })).toBe('moving');
+  });
+
+  it('is failed when its platform refused it, when the request was refused, and when no answer came', () => {
+    expect(verdictOf({ kind: 'answered', status: 'failed', key: 'pub.err.rejected' })).toBe('failed');
+    expect(verdictOf({ kind: 'refused', key: 'err.invalid' })).toBe('failed');
+    expect(verdictOf({ kind: 'silent' })).toBe('failed');
+  });
+
+  it('asks for a look when it went but came back with a note', () => {
+    expect(verdictOf({ kind: 'answered', status: 'processing', key: 'pub.err.limit' })).toBe('attention');
+    expect(verdictOf({ kind: 'answered', status: 'published', key: 'pub.err.limit' })).toBe('attention');
+  });
+});
+
+describe('how the whole sending went', () => {
+  const sent = (...kinds: Sent[]): readonly Sent[] => kinds;
+  const up: Sent = { kind: 'answered', status: 'published', key: null };
+  const moving: Sent = { kind: 'answered', status: 'processing', key: null };
+  const refused: Sent = { kind: 'answered', status: 'failed', key: 'pub.err.rejected' };
+
+  it('went well when every account took the clip', () => {
+    expect(overallOf(sent(up, moving))).toBe('ok');
+  });
+
+  it('needs a look when some took it and some did not, or one came back with a note', () => {
+    expect(overallOf(sent(up, refused))).toBe('review');
+    expect(overallOf(sent(up, { kind: 'answered', status: 'published', key: 'pub.err.limit' }))).toBe('review');
+  });
+
+  it('failed when no account took it', () => {
+    expect(overallOf(sent(refused, { kind: 'silent' }))).toBe('failed');
+    expect(overallOf(sent())).toBe('failed');
+  });
+});
+
+describe('how far the sending is', () => {
+  it('is the share of accounts that have answered', () => {
+    expect(progressOf(0, 4)).toBe(0);
+    expect(progressOf(1, 4)).toBe(0.25);
+    expect(progressOf(4, 4)).toBe(1);
+  });
+
+  it('is nothing for no accounts, and never past the whole', () => {
+    expect(progressOf(0, 0)).toBe(0);
+    expect(progressOf(5, 4)).toBe(1);
+  });
+});
+
+describe('the accounts as the window stands them side by side', () => {
+  it('stands an Instagram account with the Page it is linked to, the Page first', () => {
+    const groups = groupedAccounts([account(INSTAGRAM, 'instagram', PAGE), account(PINS, 'pinterest'), account(PAGE, 'facebook')]);
+    expect(groups.map((group) => group.map((member) => member.id))).toEqual([[PAGE, INSTAGRAM], [PINS]]);
+  });
+
+  it('leaves an account alone when what it is linked to is not there', () => {
+    const groups = groupedAccounts([account(INSTAGRAM, 'instagram', PAGE), account(PINS, 'pinterest')]);
+    expect(groups.map((group) => group.map((member) => member.id))).toEqual([[INSTAGRAM], [PINS]]);
+  });
+});
+
+describe('a press while the one before it is still at work', () => {
+  /** Work that ends only when the test says so, and counts how often it was started. */
+  const slowWork = (): { work: () => Promise<void>; end: () => void; started: () => number } => {
+    let count = 0;
+    let finish: () => void = () => undefined;
+    return {
+      work: () => {
+        count += 1;
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+      end: () => finish(),
+      started: () => count,
+    };
+  };
+
+  it('is ignored: two presses made together send the clip once', async () => {
+    const gate = pressGate();
+    const sending = slowWork();
+    const first = gate.run(sending.work);
+    const second = gate.run(sending.work);
+    sending.end();
+    await Promise.all([first, second]);
+    expect(sending.started()).toBe(1);
+  });
+
+  it('is taken again once the work has ended', async () => {
+    const gate = pressGate();
+    const sending = slowWork();
+    const first = gate.run(sending.work);
+    sending.end();
+    await first;
+    const again = gate.run(sending.work);
+    sending.end();
+    await again;
+    expect(sending.started()).toBe(2);
+  });
+
+  it('is taken again after work that failed, and the failure is not swallowed', async () => {
+    const gate = pressGate();
+    await expect(gate.run(() => Promise.reject(new Error('the frame could not be drawn')))).rejects.toThrow('the frame could not be drawn');
+    const sending = slowWork();
+    const again = gate.run(sending.work);
+    sending.end();
+    await again;
+    expect(sending.started()).toBe(1);
+  });
+});

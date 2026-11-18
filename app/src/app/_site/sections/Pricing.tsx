@@ -62,7 +62,7 @@ function PlanCard({ plan, titleLevel: Title }: { plan: PlanId; titleLevel: 'h2' 
       <div className="flex items-center justify-between gap-3">
         <Title className="text-sub font-semibold text-ink-900">{t(`bill.plan.${plan}`)}</Title>
         {live ? null : (
-          <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">
+          <span className="inline-flex items-center gap-[5px] rounded-full border border-dashed border-ink-300 bg-ink-50 px-2.5 py-[3px] font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">
             <Icon name="clock" size={10} strokeWidth={2} />
             {copy.pricing.notLive}
           </span>

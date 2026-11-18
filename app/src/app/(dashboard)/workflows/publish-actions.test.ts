@@ -26,6 +26,8 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   role: 'owner' as MemberRole,
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
+  /** what the organisation's open pages were told (`publishLive`) */
+  live: vi.fn(),
   meta: {
     publishPageReel: vi.fn(),
     startInstagramReel: vi.fn(),
@@ -41,6 +43,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
+vi.mock('@/lib/live/publish', () => ({ publishLive: async (...told: unknown[]) => state.live(...told) }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/org/active', () => ({ getActiveOrg: async () => ({ orgId: ORG, role: state.role }) }));
@@ -213,6 +216,7 @@ beforeEach(() => {
   state.db.tables.publications = [];
   state.db.unique = { publications: ['account_id', 'run_id', 'clip_number'] };
   state.role = 'owner';
+  state.live.mockReset();
   for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.covers), ...Object.values(state.tests)]) fn.mockReset();
   state.covers.setReelCover.mockResolvedValue({ ok: true, value: undefined });
   state.tests.createAbTest.mockResolvedValue({ ok: true, value: { id: '777' } });
@@ -715,5 +719,36 @@ describe('readDestinations', () => {
     expect(shown).not.toContain('sealed(');
     expect(shown).not.toContain('Someone else');
     expectEveryQueryScoped();
+  });
+});
+
+describe('what the organisation’s open pages are told (ADR-122)', () => {
+  // the Processing page shows a clip on its way from the same rows as its card: a page that is open hears of every
+  // change, and reads them again
+  it('tells them once a clip was sent', async () => {
+    await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }));
+    expect(state.live).toHaveBeenCalledWith(ORG, 'runs');
+  });
+
+  it('tells them nothing when nothing was sent', async () => {
+    state.role = 'viewer';
+    await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }));
+    expect(state.live).not.toHaveBeenCalled();
+  });
+
+  it('tells them once a schedule was called off', async () => {
+    state.db.tables.publications = [publication({ status: 'scheduled', container_id: null, scheduled_for: '2026-11-20T18:30:00.000Z', options: {} })];
+    await cancelPublication(IN_FLIGHT);
+    expect(state.live).toHaveBeenCalledWith(ORG, 'runs');
+  });
+
+  it('tells them once a publication a platform held was asked about, and nothing when none was held', async () => {
+    await advancePublications(RUN);
+    expect(state.live).not.toHaveBeenCalled();
+    state.db.tables.publications = [publication({ account_id: PAGE, status: 'processing', container_id: null, external_id: '555' })];
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { phase: 'complete' } });
+    state.meta.reelPermalink.mockResolvedValue({ ok: true, value: 'https://www.facebook.com/reel/555/' });
+    await advancePublications(RUN);
+    expect(state.live).toHaveBeenCalledWith(ORG, 'runs');
   });
 });

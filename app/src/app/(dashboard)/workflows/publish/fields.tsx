@@ -333,7 +333,7 @@ export function SelectField<V extends string>({
   );
 }
 
-const CHIP = 'inline-flex items-center gap-1 rounded-sm border px-2 py-[3px] text-xs font-medium';
+const CHIP = 'inline-flex items-center gap-1 rounded-full border px-2.5 py-[3px] text-xs font-medium';
 
 /** The named fields of a platform in one state, as chips: what is coming (locked) or what its API does not have. */
 export function FieldChips({ platform, state }: { platform: SocialPlatformId; state: FieldState }) {
@@ -361,7 +361,7 @@ export function FieldNotes({ platform }: { platform: SocialPlatformId }) {
   const name = PLATFORM_REGISTRY[platform].name;
   const has = (state: FieldState): boolean => PUBLISH_FIELDS[platform].some((field) => field.state === state);
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-dashed border-ink-200 bg-ink-50/70 p-3.5">
+    <div className="sheet-note flex flex-col gap-3 p-3.5">
       {has('soon') ? (
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-semibold text-ink-700">{t('pub.window.soonHint')}</p>

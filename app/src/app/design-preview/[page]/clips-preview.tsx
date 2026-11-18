@@ -196,6 +196,9 @@ const CREATOR: TikTokCreator = {
   maxSeconds: 600,
 };
 
+/** How long the fixture takes to answer for one account: long enough to see the sending, short enough to wait for. */
+const SEND_MS = 1_100;
+
 /** The fixture Pinterest account's boards, one in Arabic. */
 const BOARDS: readonly PinterestBoard[] = [
   { id: '549755885175', name: 'New in the shop' },
@@ -213,14 +216,18 @@ function previewSource(): ClipsSource {
     files: (runId, n) => ({ ...clipFiles(runId, n), poster: STILL, preview: MOVING }),
     publishing: {
       read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
-      publish: async (request) =>
-        ok({
-          outcomes: request.accountIds.map((accountId) => ({
-            accountId,
-            status: request.when.mode === 'schedule' ? ('scheduled' as const) : ('processing' as const),
-            key: null,
-          })),
-        }),
+      // each account answers after a moment, as a platform does, so the window's sending is seen as it goes; the
+      // fixture's X account refuses the clip, so a line that did not go and its reason can be seen too
+      publish: async (request) => {
+        await new Promise((resolve) => setTimeout(resolve, SEND_MS));
+        return ok({
+          outcomes: request.accountIds.map((accountId) =>
+            accountId === FIXTURE_X_ACCOUNT && request.when.mode === 'now'
+              ? { accountId, status: 'failed' as const, key: 'pub.err.limit' as const }
+              : { accountId, status: request.when.mode === 'schedule' ? ('scheduled' as const) : ('processing' as const), key: null },
+          ),
+        });
+      },
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
       creator: async () => ok(CREATOR),

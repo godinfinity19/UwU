@@ -26,7 +26,7 @@ export function CallToAction({ block = false }: { block?: boolean }) {
   return (
     <Section block={block ? 'start' : undefined}>
       <RevealBlock>
-        <div className="on-ink relative isolate overflow-hidden rounded-canvas px-6 py-12 sm:px-12 lg:py-16">
+        <div className="on-ink relative isolate overflow-hidden rounded-shell px-6 py-12 sm:px-12 lg:py-16">
           <Glint tone="ink" />
           {/* the sky field, seen through the one dark pane: atmosphere, never a fill (ADR-062) */}
           <span

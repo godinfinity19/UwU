@@ -46,14 +46,14 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
         <div
           role="group"
           aria-label={t('a11y.language')}
-          className="inline-flex h-[32px] items-center rounded-pill border border-white/70 bg-white/55 p-0.5 shadow-hair backdrop-blur-glass"
+          className="inline-flex h-[32px] items-center rounded-full border border-white/70 bg-white/55 p-0.5 shadow-hair backdrop-blur-glass"
         >
           <button
             type="button"
             onClick={() => setLocale('en')}
             aria-pressed={!isAr}
             className={cn(
-              'h-full rounded-pill px-2.5 text-xs font-semibold transition-colors',
+              'h-full rounded-full px-2.5 text-xs font-semibold transition-colors',
               !isAr ? 'bg-ink-900 text-white' : 'text-ink-600 hover:text-ink-900',
             )}
           >
@@ -64,7 +64,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
             onClick={() => setLocale('ar')}
             aria-pressed={isAr}
             className={cn(
-              'h-full rounded-pill px-2.5 text-xs font-semibold transition-colors',
+              'h-full rounded-full px-2.5 text-xs font-semibold transition-colors',
               isAr ? 'bg-ink-900 text-white' : 'text-ink-600 hover:text-ink-900',
             )}
           >
@@ -74,7 +74,7 @@ export function AuthHeaderBar({ mainSiteUrl }: { mainSiteUrl: string }) {
 
         <a
           href={`${mainSiteUrl}/`}
-          className="inline-flex h-[32px] items-center gap-1.5 rounded-pill border border-white/70 bg-white/55 px-3.5 text-xs font-medium text-ink-700 shadow-hair backdrop-blur-glass transition-colors hover:bg-white/80 hover:text-ink-900"
+          className="inline-flex h-[32px] items-center gap-1.5 rounded-full border border-white/70 bg-white/55 px-3.5 text-xs font-medium text-ink-700 shadow-hair backdrop-blur-glass transition-colors hover:bg-white/80 hover:text-ink-900"
         >
           <span>{t('auth.mainSite')}</span>
           <Icon name="arrow-up-right" size={13} />
@@ -122,7 +122,7 @@ export function AuthAsidePanel() {
 
   return (
     <aside aria-hidden className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-center lg:p-10">
-      <div className="sheet relative mx-auto w-full max-w-[460px] rounded-canvas p-8">
+      <div className="sheet relative mx-auto w-full max-w-[460px] rounded-card p-8">
         <div className="flex items-center gap-3">
           <Logomark size={40} />
           <div>
@@ -180,7 +180,7 @@ export function AuthMascotBadge({ subtitleKey }: { subtitleKey?: MessageKey }) {
 
   return (
     <div className="mb-3 flex flex-col items-center text-center">
-      <div className="inline-flex items-center gap-1.5 rounded-pill border border-ink-150 bg-paper px-3 py-1 text-xs font-medium text-ink-700">
+      <div className="inline-flex items-center gap-1.5 rounded-full border border-ink-150 bg-paper px-3 py-1 text-xs font-medium text-ink-700">
         <span className={cn('h-2 w-2 rounded-full', active.dot)} />
         <span>{displayLabel}</span>
       </div>
