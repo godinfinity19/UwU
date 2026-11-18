@@ -8403,3 +8403,83 @@ entries:
       test, showed that X's channel would have asked about a row in another status. ME-136.
     evidence: publisher.test.ts readBefore copy; channels/x.ts readyToAsk checks status processing.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · The gate run again after a build swapped under it, and what a second read of the platforms' policies found
+
+```yaml
+entries:
+  - kind: mistake
+    what: Ran the dead-class check without --no-build while the UI gate was measuring, a trap already written twice.
+    why: >-
+      The script builds into app/.next by default, the gate's next start serves that folder, and the build, made
+      without ui.yml's placeholders, replaced it in the middle of the contrast group; every page after that measured
+      the "new version available" screen instead of itself. ME-137, the third time after ME-93 and ME-101.
+    evidence: >-
+      First run's contrast group, 320 findings, all of them the four sentences of global-error.tsx; the pages group,
+      584 checks with none, had finished before the swap.
+  - kind: decision
+    what: Stopped the gate, rebuilt with ui.yml's placeholders, restarted the server and ran every group again.
+    why: >-
+      The findings showed the swap happened inside the contrast group, so no group measured after it could be
+      trusted, and rerunning only some groups would have rested on a guess of when the swap happened.
+    evidence: >-
+      Rebuild exit 0; the full gate on the fresh build with no finding (pages 584, contrast 292, motion 6, dialogs 44,
+      menus 4, sheets 4).
+  - kind: measurement
+    what: The new-version screen's small text reads below AA on its own background.
+    why: >-
+      The accidental measurement named a screen real visitors meet after every deploy; the ratios were recomputed
+      with a WCAG script so the register cites the screen's own colours, not the sky the gate saw behind it.
+    evidence: >-
+      Eyebrow #918f98 on #fbfaf7 3.05:1, kbd #716f78 on #f0eee9 4.26:1, digest #b8b6be on #fbfaf7 1.92:1, matching the
+      gate's 2.79, 4.32 and 4.26 over the sky; ISSUES BUG-33.
+  - kind: rejected
+    what: Fixing global-error.tsx inside pull request 36.
+    why: >-
+      It has nothing to do with publishing, and its language half needs a decision first, whether the screen may
+      import lib/messages.ts when a stale tab's chunks are gone; it is registered and offered to the owner.
+    evidence: ISSUES BUG-33.
+  - kind: rejected
+    what: Making the dead-class check refuse to build, in this pull request.
+    why: >-
+      Tooling outside the publishing change; CI and Deploy already pass --no-build, so the change only touches hand
+      runs; registered with its shape, a refusal when the build is older than the sources.
+    evidence: ci.yml line 311 and deploy.yml line 114 pass --no-build; ISSUES W-110.
+  - kind: mistake
+    what: Built YouTube's panel without reading YouTube's API Services Developer Policies.
+    why: >-
+      TikTok's panel was drawn from TikTok's own guidelines, YouTube's from its Data API reference alone; III.A.1
+      asks the product to link the YouTube Terms of Service and III.A.2 asks four things of the privacy policy. Found
+      while drafting the privacy text, fixed before the merge. ME-138.
+    evidence: >-
+      developers.google.com/youtube/terms/developer-policies read 2026-11-18; YouTubeAgreement in the panel and the
+      last step; the dialogs group on a new build, 44 checks with no finding; the link seen in Arabic in the preview.
+  - kind: decision
+    what: The line that says what publishing agrees to became one shared part, used by TikTok and YouTube.
+    why: >-
+      Two platforms now say it with the same link style, one source keeps them alike, and fields.tsx was already at
+      390 lines, so the part got a module of its own.
+    evidence: app/src/app/(dashboard)/workflows/publish/agreement.tsx; TikTokAgreement unchanged in behaviour.
+  - kind: measurement
+    what: X's and Pinterest's developer policies were read for what the product and its legal pages must say.
+    why: >-
+      After YouTube's gap the same question was asked of every platform built today. X asks for consent per post,
+      for showing exactly what will be published, and for deleting content deleted on X within 24 hours of a
+      request; Pinterest asks for a choice per Pin and no stored Pinterest data beyond the granting account; Snap
+      publishes no such rules for its Public Profile API.
+    evidence: >-
+      docs.x.com/developer-terms/policy and policy.pinterest.com/en/developer-guidelines read 2026-11-18; ISSUES
+      W-111; docs/research/legal-text-publishing-platforms.md.
+  - kind: decision
+    what: The privacy, deletion and terms text for the five platforms was drafted, not written into the pages.
+    why: >-
+      The privacy page says today that UwUMat9 does not connect to TikTok or YouTube, so the deploy of pull request 36
+      must carry new text; legal text goes on the site only at the owner's word, as Meta's did on 2026-11-14.
+    evidence: docs/research/legal-text-publishing-platforms.md; ISSUES PRD-24 and INF-23.
+  - kind: mistake
+    what: The manage window's account list still carried three Meta-only sentences after the first ME-135 fix.
+    why: >-
+      The first fix read the window's header and missed the list under it; nothing reads each platform's words, so
+      the read of the whole diff before the push was what found them. ME-135, its second evidence.
+    evidence: 4415d66.
+```
