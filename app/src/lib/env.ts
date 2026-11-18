@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { CONTABO_SECRET_NAMES, type ContaboSecretName } from '@/lib/contabo/secrets'
 import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } from '@/lib/meta/names'
+import { SNAPCHAT_REQUIRED_NAMES } from '@/lib/snapchat/names'
 import { TIKTOK_REQUIRED_NAMES } from '@/lib/tiktok/names'
 import { YOUTUBE_REQUIRED_NAMES } from '@/lib/youtube/names'
 
@@ -261,4 +262,9 @@ export function youtubeSettings(): OAuthAppSettings {
 /** The TikTok app a person connects a TikTok account through (`lib/tiktok/names.ts`). Server-only. */
 export function tiktokSettings(): OAuthAppSettings {
   return oauthApp(TIKTOK_REQUIRED_NAMES)
+}
+
+/** The Snap OAuth app a person connects a Snapchat public profile through (`lib/snapchat/names.ts`). Server-only. */
+export function snapchatSettings(): OAuthAppSettings {
+  return oauthApp(SNAPCHAT_REQUIRED_NAMES)
 }

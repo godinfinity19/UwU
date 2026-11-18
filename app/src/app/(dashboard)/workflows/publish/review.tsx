@@ -6,12 +6,22 @@ import type { ReactNode } from 'react';
 import type { MessageKey } from '@/lib/messages';
 import { PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
-import type { FacebookOptions, InstagramOptions, YouTubeOptions } from '@/lib/publishing/options/types';
+import type { FacebookOptions, InstagramOptions, SnapchatOptions, YouTubeOptions } from '@/lib/publishing/options/types';
 import type { PublishingPlatform } from '@/types/db';
 import { Icon } from '@/components/ui/Icon';
 
 import type { CoverPick } from './cover';
-import { facebookFits, instagramFits, tiktokProblem, youtubeProblem, type DraftAccount, type Problem, type TikTokDraft, type WhenDraft } from './draft';
+import {
+  facebookFits,
+  instagramFits,
+  snapchatProblem,
+  tiktokProblem,
+  youtubeProblem,
+  type DraftAccount,
+  type Problem,
+  type TikTokDraft,
+  type WhenDraft,
+} from './draft';
 import { Rise } from './motion';
 import { TikTokAgreement } from './tiktok-panel';
 import { WhenSection } from './when';
@@ -37,6 +47,7 @@ export type ReviewProps = {
   instagram: InstagramOptions;
   youtube: YouTubeOptions;
   tiktok: TikTokDraft;
+  snapchat: SnapchatOptions;
   covers: { readonly facebook: CoverPick; readonly instagram: CoverPick; readonly tiktok: CoverPick };
   /** the clip's small copy, when its run kept one: what is posted, shown before it is */
   preview: string | null;
@@ -95,10 +106,22 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
     ],
     problem: tiktokProblem(tiktok),
   }),
+  snapchat: ({ snapchat }, t) => ({
+    words: snapchat.kind === 'spotlight' ? snapchat.description : '',
+    tags: snapchat.kind === 'spotlight' ? snapchat.hashtags.length : 0,
+    // Snapchat's API takes no cover
+    cover: null,
+    facts: [
+      t(`pub.snapchat.kind.${snapchat.kind}`),
+      ...(snapchat.kind === 'story' ? [t('pub.snapchat.days', { n: snapchat.storyDays })] : [t(`pub.snapchat.locale.${snapchat.locale}`)]),
+      ...(snapchat.link ? [t('pub.f.link')] : []),
+    ],
+    problem: snapchatProblem(snapchat),
+  }),
 };
 
 export function ReviewStep(props: ReviewProps) {
-  const { accounts, chosen, tiktok, preview, when, onWhen, nowMs, onFix } = props;
+  const { accounts, chosen, tiktok, snapchat, preview, when, onWhen, nowMs, onFix } = props;
   const t = useT();
   const lineOf = (account: DraftAccount): Line => LINES[account.platform](props, t);
   const going = accounts.filter((account) => chosen.includes(account.id) && !account.blocked);
@@ -168,6 +191,7 @@ export function ReviewStep(props: ReviewProps) {
                         <p className="text-xs text-ink-600">{t('pub.tiktok.processing')}</p>
                       </div>
                     ) : null}
+                    {account.platform === 'snapchat' && snapchat.kind === 'spotlight' ? <p className="mt-2 text-xs text-ink-600">{t('pub.snapchat.review')}</p> : null}
                   </div>
                 </li>
               );

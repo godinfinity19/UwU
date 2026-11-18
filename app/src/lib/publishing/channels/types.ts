@@ -3,7 +3,7 @@ import type { Door } from '@/lib/templates/content-repost/engine';
 import type { PublicationStatus } from '@/types/db';
 
 import type { ReachableAccount } from '../accounts';
-import type { FacebookOptions, InstagramOptions, PublishWhen, TikTokOptions, YouTubeOptions } from '../options/types';
+import type { FacebookOptions, InstagramOptions, PublishWhen, SnapchatOptions, TikTokOptions, YouTubeOptions } from '../options/types';
 import type { InFlight } from '../publications';
 
 /**
@@ -41,11 +41,20 @@ export type Delivery = {
   readonly instagram: InstagramOptions | null;
   readonly youtube: YouTubeOptions | null;
   readonly tiktok: TikTokOptions | null;
+  readonly snapchat: SnapchatOptions | null;
   readonly covers: Covers;
 };
 
-/** The ids a settled publication keeps: the platform's id for it, a container's, an A/B test's. */
-export type SettledIds = { readonly external_id?: string; readonly container_id?: string; readonly ab_test_id?: string };
+/**
+ * What a settled publication keeps: the platform's id for it, a container's, an A/B test's, and when it went up for a
+ * platform that answers a post with no id to follow (a Snapchat Story is up once Snap has taken it).
+ */
+export type SettledIds = {
+  readonly external_id?: string;
+  readonly container_id?: string;
+  readonly ab_test_id?: string;
+  readonly published_at?: string;
+};
 
 /** A claimed publication's row written, and the outcome a page reads for it. */
 export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: SettledIds) => Promise<PublishOutcome>;

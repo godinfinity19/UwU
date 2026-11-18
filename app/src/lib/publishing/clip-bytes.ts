@@ -5,8 +5,26 @@
  * through a public address. Each upload declares the clip's length, so the stream is sent at exactly that length.
  */
 
+import { oneLine } from '@/lib/text';
+
+import type { PlatformError } from './platform-error';
+
 /** A clip's bytes as the engine streams them, and their length, which the upload must declare. */
 export type ClipBytes = { readonly body: ReadableStream<Uint8Array>; readonly length: number };
+
+/** The clip's stream ended before the length it declared: the engine's fault, never the network's. */
+export class ClipEndedEarly extends Error {
+  constructor() {
+    super('The clip ended before its declared length.');
+    this.name = 'ClipEndedEarly';
+  }
+}
+
+/** Why sending a clip in parts stopped, in the shared kinds: a clip shorter than it declared is malformed, anything else the network's. */
+export function partsFailure(error: unknown): PlatformError {
+  const detail = error instanceof Error ? oneLine(error.message) : 'upload failed';
+  return error instanceof ClipEndedEarly ? { kind: 'malformed', detail } : { kind: 'unreachable', detail };
+}
 
 type FixedLengthStreamConstructor = new (length: number) => TransformStream<Uint8Array, Uint8Array>;
 
@@ -19,4 +37,49 @@ export function sized(clip: ClipBytes): ReadableStream<Uint8Array> {
 /** A clip that will not be sent is let go, so the engine's read of it ends now and not at its timeout. */
 export async function release(clip: ClipBytes): Promise<void> {
   await clip.body.cancel().catch(() => undefined);
+}
+
+/** Exactly `size` bytes from the pieces read so far, and the pieces left over after them (an upload sent in parts). */
+export function takeBytes(held: readonly Uint8Array[], size: number): { readonly chunk: Uint8Array; readonly rest: Uint8Array[] } {
+  const chunk = new Uint8Array(size);
+  let filled = 0;
+  const rest: Uint8Array[] = [];
+  for (const piece of held) {
+    if (filled >= size) {
+      rest.push(piece);
+      continue;
+    }
+    const used = Math.min(piece.byteLength, size - filled);
+    chunk.set(piece.subarray(0, used), filled);
+    filled += used;
+    if (used < piece.byteLength) rest.push(piece.subarray(used));
+  }
+  return { chunk, rest };
+}
+
+/**
+ * The clip read a part at a time, each of `size(index)` bytes, never more than one part held: an upload sent in parts
+ * (TikTok's chunks, Snap's encrypted parts). Ends with an error when the clip ends before its declared length.
+ */
+export async function* partsOf(clip: ClipBytes, sizes: readonly number[]): AsyncGenerator<Uint8Array> {
+  const reader = clip.body.getReader();
+  let held: Uint8Array[] = [];
+  let heldBytes = 0;
+  try {
+    for (const size of sizes) {
+      while (heldBytes < size) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        held.push(value);
+        heldBytes += value.byteLength;
+      }
+      if (heldBytes < size) throw new ClipEndedEarly();
+      const { chunk, rest } = takeBytes(held, size);
+      held = rest;
+      heldBytes -= size;
+      yield chunk;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
 }

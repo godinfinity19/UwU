@@ -10,6 +10,7 @@ import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform 
 import { platformErrorKey, platformLogLine, type PlatformError } from './platform-error';
 import { PLATFORM_ORDER } from './platforms';
 import { renewalFor } from './renewal';
+import type { HeldTokens, SignInPlatform } from './sign-in/types';
 import type { TokenRenewal, TokenSet } from './tokens';
 
 /**
@@ -138,9 +139,9 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
   return { page: name, instagram: handle ?? name };
 }
 
-/** A YouTube channel or a TikTok account a person signed in with, and the sign-in's tokens. */
+/** An account a person signed in to through its platform's own OAuth (YouTube, TikTok…), and the sign-in's tokens. */
 export type SignedInAccount = {
-  readonly platform: 'youtube' | 'tiktok';
+  readonly platform: SignInPlatform;
   readonly externalId: string;
   readonly name: string;
   readonly handle: string | null;
@@ -165,8 +166,8 @@ export async function keepSignedInAccount(orgId: string, userId: string, account
   return 'ok' in kept ? kept : { id: kept.id, name };
 }
 
-/** An account removed, with what its platform's grant is revoked with afterwards (Google's refresh token, TikTok's access token). */
-export type Removed = { readonly name: string; readonly platform: PublishingPlatform; readonly grant: string | null };
+/** An account removed, with the tokens its platform's grant is revoked with afterwards (each platform's provider picks one). */
+export type Removed = { readonly name: string; readonly platform: PublishingPlatform; readonly tokens: HeldTokens };
 
 /** One account removed, with the Instagram account that hangs from it and every publication of both (0020's cascade). */
 export async function removeAccount(orgId: string, accountId: string): Promise<Removed | Failure> {
@@ -181,9 +182,8 @@ export async function removeAccount(orgId: string, accountId: string): Promise<R
   const removed = (data ?? []) as Array<Pick<PublishingAccountRow, 'name' | 'platform' | 'token_ciphertext' | 'refresh_ciphertext'>>;
   const row = removed[0];
   if (!row) return fail('err.notFound');
-  // Google revokes a whole grant through its refresh token; TikTok revokes the access token
-  const sealed = row.platform === 'youtube' ? row.refresh_ciphertext : row.platform === 'tiktok' ? row.token_ciphertext : null;
-  return { name: row.name, platform: row.platform, grant: sealed ? decryptSecret(sealed) : null };
+  const tokens = { access: decryptSecret(row.token_ciphertext), refresh: row.refresh_ciphertext ? decryptSecret(row.refresh_ciphertext) : null };
+  return { name: row.name, platform: row.platform, tokens };
 }
 
 /** An account of the organisation with a token it can be used with now, for the call that follows. */

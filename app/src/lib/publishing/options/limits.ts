@@ -77,6 +77,31 @@ export const TIKTOK = {
 export const TIKTOK_PRIVACY_LEVELS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] as const;
 export type TikTokPrivacy = (typeof TIKTOK_PRIVACY_LEVELS)[number];
 
+/** A Spotlight or a Story on a Snapchat public profile: the Public Profile API's asset pages (read 2026-11-18, ADR-118). */
+export const SNAPCHAT = {
+  /** a Spotlight's `description`, its hashtags included: 160 characters */
+  descriptionMax: 160,
+  /** hashtags appended to it: the product's own bound, inside the 160 */
+  hashtagsMax: 10,
+  /** a Spotlight or a Story: an MP4 of 5 to 300 seconds */
+  secondsMin: 5,
+  secondsMax: 300,
+  /** a link a viewer can open from the snap: a full http(s) address */
+  linkMax: 2048,
+} as const;
+
+/** A Spotlight (kept on the profile and shown in Spotlight) or a Story (gone after its days). */
+export const SNAPCHAT_KINDS = ['spotlight', 'story'] as const;
+export type SnapchatKind = (typeof SNAPCHAT_KINDS)[number];
+
+/** How many days a Story stays up: Snap's four (`customized_ttl`). */
+export const SNAPCHAT_STORY_DAYS = [1, 2, 3, 7] as const;
+export type SnapchatStoryDays = (typeof SNAPCHAT_STORY_DAYS)[number];
+
+/** The language a Spotlight's words are in (`locale`): the product's two languages (ISSUES `W-101`). */
+export const SNAPCHAT_LOCALES = ['en_US', 'ar_AE'] as const;
+export type SnapchatLocale = (typeof SNAPCHAT_LOCALES)[number];
+
 /** How a trial Reel graduates to everyone (`trial_params.graduation_strategy`), or no trial at all. */
 export const TRIAL_MODES = ['off', 'manual', 'performance'] as const;
 export type TrialMode = (typeof TRIAL_MODES)[number];

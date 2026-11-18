@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, useTransition, type ReactNode } from 'react';
 
 import type { MessageKey } from '@/lib/messages';
-import { useT } from '@/lib/prefs';
+import { usePrefs, useT } from '@/lib/prefs';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
@@ -13,13 +13,24 @@ import { tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 import type { PublishOutcome } from '../publish-actions';
 
-import { AUTO_COVER, CoverPicker, CoverSoon, type CoverPick } from './cover';
-import { buildRequest, defaultFacebook, defaultInstagram, defaultTikTok, defaultYouTube, tiktokProblem, type DraftAccount, type WhenDraft } from './draft';
+import { AUTO_COVER, CoverNote, CoverPicker, type CoverPick } from './cover';
+import {
+  buildRequest,
+  defaultFacebook,
+  defaultInstagram,
+  defaultSnapchat,
+  defaultTikTok,
+  defaultYouTube,
+  tiktokProblem,
+  type DraftAccount,
+  type WhenDraft,
+} from './draft';
 import { FacebookAdvanced, FacebookWords } from './facebook-panel';
 import { InstagramAdvanced, InstagramWords } from './instagram-panel';
 import { Swap } from './motion';
 import { PlatformBar, tabIdOf, viewsOf, type View } from './platform-bar';
 import { ReviewStep } from './review';
+import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
 import { STEPS, Stepper, type StepId } from './stepper';
 import { useCreators, withCreator } from './tiktok-creator';
 import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
@@ -77,6 +88,7 @@ export function PublishDialog({
   onSent: () => Promise<void>;
 }) {
   const t = useT();
+  const { locale } = usePrefs();
   const { toast } = useWorkspace();
   const { publishing } = useClipsSource();
   const panelId = useId();
@@ -98,6 +110,7 @@ export function PublishDialog({
   const [instagram, setInstagram] = useState(defaultInstagram);
   const [youtube, setYouTube] = useState(defaultYouTube);
   const [tiktok, setTikTok] = useState(defaultTikTok);
+  const [snapchat, setSnapchat] = useState(() => defaultSnapchat(locale));
   const [facebookCover, setFacebookCover] = useState<CoverPick>(AUTO_COVER);
   const [instagramCover, setInstagramCover] = useState<CoverPick>(AUTO_COVER);
   const [tiktokCover, setTikTokCover] = useState<CoverPick>(AUTO_COVER);
@@ -145,6 +158,7 @@ export function PublishDialog({
       instagram: { ...instagram, coverAtMs: momentOf(instagramCover) },
       youtube,
       tiktok: { ...tiktok, coverAtMs: momentOf(tiktokCover) },
+      snapchat,
     };
     const built = buildRequest(draft, { runId, clip: n, accounts, nowMs: Date.now(), hasCover: facebookImage !== null });
     if (!built.ok) {
@@ -181,7 +195,8 @@ export function PublishDialog({
     facebook: <CoverPicker platform="facebook" seconds={seconds} preview={preview} value={facebookCover} onChange={setFacebookCover} />,
     instagram: <CoverPicker platform="instagram" seconds={seconds} preview={preview} value={instagramCover} onChange={setInstagramCover} />,
     tiktok: <CoverPicker platform="tiktok" seconds={seconds} preview={preview} value={tiktokCover} onChange={setTikTokCover} />,
-    youtube: <CoverSoon platform="youtube" />,
+    youtube: <CoverNote platform="youtube" />,
+    snapchat: <CoverNote platform="snapchat" />,
   } satisfies Record<DraftAccount['platform'], ReactNode>;
 
   /** What one account asks for in the step shown: its words and folded options, or its cover. */
@@ -216,6 +231,12 @@ export function PublishDialog({
         <>
           <TikTokWords options={tiktok} onChange={setTikTok} creator={creatorOf(shown.id)} />
           <TikTokAdvanced options={tiktok} onChange={setTikTok} />
+        </>
+      ),
+      snapchat: () => (
+        <>
+          <SnapchatWords options={snapchat} onChange={setSnapchat} />
+          <SnapchatAdvanced options={snapchat} onChange={setSnapchat} />
         </>
       ),
     };
@@ -290,6 +311,7 @@ export function PublishDialog({
                 instagram={instagram}
                 youtube={youtube}
                 tiktok={tiktok}
+                snapchat={snapchat}
                 covers={{ facebook: facebookCover, instagram: instagramCover, tiktok: tiktokCover }}
                 preview={preview}
                 when={when}

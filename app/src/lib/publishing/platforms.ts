@@ -33,10 +33,11 @@ export const PLATFORM_REGISTRY = {
   // the roadmap's next two, built at the owner's word of 2026-11-18 (ADR-118)
   tiktok: { id: 'tiktok', name: 'TikTok', state: 'built', home: 'tiktok' },
   youtube: { id: 'youtube', name: 'YouTube', state: 'built', home: 'youtube' },
+  // built at the owner's word of 2026-11-18 (ADR-119)
+  snapchat: { id: 'snapchat', name: 'Snapchat', state: 'built', home: 'snapchat' },
   // listed by the owner's word (ADR-114 #8), each locked until its client is written
   x: { id: 'x', name: 'X', state: 'soon', home: 'x' },
   linkedin: { id: 'linkedin', name: 'LinkedIn', state: 'soon', home: 'linkedin' },
-  snapchat: { id: 'snapchat', name: 'Snapchat', state: 'soon', home: 'snapchat' },
   pinterest: { id: 'pinterest', name: 'Pinterest', state: 'soon', home: 'pinterest' },
   threads: { id: 'threads', name: 'Threads', state: 'soon', home: 'threads' },
 } as const satisfies Record<SocialPlatformId, PlatformEntry>;

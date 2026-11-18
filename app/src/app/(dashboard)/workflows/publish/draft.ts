@@ -2,6 +2,7 @@ import type { MessageKey, Params } from '@/lib/messages';
 import {
   hasAngleBrackets,
   hashtagsIn,
+  isHttpLink,
   mentionsIn,
   normalizeHandle,
   normalizeHashtag,
@@ -11,8 +12,8 @@ import {
   withHashtags,
   youtubeTagsChars,
 } from '@/lib/publishing/options/compose';
-import { FACEBOOK, INSTAGRAM, TIKTOK, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest, PublishWhen, TikTokOptions, YouTubeOptions } from '@/lib/publishing/options/types';
+import { FACEBOOK, INSTAGRAM, SNAPCHAT, TIKTOK, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
+import type { FacebookOptions, InstagramOptions, PublishRequest, PublishWhen, SnapchatOptions, TikTokOptions, YouTubeOptions } from '@/lib/publishing/options/types';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
@@ -53,6 +54,7 @@ export type Draft = {
   readonly instagram: InstagramOptions;
   readonly youtube: YouTubeOptions;
   readonly tiktok: TikTokDraft;
+  readonly snapchat: SnapchatOptions;
 };
 
 export function defaultFacebook(): FacebookOptions {
@@ -65,6 +67,11 @@ export function defaultInstagram(): InstagramOptions {
 
 export function defaultYouTube(): YouTubeOptions {
   return { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false };
+}
+
+/** A Spotlight in the person's own language, a Story's day if they switch to one, and no link. */
+export function defaultSnapchat(locale: 'en' | 'ar'): SnapchatOptions {
+  return { kind: 'spotlight', description: '', hashtags: [], locale: locale === 'ar' ? 'ar_AE' : 'en_US', storyDays: 1, link: '' };
 }
 
 export function defaultTikTok(): TikTokDraft {
@@ -205,6 +212,18 @@ export function tiktokProblem(options: TikTokDraft): Problem | null {
   return tiktokCount(options) > TIKTOK.captionMax || options.hashtags.length > TIKTOK.hashtagsMax ? overLimit('TikTok') : null;
 }
 
+/** A Spotlight's words as Snapchat counts them: its description, then the hashtags it does not already hold. */
+export function snapchatCount(options: SnapchatOptions): number {
+  return withHashtags(options.description, options.hashtags).length;
+}
+
+/** Why a snap cannot be sent as it is, or null when it can: a link that is not a full address, or words past 160. */
+export function snapchatProblem(options: SnapchatOptions): Problem | null {
+  if (options.link !== '' && !isHttpLink(options.link)) return { key: 'pub.window.snapchatLink' };
+  if (options.kind === 'story') return null;
+  return snapchatCount(options) > SNAPCHAT.descriptionMax || options.hashtags.length > SNAPCHAT.hashtagsMax ? overLimit('Snapchat') : null;
+}
+
 /** The TikTok options a draft sends: its visibility as chosen, and what the disclosure says only while it is on. */
 function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOptions {
   return {
@@ -266,7 +285,10 @@ export function buildRequest(
   if (facebook && !facebookFits(facebook)) return { ok: false, ...overLimit('Facebook') };
   const instagram = on.has('instagram') ? draft.instagram : null;
   if (instagram && !instagramFits(instagram)) return { ok: false, ...overLimit('Instagram') };
-  const problem = (on.has('youtube') ? youtubeProblem(draft.youtube) : null) ?? (on.has('tiktok') ? tiktokProblem(draft.tiktok) : null);
+  const problem =
+    (on.has('youtube') ? youtubeProblem(draft.youtube) : null) ??
+    (on.has('tiktok') ? tiktokProblem(draft.tiktok) : null) ??
+    (on.has('snapchat') ? snapchatProblem(draft.snapchat) : null);
   if (problem) return { ok: false, ...problem };
 
   const when = whenOf(draft.when, context.nowMs);
@@ -275,5 +297,7 @@ export function buildRequest(
   const youtube = on.has('youtube') ? { ...draft.youtube, title: draft.youtube.title.trim(), privacy: when.mode === 'schedule' ? 'public' : draft.youtube.privacy } : null;
   const privacy = draft.tiktok.privacy;
   const tiktok = on.has('tiktok') && privacy !== null ? tiktokOptionsOf(draft.tiktok, privacy) : null;
-  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok } };
+  // a Story carries no words: none are sent for it
+  const snapchat = on.has('snapchat') ? (draft.snapchat.kind === 'story' ? { ...draft.snapchat, description: '', hashtags: [] } : draft.snapchat) : null;
+  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat } };
 }

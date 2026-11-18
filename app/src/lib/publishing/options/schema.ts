@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   hasAngleBrackets,
   hashtagsIn,
+  isHttpLink,
   mentionsIn,
   normalizeHandle,
   normalizeHashtag,
@@ -14,8 +15,21 @@ import {
   youtubeTagsChars,
 } from './compose';
 import { COUNTRY_CODES } from './countries';
-import { AB_GOALS, FACEBOOK, INSTAGRAM, TIKTOK, TIKTOK_PRIVACY_LEVELS, TRIAL_MODES, YOUTUBE, YOUTUBE_PRIVACY } from './limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest, TikTokOptions, YouTubeOptions } from './types';
+import {
+  AB_GOALS,
+  FACEBOOK,
+  INSTAGRAM,
+  SNAPCHAT,
+  SNAPCHAT_KINDS,
+  SNAPCHAT_LOCALES,
+  SNAPCHAT_STORY_DAYS,
+  TIKTOK,
+  TIKTOK_PRIVACY_LEVELS,
+  TRIAL_MODES,
+  YOUTUBE,
+  YOUTUBE_PRIVACY,
+} from './limits';
+import type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, YouTubeOptions } from './types';
 
 /**
  * ── What the publish window sends, checked before anything reaches a platform ──
@@ -122,6 +136,20 @@ const tiktokSchema = z
   // TikTok's guidelines: branded content cannot be seen by its creator alone
   .refine((options) => !(options.brandContent && options.privacy === 'SELF_ONLY'), 'branded content cannot be private');
 
+/** A link a viewer opens from a post: a full http(s) address, or empty for none. */
+const link = (max: number) => z.string().max(max).refine((value) => value === '' || isHttpLink(value), 'not an http(s) address');
+
+const snapchatSchema = z
+  .object({
+    kind: z.enum(SNAPCHAT_KINDS),
+    description: z.string().max(SNAPCHAT.descriptionMax),
+    hashtags: z.array(hashtag).max(SNAPCHAT.hashtagsMax),
+    locale: z.enum(SNAPCHAT_LOCALES),
+    storyDays: z.literal(SNAPCHAT_STORY_DAYS),
+    link: link(SNAPCHAT.linkMax),
+  })
+  .refine((options) => withHashtags(options.description, options.hashtags).length <= SNAPCHAT.descriptionMax, 'too long with its hashtags');
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -138,6 +166,7 @@ export const publishRequestSchema = z.object({
   // a page loaded before YouTube and TikTok existed sends neither; it still publishes to the others
   youtube: youtubeSchema.nullable().default(null),
   tiktok: tiktokSchema.nullable().default(null),
+  snapchat: snapchatSchema.nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
 /** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
@@ -145,5 +174,6 @@ export const instagramOptionsSchema = instagramSchema satisfies z.ZodType<Instag
 export const facebookOptionsSchema = facebookSchema satisfies z.ZodType<FacebookOptions, unknown>;
 export const youtubeOptionsSchema = youtubeSchema satisfies z.ZodType<YouTubeOptions, unknown>;
 export const tiktokOptionsSchema = tiktokSchema satisfies z.ZodType<TikTokOptions, unknown>;
+export const snapchatOptionsSchema = snapchatSchema satisfies z.ZodType<SnapchatOptions, unknown>;
 
-export type { FacebookOptions, InstagramOptions, PublishRequest, TikTokOptions, YouTubeOptions };
+export type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, YouTubeOptions };

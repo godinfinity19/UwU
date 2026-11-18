@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 
 import { isFailure } from '@/lib/action-result';
-import { metaSettings, tiktokSettings, youtubeSettings } from '@/lib/env';
+import { metaSettings } from '@/lib/env';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { META_PICK_COOKIE, pendingChoice } from '@/lib/publishing/meta-flow';
-import { SIGN_IN_OUTCOMES, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in';
+import { SIGN_IN_OUTCOMES, SIGN_IN_PLATFORMS, signInAvailability } from '@/lib/publishing/sign-in';
 
 import { session } from '../engines/access';
 
@@ -19,7 +19,7 @@ const OUTCOMES: readonly MetaOutcome[] = ['connected', 'choose', 'none', 'denied
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** The word Google's or TikTok's callback sent the person back with (`?youtube=`, `?tiktok=`), when it is one of ours. */
+/** The word a platform's callback sent the person back with (`?youtube=`, `?tiktok=`, `?snapchat=`…), when it is one of ours. */
 function signInReturnOf(params: Params): SignInReturn | null {
   for (const platform of SIGN_IN_PLATFORMS) {
     const outcome = SIGN_IN_OUTCOMES.find((known) => known === params[platform]);
@@ -39,7 +39,7 @@ export default async function PublishingPage({ searchParams }: { searchParams: P
   const outcome = OUTCOMES.find((known) => known === params.meta) ?? null;
   const signIn = signInReturnOf(params);
   const settings = metaSettings();
-  const availability: Availability = { meta: settings.ok, youtube: youtubeSettings().ok, tiktok: tiktokSettings().ok };
+  const availability: Availability = { meta: settings.ok, ...signInAvailability() };
   const empty: PublishingProps = { accounts: [], choice: null, outcome, signIn, availability, problem: null };
 
   const s = await session();

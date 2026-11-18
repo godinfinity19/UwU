@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import { PUBLISH_FIELDS, type FieldState } from '@/lib/publishing/options/catalogue';
+import { isHttpLink } from '@/lib/publishing/options/compose';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -217,6 +218,35 @@ export function TagsField({
       {/* always present, so a reader hears it when it speaks; it takes no room until it does */}
       <p id={statusId} role="status" className="text-xs text-critical-ink [&:not(:empty)]:mt-1">
         {refused ? t(REFUSALS[kind][refused]) : ''}
+      </p>
+    </Labelled>
+  );
+}
+
+/** A web address a viewer opens from a post (Snapchat, Pinterest): empty for none, otherwise a full http(s) address. */
+export function LinkField({ label, hint, value, onChange, max }: { label: string; hint: string; value: string; onChange: (next: string) => void; max: number }) {
+  const t = useT();
+  const id = useId();
+  const hintId = useId();
+  const statusId = useId();
+  const invalid = value !== '' && !isHttpLink(value);
+  return (
+    <Labelled id={id} label={label} hint={hint} hintId={hintId}>
+      <input
+        id={id}
+        type="url"
+        inputMode="url"
+        dir="ltr"
+        value={value}
+        maxLength={max}
+        placeholder="https://"
+        onChange={(event) => onChange(event.target.value.trim())}
+        aria-invalid={invalid || undefined}
+        aria-describedby={`${hintId} ${statusId}`}
+        className={inputClass}
+      />
+      <p id={statusId} role="status" className="text-xs text-critical-ink [&:not(:empty)]:mt-1">
+        {invalid ? t('pub.f.linkInvalid') : ''}
       </p>
     </Labelled>
   );

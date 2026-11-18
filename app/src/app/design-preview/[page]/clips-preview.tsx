@@ -10,6 +10,7 @@ import {
   clipsStages,
   FIXTURE_INSTAGRAM_ACCOUNT,
   FIXTURE_PAGE_ACCOUNT,
+  FIXTURE_SNAPCHAT_ACCOUNT,
   FIXTURE_TIKTOK_ACCOUNT,
   FIXTURE_YOUTUBE_ACCOUNT,
   fixtureRunId,
@@ -83,8 +84,8 @@ const PAGE_ACCOUNT = FIXTURE_PAGE_ACCOUNT;
 const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
 
 /**
- * The fixture organisation publishes to a Page and the Instagram account linked to it, a YouTube channel and a TikTok
- * account: clip 1 is up on the Page and on its way to Instagram.
+ * The fixture organisation publishes to a Page and the Instagram account linked to it, a YouTube channel, a TikTok
+ * account and a Snapchat public profile: clip 1 is up on the Page and on its way to Instagram.
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
@@ -110,6 +111,15 @@ const PUBLISHING: RunPublishing = {
     {
       id: FIXTURE_TIKTOK_ACCOUNT,
       platform: 'tiktok',
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
+    },
+    {
+      id: FIXTURE_SNAPCHAT_ACCOUNT,
+      platform: 'snapchat',
       name: 'Corner Shop',
       handle: 'cornershop',
       parentId: null,

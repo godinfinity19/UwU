@@ -74,6 +74,16 @@ export function youtubeTagsChars(tags: readonly string[]): number {
   return own + Math.max(0, tags.length - 1);
 }
 
+/** Whether words are a full http(s) address a viewer can open (a Snapchat or Pinterest link): a scheme, a host with a dot. */
+export function isHttpLink(text: string): boolean {
+  try {
+    const url = new URL(text);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.') && url.username === '' && url.password === '';
+  } catch {
+    return false;
+  }
+}
+
 /** What is wrong with a time a clip is scheduled for, or null when it is in the window (`SCHEDULE_WINDOW`). */
 export function scheduleProblem(atMs: number, nowMs: number): 'invalid' | 'tooSoon' | 'tooFar' | null {
   if (!Number.isFinite(atMs)) return 'invalid';

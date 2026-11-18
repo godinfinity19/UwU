@@ -1,5 +1,5 @@
 import type { CountryCode } from './countries';
-import type { AbGoal, TikTokPrivacy, TrialMode, YouTubePrivacy } from './limits';
+import type { AbGoal, SnapchatKind, SnapchatLocale, SnapchatStoryDays, TikTokPrivacy, TrialMode, YouTubePrivacy } from './limits';
 
 /**
  * ── What the publish window sends, per platform ──────────────────────────────
@@ -75,6 +75,21 @@ export type TikTokOptions = {
 };
 
 /**
+ * A snap on a Snapchat public profile (ADR-118): a Spotlight, with words of up to 160 characters in the language they
+ * are in, or a Story that stays up for its days. Either can carry a link a viewer opens from it.
+ */
+export type SnapchatOptions = {
+  readonly kind: SnapchatKind;
+  /** a Spotlight's words; a Story takes none */
+  readonly description: string;
+  readonly hashtags: readonly string[];
+  readonly locale: SnapchatLocale;
+  readonly storyDays: SnapchatStoryDays;
+  /** a full http(s) address, or empty for none */
+  readonly link: string;
+};
+
+/**
  * A TikTok creator's settings as they are now, read when the publish window opens and again right before a post
  * (TikTok asks both): the account's name, the visibilities it offers, the interactions it turned off, and the longest
  * video it may post.
@@ -102,4 +117,5 @@ export type PublishRequest = {
   readonly instagram: InstagramOptions | null;
   readonly youtube: YouTubeOptions | null;
   readonly tiktok: TikTokOptions | null;
+  readonly snapchat: SnapchatOptions | null;
 };

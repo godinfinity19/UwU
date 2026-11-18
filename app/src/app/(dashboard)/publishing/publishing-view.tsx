@@ -25,14 +25,17 @@ import { Segmented } from '@/components/ui/Segmented';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import type { PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
-import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect, startTikTokConnect, startYouTubeConnect } from './actions';
+import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect, startPlatformConnect } from './actions';
 import {
+  appOf,
   connectAppOf,
   isPublishingPlatform,
+  MANAGE_SUB,
   OPENING_WORDS,
   RULE_LINES,
   SCOPE_LINES,
   SECURITY_LINES,
+  SIGN_IN_COMPANY,
   UNAVAILABLE_WORDS,
   type Availability,
   type ConnectApp,
@@ -85,10 +88,7 @@ export type PublishingProps = {
 const SIGN_IN_TONE = { connected: 'ok', denied: 'info', nochannel: 'warn', scope: 'warn', failed: 'bad' } as const satisfies Record<SignInOutcome, 'ok' | 'info' | 'warn' | 'bad'>;
 
 /** Each app's way into its dialog: a server action that checks the role again and answers the dialog's address. */
-const CONNECT_ACTIONS = { meta: startMetaConnect, youtube: startYouTubeConnect, tiktok: startTikTokConnect } as const satisfies Record<
-  ConnectApp,
-  () => Promise<ActionResult<{ url: string }>>
->;
+const connectThrough = (app: ConnectApp): Promise<ActionResult<{ url: string }>> => (app === 'meta' ? startMetaConnect() : startPlatformConnect(app));
 
 type Filter = 'all' | 'connected' | 'none';
 
@@ -235,7 +235,7 @@ function useConnect(app: ConnectApp | null): { readonly connect: () => void; rea
   const connect = () => {
     if (!app) return;
     start(async () => {
-      const res = await CONNECT_ACTIONS[app]();
+      const res = await connectThrough(app);
       if (res.ok) window.location.assign(res.value.url);
       else toast('bad', t(res.key, res.params));
     });
@@ -447,7 +447,7 @@ function ManageDialog({
 }) {
   const t = useT();
   const mayManage = can(useRole(), 'publishing.manage');
-  const app = connectAppOf(platform) ?? 'meta';
+  const app = appOf(platform);
   const available = availability[app];
   const { connect, pending } = useConnect(app);
   const [open, setOpen] = useState<Section | null>('accounts');
@@ -460,7 +460,7 @@ function ManageDialog({
       open
       onClose={onClose}
       title={t('pub.manage.title', { platform: name })}
-      sub={t('pub.manage.sub')}
+      sub={t(MANAGE_SUB[app])}
       width={720}
       tall
       footer={
@@ -478,7 +478,13 @@ function ManageDialog({
     >
       <div className="flex flex-col gap-2">
         {SECTIONS.map((section) => (
-          <Disclosure key={section.id} section={section} open={open === section.id} onToggle={() => setOpen(open === section.id ? null : section.id)}>
+          <Disclosure
+            key={section.id}
+            section={section}
+            company={SIGN_IN_COMPANY[app]}
+            open={open === section.id}
+            onToggle={() => setOpen(open === section.id ? null : section.id)}
+          >
             {section.id === 'accounts' ? (
               <AccountList accounts={mine} all={accounts} />
             ) : section.id === 'permissions' ? (
@@ -522,11 +528,14 @@ function Facts({ keys }: { keys: readonly MessageKey[] }) {
  */
 function Disclosure({
   section,
+  company,
   open,
   onToggle,
   children,
 }: {
   section: (typeof SECTIONS)[number];
+  /** whose sign-in the window is about, for a line that names it */
+  company: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -550,7 +559,7 @@ function Disclosure({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-body font-semibold text-ink-900">{t(section.title)}</span>
-            <span className="block text-xs text-ink-600">{t(section.sub)}</span>
+            <span className="block text-xs text-ink-600">{t(section.sub, { company })}</span>
           </span>
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="shrink-0 text-ink-600" />
         </button>

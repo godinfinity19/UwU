@@ -6,6 +6,7 @@ import {
   buildRequest,
   defaultFacebook,
   defaultInstagram,
+  defaultSnapchat,
   defaultTikTok,
   defaultYouTube,
   facebookCount,
@@ -18,12 +19,13 @@ import {
 } from './draft';
 
 /**
- * The publish window's model (ADR-117, ADR-118), pure: what a person typed becomes the request the server reads with
- * its own schema. Each promise here is one the window makes before anything is sent: hashtags, tags and account names
- * are cleaned the way the server cleans them, counters count what the platform will count, only the accounts turned
- * on are sent, a platform's fields go only to that platform, a time is the person's own clock sent as an instant
- * inside the window every platform keeps, a YouTube video has a title and is public when scheduled, and a TikTok post
- * goes only with a visibility the person chose and a disclosure that says what it discloses.
+ * The publish window's model (ADR-117, ADR-118, ADR-119), pure: what a person typed becomes the request the server
+ * reads with its own schema. Each promise here is one the window makes before anything is sent: hashtags, tags and
+ * account names are cleaned the way the server cleans them, counters count what the platform will count, only the
+ * accounts turned on are sent, a platform's fields go only to that platform, a time is the person's own clock sent as
+ * an instant inside the window every platform keeps, a YouTube video has a title and is public when scheduled, a
+ * TikTok post goes only with a visibility the person chose and a disclosure that says what it discloses, and a
+ * Snapchat Story carries no words.
  */
 
 const RUN = '77777777-7777-4777-8777-777777777777';
@@ -47,6 +49,7 @@ const draft = (overrides: Partial<Draft> = {}): Draft => ({
   instagram: { ...defaultInstagram(), caption: 'New in the shop' },
   youtube: { ...defaultYouTube(), title: 'New in the shop' },
   tiktok: { ...defaultTikTok(), caption: 'New in the shop', privacy: 'PUBLIC_TO_EVERYONE' },
+  snapchat: { ...defaultSnapchat('en'), description: 'New in the shop' },
   ...overrides,
 });
 
@@ -226,5 +229,38 @@ describe('buildRequest for TikTok', () => {
     const on = build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: true, brandOrganic: true }) }), all);
     expect(on.ok && on.request.tiktok).toMatchObject({ brandContent: false, brandOrganic: true });
     expect(on.ok && on.request.tiktok && 'disclose' in on.request.tiktok).toBe(false);
+  });
+});
+
+describe('buildRequest for Snapchat', () => {
+  const PROFILE: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000005', platform: 'snapchat', name: 'Corner Shop', blocked: null };
+  const all = [PAGE, INSTAGRAM, PROFILE];
+  const snap = (overrides: Partial<Draft['snapchat']> = {}): Draft['snapchat'] => ({ ...defaultSnapchat('en'), description: 'Fresh bread', ...overrides });
+
+  it('starts as a Spotlight in the person’s own language, with no link', () => {
+    expect(defaultSnapchat('en')).toMatchObject({ kind: 'spotlight', locale: 'en_US', link: '', storyDays: 1 });
+    expect(defaultSnapchat('ar').locale).toBe('ar_AE');
+  });
+
+  it('refuses a link that is not a full web address, and sends one that is', () => {
+    expect(build(draft({ chosen: [PROFILE.id], snapchat: snap({ link: 'shop.example.com' }) }), all)).toEqual({ ok: false, key: 'pub.window.snapchatLink' });
+    const linked = build(draft({ chosen: [PROFILE.id], snapchat: snap({ link: 'https://shop.example.com/bread' }) }), all);
+    expect(linked.ok && linked.request.snapchat?.link).toBe('https://shop.example.com/bread');
+  });
+
+  it('holds a Spotlight to 160 characters with its hashtags, and sends a Story without words', () => {
+    const long = 'a'.repeat(155);
+    expect(build(draft({ chosen: [PROFILE.id], snapchat: snap({ description: long, hashtags: ['bakery'] }) }), all)).toEqual({
+      ok: false,
+      key: 'pub.window.overLimit',
+      params: { platform: 'Snapchat' },
+    });
+    const story = build(draft({ chosen: [PROFILE.id], snapchat: snap({ kind: 'story', description: long, hashtags: ['bakery'], storyDays: 7 }) }), all);
+    expect(story.ok && story.request.snapchat).toMatchObject({ kind: 'story', description: '', hashtags: [], storyDays: 7 });
+  });
+
+  it('sends Snapchat’s options only when a Snapchat profile is turned on', () => {
+    const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
+    expect(pageOnly.ok && pageOnly.request.snapchat).toBeNull();
   });
 });

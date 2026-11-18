@@ -39,6 +39,7 @@ const state = vi.hoisted(() => ({
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
   youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn(), deleteYouTubeVideo: vi.fn() },
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), tiktokProgress: vi.fn() },
+  snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -62,6 +63,10 @@ vi.mock('@/lib/tiktok/posting', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/tiktok/posting')>()),
   ...state.tiktok,
 }));
+vi.mock('@/lib/snapchat/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/snapchat/posting')>()),
+  ...state.snapchat,
+}));
 
 const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
 
@@ -81,6 +86,17 @@ const tiktokAccount: ReachableAccount = {
   name: 'Corner Shop',
   handle: 'cornershop',
   token: CREATOR_ACCESS,
+  parentId: null,
+};
+const SNAP_PROFILE = 'a0000000-0000-4000-8000-000000000013';
+const PROFILE_ACCESS = 'profile-access';
+const snapchatAccount: ReachableAccount = {
+  id: SNAP_PROFILE,
+  platform: 'snapchat',
+  externalId: 'b2f4c1d8-1e0a-4f6b-9c3d-7a5e2f1b0c9d',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: PROFILE_ACCESS,
   parentId: null,
 };
 
@@ -135,6 +151,7 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
   instagram: null,
   youtube: youtubeChoices(),
   tiktok: tiktokChoices(),
+  snapchat: null,
   covers: { main: null, versions: [] },
   ...overrides,
 });
@@ -190,9 +207,9 @@ beforeEach(() => {
     { id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', webhook_secret_ciphertext: SEALED_WEBHOOK, status: 'connected' },
   ];
   state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '16', status: 'succeeded' }];
-  state.db.tables.publishing_accounts = [accountRow(youtubeAccount), accountRow(tiktokAccount)];
+  state.db.tables.publishing_accounts = [accountRow(youtubeAccount), accountRow(tiktokAccount), accountRow(snapchatAccount)];
   state.db.tables.publications = [];
-  for (const fn of [...Object.values(state.engine), ...Object.values(state.youtube), ...Object.values(state.tiktok)]) fn.mockReset();
+  for (const fn of [...Object.values(state.engine), ...Object.values(state.youtube), ...Object.values(state.tiktok), ...Object.values(state.snapchat)]) fn.mockReset();
   state.engine.askAboutRun.mockResolvedValue({
     ok: true,
     value: { status: 'succeeded', finishedAt: minutesFromNow(-30), error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 5, checks: [] }], dropped: [] },
@@ -204,6 +221,9 @@ beforeEach(() => {
   state.youtube.uploadYouTubeVideo.mockResolvedValue({ ok: true, value: { videoId: 'dQw4w9WgXcQ' } });
   state.tiktok.readTikTokCreator.mockResolvedValue(creatorAllows());
   state.tiktok.postTikTokClip.mockResolvedValue({ ok: true, value: { publishId: 'v_pub_file~v2-1.7' } });
+  state.snapchat.uploadSnapMedia.mockResolvedValue({ ok: true, value: { mediaId: 'media-1' } });
+  state.snapchat.postSpotlight.mockResolvedValue({ ok: true, value: { spotlightId: 'W7_EDlXWTBiXAEEniNoMPwAAYZmJ2cHZmeGd6AYKzgDcrAYKzgDaiAAAAAA' } });
+  state.snapchat.postStory.mockResolvedValue({ ok: true, value: undefined });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -368,5 +388,74 @@ describe('a clip on TikTok', () => {
     expect(await cancelPublication(ORG, PUBLICATION)).toEqual({ runId: RUN });
     expect(rows()[0]).toMatchObject({ status: 'cancelled' });
     expect(state.tiktok.readTikTokCreator).not.toHaveBeenCalled();
+  });
+});
+
+describe('a clip on Snapchat', () => {
+  const SPOTLIGHT = 'W7_EDlXWTBiXAEEniNoMPwAAYZmJ2cHZmeGd6AYKzgDcrAYKzgDaiAAAAAA';
+  const snapchatChoices = (overrides: Record<string, unknown> = {}) => ({
+    kind: 'spotlight' as const,
+    description: 'Fresh bread',
+    hashtags: ['bakery'],
+    locale: 'en_US' as const,
+    storyDays: 1 as const,
+    link: '',
+    ...overrides,
+  });
+
+  it('goes up as a Spotlight on the profile’s own token, its words in their language, and waits for Snapchat’s review', async () => {
+    const outcome = await publishTo(who, snapchatAccount, clip, delivery({ snapchat: snapchatChoices() }), NOW);
+
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'processing', key: null });
+    expect(state.snapchat.uploadSnapMedia.mock.calls[0]?.[0]).toMatchObject({ token: PROFILE_ACCESS, profileId: snapchatAccount.externalId, clip: { length: 5 } });
+    expect(state.snapchat.postSpotlight.mock.calls[0]?.[0]).toMatchObject({ mediaId: 'media-1', description: 'Fresh bread\n\n#bakery', locale: 'en_US', link: null });
+    expect(rows()[0]).toMatchObject({ status: 'processing', external_id: SPOTLIGHT, options: { snapchat: snapchatChoices() } });
+  });
+
+  it('goes up as a Story for its days, with no words, and is up once Snapchat has taken it', async () => {
+    const outcome = await publishTo(who, snapchatAccount, clip, delivery({ snapchat: snapchatChoices({ kind: 'story', storyDays: 3, link: 'https://shop.example.com' }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'published', key: null });
+    expect(state.snapchat.postStory.mock.calls[0]?.[0]).toMatchObject({ mediaId: 'media-1', days: 3, link: 'https://shop.example.com' });
+    expect(state.snapchat.postSpotlight).not.toHaveBeenCalled();
+    expect(rows()[0]).toMatchObject({ status: 'published', caption: '', external_id: null });
+    expect(rows()[0]?.published_at).toBeTruthy();
+  });
+
+  it('refuses a clip outside Snapchat’s 5 to 300 seconds before anything is claimed or sent', async () => {
+    const outcome = await publishTo(who, snapchatAccount, { ...clip, seconds: 3 }, delivery({ snapchat: snapchatChoices() }), NOW);
+
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'failed', key: 'pub.err.snapchatLength' });
+    expect(rows()).toEqual([]);
+    expect(state.snapchat.uploadSnapMedia).not.toHaveBeenCalled();
+  });
+
+  it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
+    const outcome = await publishTo(who, snapchatAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, snapchat: snapchatChoices() }), NOW);
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'scheduled', key: null });
+    expect(state.snapchat.uploadSnapMedia).not.toHaveBeenCalled();
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'processing' });
+    expect(state.snapchat.postSpotlight.mock.calls[0]?.[0]).toMatchObject({ description: 'Fresh bread\n\n#bakery', locale: 'en_US' });
+  });
+
+  it('writes a Spotlight up once it is live and fails it once rejected, asking at most every five minutes', async () => {
+    const inReview = publication({ account_id: SNAP_PROFILE, external_id: SPOTLIGHT, updated_at: minutesFromNow(-6) });
+    state.db.tables.publications = [inReview];
+    state.snapchat.spotlightState.mockResolvedValueOnce({ ok: true, value: 'live' });
+
+    await advancePublication(ORG, held({ ...inReview, updated_at: minutesFromNow(-2) }), NOW);
+    expect(state.snapchat.spotlightState).not.toHaveBeenCalled();
+
+    await advancePublication(ORG, held(inReview), NOW);
+    expect(state.snapchat.spotlightState).toHaveBeenCalledWith({ token: PROFILE_ACCESS, profileId: snapchatAccount.externalId, spotlightId: SPOTLIGHT });
+    expect(rows()[0]).toMatchObject({ status: 'published' });
+
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const another = publication({ account_id: SNAP_PROFILE, external_id: SPOTLIGHT, updated_at: minutesFromNow(-6) });
+    state.db.tables.publications = [another];
+    state.snapchat.spotlightState.mockResolvedValueOnce({ ok: true, value: 'rejected' });
+    await advancePublication(ORG, held(another), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
   });
 });

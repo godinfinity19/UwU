@@ -29,3 +29,8 @@ export const TIKTOK_SCOPE_WORDS = {
   'user.info.basic': 'pub.scope.tiktok.user',
   'video.publish': 'pub.scope.tiktok.publish',
 } as const satisfies Record<string, MessageKey>;
+
+/** Snap's one scope (ADR-119), held to `SNAPCHAT_SCOPES` (`lib/snapchat/oauth.ts`) by `scopes.test.ts`. */
+export const SNAPCHAT_SCOPE_WORDS = {
+  'snapchat-profile-api': 'pub.scope.snapchat.profile',
+} as const satisfies Record<string, MessageKey>;

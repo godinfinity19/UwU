@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 /**
- * Connecting a YouTube channel or a TikTok account (ADR-118), at `finishSignIn`: the code is taken only with the
- * state sealed for the same person in the same organisation; a refusal on the platform's screen is a word, not an
- * error; a grant without the posting scope or without a channel is revoked and not kept; a channel or an account is
- * kept with both its tokens sealed. The platforms' calls are stubbed; the database is an in-memory Supabase.
+ * Connecting a YouTube channel, a TikTok account (ADR-118) or a Snapchat public profile (ADR-119), at `finishSignIn`:
+ * the code is taken only with the state sealed for the same person in the same organisation; a refusal on the
+ * platform's screen is a word, not an error; a grant without the posting scope or without a channel is revoked (where
+ * the platform has a revoke) and not kept; a channel, an account or a profile is kept with both its tokens sealed.
+ * The platforms' calls are stubbed; the database is an in-memory Supabase.
  */
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -20,6 +21,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   google: { exchange: vi.fn(), revoke: vi.fn(), channel: vi.fn() },
   tiktok: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn(), creator: vi.fn() },
+  snapchat: { exchange: vi.fn(), profile: vi.fn() },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -32,6 +34,7 @@ vi.mock('@/lib/env', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/env')>()),
   youtubeSettings: () => ({ ok: true, clientId: 'google-client', clientSecret: 'google-words' }),
   tiktokSettings: () => ({ ok: true, clientId: 'tiktok-key', clientSecret: 'tiktok-words' }),
+  snapchatSettings: () => ({ ok: true, clientId: 'snap-client', clientSecret: 'snap-words' }),
 }));
 vi.mock('@/lib/youtube/google', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/youtube/google')>()),
@@ -46,6 +49,11 @@ vi.mock('@/lib/tiktok/oauth', async (importOriginal) => ({
   readTikTokUser: state.tiktok.user,
 }));
 vi.mock('@/lib/tiktok/posting', () => ({ readTikTokCreator: state.tiktok.creator }));
+vi.mock('@/lib/snapchat/oauth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/snapchat/oauth')>()),
+  exchangeSnapCode: state.snapchat.exchange,
+  readSnapProfile: state.snapchat.profile,
+}));
 vi.mock('./sealed', () => ({
   seal: (value: unknown) => JSON.stringify(value),
   unseal: (sealed: string | undefined, schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } }) => {
@@ -65,7 +73,7 @@ const grant = { accessToken: 'access-1', accessExpiresAt: '2026-11-18T10:00:00.0
 beforeEach(() => {
   state.db = fakeDatabase();
   state.db.tables.publishing_accounts = [];
-  for (const fn of [...Object.values(state.google), ...Object.values(state.tiktok)]) fn.mockReset();
+  for (const fn of [...Object.values(state.google), ...Object.values(state.tiktok), ...Object.values(state.snapchat)]) fn.mockReset();
   state.google.revoke.mockResolvedValue({ ok: true, value: undefined });
   state.tiktok.revoke.mockResolvedValue({ ok: true, value: undefined });
 });
@@ -143,6 +151,44 @@ describe('finishSignIn', () => {
     });
     expect(await finishSignIn('tiktok', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
     expect(state.tiktok.revoke).toHaveBeenCalledWith({ clientKey: 'tiktok-key', clientSecret: 'tiktok-words' }, 'act.1');
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+  });
+
+  const snapGrant = { accessToken: 'snap-act.1', accessExpiresAt: '2026-11-18T10:00:00.000Z', refreshToken: 'snap-rft.1', refreshExpiresAt: null, scopes: null };
+  const SNAP_PROFILE = 'b2f4c1d8-1e0a-4f6b-9c3d-7a5e2f1b0c9d';
+
+  it('keeps a Snapchat public profile by its id, judged by the profile read when Snap names no scope', async () => {
+    state.snapchat.exchange.mockResolvedValue({ ok: true, value: snapGrant });
+    state.snapchat.profile.mockResolvedValue({ ok: true, value: { id: SNAP_PROFILE, name: 'Corner Shop', username: 'cornershop' } });
+    expect(await finishSignIn('snapchat', { url: back(`code=c&state=${STATE}`), sealed: sealedFor({ verifier: undefined }), who, nowMs: NOW })).toBe('connected');
+    expect(state.snapchat.exchange).toHaveBeenCalledWith(
+      expect.objectContaining({ app: expect.objectContaining({ clientId: 'snap-client' }), code: 'c', redirectUri: expect.stringMatching(/\/auth\/snapchat\/callback$/) }),
+    );
+    expect(state.snapchat.profile).toHaveBeenCalledWith('snap-act.1');
+    expect(state.db.tables.publishing_accounts?.[0]).toMatchObject({
+      org_id: ORG,
+      platform: 'snapchat',
+      external_id: SNAP_PROFILE,
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      token_ciphertext: 'sealed(snap-act.1)',
+      refresh_ciphertext: 'sealed(snap-rft.1)',
+    });
+  });
+
+  it('keeps nothing when Snap names the sign-in’s scopes without the profile one', async () => {
+    state.snapchat.exchange.mockResolvedValue({ ok: true, value: { ...snapGrant, scopes: ['snapchat-marketing-api'] } });
+    expect(await finishSignIn('snapchat', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
+    expect(state.snapchat.profile).not.toHaveBeenCalled();
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+  });
+
+  it('reads a profile Snap refuses to hand over as no profile to post to, and anything else as a failure', async () => {
+    state.snapchat.exchange.mockResolvedValue({ ok: true, value: snapGrant });
+    state.snapchat.profile.mockResolvedValue({ ok: false, error: { kind: 'permission', detail: 'AUTHORIZATION_PERMISSION_DENIED' } });
+    expect(await finishSignIn('snapchat', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('nochannel');
+    state.snapchat.profile.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+    expect(await finishSignIn('snapchat', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('failed');
     expect(state.db.tables.publishing_accounts).toEqual([]);
   });
 });

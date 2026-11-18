@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { duration } from '@/lib/format';
 import { useT } from '@/lib/prefs';
+import { PUBLISH_FIELDS } from '@/lib/publishing/options/catalogue';
 import { INSTAGRAM, TIKTOK } from '@/lib/publishing/options/limits';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
@@ -18,7 +19,8 @@ import { coverFromFile, coverFromVideo, seekTo } from './image';
  * The platform's own choice, a frame of the clip, or a picture of the person's. Facebook takes a picture (the
  * thumbnails edge), so a frame is drawn from the clip's small copy, which a run kept since media 0.3.0; Instagram
  * (`thumb_offset`) and TikTok (`video_cover_timestamp_ms`) take the frame's moment and draw it themselves, so they
- * need no picture and no small copy. YouTube's own cover is chosen in YouTube for now (`CoverSoon`).
+ * need no picture and no small copy. YouTube's own cover is chosen in YouTube for now, and Snapchat's API takes none
+ * (`CoverNote`).
  */
 
 /** The platforms whose cover this window chooses, and the latest moment each takes. */
@@ -108,13 +110,18 @@ export function CoverPicker({
   );
 }
 
-/** A platform whose cover this window does not choose yet: said plainly, never drawn as a control that does nothing (ADR-058). */
-export function CoverSoon({ platform }: { platform: SocialPlatformId }) {
+/**
+ * A platform whose cover this window does not choose: one whose API takes a cover the product does not send yet
+ * (YouTube's), or one whose API takes none (Snapchat's), as the catalogue says. Said plainly, never drawn as a control
+ * that does nothing (ADR-058).
+ */
+export function CoverNote({ platform }: { platform: SocialPlatformId }) {
   const t = useT();
+  const coming = PUBLISH_FIELDS[platform].some((field) => field.id === 'cover' && field.state === 'soon');
   return (
     <p className="flex items-center gap-2 rounded-lg border border-dashed border-ink-200 bg-white/60 px-4 py-3 text-body text-ink-700">
       <Icon name="info" size={14} className="shrink-0 text-ink-500" />
-      {t('pub.f.cover.soon', { platform: PLATFORM_REGISTRY[platform].name })}
+      {t(coming ? 'pub.f.cover.soon' : 'pub.f.cover.none', { platform: PLATFORM_REGISTRY[platform].name })}
     </p>
   );
 }

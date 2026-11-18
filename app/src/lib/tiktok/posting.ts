@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { release, type ClipBytes } from '@/lib/publishing/clip-bytes';
+import { partsFailure, partsOf, release, type ClipBytes } from '@/lib/publishing/clip-bytes';
 import { TIKTOK_PRIVACY_LEVELS, type TikTokPrivacy } from '@/lib/publishing/options/limits';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
@@ -133,24 +133,6 @@ async function startTikTokPost(token: string, fields: TikTokPostFields, plan: Ch
   return platformOk({ publishId: answer.value.publish_id, uploadUrl });
 }
 
-/** Exactly `size` bytes from what has been read so far, and what is left over after them. */
-function take(held: readonly Uint8Array[], size: number): { readonly chunk: Uint8Array; readonly rest: Uint8Array[] } {
-  const chunk = new Uint8Array(size);
-  let filled = 0;
-  const rest: Uint8Array[] = [];
-  for (const piece of held) {
-    if (filled >= size) {
-      rest.push(piece);
-      continue;
-    }
-    const used = Math.min(piece.byteLength, size - filled);
-    chunk.set(piece.subarray(0, used), filled);
-    filled += used;
-    if (used < piece.byteLength) rest.push(piece.subarray(used));
-  }
-  return { chunk, rest };
-}
-
 /** One chunk sent: its place in the file named in `Content-Range`. */
 async function sendChunk(uploadUrl: string, chunk: Uint8Array, offset: number, total: number): Promise<Response> {
   return fetch(uploadUrl, {
@@ -164,25 +146,15 @@ async function sendChunk(uploadUrl: string, chunk: Uint8Array, offset: number, t
 
 /** The clip's bytes to TikTok in the plan's chunks, read from the engine one chunk at a time. */
 async function uploadTikTokChunks(uploadUrl: string, clip: ClipBytes, plan: ChunkPlan): Promise<PlatformResult<void>> {
-  const reader = clip.body.getReader();
-  let held: Uint8Array[] = [];
-  let heldBytes = 0;
   let offset = 0;
+  let index = 0;
+  const parts = partsOf(clip, plan.sizes);
   try {
-    for (const [index, size] of plan.sizes.entries()) {
-      while (heldBytes < size) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        held.push(value);
-        heldBytes += value.byteLength;
-      }
-      if (heldBytes < size) return platformFail({ kind: 'malformed', detail: 'The clip ended before its declared length.' });
-      const { chunk, rest } = take(held, size);
-      held = rest;
-      heldBytes -= size;
+    for await (const chunk of parts) {
       const res = await sendChunk(uploadUrl, chunk, offset, clip.length);
-      offset += size;
+      offset += chunk.byteLength;
       const last = index === plan.sizes.length - 1;
+      index += 1;
       const expected = last ? res.status === 201 || res.status === 200 : res.status === 206;
       if (!expected) {
         const answer = await platformAnswer(res, z.unknown(), tiktokErrorOf);
@@ -192,9 +164,11 @@ async function uploadTikTokChunks(uploadUrl: string, clip: ClipBytes, plan: Chun
     }
     return platformOk(undefined);
   } catch (error) {
-    return platformFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' });
+    // a clip shorter than it declared is the engine's fault; a send that failed is the network's
+    return platformFail(partsFailure(error));
   } finally {
-    await reader.cancel().catch(() => undefined);
+    // leaving the loop early (a refused chunk) lets the engine's read go now
+    await parts.return(undefined);
   }
 }
 

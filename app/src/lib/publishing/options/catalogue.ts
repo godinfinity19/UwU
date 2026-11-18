@@ -136,8 +136,17 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
   x: [soon('caption'), soon('hashtags'), soon('peopleTags'), soon('replies'), soon('location'), soon('aiLabel'), soon('partnership'), soon('schedule')],
   // the Posts and Videos APIs
   linkedin: [soon('title'), soon('caption'), soon('hashtags'), soon('cover'), soon('captions'), soon('privacy'), soon('comments'), soon('schedule')],
-  // the Public Profile API (Spotlight)
-  snapchat: [soon('caption'), soon('hashtags'), soon('captions'), soon('link'), soon('schedule')],
+  // the Public Profile API (ADR-119): a Spotlight or a Story, its words, a link; Snap schedules nothing, so the
+  // control plane publishes at the time
+  snapchat: [
+    built('caption'),
+    built('hashtags'),
+    built('link'),
+    built('schedule'),
+    // its `captions` draw one fixed line of text on the snap, not subtitles timed to the words; the clip carries its own
+    absent('captions'),
+    absent('cover'),
+  ],
   // video Pins (API v5)
   pinterest: [soon('title'), soon('caption'), soon('board'), soon('link'), soon('cover'), soon('schedule')],
   // the Threads publishing API
