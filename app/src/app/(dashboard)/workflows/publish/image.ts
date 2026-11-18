@@ -62,23 +62,44 @@ export function coverFromVideo(video: HTMLVideoElement): Promise<Blob | null> {
   return fitted(drawn(video, video.videoWidth, video.videoHeight));
 }
 
-/** The first of a video's events, once; an `error` among them so a file that never loads cannot hold the window. */
-function first(video: HTMLVideoElement, events: readonly string[]): Promise<void> {
+/** How long a video is waited for before a seek is given up: a line that stalled must not hold the window. */
+const SEEK_LIMIT_MS = 8_000;
+
+/**
+ * Whether one of a video's events came within the limit, the first of them once; an `error` among them so a file
+ * that never loads cannot hold the window.
+ */
+function first(video: HTMLVideoElement, events: readonly string[]): Promise<boolean> {
   return new Promise((resolve) => {
-    const done = (): void => {
-      for (const name of events) video.removeEventListener(name, done);
-      resolve();
+    const settle = (came: boolean): void => {
+      clearTimeout(limit);
+      for (const name of events) video.removeEventListener(name, heard);
+      resolve(came);
     };
-    for (const name of events) video.addEventListener(name, done);
+    const heard = (): void => settle(true);
+    const limit = setTimeout(() => settle(false), SEEK_LIMIT_MS);
+    for (const name of events) video.addEventListener(name, heard);
   });
 }
 
-/** A video moved to a moment, resolved once it shows that moment, at once when it already does or cannot. */
-export async function seekTo(video: HTMLVideoElement, seconds: number): Promise<void> {
-  if (video.readyState < 2) await first(video, ['loadeddata', 'error']);
-  if (video.error) return;
-  if (Math.abs(video.currentTime - seconds) < 0.01) return;
+/**
+ * A video moved to a moment: true once it shows that moment (at once when it already does), false when it cannot
+ * (its file failed, or a seek never completed).
+ *
+ * While a video seeks it has no frame to show, exactly as before its first one loaded; but `loadeddata` is said once
+ * in its life, so waiting for it during another asker's seek waited for ever (2026-11-18: the cover step asked the
+ * window's one video for a strip of frames and for a moment at once, and the strip never came). A seek under way is
+ * let finish first. Askers of one video still take turns (`clip-preview.tsx`): a seek started by another between two
+ * of this one's steps would leave it showing the other's moment.
+ */
+export async function seekTo(video: HTMLVideoElement, seconds: number): Promise<boolean> {
+  while (video.seeking) {
+    if (!(await first(video, ['seeked', 'error']))) return false;
+  }
+  if (video.readyState < 2 && !(await first(video, ['loadeddata', 'seeked', 'error']))) return false;
+  if (video.error) return false;
+  if (Math.abs(video.currentTime - seconds) < 0.01) return true;
   const shown = first(video, ['seeked', 'error']);
   video.currentTime = seconds;
-  await shown;
+  return (await shown) && !video.error;
 }

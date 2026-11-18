@@ -79,60 +79,61 @@ export function ClipsDetails({
   const label = connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '';
 
   return (
-    <Modal open onClose={onClose} title={title} width={1000} tall>
+    <Modal open onClose={onClose} title={title} width={1000} tall fit>
       <ClipsTarget connectionId={connection?.id ?? ''} label={label}>
-        <div className="flex flex-col gap-5">
-          <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-            <div className="flex items-center gap-2">
-              <dt className="sr-only">{t('runs.col.status')}</dt>
-              <dd>
-                <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
-              </dd>
-            </div>
-            <div className="flex items-center gap-1.5 text-ink-700">
-              <Icon name="calendar" size={13} className="text-ink-500" />
-              <dt className="text-ink-600">{t('clips.detail.sent')}</dt>
-              <dd className="font-medium text-ink-900">{when}</dd>
-            </div>
-            {took !== null && status !== 'queued' && status !== 'running' ? (
-              <div className="flex items-center gap-1.5 text-ink-700">
-                <Icon name="clock" size={13} className="text-ink-500" />
-                <dt className="text-ink-600">{t('clips.detail.took')}</dt>
-                <dd className="ltr-num tnum font-mono text-mono-lg text-ink-900">{duration(took)}</dd>
-              </div>
-            ) : null}
-            {channel ? (
-              <div className="flex min-w-0 items-center gap-1.5 text-ink-700">
-                <Icon name="user" size={13} className="shrink-0 text-ink-500" />
-                <dt className="sr-only">{t('clips.detail.channel')}</dt>
-                <dd dir="auto" className="min-w-0 truncate font-medium text-ink-900">
-                  {channel}
+        <div className="flex flex-col gap-4">
+          {/* one row: what the window shows, and how the run went; the facts wrap under the tabs on a narrow screen */}
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+            <Segmented
+              value={tab}
+              onChange={setTab}
+              items={[
+                { key: 'clips', label: t('clips.detail.tab.clips') },
+                { key: 'details', label: t('clips.detail.tab.details') },
+              ]}
+              label={t('clips.detail.tabs')}
+              grow={false}
+              panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
+            />
+            <dl className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+              <div className="flex items-center gap-2">
+                <dt className="sr-only">{t('runs.col.status')}</dt>
+                <dd>
+                  <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
                 </dd>
               </div>
-            ) : null}
-            {label ? (
               <div className="flex items-center gap-1.5 text-ink-700">
-                <Icon name="server" size={13} className="text-ink-500" />
-                <dt className="sr-only">{t('clips.add.engine')}</dt>
-                <dd dir="auto" className="font-medium text-ink-900">
-                  {label}
-                </dd>
+                <Icon name="calendar" size={13} className="text-ink-500" />
+                <dt className="text-ink-600">{t('clips.detail.sent')}</dt>
+                <dd className="font-medium text-ink-900">{when}</dd>
               </div>
-            ) : null}
-          </dl>
-
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            items={[
-              { key: 'clips', label: t('clips.detail.tab.clips') },
-              { key: 'details', label: t('clips.detail.tab.details') },
-            ]}
-            label={t('clips.detail.tabs')}
-            grow={false}
-            className="self-start"
-            panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
-          />
+              {took !== null && status !== 'queued' && status !== 'running' ? (
+                <div className="flex items-center gap-1.5 text-ink-700">
+                  <Icon name="clock" size={13} className="text-ink-500" />
+                  <dt className="text-ink-600">{t('clips.detail.took')}</dt>
+                  <dd className="ltr-num tnum font-mono text-mono-lg text-ink-900">{duration(took)}</dd>
+                </div>
+              ) : null}
+              {channel ? (
+                <div className="flex min-w-0 items-center gap-1.5 text-ink-700">
+                  <Icon name="user" size={13} className="shrink-0 text-ink-500" />
+                  <dt className="sr-only">{t('clips.detail.channel')}</dt>
+                  <dd dir="auto" className="min-w-0 truncate font-medium text-ink-900">
+                    {channel}
+                  </dd>
+                </div>
+              ) : null}
+              {label ? (
+                <div className="flex items-center gap-1.5 text-ink-700">
+                  <Icon name="server" size={13} className="text-ink-500" />
+                  <dt className="sr-only">{t('clips.add.engine')}</dt>
+                  <dd dir="auto" className="font-medium text-ink-900">
+                    {label}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
 
           <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
             {tab === 'clips' ? (
@@ -148,7 +149,7 @@ export function ClipsDetails({
               />
             ) : (
               <div className="flex flex-col gap-4">
-                <ClipsSteps steps={runSteps(status, progress, error)} label={t('clips.detail.steps')} />
+                <ClipsSteps steps={runSteps(status, progress, error)} label={t('clips.detail.steps')} surface="sheet" />
                 {status === 'failed' ? <StoppedBecause error={error} /> : null}
                 {known.view && known.view.dropped.length > 0 ? <ClipsDropped dropped={known.view.dropped} /> : null}
               </div>

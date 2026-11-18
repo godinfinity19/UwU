@@ -5,17 +5,19 @@ import { useId } from 'react';
 import { inOwnClock } from '@/lib/format';
 import { usePrefs, useT } from '@/lib/prefs';
 import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
+import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
-import { Pills } from '@/components/ui/Pills';
 
+import { ChoiceCards } from './choice-cards';
 import { fromLocalInput, toLocalInput, whenOf, type WhenDraft } from './draft';
 
 /**
  * ── When a clip goes out (ADR-117) ───────────────────────────────────────────
  *
  * Now, or at a time in the person's own clock from ten minutes to twenty-nine days ahead, Facebook's own window,
- * kept for Instagram too. The time chosen is read back in words with its clock named, so "18:30" is never
- * ambiguous, and a time outside the window says why before anything is sent.
+ * kept for Instagram too. The two ways are cards, each saying what it does (ADR-122). The time chosen is read back
+ * in words with its clock named, so "18:30" is never ambiguous, and a time outside the window says why before
+ * anything is sent.
  */
 
 /** A schedule starts an hour ahead, on the next five minutes. */
@@ -36,17 +38,17 @@ export function WhenSection({ value, onChange, nowMs }: { value: WhenDraft; onCh
 
   return (
     <section className="flex flex-col gap-3">
-      <Pills
+      <ChoiceCards
         legend={t('pub.when.title')}
         value={value.mode}
         options={[
-          { value: 'now', label: t('pub.when.now') },
-          { value: 'schedule', label: t('pub.when.later') },
+          { value: 'now', icon: 'zap', title: t('pub.when.now'), hint: t('pub.when.now.hint') },
+          { value: 'schedule', icon: 'calendar', title: t('pub.when.later'), hint: t('pub.when.later.hint') },
         ]}
         onChange={(mode) => onChange(mode === 'now' ? { mode } : { mode, local: value.mode === 'schedule' ? value.local : firstTime(nowMs) })}
       />
       {value.mode === 'schedule' ? (
-        <div className="flex flex-col gap-1.5">
+        <div className="sheet-tile flex flex-col gap-2 p-3">
           <label htmlFor={id} className="eyebrow">
             {t('pub.when.at')}
           </label>
@@ -61,10 +63,11 @@ export function WhenSection({ value, onChange, nowMs }: { value: WhenDraft; onCh
             aria-describedby={`${statusId} ${hintId}`}
             className={`${inputClass} max-w-[320px]`}
           />
-          <p id={statusId} role="status" className={problem ? 'text-xs font-medium text-critical-ink' : 'text-xs font-medium text-ink-800'}>
+          <p id={statusId} role="status" className={problem ? 'flex items-center gap-1.5 text-xs font-medium text-critical-ink' : 'flex items-center gap-1.5 text-xs font-medium text-ink-800'}>
+            {problem || Number.isFinite(at) ? <Icon name={problem ? 'alert' : 'clock'} size={12} className="shrink-0" /> : null}
             {problem ? t(problem) : Number.isFinite(at) ? t('pub.when.goes', { time: inOwnClock(new Date(at).toISOString(), locale) }) : ''}
           </p>
-          <p id={hintId} className="text-xs text-ink-600">
+          <p id={hintId} className="text-xs leading-relaxed text-ink-600">
             {t('pub.when.hint')}
           </p>
         </div>

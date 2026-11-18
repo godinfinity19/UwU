@@ -14,7 +14,7 @@ import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 
 import { Advanced } from './advanced';
-import { UploadPicker } from './cover';
+import { PictureSlot } from './cover';
 import { AB_DURATIONS, facebookCount } from './draft';
 import { CountedField, FieldGroup, FieldNotes, SelectField, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
@@ -168,7 +168,7 @@ function VersionTest({ test, options, onChange, versionCovers, onVersionCovers }
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-ink-150 bg-ink-50/60 p-4">
+    <div className="sheet-note flex flex-col gap-4 p-3.5">
       <p className="text-xs text-ink-700">{t('pub.ab.main')}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField<AbGoal>
@@ -185,7 +185,7 @@ function VersionTest({ test, options, onChange, versionCovers, onVersionCovers }
         />
       </div>
       {test.versions.map((version, index) => (
-        <fieldset key={keys[index] ?? `extra-${index}`} className="flex min-w-0 flex-col gap-4 rounded-lg border border-ink-150 bg-white p-4">
+        <fieldset key={keys[index] ?? `extra-${index}`} className="sheet-tile flex min-w-0 flex-col gap-4 p-3.5">
           <legend className="px-1 text-sm font-semibold text-ink-900">{t('pub.ab.version', { n: index + 2 })}</legend>
           <CountedField label={t('pub.f.title')} value={version.title} onChange={(title) => setVersion(index, { title })} max={FACEBOOK.titleMax} />
           <CountedField
@@ -197,7 +197,7 @@ function VersionTest({ test, options, onChange, versionCovers, onVersionCovers }
             multiline
             rows={3}
           />
-          <UploadPicker
+          <PictureSlot
             legend={t('pub.f.versionCover')}
             image={versionCovers[index] ?? null}
             onChange={(image) => onVersionCovers(test.versions.map((_, i) => (i === index ? image : (versionCovers[i] ?? null))))}

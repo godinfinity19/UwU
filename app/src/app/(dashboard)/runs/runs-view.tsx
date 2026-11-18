@@ -38,6 +38,9 @@ import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer
 import { clipsInstallIds, failureOf, newerProgress, plainWords, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
+import { PUBLISHING_ANCHOR, type PublishingFeed } from './publishing-feed';
+import { PublishingList } from './publishing-list';
+
 /** The page that shows a clips run's clips, opened on that run: the workflow's own page (ADR-114). */
 const CLIPS_MODULE = LONG_TO_SHORTS_PATH;
 
@@ -53,7 +56,7 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', check: 'gauge'
  * A clips run that waits or works is followed from here (`useFollowedRuns`), so a run started on the clips
  * page moves on this one too, for every role; every other run moves as its reports and syncs arrive (ADR-091).
  */
-export function RunsView() {
+export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; null where it could not be */ publishing?: PublishingFeed | null }) {
   const t = useT();
   const { view, stateOf, toast, retry } = useWorkspace();
   const [filter, setFilter] = useState<ProcessingFilter>('all');
@@ -119,6 +122,15 @@ export function RunsView() {
           <CountTile icon="zap" label={t('runs.tile.active')} value={counts.active} />
         </ul>
       </RevealItem>
+
+      {/* above the runs: a clip sent from its card is looked for here first, and the window that sent it links here */}
+      {publishing ? (
+        <RevealItem>
+          <div id={PUBLISHING_ANCHOR} className="scroll-mt-24">
+            <PublishingList feed={publishing} />
+          </div>
+        </RevealItem>
+      ) : null}
 
       <RevealItem>
         <Card flush>

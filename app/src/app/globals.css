@@ -334,6 +334,37 @@
     box-shadow: var(--glass-specular), var(--shadow-card);
   }
 
+  /* ── the stamp (ADR-122): one edge and one corner per kind, wherever it is drawn ──
+     A band of a page that holds cards, and the phone's dock: 24. A window, a card, a bar, a sheet, a menu: 20. A
+     block on one of them (a tile, a field, a row, a note, a picture): 12. A part that hugs a corner: the radius of
+     what holds it less the padding between them (8 in a block, 14 in a bar), never rounder than its holder. An
+     icon's tile: about a third of its side (12 at 36, 16 at 44 to 48, 20 at 56), so it is one shape at every size.
+     A control, a tab, a tag, a badge, a face: a capsule. An inline mark in a line of words (a key, a code word): 6.
+     These are the steps of the scale in `tailwind.config.ts` and nothing else is a corner (`src/test/stamp.test.ts`).
+     A surface's edge is ink-150 and a control's ink-200, both one pixel; a tint (ok, warning, critical, info) keeps
+     its own line, since the tint is the meaning; a dashed edge says "not here yet" (a platform to come, a slot
+     waiting for a file) and nothing else; what is chosen wears a two-pixel ring in ink, or in its platform's ink.
+
+     A block inside a window: a sheet is nearly white already, so a pane of glass on it shows nothing. This one is
+     paper, and every block of a window wears it, so their edges and corners cannot drift apart */
+  .sheet-tile {
+    background-color: #ffffff;
+    border: 1px solid var(--ink-150);
+    border-radius: 12px;
+  }
+  /* the same block, quiet: something said, never something to act on */
+  .sheet-note {
+    background-color: var(--ink-50);
+    border: 1px solid var(--ink-150);
+    border-radius: 12px;
+  }
+  /* a window as tall as what it holds: the box takes its content's measured height (`components/ui/FitHeight.tsx`)
+     and glides to the next one, clipped while it moves so a taller step never spills over the footer */
+  .fit-height {
+    overflow: clip;
+    transition: height var(--dur-swap) var(--ease);
+  }
+
   /* the ink surface — the one dark pane (hero cards, the custom-workflow card) */
   .on-ink {
     color: #fff;
@@ -1014,51 +1045,68 @@
     inset 0 0 0 1px var(--platform-line),
     inset 0 1px 0 #ffffff;
 }
-/* The publish window's platforms, one row at its top (ADR-117): an account is a capsule, grey until it is on, then
-   in its platform's colours (`platform-theme` and `platformStyle` on it) with a check on its logo; the one shown is
-   ringed in its platform's ink. A platform not built yet is a grey dot. The words never change colour, so they keep
-   their contrast either way; the lift on hover is a transform. */
-.platform-pill {
+/* The publish window's destinations (ADR-117, redrawn by ADR-122): every connected account is a round face, its
+   platform's own logo. A face is grey until its account is on, then in colour with a check on it; the one whose
+   options are shown is ringed in its platform's ink and stands forward. Faces of one sign-in overlap (a Page and its
+   Instagram account), parted by the white ring each wears. The words never change colour, so they keep their
+   contrast either way; the lift is a transform. */
+.dest-face {
+  position: relative;
+  border-radius: 999px;
   background: #ffffff;
-  box-shadow: inset 0 0 0 1px var(--ink-150);
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 3px var(--ink-150);
   transition:
     box-shadow var(--dur-med) var(--ease),
     transform var(--dur-med) var(--ease);
 }
-.platform-pill[data-on='true'] {
-  background: linear-gradient(90deg, var(--platform-wash), #ffffff 80%);
-  box-shadow: inset 0 0 0 1px var(--platform-line);
+.dest-face[data-on='true'] {
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 3px var(--platform-line);
 }
-[dir='rtl'] .platform-pill[data-on='true'] {
-  background: linear-gradient(270deg, var(--platform-wash), #ffffff 80%);
-}
-.platform-pill[aria-selected='true'] {
-  box-shadow: inset 0 0 0 2px var(--platform-ink);
-}
-.platform-dot {
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px var(--ink-150);
-  transition:
-    box-shadow var(--dur-med) var(--ease),
-    transform var(--dur-med) var(--ease);
-}
-.platform-dot[aria-selected='true'] {
-  box-shadow: inset 0 0 0 2px var(--ink-700);
+.dest-face[aria-selected='true'],
+.dest-face[data-chosen='true'] {
+  z-index: 2;
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 4px var(--platform-ink);
 }
 @media (hover: hover) {
-  .platform-pill:hover {
-    transform: translateY(-1px);
-  }
-  .platform-dot:hover {
-    transform: translateY(-1px) scale(1.05);
+  .dest-face:hover {
+    z-index: 3;
+    transform: translateY(-2px);
   }
 }
 .platform-logo {
   filter: grayscale(1);
   transition: filter var(--dur-swap) var(--ease);
 }
-.platform-pill[data-on='true'] .platform-logo {
+.dest-face[data-on='true'] .platform-logo {
   filter: none;
+}
+/* the window's one "Connect": it opens sideways, the column growing from nothing to its content's width and pushing
+   what stands after it, the browser's own transition of a grid track; on a phone it opens downwards, as
+   `.collapse-rows` does */
+.connect-tray {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-swap) var(--ease);
+}
+.connect-tray[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+@media (min-width: 640px) {
+  .connect-tray {
+    grid-template-rows: none;
+    grid-template-columns: 0fr;
+    transition: grid-template-columns var(--dur-swap) var(--ease);
+  }
+  .connect-tray[data-open='true'] {
+    grid-template-columns: 1fr;
+  }
 }
 /* a folded section (the publish window's "Advanced"): its one row grows from nothing to its content's height, the
    browser's own transition of a grid row, so nothing is measured; under less motion the global rule makes it instant */

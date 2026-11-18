@@ -1,73 +1,48 @@
 'use client';
 
-import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { inOwnClock } from '@/lib/format';
-import type { MessageKey } from '@/lib/messages';
+import { SPRING } from '@/lib/motion';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
 import { shownAccountName } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
 import { useWorkspace } from '@/lib/workspace/provider';
+import { useReduce } from '@/components/motion/reduce';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { StatusPill, type Tone } from '@/components/ui/Pill';
-import type { PublicationStatus } from '@/types/db';
+import { StatusPill } from '@/components/ui/Pill';
+import { PlatformLogo } from '@/components/ui/PlatformLogo';
 
 import { useClipsSource } from './clips-source';
 import type { RunPublishing } from './publish-actions';
-import { PublishDialog } from './publish/publish-dialog';
+import type { DraftAccount } from './publish/draft';
+import { failureWords, isMoving, MOVING, STATE_TONE } from './publish/publication-words';
 
 /**
  * ── A clip, published to the organisation's accounts ─────────────────────────
  *
- * Under each clip: where it went and how it stands, when one waits for its time and the way to call it off, and
- * "Publish" for a role that may (ADR-108, ADR-117). While a Reel is on its way, or one waiting has reached its
+ * What a clip's card reads and says of its publishing: where it went and how each stands, when one waits for its
+ * time and the way to call it off (ADR-108, ADR-117). While a Reel is on its way, or one waiting has reached its
  * time, the page asks again every fifteen seconds while its tab is shown; the server moves an Instagram container
  * no faster than once a minute, as Meta asks, and the minute's scheduler moves everything when no page is open.
  */
 
 /** How often a page with a Reel on its way asks again. */
 const ADVANCE_EVERY_MS = 15_000;
+/** The least time between a card's own read and the one a change elsewhere asks of it. */
+const LIVE_REREAD_MIN_MS = 3_000;
 /** A Facebook Reel is 3 to 90 seconds (`lib/meta/reels.ts`, which is the server's). */
 const PAGE_REEL = { min: 3, max: 90 } as const;
-
-const STATE_TONE = {
-  scheduled: 'neutral',
-  uploading: 'info',
-  processing: 'info',
-  testing: 'info',
-  published: 'ok',
-  draft: 'neutral',
-  failed: 'bad',
-  cancelled: 'muted',
-} as const satisfies Record<PublicationStatus, Tone>;
-
-const MOVING: readonly PublicationStatus[] = ['uploading', 'processing', 'testing'];
-
-/** The words a publication's row may keep for its failure (`lib/publishing/meta-flow.ts`, `publisher.ts`). */
-const KEPT_ERRORS = [
-  'pub.err.expired',
-  'pub.err.permission',
-  'pub.err.limit',
-  'pub.err.unreachable',
-  'pub.err.rejected',
-  'pub.err.clip',
-  'pub.err.noOptions',
-] as const satisfies readonly MessageKey[];
-
-/** A row's kept error as our words; anything else reads as Meta's plain refusal. */
-function failureWords(kept: string | null): (typeof KEPT_ERRORS)[number] {
-  return KEPT_ERRORS.find((key) => key === kept) ?? 'pub.err.rejected';
-}
 
 /** Whether asking again can show anything new: one is moving, or one waiting has reached its time. */
 function worthAsking(publications: readonly Publication[], nowMs: number): boolean {
   return publications.some(
     (publication) =>
-      MOVING.includes(publication.status) ||
+      isMoving(publication.status) ||
       (publication.status === 'scheduled' && publication.scheduledFor !== null && Date.parse(publication.scheduledFor) <= nowMs),
   );
 }
@@ -79,14 +54,24 @@ export type RunPublishingState = {
   readonly replace: (publications: readonly Publication[]) => void;
 };
 
-/** The run's accounts and publications, read again while one moves or reaches its time. */
+/**
+ * The run's accounts and publications: read as the card shows, again while one moves or reaches its time, and again
+ * whenever the dashboard reads itself again. That last one is how a card hears what it did not do itself (ADR-122):
+ * the organisation's room tells every open page that a publication changed (`publishLive`), the dashboard re-reads
+ * (`LiveUpdates`), and a run's publications, which are not part of that read, follow it here. So a clip the
+ * minute's scheduler started, or one sent from another tab, shows for every role without being asked.
+ */
 export function useRunPublishing(runId: string): RunPublishingState {
   const { publishing } = useClipsSource();
+  const { view } = useWorkspace();
   const mayPost = can(useRole(), 'publishing.post');
   const [state, setState] = useState<RunPublishing | null>(null);
   const latest = useRef<readonly Publication[]>([]);
+  const readAt = useRef(0);
+  const seen = useRef(view);
 
   const reload = useCallback(async () => {
+    readAt.current = Date.now();
     const res = await publishing.read(runId);
     if (res.ok) setState(res.value);
   }, [publishing, runId]);
@@ -95,6 +80,14 @@ export function useRunPublishing(runId: string): RunPublishingState {
   useEffect(() => {
     void reload();
   }, [reload]);
+  useEffect(() => {
+    if (seen.current === view) return undefined;
+    seen.current = view;
+    // after its own last read by at least the floor, never dropped: a burst of changes is one read, and a read
+    // could never set off the next one at once
+    const timer = setTimeout(() => void reload(), Math.max(0, LIVE_REREAD_MIN_MS - (Date.now() - readAt.current)));
+    return () => clearTimeout(timer);
+  }, [view, reload]);
   useEffect(() => {
     latest.current = state?.publications ?? [];
   }, [state]);
@@ -112,6 +105,32 @@ export function useRunPublishing(runId: string): RunPublishingState {
   }, [watching, mayPost, publishing, runId, replace]);
 
   return { state, reload, replace };
+}
+
+/** An account as the page names it, by its id; empty for one that is no longer there. */
+export function accountNamer(state: RunPublishing): (id: string) => string {
+  return (id) => {
+    const account = state.accounts.find((candidate) => candidate.id === id);
+    return account ? shownAccountName(account) : '';
+  };
+}
+
+/**
+ * The accounts a clip can be published to, as the publish window takes them: the connected ones, an Instagram
+ * account standing with the Page it came with, and a Page that cannot take a clip of this length saying so.
+ */
+export function draftAccountsOf(state: RunPublishing, seconds: number | null): DraftAccount[] {
+  const nameOf = accountNamer(state);
+  const fitsPageReel = seconds !== null && seconds >= PAGE_REEL.min && seconds <= PAGE_REEL.max;
+  return state.accounts
+    .filter((account) => account.status === 'connected')
+    .map((account) => ({
+      id: account.id,
+      platform: account.platform,
+      name: nameOf(account.id),
+      blocked: account.platform === 'facebook' && !fitsPageReel ? 'pub.err.length' : null,
+      pairedWith: account.parentId,
+    }));
 }
 
 /** A publication waiting for its time: when, in the reader's own clock, and "Call off" with its question. */
@@ -150,7 +169,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
 
   if (asking) {
     return (
-      <div className="flex w-full flex-col gap-1.5 rounded-lg border border-ink-150 bg-white p-2">
+      <div className="sheet-note flex w-full flex-col gap-1.5 p-2">
         <p className="text-ink-800">{t('pub.cancel.confirm')}</p>
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="danger" aria-disabled={pending || undefined} onClick={pending ? undefined : callOff}>
@@ -179,90 +198,61 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
   );
 }
 
-/** Where one clip went, and "Publish" for a role that may. */
-export function ClipPublishing({
-  runId,
-  n,
-  seconds,
-  preview,
-  publishing,
-}: {
-  runId: string;
-  n: number;
-  seconds: number | null;
-  /** the clip's small copy, when its run kept one: the publish window draws a cover from it */
-  preview: string | null;
-  publishing: RunPublishingState;
-}) {
+/**
+ * Where one clip went: a line for each account it was sent to, with its platform's own logo, how it stands (a badge
+ * that arrives again each time that changes, turning while its platform still holds it), its link once it is up,
+ * its time and "Call off" while it waits, and why when it was refused.
+ */
+export function ClipWent({ n, publishing }: { n: number; publishing: RunPublishingState }) {
   const t = useT();
+  const reduce = useReduce();
   const mayPost = can(useRole(), 'publishing.post');
-  const { view } = useWorkspace();
-  const [open, setOpen] = useState(false);
   const { state } = publishing;
   if (!state) return null;
-  // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
-  const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
-  const fitsPageReel = seconds !== null && seconds >= PAGE_REEL.min && seconds <= PAGE_REEL.max;
-
-  const accounts = state.accounts.filter((account) => account.status === 'connected');
-  const nameOf = (id: string): string => {
-    const account = state.accounts.find((candidate) => candidate.id === id);
-    return account ? shownAccountName(account) : '';
-  };
+  const nameOf = accountNamer(state);
   const mine = state.publications.filter((publication) => publication.clipNumber === n);
 
   return (
     <div className="flex flex-col gap-1.5">
-      {mine.length > 0 ? (
-        <ul className="flex flex-col gap-1.5">
-          {mine.map((publication) => (
-            <li key={publication.id} className="flex flex-wrap items-center gap-1.5 text-xs text-ink-700">
-              <StatusPill tone={STATE_TONE[publication.status]}>{t(`pubstate.${publication.status}`)}</StatusPill>
-              <bdi className="min-w-0 truncate">{nameOf(publication.accountId)}</bdi>
-              {publication.permalink ? (
-                <a href={publication.permalink} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">
-                  {t('pubstate.open')}
-                  <span className="sr-only"> — {nameOf(publication.accountId)} {t('clips.clip.newTab')}</span>
-                </a>
-              ) : null}
-              {publication.status === 'scheduled' ? (
-                <WaitingLine publication={publication} name={nameOf(publication.accountId)} mayCancel={mayPost} onCalledOff={publishing.replace} />
-              ) : null}
-              {publication.status === 'failed' ? <span className="w-full text-critical-ink">{t(failureWords(publication.error))}</span> : null}
-            </li>
-          ))}
+      <p className="eyebrow">{t('clips.card.went')}</p>
+      {mine.length === 0 ? (
+        <p className="text-xs text-ink-600">{t('clips.card.nowhere')}</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {mine.map((publication) => {
+            const account = state.accounts.find((candidate) => candidate.id === publication.accountId);
+            const name = nameOf(publication.accountId);
+            return (
+              <li key={publication.id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700">
+                {account ? <PlatformLogo id={account.platform} box="size-5 shrink-0 rounded-full ring-1 ring-ink-150" /> : null}
+                <span dir="auto" className="align-page min-w-0 flex-1 truncate font-medium text-ink-900">
+                  {name}
+                </span>
+                <motion.span key={publication.status} initial={reduce ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING.pop} className="shrink-0">
+                  <StatusPill tone={STATE_TONE[publication.status]} live={isMoving(publication.status)}>
+                    {t(`pubstate.${publication.status}`)}
+                  </StatusPill>
+                </motion.span>
+                {publication.permalink ? (
+                  <a
+                    href={publication.permalink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="grid size-6 shrink-0 place-items-center rounded-full text-brand-700 transition-colors duration-150 ease-brand hover:bg-ink-50"
+                  >
+                    <Icon name="external" size={13} />
+                    <span className="sr-only">
+                      {t('pubstate.open')} — {name} {t('clips.clip.newTab')}
+                    </span>
+                  </a>
+                ) : null}
+                {publication.status === 'scheduled' ? <WaitingLine publication={publication} name={name} mayCancel={mayPost} onCalledOff={publishing.replace} /> : null}
+                {publication.status === 'failed' ? <span className="w-full text-critical-ink">{t(failureWords(publication.error))}</span> : null}
+              </li>
+            );
+          })}
         </ul>
-      ) : null}
-      {mayPost && accounts.length > 0 ? (
-        <div className="-ms-2.5">
-          <Button size="sm" variant="ghost" icon="send" onClick={() => setOpen(true)}>
-            {t('clips.publish.open')}
-            <span className="sr-only"> {t('clips.clip.which', { n })}</span>
-          </Button>
-        </div>
-      ) : null}
-      {mayPost && accounts.length === 0 ? (
-        <Link href="/publishing" className="text-xs font-medium text-brand-700 hover:underline">
-          {t('clips.publish.connect')}
-        </Link>
-      ) : null}
-      {open ? (
-        <PublishDialog
-          runId={runId}
-          n={n}
-          seconds={seconds}
-          preview={preview}
-          accounts={accounts.map((account) => ({
-            id: account.id,
-            platform: account.platform,
-            name: nameOf(account.id),
-            blocked: account.platform === 'facebook' && !fitsPageReel ? 'pub.err.length' : null,
-          }))}
-          meant={meant}
-          onClose={() => setOpen(false)}
-          onSent={publishing.reload}
-        />
-      ) : null}
+      )}
     </div>
   );
 }

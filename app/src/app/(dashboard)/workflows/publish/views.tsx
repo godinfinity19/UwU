@@ -2,37 +2,37 @@
 
 import { useId } from 'react';
 
-import { brandOf } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
+import { PlatformLogo, platformInkOf, platformNameOf } from '@/components/ui/PlatformLogo';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import { Switch } from '@/components/ui/Switch';
 
 import type { DraftAccount } from './draft';
 import { FieldChips } from './fields';
-import { PlatformLogo, platformInkOf as inkOf } from '@/components/ui/PlatformLogo';
 
 /**
- * ── What shows under the platforms (ADR-117) ─────────────────────────────────
+ * ── What shows under the window's row of accounts (ADR-117) ──────────────────
  *
- * An account's options open with its header: its logo and name, and the one switch that says whether the clip goes
- * there. An account switched off shows only that, so a window never asks for details it will not send. A platform not
- * built yet shows what its window will ask for, locked.
+ * An account's options open with its header, a block of its own: its logo and name, and the one switch that says
+ * whether the clip goes there. An account switched off shows only that, so a window never asks for details it will
+ * not send. A platform not built yet shows what its window will ask for, locked.
  */
 
 export function AccountHeader({ account, on, onToggle }: { account: DraftAccount; on: boolean; onToggle: (on: boolean) => void }) {
   const t = useT();
   const id = useId();
   const reasonId = useId();
-  const name = brandOf(account.platform)?.name ?? PLATFORM_REGISTRY[account.platform].name;
   return (
-    <div className="flex items-center gap-3">
+    <div className="sheet-tile flex items-center gap-3 p-3">
       <PlatformLogo id={account.platform} box="size-10 shrink-0 rounded-full ring-1 ring-ink-150" />
       <span className="min-w-0 flex-1">
-        <bdi className="block truncate text-sub font-semibold text-ink-900">{account.name}</bdi>
-        <span id={reasonId} className="block text-xs text-ink-600">
-          {account.blocked ? t(account.blocked) : name}
+        <span dir="auto" className="align-page block truncate text-sub font-semibold text-ink-900">
+          {account.name}
+        </span>
+        <span id={reasonId} className={account.blocked ? 'block text-xs font-medium text-warning-ink' : 'block text-xs text-ink-600'}>
+          {account.blocked ? t(account.blocked) : platformNameOf(account.platform)}
         </span>
       </span>
       <label htmlFor={id} className="text-sm font-medium text-ink-700">
@@ -43,7 +43,7 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
         checked={on && !account.blocked}
         disabled={account.blocked !== null}
         onCheckedChange={onToggle}
-        onColor={inkOf(account.platform)}
+        onColor={platformInkOf(account.platform)}
         aria-describedby={reasonId}
       />
     </div>
@@ -54,7 +54,7 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
 export function OffNote() {
   const t = useT();
   return (
-    <p className="flex items-center gap-2 rounded-lg border border-dashed border-ink-200 bg-white/60 px-4 py-3 text-body text-ink-700">
+    <p className="sheet-note flex items-center gap-2 px-3.5 py-3 text-body text-ink-700">
       <Icon name="info" size={14} className="shrink-0 text-ink-500" />
       {t('pub.window.offHint')}
     </p>
@@ -67,7 +67,8 @@ export function LockedView({ platform }: { platform: SocialPlatformId }) {
   const name = PLATFORM_REGISTRY[platform].name;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+      <div className="sheet-tile flex items-center gap-3 p-3">
+        <PlatformLogo id={platform} box="size-10 shrink-0 rounded-full text-sub ring-1 ring-ink-150" quiet />
         <span className="min-w-0 flex-1 text-sub font-semibold text-ink-900">{name}</span>
         <PlatformSoonBadge id={platform} />
       </div>
