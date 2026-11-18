@@ -39,7 +39,7 @@ export function BillingView() {
               >
               <div className="flex items-start justify-between gap-2">
                 <p className="eyebrow">{t(`bill.plan.${p}`)}</p>
-                <span className="inline-flex items-center gap-[5px] rounded-sm border border-dashed border-ink-300 bg-ink-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">
+                <span className="inline-flex items-center gap-[5px] rounded-full border border-dashed border-ink-300 bg-ink-50 px-2.5 py-[3px] font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">
                   <Icon name="lock" size={10} strokeWidth={2} />
                   {t('cap.soon')}
                 </span>

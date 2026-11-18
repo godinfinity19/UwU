@@ -47,11 +47,11 @@ export function Empty({
   return (
     <div
       className={cn(
-        'flex flex-1 flex-col items-start justify-center gap-3 rounded-lg border border-dashed border-ink-200 bg-ink-50/60',
+        'flex flex-1 flex-col items-start justify-center gap-3 rounded-in border border-dashed border-ink-200 bg-ink-50/60',
         compact ? 'p-4' : 'p-5',
       )}
     >
-      <span className="grid h-8 w-8 place-items-center rounded-in border border-ink-200 bg-white text-ink-600">
+      <span className="grid h-8 w-8 place-items-center rounded-md border border-ink-150 bg-white text-ink-600">
         <Icon name={icon} size={16} />
       </span>
       <div>

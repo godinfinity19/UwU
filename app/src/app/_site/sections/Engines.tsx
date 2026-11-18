@@ -71,7 +71,7 @@ export function Engines({ onward = true, block = false }: { onward?: boolean; bl
                       <EngineMark id={engine.id} muted={!built} size={46} />
                     </span>
                     {built ? (
-                      <span className="inline-flex items-center gap-[5px] rounded-sm border border-success-line bg-success-wash px-2 py-[3px] font-mono text-mono-sm uppercase text-success-ink ltr:tracking-wide">
+                      <span className="inline-flex items-center gap-[5px] rounded-full border border-success-line bg-success-wash px-2.5 py-[3px] font-mono text-mono-sm uppercase text-success-ink ltr:tracking-wide">
                         <Icon name="check" size={10} strokeWidth={2.5} />
                         {copy.built}
                       </span>

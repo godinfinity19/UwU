@@ -143,7 +143,7 @@ function Business({ business }: { business: ExampleBusiness }) {
           <p className="eyebrow">{copy.asked}</p>
           <ul className="mt-2.5 flex flex-col gap-2">
             {business.asks.map((ask) => (
-              <li key={ask} className="glass-tile rounded-[18px] rounded-ss-md px-3.5 py-2.5 text-body leading-snug text-ink-800">
+              <li key={ask} className="glass-tile rounded-card rounded-ss-md px-3.5 py-2.5 text-body leading-snug text-ink-800">
                 {ask}
               </li>
             ))}

@@ -10,6 +10,7 @@ import { useDialog } from '@/lib/useDialog';
 import { playGenie, pointOf, type GenieRun } from '@/components/motion/genie';
 import { useReduce } from '@/components/motion/reduce';
 import { IconButton } from '@/components/ui/Button';
+import { FitHeight } from '@/components/ui/FitHeight';
 import { Portal } from '@/components/ui/Portal';
 
 /**
@@ -51,27 +52,39 @@ function useGenie(open: boolean, folds: boolean, panel: { readonly current: HTML
  * different focusable selector, and `onClose` in the dependency list). Two
  * dialogs with two keyboard behaviours is exactly what the hook exists to
  * prevent, so the modal has to be a caller, not a second implementation.
+ *
+ * Its parts wear the stamp (ADR-122): the sheet's corner is the window's, 20; the rule under its header and the one
+ * over its footer are the one surface edge.
  */
 export function Modal({
   open,
   onClose,
   title,
   sub,
+  bar,
   children,
   footer,
+  overlay,
   width = 560,
   tall = false,
+  fit = false,
   genie = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   sub?: string;
+  /** a row that stays under the header while the body scrolls: a window's steps */
+  bar?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** a state that takes the whole window (a request on its way and how it ended); what is under it cannot be reached */
+  overlay?: ReactNode;
   width?: number;
   /** a long dialog: its body scrolls inside it, under a header that stays, as far as the window allows */
   tall?: boolean;
+  /** the body is as tall as what it holds, and glides when that changes (`FitHeight`) */
+  fit?: boolean;
   /** opens out of the button that opened it and closes back into it, as a Mac window does into the Dock */
   genie?: boolean;
 }) {
@@ -80,6 +93,7 @@ export function Modal({
   const panel = useRef<HTMLDivElement | null>(null);
   const reduce = useReduce();
   const folds = genie && !reduce;
+  const covered = overlay !== undefined && overlay !== null && overlay !== false;
 
   useDialog(open, onClose, panel);
   useGenie(open, folds, panel);
@@ -122,7 +136,7 @@ export function Modal({
             )}
           >
             {/* A div, not <header>/<footer>: portalled to <body>, those would be a second banner and contentinfo landmark. */}
-            <div className="flex shrink-0 items-start gap-4 border-b border-ink-900/[0.07] px-5 py-4">
+            <div inert={covered} className="flex shrink-0 items-start gap-4 border-b border-ink-150 px-5 py-4">
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="text-sub font-semibold">
                   {title}
@@ -131,12 +145,20 @@ export function Modal({
               </div>
               <IconButton name="close" label={t('action.close')} size={30} onClick={onClose} />
             </div>
-            <div className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
+            {bar ? (
+              <div inert={covered} className="shrink-0 border-b border-ink-150 px-5 py-3">
+                {bar}
+              </div>
+            ) : null}
+            <div inert={covered} className={cn('px-5 py-5', tall && 'min-h-0 flex-1 overflow-y-auto')}>
+              {fit ? <FitHeight>{children}</FitHeight> : children}
+            </div>
             {footer ? (
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
+              <div inert={covered} className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ink-150 bg-white px-5 py-4">
                 {footer}
               </div>
             ) : null}
+            {covered ? <div className="absolute inset-0 z-20">{overlay}</div> : null}
           </motion.div>
           </div>
         ) : null}

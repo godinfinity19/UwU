@@ -165,6 +165,21 @@ const P = {
       <rect x="13" y="5.5" width="3.25" height="13" rx="1.25" fill="currentColor" stroke="none" />
     </>
   ),
+  /* a clip's sound in the publish window's preview: on, and off */
+  volume: (
+    <>
+      <path d="M4.25 9.75h3l4.5-3.75v12l-4.5-3.75h-3Z" />
+      <path d="M15.25 9.25a4 4 0 0 1 0 5.5" />
+      <path d="M17.75 6.75a7.5 7.5 0 0 1 0 10.5" />
+    </>
+  ),
+  'volume-off': (
+    <>
+      <path d="M4.25 9.75h3l4.5-3.75v12l-4.5-3.75h-3Z" />
+      <path d="m15.75 9.75 4.5 4.5" />
+      <path d="m20.25 9.75-4.5 4.5" />
+    </>
+  ),
   command: (
     <path d="M8.75 15.25a2.75 2.75 0 1 1-2.75 2.75V6a2.75 2.75 0 1 1 2.75 2.75h6.5A2.75 2.75 0 1 1 18 6v12a2.75 2.75 0 1 1-2.75-2.75Z" />
   ),

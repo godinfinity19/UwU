@@ -137,29 +137,21 @@ const config: Config = {
       /* no legacy block — the survey found ZERO `tracking-*` uses in app/src */
     },
 
+    /* The stamp's corners (ADR-122): every step has its kind, said once in
+       `globals.css` ("the stamp"), and nothing else is a corner. `src/test/stamp.test.ts`
+       fails on a class outside these, and a name that is not here emits no CSS
+       (`check-dead-classes`). The legacy bridge for radii is gone: its last uses
+       (`rounded-pill`, `rounded-canvas`, `rounded-xs`) left on 2026-11-18. */
     borderRadius: {
       none: '0',
-      xs: '4px',
-      sm: '6px',
-      md: '8px',
-      /* Liquid Glass radii (ADR-060): a step larger than paper's across the
-         board — a translucent pane with a tight corner reads as a window, with a
-         generous one as a lens. Names unchanged so the bridge holds. */
-      in: '12px',
-      lg: '14px',
-      xl: '16px',
-      card: '20px',
-      shell: '24px',
-      canvas: '28px',
-      full: '999px',
-
-      /* ── LEGACY BRIDGE · borderRadius ───────────────────────────────────── */
-      DEFAULT: '12px',   // → `in`
-      pill: '999px',     // → `full`
-      button: '12px',    // → `in`
-      form: '28px',      // → `canvas`
-      '2xl': '28px',     // → `canvas`
-      '3xl': '28px',     // → `canvas`
+      sm: '6px',     // an inline mark in a line of words: a key, a code word
+      md: '8px',     // a part that hugs a block's corner (12 less its 4 of padding)
+      in: '12px',    // a block on a window or a card: a tile, a field, a row, a note, a picture
+      lg: '14px',    // a part that hugs a bar's corner (20 less its 6 of padding)
+      xl: '16px',    // an icon's tile of 44 to 48: a third of its side
+      card: '20px',  // a window, a card, a bar, a sheet, a menu
+      shell: '24px', // a band of a page that holds cards, and the phone's dock
+      full: '999px', // a control, a tab, a tag, a badge, a face
     },
 
     // ── COLOUR ─────────────────────────────────────────────────────────────

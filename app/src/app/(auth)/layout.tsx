@@ -30,7 +30,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
 
         {/* Centered elevated form card */}
         <main className="relative z-10 flex flex-1 items-center justify-center py-3">
-          <div className="sheet w-full max-w-[440px] rounded-canvas p-6 sm:px-8 sm:py-6">
+          <div className="sheet w-full max-w-[440px] rounded-card p-6 sm:px-8 sm:py-6">
             {children}
           </div>
         </main>

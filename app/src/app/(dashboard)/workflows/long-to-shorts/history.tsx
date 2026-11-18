@@ -150,7 +150,7 @@ function VideoRow({ run, heard, onOpen }: { run: WorkflowRun; heard: ClipsRead |
   );
 }
 
-const PICTURE = 'aspect-video w-16 shrink-0 rounded-lg border border-ink-150 sm:w-36';
+const PICTURE = 'aspect-video w-16 shrink-0 rounded-md border border-ink-150 sm:w-36';
 
 /**
  * A video's picture, read through the control plane by the run (`ClipsSource.picture`). A run that kept no

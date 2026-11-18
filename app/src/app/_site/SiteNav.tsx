@@ -171,7 +171,7 @@ function MobileMenu({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
               transition={{ duration: 0.2, ease: EASE }}
-              className="sheet rounded-shell p-2"
+              className="sheet rounded-card p-2"
             >
               {copy.nav.map((l) => (
                 <Link

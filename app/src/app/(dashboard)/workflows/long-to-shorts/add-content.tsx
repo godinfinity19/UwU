@@ -77,7 +77,7 @@ function YouTubeIcon({ width }: { width: number }) {
 
 /** A step's tile: YouTube's icon for the source, the shown platform's logo on its ground, or a glyph on its grade. */
 function StepTile({ tile }: { tile: FeatureTile }) {
-  const shape = 'relative z-[1] grid h-12 w-12 shrink-0 place-items-center rounded-[14px]';
+  const shape = 'relative z-[1] grid h-12 w-12 shrink-0 place-items-center rounded-xl';
   if (tile.kind === 'source') {
     return (
       <span aria-hidden className={cn(shape, 'platform-chip')}>

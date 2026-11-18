@@ -58,7 +58,7 @@ function SoonMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-[5px] rounded-sm border px-2 py-[3px] font-mono text-mono-sm uppercase ltr:tracking-wide',
+        'inline-flex shrink-0 items-center gap-[5px] rounded-full border px-2.5 py-[3px] font-mono text-mono-sm uppercase ltr:tracking-wide',
         SOON_LOOK,
         className,
       )}
@@ -90,7 +90,7 @@ export function BuildChip({
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-semibold',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold',
         soon ? SOON_LOOK : onInk ? 'border-white/20 bg-white/10 text-white' : 'border-ink-200 bg-white text-ink-700',
       )}
     >
