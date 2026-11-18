@@ -8905,8 +8905,8 @@ entries:
       dependency needs the owner's word; framer-motion runs the same spring model (stiffness, damping, mass 1), so
       the reference's numbers, written beside each part, move it the same way.
     evidence: SpringSelect, Switch, LetterLimit, TagChip, WheelPicker, HoldButton, UndoButton, StackPanel, MentionMenu, RingingBell; ADR-124.
-  - kind: question
-    what: Asked the owner where the undo, the mention list and the bell go, and which colours the logos wear.
+  - kind: decision
+    what: Put the undo, the mention list, the bell and the logos' colours where the owner chose when asked.
     why: >-
       Each reference said to ask when no place was named. He chose undo on every removal, mentions from what the
       workspace mentioned before, the bell on the activity bell with the newsletter later, and the logos' own colours.
@@ -8955,3 +8955,4 @@ entries:
       The scale is replaced, not extended, and a class outside it emits nothing while every build stays green; the
       slot is w-48, and the dead-class check runs from the repository root.
     evidence: Partners.tsx; partners.test.ts holds the slot and the area.
+```
