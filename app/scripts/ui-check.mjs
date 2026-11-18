@@ -194,7 +194,7 @@ function pageUrls(locale) {
  * first. `type` is words to type into a field before the trigger is pressed, for a control that waits for them.
  * `inside` is controls pressed in the dialog once it is open and focus is in it, in order, for a part of it that is
  * not shown first (a platform's panel in the publish window); the dialog is measured after them. A control marked
- * `hold` is held down, not clicked (`press`).
+ * `hold` is held down, not clicked (`pressControl`).
  *
  * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
  * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string, hold?: boolean }} Locate
@@ -841,9 +841,10 @@ function locate(page, spec) {
  * Presses a control the way a person does: a click, or for a hold-to-confirm button (`HoldButton`, ADR-124) Space
  * kept down until the button leaves the page, which it does once it has filled and its window has moved on. A hold
  * that never fills fails here, by its time limit, rather than letting the dialog be measured on the wrong face.
+ * Not named `press`: the code graph reads every `keyboard.press` call as a call to a function of that name.
  * @param {import('playwright-core').Page} page @param {Locate} spec
  */
-async function press(page, spec) {
+async function pressControl(page, spec) {
   const target = locate(page, spec);
   if (!spec.hold) return target.click();
   await target.focus();
@@ -1378,7 +1379,7 @@ async function checkDialogs(browser) {
           return open.length > n && Boolean(open[open.length - 1]?.contains(document.activeElement));
         }, under);
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
-        for (const control of dialog.inside?.(locale) ?? []) await press(page, control);
+        for (const control of dialog.inside?.(locale) ?? []) await pressControl(page, control);
         await settle(page);
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const escaped = await tabEscapes(page);

@@ -8988,3 +8988,22 @@ entries:
       passed on the build before the fix, and the fix touches nothing they measure.
     evidence: gate-dialogs.log (dialogs 58 checked in 186 s, 0 findings, gate-exit=0).
 ```
+
+## 2026-11-18 · claude/motion-kit · The graph read keyboard.press as the gate's new function
+
+```yaml
+entries:
+  - kind: measurement
+    what: After the gate's fix, the code graph drew call edges to the new press() from checkMenus, checkSheets, checkAccountPanel and tabEscapes, which never call it.
+    why: >-
+      Each of them calls Playwright's page.keyboard.press, and graphify resolved the method's name to the top-level
+      function of the same name, labelling the edges EXTRACTED; only checkDialogs calls the function.
+    evidence: graph-edges.mjs on graphify-out/graph.json after commit 11ac2a4 (five callers listed, one real).
+  - kind: decision
+    what: Renamed the gate's press() to pressControl() rather than leave four false callers in the graph.
+    why: >-
+      A false caller tells the next reader that changing the function touches the menus, the sheets and the Tab walk;
+      a name Playwright does not use leaves the one real edge. The earlier block's evidence still says press(), as it
+      was believed then.
+    evidence: app/scripts/ui-check.mjs pressControl with a comment on its name; graph-edges.mjs after the rename.
+```
