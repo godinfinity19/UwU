@@ -3,9 +3,13 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 import { createDialogStack } from '@/lib/dialog-stack';
+import { tabStops, wrapTo } from '@/lib/tab-stops';
 
 /** One stack for the page: a dialog opened over another answers the keys alone until it closes. */
 const OPEN_DIALOGS = createDialogStack<RefObject<HTMLElement | null>>();
+
+/** What may hold focus in a panel; which of them Tab stops on is decided where the panel is read. */
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]';
 
 /**
  * The four things every hand-rolled dialog forgets: Escape, focus containment,
@@ -51,14 +55,19 @@ export function useDialog(
     if (lockScroll) document.body.style.overflow = 'hidden';
     OPEN_DIALOGS.open(panel);
 
-    const focusables = () =>
-      Array.from(
-        panel.current?.querySelectorAll<HTMLElement>(
-          'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      ).filter((el) => el.offsetParent !== null);
+    /**
+     * The controls of the panel Tab really stops on, in order (`lib/tab-stops.ts`): shown, in the tab order (a row
+     * of tabs keeps one stop and takes the rest out), not under a state that covers the window (`inert`), and a
+     * group of radios once.
+     */
+    const stops = (): HTMLElement[] =>
+      tabStops(
+        Array.from(panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
+          .filter((el) => el.offsetParent !== null && el.tabIndex >= 0 && el.closest('[inert]') === null)
+          .map((el) => ({ el, radio: el instanceof HTMLInputElement && el.type === 'radio' ? { name: el.name, checked: el.checked } : null })),
+      ).map((candidate) => candidate.el);
 
-    const raf = requestAnimationFrame(() => focusables()[0]?.focus());
+    const raf = requestAnimationFrame(() => stops()[0]?.focus());
 
     const onKey = (e: KeyboardEvent) => {
       // a dialog under another one leaves the keys to it
@@ -69,17 +78,22 @@ export function useDialog(
         return;
       }
       if (e.key !== 'Tab') return;
-      const list = focusables();
-      if (list.length === 0) return;
-      const first = list[0] as HTMLElement;
-      const last = list[list.length - 1] as HTMLElement;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
+      const root = panel.current;
+      const list = stops();
+      if (!root || list.length === 0) return;
+      const active = document.activeElement;
+      // focus that is not in the panel at all has no stop on either side: it comes in at the end Tab is heading for
+      const around =
+        active !== null && root.contains(active)
+          ? {
+              before: list.filter((el) => (active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0).length,
+              after: list.filter((el) => (active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).length,
+            }
+          : { before: 0, after: 0 };
+      const to = wrapTo(around, e.shiftKey);
+      if (to === null) return;
+      e.preventDefault();
+      (to === 'first' ? list[0] : list[list.length - 1])?.focus();
     };
 
     document.addEventListener('keydown', onKey);
