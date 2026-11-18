@@ -25,7 +25,7 @@ import {
   type WhenDraft,
 } from './draft';
 import { Rise } from './motion';
-import { PlatformLogo } from './platform-bar';
+import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import { TikTokAgreement } from './tiktok-panel';
 import { WhenSection } from './when';
 import { YouTubeAgreement } from './youtube-panel';
@@ -185,7 +185,7 @@ export function ReviewStep(props: ReviewProps) {
               const line = lineOf(account);
               return (
                 <li key={account.id} className="flex items-start gap-3 rounded-lg border border-ink-150 bg-white px-3.5 py-3">
-                  <PlatformLogo id={account.platform} box="size-9 shrink-0 ring-1 ring-ink-150" />
+                  <PlatformLogo id={account.platform} box="size-9 shrink-0 rounded-full ring-1 ring-ink-150" />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <bdi className="truncate text-body font-semibold text-ink-900">{account.name}</bdi>

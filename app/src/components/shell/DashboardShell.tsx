@@ -80,12 +80,15 @@ export function DashboardShell({
             {t('a11y.skip')}
           </a>
 
-          <div className="mx-auto flex min-h-dvh max-w-shell">
+          {/* the window's whole width (the owner's word of 2026-11-18): the rail stands at the window's edge and the
+              bar spans what is left. A page's own column stops at `max-w-content`, so on a very wide screen its
+              lines stay readable and the sky shows beside it, never beside the rail */}
+          <div className="flex min-h-dvh">
             <Sidebar userName={userName} email={email} handle={handle} avatarUrl={avatarUrl} role={role} platformAdmin={platformAdmin} />
 
             <div className="flex min-w-0 flex-1 flex-col">
               <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} platformAdmin={platformAdmin} />
-              <main id="main" className="flex flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
+              <main id="main" className="mx-auto flex w-full max-w-content flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
                 {children}
               </main>
               <MobileNav />

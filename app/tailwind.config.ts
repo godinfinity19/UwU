@@ -355,7 +355,9 @@ const config: Config = {
         display: ['var(--font-ar)', 'system-ui', 'sans-serif'], // LEGACY
       },
       maxWidth: {
-        shell: '1440px',
+        /* a dashboard page's own column (the owner's word of 2026-11-18): the shell takes the whole window, and
+           this stops a page's lines on a very wide screen. Under it (a 1920 window less the rail) a page fills */
+        content: '1760px',
         prose: '68ch',
         /* extend, not replace — so every `max-w-{sm…7xl}` in the legacy files
            survives untouched, including `max-w-7xl` on the dashboard wrapper */

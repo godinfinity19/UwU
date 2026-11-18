@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/Switch';
 
 import type { DraftAccount } from './draft';
 import { FieldChips } from './fields';
-import { inkOf, PlatformLogo } from './platform-bar';
+import { PlatformLogo, platformInkOf as inkOf } from '@/components/ui/PlatformLogo';
 
 /**
  * ── What shows under the platforms (ADR-117) ─────────────────────────────────
@@ -28,7 +28,7 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
   const name = brandOf(account.platform)?.name ?? PLATFORM_REGISTRY[account.platform].name;
   return (
     <div className="flex items-center gap-3">
-      <PlatformLogo id={account.platform} box="size-10 shrink-0 ring-1 ring-ink-150" />
+      <PlatformLogo id={account.platform} box="size-10 shrink-0 rounded-full ring-1 ring-ink-150" />
       <span className="min-w-0 flex-1">
         <bdi className="block truncate text-sub font-semibold text-ink-900">{account.name}</bdi>
         <span id={reasonId} className="block text-xs text-ink-600">
