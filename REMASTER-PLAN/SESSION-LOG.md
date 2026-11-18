@@ -8893,3 +8893,65 @@ entries:
       waits for the owner's word to merge.
     evidence: claude/production-9ea9109 from origin/main.
 ```
+
+## 2026-11-18 · claude/motion-kit · The motion kit, the real logos and the partners band
+
+```yaml
+entries:
+  - kind: decision
+    what: Rebuilt every DesignBookmark and Kokonut UI part by hand on framer-motion 11 instead of installing Kokonut's with shadcn.
+    why: >-
+      shadcn would add motion and lucide-react, a second animation library beside framer-motion 11, and a new
+      dependency needs the owner's word; framer-motion runs the same spring model (stiffness, damping, mass 1), so
+      the reference's numbers, written beside each part, move it the same way.
+    evidence: SpringSelect, Switch, LetterLimit, TagChip, WheelPicker, HoldButton, UndoButton, StackPanel, MentionMenu, RingingBell; ADR-124.
+  - kind: question
+    what: Asked the owner where the undo, the mention list and the bell go, and which colours the logos wear.
+    why: >-
+      Each reference said to ask when no place was named. He chose undo on every removal, mentions from what the
+      workspace mentioned before, the bell on the activity bell with the newsletter later, and the logos' own colours.
+    evidence: AskUserQuestion answers of 2026-11-18; PRD-34.
+  - kind: decision
+    what: Drew the rail's springs as CSS linear() curves keyed on an html attribute rather than animating its width in React.
+    why: >-
+      The folded state is read from this browser's storage by the root layout's first script, so the first paint is
+      already folded and nothing opens and folds again when React arrives; the curves are the reference's springs
+      stepped as its engine steps them.
+    evidence: lib/rail.ts; the .rail rules in globals.css; measured folded at 76 px right after a reload in both languages.
+  - kind: rejected
+    what: The Letter Limit's pile of letters under its card.
+    why: >-
+      Under a field in a form there is no floor; the letters would rain over the next fields. They hop out of the end
+      of the text, fall and fade instead.
+    evidence: useLetterThrow in LetterLimit.tsx.
+  - kind: rejected
+    what: Undo on an engine's removal.
+    why: >-
+      Its confirm window says what goes with the connection (installed workflows, synced runs) and a wrong press
+      already needs two; the undo is on the four removals that had none or one step.
+    evidence: engines-view.tsx keeps openOverlay confirm; team-client, publishing-view, clips-publish use UndoButton.
+  - kind: decision
+    what: Took n8n, Make and Zapier from Simple Icons and the partners' wordmarks from their own sites.
+    why: >-
+      The owner asked for the real logos as code under a kilobyte; Simple Icons traces each file to the brand's own
+      guidelines and names the source, which replaces W-38's never-from-an-icon-library with a vector traced to the
+      official file. Every file was drawn on one sheet and checked by eye before it entered the project.
+    evidence: engine-glyphs.ts with source per mark; public/brand/partners; CL-131; W-116.
+  - kind: measurement
+    what: The machine's resolver dropped github.com, registry.npmjs.org, impeccable.style and kokonutui.com all evening.
+    why: >-
+      Public resolvers answered for the same names, so git was given GitHub's address per command and Node scripts
+      resolved through 1.1.1.1, with TLS still checking each certificate and no system setting changed.
+    evidence: Resolve-DnsName against the system and 1.1.1.1; INF-27.
+  - kind: mistake
+    what: Wrote a Windows path with backslashes in a ctx_shell command, and npm installed into a stray folder at the root of C.
+    why: >-
+      ctx_shell runs bash, which ate the backslashes and made C:\UsersMSiAppData...impeccable-cli; it was used as it
+      was and is left for the owner's word to delete.
+    evidence: ISSUES ME-150.
+  - kind: mistake
+    what: First drew the partners band with w-44, a width the product's spacing scale does not have, so the logos ran together.
+    why: >-
+      The scale is replaced, not extended, and a class outside it emits nothing while every build stays green; the
+      slot is w-48, and the dead-class check runs from the repository root.
+    evidence: Partners.tsx; partners.test.ts holds the slot and the area.

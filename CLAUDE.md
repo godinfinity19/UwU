@@ -170,7 +170,7 @@ No half-features. No dead buttons. No silent skips.
 
 ## 15) Cost, tokens and agent tooling (ADR-085)
 A token that enters the context is paid for when it is written, and again, at a discount, by every later request that re-reads it. These rules keep the bill low without lowering the work.
-- **Skills first.** Before planning, scan the skill list and load every skill whose description matches. The engineering ones come from `mattpocock/skills`: `grilling` or `grill-with-docs` before a non-trivial change, `tdd` for features and fixes, `diagnosing-bugs` for failures, `codebase-design` and `improve-codebase-architecture` for module shape, `domain-modeling` for terms, `code-review` before a PR. The user-invoked ones (`grill-me`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `implement`, `handoff`, …) are not listed to the model; load them by id when the owner asks.
+- **Skills first.** Before planning, scan the skill list and load every skill whose description matches. The engineering ones come from `mattpocock/skills`: `grilling` or `grill-with-docs` before a non-trivial change, `tdd` for features and fixes, `diagnosing-bugs` for failures, `codebase-design` and `improve-codebase-architecture` for module shape, `domain-modeling` for terms, `code-review` before a PR. Any UI work also loads the four design skills the owner had installed on his machine (2026-11-18, ADR-124): `emil-design-eng`, `frontend-ui-engineering`, `frontend-design` and `impeccable`. The user-invoked ones (`grill-me`, `to-spec`, `to-tickets`, `triage`, `wayfinder`, `implement`, `handoff`, …) are not listed to the model; load them by id when the owner asks.
 - **Bulk and not urgent → a batch.** Ten or more independent model calls whose answers are not needed this minute go through `.agents/skills/anthropic-batch` (half price, its own rate limits, usually under an hour): bulk copy review or translation, classifying or summarising many files, fixtures, evals. Never for a step the next step waits on, nor for work that needs local tools. It needs `ANTHROPIC_BATCH_API_KEY` in the environment (`OWNER_TASKS` د-٢٠), a name of its own because Claude Code and other agents sign in with `ANTHROPIC_API_KEY` (ADR-092). The owner cancelled د-٢٠ on 2026-11-12: he works on a Claude subscription, not the API, so the batch path stays off until he asks for it.
 - **Claude Desktop runs on the Claude API and is configured from `docs/CLAUDE_DESKTOP.md` (ADR-092):** house rules in its `organizationInstructions`, Sonnet 5.5 at medium as the default, skills from the private marketplace `godinfinity19/uwumat9-claude-plugins`. Its house skills are copies of `.agents/skills/` here: change the source first. Code that calls the Claude API follows the `claude-api-design` skill.
 - **Effort is the main cost dial, and it can change mid-session.** On models with per-message effort (Opus 5.5 and 5, Sonnet 5.5, Haiku 5.5, Fable and Mythos 5.1), OpenCode sends a changed variant as a mid-conversation system message, so the prompt cache survives the switch: `max` or `xhigh` for design and hard debugging, `high` for ordinary coding, `medium` or `low` for mechanical edits, docs and git. Changing the *model* restarts the cache; choose it at the start.
@@ -320,6 +320,20 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `SPRING.pop` (a small mark arriving: a check, a badge, a count) and `SPRING.morph` (a control changing shape) in
   `lib/motion.ts`; everything that arrives, leaves or changes colour keeps the curve. A result's mark is drawn stroke
   by stroke (`components/motion/Drawn.tsx`), and a badge that says something is on its way takes `StatusPill`'s `live`.
+- **The motion kit (ADR-124, the owner's order): eleven parts from DesignBookmark and Kokonut UI, rebuilt by hand on
+  framer-motion 11 with each reference's stiffness and damping written beside the part, never installed (no `motion`,
+  no `lucide-react`, no `shadcn add`).** `Switch` (stretching knob) · the rail folds (`lib/rail.ts`: `html[data-rail]`
+  set by the root layout's first script from `localStorage`; the springs drawn as CSS `linear()` in `globals.css`, so
+  the first paint is already folded) · `SpringSelect` for every select (the APG's select-only combobox; `float` in a
+  toolbar, in flow inside a sheet; a new select uses it, never `<select>`) · `LetterMeter` on every counted field (a
+  hard limit throws what runs past it out as letters, `letter-limit.ts`) · `TagChip` for every tag, hashtag, account
+  name and chosen value · `WheelPicker` for a date or a time (the schedule) · `HoldButton` for the one action that
+  cannot be taken back (the publish window's last step; Space or Enter holds it, a screen reader's click confirms) ·
+  `UndoButton` on every removal or cancellation (five seconds, Ctrl+Z, committed if the page goes away; an engine's
+  removal keeps its window, which says what goes with it) · the mention list on every caption (`MentionMenu`,
+  `readMentions`: the workspace's own accounts and the handles it mentioned before) · `StackPanel` for the account
+  menu (a non-modal dialog; the UI gate walks it) · `RingingBell` on the activity bell. A reference's update is
+  compared by hand, never pulled. A new removal waits like the others.
 - **One easing:** Apple's `cubic-bezier(.32,.72,0,1)` — `--ease`, `ease-brand`, `EASE` are the
   same numbers; durations from `lib/motion.ts` `DUR`. `prefers-reduced-motion` = no movement. A render that branches on it reads `useReduce()` (`components/motion/reduce.ts`), never framer-motion's `useReducedMotion()`, which is `null` on the server and the real value on the client's first render (React #418, `ME-128`); ESLint refuses that import. An exit is the
   one other curve, `EASE_EXIT` (accelerating away), and only on the site's stage.
@@ -397,9 +411,11 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   sit in `IconTile` (draw on arrival in 2.2 s, stroke after stroke, so the eye follows the pen, and again in 1.5 s on
   hover; sheen, lift; tones brand · ink · onInk · muted). Some panes carry `<Glint />` (light crossing the glass every
   2.5–3.5 s, each pane on its own period from a hash of `useId`, under the words; `tone="ink"` on ink; gone under
-  reduced motion) — one or two a block, never every pane. An engine's mark is `EngineMark`: its official logo as a solid
-  shape in the rose with no box once the file is in `public/brand/engines/` and `ENGINE_GLYPHS`, its initial until then;
-  a logo is never redrawn (`W-38`). A hyphen-joined name
+  reduced motion) — one or two a block, never every pane. An engine's mark is `EngineMark`: its own logo in its own
+  colours with no box (ADR-124), drawn inline from `ENGINE_GLYPHS` (path data that traces to the brand's official file,
+  its `source` named, under a kilobyte unless the icon spells the name) or its official raster at its own size, its
+  initial until then; a logo is never redrawn (`CL-131`). The landing's partners are one moving band (`PartnerBand`),
+  every logo at one area (`BAND_LOGO_AREA`), grey until pointed at, still under reduced motion. A hyphen-joined name
   in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is the owner's automation factory
   (ADR-086), built in Blender from code (`app/scripts/eco-factory/`, headless with `blender -b`, never as a long job through
   MCP in the open Blender, `ME-39`) and published as a still plus a transparent VP9 loop that a capable desktop plays over it
