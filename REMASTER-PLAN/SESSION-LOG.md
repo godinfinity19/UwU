@@ -8483,3 +8483,22 @@ entries:
       the read of the whole diff before the push was what found them. ME-135, its second evidence.
     evidence: 4415d66.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · Migration 0025 proven by its own test before the pull request's description named it
+
+```yaml
+entries:
+  - kind: decision
+    what: Gave migration 0025 its own test on the SQL harness instead of resting on the run with every migration.
+    why: >-
+      The changelog called it proven because it applied cleanly inside the default-privileges test, which asserts
+      nothing about a platform check; the migration goes to production at the owner's word, so what it accepts and
+      what it refuses is asked of Postgres directly, as 0024's was.
+    evidence: app/src/test/sql/publishing-snapchat-x-pinterest.test.ts, 4 tests; the full suite 151 files and 1517 tests.
+  - kind: measurement
+    what: With Pinterest removed from the check, two of the four tests failed; the file was restored from git.
+    why: >-
+      A test that cannot go red proves nothing; breaking the guard once is how this repository checks that a test
+      reads the thing it names.
+    evidence: sed on the migration, vitest 2 failed and 2 passed, git checkout of the file, git status clean.
+```
