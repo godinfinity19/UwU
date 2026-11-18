@@ -4,6 +4,7 @@ import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import { useEffect, useRef, type CSSProperties, type InputHTMLAttributes } from 'react';
 
 import { cn } from '@/lib/cn';
+import { springOf } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
 
 type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role' | 'checked' | 'onChange'> & {
@@ -18,8 +19,8 @@ type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role' |
  * position spring and a stretch spring, and every flip kicks the stretch, so the knob grows long toward where it is
  * going, lands with a small bounce and rounds back up while the track fills with the "on" colour.
  */
-const POSITION = { type: 'spring', stiffness: 320, damping: 18, mass: 1 } as const;
-const STRETCH = { type: 'spring', stiffness: 300, damping: 20, mass: 1 } as const;
+const POSITION = springOf(320, 18);
+const STRETCH = springOf(300, 20);
 /** how fast the stretch leaves rest at a flip, in knob-lengths a second (the reference's `w.v = 60`) */
 const KICK = 60;
 

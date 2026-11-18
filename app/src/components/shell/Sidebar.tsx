@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import type { CSSProperties } from 'react';
 
 import { cn } from '@/lib/cn';
+import { springOf } from '@/lib/motion';
 import { HELP, NAV, PLATFORM, isActive, type NavItem } from '@/lib/nav';
 import type { MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
@@ -20,7 +21,7 @@ import { CountChip } from '@/components/ui/Pill';
  * The active item's capsule follows the person to the page they pick on its own spring: DesignBookmark's Sidebar
  * Collapse highlight (`side.js`, `Y = S(0, 380, 28)`).
  */
-const PILL = { type: 'spring', stiffness: 380, damping: 28, mass: 1 } as const;
+const PILL = springOf(380, 28);
 
 /**
  * The rail. A glass pane on the cloud field; the active item is a white

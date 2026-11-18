@@ -16,17 +16,17 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from '
 import { createContext, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
+import { springOf } from '@/lib/motion';
 import { insertMention, matching, mentionAt, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { useT } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 
 import { endOf } from './LetterLimit';
 
-const spring = (stiffness: number, damping: number) => ({ type: 'spring', stiffness, damping, mass: 1 }) as const;
-const SOFT = spring(260, 24);
-const FADE = spring(420, 32);
-const LEAD = spring(620, 36);
-const TRAIL = spring(190, 19);
+const SOFT = springOf(260, 24);
+const FADE = springOf(420, 32);
+const LEAD = springOf(620, 36);
+const TRAIL = springOf(190, 19);
 const ROW = 40;
 const PAD = 4;
 /** the most rows the list shows at once */

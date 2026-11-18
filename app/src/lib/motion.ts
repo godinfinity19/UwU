@@ -38,6 +38,15 @@ export const T = {
  * Under reduced motion `MotionConfig` (the dashboard shell) drops the travel
  * of every one of them.
  */
+/**
+ * A spring with a reference's stiffness and damping, mass 1: the model DesignBookmark's `motion.js` steps
+ * (`a = −k(x − t) − c·v`) and framer-motion runs, so the reference's numbers move a part the same way here (ADR-124).
+ * Each part of the motion kit writes its springs with this beside the reference they come from.
+ */
+export function springOf(stiffness: number, damping: number): { readonly type: 'spring'; readonly stiffness: number; readonly damping: number; readonly mass: 1 } {
+  return { type: 'spring', stiffness, damping, mass: 1 };
+}
+
 export const SPRING = {
   /** a part taking its new place or size */
   settle: { type: 'spring', stiffness: 280, damping: 27, mass: 1 },

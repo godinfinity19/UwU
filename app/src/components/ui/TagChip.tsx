@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
 
+import { springOf } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
@@ -11,10 +12,9 @@ import { Icon } from '@/components/ui/Icon';
  * width of its word and pops in from half its size; removed, its width shrinks and it fades, so the chips after it
  * slide over on their own.
  */
-const spring = (stiffness: number, damping: number) => ({ type: 'spring', stiffness, damping, mass: 1 }) as const;
-const WIDTH = spring(340, 26);
-const SCALE = spring(420, 16);
-const FADE = spring(300, 26);
+const WIDTH = springOf(340, 26);
+const SCALE = springOf(420, 16);
+const FADE = springOf(300, 26);
 
 /**
  * One tag, hashtag, account name or chosen value, as a capsule with its own remove button (the stamp's tag: full

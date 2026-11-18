@@ -4,6 +4,7 @@ import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
+import { springOf } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
 
 import { lettersToThrow, meterState, type MeterState } from './letter-limit';
@@ -14,10 +15,9 @@ import { lettersToThrow, meterState, type MeterState } from './letter-limit';
  * is refused, and a refusal shakes the meter's head on a stiff, loose spring (700 12) kicked by 34. The reference
  * draws that shake at half a unit, under a pixel at our meter's size; it is drawn at two here, so it is seen.
  */
-const spring = (stiffness: number, damping: number) => ({ type: 'spring', stiffness, damping, mass: 1 }) as const;
-const FILL = spring(280, 22);
-const POP = spring(520, 16);
-const SHAKE = spring(700, 12);
+const FILL = springOf(280, 22);
+const POP = springOf(520, 16);
+const SHAKE = springOf(700, 12);
 const SHAKE_KICK = 34;
 const SHAKE_DRAW = 2;
 /** how far the count grows as the text changes, and as a letter is refused */

@@ -4,6 +4,7 @@ import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 
 import { cn } from '@/lib/cn';
+import { springOf } from '@/lib/motion';
 import { usePrefs } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -16,10 +17,9 @@ import { Icon, type IconName } from '@/components/ui/Icon';
  * morph turns the button into the sending's mark (`SPRING.morph`, the reference's 320 20).
  */
 const HOLD_MS = 1200;
-const spring = (stiffness: number, damping: number) => ({ type: 'spring', stiffness, damping, mass: 1 }) as const;
-const RELEASE = spring(260, 14);
-const SQUASH = spring(520, 20);
-const SHAKE = spring(700, 9);
+const RELEASE = springOf(260, 14);
+const SQUASH = springOf(520, 20);
+const SHAKE = springOf(700, 9);
 const SHAKE_KICK = 260;
 const PRESSED = 0.96;
 /** a key let go this soon before a click is the same press, not a second one */

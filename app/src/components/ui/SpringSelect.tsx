@@ -4,6 +4,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from '
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { cn } from '@/lib/cn';
+import { springOf } from '@/lib/motion';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 
@@ -13,16 +14,15 @@ import { Icon } from '@/components/ui/Icon';
  * stiff leading edge and a soft trailing one so it stretches between rows, a pick draws its check, and the new value
  * rolls up into the field while the old one leaves upward.
  */
-const spring = (stiffness: number, damping: number) => ({ type: 'spring', stiffness, damping, mass: 1 }) as const;
-const DROP = spring(300, 23);
-const TURN = spring(300, 18);
-const FADE = spring(400, 34);
-const PRESS = spring(500, 18);
-const ROLL = spring(340, 26);
-const ROW_IN = spring(300, 24);
-const TICK = spring(260, 26);
-const LEAD = spring(620, 36);
-const TRAIL = spring(200, 20);
+const DROP = springOf(300, 23);
+const TURN = springOf(300, 18);
+const FADE = springOf(400, 34);
+const PRESS = springOf(500, 18);
+const ROLL = springOf(340, 26);
+const ROW_IN = springOf(300, 24);
+const TICK = springOf(260, 26);
+const LEAD = springOf(620, 36);
+const TRAIL = springOf(200, 20);
 /** the first row falls in this long after the list starts to open, the next ones a beat apart (seconds) */
 const ROWS_START = 0.05;
 const ROWS_BEAT = 0.045;
