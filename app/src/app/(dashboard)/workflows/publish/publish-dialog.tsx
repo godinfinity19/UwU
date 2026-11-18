@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useState, useTransition, type ReactNode } from 'react';
 
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
@@ -13,24 +13,28 @@ import { tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 import type { PublishOutcome } from '../publish-actions';
 
-import { AUTO_COVER, CoverPicker, type CoverPick } from './cover';
-import { buildRequest, defaultFacebook, defaultInstagram, type DraftAccount, type WhenDraft } from './draft';
+import { AUTO_COVER, CoverPicker, CoverSoon, type CoverPick } from './cover';
+import { buildRequest, defaultFacebook, defaultInstagram, defaultTikTok, defaultYouTube, tiktokProblem, type DraftAccount, type WhenDraft } from './draft';
 import { FacebookAdvanced, FacebookWords } from './facebook-panel';
 import { InstagramAdvanced, InstagramWords } from './instagram-panel';
 import { Swap } from './motion';
 import { PlatformBar, tabIdOf, viewsOf, type View } from './platform-bar';
 import { ReviewStep } from './review';
 import { STEPS, Stepper, type StepId } from './stepper';
+import { useCreators, withCreator } from './tiktok-creator';
+import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
 import { AccountHeader, LockedView, OffNote } from './views';
+import { YouTubeAdvanced, YouTubeWords } from './youtube-panel';
 
 /**
- * ── Publish a clip, in three steps (the owner's design of 2026-11-17, ADR-117) ──
+ * ── Publish a clip, in three steps (the owner's design of 2026-11-17, ADR-117, ADR-118) ──
  *
  * As YouTube's upload window: the details, then the cover, then when and what goes where, one step at a time and
  * every step one button away. Over the first two, one row of platforms; choosing one shows only its options, and its
  * switch says whether the clip goes there. The professional options are folded under "Advanced". The window comes
  * out of the button that opened it and goes back into it (`Modal`'s genie). What is typed becomes the request in
- * `draft.ts`, the covers go beside it as image files, and the server reads both again before anything is sent.
+ * `draft.ts`, the covers go beside it as image files, and the server reads both again before anything is sent. A
+ * TikTok account's settings are read as the window opens (`tiktok-creator.ts`), as TikTok's guidelines ask.
  */
 
 /** The clock the window checks a time against moves on while it is open. */
@@ -48,7 +52,7 @@ function answerOf(outcomes: readonly PublishOutcome[], scheduled: boolean): { to
 /** The view a window opens on: the first account the clip goes to, else the first account, else a platform to come. */
 function firstView(accounts: readonly DraftAccount[], chosen: readonly string[]): View {
   const going = accounts.find((account) => chosen.includes(account.id) && !account.blocked) ?? accounts[0];
-  return going ? `account:${going.id}` : (viewsOf(accounts)[0] ?? 'soon:tiktok');
+  return going ? `account:${going.id}` : (viewsOf(accounts)[0] ?? 'soon:x');
 }
 
 export function PublishDialog({
@@ -56,7 +60,7 @@ export function PublishDialog({
   n,
   seconds,
   preview,
-  accounts,
+  accounts: given,
   meant,
   onClose,
   onSent,
@@ -76,9 +80,12 @@ export function PublishDialog({
   const { toast } = useWorkspace();
   const { publishing } = useClipsSource();
   const panelId = useId();
+  const creatorOf = useCreators(given, publishing.creator);
+  // a TikTok account whose settings say the clip cannot go there is offered as blocked, with why
+  const accounts = given.map((account) => withCreator(account, creatorOf(account.id), seconds));
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(
-      accounts.filter((account) => !account.blocked).map((account) => account.id),
+      given.filter((account) => !account.blocked).map((account) => account.id),
       meant,
     ),
   );
@@ -89,8 +96,11 @@ export function PublishDialog({
   const [when, setWhen] = useState<WhenDraft>({ mode: 'now' });
   const [facebook, setFacebook] = useState(defaultFacebook);
   const [instagram, setInstagram] = useState(defaultInstagram);
+  const [youtube, setYouTube] = useState(defaultYouTube);
+  const [tiktok, setTikTok] = useState(defaultTikTok);
   const [facebookCover, setFacebookCover] = useState<CoverPick>(AUTO_COVER);
   const [instagramCover, setInstagramCover] = useState<CoverPick>(AUTO_COVER);
+  const [tiktokCover, setTikTokCover] = useState<CoverPick>(AUTO_COVER);
   const [versionCovers, setVersionCovers] = useState<readonly (Blob | null)[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [pending, start] = useTransition();
@@ -103,7 +113,10 @@ export function PublishDialog({
   const at = STEPS.indexOf(step);
   const views = viewsOf(accounts);
   const count = chosen.filter((id) => accounts.some((account) => account.id === id && !account.blocked)).length;
-  const facebookOn = accounts.some((account) => account.platform === 'facebook' && !account.blocked && chosen.includes(account.id));
+  const isOn = (platform: DraftAccount['platform']): boolean => accounts.some((account) => account.platform === platform && !account.blocked && chosen.includes(account.id));
+  const facebookOn = isOn('facebook');
+  // TikTok's guidelines: the press is not offered while a post's disclosure, visibility or words cannot be sent
+  const tiktokStop = isOn('tiktok') ? tiktokProblem(tiktok) : null;
   const facebookImage = facebookCover.mode === 'auto' ? null : facebookCover.image;
   const account = accounts.find((candidate) => view === `account:${candidate.id}`);
   const soon = view.startsWith('soon:') ? (view.slice('soon:'.length) as SocialPlatformId) : null;
@@ -124,7 +137,15 @@ export function PublishDialog({
     setChosen((list) => (next ? [...list.filter((id) => id !== accountId), accountId] : list.filter((id) => id !== accountId)));
 
   const send = (): void => {
-    const draft = { chosen, when, facebook, instagram: { ...instagram, coverAtMs: instagramCover.mode === 'frame' ? instagramCover.atMs : null } };
+    const momentOf = (cover: CoverPick): number | null => (cover.mode === 'frame' ? cover.atMs : null);
+    const draft = {
+      chosen,
+      when,
+      facebook,
+      instagram: { ...instagram, coverAtMs: momentOf(instagramCover) },
+      youtube,
+      tiktok: { ...tiktok, coverAtMs: momentOf(tiktokCover) },
+    };
     const built = buildRequest(draft, { runId, clip: n, accounts, nowMs: Date.now(), hasCover: facebookImage !== null });
     if (!built.ok) {
       toast('bad', t(built.key, built.params));
@@ -155,15 +176,19 @@ export function PublishDialog({
     });
   };
 
+  /** Each platform's cover in the cover step: one it takes from this window, or what it does itself for now. */
+  const covers = {
+    facebook: <CoverPicker platform="facebook" seconds={seconds} preview={preview} value={facebookCover} onChange={setFacebookCover} />,
+    instagram: <CoverPicker platform="instagram" seconds={seconds} preview={preview} value={instagramCover} onChange={setInstagramCover} />,
+    tiktok: <CoverPicker platform="tiktok" seconds={seconds} preview={preview} value={tiktokCover} onChange={setTikTokCover} />,
+    youtube: <CoverSoon platform="youtube" />,
+  } satisfies Record<DraftAccount['platform'], ReactNode>;
+
   /** What one account asks for in the step shown: its words and folded options, or its cover. */
-  const options = (shown: DraftAccount) => {
-    if (step === 'cover') {
-      const cover = shown.platform === 'facebook' ? facebookCover : instagramCover;
-      const setCover = shown.platform === 'facebook' ? setFacebookCover : setInstagramCover;
-      return <CoverPicker platform={shown.platform} seconds={seconds} preview={preview} value={cover} onChange={setCover} />;
-    }
-    if (shown.platform === 'facebook') {
-      return (
+  const options = (shown: DraftAccount): ReactNode => {
+    if (step === 'cover') return covers[shown.platform];
+    const panels: Record<DraftAccount['platform'], () => ReactNode> = {
+      facebook: () => (
         <>
           <FacebookWords options={facebook} onChange={setFacebook} />
           <FacebookAdvanced
@@ -174,14 +199,27 @@ export function PublishDialog({
             scheduled={when.mode === 'schedule'}
           />
         </>
-      );
-    }
-    return (
-      <>
-        <InstagramWords options={instagram} onChange={setInstagram} facebookWords={facebookOn ? { description: facebook.description, hashtags: facebook.hashtags } : null} />
-        <InstagramAdvanced options={instagram} onChange={setInstagram} />
-      </>
-    );
+      ),
+      instagram: () => (
+        <>
+          <InstagramWords options={instagram} onChange={setInstagram} facebookWords={facebookOn ? { description: facebook.description, hashtags: facebook.hashtags } : null} />
+          <InstagramAdvanced options={instagram} onChange={setInstagram} />
+        </>
+      ),
+      youtube: () => (
+        <>
+          <YouTubeWords options={youtube} onChange={setYouTube} scheduled={when.mode === 'schedule'} />
+          <YouTubeAdvanced options={youtube} onChange={setYouTube} />
+        </>
+      ),
+      tiktok: () => (
+        <>
+          <TikTokWords options={tiktok} onChange={setTikTok} creator={creatorOf(shown.id)} />
+          <TikTokAdvanced options={tiktok} onChange={setTikTok} />
+        </>
+      ),
+    };
+    return panels[shown.platform]();
   };
 
   const action = when.mode === 'schedule' ? t('pub.window.scheduleAll', { n: count }) : t('pub.window.sendAll', { n: count });
@@ -198,7 +236,13 @@ export function PublishDialog({
       title={t('clips.publish.title', { n })}
       footer={
         <div className="flex w-full items-center justify-between gap-3">
-          <span className="text-xs tabular-nums text-ink-600">{t('pub.step.of', { n: at + 1, total: STEPS.length })}</span>
+          {!next && tiktokStop ? (
+            <span role="status" className="min-w-0 text-xs font-medium text-critical-ink">
+              {t(tiktokStop.key, tiktokStop.params)}
+            </span>
+          ) : (
+            <span className="text-xs tabular-nums text-ink-600">{t('pub.step.of', { n: at + 1, total: STEPS.length })}</span>
+          )}
           <div className="flex items-center gap-2">
             {back ? (
               <Button variant="ghost" onClick={() => go(back)}>
@@ -217,8 +261,8 @@ export function PublishDialog({
               <Button
                 variant="solid"
                 icon={when.mode === 'schedule' ? 'calendar' : 'send'}
-                aria-disabled={pending || count === 0 || undefined}
-                onClick={pending ? undefined : send}
+                aria-disabled={pending || count === 0 || tiktokStop !== null || undefined}
+                onClick={pending || tiktokStop ? undefined : send}
               >
                 {pending ? t('pub.window.sending') : action}
               </Button>
@@ -244,7 +288,10 @@ export function PublishDialog({
                 chosen={chosen}
                 facebook={facebook}
                 instagram={instagram}
-                covers={{ facebook: facebookCover, instagram: instagramCover }}
+                youtube={youtube}
+                tiktok={tiktok}
+                covers={{ facebook: facebookCover, instagram: instagramCover, tiktok: tiktokCover }}
+                preview={preview}
                 when={when}
                 onWhen={setWhen}
                 nowMs={now}

@@ -52,6 +52,28 @@ export function withHashtags(text: string, tags: readonly string[]): string {
   return body ? `${body}\n\n${added.join(' ')}` : added.join(' ');
 }
 
+/** How many bytes words take in UTF-8, as YouTube counts a description against its 5,000 (an Arabic letter is two). */
+export function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+/** A YouTube title, description or tag may hold neither `<` nor `>`. */
+export function hasAngleBrackets(text: string): boolean {
+  return /[<>]/.test(text);
+}
+
+/** A YouTube tag as typed, its spaces folded, or null when YouTube would not take it (empty, a comma, `<` or `>`). */
+export function normalizeYouTubeTag(raw: string): string | null {
+  const tag = raw.trim().replace(/\s+/g, ' ');
+  return tag.length > 0 && tag.length <= 100 && !/[,<>]/.test(tag) ? tag : null;
+}
+
+/** The characters YouTube counts for tags against its 500: each tag, its quotes when it holds a space, and a comma between. */
+export function youtubeTagsChars(tags: readonly string[]): number {
+  const own = tags.reduce((sum, tag) => sum + tag.length + (tag.includes(' ') ? 2 : 0), 0);
+  return own + Math.max(0, tags.length - 1);
+}
+
 /** What is wrong with a time a clip is scheduled for, or null when it is in the window (`SCHEDULE_WINDOW`). */
 export function scheduleProblem(atMs: number, nowMs: number): 'invalid' | 'tooSoon' | 'tooFar' | null {
   if (!Number.isFinite(atMs)) return 'invalid';

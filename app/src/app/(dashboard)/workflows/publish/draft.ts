@@ -1,27 +1,49 @@
 import type { MessageKey, Params } from '@/lib/messages';
-import { hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags } from '@/lib/publishing/options/compose';
-import { FACEBOOK, INSTAGRAM } from '@/lib/publishing/options/limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest, PublishWhen } from '@/lib/publishing/options/types';
+import {
+  hasAngleBrackets,
+  hashtagsIn,
+  mentionsIn,
+  normalizeHandle,
+  normalizeHashtag,
+  normalizeYouTubeTag,
+  scheduleProblem,
+  utf8Bytes,
+  withHashtags,
+  youtubeTagsChars,
+} from '@/lib/publishing/options/compose';
+import { FACEBOOK, INSTAGRAM, TIKTOK, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
+import type { FacebookOptions, InstagramOptions, PublishRequest, PublishWhen, TikTokOptions, YouTubeOptions } from '@/lib/publishing/options/types';
+import type { PublishingPlatform } from '@/types/db';
 
 /**
- * ── The publish window's model (ADR-117) ─────────────────────────────────────
+ * ── The publish window's model (ADR-117, ADR-118) ────────────────────────────
  *
  * Pure and client-safe: what a person types becomes the request the server reads again with its own schema
- * (`lib/publishing/options/schema.ts`). The window cleans hashtags and account names the way the server does,
+ * (`lib/publishing/options/schema.ts`). The window cleans hashtags, tags and account names the way the server does,
  * counts what each platform counts, sends only the accounts turned on and each platform's fields only to it, and
  * reads a scheduled time in the person's own clock before it is sent as an instant.
  */
 
-/** An account the window can publish to: a Facebook account is blocked when the clip is not a Reel's length. */
+/**
+ * An account the window can publish to, and why this clip cannot go there when it cannot: a Facebook Reel's length,
+ * the longest video a TikTok account may post, or a TikTok account whose settings could not be read.
+ */
 export type DraftAccount = {
   readonly id: string;
-  readonly platform: 'facebook' | 'instagram';
+  readonly platform: PublishingPlatform;
   readonly name: string;
-  readonly blocked: boolean;
+  readonly blocked: MessageKey | null;
 };
 
 /** Now, or a time as a `datetime-local` field holds it: the person's own clock, to the minute. */
 export type WhenDraft = { readonly mode: 'now' } | { readonly mode: 'schedule'; readonly local: string };
+
+/**
+ * A TikTok post as the window holds it. TikTok's content sharing guidelines: no visibility until the person chooses
+ * one, every interaction off until it is turned on, and the commercial disclosure as a switch of its own with what it
+ * discloses under it (sent only while the switch is on).
+ */
+export type TikTokDraft = Omit<TikTokOptions, 'privacy'> & { readonly privacy: TikTokPrivacy | null; readonly disclose: boolean };
 
 export type Draft = {
   /** the accounts turned on, in the order they were */
@@ -29,6 +51,8 @@ export type Draft = {
   readonly when: WhenDraft;
   readonly facebook: FacebookOptions;
   readonly instagram: InstagramOptions;
+  readonly youtube: YouTubeOptions;
+  readonly tiktok: TikTokDraft;
 };
 
 export function defaultFacebook(): FacebookOptions {
@@ -37,6 +61,26 @@ export function defaultFacebook(): FacebookOptions {
 
 export function defaultInstagram(): InstagramOptions {
   return { caption: '', hashtags: [], shareToFeed: true, collaborators: [], peopleTags: [], coverAtMs: null, audioName: '', trial: 'off', aiLabel: false };
+}
+
+export function defaultYouTube(): YouTubeOptions {
+  return { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false };
+}
+
+export function defaultTikTok(): TikTokDraft {
+  return {
+    caption: '',
+    hashtags: [],
+    privacy: null,
+    allowComments: false,
+    allowDuet: false,
+    allowStitch: false,
+    coverAtMs: null,
+    disclose: false,
+    brandContent: false,
+    brandOrganic: false,
+    aiLabel: false,
+  };
 }
 
 /** How long an A/B test runs, each with its words (`pub.dur.*`): Meta takes thirty minutes to a week. */
@@ -53,26 +97,37 @@ export const AB_DURATIONS = [
 
 // ── hashtags and account names, typed ────────────────────────────────────────
 
-export type TagKind = 'hashtag' | 'handle';
+/** A hashtag, an account name, or a YouTube tag (which may hold spaces: "street food"). */
+export type TagKind = 'hashtag' | 'handle' | 'youtube';
 export type TagRefusal = 'invalid' | 'duplicate' | 'full';
 
-/** One tag added as typed: cleaned the way the server cleans it, once whatever its case, and never past `max`. */
+const CLEAN: Record<TagKind, (raw: string) => string | null> = { hashtag: normalizeHashtag, handle: normalizeHandle, youtube: normalizeYouTubeTag };
+
+/**
+ * One tag added as typed: cleaned the way the server cleans it, once whatever its case, and never past `max` (nor,
+ * for YouTube's tags, past the characters YouTube counts for them all).
+ */
 export function addTag(
   list: readonly string[],
   raw: string,
   kind: TagKind,
   max: number,
 ): { readonly list: readonly string[]; readonly refused: TagRefusal | null } {
-  const tag = kind === 'hashtag' ? normalizeHashtag(raw) : normalizeHandle(raw);
+  const tag = CLEAN[kind](raw);
   if (tag === null) return { list, refused: 'invalid' };
   if (list.some((held) => held.toLowerCase() === tag.toLowerCase())) return { list, refused: 'duplicate' };
-  if (list.length >= max) return { list, refused: 'full' };
-  return { list: [...list, tag], refused: null };
+  const next = [...list, tag];
+  if (list.length >= max || (kind === 'youtube' && youtubeTagsChars(next) > YOUTUBE.tagsCharsMax)) return { list, refused: 'full' };
+  return { list: next, refused: null };
 }
 
-/** Words pasted or typed into a tag field, split where a person separates them. */
-export function splitTyped(raw: string): string[] {
-  return raw.split(/[\s,،]+/u).filter((part) => part.length > 0);
+/** Words pasted or typed into a tag field, split where a person separates them: a YouTube tag ends only at a comma or a line. */
+export function splitTyped(raw: string, kind: TagKind = 'hashtag'): string[] {
+  const separators = kind === 'youtube' ? /[,،\n]+/u : /[\s,،]+/u;
+  return raw
+    .split(separators)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
 }
 
 // ── what each platform counts ────────────────────────────────────────────────
@@ -112,6 +167,58 @@ export function instagramFits(options: InstagramOptions): boolean {
     options.peopleTags.length <= INSTAGRAM.peopleTagsMax &&
     options.audioName.length <= INSTAGRAM.audioNameMax
   );
+}
+
+/** Why a platform's details cannot be sent as they are: our words, and the platform's name where they need it. */
+export type Problem = { readonly key: MessageKey; readonly params?: Params };
+
+const overLimit = (platform: string): Problem => ({ key: 'pub.window.overLimit', params: { platform } });
+
+/** A YouTube video's words as YouTube counts them: the description in bytes (an Arabic letter takes two), the tags in characters. */
+export function youtubeCounts(options: YouTubeOptions): { readonly descriptionBytes: number; readonly tagsChars: number } {
+  return { descriptionBytes: utf8Bytes(options.description), tagsChars: youtubeTagsChars(options.tags) };
+}
+
+/** Why a YouTube video's details cannot be sent as they are, or null when they can. */
+export function youtubeProblem(options: YouTubeOptions): Problem | null {
+  if (options.title.trim() === '') return { key: 'pub.window.youtubeTitle' };
+  if (hasAngleBrackets(options.title) || hasAngleBrackets(options.description)) return { key: 'pub.window.youtubeBrackets' };
+  const counts = youtubeCounts(options);
+  const over =
+    options.title.length > YOUTUBE.titleMax ||
+    counts.descriptionBytes > YOUTUBE.descriptionBytesMax ||
+    counts.tagsChars > YOUTUBE.tagsCharsMax ||
+    options.tags.length > YOUTUBE.tagsMax;
+  return over ? overLimit('YouTube') : null;
+}
+
+/** A TikTok caption's length as it is sent: its words, then the hashtags it does not already hold. */
+export function tiktokCount(options: TikTokDraft): number {
+  return withHashtags(options.caption, options.hashtags).length;
+}
+
+/** Why a TikTok post cannot be sent as it is, or null when it can: TikTok asks for each of these before a post. */
+export function tiktokProblem(options: TikTokDraft): Problem | null {
+  if (options.privacy === null) return { key: 'pub.window.tiktokPrivacy' };
+  if (options.disclose && !options.brandContent && !options.brandOrganic) return { key: 'pub.window.tiktokDisclose' };
+  if (options.disclose && options.brandContent && options.privacy === 'SELF_ONLY') return { key: 'pub.window.tiktokBrandPrivate' };
+  return tiktokCount(options) > TIKTOK.captionMax || options.hashtags.length > TIKTOK.hashtagsMax ? overLimit('TikTok') : null;
+}
+
+/** The TikTok options a draft sends: its visibility as chosen, and what the disclosure says only while it is on. */
+function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOptions {
+  return {
+    caption: draft.caption,
+    hashtags: draft.hashtags,
+    privacy,
+    allowComments: draft.allowComments,
+    allowDuet: draft.allowDuet,
+    allowStitch: draft.allowStitch,
+    coverAtMs: draft.coverAtMs,
+    brandContent: draft.disclose && draft.brandContent,
+    brandOrganic: draft.disclose && draft.brandOrganic,
+    aiLabel: draft.aiLabel,
+  };
 }
 
 // ── time ─────────────────────────────────────────────────────────────────────
@@ -156,11 +263,17 @@ export function buildRequest(
   const on = new Set(accountIds.map((id) => usable.get(id)?.platform));
 
   const facebook = on.has('facebook') ? { ...draft.facebook, cover: context.hasCover } : null;
-  if (facebook && !facebookFits(facebook)) return { ok: false, key: 'pub.window.overLimit', params: { platform: 'Facebook' } };
+  if (facebook && !facebookFits(facebook)) return { ok: false, ...overLimit('Facebook') };
   const instagram = on.has('instagram') ? draft.instagram : null;
-  if (instagram && !instagramFits(instagram)) return { ok: false, key: 'pub.window.overLimit', params: { platform: 'Instagram' } };
+  if (instagram && !instagramFits(instagram)) return { ok: false, ...overLimit('Instagram') };
+  const problem = (on.has('youtube') ? youtubeProblem(draft.youtube) : null) ?? (on.has('tiktok') ? tiktokProblem(draft.tiktok) : null);
+  if (problem) return { ok: false, ...problem };
 
   const when = whenOf(draft.when, context.nowMs);
   if (typeof when === 'string') return { ok: false, key: when };
-  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram } };
+  // YouTube publishes a scheduled video as public at its time: the window says so, and sends what YouTube will do
+  const youtube = on.has('youtube') ? { ...draft.youtube, title: draft.youtube.title.trim(), privacy: when.mode === 'schedule' ? 'public' : draft.youtube.privacy } : null;
+  const privacy = draft.tiktok.privacy;
+  const tiktok = on.has('tiktok') && privacy !== null ? tiktokOptionsOf(draft.tiktok, privacy) : null;
+  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok } };
 }

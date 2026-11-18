@@ -1,5 +1,5 @@
 import type { CountryCode } from './countries';
-import type { AbGoal, TrialMode } from './limits';
+import type { AbGoal, TikTokPrivacy, TrialMode, YouTubePrivacy } from './limits';
 
 /**
  * ── What the publish window sends, per platform ──────────────────────────────
@@ -41,6 +41,54 @@ export type InstagramOptions = {
   readonly aiLabel: boolean;
 };
 
+/** A video on YouTube (ADR-118): a vertical clip of 3 minutes or less shows as a Short by itself. */
+export type YouTubeOptions = {
+  readonly title: string;
+  readonly description: string;
+  readonly tags: readonly string[];
+  readonly privacy: YouTubePrivacy;
+  /** YouTube asks every upload whether it is made for children (COPPA) */
+  readonly madeForKids: boolean;
+  /** realistic altered or synthetic content, as YouTube asks creators to say */
+  readonly syntheticMedia: boolean;
+};
+
+/**
+ * A post on TikTok (ADR-118), as its content sharing guidelines ask the post page to take it: the privacy chosen by
+ * the person every time (never by default), every interaction off until they turn it on, a commercial disclosure,
+ * and the music usage confirmation agreed to before the post.
+ */
+export type TikTokOptions = {
+  readonly caption: string;
+  readonly hashtags: readonly string[];
+  readonly privacy: TikTokPrivacy;
+  readonly allowComments: boolean;
+  readonly allowDuet: boolean;
+  readonly allowStitch: boolean;
+  /** the frame of the clip the cover is, in milliseconds, or null for the first frame */
+  readonly coverAtMs: number | null;
+  /** a paid partnership promoting someone else ("Branded content") */
+  readonly brandContent: boolean;
+  /** promoting the creator's own business ("Your brand") */
+  readonly brandOrganic: boolean;
+  readonly aiLabel: boolean;
+};
+
+/**
+ * A TikTok creator's settings as they are now, read when the publish window opens and again right before a post
+ * (TikTok asks both): the account's name, the visibilities it offers, the interactions it turned off, and the longest
+ * video it may post.
+ */
+export type TikTokCreator = {
+  readonly nickname: string;
+  readonly username: string | null;
+  readonly privacyOptions: readonly TikTokPrivacy[];
+  readonly commentDisabled: boolean;
+  readonly duetDisabled: boolean;
+  readonly stitchDisabled: boolean;
+  readonly maxSeconds: number | null;
+};
+
 /** Now, or at a time (an ISO instant with its offset) in the schedule window. */
 export type PublishWhen = { readonly mode: 'now' } | { readonly mode: 'schedule'; readonly at: string };
 
@@ -52,4 +100,6 @@ export type PublishRequest = {
   readonly when: PublishWhen;
   readonly facebook: FacebookOptions | null;
   readonly instagram: InstagramOptions | null;
+  readonly youtube: YouTubeOptions | null;
+  readonly tiktok: TikTokOptions | null;
 };

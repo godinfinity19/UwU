@@ -2,10 +2,20 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, withHashtags } from './compose';
+import {
+  hasAngleBrackets,
+  hashtagsIn,
+  mentionsIn,
+  normalizeHandle,
+  normalizeHashtag,
+  normalizeYouTubeTag,
+  utf8Bytes,
+  withHashtags,
+  youtubeTagsChars,
+} from './compose';
 import { COUNTRY_CODES } from './countries';
-import { AB_GOALS, FACEBOOK, INSTAGRAM, TRIAL_MODES } from './limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest } from './types';
+import { AB_GOALS, FACEBOOK, INSTAGRAM, TIKTOK, TIKTOK_PRIVACY_LEVELS, TRIAL_MODES, YOUTUBE, YOUTUBE_PRIVACY } from './limits';
+import type { FacebookOptions, InstagramOptions, PublishRequest, TikTokOptions, YouTubeOptions } from './types';
 
 /**
  * ── What the publish window sends, checked before anything reaches a platform ──
@@ -74,6 +84,44 @@ const instagramSchema = z
     return text.length <= INSTAGRAM.captionMax && hashtagsIn(text) <= INSTAGRAM.hashtagsMax && mentionsIn(text) <= INSTAGRAM.mentionsMax;
   }, 'beyond Instagram\'s limits for a caption');
 
+const youtubeTag = z
+  .string()
+  .max(120)
+  .refine((raw) => normalizeYouTubeTag(raw) !== null, 'not a tag YouTube takes')
+  .transform((raw) => normalizeYouTubeTag(raw) ?? '');
+
+const youtubeSchema = z
+  .object({
+    title: z.string().trim().min(1).max(YOUTUBE.titleMax).refine((title) => !hasAngleBrackets(title), 'a title holds no < or >'),
+    description: z
+      .string()
+      .max(YOUTUBE.descriptionBytesMax)
+      .refine((words) => utf8Bytes(words) <= YOUTUBE.descriptionBytesMax, 'longer than 5000 bytes')
+      .refine((words) => !hasAngleBrackets(words), 'a description holds no < or >'),
+    tags: z.array(youtubeTag).max(YOUTUBE.tagsMax),
+    privacy: z.enum(YOUTUBE_PRIVACY),
+    madeForKids: z.boolean(),
+    syntheticMedia: z.boolean(),
+  })
+  .refine((options) => youtubeTagsChars(options.tags) <= YOUTUBE.tagsCharsMax, 'tags longer than YouTube takes');
+
+const tiktokSchema = z
+  .object({
+    caption: z.string().max(TIKTOK.captionMax),
+    hashtags: z.array(hashtag).max(TIKTOK.hashtagsMax),
+    privacy: z.enum(TIKTOK_PRIVACY_LEVELS),
+    allowComments: z.boolean(),
+    allowDuet: z.boolean(),
+    allowStitch: z.boolean(),
+    coverAtMs: z.number().int().min(0).max(TIKTOK.coverAtMsMax).nullable(),
+    brandContent: z.boolean(),
+    brandOrganic: z.boolean(),
+    aiLabel: z.boolean(),
+  })
+  .refine((options) => withHashtags(options.caption, options.hashtags).length <= TIKTOK.captionMax, 'too long with its hashtags')
+  // TikTok's guidelines: branded content cannot be seen by its creator alone
+  .refine((options) => !(options.brandContent && options.privacy === 'SELF_ONLY'), 'branded content cannot be private');
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -87,10 +135,15 @@ export const publishRequestSchema = z.object({
   when: whenSchema,
   facebook: facebookSchema.nullable(),
   instagram: instagramSchema.nullable(),
+  // a page loaded before YouTube and TikTok existed sends neither; it still publishes to the others
+  youtube: youtubeSchema.nullable().default(null),
+  tiktok: tiktokSchema.nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
-/** An Instagram Reel's options as kept with a scheduled publication, read again before the scheduler sends it. */
+/** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
 export const instagramOptionsSchema = instagramSchema satisfies z.ZodType<InstagramOptions, unknown>;
 export const facebookOptionsSchema = facebookSchema satisfies z.ZodType<FacebookOptions, unknown>;
+export const youtubeOptionsSchema = youtubeSchema satisfies z.ZodType<YouTubeOptions, unknown>;
+export const tiktokOptionsSchema = tiktokSchema satisfies z.ZodType<TikTokOptions, unknown>;
 
-export type { FacebookOptions, InstagramOptions, PublishRequest };
+export type { FacebookOptions, InstagramOptions, PublishRequest, TikTokOptions, YouTubeOptions };

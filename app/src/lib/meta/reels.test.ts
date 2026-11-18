@@ -10,8 +10,8 @@ import {
   reelStateOf,
   startInstagramReel,
   uploadClip,
-  type ClipBytes,
 } from './reels'
+import type { ClipBytes } from '@/lib/publishing/clip-bytes'
 
 /**
  * A fake `fetch` plays Meta. What is pinned: the three steps of a Page Reel and the container of an Instagram

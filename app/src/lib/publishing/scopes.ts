@@ -17,3 +17,15 @@ export const SCOPE_WORDS = {
 } as const satisfies Record<string, MessageKey>;
 
 export const META_SCOPE_WORDS: readonly MessageKey[] = Object.values(SCOPE_WORDS);
+
+/** Google's two scopes for YouTube (ADR-118), held to `YOUTUBE_SCOPES` (`lib/youtube/google.ts`) by `scopes.test.ts`. */
+export const YOUTUBE_SCOPE_WORDS = {
+  'https://www.googleapis.com/auth/youtube.upload': 'pub.scope.youtube.upload',
+  'https://www.googleapis.com/auth/youtube.readonly': 'pub.scope.youtube.readonly',
+} as const satisfies Record<string, MessageKey>;
+
+/** TikTok's two scopes (ADR-118), held to `TIKTOK_SCOPES` (`lib/tiktok/oauth.ts`) by `scopes.test.ts`. */
+export const TIKTOK_SCOPE_WORDS = {
+  'user.info.basic': 'pub.scope.tiktok.user',
+  'video.publish': 'pub.scope.tiktok.publish',
+} as const satisfies Record<string, MessageKey>;

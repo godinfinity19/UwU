@@ -3,14 +3,14 @@
 import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
-import { metaSettings } from '@/lib/env';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/meta/covers';
-import { PAGE_REEL_SECONDS } from '@/lib/meta/reels';
 import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publishing/accounts';
+import { creatorSettings } from '@/lib/publishing/channels/tiktok';
 import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
-import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type PublishOutcome } from '@/lib/publishing/publisher';
+import type { TikTokCreator } from '@/lib/publishing/options/types';
+import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { listPublications, publicationsInFlight, type Publication } from '@/lib/publishing/publications';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
@@ -21,10 +21,10 @@ import { findClipsRun, openDoor } from './clips-access';
 /**
  * ── A clip of a run, published to the organisation's accounts ────────────────
  *
- * The page's doors to `lib/publishing/publisher.ts` (ADR-108, ADR-117): each checks the role first, reads what it
- * was sent with the server's own schema (`publishRequestSchema`) and the covers by their first bytes, and leaves
- * the sending to the publisher. A Page Reel is 3 to 90 seconds; a clip outside that is not sent there. What a page
- * reads of a publication is its status, its time, its link, and our word for a failure.
+ * The page's doors to `lib/publishing/publisher.ts` (ADR-108, ADR-117, ADR-118): each checks the role first, reads
+ * what it was sent with the server's own schema (`publishRequestSchema`) and the covers by their first bytes, and
+ * leaves the sending to the publisher, whose channels decide what each platform takes (a Page Reel is 3 to 90
+ * seconds, say). What a page reads of a publication is its status, its time, its link, and our word for a failure.
  */
 
 export type { PublishOutcome };
@@ -63,12 +63,10 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
   if (isFailure(s)) return s;
   const parsed = publishRequestSchema.safeParse(request);
   if (!parsed.success) return fail('err.invalid');
-  const { runId, clip: n, when, facebook, instagram } = parsed.data;
+  const { runId, clip: n, when, facebook, instagram, youtube, tiktok } = parsed.data;
   const accountIds = [...new Set(parsed.data.accountIds)];
   const images = await coversOf(covers, facebook?.abTest?.versions.length ?? 0);
   if (images === 'refused') return fail('pub.err.cover');
-  const settings = metaSettings();
-  if (!settings.ok) return fail('pub.meta.unavailable');
 
   const run = await findClipsRun(s, runId);
   if (isFailure(run)) return run;
@@ -79,22 +77,35 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
   const facts = view.value.clips.find((made) => made.n === n);
   if (!facts) return fail('clips.err.notFound');
 
-  const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes };
-  const fitsPageReel = facts.seconds !== null && facts.seconds >= PAGE_REEL_SECONDS.min && facts.seconds <= PAGE_REEL_SECONDS.max;
-  const delivery = { runId, when, facebook, instagram, covers: images };
+  const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes, seconds: facts.seconds };
+  const delivery: Delivery = { runId, when, facebook, instagram, youtube, tiktok, covers: images };
   const now = Date.now();
   const outcomes: PublishOutcome[] = [];
   for (const accountId of accountIds) {
-    const account = await reachAccount(s.orgId, accountId);
-    if (isFailure(account)) {
-      outcomes.push({ accountId, status: 'failed', key: account.key });
-    } else if (account.platform === 'facebook' && !fitsPageReel) {
-      outcomes.push({ accountId, status: 'failed', key: 'pub.err.length' });
-    } else {
-      outcomes.push(await publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, settings.appSecret, now));
-    }
+    const account = await reachAccount(s.orgId, accountId, now);
+    outcomes.push(
+      isFailure(account)
+        ? { accountId, status: 'failed', key: account.key }
+        : await publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now),
+    );
   }
   return ok({ outcomes });
+}
+
+/**
+ * A TikTok account's settings as they are now, for the publish window as it opens (ADR-118): TikTok's guidelines ask
+ * the post page to read them each time, to show the account's own visibilities and the interactions it turned off.
+ */
+export async function readCreator(accountId: string): Promise<ActionResult<TikTokCreator>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  const id = z.guid().safeParse(accountId);
+  if (!id.success) return fail('err.invalid');
+  const account = await reachAccount(s.orgId, id.data);
+  if (isFailure(account)) return account;
+  if (account.platform !== 'tiktok') return fail('err.invalid');
+  const creator = await creatorSettings(s.orgId, account);
+  return typeof creator === 'string' ? fail(creator) : ok(creator);
 }
 
 /** A publication waiting for its time, called off (ADR-117): the person who may publish may call it off. */
@@ -103,9 +114,7 @@ export async function cancelPublication(publicationId: string): Promise<ActionRe
   if (isFailure(s)) return s;
   const id = z.guid().safeParse(publicationId);
   if (!id.success) return fail('err.invalid');
-  const settings = metaSettings();
-  if (!settings.ok) return fail('pub.meta.unavailable');
-  const answer = await cancelHeld(s.orgId, id.data, settings.appSecret);
+  const answer = await cancelHeld(s.orgId, id.data);
   if (typeof answer === 'string') return fail(answer satisfies MessageKey);
   const publications = await listPublications(s.orgId, answer.runId);
   return isFailure(publications) ? publications : ok({ publications });
@@ -119,13 +128,11 @@ export async function advancePublications(runId: string): Promise<ActionResult<{
   if (!id.success) return fail('err.invalid');
   const run = await findClipsRun(s, id.data);
   if (isFailure(run)) return run;
-  const settings = metaSettings();
-  if (!settings.ok) return fail('pub.meta.unavailable');
 
   const now = Date.now();
   const inFlight = await publicationsInFlight(s.orgId, run.id, now);
   if (isFailure(inFlight)) return inFlight;
-  for (const item of inFlight.slice(0, ADVANCE_MAX)) await advancePublication(s.orgId, item, settings.appSecret, now);
+  for (const item of inFlight.slice(0, ADVANCE_MAX)) await advancePublication(s.orgId, item, now);
 
   const publications = await listPublications(s.orgId, run.id);
   return isFailure(publications) ? publications : ok({ publications });

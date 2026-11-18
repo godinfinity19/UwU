@@ -16,6 +16,9 @@ const INSTALL_CLIPS = '33333333-3333-4333-8333-333333333334';
 /** The fixture organisation's Facebook Page and the Instagram account linked to it, as its publishing accounts name them. */
 export const FIXTURE_PAGE_ACCOUNT = 'a0000000-0000-4000-8000-000000000001';
 export const FIXTURE_INSTAGRAM_ACCOUNT = 'a0000000-0000-4000-8000-000000000002';
+/** Its YouTube channel and its TikTok account (ADR-118). */
+export const FIXTURE_YOUTUBE_ACCOUNT = 'a0000000-0000-4000-8000-000000000003';
+export const FIXTURE_TIKTOK_ACCOUNT = 'a0000000-0000-4000-8000-000000000004';
 
 const at = (iso: string) => iso;
 

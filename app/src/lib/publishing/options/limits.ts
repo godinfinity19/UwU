@@ -47,6 +47,36 @@ export const INSTAGRAM = {
   coverAtMsMax: 15 * 60_000,
 } as const;
 
+/** A video on YouTube: the videos resource reference (read 2026-11-18, ADR-118). */
+export const YOUTUBE = {
+  /** `snippet.title`: 100 characters, with no `<` or `>` */
+  titleMax: 100,
+  /** `snippet.description`: 5,000 bytes, counted in UTF-8 (an Arabic letter is two) */
+  descriptionBytesMax: 5000,
+  /** `snippet.tags`: 500 characters in all, a tag with a space counting its quotes */
+  tagsCharsMax: 500,
+  /** tags offered one by one in the window: the product's own bound */
+  tagsMax: 30,
+} as const;
+
+/** Who sees a YouTube video: chosen by the person; a scheduled one is private until its time. */
+export const YOUTUBE_PRIVACY = ['public', 'unlisted', 'private'] as const;
+export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
+
+/** A post on TikTok: the Direct Post reference (read 2026-11-18, ADR-118). */
+export const TIKTOK = {
+  /** `post_info.title`, the caption with its hashtags: 2,200 UTF-16 code units */
+  captionMax: 2200,
+  /** hashtags appended to the caption; TikTok states no limit, the product keeps Instagram's */
+  hashtagsMax: 30,
+  /** a cover frame is no later than the longest post TikTok takes, 10 minutes */
+  coverAtMsMax: 10 * 60_000,
+} as const;
+
+/** Who sees a TikTok post: one of the levels the creator's account offers now, chosen every time with no default. */
+export const TIKTOK_PRIVACY_LEVELS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] as const;
+export type TikTokPrivacy = (typeof TIKTOK_PRIVACY_LEVELS)[number];
+
 /** How a trial Reel graduates to everyone (`trial_params.graduation_strategy`), or no trial at all. */
 export const TRIAL_MODES = ['off', 'manual', 'performance'] as const;
 export type TrialMode = (typeof TRIAL_MODES)[number];

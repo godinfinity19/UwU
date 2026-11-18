@@ -34,7 +34,7 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
       <span className="min-w-0 flex-1">
         <bdi className="block truncate text-sub font-semibold text-ink-900">{account.name}</bdi>
         <span id={reasonId} className="block text-xs text-ink-600">
-          {account.blocked ? t('pub.err.length') : brand.name}
+          {account.blocked ? t(account.blocked) : brand.name}
         </span>
       </span>
       <label htmlFor={id} className="text-sm font-medium text-ink-700">
@@ -43,7 +43,7 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
       <Switch
         id={id}
         checked={on && !account.blocked}
-        disabled={account.blocked}
+        disabled={account.blocked !== null}
         onCheckedChange={onToggle}
         onColor={brand.ink}
         aria-describedby={reasonId}

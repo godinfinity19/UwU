@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
-import type { PublishRequest } from '@/lib/publishing/options/types';
+import type { PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
 import { checkClipsReady, readClips, startClips } from './clips-actions';
@@ -12,6 +12,7 @@ import {
   advancePublications,
   cancelPublication,
   publishClip,
+  readCreator,
   readDestinations,
   readPublishing,
   type PublishOutcome,
@@ -20,14 +21,15 @@ import {
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
- * beside it), what a platform holds is moved on, and a publication waiting for its time is called off (ADR-108,
- * ADR-117).
+ * beside it), what a platform holds is moved on, a publication waiting for its time is called off, and a TikTok
+ * account's settings are read as the window opens (ADR-108, ADR-117, ADR-118).
  */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
   readonly publish: (request: PublishRequest, covers?: FormData) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
   readonly advance: (runId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
+  readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
 };
 
 /**
@@ -66,7 +68,7 @@ const LIVE: ClipsSource = {
   ready: askReady,
   read: readClips,
   files: clipFiles,
-  publishing: { read: readPublishing, publish: publishClip, advance: advancePublications, cancel: cancelPublication },
+  publishing: { read: readPublishing, publish: publishClip, advance: advancePublications, cancel: cancelPublication, creator: readCreator },
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,
   picture: videoPicture,

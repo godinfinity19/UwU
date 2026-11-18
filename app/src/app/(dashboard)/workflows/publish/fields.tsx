@@ -104,7 +104,11 @@ export function CountedField({
 const REFUSALS: Record<TagKind, Record<TagRefusal, MessageKey>> = {
   hashtag: { invalid: 'pub.f.tag.invalid', duplicate: 'pub.f.tag.duplicate', full: 'pub.f.tag.full' },
   handle: { invalid: 'pub.f.handle.invalid', duplicate: 'pub.f.tag.duplicate', full: 'pub.f.tag.full' },
+  youtube: { invalid: 'pub.f.ytag.invalid', duplicate: 'pub.f.tag.duplicate', full: 'pub.f.tag.full' },
 };
+
+/** The mark a chip shows before its tag: a YouTube tag is a plain word or phrase. */
+const MARKS: Record<TagKind, string> = { hashtag: '#', handle: '@', youtube: '' };
 
 /** Enter, or a comma in either script, adds what was typed. */
 const ADDS = new Set(['Enter', ',', '،']);
@@ -138,12 +142,12 @@ export function TagsField({
   const statusId = useId();
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState<TagRefusal | null>(null);
-  const mark = kind === 'hashtag' ? '#' : '@';
+  const mark = MARKS[kind];
 
   const commit = (raw: string): void => {
     let list = values;
     let last: TagRefusal | null = null;
-    for (const part of splitTyped(raw)) {
+    for (const part of splitTyped(raw, kind)) {
       const next = addTag(list, part, kind, max);
       list = next.list;
       last = next.refused ?? last;
@@ -197,9 +201,10 @@ export function TagsField({
           onKeyDown={onKeyDown}
           onPaste={(event) => {
             const pasted = event.clipboardData.getData('text');
-            if (splitTyped(pasted).length < 2) return;
+            if (splitTyped(pasted, kind).length < 2) return;
             event.preventDefault();
-            commit(`${typed} ${pasted}`);
+            // what was typed and what was pasted stay two tags, a YouTube tag's spaces included
+            commit(`${typed}${kind === 'youtube' ? ',' : ' '}${pasted}`);
           }}
           aria-invalid={refused === 'invalid' || undefined}
           aria-describedby={[countId, statusId, hint ? hintId : ''].filter(Boolean).join(' ')}

@@ -1,11 +1,16 @@
 import 'server-only';
 
-import { fail, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import type { MetaPage } from '@/lib/meta/login';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublishingAccountRow, PublishingAccountStatus, PublishingPlatform } from '@/types/db';
+
+import { platformErrorKey, platformLogLine, type PlatformError } from './platform-error';
+import { PLATFORM_ORDER } from './platforms';
+import { renewalFor } from './renewal';
+import type { TokenRenewal, TokenSet } from './tokens';
 
 /**
  * ── The accounts an organisation publishes to ────────────────────────────────
@@ -43,13 +48,15 @@ function visible(row: VisibleRow): PublishingAccount {
   };
 }
 
-/** The organisation's accounts, Pages first. */
+const orderOf = (platform: PublishingPlatform): number => (PLATFORM_ORDER as readonly string[]).indexOf(platform);
+
+/** The organisation's accounts in the platforms' order (Pages first), each platform's by when it was connected. */
 export async function listAccounts(orgId: string): Promise<readonly PublishingAccount[] | Failure> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from('publishing_accounts').select(VISIBLE).eq('org_id', orgId).order('connected_at', { ascending: true });
   if (error) return readFailed('publishing', 'publishing_accounts', error);
   const rows = (data ?? []) as VisibleRow[];
-  return [...rows].sort((a, b) => (a.platform === b.platform ? 0 : a.platform === 'facebook' ? -1 : 1)).map(visible);
+  return [...rows].sort((a, b) => orderOf(a.platform) - orderOf(b.platform)).map(visible);
 }
 
 /** The most of a name kept: Meta's own limit on a Page's name is far below it. */
@@ -58,7 +65,7 @@ const HANDLE_MAX = 100;
 
 type Kept = { readonly id: string };
 
-/** One account written: updated where the organisation already has it, added otherwise. Exported for the Instagram row's parent. */
+/** One account written: updated where the organisation already has it, added otherwise. */
 async function keepAccount(
   orgId: string,
   values: Omit<PublishingAccountRow, 'id' | 'org_id' | 'connected_at' | 'updated_at' | 'last_error' | 'status'>,
@@ -102,6 +109,8 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
     parent_id: null,
     token_ciphertext: token,
     token_expires_at: null,
+    refresh_ciphertext: null,
+    refresh_expires_at: null,
     connected_by: userId,
   });
   if ('ok' in kept) return kept;
@@ -121,54 +130,166 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
     parent_id: kept.id,
     token_ciphertext: token,
     token_expires_at: null,
+    refresh_ciphertext: null,
+    refresh_expires_at: null,
     connected_by: userId,
   });
   if ('ok' in instagram) return instagram;
   return { page: name, instagram: handle ?? name };
 }
 
-/** One account removed, with the Instagram account that hangs from it and every publication of both (0020's cascade). */
-export async function removeAccount(orgId: string, accountId: string): Promise<{ name: string } | Failure> {
-  const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('publishing_accounts').delete().eq('org_id', orgId).eq('id', accountId).select('name');
-  if (error) return saveFailed(error);
-  const removed = (data ?? []) as Array<{ name: string }>;
-  return removed[0] ? { name: removed[0].name } : fail('err.notFound');
+/** A YouTube channel or a TikTok account a person signed in with, and the sign-in's tokens. */
+export type SignedInAccount = {
+  readonly platform: 'youtube' | 'tiktok';
+  readonly externalId: string;
+  readonly name: string;
+  readonly handle: string | null;
+  readonly tokens: TokenSet;
+};
+
+/** A channel or an account kept with both its tokens sealed; connected again, it takes the new ones. */
+export async function keepSignedInAccount(orgId: string, userId: string, account: SignedInAccount): Promise<{ readonly id: string; readonly name: string } | Failure> {
+  const name = oneLine(account.name).slice(0, NAME_MAX) || account.externalId;
+  const kept = await keepAccount(orgId, {
+    platform: account.platform,
+    external_id: account.externalId,
+    name,
+    handle: account.handle ? oneLine(account.handle).slice(0, HANDLE_MAX) : null,
+    parent_id: null,
+    token_ciphertext: encryptSecret(account.tokens.accessToken),
+    token_expires_at: account.tokens.accessExpiresAt,
+    refresh_ciphertext: encryptSecret(account.tokens.refreshToken),
+    refresh_expires_at: account.tokens.refreshExpiresAt,
+    connected_by: userId,
+  });
+  return 'ok' in kept ? kept : { id: kept.id, name };
 }
 
-/** An account of the organisation with its token opened, for the one call that follows. */
+/** An account removed, with what its platform's grant is revoked with afterwards (Google's refresh token, TikTok's access token). */
+export type Removed = { readonly name: string; readonly platform: PublishingPlatform; readonly grant: string | null };
+
+/** One account removed, with the Instagram account that hangs from it and every publication of both (0020's cascade). */
+export async function removeAccount(orgId: string, accountId: string): Promise<Removed | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publishing_accounts')
+    .delete()
+    .eq('org_id', orgId)
+    .eq('id', accountId)
+    .select('name, platform, token_ciphertext, refresh_ciphertext');
+  if (error) return saveFailed(error);
+  const removed = (data ?? []) as Array<Pick<PublishingAccountRow, 'name' | 'platform' | 'token_ciphertext' | 'refresh_ciphertext'>>;
+  const row = removed[0];
+  if (!row) return fail('err.notFound');
+  // Google revokes a whole grant through its refresh token; TikTok revokes the access token
+  const sealed = row.platform === 'youtube' ? row.refresh_ciphertext : row.platform === 'tiktok' ? row.token_ciphertext : null;
+  return { name: row.name, platform: row.platform, grant: sealed ? decryptSecret(sealed) : null };
+}
+
+/** An account of the organisation with a token it can be used with now, for the call that follows. */
 export type ReachableAccount = {
   readonly id: string;
   readonly platform: PublishingPlatform;
   readonly externalId: string;
   readonly name: string;
+  /** an Instagram account's or a TikTok account's username; a YouTube channel's handle */
+  readonly handle: string | null;
   readonly token: string;
   /** for Instagram, the Page row it publishes through */
   readonly parentId: string | null;
 };
 
-export async function reachAccount(orgId: string, accountId: string): Promise<ReachableAccount | Failure> {
+const REACH = 'id, platform, external_id, name, handle, parent_id, token_ciphertext, token_expires_at, refresh_ciphertext, refresh_expires_at, status';
+
+type ReachRow = Pick<
+  PublishingAccountRow,
+  'id' | 'platform' | 'external_id' | 'name' | 'handle' | 'parent_id' | 'token_ciphertext' | 'token_expires_at' | 'refresh_ciphertext' | 'refresh_expires_at' | 'status'
+>;
+
+/** A token is renewed this long before it ends, so it never ends in the middle of an upload's first call. */
+const RENEW_MARGIN_MS = 5 * 60_000;
+/** How long a call refused by a refresh token another call has just replaced waits before reading the new one. */
+const RENEWAL_SETTLE_MS = 1500;
+
+async function readReachRow(orgId: string, accountId: string): Promise<ReachRow | null | Failure> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .from('publishing_accounts')
-    .select('id, platform, external_id, name, parent_id, token_ciphertext, status')
-    .eq('org_id', orgId)
-    .eq('id', accountId)
-    .maybeSingle();
+  const { data, error } = await admin.from('publishing_accounts').select(REACH).eq('org_id', orgId).eq('id', accountId).maybeSingle();
   if (error) return readFailed('publishing', 'publishing_accounts', error);
-  if (!data) return fail('err.notFound');
-  if (data.status !== 'connected') return fail('pub.err.expired');
-  return {
-    id: data.id,
-    platform: data.platform,
-    externalId: data.external_id,
-    name: data.name,
-    token: decryptSecret(data.token_ciphertext),
-    parentId: data.parent_id,
-  };
+  return (data ?? null) as ReachRow | null;
 }
 
-/** An account whose token Meta no longer accepts: marked, so the page asks for a new sign-in instead of failing every clip. */
+const lastsPast = (expiresAt: string | null, nowMs: number): boolean => expiresAt !== null && Date.parse(expiresAt) - nowMs > RENEW_MARGIN_MS;
+
+/**
+ * An account and a token it can be used with now. A short-lived token close to its end is renewed first (Google,
+ * TikTok); one the platform no longer renews marks the account, so the page asks for a new sign-in.
+ */
+export async function reachAccount(orgId: string, accountId: string, nowMs: number = Date.now()): Promise<ReachableAccount | Failure> {
+  const row = await readReachRow(orgId, accountId);
+  if (row === null) return fail('err.notFound');
+  if (isFailure(row)) return row;
+  if (row.status !== 'connected') return fail('pub.err.expired');
+  const token = await usableToken(orgId, row, nowMs);
+  if (typeof token !== 'string') return token;
+  return { id: row.id, platform: row.platform, externalId: row.external_id, name: row.name, handle: row.handle, token, parentId: row.parent_id };
+}
+
+async function usableToken(orgId: string, row: ReachRow, nowMs: number): Promise<string | Failure> {
+  const renewal = renewalFor(row.platform);
+  if (renewal.kind === 'lasting' || lastsPast(row.token_expires_at, nowMs)) return decryptSecret(row.token_ciphertext);
+  if (renewal.kind === 'not-set-up') {
+    console.error(`[publishing] ${row.platform} is not set up on this installation: ${renewal.missing.join(', ')} missing`);
+    return fail('pub.err.notSetUp');
+  }
+  const sealedRefresh = row.refresh_ciphertext;
+  if (!sealedRefresh || (row.refresh_expires_at !== null && Date.parse(row.refresh_expires_at) <= nowMs)) {
+    await markExpired(orgId, row.id, 'the refresh token has ended');
+    return fail('pub.err.expired');
+  }
+  const renewed = await renewal.renew(decryptSecret(sealedRefresh), nowMs);
+  if (!renewed.ok) return renewalRefused(orgId, row, sealedRefresh, renewed.error, nowMs);
+  await keepRenewal(orgId, row, sealedRefresh, renewed.value);
+  return renewed.value.accessToken;
+}
+
+/**
+ * A renewal written only over the refresh token it was made from, so a renewal never overwrites a newer one. A write
+ * that fails leaves the token renewed for this call, and the server's log says so: the next renewal then finds the
+ * account's refresh token as it was.
+ */
+async function keepRenewal(orgId: string, row: ReachRow, sealedRefresh: string, renewal: TokenRenewal): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const values = {
+    token_ciphertext: encryptSecret(renewal.accessToken),
+    token_expires_at: renewal.accessExpiresAt,
+    ...(renewal.refreshToken ? { refresh_ciphertext: encryptSecret(renewal.refreshToken), refresh_expires_at: renewal.refreshExpiresAt } : {}),
+  };
+  const { error } = await admin.from('publishing_accounts').update(values).eq('org_id', orgId).eq('id', row.id).eq('refresh_ciphertext', sealedRefresh).select('id');
+  if (error) console.error(`[publishing] a renewed ${row.platform} token could not be kept: ${oneLine(error.message)}`);
+}
+
+/**
+ * A renewal the platform refused. Another call may have renewed first with the same refresh token (TikTok then
+ * refuses it, having replaced it), so the row is read again, after a moment, before the account is marked: a refresh
+ * token other than the one this call sent means another call kept a newer grant.
+ */
+async function renewalRefused(orgId: string, row: ReachRow, sentRefresh: string, error: PlatformError, nowMs: number): Promise<string | Failure> {
+  for (const wait of [0, RENEWAL_SETTLE_MS]) {
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    const now = await readReachRow(orgId, row.id);
+    if (now && !isFailure(now) && now.refresh_ciphertext !== sentRefresh && lastsPast(now.token_expires_at, nowMs)) {
+      return decryptSecret(now.token_ciphertext);
+    }
+  }
+  if (error.kind === 'expired') {
+    await markExpired(orgId, row.id, error.detail);
+    return fail('pub.err.expired');
+  }
+  console.error(`[publishing] a ${row.platform} sign-in could not be renewed: ${platformLogLine(error)}`);
+  return fail(platformErrorKey(error));
+}
+
+/** An account whose token its platform no longer accepts: marked, so the page asks for a new sign-in instead of failing every clip. */
 export async function markExpired(orgId: string, accountId: string, detail: string): Promise<void> {
   const admin = createSupabaseAdminClient();
   const { error } = await admin

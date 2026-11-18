@@ -162,7 +162,8 @@ export type ManagedServerRow = {
 
 /* ── publishing (migration 0020, ADR-108) ─────────────────────────────────── */
 
-export type PublishingPlatform = 'facebook' | 'instagram'
+/** 0020's two, and 0024's YouTube and TikTok (ADR-118) */
+export type PublishingPlatform = 'facebook' | 'instagram' | 'youtube' | 'tiktok'
 export type PublishingAccountStatus = 'connected' | 'error'
 
 export type PublishingAccountRow = {
@@ -177,6 +178,10 @@ export type PublishingAccountRow = {
   /** AES-256-GCM envelope — decrypted by server actions only */
   token_ciphertext: string
   token_expires_at: string | null
+  /** the refresh token a short access token is renewed from (Google, TikTok; 0024), sealed the same way; null for Meta */
+  refresh_ciphertext: string | null
+  /** when the refresh token ends: TikTok's 180 days; null for Google's, which has no fixed end */
+  refresh_expires_at: string | null
   status: PublishingAccountStatus
   last_error: string | null
   connected_by: string | null

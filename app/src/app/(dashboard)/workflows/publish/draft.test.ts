@@ -6,25 +6,31 @@ import {
   buildRequest,
   defaultFacebook,
   defaultInstagram,
+  defaultTikTok,
+  defaultYouTube,
   facebookCount,
   instagramCounts,
   splitTyped,
   toLocalInput,
+  youtubeCounts,
   type Draft,
   type DraftAccount,
 } from './draft';
 
 /**
- * The publish window's model (ADR-117), pure: what a person typed becomes the request the server reads with its
- * own schema. Each promise here is one the window makes before anything is sent: hashtags and account names are
- * cleaned the way the server cleans them, counters count what the platform will count, only the accounts turned
- * on are sent, a platform's fields go only to that platform, and a time is the person's own clock sent as an
- * instant inside the window both platforms keep.
+ * The publish window's model (ADR-117, ADR-118), pure: what a person typed becomes the request the server reads with
+ * its own schema. Each promise here is one the window makes before anything is sent: hashtags, tags and account names
+ * are cleaned the way the server cleans them, counters count what the platform will count, only the accounts turned
+ * on are sent, a platform's fields go only to that platform, a time is the person's own clock sent as an instant
+ * inside the window every platform keeps, a YouTube video has a title and is public when scheduled, and a TikTok post
+ * goes only with a visibility the person chose and a disclosure that says what it discloses.
  */
 
 const RUN = '77777777-7777-4777-8777-777777777777';
-const PAGE: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000001', platform: 'facebook', name: 'Corner Shop', blocked: false };
-const INSTAGRAM: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000002', platform: 'instagram', name: '@cornershop', blocked: false };
+const PAGE: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000001', platform: 'facebook', name: 'Corner Shop', blocked: null };
+const INSTAGRAM: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000002', platform: 'instagram', name: '@cornershop', blocked: null };
+const CHANNEL: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000003', platform: 'youtube', name: 'Corner Shop', blocked: null };
+const CREATOR: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000004', platform: 'tiktok', name: 'Corner Shop', blocked: null };
 const NOW = Date.UTC(2026, 10, 20, 12, 0);
 
 /** A time as a `datetime-local` field holds it: the person's own clock, to the minute, built here by hand. */
@@ -39,6 +45,8 @@ const draft = (overrides: Partial<Draft> = {}): Draft => ({
   when: { mode: 'now' },
   facebook: { ...defaultFacebook(), description: 'New in the shop' },
   instagram: { ...defaultInstagram(), caption: 'New in the shop' },
+  youtube: { ...defaultYouTube(), title: 'New in the shop' },
+  tiktok: { ...defaultTikTok(), caption: 'New in the shop', privacy: 'PUBLIC_TO_EVERYONE' },
   ...overrides,
 });
 
@@ -58,12 +66,25 @@ describe('addTag', () => {
     expect(addTag(['a', 'b', 'c'], '@d', 'handle', 3)).toEqual({ list: ['a', 'b', 'c'], refused: 'full' });
     expect(addTag([], '@partner.shop', 'handle', 3)).toEqual({ list: ['partner.shop'], refused: null });
   });
+
+  it('keeps a YouTube tag’s spaces, refuses a comma or a bracket, and stops at the 500 characters YouTube counts', () => {
+    expect(addTag([], '  street   food ', 'youtube', 30)).toEqual({ list: ['street food'], refused: null });
+    expect(addTag([], 'a<b', 'youtube', 30)).toEqual({ list: [], refused: 'invalid' });
+    // 4 tags of 100 characters, 3 commas between: 403, and a fifth of 100 with its comma passes 500
+    const long = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(100));
+    expect(addTag(long, 'e'.repeat(100), 'youtube', 30).refused).toBe('full');
+    expect(addTag(long, 'e'.repeat(90), 'youtube', 30).refused).toBeNull();
+  });
 });
 
 describe('splitTyped', () => {
   it('splits pasted words at commas, spaces and lines, and drops the empty ones', () => {
     expect(splitTyped('#sale, #new\n#cairo  ')).toEqual(['#sale', '#new', '#cairo']);
     expect(splitTyped('   ')).toEqual([]);
+  });
+
+  it('splits YouTube tags only at commas and lines, since a tag may hold spaces', () => {
+    expect(splitTyped('street food, cairo nights\nbakery', 'youtube')).toEqual(['street food', 'cairo nights', 'bakery']);
   });
 });
 
@@ -75,6 +96,10 @@ describe('the counters', () => {
   it('counts an Instagram caption’s characters, hashtags and mentions as Instagram does', () => {
     const counts = instagramCounts({ ...defaultInstagram(), caption: 'Hi @studio and #sale, mail a@b.c', hashtags: ['new', 'sale'] });
     expect(counts).toEqual({ characters: 'Hi @studio and #sale, mail a@b.c\n\n#new'.length, hashtags: 2, mentions: 1 });
+  });
+
+  it('counts a YouTube description in bytes, an Arabic letter as two, and its tags as YouTube does', () => {
+    expect(youtubeCounts({ ...defaultYouTube(), description: 'مصر ok', tags: ['street food', 'cairo'] })).toEqual({ descriptionBytes: 9, tagsChars: 13 + 1 + 5 });
   });
 });
 
@@ -91,7 +116,7 @@ describe('buildRequest', () => {
   });
 
   it('never sends a Facebook account the clip is too long for, nor an account it does not know', () => {
-    const result = build(draft({ chosen: [PAGE.id, INSTAGRAM.id, 'a0000000-0000-4000-8000-000000000009'] }), [{ ...PAGE, blocked: true }, INSTAGRAM]);
+    const result = build(draft({ chosen: [PAGE.id, INSTAGRAM.id, 'a0000000-0000-4000-8000-000000000009'] }), [{ ...PAGE, blocked: 'pub.err.length' }, INSTAGRAM]);
     expect(result).toMatchObject({ ok: true, request: { accountIds: [INSTAGRAM.id], facebook: null } });
   });
 
@@ -148,5 +173,58 @@ describe('buildRequest', () => {
 
   it('keeps A/B lengths Meta takes, from thirty minutes to a week', () => {
     expect(AB_DURATIONS.map((duration) => duration.minutes)).toEqual([30, 60, 180, 360, 720, 1440, 4320, 10080]);
+  });
+});
+
+describe('buildRequest for YouTube', () => {
+  const all = [PAGE, INSTAGRAM, CHANNEL, CREATOR];
+
+  it('sends a YouTube video only with a title, trimmed, and never with a < or >', () => {
+    expect(build(draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: '   ' } }), all)).toEqual({ ok: false, key: 'pub.window.youtubeTitle' });
+    expect(build(draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: 'Fresh', description: 'a <b> c' } }), all)).toEqual({
+      ok: false,
+      key: 'pub.window.youtubeBrackets',
+    });
+    const sent = build(draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: '  Fresh bread  ' } }), all);
+    expect(sent.ok && sent.request.youtube?.title).toBe('Fresh bread');
+    expect(sent.ok && sent.request.facebook).toBeNull();
+  });
+
+  it('sends a scheduled video as public, what YouTube will make it at its time, whatever was shown before', () => {
+    const at = NOW + 2 * 3600_000;
+    const result = build(draft({ chosen: [CHANNEL.id], when: { mode: 'schedule', local: asTyped(at) }, youtube: { ...defaultYouTube(), title: 'Fresh', privacy: 'unlisted' } }), all);
+    expect(result.ok && result.request.youtube?.privacy).toBe('public');
+    const now = build(draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: 'Fresh', privacy: 'unlisted' } }), all);
+    expect(now.ok && now.request.youtube?.privacy).toBe('unlisted');
+  });
+});
+
+describe('buildRequest for TikTok', () => {
+  const all = [PAGE, INSTAGRAM, CHANNEL, CREATOR];
+  const tiktok = (overrides: Partial<Draft['tiktok']> = {}): Draft['tiktok'] => ({ ...defaultTikTok(), caption: 'Fresh', privacy: 'PUBLIC_TO_EVERYONE', ...overrides });
+
+  it('sends nothing until the person has chosen who can watch: TikTok gives the choice no default', () => {
+    expect(defaultTikTok().privacy).toBeNull();
+    expect(build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ privacy: null }) }), all)).toEqual({ ok: false, key: 'pub.window.tiktokPrivacy' });
+  });
+
+  it('starts with every interaction off, as TikTok asks', () => {
+    expect(defaultTikTok()).toMatchObject({ allowComments: false, allowDuet: false, allowStitch: false, disclose: false });
+  });
+
+  it('refuses a disclosure that says nothing, and branded content seen by its creator alone', () => {
+    expect(build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: true }) }), all)).toEqual({ ok: false, key: 'pub.window.tiktokDisclose' });
+    expect(build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: true, brandContent: true, privacy: 'SELF_ONLY' }) }), all)).toEqual({
+      ok: false,
+      key: 'pub.window.tiktokBrandPrivate',
+    });
+  });
+
+  it('sends what the disclosure says only while it is on', () => {
+    const off = build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: false, brandContent: true, brandOrganic: true }) }), all);
+    expect(off.ok && off.request.tiktok).toMatchObject({ brandContent: false, brandOrganic: false, privacy: 'PUBLIC_TO_EVERYONE' });
+    const on = build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: true, brandOrganic: true }) }), all);
+    expect(on.ok && on.request.tiktok).toMatchObject({ brandContent: false, brandOrganic: true });
+    expect(on.ok && on.request.tiktok && 'disclose' in on.request.tiktok).toBe(false);
   });
 });

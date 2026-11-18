@@ -5,20 +5,25 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { duration } from '@/lib/format';
 import { useT } from '@/lib/prefs';
-import { INSTAGRAM } from '@/lib/publishing/options/limits';
-import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
+import { INSTAGRAM, TIKTOK } from '@/lib/publishing/options/limits';
+import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
 import { Pills } from '@/components/ui/Pills';
 
 import { coverFromFile, coverFromVideo, seekTo } from './image';
 
 /**
- * ── A Reel's cover (ADR-117) ─────────────────────────────────────────────────
+ * ── A clip's cover (ADR-117, ADR-118) ────────────────────────────────────────
  *
  * The platform's own choice, a frame of the clip, or a picture of the person's. Facebook takes a picture (the
  * thumbnails edge), so a frame is drawn from the clip's small copy, which a run kept since media 0.3.0; Instagram
- * takes the frame's moment (`thumb_offset`) and draws it itself, so it needs no picture and no small copy.
+ * (`thumb_offset`) and TikTok (`video_cover_timestamp_ms`) take the frame's moment and draw it themselves, so they
+ * need no picture and no small copy. YouTube's own cover is chosen in YouTube for now (`CoverSoon`).
  */
+
+/** The platforms whose cover this window chooses, and the latest moment each takes. */
+export type CoverPlatform = 'facebook' | 'instagram' | 'tiktok';
+const LATEST_MS: Record<CoverPlatform, number> = { facebook: INSTAGRAM.coverAtMsMax, instagram: INSTAGRAM.coverAtMsMax, tiktok: TIKTOK.coverAtMsMax };
 
 export type CoverPick =
   | { readonly mode: 'auto' }
@@ -65,7 +70,7 @@ export function CoverPicker({
   value,
   onChange,
 }: {
-  platform: 'facebook' | 'instagram';
+  platform: CoverPlatform;
   /** the clip's length, as its run reported it */
   seconds: number | null;
   /** the clip's small copy, when its run kept one */
@@ -91,6 +96,7 @@ export function CoverPicker({
       {value.mode === 'frame' ? (
         <FramePicker
           drawsPicture={platform === 'facebook'}
+          latestMs={LATEST_MS[platform]}
           seconds={seconds}
           preview={preview}
           atMs={value.atMs}
@@ -102,18 +108,32 @@ export function CoverPicker({
   );
 }
 
+/** A platform whose cover this window does not choose yet: said plainly, never drawn as a control that does nothing (ADR-058). */
+export function CoverSoon({ platform }: { platform: SocialPlatformId }) {
+  const t = useT();
+  return (
+    <p className="flex items-center gap-2 rounded-lg border border-dashed border-ink-200 bg-white/60 px-4 py-3 text-body text-ink-700">
+      <Icon name="info" size={14} className="shrink-0 text-ink-500" />
+      {t('pub.f.cover.soon', { platform: PLATFORM_REGISTRY[platform].name })}
+    </p>
+  );
+}
+
 /**
  * A moment of the clip, chosen on a slider over its small copy. Once the slider rests, the moment is kept, and its
  * frame drawn when the platform takes a picture; a frame drawn for a moment already left behind is dropped.
  */
 function FramePicker({
   drawsPicture,
+  latestMs,
   seconds,
   preview,
   atMs,
   onChange,
 }: {
   drawsPicture: boolean;
+  /** the latest moment the platform takes as a cover */
+  latestMs: number;
   seconds: number | null;
   preview: string | null;
   atMs: number;
@@ -129,7 +149,7 @@ function FramePicker({
     report.current = onChange;
   });
   const [at, setAt] = useState(atMs / 1000);
-  const limit = Math.max(0, Math.min(seconds ?? 0, INSTAGRAM.coverAtMsMax / 1000));
+  const limit = Math.max(0, Math.min(seconds ?? 0, latestMs / 1000));
 
   useEffect(() => {
     const mine = ++turn.current;

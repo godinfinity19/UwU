@@ -10,8 +10,8 @@ import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
-import { META_SCOPE_WORDS } from '@/lib/publishing/scopes';
-import { PLATFORM_ORDER, PLATFORM_REGISTRY, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
+import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Button } from '@/components/ui/Button';
@@ -25,7 +25,18 @@ import { Segmented } from '@/components/ui/Segmented';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import type { PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
-import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect } from './actions';
+import { chooseMetaPage, disconnectAccount, discardMetaChoice, startMetaConnect, startTikTokConnect, startYouTubeConnect } from './actions';
+import {
+  connectAppOf,
+  isPublishingPlatform,
+  OPENING_WORDS,
+  RULE_LINES,
+  SCOPE_LINES,
+  SECURITY_LINES,
+  UNAVAILABLE_WORDS,
+  type Availability,
+  type ConnectApp,
+} from './platform-kinds';
 
 /**
  * ── Publishing: the social accounts clips are published to (ADR-108, ADR-113) ──
@@ -57,15 +68,27 @@ export type ShownAccount = {
 /** A Page offered to choose from: never its token. */
 export type ShownPage = { readonly id: string; readonly name: string; readonly instagram: string | null; readonly canPublish: boolean };
 
+/** The word Google's or TikTok's callback sent the person back with (ADR-118). */
+export type SignInReturn = { readonly platform: SignInPlatform; readonly outcome: SignInOutcome };
+
 export type PublishingProps = {
   readonly accounts: readonly ShownAccount[];
   readonly choice: readonly ShownPage[] | null;
   readonly outcome: MetaOutcome | null;
-  /** whether this installation can sign in with Meta at all */
-  readonly available: boolean;
+  readonly signIn: SignInReturn | null;
+  /** whether this installation can sign in through each app at all */
+  readonly availability: Availability;
   /** what could not be read, in our words */
   readonly problem: MessageKey | null;
 };
+
+const SIGN_IN_TONE = { connected: 'ok', denied: 'info', nochannel: 'warn', scope: 'warn', failed: 'bad' } as const satisfies Record<SignInOutcome, 'ok' | 'info' | 'warn' | 'bad'>;
+
+/** Each app's way into its dialog: a server action that checks the role again and answers the dialog's address. */
+const CONNECT_ACTIONS = { meta: startMetaConnect, youtube: startYouTubeConnect, tiktok: startTikTokConnect } as const satisfies Record<
+  ConnectApp,
+  () => Promise<ActionResult<{ url: string }>>
+>;
 
 type Filter = 'all' | 'connected' | 'none';
 
@@ -85,7 +108,7 @@ const TILE_WORDS = {
   threads: 'pub.tile.threads',
 } as const satisfies Record<SocialPlatformId, MessageKey>;
 
-export function PublishingView({ accounts, choice, outcome, available, problem }: PublishingProps) {
+export function PublishingView({ accounts, choice, outcome, signIn, availability, problem }: PublishingProps) {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
@@ -104,12 +127,19 @@ export function PublishingView({ accounts, choice, outcome, available, problem }
   return (
     <RevealGroup className="flex flex-col gap-5">
       <RevealItem>
-        <Hero available={available} connected={accounts.some((account) => account.platform === 'facebook')} />
+        <Hero available={availability.meta} connected={accounts.some((account) => account.platform === 'facebook')} />
       </RevealItem>
       {outcome ? (
         <RevealItem>
           <Callout tone={OUTCOME_TONE[outcome]} icon={outcome === 'connected' ? 'check' : 'info'}>
             {t(`pub.meta.outcome.${outcome}`)}
+          </Callout>
+        </RevealItem>
+      ) : null}
+      {signIn ? (
+        <RevealItem>
+          <Callout tone={SIGN_IN_TONE[signIn.outcome]} icon={signIn.outcome === 'connected' ? 'check' : 'info'}>
+            {t(`pub.${signIn.platform}.outcome.${signIn.outcome}`)}
           </Callout>
         </RevealItem>
       ) : null}
@@ -160,7 +190,7 @@ export function PublishingView({ accounts, choice, outcome, available, problem }
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2">
                 {shown.map((id) => (
-                  <PlatformTile key={id} id={id} {...(standings.get(id) ?? { standing: 'none', count: 0 })} available={available} onManage={() => setManaging(id === 'instagram' ? 'instagram' : 'facebook')} />
+                  <PlatformTile key={id} id={id} {...(standings.get(id) ?? { standing: 'none', count: 0 })} availability={availability} onManage={setManaging} />
                 ))}
               </ul>
             )}
@@ -181,7 +211,7 @@ export function PublishingView({ accounts, choice, outcome, available, problem }
         </div>
       </RevealItem>
 
-      {managing ? <ManageDialog platform={managing} accounts={accounts} available={available} onClose={() => setManaging(null)} /> : null}
+      {managing ? <ManageDialog platform={managing} accounts={accounts} availability={availability} onClose={() => setManaging(null)} /> : null}
     </RevealGroup>
   );
 }
@@ -197,17 +227,19 @@ function useAnswer(): (res: ActionResult) => void {
   };
 }
 
-/** Meta's sign-in: the one way an account is connected, and again when Meta stopped accepting one. */
-function useMetaConnect(): { readonly connect: () => void; readonly pending: boolean } {
+/** An app's sign-in: how an account is connected, and again when its platform stopped accepting one. */
+function useConnect(app: ConnectApp | null): { readonly connect: () => void; readonly pending: boolean } {
   const t = useT();
   const { toast } = useWorkspace();
   const [pending, start] = useTransition();
-  const connect = () =>
+  const connect = () => {
+    if (!app) return;
     start(async () => {
-      const res = await startMetaConnect();
+      const res = await CONNECT_ACTIONS[app]();
       if (res.ok) window.location.assign(res.value.url);
       else toast('bad', t(res.key, res.params));
     });
+  };
   return { connect, pending };
 }
 
@@ -215,7 +247,7 @@ function useMetaConnect(): { readonly connect: () => void; readonly pending: boo
 function Hero({ available, connected }: { available: boolean; connected: boolean }) {
   const t = useT();
   const mayManage = can(useRole(), 'publishing.manage');
-  const { connect, pending } = useMetaConnect();
+  const { connect, pending } = useConnect('meta');
   return (
     <Card className="overflow-hidden">
       <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
@@ -250,20 +282,22 @@ function PlatformTile({
   id,
   standing,
   count,
-  available,
+  availability,
   onManage,
 }: {
   id: SocialPlatformId;
   standing: PlatformStanding;
   count: number;
-  available: boolean;
-  onManage: () => void;
+  availability: Availability;
+  onManage: (platform: PublishingPlatform) => void;
 }) {
   const t = useT();
   const mayManage = can(useRole(), 'publishing.manage');
-  const { connect, pending } = useMetaConnect();
+  const app = connectAppOf(id);
+  const { connect, pending } = useConnect(app);
   const entry = PLATFORM_REGISTRY[id];
-  const soon = entry.state === 'soon';
+  const soon = entry.state === 'soon' || app === null;
+  const available = app !== null && availability[app];
   return (
     <li className="flex">
       <div role="group" aria-labelledby={`platform-${id}`} className="surface-card flex flex-1 flex-col gap-3 rounded-card p-4 shadow-hair">
@@ -279,18 +313,18 @@ function PlatformTile({
           {count > 0 ? <p className="mt-1 text-xs font-medium text-ink-700">{t('pub.tile.count', { n: count })}</p> : null}
           {id === 'instagram' && standing === 'none' && !soon ? <p className="mt-1 text-xs text-ink-600">{t('pub.tile.through')}</p> : null}
         </div>
-        {soon ? null : (
+        {soon || !app || !isPublishingPlatform(id) ? null : (
           <div className="mt-auto flex flex-wrap items-center gap-2">
             {standing !== 'none' ? (
-              <Button size="sm" variant={standing === 'attention' ? 'solid' : 'outline'} icon="sliders" onClick={onManage}>
+              <Button size="sm" variant={standing === 'attention' ? 'solid' : 'outline'} icon="sliders" onClick={() => onManage(id)}>
                 {t('pub.tile.manage')}
                 <span className="sr-only"> — {entry.name}</span>
               </Button>
             ) : !available ? (
-              <p className="text-xs text-ink-600">{t('pub.meta.unavailable')}</p>
+              <p className="text-xs text-ink-600">{t(UNAVAILABLE_WORDS[app])}</p>
             ) : mayManage ? (
               <Button size="sm" variant="solid" icon="link" disabled={pending} onClick={connect}>
-                {pending ? t('pub.meta.opening') : t('pub.tile.connect')}
+                {pending ? t(OPENING_WORDS[app]) : t('pub.tile.connect')}
                 <span className="sr-only"> — {entry.name}</span>
               </Button>
             ) : (
@@ -403,17 +437,19 @@ const SECTIONS: readonly { id: Section; icon: IconName; title: MessageKey; sub: 
 function ManageDialog({
   platform,
   accounts,
-  available,
+  availability,
   onClose,
 }: {
   platform: PublishingPlatform;
   accounts: readonly ShownAccount[];
-  available: boolean;
+  availability: Availability;
   onClose: () => void;
 }) {
   const t = useT();
   const mayManage = can(useRole(), 'publishing.manage');
-  const { connect, pending } = useMetaConnect();
+  const app = connectAppOf(platform) ?? 'meta';
+  const available = availability[app];
+  const { connect, pending } = useConnect(app);
   const [open, setOpen] = useState<Section | null>('accounts');
   const mine = accounts.filter((account) => account.platform === platform);
   const needsSignIn = mine.some((account) => account.status === 'error');
@@ -434,7 +470,7 @@ function ManageDialog({
           </Button>
           {mayManage && available ? (
             <Button variant={needsSignIn ? 'solid' : 'outline'} icon="refresh" disabled={pending} onClick={connect}>
-              {pending ? t('pub.meta.opening') : t('pub.meta.reconnect')}
+              {pending ? t(OPENING_WORDS[app]) : t('pub.meta.reconnect')}
             </Button>
           ) : null}
         </>
@@ -447,7 +483,7 @@ function ManageDialog({
               <AccountList accounts={mine} all={accounts} />
             ) : section.id === 'permissions' ? (
               <ul className="flex flex-col gap-1.5">
-                {META_SCOPE_WORDS.map((words) => (
+                {SCOPE_LINES[app].map((words) => (
                   <li key={words} className="flex items-start gap-2 text-body text-ink-800">
                     <Icon name="check" size={13} className="mt-[4px] shrink-0 text-ink-600" />
                     {t(words)}
@@ -455,9 +491,9 @@ function ManageDialog({
                 ))}
               </ul>
             ) : section.id === 'publishing' ? (
-              <Facts keys={['pub.rules.once', 'pub.rules.page', 'pub.rules.instagram', 'pub.rules.caption']} />
+              <Facts keys={RULE_LINES[app]} />
             ) : (
-              <Facts keys={['pub.security.sealed', 'pub.security.passes', 'pub.security.remove']} />
+              <Facts keys={SECURITY_LINES[app]} />
             )}
           </Disclosure>
         ))}
@@ -550,7 +586,7 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
   const mayManage = can(useRole(), 'publishing.manage');
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
-  const shownName = account.platform === 'instagram' && account.handle ? `@${account.handle}` : account.name;
+  const shownName = shownAccountName(account);
 
   const remove = () => start(async () => answer(await disconnectAccount(account.id)));
 

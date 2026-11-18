@@ -96,35 +96,39 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     absent('privacy'),
     absent('earnings'),
   ],
-  // the Content Posting API: the creator's own privacy list with no default, and nothing scheduled by TikTok
+  // the Content Posting API (Direct Post, ADR-118): the creator's own privacy list with no default, interactions off
+  // until turned on, the commercial disclosure; TikTok schedules nothing, so the control plane publishes at the time
   tiktok: [
-    soon('caption'),
-    soon('hashtags'),
-    soon('cover'),
-    soon('privacy'),
-    soon('comments'),
-    soon('aiLabel'),
-    soon('partnership'),
+    built('caption'),
+    built('hashtags'),
+    built('cover'),
+    built('privacy'),
+    built('comments'),
+    built('aiLabel'),
+    built('partnership'),
+    built('schedule'),
+    // a post left in the creator's TikTok inbox to finish there is the upload mode (`video.upload`), not Direct Post
     soon('draft'),
-    soon('schedule'),
     absent('earnings'),
   ],
-  // the Data API's videos resource, thumbnails, captions and localizations
+  // the Data API's videos resource (ADR-118); thumbnails, captions, localizations and playlists are their own calls
   youtube: [
-    soon('title'),
-    soon('caption'),
+    built('title'),
+    built('caption'),
+    built('tags'),
+    built('privacy'),
+    built('schedule'),
+    built('madeForKids'),
+    built('aiLabel'),
+    // a hashtag is words in the title or description; a field of its own is to come
     soon('hashtags'),
-    soon('tags'),
+    // a custom thumbnail needs a channel verified by phone (`thumbnails.set`)
     soon('cover'),
     soon('captions'),
     soon('translations'),
-    soon('privacy'),
-    soon('schedule'),
-    soon('madeForKids'),
     soon('category'),
     soon('license'),
     soon('playlist'),
-    soon('aiLabel'),
     soon('partnership'),
     absent('earnings'),
   ],

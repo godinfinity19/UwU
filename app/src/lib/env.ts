@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import { CONTABO_SECRET_NAMES, type ContaboSecretName } from '@/lib/contabo/secrets'
 import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } from '@/lib/meta/names'
+import { TIKTOK_REQUIRED_NAMES } from '@/lib/tiktok/names'
+import { YOUTUBE_REQUIRED_NAMES } from '@/lib/youtube/names'
 
 /**
  * Environment access, validated at the boundary (Constitution §5 / §A1).
@@ -237,4 +239,26 @@ export function metaSettings(): MetaSettings {
     appSecret: read('META_APP_SECRET'),
     loginConfigId: META_NUMERIC_ID.test(config) ? config : null,
   }
+}
+
+/* ── the Google and TikTok apps publishing goes through (ADR-118) ─────────── */
+
+/** An OAuth client's id and secret, both or neither: Google's for YouTube, TikTok's client key and secret. */
+export type OAuthAppSettings = { ok: true; clientId: string; clientSecret: string } | { ok: false; missing: readonly string[] }
+
+function oauthApp(names: readonly [string, string]): OAuthAppSettings {
+  const read = (name: string): string => process.env[name]?.trim() ?? ''
+  const missing = names.filter((name) => read(name) === '')
+  if (missing.length > 0) return { ok: false, missing }
+  return { ok: true, clientId: read(names[0]), clientSecret: read(names[1]) }
+}
+
+/** The Google OAuth client a person connects a YouTube channel through (`lib/youtube/names.ts`). Server-only. */
+export function youtubeSettings(): OAuthAppSettings {
+  return oauthApp(YOUTUBE_REQUIRED_NAMES)
+}
+
+/** The TikTok app a person connects a TikTok account through (`lib/tiktok/names.ts`). Server-only. */
+export function tiktokSettings(): OAuthAppSettings {
+  return oauthApp(TIKTOK_REQUIRED_NAMES)
 }
