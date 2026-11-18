@@ -33,7 +33,11 @@ const state = vi.hoisted(() => ({
     instagramContainerStatus: vi.fn(),
     publishInstagramContainer: vi.fn(),
     instagramPermalink: vi.fn(),
+    deleteReel: vi.fn(),
+    reelPermalink: vi.fn(),
   },
+  covers: { setReelCover: vi.fn() },
+  tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
@@ -61,8 +65,52 @@ vi.mock('@/lib/meta/reels', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/meta/reels')>()),
   ...state.meta,
 }));
+vi.mock('@/lib/meta/covers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/covers')>()),
+  ...state.covers,
+}));
+vi.mock('@/lib/meta/ab-tests', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/ab-tests')>()),
+  ...state.tests,
+}));
 
-const { advancePublications, publishClip, readDestinations, readPublishing } = await import('./publish-actions');
+const { advancePublications, cancelPublication, publishClip, readDestinations, readPublishing } = await import('./publish-actions');
+
+/** What a person chose for a Page Reel, all left as it was but the words. */
+const facebookOptions = (description: string) => ({
+  title: '',
+  description,
+  hashtags: [] as string[],
+  countries: [] as string[],
+  minAge: null,
+  aiLabel: false,
+  draft: false,
+  cover: false,
+  abTest: null as null | { goal: string; minutes: number; versions: { title: string; description: string }[] },
+});
+
+/** What a person chose for an Instagram Reel, all left as it was but the words. */
+const instagramOptions = (caption: string) => ({
+  caption,
+  hashtags: [] as string[],
+  shareToFeed: true,
+  collaborators: [] as string[],
+  peopleTags: [] as string[],
+  coverAtMs: null as number | null,
+  audioName: '',
+  trial: 'off',
+  aiLabel: false,
+});
+
+/** A request as the window sends it: one clip, the accounts, now, and each platform's fields with the words. */
+const request = (input: { clip: number; accountIds: string[]; caption: string }) => ({
+  runId: RUN,
+  clip: input.clip,
+  accountIds: input.accountIds,
+  when: { mode: 'now' } as { mode: 'now' } | { mode: 'schedule'; at: string },
+  facebook: facebookOptions(input.caption),
+  instagram: instagramOptions(input.caption),
+});
 
 const connection: Row = {
   id: CONN,
@@ -125,8 +173,12 @@ const publication = (overrides: Row = {}): Row => ({
   status: 'processing',
   external_id: null,
   container_id: '9001',
+  ab_test_id: null,
   permalink: null,
   caption: '',
+  // a row as the table holds it since 0023: a column it has is null, never missing
+  options: {},
+  scheduled_for: null,
   error: null,
   created_at: '2026-11-13T10:00:00.000Z',
   updated_at: new Date(Date.now() - 5 * 60_000).toISOString(),
@@ -161,7 +213,10 @@ beforeEach(() => {
   state.db.tables.publications = [];
   state.db.unique = { publications: ['account_id', 'run_id', 'clip_number'] };
   state.role = 'owner';
-  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta)]) fn.mockReset();
+  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.covers), ...Object.values(state.tests)]) fn.mockReset();
+  state.covers.setReelCover.mockResolvedValue({ ok: true, value: undefined });
+  state.tests.createAbTest.mockResolvedValue({ ok: true, value: { id: '777' } });
+  state.meta.deleteReel.mockResolvedValue({ ok: true, value: undefined });
   state.engine.askAboutRun.mockResolvedValue({
     ok: true,
     value: {
@@ -187,14 +242,14 @@ afterEach(() => {
 describe('publishClip', () => {
   it('lets no viewer publish, and reads or sends nothing for one', async () => {
     state.role = 'viewer';
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(res).toMatchObject({ ok: false, key: 'err.forbidden' });
     expect(state.db.queries).toHaveLength(0);
     expect(state.meta.publishPageReel).not.toHaveBeenCalled();
   });
 
   it('sends the clip to the Page with the Page’s own token and the words, and keeps its row on its way', async () => {
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
     const sent = state.meta.publishPageReel.mock.calls[0]?.[0];
     expect(sent).toMatchObject({ pageId: '1234', auth: { token: 'page-token', appSecret: 'app-secret' }, description: 'hello', state: 'PUBLISHED' });
@@ -206,7 +261,7 @@ describe('publishClip', () => {
   it('sends a clip the engine streamed without a declared length, with the size the run reported (BUG-30)', async () => {
     // an n8n 2.x engine streams a file from its binary store with no Content-Length (Respond to Webhook, binary)
     state.engine.askForClip.mockImplementation(async () => ({ ok: true, value: { body: clipStream().value.body, length: null } }));
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
     expect(state.meta.publishPageReel.mock.calls[0]?.[0].clip.length).toBe(5);
   });
@@ -216,7 +271,7 @@ describe('publishClip', () => {
       ok: true,
       value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 999, checks: [] }], dropped: [] },
     });
-    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(state.meta.publishPageReel.mock.calls[0]?.[0].clip.length).toBe(5);
   });
 
@@ -227,7 +282,7 @@ describe('publishClip', () => {
       value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 0, checks: [] }], dropped: [] },
     });
     state.engine.askForClip.mockImplementation(async () => ({ ok: true, value: { body: clipStream().value.body, length: null } }));
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.clip' }] } });
     expect(state.meta.publishPageReel).not.toHaveBeenCalled();
     expect(logged.mock.calls.map((call) => call.join(' ')).join('\n')).toMatch(/clip 1 .*no length/);
@@ -236,7 +291,7 @@ describe('publishClip', () => {
   it('says in the server’s log why the engine did not hand a clip over', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     state.engine.askForClip.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 500, detail: 'Error in workflow' } });
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.clip' }] } });
     const lines = logged.mock.calls.map((call) => call.join(' ')).join('\n');
     expect(lines).toMatch(/clip 1 .*rejected 500.*Error in workflow/);
@@ -245,23 +300,23 @@ describe('publishClip', () => {
   });
 
   it('sends a clip to one account once: a second click finds the first', async () => {
-    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
-    const again = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
+    const again = await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(again).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: 'pub.err.already' }] } });
     expect(state.meta.publishPageReel).toHaveBeenCalledTimes(1);
   });
 
   it('tries a failed one again in its own row', async () => {
     state.meta.publishPageReel.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
-    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'failed', error: 'pub.err.unreachable' });
-    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: 'hello' });
+    await publishClip(request({clip: 1, accountIds: [PAGE], caption: 'hello' }));
     expect(rowsOf('publications')).toHaveLength(1);
     expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', error: null, external_id: '555' });
   });
 
   it('never sends the Page a clip longer than a Reel, and still sends it to Instagram', async () => {
-    const res = await publishClip({ runId: RUN, clip: 2, accountIds: [PAGE, INSTAGRAM], caption: '' });
+    const res = await publishClip(request({clip: 2, accountIds: [PAGE, INSTAGRAM], caption: '' }));
     expect(res).toEqual({
       ok: true,
       value: {
@@ -276,7 +331,7 @@ describe('publishClip', () => {
   });
 
   it('cannot reach another organisation’s account', async () => {
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [FOREIGN], caption: '' });
+    const res = await publishClip(request({clip: 1, accountIds: [FOREIGN], caption: '' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: FOREIGN, status: 'failed', key: 'err.notFound' }] } });
     expect(state.meta.publishPageReel).not.toHaveBeenCalled();
     expect(JSON.stringify(state.meta.startInstagramReel.mock.calls)).not.toContain('their-token');
@@ -284,10 +339,10 @@ describe('publishClip', () => {
 
   it('marks an account whose sign-in Meta no longer accepts, and the clip as not published', async () => {
     state.meta.publishPageReel.mockResolvedValueOnce({ ok: false, error: { kind: 'expired', detail: 'Error validating access token' } });
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: '' });
+    const res = await publishClip(request({clip: 1, accountIds: [PAGE], caption: '' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.expired' }] } });
     expect(rowsOf('publishing_accounts').find((row) => row.id === PAGE)).toMatchObject({ status: 'error' });
-    const next = await publishClip({ runId: RUN, clip: 2, accountIds: [INSTAGRAM, PAGE], caption: '' });
+    const next = await publishClip(request({clip: 2, accountIds: [INSTAGRAM, PAGE], caption: '' }));
     expect(next.ok && next.value.outcomes.find((outcome) => outcome.accountId === PAGE)).toMatchObject({ key: 'pub.err.expired' });
   });
 
@@ -295,7 +350,7 @@ describe('publishClip', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const words = 'The video format is not supported. Please check spec for supported codec formats';
     state.meta.startInstagramReel.mockResolvedValueOnce({ ok: false, error: { kind: 'rejected', status: 400, code: 352, detail: words } });
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [INSTAGRAM], caption: '' });
+    const res = await publishClip(request({clip: 1, accountIds: [INSTAGRAM], caption: '' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.rejected' }] } });
     expect(logged.mock.calls.flat().join(' ')).toMatch(/not sent to instagram: rejected \(HTTP 400, code 352\): The video format is not supported/);
     expect(JSON.stringify(rowsOf('publications'))).not.toContain('supported');
@@ -310,7 +365,7 @@ describe('publishClip', () => {
       detail: '{"debug_info":{"retriable":false,"type":"ProcessingFailedError","message":"Request processing failed"}}',
     };
     state.meta.startInstagramReel.mockResolvedValueOnce({ ok: true, value: { containerId: '9001', refused: [refusal, refusal], delivered: false } });
-    const res = await publishClip({ runId: RUN, clip: 1, accountIds: [INSTAGRAM], caption: '' });
+    const res = await publishClip(request({clip: 1, accountIds: [INSTAGRAM], caption: '' }));
     expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
     expect(rowsOf('publications')).toEqual([expect.objectContaining({ account_id: INSTAGRAM, status: 'processing', container_id: '9001', error: null })]);
     const lines = logged.mock.calls.flat().join('\n');
@@ -320,7 +375,7 @@ describe('publishClip', () => {
   });
 
   it('opens the clip from the engine again when Instagram is sent it a second time', async () => {
-    await publishClip({ runId: RUN, clip: 1, accountIds: [INSTAGRAM], caption: '' });
+    await publishClip(request({clip: 1, accountIds: [INSTAGRAM], caption: '' }));
     expect(state.engine.askForClip).toHaveBeenCalledTimes(1);
     const reopened = await state.meta.startInstagramReel.mock.calls[0]?.[0].reopen();
     expect(state.engine.askForClip).toHaveBeenCalledTimes(2);
@@ -331,20 +386,208 @@ describe('publishClip', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const address = 'https://rupload.facebook.com/video-upload/v25.0/555?marker=kept-out-of-the-log';
     state.meta.publishPageReel.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: `connection lost: ${address}` } });
-    await publishClip({ runId: RUN, clip: 1, accountIds: [PAGE], caption: '' });
+    await publishClip(request({clip: 1, accountIds: [PAGE], caption: '' }));
     const line = logged.mock.calls.flat().join(' ');
     expect(line).toMatch(/not sent to facebook: unreachable/);
     expect(line).not.toContain('kept-out-of-the-log');
   });
 
   it('refuses a clip the run did not make', async () => {
-    const res = await publishClip({ runId: RUN, clip: 7, accountIds: [PAGE], caption: '' });
+    const res = await publishClip(request({clip: 7, accountIds: [PAGE], caption: '' }));
     expect(res).toMatchObject({ ok: false, key: 'clips.err.notFound' });
     expect(rowsOf('publications')).toHaveLength(0);
   });
 });
 
+describe('publishClip with each platform’s own fields (ADR-117)', () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
+  const inAnHour = () => new Date(Date.now() + 3600_000).toISOString();
+  const coverForm = (bytes: Uint8Array, field = 'cover') => {
+    const form = new FormData();
+    form.set(field, new Blob([bytes], { type: 'image/jpeg' }), 'cover.jpg');
+    return form;
+  };
+
+  it('sends a Page Reel its title, audience, AI label, and the hashtags after its words', async () => {
+    const asked = request({ clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip({
+      ...asked,
+      facebook: { ...asked.facebook, title: 'A title', hashtags: ['#cairo'], countries: ['EG'], minAge: 18, aiLabel: true },
+    });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
+    expect(state.meta.publishPageReel.mock.calls[0]?.[0]).toMatchObject({
+      description: 'hello\n\n#cairo',
+      title: 'A title',
+      audience: { countries: ['EG'], minAge: 18 },
+      aiLabel: true,
+      state: 'PUBLISHED',
+    });
+    expect(rowsOf('publications')[0]).toMatchObject({ caption: 'hello\n\n#cairo', options: { facebook: expect.objectContaining({ title: 'A title' }) } });
+  });
+
+  it('sends a scheduled Page Reel now for Meta to hold, and keeps it as scheduled with its time', async () => {
+    const at = inAnHour();
+    const res = await publishClip({ ...request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), when: { mode: 'schedule', at } });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'scheduled', key: null }] } });
+    expect(state.meta.publishPageReel.mock.calls[0]?.[0]).toMatchObject({ state: 'SCHEDULED', scheduledAt: Date.parse(at) });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled', scheduled_for: new Date(at).toISOString(), external_id: '555' });
+  });
+
+  it('holds a scheduled Instagram Reel itself: nothing is read from the engine or sent to Meta before its time', async () => {
+    const at = inAnHour();
+    const res = await publishClip({ ...request({ clip: 1, accountIds: [INSTAGRAM], caption: 'hello' }), when: { mode: 'schedule', at } });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'scheduled', key: null }] } });
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled', options: { instagram: expect.objectContaining({ caption: 'hello' }) } });
+    expectEveryQueryScoped();
+  });
+
+  it('sends nothing for a time outside the window, and keeps no row', async () => {
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    const res = await publishClip({ ...request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), when: { mode: 'schedule', at: soon } });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'failed', key: 'pub.err.when' }] } });
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(rowsOf('publications')).toHaveLength(0);
+  });
+
+  it('sends nothing to a platform no fields were sent for', async () => {
+    const res = await publishClip({ ...request({ clip: 1, accountIds: [INSTAGRAM], caption: 'hello' }), instagram: null });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.noOptions' }] } });
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('lays the cover on the Page Reel once it is up', async () => {
+    await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), coverForm(JPEG));
+    expect(state.covers.setReelCover).toHaveBeenCalledWith('555', JPEG, { token: 'page-token', appSecret: 'app-secret' });
+  });
+
+  it('refuses the whole request when a cover is not a picture, before anything is read or sent', async () => {
+    const res = await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), coverForm(new Uint8Array([1, 2, 3, 4])));
+    expect(res).toMatchObject({ ok: false, key: 'pub.err.cover' });
+    expect(state.db.queries).toHaveLength(0);
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Reel up when a Page connected before covers refuses its cover, and says to connect again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.covers.setReelCover.mockResolvedValueOnce({ ok: false, error: { kind: 'permission', detail: '(#200) permission' } });
+    const res = await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), coverForm(JPEG));
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: 'pub.note.coverReconnect' }] } });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'processing', error: null });
+  });
+
+  it('uploads every version of an A/B test as a draft, then the test with the Reel’s own version as the control', async () => {
+    state.meta.publishPageReel
+      .mockResolvedValueOnce({ ok: true, value: { videoId: '1001' } })
+      .mockResolvedValueOnce({ ok: true, value: { videoId: '1002' } });
+    const asked = request({ clip: 1, accountIds: [PAGE], caption: 'hello' });
+    const res = await publishClip({
+      ...asked,
+      facebook: { ...asked.facebook, abTest: { goal: 'REELS_PLAYS', minutes: 60, versions: [{ title: 'B', description: 'other words' }] } },
+    });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'testing', key: null }] } });
+    expect(state.meta.publishPageReel.mock.calls.map((call) => [call[0].state, call[0].description])).toEqual([
+      ['DRAFT', 'hello'],
+      ['DRAFT', 'other words'],
+    ]);
+    expect(state.tests.createAbTest.mock.calls[0]?.[0]).toMatchObject({ pageId: '1234', goal: 'REELS_PLAYS', videoIds: ['1001', '1002'], controlId: '1001', minutes: 60 });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'testing', ab_test_id: '777', external_id: '1001' });
+  });
+});
+
+describe('cancelPublication (ADR-117)', () => {
+  const waiting = (overrides: Row = {}): Row =>
+    publication({ status: 'scheduled', container_id: null, scheduled_for: '2026-11-20T18:30:00.000Z', options: {}, ...overrides });
+
+  it('calls off an Instagram Reel the control plane holds, and sends nothing to Meta', async () => {
+    state.db.tables.publications = [waiting()];
+    const res = await cancelPublication(IN_FLIGHT);
+    expect(res.ok).toBe(true);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'cancelled' });
+    expect(state.meta.deleteReel).not.toHaveBeenCalled();
+    expectEveryQueryScoped();
+  });
+
+  it('takes a scheduled Page Reel down at Meta before it marks it called off', async () => {
+    state.db.tables.publications = [waiting({ account_id: PAGE, external_id: '555' })];
+    await cancelPublication(IN_FLIGHT);
+    expect(state.meta.deleteReel).toHaveBeenCalledWith('555', { token: 'page-token', appSecret: 'app-secret' });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'cancelled' });
+  });
+
+  it('leaves a scheduled Page Reel waiting when Meta would not take it down', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.meta.deleteReel.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } });
+    state.db.tables.publications = [waiting({ account_id: PAGE, external_id: '555' })];
+    expect(await cancelPublication(IN_FLIGHT)).toMatchObject({ ok: false, key: 'pub.err.unreachable' });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled' });
+  });
+
+  it('calls off nothing that no longer waits, and lets no viewer call off anything', async () => {
+    state.db.tables.publications = [publication()];
+    expect(await cancelPublication(IN_FLIGHT)).toMatchObject({ ok: false, key: 'pub.err.notWaiting' });
+    state.role = 'viewer';
+    state.db.tables.publications = [waiting()];
+    expect(await cancelPublication(IN_FLIGHT)).toMatchObject({ ok: false, key: 'err.forbidden' });
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled' });
+  });
+});
+
 describe('advancePublications', () => {
+  it('keeps an A/B test’s winner, published by Meta, with its link', async () => {
+    state.db.tables.publications = [publication({ account_id: PAGE, status: 'testing', container_id: null, external_id: '1001', ab_test_id: '777' })];
+    state.tests.readAbTest.mockResolvedValue({ ok: true, value: { winner: '1002' } });
+    state.meta.reelPermalink.mockResolvedValue({ ok: true, value: 'https://www.facebook.com/reel/1002/' });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', external_id: '1002', permalink: 'https://www.facebook.com/reel/1002/' });
+  });
+
+  it('asks Meta nothing about a Page Reel it holds for a time still to come, and leaves it scheduled', async () => {
+    const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    state.db.tables.publications = [publication({ account_id: PAGE, status: 'scheduled', container_id: null, external_id: '555', scheduled_for: later })];
+    await advancePublications(RUN);
+    expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'scheduled' });
+  });
+
+  it('asks Meta nothing about an A/B test that starts later, and leaves it testing', async () => {
+    const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    state.db.tables.publications = [publication({ account_id: PAGE, status: 'testing', container_id: null, external_id: '1001', ab_test_id: '777', scheduled_for: later })];
+    await advancePublications(RUN);
+    expect(state.tests.readAbTest).not.toHaveBeenCalled();
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'testing' });
+  });
+
+  it('asks about a Page Reel Meta held once its time has come, and keeps its link when Meta published it', async () => {
+    const earlier = new Date(Date.now() - 60_000).toISOString();
+    state.db.tables.publications = [publication({ account_id: PAGE, status: 'scheduled', container_id: null, external_id: '555', scheduled_for: earlier })];
+    state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/', reason: null } });
+    await advancePublications(RUN);
+    expect(rowsOf('publications')[0]).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/reel/555/' });
+  });
+
+  it('asks Meta nothing about a publication another call moved since it was read, so a container is published once', async () => {
+    state.db.tables.publications = [publication()];
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });
+    state.meta.publishInstagramContainer.mockResolvedValue({ ok: true, value: { mediaId: '18000' } });
+    // the minute's call takes the row between this call's read and its check
+    state.db.beforeWrite = (query) => {
+      state.db.beforeWrite = undefined;
+      const row = rowsOf('publications')[0];
+      if (query.table === 'publications' && row) row.updated_at = new Date(Date.now() + 1).toISOString();
+    };
+    await advancePublications(RUN);
+    expect(state.meta.instagramContainerStatus).not.toHaveBeenCalled();
+    expect(state.meta.publishInstagramContainer).not.toHaveBeenCalled();
+  });
+
+  it('never asks Meta about an Instagram Reel the control plane still holds', async () => {
+    state.db.tables.publications = [publication({ status: 'scheduled', container_id: null, scheduled_for: '2026-11-20T18:30:00.000Z' })];
+    await advancePublications(RUN);
+    expect(state.meta.instagramContainerStatus).not.toHaveBeenCalled();
+  });
+
   it('publishes an Instagram container Meta finished, with its link', async () => {
     state.db.tables.publications = [publication()];
     state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'FINISHED', detail: null } });

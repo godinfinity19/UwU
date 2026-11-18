@@ -1,0 +1,146 @@
+import type { SocialPlatformId } from '@/lib/publishing/platforms';
+
+/**
+ * ── What a person sets when a clip is published, platform by platform ───────
+ *
+ * The owner's order of 2026-11-17: each platform's own fields in the publish window, every one of them, and the
+ * platforms not built yet shown with theirs, locked (ADR-117). Read from each platform's own pages
+ * (`docs/research/publish-options-by-platform.md`):
+ *   · `built`: the window offers it and the server sends it;
+ *   · `soon`: the platform's API has it and the product does not yet;
+ *   · `not-in-api`: the platform's own app has it and its API does not, so no product can set it. Said plainly,
+ *     never drawn as a control that does nothing.
+ * A platform that is not built (`lib/publishing/platforms.ts`) has no `built` field; `catalogue.test.ts` holds
+ * that. Client-safe and copy-free: the window turns an id into words (`pub.field.<id>` in `lib/messages.ts`, drawn
+ * by `FieldChips` in `workflows/publish/fields.tsx`).
+ */
+
+export const PUBLISH_FIELD_IDS = [
+  'title',
+  'caption',
+  'hashtags',
+  'tags',
+  'cover',
+  'captions',
+  'translations',
+  'audience',
+  'privacy',
+  'schedule',
+  'draft',
+  'abtest',
+  'trial',
+  'collaborators',
+  'peopleTags',
+  'location',
+  'aiLabel',
+  'partnership',
+  'comments',
+  'replies',
+  'shareToFeed',
+  'audioName',
+  'earnings',
+  'madeForKids',
+  'category',
+  'license',
+  'playlist',
+  'board',
+  'link',
+  'topic',
+] as const;
+export type PublishFieldId = (typeof PUBLISH_FIELD_IDS)[number];
+
+export type FieldState = 'built' | 'soon' | 'not-in-api';
+export type PublishField = { readonly id: PublishFieldId; readonly state: FieldState };
+
+const built = (id: PublishFieldId): PublishField => ({ id, state: 'built' });
+const soon = (id: PublishFieldId): PublishField => ({ id, state: 'soon' });
+const absent = (id: PublishFieldId): PublishField => ({ id, state: 'not-in-api' });
+
+export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishField[]>> = {
+  // the Reels guide and reference, Video Thumbnails, the A/B Testing API
+  facebook: [
+    built('title'),
+    built('caption'),
+    built('hashtags'),
+    built('cover'),
+    built('audience'),
+    built('schedule'),
+    built('draft'),
+    built('abtest'),
+    built('aiLabel'),
+    // a caption file per language, once the clip's own words reach the dashboard and a model translates them
+    soon('captions'),
+    soon('translations'),
+    // a place is a Page found through the Pages Search API; a collaborator is invited by a Page's id
+    soon('location'),
+    soon('collaborators'),
+    absent('tags'),
+    absent('earnings'),
+  ],
+  // the IG User Media reference
+  instagram: [
+    built('caption'),
+    built('hashtags'),
+    built('cover'),
+    built('shareToFeed'),
+    built('collaborators'),
+    built('peopleTags'),
+    built('audioName'),
+    built('trial'),
+    built('aiLabel'),
+    // Instagram's API schedules nothing: the control plane publishes at the time (ADR-117)
+    built('schedule'),
+    soon('location'),
+    soon('partnership'),
+    absent('captions'),
+    absent('privacy'),
+    absent('earnings'),
+  ],
+  // the Content Posting API: the creator's own privacy list with no default, and nothing scheduled by TikTok
+  tiktok: [
+    soon('caption'),
+    soon('hashtags'),
+    soon('cover'),
+    soon('privacy'),
+    soon('comments'),
+    soon('aiLabel'),
+    soon('partnership'),
+    soon('draft'),
+    soon('schedule'),
+    absent('earnings'),
+  ],
+  // the Data API's videos resource, thumbnails, captions and localizations
+  youtube: [
+    soon('title'),
+    soon('caption'),
+    soon('hashtags'),
+    soon('tags'),
+    soon('cover'),
+    soon('captions'),
+    soon('translations'),
+    soon('privacy'),
+    soon('schedule'),
+    soon('madeForKids'),
+    soon('category'),
+    soon('license'),
+    soon('playlist'),
+    soon('aiLabel'),
+    soon('partnership'),
+    absent('earnings'),
+  ],
+  // POST /2/tweets
+  x: [soon('caption'), soon('hashtags'), soon('peopleTags'), soon('replies'), soon('location'), soon('aiLabel'), soon('partnership'), soon('schedule')],
+  // the Posts and Videos APIs
+  linkedin: [soon('title'), soon('caption'), soon('hashtags'), soon('cover'), soon('captions'), soon('privacy'), soon('comments'), soon('schedule')],
+  // the Public Profile API (Spotlight)
+  snapchat: [soon('caption'), soon('hashtags'), soon('captions'), soon('link'), soon('schedule')],
+  // video Pins (API v5)
+  pinterest: [soon('title'), soon('caption'), soon('board'), soon('link'), soon('cover'), soon('schedule')],
+  // the Threads publishing API
+  threads: [soon('caption'), soon('topic'), soon('replies'), soon('location'), soon('aiLabel'), soon('schedule')],
+};
+
+/** Whether the window offers a field on a platform now. */
+export function offers(platform: SocialPlatformId, field: PublishFieldId): boolean {
+  return PUBLISH_FIELDS[platform].some((entry) => entry.id === field && entry.state === 'built');
+}

@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { fail, readFailed, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
+import { fail, isFailure, readFailed, saveFailed, succeed, type ActionResult, type ActionState } from '@/lib/action-result';
 import { encryptSecret } from '@/lib/crypto/encryption';
 import { baseUrlRefusalKey, engineFor, type EngineProbe, type EngineResult } from '@/lib/engines';
 import { probeRecord } from '@/lib/engines/probe-record';
@@ -16,7 +16,7 @@ import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { oneLine } from '@/lib/text';
 import type { EngineConnectionRow, WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, isFailure, locateConnection, paced, reachConnection, session, type Session } from './access';
+import { engineFailure, locateConnection, paced, reachConnection, session, type Session } from './access';
 
 /**
  * ── Engine connections ───────────────────────────────────────────────────────

@@ -184,7 +184,8 @@ export type PublishingAccountRow = {
   updated_at: string
 }
 
-export type PublicationStatus = 'uploading' | 'processing' | 'published' | 'draft' | 'failed'
+/** 0020's five, and 0023's three: waiting for its time, in an A/B test, called off before its time (ADR-117) */
+export type PublicationStatus = 'scheduled' | 'uploading' | 'processing' | 'testing' | 'published' | 'draft' | 'failed' | 'cancelled'
 
 export type PublicationRow = {
   id: string
@@ -199,6 +200,12 @@ export type PublicationRow = {
   container_id: string | null
   permalink: string | null
   caption: string
+  /** what the publish window asked, per platform (0023); untrusted until a schema has read it */
+  options?: unknown
+  /** when it goes out (0023) */
+  scheduled_for: string | null
+  /** the Facebook A/B test it runs in (0023) */
+  ab_test_id: string | null
   error: string | null
   published_by: string | null
   created_at: string

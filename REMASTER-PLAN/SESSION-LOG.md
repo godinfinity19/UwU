@@ -8074,3 +8074,258 @@ entries:
       probe read the same there as on next dev.
     evidence: npm run typecheck; npx vitest run; repro-lts.mjs; run-ui-check.mjs dialogs and pages.
 ```
+
+## 2026-11-17 · claude/lts-platforms-live · Long to Shorts' platform page goes live with its fix, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Pull request 33 was merged and deployed once its five checks had passed.
+    why: >-
+      The owner answered «آه، ادمج وانشر» to merging and deploying once the checks were done. All five had
+      passed (verify in 4 min 30 s) and GitHub read the pull request as clean. Main had not moved since 4edd26f,
+      so the merge commit's tree is the one the checks ran on, and main's own CI passed on it.
+    evidence: >-
+      gh pr checks 33 (5 pass); gh pr view 33 (MERGEABLE and CLEAN, then merged at 14:19:53 UTC as e72bb21); git
+      fetch (4edd26f..e72bb21); gh run list on main (CI 44101926896 success on e72bb21).
+  - kind: measurement
+    what: The release smoke read 5 of 20 before the upload.
+    why: >-
+      The fifteen that failed are the ones that tell this release apart, namely the commit on both hosts, the
+      thirteen pictures and six logos (404 before), the page's new words and the old ones, and the platform colours
+      and the reveals' list of glass in the stylesheet. The five that held are the ones any release keeps.
+      Production read 518e450 on both hosts.
+    evidence: the scratchpad's smoke-adr116.mjs, run with e72bb21 while the Deploy was in its UI gate.
+  - kind: measurement
+    what: The Deploy passed every gate, uploaded the Worker and failed at the routes, the seventh time.
+    why: >-
+      Run 44101949738. Tests, types, lint, the build, dead classes, and the UI gate on the Worker that ships with
+      no finding in its six groups (pages 584 in 648 s, contrast 292 in 575 s, motion 6, dialogs 32, menus 4,
+      sheets 4), 23 min 56 s; the job took 27 min 11 s of its 55. Wrangler uploaded the Worker and its triggers,
+      and the routes call answered No access to the specified resource (INF-19). The Room warning stood in the
+      log again (W-85).
+    evidence: gh run view 44101949738, its steps with their times and the failed step's log.
+  - kind: measurement
+    what: The smoke read 20 of 20 after the upload, and the Deploy's own four questions passed by hand.
+    why: >-
+      Both hosts name e72bb21; the thirteen Blender pictures and six logos answer 200 with their type, their first
+      bytes and the committed size; the new words are in the scripts the sign-in page loads and the old ones are
+      gone; the stylesheet registers the platform colours and names .surface-paper in the reveals' list of glass.
+      The Deploy's red end skipped its smoke, so its questions on robots.txt, X-Robots-Tag and www were asked by
+      hand.
+    evidence: smoke-adr116.mjs e72bb21 (20 of 20); smoke-seo.mjs (4 of 4).
+  - kind: decision
+    what: The board's frame-14 note was sent only after the smoke passed.
+    why: >-
+      Its text says the page is on production, and it was written before the Deploy; sent earlier, it would have
+      been false for half an hour, or for good had the Deploy stopped at the gate again. The owner's rule is that
+      what is built is marked on the board.
+    evidence: canvas_update_from_svg on the note's textArea (0 created, 1 updated).
+  - kind: decision
+    what: The production evidence goes on a branch of its own and a pull request, as the releases before it did.
+    why: >-
+      The records can only be written once the Deploy has answered, after pull request 33 is merged. The last two
+      such pull requests (22 and 24) touched documents only and passed the push gate, so a session block's new
+      heading is expected to move the graph's stamp (the §3 trap with graphify).
+    evidence: >-
+      git diff --stat 8a0cbf8 6a18fe7 and bbed23d e794682 (documents only); the -live sessions of 2026-11-15 and
+      2026-11-16 in this log.
+  - kind: decision
+    what: The overview's gates name the two new guards, and its note on the dead-class gate is back beside it.
+    why: >-
+      Its gates section said the migration tests were the only check that catches a Tailwind class outside a
+      replaced scale, which CLAUDE.md gives to check-dead-classes.mjs. The two guards from CL-119 and CL-120 run
+      inside npm test and npm run lint, so the section was not wrong without them, but it is where a reader looks
+      for what fails a build.
+    evidence: docs/MASTER_OVERVIEW.md section 5; CLAUDE.md on the token bridge (check-dead-classes.mjs is the only gate).
+  - kind: mistake
+    what: A draft line in W-84 compared today's gate with runs it said had 28 dialogs; their logs say 32.
+    why: >-
+      The 28 was the dialog count of the deploy of 2026-11-15, carried from memory into a comparison with the two
+      deploys of 2026-11-16. Reading those two runs' own logs before committing showed the same checks in all
+      three (584 pages, 292 contrast, 32 dialogs), so the line now says the same checks took 29 min 52 s, 27 min
+      1 s and 23 min 56 s. Caught before the commit, and written into ME-10, whose lesson it repeats.
+    evidence: gh run view 43790747586 and 43868476723 --log (dialogs 32 checked in both); ISSUES ME-10 and W-84.
+  - kind: decision
+    what: The session's multi-agent setting did not start a workflow for this.
+    why: >-
+      What followed the merge was a Deploy to wait for, two smoke scripts, one note on the board and the records.
+      The owner's standing word is no agents unless he grants them, and a setting of the app is not his word.
+    evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the session.
+```
+
+## 2026-11-17 · claude/publish-options · Each platform's own options in a window of three steps that folds out of its button, and a scheduler in the Worker's minute
+
+```yaml
+entries:
+  - kind: decision
+    what: Every platform's publish fields became one catalogue with three states, built, soon and not-in-api.
+    why: >-
+      The owner asked for every field of every platform, Facebook's whole list first. A field that only a
+      platform's own app has must be said plainly, never drawn as a control that does nothing, and one source
+      keeps the window, the server's schema and the locked previews of the seven platforms not built from
+      disagreeing.
+    evidence: >-
+      app/src/lib/publishing/options/catalogue.ts and catalogue.test.ts (a platform not built has no built
+      field); docs/research/publish-options-by-platform.md, read from each platform's own pages.
+  - kind: decision
+    what: Instagram's schedule is held by the control plane and started by the Worker's minute, while Meta holds a Facebook one.
+    why: >-
+      Instagram's API schedules nothing, and the owner chose to build our own scheduler. Meta holds a scheduled
+      Facebook Reel itself, so it is never asked about before its time. The minute and its queue already exist
+      for the health check; one more kind of message costs less than a new store, and runEach keeps one job's
+      failure from stopping the other.
+    evidence: >-
+      lib/publishing/scheduler.ts, lib/live/publishing-dispatch.ts, lib/live/minute.ts, worker/index.ts
+      (splitQueued); scheduler.test.ts 11 tests, route.test.ts 8 tests.
+  - kind: rejected
+    what: A Durable Object alarm per scheduled Reel.
+    why: >-
+      Exact to the second, but a new store of state for what a minute's plan and the existing queue already do,
+      and a minute's lateness is acceptable for a scheduled post.
+    evidence: ADR-117, alternatives.
+  - kind: decision
+    what: A row a platform holds is claimed by a conditional update on updated_at before Meta is asked.
+    why: >-
+      The page's poll and the minute can read the same row in the same second. Without the claim both would ask
+      Meta and both could act on the answer, publishing a finished container twice or writing one result twice.
+      The same touch moves the row to the back of the minute's line, so a busy row cannot starve the others.
+    evidence: >-
+      lib/publishing/publications.ts claimCheck; publish-actions.test.ts, the race test that writes between the
+      read and the claim (beforeWrite).
+  - kind: mistake
+    what: The first publish window drew every account's fields one under another, and the owner rejected it.
+    why: >-
+      I read "every option" as every option on the screen at once. At 720 px it was a long scroll where the eye
+      loses which account a field belongs to, and he called it unprofessional, annoying and long. ME-130.
+    evidence: the owner's message of 2026-11-17 with a screenshot of the first window; ISSUES ME-130.
+  - kind: decision
+    what: The window was rebuilt as three steps with a row of tabs, one account's options at a time and a folded Advanced.
+    why: >-
+      The owner named YouTube's upload steps, a compact row of platforms, and a collapsed area for the
+      professional options. Choosing a tab changes nothing; the account's own switch decides whether the clip goes
+      there, so looking at an account can never publish to it.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publish/ (stepper, platform-bar, advanced, review); the UI gate's dialogs
+      group, 32 dialogs, 0 findings.
+  - kind: mistake
+    what: The first genie was a staircase and the second broke between its keyframes.
+    why: >-
+      A uniform scale per strip cannot follow a funnel, so the window became steps. Then WAAPI keyframes of
+      projective matrices were trusted to blend, and checked only at the keyframes, where they are exact. A
+      browser decomposes two matrix3d values instead of blending them, so the strips flew off the funnel between
+      two. ME-131 and the trap in ISSUES section 3.
+    evidence: >-
+      frames sampled at 110, 250 and 370 ms; a probe test tagged DEBUG-g3n1 showed the pure geometry exact at
+      every t, and was deleted after.
+  - kind: decision
+    what: The genie warps each strip with its exact homography on every animation frame.
+    why: >-
+      Only an exact warp per frame keeps the strips on the funnel. Only transform changes, so each frame is a
+      composite; the picture of the window is inert, hidden from assistive technology, without ids, names or blur,
+      and nothing folds under reduced motion.
+    evidence: lib/genie.ts and genie.test.ts (9 tests); components/motion/genie.ts; Modal genie.
+  - kind: mistake
+    what: Moving isFailure to action-result while leaving a re-export of it in engines/access.ts broke next build.
+    why: >-
+      Typecheck and the tests passed; only the build of the server actions failed, with Export isFailure is not
+      defined. Every caller now imports it from lib/action-result. ME-132 and the trap in ISSUES section 3.
+    evidence: next build output before the fix; ten callers changed; the comment in engines/access.ts.
+  - kind: decision
+    what: The words are per platform, so two Pages chosen together share them, registered as W-94 and not built per account.
+    why: >-
+      The request carries one set of words per platform and the owner has one Page today. Words per account would
+      double the request and the window for a case nobody has yet.
+    evidence: workflows/publish/draft.ts buildRequest; ISSUES W-94.
+  - kind: decision
+    what: The new calls stay on Graph API v25.0, and the gap with the v27.0 pages they were read from is W-95.
+    why: >-
+      A version bump touches every Meta call already proven live, the Page Reel and the Instagram container. It
+      belongs in a change of its own once the first live publish shows whether v25.0 takes the new fields.
+    evidence: lib/meta/graph.ts GRAPH_VERSION; ISSUES W-95.
+  - kind: measurement
+    what: Every gate passed on this branch's tree before the commit.
+    why: >-
+      A UI change is checked by the UI gate before it merges (ME-126). Vitest 137 files and 1346 tests, the 12
+      new files 153 tests; tsc, lint and the Worker's types clean; next build exit 0; no dead class; the UI gate
+      on a production build with the ui.yml placeholders found nothing in any group.
+    evidence: >-
+      ui:check per group, pages 584, contrast 292, motion 6, dialogs 32, menus 4, sheets 4, each 0 findings;
+      vitest run on the new files, 12 passed, 153 passed.
+  - kind: decision
+    what: Migration 0023 was proven on the SQL harness and not applied to production.
+    why: >-
+      Production writes need the owner's word for each migration, named to him first, and it must land before
+      the deploy that reads it. INF-22 holds it with the two Meta permissions only he can add.
+    evidence: src/test/sql/publication-options.test.ts; ISSUES INF-22.
+  - kind: deviation
+    what: The owner's new request mid-turn, a master prompt for a 3D clay-morph icon, was answered inline instead of handing this task off.
+    why: >-
+      The app's rule hands the task in progress to its own session when a message about something else arrives.
+      The answer was writing alone, with no tool call, while this task was uncommitted with the UI gate running
+      in this worktree; a fresh worktree would have needed an install, a build and a new graph, and the owner's
+      standing word is to work inline.
+    evidence: the turn of 2026-11-17 evening; no session started.
+  - kind: decision
+    what: No agent or workflow was started for this.
+    why: >-
+      The owner's standing word is no agents unless he grants them, and a setting of the app is not his word.
+    evidence: the memory note subagents-only-when-granted; no Agent or Workflow call in the session.
+```
+
+## 2026-11-18 · claude/publish-options · The read of the whole diff before the pull request, and what it fixed
+
+```yaml
+entries:
+  - kind: deviation
+    what: The code-review skill's two axes were read inline, one after the other, instead of by two sub-agents.
+    why: >-
+      The skill asks for parallel sub-agents so the axes do not colour each other. The owner's standing word is
+      no reviewer agents, so the standards axis was read first and the spec axis after it, and the report keeps
+      them apart.
+    evidence: the memory notes strict-build-orders and subagents-only-when-granted.
+  - kind: mistake
+    what: A cover could be 1.5 MB while one request carries up to four covers and Next refuses a server action past 2 MB.
+    why: >-
+      The page's limit was set against Meta's 10 MB for a thumbnail and never against the limit on the path the
+      file travels. A request with an A/B test and a cover per version would have failed before our code read a
+      byte, and the window would have shown a thrown request instead of our words. ME-133.
+    evidence: >-
+      app/next.config.mjs serverActions.bodySizeLimit 2mb; limits.test.ts went red at 6065536 bytes against
+      2097152, and green at 450 KB a cover.
+  - kind: mistake
+    what: An A/B test scheduled for later was asked about every minute before it started.
+    why: >-
+      askableNow states that what Meta holds for a time is not asked about before it, and applied it to the
+      scheduled Reel only. A scheduled test is testing from the moment it is made, so a test four weeks ahead
+      would have cost forty thousand reads. ME-133.
+    evidence: >-
+      scheduler.test.ts asked 3 where 2 were due, and publish-actions.test.ts asked about a test not started,
+      both red before the fix; heldAcrossOrgs now reads tests started at once and tests whose time has come.
+  - kind: decision
+    what: A request with no answer keeps the publish window open with its words.
+    why: >-
+      The window keeps no draft, unlike the setup window, so a request lost to the network or a deploy took
+      everything typed with it to the page's error boundary. The message asks the person to check where the clip
+      went before sending again, since part of it may have gone.
+    evidence: workflows/publish/publish-dialog.tsx send; the key pub.window.noAnswer in both languages.
+  - kind: decision
+    what: The genie's picture skips a file field, guarded in code without a test.
+    why: >-
+      A file field takes no value but an empty one, and setting a name throws; today the cover field empties
+      itself after a pick, but the genie is a prop any window can take. The project runs Vitest in Node with no
+      DOM environment, and adding one for a one-line guard is not worth a dependency.
+    evidence: components/motion/genie.ts pictureOf; app/vitest.config.ts environment node.
+  - kind: decision
+    what: The four copies of the Meta id pattern became one constant, GRAPH_ID, in lib/meta/graph.ts.
+    why: >-
+      Two copies were on main and this change added two more; every file that held one already imports graph.ts,
+      the one door to Meta.
+    evidence: lib/meta/graph.ts, ab-tests.ts, covers.ts, login.ts, reels.ts.
+  - kind: rejected
+    what: Running the publish window's checks through the zod schema on the client to remove the duplicated limits.
+    why: >-
+      A client module that imports a zod schema ships zod (CLAUDE.md). Both sides already share compose.ts and
+      limits.ts, so the duplication is only the composition of the checks.
+    evidence: workflows/publish/draft.ts facebookFits and instagramFits; lib/publishing/options/schema.ts.
+```

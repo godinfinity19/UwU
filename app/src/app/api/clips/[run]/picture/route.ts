@@ -1,6 +1,7 @@
+import { isFailure } from '@/lib/action-result'
 import { fetchVideoPicture } from '@/lib/templates/content-repost/video-picture'
 
-import { isFailure, session } from '@/app/(dashboard)/engines/access'
+import { session } from '@/app/(dashboard)/engines/access'
 import { findRunRequest } from '@/app/(dashboard)/workflows/clips-access'
 
 /**

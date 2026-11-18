@@ -4,6 +4,7 @@
 //
 //   node app/scripts/lts-art/bridge.mjs info                    what the open file holds
 //   node app/scripts/lts-art/bridge.mjs piece <piece> <outDir>  every platform of hero | stack | screen, and lts-art.json
+//   node app/scripts/lts-art/bridge.mjs measure <piece>         lts-art.json alone: the plate or the timeline, nothing rendered
 //   node app/scripts/lts-art/bridge.mjs cleanup                 remove every scene and block render.py made
 //   node app/scripts/lts-art/bridge.mjs exec <file.py>          run a Python file inside Blender
 import net from 'node:net';
@@ -26,8 +27,9 @@ function commandOf([kind, a, b]) {
   if (kind === 'info') return { type: 'get_scene_info', params: {} };
   if (kind === 'exec' && a) return { type: 'execute_code', params: { code: readFileSync(a, 'utf8') } };
   if (kind === 'piece' && a && b) return { type: 'execute_code', params: { code: art(`art['render_piece'](${py(a)}, ${py(b)}, ${py(ANCHORS)})`) } };
+  if (kind === 'measure' && a) return { type: 'execute_code', params: { code: art(`art['measure'](${py(a)}, ${py(ANCHORS)})`) } };
   if (kind === 'cleanup') return { type: 'execute_code', params: { code: art(`art['cleanup']()`) } };
-  throw new Error('usage: info | piece <hero|stack|screen> <outDir> | cleanup | exec <file.py>');
+  throw new Error('usage: info | piece <hero|stack|screen> <outDir> | measure <piece> | cleanup | exec <file.py>');
 }
 
 const command = commandOf(process.argv.slice(2));

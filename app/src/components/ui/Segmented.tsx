@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useId, useRef, type KeyboardEvent } from 'react';
+import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
@@ -13,6 +13,8 @@ export type SegItem<T extends string> = {
   label: string;
   /** shown before the label by the `page` look */
   icon?: IconName;
+  /** a small picture before the label in any look (a platform's logo); decorative, the label names the tab */
+  mark?: ReactNode;
   /** rendered as a dashed outline + a hint that clicking repairs instead of filters */
   disabledReason?: string;
 };
@@ -36,48 +38,22 @@ const PAGE = {
 } as const;
 
 /**
- * One tablist implementation for the whole product (hero state preview, Ideas /
- * Plans, goal period, platform badges). Full keyboard support: ←/→/Home/End move
- * selection, the indicator is a single shared layer that slides between tabs.
+ * The tabs pattern's keys, one implementation for every tablist (this one, the publish window's platforms): ←/→
+ * (mirrored right to left), ↑/↓, Home and End move to a tab and select it, as selection follows focus here.
  */
-export function Segmented<T extends string>({
-  items,
-  value,
-  onChange,
-  label,
-  tone = 'paper',
-  look = 'filter',
-  size = 'md',
-  grow = true,
-  className,
-  panel,
-}: {
-  items: SegItem<T>[];
-  value: T;
-  onChange: (next: T) => void;
-  label: string;
-  tone?: 'paper' | 'ink';
-  look?: Look;
-  size?: 'md' | 'sm';
-  grow?: boolean;
-  className?: string;
-  /**
-   * Tabs that show a panel rather than filter a list: each tab is named `tabId(key)` and controls the panel
-   * `id`, which names itself by the selected tab (`aria-labelledby`), as the ARIA tabs pattern asks.
-   */
-  panel?: { id: string; tabId: (key: T) => string };
-}) {
-  const groupId = useId();
+export function useTabKeys<T extends string>(
+  keys: readonly T[],
+  onChange: (next: T) => void,
+): { refs: { current: (HTMLButtonElement | null)[] }; onKeyDown: (e: KeyboardEvent<HTMLButtonElement>, i: number) => void } {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const { dir: readingDir } = usePrefs();
 
   const move = (from: number, dir: 1 | -1 | 'home' | 'end') => {
-    const n = items.length;
-    const next =
-      dir === 'home' ? 0 : dir === 'end' ? n - 1 : (from + dir + n) % n;
-    const item = items[next];
-    if (!item) return;
-    onChange(item.key);
+    const n = keys.length;
+    const next = dir === 'home' ? 0 : dir === 'end' ? n - 1 : (from + dir + n) % n;
+    const key = keys[next];
+    if (key === undefined) return;
+    onChange(key);
     refs.current[next]?.focus();
   };
 
@@ -93,7 +69,7 @@ export function Segmented<T extends string>({
     const map: Record<string, 1 | -1 | 'home' | 'end'> = {
       ArrowRight: step,
       ArrowDown: 1,
-      ArrowLeft: (-step as 1 | -1),
+      ArrowLeft: -step as 1 | -1,
       ArrowUp: -1,
       Home: 'home',
       End: 'end',
@@ -103,6 +79,50 @@ export function Segmented<T extends string>({
     e.preventDefault();
     move(i, dir);
   };
+
+  return { refs, onKeyDown };
+}
+
+/**
+ * One tablist implementation for the whole product (hero state preview, Ideas /
+ * Plans, goal period, platform badges). Full keyboard support: ←/→/Home/End move
+ * selection, the indicator is a single shared layer that slides between tabs.
+ */
+export function Segmented<T extends string>({
+  items,
+  value,
+  onChange,
+  label,
+  tone = 'paper',
+  look = 'filter',
+  size = 'md',
+  grow = true,
+  caps = true,
+  className,
+  panel,
+}: {
+  items: SegItem<T>[];
+  value: T;
+  onChange: (next: T) => void;
+  label: string;
+  tone?: 'paper' | 'ink';
+  look?: Look;
+  size?: 'md' | 'sm';
+  grow?: boolean;
+  /** the `filter` look's mono capitals; off for labels that keep their own casing, such as brand names */
+  caps?: boolean;
+  className?: string;
+  /**
+   * Tabs that show a panel rather than filter a list: each tab is named `tabId(key)` and controls the panel
+   * `id`, which names itself by the selected tab (`aria-labelledby`), as the ARIA tabs pattern asks.
+   */
+  panel?: { id: string; tabId: (key: T) => string };
+}) {
+  const groupId = useId();
+  const { refs, onKeyDown } = useTabKeys(
+    items.map((item) => item.key),
+    onChange,
+  );
 
   const page = look === 'page';
   return (
@@ -123,8 +143,15 @@ export function Segmented<T extends string>({
         const itemLook = page
           ? cn(PAGE.item, active ? PAGE.on : PAGE.off)
           : cn(
-              'rounded-full font-mono uppercase tracking-wider',
-              size === 'md' ? 'px-3 py-[6px] text-mono' : 'px-2 py-[5px] text-mono-sm',
+              'flex items-center justify-center gap-1.5 rounded-full',
+              caps ? 'font-mono uppercase tracking-wider' : 'font-medium',
+              caps
+                ? size === 'md'
+                  ? 'px-3 py-[6px] text-mono'
+                  : 'px-2 py-[5px] text-mono-sm'
+                : size === 'md'
+                  ? 'px-3.5 py-[6px] text-sm'
+                  : 'px-2.5 py-[5px] text-xs',
               active ? 'font-semibold text-ink-900' : tone === 'ink' ? 'text-white/60 hover:text-white' : 'text-ink-600 hover:text-ink-900',
             );
         return (
@@ -151,6 +178,11 @@ export function Segmented<T extends string>({
               />
             ) : null}
             {page && item.icon ? <Icon name={item.icon} size={17} className="shrink-0" /> : null}
+            {item.mark ? (
+              <span aria-hidden className="grid shrink-0 place-items-center">
+                {item.mark}
+              </span>
+            ) : null}
             {item.label}
           </button>
         );

@@ -1,0 +1,381 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
+/**
+ * The scheduler at its boundary (ADR-117): an in-memory Supabase records every query, and the engine's doors and
+ * Meta's calls are stubbed (`lib/meta/*.test.ts` tests those against a fake Meta). No person is present: each
+ * promise here is one the minute keeps on its own. What platforms hold is moved in every organisation and written
+ * within its own; a Reel Meta holds for a time still to come is not asked about; the due Reels are named oldest
+ * first; the minute stops asking when its time is spent; a due Reel is sent once, never early, with what was chosen
+ * read again; and nothing is sent for a Reel whose choices or run can no longer be read.
+ */
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '99999999-9999-4999-8999-999999999999';
+const CONN = '22222222-2222-4222-8222-222222222222';
+const RUN = '77777777-7777-4777-8777-777777777777';
+const PAGE = 'a0000000-0000-4000-8000-000000000001';
+const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
+const OTHER_PAGE = 'a0000000-0000-4000-8000-000000000003';
+
+/** Test values kept in constants whose names say what they stand for (ISSUES ME-118). */
+const APP_KEY = 'app-key-for-tests';
+const PAGE_ACCESS = 'page-access';
+const THEIR_ACCESS = 'their-access';
+const SEALED_PAGE = `sealed(${PAGE_ACCESS})`;
+const SEALED_THEIRS = `sealed(${THEIR_ACCESS})`;
+const SEALED_WEBHOOK = 'sealed(webhook words)';
+
+/** The minute these tests run at, and the moments around it. */
+const NOW = Date.parse('2026-11-20T18:30:00.000Z');
+const minutesFromNow = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  seal: (plain: string): string => `sealed(${plain})`,
+  unseal: (sealed: string): string => sealed.replace(/^sealed\((.*)\)$/, '$1'),
+  engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
+  meta: {
+    publishPageReel: vi.fn(),
+    startInstagramReel: vi.fn(),
+    pageReelProgress: vi.fn(),
+    instagramContainerStatus: vi.fn(),
+    publishInstagramContainer: vi.fn(),
+    instagramPermalink: vi.fn(),
+    deleteReel: vi.fn(),
+    reelPermalink: vi.fn(),
+  },
+  tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));
+vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
+  assertPublicHttpUrl: async () => ({ ok: true }),
+}));
+vi.mock('@/lib/crypto/encryption', () => ({
+  encryptSecret: state.seal,
+  decryptSecret: state.unseal,
+}));
+vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/templates/content-repost/engine')>()),
+  askAboutRun: state.engine.askAboutRun,
+  askForClip: state.engine.askForClip,
+}));
+vi.mock('@/lib/meta/reels', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/reels')>()),
+  ...state.meta,
+}));
+vi.mock('@/lib/meta/ab-tests', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/ab-tests')>()),
+  ...state.tests,
+}));
+
+const { planPublishing } = await import('./scheduler');
+const { startScheduled } = await import('./publisher');
+
+const account = (overrides: Row = {}): Row => ({
+  id: PAGE,
+  org_id: ORG,
+  platform: 'facebook',
+  external_id: '1234',
+  name: 'Corner Shop',
+  handle: null,
+  parent_id: null,
+  token_ciphertext: SEALED_PAGE,
+  token_expires_at: null,
+  status: 'connected',
+  last_error: null,
+  connected_by: 'u-1',
+  connected_at: '2026-11-13T09:00:00.000Z',
+  updated_at: '2026-11-13T09:00:00.000Z',
+  ...overrides,
+});
+
+/** What a person chose for an Instagram Reel, kept on its row the way the publish window's schema reads it. */
+const instagramChoices = (overrides: Row = {}): Row => ({
+  caption: 'New in the shop',
+  hashtags: ['sale'],
+  shareToFeed: false,
+  collaborators: ['partner.shop'],
+  peopleTags: [],
+  coverAtMs: 2500,
+  audioName: 'Shop sounds',
+  trial: 'off',
+  aiLabel: true,
+  ...overrides,
+});
+
+const publication = (overrides: Row = {}): Row => ({
+  id: 'b0000000-0000-4000-8000-000000000001',
+  org_id: ORG,
+  account_id: PAGE,
+  run_id: RUN,
+  clip_number: 1,
+  status: 'processing',
+  external_id: '555',
+  container_id: null,
+  ab_test_id: null,
+  permalink: null,
+  caption: 'New in the shop\n\n#sale',
+  options: {},
+  scheduled_for: null,
+  error: null,
+  published_by: 'u-1',
+  created_at: '2026-11-13T10:00:00.000Z',
+  updated_at: minutesFromNow(-5),
+  published_at: null,
+  ...overrides,
+});
+
+/** A scheduled Instagram Reel the control plane holds, as the publish window left it. */
+const heldReel = (overrides: Row = {}): Row =>
+  publication({
+    account_id: INSTAGRAM,
+    status: 'scheduled',
+    external_id: null,
+    scheduled_for: minutesFromNow(-1),
+    options: { instagram: instagramChoices() },
+    ...overrides,
+  });
+
+const connection = (overrides: Row = {}): Row => ({
+  id: CONN,
+  org_id: ORG,
+  engine: 'n8n',
+  base_url: 'https://n8n.shop.example.com',
+  webhook_secret_ciphertext: SEALED_WEBHOOK,
+  status: 'connected',
+  ...overrides,
+});
+
+const rowsOf = (table: string): Row[] => state.db.tables[table] ?? [];
+const rowById = (id: string): Row | undefined => rowsOf('publications').find((row) => row.id === id);
+
+beforeEach(() => {
+  state.db = fakeDatabase();
+  state.db.user = null;
+  state.db.tables.engine_connections = [connection()];
+  state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '16', status: 'succeeded' }];
+  state.db.tables.publishing_accounts = [
+    account(),
+    account({ id: INSTAGRAM, platform: 'instagram', external_id: '17841', name: 'cornershop', handle: 'cornershop', parent_id: PAGE }),
+    account({
+      id: OTHER_PAGE,
+      org_id: OTHER_ORG,
+      external_id: '5678',
+      name: 'Someone else',
+      token_ciphertext: SEALED_THEIRS,
+    }),
+  ];
+  state.db.tables.publications = [];
+  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.tests)]) fn.mockReset();
+  state.engine.askAboutRun.mockResolvedValue({
+    ok: true,
+    value: { status: 'succeeded', finishedAt: '2026-11-13T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 5, checks: [] }], dropped: [] },
+  });
+  state.engine.askForClip.mockImplementation(async () => ({
+    ok: true,
+    value: {
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2, 3, 4, 5]));
+          controller.close();
+        },
+      }),
+      length: 5,
+    },
+  }));
+  state.meta.startInstagramReel.mockResolvedValue({ ok: true, value: { containerId: '9001', refused: [], delivered: true } });
+  state.meta.pageReelProgress.mockResolvedValue({ ok: true, value: { state: 'published', permalink: 'https://www.facebook.com/reel/555/', reason: null } });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('planPublishing', () => {
+  it('moves what platforms hold in every organisation, and writes each within its own', async () => {
+    const mine = publication();
+    const theirs = publication({ id: 'b0000000-0000-4000-8000-000000000002', org_id: OTHER_ORG, account_id: OTHER_PAGE, external_id: '556' });
+    state.db.tables.publications = [mine, theirs];
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(plan).toEqual({ asked: 2, due: [] });
+    expect(rowById(String(mine.id))).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/reel/555/' });
+    expect(rowById(String(theirs.id))).toMatchObject({ status: 'published' });
+    const theirAuth = { token: THEIR_ACCESS, appSecret: APP_KEY };
+    expect(state.meta.pageReelProgress).toHaveBeenCalledWith('556', theirAuth);
+    const writes = state.db.queries.filter((query) => query.op === 'update');
+    expect(writes.length).toBeGreaterThan(0);
+    for (const write of writes) {
+      const id = write.filters.find(([column]) => column === 'id')?.[2];
+      expect(write.filters, `update of ${String(id)}`).toContainEqual(['org_id', 'eq', rowById(String(id))?.org_id]);
+    }
+    expect(queriesBy(state.db, 'user')).toEqual([]);
+  });
+
+  it('asks nothing about a Page Reel Meta holds for a time still to come, and asks once its time has come', async () => {
+    state.db.tables.publications = [
+      publication({ id: 'b0000000-0000-4000-8000-000000000003', status: 'scheduled', external_id: '557', scheduled_for: minutesFromNow(60 * 24 * 20) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000004', status: 'scheduled', external_id: '558', scheduled_for: minutesFromNow(-2) }),
+    ];
+
+    await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(state.meta.pageReelProgress).toHaveBeenCalledTimes(1);
+    expect(state.meta.pageReelProgress).toHaveBeenCalledWith('558', expect.anything());
+  });
+
+  it('asks nothing about an A/B test that starts later, and asks about one started at once or whose time has come', async () => {
+    state.tests.readAbTest.mockResolvedValue({ ok: true, value: { winner: null } });
+    state.db.tables.publications = [
+      publication({ id: 'b0000000-0000-4000-8000-000000000011', status: 'testing', external_id: '561', ab_test_id: '7001', scheduled_for: minutesFromNow(60 * 24 * 20) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000012', status: 'testing', external_id: '562', ab_test_id: '7002', scheduled_for: minutesFromNow(-2) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000013', status: 'testing', external_id: '563', ab_test_id: '7003', scheduled_for: null }),
+    ];
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(plan).toEqual({ asked: 2, due: [] });
+    expect(state.tests.readAbTest.mock.calls.map(([testId]) => testId).sort()).toEqual(['7002', '7003']);
+  });
+
+  it('names the Instagram Reels whose time has come, the oldest first, and none still to come or held by Meta', async () => {
+    state.db.tables.publications = [
+      heldReel({ id: 'b0000000-0000-4000-8000-000000000005', scheduled_for: minutesFromNow(-2) }),
+      heldReel({ id: 'b0000000-0000-4000-8000-000000000006', scheduled_for: minutesFromNow(-10) }),
+      heldReel({ id: 'b0000000-0000-4000-8000-000000000007', scheduled_for: minutesFromNow(10) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000008', status: 'scheduled', external_id: '559', scheduled_for: minutesFromNow(-5) }),
+    ];
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(plan).toMatchObject({ due: ['b0000000-0000-4000-8000-000000000006', 'b0000000-0000-4000-8000-000000000005'] });
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('stops asking once the minute’s time is spent, the least recently asked first, and still names what is due', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    state.db.tables.publications = [
+      publication({ id: 'b0000000-0000-4000-8000-000000000009', external_id: '601', updated_at: minutesFromNow(-3) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000010', external_id: '602', updated_at: minutesFromNow(-9) }),
+      heldReel({ id: 'b0000000-0000-4000-8000-000000000011' }),
+    ];
+    let elapsed = 0;
+    state.meta.pageReelProgress.mockImplementation(async () => {
+      elapsed += 40_000;
+      return { ok: true, value: { state: 'processing', permalink: null, reason: null } };
+    });
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW, budgetMs: 25_000, clock: () => NOW + elapsed });
+
+    expect(state.meta.pageReelProgress).toHaveBeenCalledTimes(1);
+    expect(state.meta.pageReelProgress).toHaveBeenCalledWith('602', expect.anything());
+    expect(plan).toEqual({ asked: 1, due: ['b0000000-0000-4000-8000-000000000011'] });
+    expect(warned.mock.calls.flat().join(' ')).toMatch(/1 of 2/);
+  });
+
+  it('keeps moving the others when one cannot be moved, and says which in the server’s log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [
+      publication({ id: 'b0000000-0000-4000-8000-000000000012', external_id: '701', updated_at: minutesFromNow(-9) }),
+      publication({ id: 'b0000000-0000-4000-8000-000000000013', external_id: '702', updated_at: minutesFromNow(-3) }),
+    ];
+    state.meta.pageReelProgress.mockRejectedValueOnce(new Error('socket closed'));
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(plan).toEqual({ asked: 2, due: [] });
+    expect(rowById('b0000000-0000-4000-8000-000000000013')).toMatchObject({ status: 'published' });
+    expect(logged.mock.calls.flat().join(' ')).toContain('b0000000-0000-4000-8000-000000000012');
+  });
+
+  it('answers the database’s failure, so the minute is logged and the next one tries again', async () => {
+    state.db.failures.publications = { code: '08006', message: 'connection failure' };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+
+    expect(plan).toMatchObject({ ok: false });
+    expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
+  });
+});
+
+describe('startScheduled', () => {
+  it('sends a due Instagram Reel once, with what was chosen: a second delivery finds it taken', async () => {
+    const reel = heldReel();
+    state.db.tables.publications = [reel];
+
+    const first = await startScheduled(String(reel.id), APP_KEY, NOW);
+    const second = await startScheduled(String(reel.id), APP_KEY, NOW);
+
+    expect(first).toEqual({ accountId: INSTAGRAM, status: 'processing', key: null });
+    expect(second).toBeNull();
+    expect(state.meta.startInstagramReel).toHaveBeenCalledTimes(1);
+    const pageAuth = { token: PAGE_ACCESS, appSecret: APP_KEY };
+    expect(state.meta.startInstagramReel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instagramId: '17841',
+        auth: pageAuth,
+        caption: 'New in the shop\n\n#sale',
+        shareToFeed: false,
+        collaborators: ['partner.shop'],
+        coverAtMs: 2500,
+        audioName: 'Shop sounds',
+        aiLabel: true,
+      }),
+    );
+    expect(rowById(String(reel.id))).toMatchObject({ status: 'processing', container_id: '9001' });
+    expect(queriesBy(state.db, 'user')).toEqual([]);
+  });
+
+  it('never starts a Reel before its time, and reads nothing from its engine', async () => {
+    const reel = heldReel({ scheduled_for: minutesFromNow(3) });
+    state.db.tables.publications = [reel];
+
+    expect(await startScheduled(String(reel.id), APP_KEY, NOW)).toBeNull();
+
+    expect(rowById(String(reel.id))).toMatchObject({ status: 'scheduled' });
+    expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for a Reel whose kept choices no longer read, and marks it failed', async () => {
+    const reel = heldReel({ options: { instagram: instagramChoices({ caption: 42 }) } });
+    state.db.tables.publications = [reel];
+
+    const outcome = await startScheduled(String(reel.id), APP_KEY, NOW);
+
+    expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.noOptions' });
+    expect(rowById(String(reel.id))).toMatchObject({ status: 'failed', error: 'pub.err.noOptions' });
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('marks a Reel whose run can no longer be opened failed, with the reason in the server’s log only', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.engine_connections = [connection({ engine: 'make' })];
+    const reel = heldReel();
+    state.db.tables.publications = [reel];
+
+    const outcome = await startScheduled(String(reel.id), APP_KEY, NOW);
+
+    expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
+    expect(logged.mock.calls.flat().join(' ')).toContain('clips.err.notN8n');
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('reaches the account and the run only within the publication’s own organisation', async () => {
+    const reel = heldReel();
+    state.db.tables.publications = [reel];
+
+    await startScheduled(String(reel.id), APP_KEY, NOW);
+
+    const [claim, ...after] = state.db.queries;
+    expect(claim).toMatchObject({ table: 'publications', op: 'update' });
+    expect(after.length).toBeGreaterThan(0);
+    for (const query of after) expect(query.filters, `${query.op} ${query.table}`).toContainEqual(['org_id', 'eq', ORG]);
+  });
+});

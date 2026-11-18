@@ -179,10 +179,11 @@ describe('a Page Reel’s state and link', () => {
     expect(reelStateOf(PROCESSING_ERROR)).toBe('failed')
   })
 
-  it('reads Meta’s status into processing, published, draft or failed', () => {
+  it('reads Meta’s status into processing, scheduled, published, draft or failed', () => {
     expect(reelStateOf(LIVE)).toBe('published')
     expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'completed', publish_status: 'published' } })).toBe('published')
-    expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'complete', publish_status: 'scheduled' } })).toBe('processing')
+    // a scheduled Reel is held by Meta until its time, and is not up before it (ADR-117)
+    expect(reelStateOf({ video_status: 'ready', publishing_phase: { status: 'complete', publish_status: 'scheduled' } })).toBe('scheduled')
     expect(reelStateOf({ video_status: 'uploading', uploading_phase: { status: 'error' } })).toBe('failed')
     expect(reelStateOf({ video_status: 'ready', publishing_phase: { publish_status: 'draft' } })).toBe('draft')
     expect(reelStateOf({ video_status: 'processing', publishing_phase: { publish_status: 'draft' } })).toBe('processing')

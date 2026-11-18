@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { fail, type Failure } from '@/lib/action-result';
+import { fail, isFailure, type Failure } from '@/lib/action-result';
 import { decryptSecret } from '@/lib/crypto/encryption';
 import { engineFor, isEngineId, type AutomationEnginePort, type EngineCredentials, type EngineError } from '@/lib/engines';
 import { engineErrorMessage } from '@/lib/engines/errors';
@@ -38,10 +38,11 @@ export type Located = { readonly row: EngineConnectionRow; readonly adapter: Aut
 /** …and its key, decrypted for the one call that follows. */
 export type Reached = Located & { readonly creds: EngineCredentials };
 
-/** Every step below answers with what it found or why it stopped; this tells them apart. */
-export function isFailure(value: object): value is Failure {
-  return 'ok' in value && value.ok === false;
-}
+/*
+ * Every step below answers with what it found or why it stopped; `isFailure` (`lib/action-result.ts`) tells them
+ * apart. Callers import it from there: a re-export of an imported binding here broke Next's build of the server
+ * actions, which drops an import whose only uses it strips and keeps the export that names it.
+ */
 
 const idSchema = z.string().uuid();
 

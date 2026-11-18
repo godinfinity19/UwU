@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { GRAPH_VERSION, graphCall, metaOk, type MetaAuth, type MetaResult } from './graph';
+import { GRAPH_ID, GRAPH_VERSION, graphCall, metaOk, type MetaAuth, type MetaResult } from './graph';
 
 /**
  * ── Signing in with Meta, and the Pages it opens ─────────────────────────────
@@ -16,12 +16,17 @@ import { GRAPH_VERSION, graphCall, metaOk, type MetaAuth, type MetaResult } from
 /**
  * What publishing a Reel to a Page and to its Instagram account needs, and nothing kept "in case": Meta's App
  * Review asks each permission to be shown in use. `business_management` is there because, without it,
- * `/me/accounts` leaves out the Instagram account of a Page a business portfolio owns.
+ * `/me/accounts` leaves out the Instagram account of a Page a business portfolio owns. A Reel's cover and an A/B
+ * test of its versions need `pages_manage_engagement` and `pages_read_user_content` (ADR-117, the owner's word of
+ * 2026-11-17); the app's Facebook Login for Business configuration must name them too, and a Page connected before
+ * them is connected again for them.
  */
 export const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
   'pages_manage_posts',
+  'pages_manage_engagement',
+  'pages_read_user_content',
   'instagram_basic',
   'instagram_content_publish',
   'business_management',
@@ -102,18 +107,17 @@ export async function exchangeCode(input: ExchangeInput): Promise<MetaResult<Use
   return metaOk({ token: long.value.access_token, expiresAt: new Date(now.getTime() + seconds * 1000).toISOString() });
 }
 
-const NUMERIC_ID = /^[0-9]{1,30}$/;
 
 /** The most Pages read from one person: far above any real person, and a ceiling on what Meta's answer may hold. */
 const MAX_PAGES = 100;
 
 const pageSchema = z.object({
-  id: z.string().regex(NUMERIC_ID),
+  id: z.string().regex(GRAPH_ID),
   name: z.string().max(200).optional(),
   access_token: z.string().min(1).max(4096).optional(),
   tasks: z.array(z.string().max(64)).max(50).optional(),
   instagram_business_account: z
-    .object({ id: z.string().regex(NUMERIC_ID), username: z.string().max(100).optional() })
+    .object({ id: z.string().regex(GRAPH_ID), username: z.string().max(100).optional() })
     .optional(),
 });
 

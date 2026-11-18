@@ -142,39 +142,6 @@ def set_ramp(ramp, stops, dim=1.0, positions=None):
         element.color = rgba(hex_value, dim)
 
 
-def soft_shadow(name, opacity=0.6):
-    """A soft dark blob that lets the screen behind show through: the shadow a floating plate throws on a lit
-    screen, which an emissive surface cannot receive from the light itself."""
-    mat = fresh_material(name)
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    out = nodes.new('ShaderNodeOutputMaterial')
-    clear = nodes.new('ShaderNodeBsdfTransparent')
-    dark = nodes.new('ShaderNodeEmission')
-    dark.inputs['Color'].default_value = (0, 0, 0, 1)
-    coords = nodes.new('ShaderNodeTexCoord')
-    centred = nodes.new('ShaderNodeVectorMath')
-    centred.operation = 'MULTIPLY_ADD'
-    centred.inputs[1].default_value = (2, 2, 0)
-    centred.inputs[2].default_value = (-1, -1, 0)
-    links.new(coords.outputs['UV'], centred.inputs[0])
-    reach = nodes.new('ShaderNodeVectorMath')
-    reach.operation = 'LENGTH'
-    links.new(centred.outputs['Vector'], reach.inputs[0])
-    falloff = nodes.new('ShaderNodeMapRange')
-    falloff.interpolation_type = 'SMOOTHSTEP'
-    falloff.inputs['From Min'].default_value = 0.25
-    falloff.inputs['From Max'].default_value = 1.0
-    falloff.inputs['To Min'].default_value = opacity
-    falloff.inputs['To Max'].default_value = 0.0
-    links.new(reach.outputs['Value'], falloff.inputs['Value'])
-    mix = nodes.new('ShaderNodeMixShader')
-    links.new(falloff.outputs['Result'], mix.inputs['Fac'])
-    links.new(clear.outputs['BSDF'], mix.inputs[1])
-    links.new(dark.outputs['Emission'], mix.inputs[2])
-    links.new(mix.outputs['Shader'], out.inputs['Surface'])
-    return mat
-
-
 def ramp_glow(name, strength=1.0):
     """An emission whose colour runs along the panel's width (a progress bar)."""
     mat = fresh_material(name)
@@ -376,15 +343,6 @@ def triangle(scene, name, size, material, parent, z, x=0.0):
     return obj
 
 
-def floor(scene, piece):
-    mesh = bpy.data.meshes.new(f'{piece}:GEO-floor')
-    # wide enough that its far edge stays above the frame instead of drawing a horizon line through it
-    mesh.from_pydata([(-60, -60, 0), (60, -60, 0), (60, 60, 0), (-60, 60, 0)], [], [(0, 1, 2, 3)])
-    obj = link(scene, bpy.data.objects.new(f'{piece}:GEO-floor', mesh))
-    obj.is_shadow_catcher = True
-    return obj
-
-
 def aim(obj, target):
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z', 'Y').to_euler()
 
@@ -400,13 +358,14 @@ def camera(scene, piece, location, target, lens):
     return obj
 
 
-def area(scene, name, location, target, size, size_y, energy, color=(1.0, 1.0, 1.0), shadow=True):
+def area(scene, name, location, target, size, size_y, energy, color=(1.0, 1.0, 1.0)):
+    """A soft area light that casts no shadow: the pictures carry none (`lights`)."""
     data = bpy.data.lights.new(name, 'AREA')
     data.shape = 'RECTANGLE'
     data.size, data.size_y = size, size_y
     data.energy = energy
     data.color = color
-    data.use_shadow = shadow
+    data.use_shadow = False
     obj = link(scene, bpy.data.objects.new(name, data))
     obj.location = location
     aim(obj, target)
@@ -431,7 +390,6 @@ def palette(piece):
         'screen': screen(f'{piece}:MAT-screen', PLATFORMS['youtube']['screen'], coat=0.6),
         'screen_back': screen(f'{piece}:MAT-screen-back', PLATFORMS['youtube']['screen'], coat=0.04, roughness=0.55,
                               specular=0.15),
-        'shadow': soft_shadow(f'{piece}:MAT-plate-shadow'),
         'screen_card': screen(f'{piece}:MAT-screen-card', PLATFORMS['youtube']['screen'], coat=0.5),
         'speaker': glow(f'{piece}:MAT-speaker', (0.1, 0.0, 0.01, 1), 1.0),
         'speaker_back': glow(f'{piece}:MAT-speaker-back', (0.05, 0.0, 0.01, 1), 1.0),
@@ -496,20 +454,19 @@ def device(scene, piece, name, width, height, depth, radius, bezel, m, screen_ma
 
 
 def lights(scene, piece, target, reach=1.0):
-    """Product light: a soft key that casts the one shadow, a fill and a top strip that cast none, and two rim
-    strips behind in the platform's colours, which cast none either, so the floor keeps a single soft shadow."""
+    """Product light that casts no shadow at all (the owner's word of 2026-11-17: a shadow dulls the page): a soft
+    key, a fill and a top strip that shape the forms, and two rim strips behind in the platform's colours."""
     t = Vector(target)
     area(scene, f'{piece}:LGT-key', t + Vector((-2.3, -2.7, 2.9)) * reach, t, 2.0, 2.0, 430 * reach ** 2, (1.0, 0.985, 0.96))
-    area(scene, f'{piece}:LGT-fill', t + Vector((2.8, -2.4, 1.2)) * reach, t, 3.0, 3.0, 120 * reach ** 2, (0.96, 0.98, 1.0), False)
-    area(scene, f'{piece}:LGT-top', t + Vector((0.2, 0.4, 3.0)) * reach, t, 2.6, 0.5, 140 * reach ** 2, shadow=False)
-    area(scene, f'{piece}:LGT-rim-a', t + Vector((-2.0, 1.8, 1.3)) * reach, t, 0.5, 2.4, 700 * reach ** 2, shadow=False)
-    area(scene, f'{piece}:LGT-rim-b', t + Vector((1.9, 1.6, 1.1)) * reach, t, 0.5, 2.4, 700 * reach ** 2, shadow=False)
+    area(scene, f'{piece}:LGT-fill', t + Vector((2.8, -2.4, 1.2)) * reach, t, 3.0, 3.0, 120 * reach ** 2, (0.96, 0.98, 1.0))
+    area(scene, f'{piece}:LGT-top', t + Vector((0.2, 0.4, 3.0)) * reach, t, 2.6, 0.5, 140 * reach ** 2)
+    area(scene, f'{piece}:LGT-rim-a', t + Vector((-2.0, 1.8, 1.3)) * reach, t, 0.5, 2.4, 700 * reach ** 2)
+    area(scene, f'{piece}:LGT-rim-b', t + Vector((1.9, 1.6, 1.1)) * reach, t, 0.5, 2.4, 700 * reach ** 2)
 
 
 def build_hero(scene):
     piece = 'hero'
     m = palette(piece)
-    floor(scene, piece)
     cam = camera(scene, piece, (0.85, -4.6, 1.3), (-0.18, 0.2, 0.55), 102)
     wide, wide_face = device(scene, piece, f'{piece}:GEO-wide', 1.2, 0.69, 0.036, 0.05, 0.026, m, m['screen_back'])
     stand(wide, (-0.62, 0.95, 0.52), 4, 22)
@@ -523,13 +480,12 @@ def build_hero(scene):
     stand(phone, (0.22, 0.0, 0.56), 4, -26)
     speaker(scene, f'{piece}:GEO-phone-speaker', 0.404, 0.864, m['speaker'], phone_face, 1.0)
     short_ui(scene, piece, phone_face, 0.404, 0.864, m)
-    # the plate floats in front of the screen's top-left, its face square to the camera, its shadow on the screen
+    # the plate floats in front of the screen's top-left, its face square to the camera
     turn = phone.rotation_euler.to_matrix()
     corner = phone.location + turn @ Vector((-0.44 / 2 + 0.125, 0.9 / 2 - 0.13, 0.025))
     logo = plate(scene, piece, 0.2, 0.042, 0.05, m)
     logo.location = toward_camera(corner, cam, 0.22)
     logo.rotation_euler = cam.rotation_euler.copy()
-    panel(scene, f'{piece}:GEO-plate-shadow', 0.3, 0.3, 0.149, m['shadow'], phone_face, 0.0009, -0.06, 0.275)
     cam.data.dof.use_dof = True
     cam.data.dof.focus_object = phone
     cam.data.dof.aperture_fstop = 2.4
@@ -539,7 +495,6 @@ def build_hero(scene):
 def build_stack(scene):
     piece = 'stack'
     m = palette(piece)
-    floor(scene, piece)
     cam = camera(scene, piece, (0.0, -3.6, 1.55), (0.0, 0.0, 0.52), 122)
     turn = cam.rotation_euler.to_matrix()
     centre = Vector((0.03, -0.05, 0.56))
@@ -564,7 +519,6 @@ def build_stack(scene):
 def build_screen(scene):
     piece = 'screen'
     m = palette(piece)
-    floor(scene, piece)
     camera(scene, piece, (0.9, -3.9, 1.35), (0.0, 0.0, 0.43), 108)
     tab, face = device(scene, piece, f'{piece}:GEO-wide', 1.10, 0.64, 0.036, 0.048, 0.022, m, m['screen'])
     stand(tab, (0.0, 0.0, 0.44), 6, 14)
@@ -669,6 +623,51 @@ def anchor(scene, piece):
             'h': round(max(ys) - min(ys), 5), 'radius': round(radius / size, 4)}
 
 
+def ends_of(scene, obj):
+    """A flat panel's two ends along its width, through its middle, in the picture (top-left origin)."""
+    xs = [vertex.co.x for vertex in obj.data.vertices]
+    points = []
+    for x in (min(xs), max(xs)):
+        p = world_to_camera_view(scene, scene.camera, obj.matrix_world @ Vector((x, 0, 0)))
+        points.append((p.x, 1 - p.y))
+    return points
+
+
+def track_of(scene, piece):
+    """Where the long video's timeline runs in the picture and where its cuts sit along it, as fractions of the
+    picture (top-left origin) and of the line: the page runs its playhead and lights the cuts there (`art.tsx`)."""
+    track = bpy.data.objects.get(f'{piece}:UI-wide-track')
+    if track is None:
+        return None
+    scene.view_layers[0].update()
+    (x0, y0), (x1, y1) = ends_of(scene, track)
+    length2 = (x1 - x0) ** 2 + (y1 - y0) ** 2
+
+    def along(point):
+        return ((point[0] - x0) * (x1 - x0) + (point[1] - y0) * (y1 - y0)) / length2
+
+    cuts = []
+    while (cut := bpy.data.objects.get(f'{piece}:UI-wide-cut-{len(cuts)}')) is not None:
+        start, end = ends_of(scene, cut)
+        cuts.append([round(along(start), 4), round(along(end), 4)])
+    return {'x0': round(x0, 5), 'y0': round(y0, 5), 'x1': round(x1, 5), 'y1': round(y1, 5), 'cuts': cuts}
+
+
+def measured_of(scene, piece):
+    """What the page places on a piece: its plate (hero, stack), or its timeline (screen)."""
+    return anchor(scene, piece) if piece != 'screen' else track_of(scene, piece)
+
+
+def keep(piece, measured, anchors_out):
+    """A piece's measurement into the page's JSON, the other pieces' left as they are."""
+    if not anchors_out or not measured:
+        return
+    target = Path(anchors_out)
+    known = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
+    known[piece] = measured
+    target.write_text(json.dumps(known, indent=2) + '\n', encoding='utf-8')
+
+
 def run(piece, platform, out, preview=False, rebuild=False, anchors_out=None):
     scene = bpy.data.scenes.get(PREFIX + piece)
     if rebuild or scene is None or not scene.collection.all_objects:
@@ -676,19 +675,25 @@ def run(piece, platform, out, preview=False, rebuild=False, anchors_out=None):
         BUILDERS[piece](scene)
     grade(scene, piece, platform)
     render(scene, out, preview)
-    measured = anchor(scene, piece)
-    if anchors_out and measured:
-        target = Path(anchors_out)
-        known = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
-        known[piece] = measured
-        target.write_text(json.dumps(known, indent=2) + '\n', encoding='utf-8')
+    measured = measured_of(scene, piece)
+    keep(piece, measured, anchors_out)
     print(json.dumps({'piece': piece, 'platform': platform, 'out': str(out), 'anchor': measured}))
+
+
+def measure(piece, anchors_out):
+    """A piece's measurement written to the page's JSON with nothing rendered: the scene is built, measured and kept."""
+    scene = fresh_scene(piece)
+    BUILDERS[piece](scene)
+    measured = measured_of(scene, piece)
+    keep(piece, measured, anchors_out)
+    print(json.dumps({'piece': piece, 'anchor': measured}))
 
 
 JOBS = {
     'hero': tuple(PLATFORMS),
     'stack': tuple(PLATFORMS),
-    'screen': ('youtube',),  # the one-video band's source is YouTube
+    # the one-video band wears the platform shown too (the owner's word of 2026-11-17), its long video quieter
+    'screen': tuple(PLATFORMS),
 }
 
 

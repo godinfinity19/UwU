@@ -95,6 +95,7 @@ const PUBLISHING: RunPublishing = {
       status: 'published',
       permalink: 'https://www.facebook.com/reel/1',
       error: null,
+      scheduledFor: null,
       updatedAt: '2026-11-13T10:05:00.000Z',
     },
     {
@@ -105,7 +106,20 @@ const PUBLISHING: RunPublishing = {
       status: 'processing',
       permalink: null,
       error: null,
+      scheduledFor: null,
       updatedAt: '2026-11-13T10:05:00.000Z',
+    },
+    {
+      // clip 2 waits for its time on Instagram, so the list shows a scheduled one and its "Call off"
+      id: 'b0000000-0000-4000-8000-000000000003',
+      accountId: INSTAGRAM_ACCOUNT,
+      runId: MADE,
+      clipNumber: 2,
+      status: 'scheduled',
+      permalink: null,
+      error: null,
+      scheduledFor: '2026-11-20T18:30:00.000Z',
+      updatedAt: '2026-11-13T10:06:00.000Z',
     },
   ],
 };
@@ -121,8 +135,16 @@ function previewSource(): ClipsSource {
     files: (runId, n) => ({ ...clipFiles(runId, n), poster: STILL, preview: MOVING }),
     publishing: {
       read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
-      publish: async ({ accountIds }) => ok({ outcomes: accountIds.map((accountId) => ({ accountId, status: 'processing' as const, key: null })) }),
+      publish: async (request) =>
+        ok({
+          outcomes: request.accountIds.map((accountId) => ({
+            accountId,
+            status: request.when.mode === 'schedule' ? ('scheduled' as const) : ('processing' as const),
+            key: null,
+          })),
+        }),
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
+      cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
     },
     start: async () => ok({ runId: QUEUED }),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),

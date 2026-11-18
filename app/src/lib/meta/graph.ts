@@ -22,6 +22,9 @@ import { oneLine } from '@/lib/text';
  */
 
 export const GRAPH_VERSION = 'v25.0';
+
+/** A Graph API object's id as Meta writes it, digits only: a Page, a video, a container, a test. */
+export const GRAPH_ID = /^[0-9]{1,30}$/;
 const GRAPH_ORIGIN = 'https://graph.facebook.com';
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -109,10 +112,10 @@ export async function appSecretProof(token: string, appSecret: string): Promise<
 const GRAPH_PATH = /^\/[A-Za-z0-9_]+(\/[A-Za-z0-9_]+)*$/;
 
 export type GraphCall = {
-  readonly method: 'GET' | 'POST';
+  readonly method: 'GET' | 'POST' | 'DELETE';
   /** the path after the version, e.g. `/me/accounts` */
   readonly path: string;
-  /** the query of a read, the form of a write */
+  /** the query of a read or a delete, the form of a write */
   readonly params?: Readonly<Record<string, string>>;
   readonly auth?: MetaAuth;
 };
@@ -155,12 +158,49 @@ export async function graphCall<T>(call: GraphCall, schema: z.ZodType<T>): Promi
     redirect: 'manual',
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   };
-  if (call.method === 'GET') url.search = params.toString();
-  else init.body = params;
+  if (call.method === 'POST') init.body = params;
+  else url.search = params.toString();
 
   let res: Response;
   try {
+    // a read is tried again after a network failure; a write or a delete never is
     res = call.method === 'GET' ? await resilientFetch(url.toString(), init) : await fetch(url.toString(), init);
+  } catch (error) {
+    return metaFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
+  }
+  return graphAnswer(res, schema);
+}
+
+/** A file sent as a part of a multipart write: an image, never a clip (a clip goes through the resumable upload). */
+export type GraphFile = { readonly field: string; readonly name: string; readonly type: string; readonly bytes: Uint8Array };
+
+/** How long a multipart write may take: an image of a few hundred kilobytes, never a minute. */
+const MULTIPART_TIMEOUT_MS = 60_000;
+
+/**
+ * One multipart write to the Graph API: its fields, one file, and the token with its proof as fields of the same
+ * form. Never tried again, like every write.
+ */
+export async function graphMultipart<T>(
+  call: { readonly path: string; readonly fields: Readonly<Record<string, string>>; readonly file: GraphFile; readonly auth: MetaAuth },
+  schema: z.ZodType<T>,
+): Promise<MetaResult<T>> {
+  if (!GRAPH_PATH.test(call.path)) return metaFail({ kind: 'malformed', detail: 'A Graph path was not one.' });
+  const form = new FormData();
+  for (const [name, value] of Object.entries(call.fields)) form.set(name, value);
+  form.set('access_token', call.auth.token);
+  form.set('appsecret_proof', await appSecretProof(call.auth.token, call.auth.appSecret));
+  form.set(call.file.field, new Blob([call.file.bytes], { type: call.file.type }), call.file.name);
+
+  let res: Response;
+  try {
+    res = await fetch(`${GRAPH_ORIGIN}/${GRAPH_VERSION}${call.path}`, {
+      method: 'POST',
+      headers: { accept: 'application/json' },
+      body: form,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(MULTIPART_TIMEOUT_MS),
+    });
   } catch (error) {
     return metaFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
   }

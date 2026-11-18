@@ -1,0 +1,62 @@
+import { SCHEDULE_WINDOW } from './limits';
+
+/**
+ * ── The words a clip is published with, as a person types them ──────────────
+ *
+ * Pure and client-safe: the publish window checks as it is typed, and the server checks the same way before
+ * anything reaches a platform (`schema.ts`).
+ */
+
+/** A hashtag's own letters: any script, its marks, digits and the underscore. */
+const HASHTAG_BODY = /^[\p{L}\p{M}\p{N}_]{1,100}$/u;
+const HASHTAG_IN_TEXT = /#[\p{L}\p{M}\p{N}_]+/gu;
+/** An Instagram account name: letters, digits, the dot and the underscore, 30 at most. */
+const HANDLE = /^[A-Za-z0-9._]{1,30}$/;
+/** A mention starts the text or follows a space, so an address such as a@b is not one. */
+const MENTION_IN_TEXT = /(^|\s)@[A-Za-z0-9._]+/g;
+
+/** A hashtag as typed (`#Cairo`, ` مصر `) without its marks, or null when it is not one. */
+export function normalizeHashtag(raw: string): string | null {
+  const body = raw.trim().replace(/^#+/, '');
+  return HASHTAG_BODY.test(body) ? body : null;
+}
+
+/** An account name as typed (`@studio`) without its @, or null when Instagram would not take it. */
+export function normalizeHandle(raw: string): string | null {
+  const body = raw.trim().replace(/^@/, '');
+  return HANDLE.test(body) ? body : null;
+}
+
+/** How many hashtags the words hold, as Instagram counts them against its thirty. */
+export function hashtagsIn(text: string): number {
+  return text.match(HASHTAG_IN_TEXT)?.length ?? 0;
+}
+
+/** How many accounts the words mention, as Instagram counts them against its twenty. */
+export function mentionsIn(text: string): number {
+  return [...text.matchAll(MENTION_IN_TEXT)].length;
+}
+
+/** The words a platform is sent: the text, then on a line of its own every hashtag it does not already hold. */
+export function withHashtags(text: string, tags: readonly string[]): string {
+  const held = new Set((text.match(HASHTAG_IN_TEXT) ?? []).map((tag) => tag.slice(1).toLowerCase()));
+  const added: string[] = [];
+  for (const tag of tags) {
+    const key = tag.toLowerCase();
+    if (held.has(key)) continue;
+    held.add(key);
+    added.push(`#${tag}`);
+  }
+  if (added.length === 0) return text;
+  const body = text.replace(/\s+$/, '');
+  return body ? `${body}\n\n${added.join(' ')}` : added.join(' ');
+}
+
+/** What is wrong with a time a clip is scheduled for, or null when it is in the window (`SCHEDULE_WINDOW`). */
+export function scheduleProblem(atMs: number, nowMs: number): 'invalid' | 'tooSoon' | 'tooFar' | null {
+  if (!Number.isFinite(atMs)) return 'invalid';
+  const ahead = atMs - nowMs;
+  if (ahead < SCHEDULE_WINDOW.minAheadMs) return 'tooSoon';
+  if (ahead > SCHEDULE_WINDOW.maxAheadMs) return 'tooFar';
+  return null;
+}
