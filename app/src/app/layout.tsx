@@ -74,16 +74,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/*
           The persisted language, before the first paint, so an Arabic visitor
-          never sees a left-to-right frame. Only the locale cookie is read: the
-          theme / glass / wallpaper keys this script used to apply have had no
-          reader since ADR-036 and were retired with ADR-063.
+          never sees a left-to-right frame, and the dashboard's rail folded if
+          this browser folded it (`lib/rail.ts`, its key `uwu-rail`), so it never
+          opens and folds again. The theme / glass / wallpaper keys this script
+          used to apply have had no reader since ADR-036 and were retired with
+          ADR-063. Storage last: a browser that refuses it still gets its language.
         */}
         <script
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
-              "try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)rf_locale_v2=(ar|en)/);var l=m?m[1]:'en';d.lang=l;d.dir=l==='ar'?'rtl':'ltr'}catch(e){}",
+              "try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)rf_locale_v2=(ar|en)/);var l=m?m[1]:'en';d.lang=l;d.dir=l==='ar'?'rtl':'ltr';if(localStorage.getItem('uwu-rail')==='folded')d.dataset.rail='folded'}catch(e){}",
           }}
         />
       </head>

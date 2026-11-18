@@ -18,8 +18,9 @@ import type { EngineConnection } from '@/lib/workspace/types';
 import { PlatformMark, usePlatformCycle } from '@/components/platforms/PlatformTheme';
 import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { inputClass, tallInputClass } from '@/components/ui/Modal';
+import { tallInputClass } from '@/components/ui/Modal';
 import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
+import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
 
 import { clipsInstallOf, isSetUp } from '../clips-model';
@@ -288,13 +289,15 @@ function OneVideo({
                     <label htmlFor={engineId} className="text-xs font-medium text-ink-600">
                       {t('clips.add.engine')}
                     </label>
-                    <select id={engineId} value={connection.id} onChange={(event) => setChosen(event.target.value)} className={cn(inputClass, 'h-[32px] w-auto py-0 pe-8 text-sm')}>
-                      {connections.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label || ENGINE_REGISTRY[c.engine].name}
-                        </option>
-                      ))}
-                    </select>
+                    <SpringSelect
+                      id={engineId}
+                      float
+                      size="sm"
+                      className="w-auto"
+                      value={connection.id}
+                      onChange={setChosen}
+                      options={connections.map((c) => ({ value: c.id, label: c.label || ENGINE_REGISTRY[c.engine].name }))}
+                    />
                   </div>
                 ) : null}
                 <OnConnection connection={connection} linkField={linkField} onSetUp={() => setJustSetUp(true)} onProcess={onProcess} />

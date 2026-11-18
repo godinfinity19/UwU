@@ -422,49 +422,17 @@
     color: var(--ink-700);
   }
 
-  /* An on/off control (`components/ui/Switch.tsx`): a native checkbox, so it keeps its keyboard, its label and its
-     form value, drawn as a capsule. The thumb is a background, since not every browser draws a pseudo-element on an
-     input. Off, the track is ink-400, 3.3:1 against the sheet (WCAG 1.4.11); on, it is `--switch-on`, a platform's
-     own ink where a row wears one. 24 high, the smallest target WCAG 2.5.8 counts without spacing. */
-  .switch {
-    appearance: none;
-    flex-shrink: 0;
-    inline-size: 40px;
-    block-size: 24px;
-    margin: 0;
-    border-radius: 999px;
-    cursor: pointer;
-    background-color: var(--ink-400);
-    background-image: radial-gradient(circle closest-side, #ffffff calc(100% - 1px), transparent 100%);
-    background-size: 20px 20px;
-    background-repeat: no-repeat;
-    background-position: 2px 50%;
-    transition:
-      background-color var(--dur-med) var(--ease),
-      background-position var(--dur-med) var(--ease);
-  }
-  .switch:checked {
-    background-color: var(--switch-on, var(--ink-900));
-    background-position: calc(100% - 2px) 50%;
-  }
-  [dir='rtl'] .switch {
-    background-position: calc(100% - 2px) 50%;
-  }
-  [dir='rtl'] .switch:checked {
-    background-position: 2px 50%;
-  }
-  .switch:focus-visible {
-    outline: 2px solid var(--brand-600);
-    outline-offset: 3px;
-  }
-  .switch:disabled {
-    cursor: not-allowed;
-    background-color: var(--ink-200);
-  }
-  /* high contrast draws no backgrounds: the native checkbox comes back, with its state */
+  /* An on/off control (`components/ui/Switch.tsx`): a native checkbox, invisible, over a track and a knob that a
+     spring moves. Off, the track is ink-400, 3.3:1 against the sheet (WCAG 1.4.11); on, it is `--switch-on`, a
+     platform's own ink where a row wears one, the rose otherwise. High contrast draws no backgrounds: the native
+     checkbox comes back, with its state, and the picture goes. */
   @media (forced-colors: active) {
-    .switch {
+    .switch-input {
+      opacity: 1;
       appearance: auto;
+    }
+    .switch-track {
+      display: none;
     }
   }
 
@@ -607,26 +575,150 @@
       -webkit-text-fill-color: transparent;
     }
   }
-  /* An engine's own logo, no box around it (EngineMark, ADR-090): its vector file
-     is the mask and the logo's salmon is the paint, so the shape is solid, the colour is
-     ours, and the file's own colours never show. */
-  .engine-glyph {
-    display: inline-block;
-    background-image: var(--brand-mark);
-    -webkit-mask: var(--glyph) center / contain no-repeat;
-    mask: var(--glyph) center / contain no-repeat;
-  }
-  .engine-glyph-muted {
-    background-image: none;
-    background-color: var(--ink-300);
-  }
   @media (forced-colors: active) {
     .brand-mark-ink {
       background-image: none;
       -webkit-text-fill-color: currentColor;
     }
-    .engine-glyph {
-      background: CanvasText;
+  }
+
+  /* ── the rail folds (Sidebar.tsx, lib/rail.ts, ADR-124) ───────────────────────
+     DesignBookmark's Sidebar Collapse, its springs drawn as curves: each `linear()` below is the spring of
+     `side.js` (stiffness damping) stepped as its motion.js steps it, from rest to rest within a thousandth, so the
+     rail moves as the reference does and the first paint is already folded (`html[data-rail]`, set before it).
+     The width on 260 24; a name fades and slides in on 300 26, one beat (40 ms) after the one above it as the rail
+     opens and all together as it folds; the arrow turns over on 300 22. */
+  .rail {
+    --rail-width: linear(0, 0.0324, 0.1116, 0.2174, 0.3346, 0.4526, 0.564, 0.6644, 0.7516, 0.8246, 0.8839, 0.9305, 0.9657, 0.9914, 1.009, 1.0203, 1.0267, 1.0293, 1.0293, 1.0276, 1.0248, 1.0214, 1.0179, 1.0145, 1.0113, 1.0086, 1.0062, 1.0042, 1.0027, 1.0015, 1.0006, 1, 1);
+    --rail-name: linear(0, 0.0422, 0.1421, 0.2704, 0.4067, 0.5375, 0.6549, 0.7548, 0.8345, 0.8984, 0.9462, 0.9803, 1.0031, 1.0171, 1.0246, 1.0274, 1.0271, 1.0248, 1.0214, 1.0177, 1.014, 1.0106, 1.0077, 1.0053, 1.0034, 1.0019, 1.0008, 1.0001, 1);
+    --rail-turn: linear(0, 0.0508, 0.1719, 0.324, 0.4874, 0.6411, 0.7741, 0.8814, 0.9605, 1.0169, 1.0518, 1.0697, 1.0748, 1.0712, 1.0624, 1.0509, 1.0386, 1.0271, 1.0171, 1.0092, 1.0031, 0.9988, 0.9962, 0.9948, 0.9944, 0.9947, 0.9953, 0.9962, 0.9971, 0.998, 0.9987, 0.9993, 1);
+    width: 252px;
+    transition: width 534ms var(--rail-width);
+  }
+  .rail-label,
+  .rail-hide {
+    transition:
+      opacity 501ms var(--rail-name),
+      transform 501ms var(--rail-name),
+      visibility 0s;
+    transition-delay: calc(60ms + var(--i, 0) * 40ms);
+  }
+  .rail-toggle {
+    inset-inline-end: 0;
+    transition:
+      inset-inline-end 534ms var(--rail-width),
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+  }
+  .rail-toggle-turn > svg {
+    transition: transform 624ms var(--rail-turn);
+  }
+  .rail-logo,
+  .rail-person {
+    transition:
+      opacity 501ms var(--rail-name),
+      background-color var(--dur-med) var(--ease),
+      box-shadow var(--dur-med) var(--ease),
+      padding 534ms var(--rail-width);
+  }
+  .rail-dot {
+    display: none;
+  }
+  html[data-rail='folded'] .rail {
+    width: 76px;
+  }
+  html[data-rail='folded'] .rail-label,
+  html[data-rail='folded'] .rail-hide {
+    opacity: 0;
+    transform: translateX(-10px);
+    transition-delay: 0ms;
+    pointer-events: none;
+  }
+  html[data-rail='folded'][dir='rtl'] .rail-label {
+    transform: translateX(10px);
+  }
+  html[data-rail='folded'] .rail-hide {
+    visibility: hidden;
+    transition-delay: 0ms, 0ms, 501ms;
+  }
+  /* folded, the arrow takes the logo's place */
+  html[data-rail='folded'] .rail-logo {
+    opacity: 0;
+    pointer-events: none;
+  }
+  html[data-rail='folded'] .rail-toggle {
+    inset-inline-end: 6px;
+  }
+  html[data-rail='folded'] .rail-toggle-turn > svg {
+    transform: rotate(180deg);
+  }
+  /* folded, the person's plate keeps its face, centred, and lets its glass go */
+  html[data-rail='folded'] .rail-person {
+    padding-inline: 3px;
+    background-color: transparent;
+    box-shadow: none;
+    border-color: transparent;
+  }
+  html[data-rail='folded'] .rail-dot {
+    display: block;
+  }
+
+  /* ── the partners' band (Partners.tsx, ADR-124) ─────────────────────────────
+     Two runs of the same logos side by side, moved by half the track's width, so the second run takes the first's
+     place without a seam; in Arabic the row starts at the right and moves the other way. Grey until pointed at; the
+     band stops under a pointer. Nothing in it is glass, so the logos' opacity is theirs to change (ADR-089). Under
+     reduced motion it stands still: one run, wrapped and centred, and the faded edges go. */
+  .partner-band {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
+  }
+  .partner-band-track {
+    animation: partner-band 42s linear infinite;
+  }
+  [dir='rtl'] .partner-band-track {
+    animation-name: partner-band-rtl;
+  }
+  .partner-band:hover .partner-band-track {
+    animation-play-state: paused;
+  }
+  .partner-band-logo {
+    filter: grayscale(1);
+    opacity: 0.6;
+    transition:
+      filter var(--dur-med) var(--ease),
+      opacity var(--dur-med) var(--ease);
+  }
+  .partner-band-logo:hover {
+    filter: none;
+    opacity: 1;
+  }
+  @keyframes partner-band {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes partner-band-rtl {
+    to {
+      transform: translateX(50%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .partner-band {
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+    .partner-band-track {
+      animation: none;
+      width: 100%;
+      justify-content: center;
+    }
+    .partner-band-run {
+      flex-wrap: wrap;
+      justify-content: center;
+      flex-shrink: 1;
+    }
+    .partner-band-run + .partner-band-run {
+      display: none;
     }
   }
 

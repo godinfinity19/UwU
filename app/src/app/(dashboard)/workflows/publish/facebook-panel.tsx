@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence } from 'framer-motion';
 import { useId, useMemo, useState } from 'react';
 
 import { tagOf } from '@/lib/i18n';
@@ -10,8 +11,8 @@ import { COUNTRY_CODES, type CountryCode } from '@/lib/publishing/options/countr
 import { AB_GOALS, FACEBOOK, type AbGoal } from '@/lib/publishing/options/limits';
 import type { AbVersion, FacebookOptions } from '@/lib/publishing/options/types';
 import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
-import { inputClass } from '@/components/ui/Modal';
+import { SpringSelect } from '@/components/ui/SpringSelect';
+import { TagChip } from '@/components/ui/TagChip';
 
 import { Advanced } from './advanced';
 import { PictureSlot } from './cover';
@@ -100,41 +101,26 @@ function CountriesField({ values, onChange }: { values: readonly CountryCode[]; 
       </div>
       {values.length > 0 ? (
         <ul className="mb-2 flex flex-wrap gap-1.5">
-          {values.map((code) => (
-            <li key={code} className="inline-flex items-center gap-0.5 rounded-full border border-ink-150 bg-white py-0.5 pe-0.5 ps-2.5 text-xs font-medium text-ink-800">
-              <bdi>{nameOf(code)}</bdi>
-              <button
-                type="button"
-                onClick={() => onChange(values.filter((held) => held !== code))}
-                aria-label={t('pub.f.remove', { name: nameOf(code) })}
-                className="grid size-6 place-items-center rounded-full text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-100 hover:text-ink-900"
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </li>
-          ))}
+          <AnimatePresence initial={false}>
+            {values.map((code) => (
+              <TagChip key={code} removeLabel={t('pub.f.remove', { name: nameOf(code) })} onRemove={() => onChange(values.filter((held) => held !== code))}>
+                {nameOf(code)}
+              </TagChip>
+            ))}
+          </AnimatePresence>
         </ul>
       ) : null}
-      <select
+      <SpringSelect<CountryCode>
         id={id}
         value=""
+        placeholder={t('pub.f.countriesAdd')}
         disabled={full}
         aria-describedby={hintId}
-        onChange={(event) => {
-          const picked = names.find((entry) => entry.code === event.target.value);
-          if (picked && !values.includes(picked.code)) onChange([...values, picked.code]);
+        onChange={(code) => {
+          if (!values.includes(code)) onChange([...values, code]);
         }}
-        className={inputClass}
-      >
-        <option value="">{t('pub.f.countriesAdd')}</option>
-        {names
-          .filter((entry) => !values.includes(entry.code))
-          .map((entry) => (
-            <option key={entry.code} value={entry.code}>
-              {entry.name}
-            </option>
-          ))}
-      </select>
+        options={names.filter((entry) => !values.includes(entry.code)).map((entry) => ({ value: entry.code, label: entry.name }))}
+      />
       <p id={hintId} className="mt-1.5 text-xs text-ink-600">
         {full ? t('pub.f.tag.full') : t('pub.f.countriesHint')}
       </p>

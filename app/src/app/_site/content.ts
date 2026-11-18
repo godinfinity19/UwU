@@ -178,8 +178,6 @@ export type SiteCopy = {
     lede: string;
     more: string;
     /** the grants that ask for attribution, and the other programs */
-    grants: string;
-    others: string;
     categories: Record<PartnerCategory, string>;
     standing: Record<Standing, string>;
     program: string;
@@ -409,8 +407,6 @@ const EN: SiteCopy = {
     title: 'Built with the support of companies we admire.',
     lede: 'These companies back UwUMat9 through their startup programs. Each one says what it makes and where it stands with the product today.',
     more: 'All partners',
-    grants: 'Startup grants',
-    others: 'Startup programs',
     categories: { voice: 'Voice', spatial: '3D', ai: 'AI', data: 'Data', support: 'Customer service' },
     standing: { build: 'We build with it', planned: 'Planned', program: 'Program member', inProduct: 'In UwUMat9' },
     program: 'Program',
@@ -656,8 +652,6 @@ const AR: SiteCopy = {
     title: 'نبني بدعم شركات نقدّر عملها.',
     lede: 'تدعم هذه الشركات UwUMat9 ببرامجها للشركات الناشئة. يقول كل منها ماذا تصنع، وأين تقف من المنتج اليوم.',
     more: 'كل الشركاء',
-    grants: 'منح الشركات الناشئة',
-    others: 'برامج الشركات الناشئة',
     categories: { voice: 'الصوت', spatial: 'ثلاثي الأبعاد', ai: 'الذكاء الاصطناعي', data: 'البيانات', support: 'خدمة العملاء' },
     standing: { build: 'نبني به', planned: 'مخطط', program: 'عضو في البرنامج', inProduct: 'في UwUMat9' },
     program: 'البرنامج',

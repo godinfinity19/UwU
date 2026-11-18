@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 
 import { cn } from '@/lib/cn';
 import { EASE } from '@/lib/motion';
@@ -110,12 +110,13 @@ export function UserCard({
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn(
-          'glass-tile group/plate flex w-full items-center gap-3 rounded-card p-[10px] text-start',
+          // folded (the rail's `.rail-person`), the plate keeps its face and lets its glass go
+          'rail-person glass-tile group/plate flex w-full items-center gap-3 rounded-card p-[10px] text-start',
           'transition-[background-color,box-shadow] duration-240 ease-brand hover:bg-white/80',
         )}
       >
         <PersonMark name={userName} url={avatarUrl} size={38} />
-        <span className="min-w-0 flex-1">
+        <span className="rail-label min-w-0 flex-1" style={{ '--i': 1 } as CSSProperties}>
           <span className="block truncate text-body font-semibold leading-tight text-ink-900">{userName}</span>{' '}
           <span className="mt-[2px] flex items-center gap-[6px]">
             <Icon name={ROLE_ICON[role]} size={11} className="shrink-0 text-brand-600" />
@@ -123,11 +124,13 @@ export function UserCard({
           </span>
           <span className="sr-only"> — {t('nav.account')}</span>
         </span>
-        <Icon
-          name="chevron-down"
-          size={12}
-          className={cn('shrink-0 text-ink-400 transition-transform duration-240 ease-brand', open && 'rotate-180')}
-        />
+        <span className="rail-label shrink-0" style={{ '--i': 1 } as CSSProperties}>
+          <Icon
+            name="chevron-down"
+            size={12}
+            className={cn('text-ink-400 transition-transform duration-240 ease-brand', open && 'rotate-180')}
+          />
+        </span>
       </button>
 
       <AnimatePresence>

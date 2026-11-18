@@ -848,6 +848,7 @@ const en = {
   'pub.f.hashtags': 'Hashtags',
   'pub.f.hashtagsAdd': 'Add a hashtag, then press Enter',
   'pub.f.count': '{n} of {max}',
+  'pub.f.cut': 'The text reached its limit; what came after it was left out.',
   'pub.f.mentionsCount': '{n} of {max} mentions',
   'pub.f.remove': 'Remove {name}',
   'pub.f.cover.auto': '{platform} chooses',
@@ -1332,6 +1333,8 @@ const en = {
   'rail.engines.on.one': '1 engine online',
   'rail.engines.off': 'No engine online',
   'rail.engines.cta': 'Manage engines',
+  'rail.fold': 'Fold the menu',
+  'rail.unfold': 'Open the menu',
 
   /* ── a11y ─────────────────────────────────────────────────────────────── */
   'a11y.navigate': 'Navigate',
@@ -2316,6 +2319,7 @@ const ar = {
   'pub.f.hashtags': 'الوسوم',
   'pub.f.hashtagsAdd': 'أضف وسمًا ثم اضغط «Enter»',
   'pub.f.count': '{n} من {max}',
+  'pub.f.cut': 'وصل النص إلى حدّه، ولم يُكتب ما بعده.',
   'pub.f.mentionsCount': '{n} من {max} إشارة',
   'pub.f.remove': 'احذف {name}',
   'pub.f.cover.auto': 'تختاره {platform}',
@@ -2807,6 +2811,8 @@ const ar = {
   'rail.engines.on.many': '{n} محرّكًا متصلًا',
   'rail.engines.off': 'لا محرّك متصل',
   'rail.engines.cta': 'إدارة المحرّكات',
+  'rail.fold': 'طيّ القائمة',
+  'rail.unfold': 'فتح القائمة',
 
   'a11y.navigate': 'التنقّل',
   'a11y.language': 'اللغة',

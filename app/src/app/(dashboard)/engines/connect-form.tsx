@@ -12,6 +12,7 @@ import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
 import { EngineMark } from '@/components/ui/EngineMark';
 import { Field, inputClass, Modal } from '@/components/ui/Modal';
+import { SpringSelect } from '@/components/ui/SpringSelect';
 
 import { connectEngine } from './actions';
 
@@ -141,13 +142,7 @@ function AddressField({ engine }: { engine: BuiltEngineId }) {
       {input.kind === 'url' ? (
         <input name="base_url" type="url" required inputMode="url" placeholder={input.placeholder} dir="ltr" className={inputClass} />
       ) : (
-        <select name="base_url" required defaultValue={makeZoneUrl(MAKE_ZONES[0])} dir="ltr" className={inputClass}>
-          {MAKE_ZONES.map((zone) => (
-            <option key={zone} value={makeZoneUrl(zone)}>
-              {zone}
-            </option>
-          ))}
-        </select>
+        <SpringSelect name="base_url" defaultValue={makeZoneUrl(MAKE_ZONES[0])} dir="ltr" options={MAKE_ZONES.map((zone) => ({ value: makeZoneUrl(zone), label: zone }))} />
       )}
     </Field>
   );

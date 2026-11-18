@@ -70,7 +70,8 @@ export const PARTNERS: readonly Partner[] = [
       ar: 'نماذج صوت لحظية. يحوّل Sonic النص إلى كلام طبيعي بسرعة تكفي لمحادثة حيّة.',
     },
     withUs: NOT_YET,
-    logo: null,
+    // cartesia.ai/brand, cartesia-logo-primary.svg
+    logo: { src: '/brand/partners/cartesia.svg', width: 579, height: 83 },
     featured: true,
   },
   {
@@ -104,7 +105,8 @@ export const PARTNERS: readonly Partner[] = [
       ar: 'صوت بالذكاء الاصطناعي: كلام قريب من الحقيقي، واستنساخ أصوات، ودبلجة بعشرات اللغات.',
     },
     withUs: NOT_YET,
-    logo: null,
+    // elevenlabs.io/brand, elevenlabs-logo-black.svg
+    logo: { src: '/brand/partners/elevenlabs.svg', width: 694, height: 90 },
     featured: true,
   },
   {
@@ -124,7 +126,8 @@ export const PARTNERS: readonly Partner[] = [
       en: 'We build UwUMat9 with Claude: its code, its reviews and its words in both languages.',
       ar: 'نبني UwUMat9 مستعينين بنماذج Claude: في الكود والمراجعات والكلام باللغتين.',
     },
-    logo: null,
+    // anthropic.com, the wordmark its own header draws
+    logo: { src: '/brand/partners/anthropic.svg', width: 570, height: 64 },
     featured: false,
   },
   {
@@ -144,7 +147,8 @@ export const PARTNERS: readonly Partner[] = [
       en: 'Planned as the store for run history once runs outgrow one database.',
       ar: 'مخطط لها أن تحفظ سجل التشغيلات حين يكبر عن قاعدة بيانات واحدة.',
     },
-    logo: null,
+    // clickhouse.com, the wordmark its own header draws
+    logo: { src: '/brand/partners/clickhouse.svg', width: 135, height: 40 },
     featured: false,
   },
   {
@@ -161,7 +165,8 @@ export const PARTNERS: readonly Partner[] = [
       ar: 'منصة بثّ بيانات مبنية على Apache Kafka، تنقل الأحداث بين الأنظمة لحظة وقوعها.',
     },
     withUs: NOT_YET,
-    logo: null,
+    // confluent.io, the wordmark its own header draws
+    logo: { src: '/brand/partners/confluent.svg', width: 175, height: 36 },
     featured: false,
   },
   {
@@ -178,7 +183,8 @@ export const PARTNERS: readonly Partner[] = [
       ar: 'منصة لخدمة العملاء، ومعها Fin، وكيل ذكاء اصطناعي يجيب العملاء.',
     },
     withUs: NOT_YET,
-    logo: null,
+    // intercom.com, the wordmark its own header draws
+    logo: { src: '/brand/partners/intercom.svg', width: 620, height: 102 },
     featured: false,
   },
   {
@@ -200,8 +206,21 @@ export const PARTNERS: readonly Partner[] = [
   },
 ];
 
-/** The grants that ask for attribution, first on the page and the only ones the landing shows as cards. */
+/** The grants that ask for attribution, first on the partners page. */
 export const FEATURED_PARTNERS: readonly Partner[] = PARTNERS.filter((partner) => partner.featured);
+
+/**
+ * The area every logo in the landing's band is drawn at (px²), not one height: a long wordmark and a compact one then
+ * weigh the same to the eye, which is what makes a band of logos read as equal sizes (ADR-124).
+ */
+export const BAND_LOGO_AREA = 2600;
+
+/** A logo's drawn size in the band, at the band's one area, from its own proportions. */
+export function bandSize(logo: PartnerLogo): { width: number; height: number } {
+  const ratio = logo.width / logo.height;
+  const height = Math.sqrt(BAND_LOGO_AREA / ratio);
+  return { width: Math.round(height * ratio), height: Math.round(height) };
+}
 
 /** The partners a filter shows, in the page order. */
 export function partnersIn(category: PartnerCategory | 'all'): readonly Partner[] {

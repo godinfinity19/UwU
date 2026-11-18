@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ARABIC_LETTER } from '@/test/script'
 
-import { FEATURED_PARTNERS, PARTNER_CATEGORIES, PARTNERS, partnersIn } from './partners'
+import { BAND_LOGO_AREA, FEATURED_PARTNERS, PARTNER_CATEGORIES, PARTNERS, bandSize, partnersIn } from './partners'
 
 /**
  * The partners the site names (ADR-123). Each promise is one a partner's reviewer checks, or one the law asks: the
@@ -40,8 +40,21 @@ describe('the partners', () => {
   it('wear a logo only from a file the project holds, and their name in type until then', () => {
     for (const partner of PARTNERS) {
       if (partner.logo === null) continue
-      expect(partner.logo.src, partner.id).toMatch(/^\/brand\/partners\//)
-      expect(existsSync(join(APP, 'public', partner.logo.src)), partner.id).toBe(true)
+      expect(partner.logo.src, partner.id).toMatch(/^\/brand\/partners\/[a-z0-9-]+\.svg$/)
+      const file = join(APP, 'public', partner.logo.src)
+      expect(existsSync(file), partner.id).toBe(true)
+      // drawn by the browser as a picture, a file that could run anything is refused
+      expect(readFileSync(file, 'utf8'), partner.id).not.toMatch(/<script|<foreignObject|href=["'](?!#)|\son[a-z]+=|url\((?!["']?#)/i)
+    }
+  })
+
+  it('weigh the same in the landing band: one area each, inside its slot', () => {
+    for (const partner of PARTNERS) {
+      if (partner.logo === null) continue
+      const { width, height } = bandSize(partner.logo)
+      expect(Math.abs(width * height - BAND_LOGO_AREA) / BAND_LOGO_AREA, partner.id).toBeLessThan(0.05)
+      // the slot is 192 wide (`w-48`); a logo keeps 16 either side of it
+      expect(width, partner.id).toBeLessThanOrEqual(160)
     }
   })
 

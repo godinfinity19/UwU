@@ -31,6 +31,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 import { StatusPill, Tag } from '@/components/ui/Pill';
 import { Segmented, type SegItem } from '@/components/ui/Segmented';
+import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
 import { cn } from '@/lib/cn';
 
@@ -194,6 +195,9 @@ function CountTile({ icon, label, value }: { icon: IconName; label: string; valu
   );
 }
 
+/** The engine filter's "every engine": a value no connection id can take (connection ids are UUIDs). */
+const ALL = 'all';
+
 /** The row of choices above the list: status, engine, order and a search. Each narrows the list in place. */
 function Filters({
   filter,
@@ -222,7 +226,6 @@ function Filters({
   const engineId = useId();
   const sortId = useId();
   const items: SegItem<ProcessingFilter>[] = PROCESSING_FILTERS.map((key) => ({ key, label: key === 'all' ? t('runs.filter.all') : t(`runs.status.${key}`) }));
-  const select = cn(inputClass, 'h-[32px] w-auto min-w-0 max-w-[14rem] py-0 pe-8 text-sm');
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-ink-900/[0.07] px-5 py-3">
       <Segmented value={filter} onChange={onFilter} items={items} label={t('runs.col.status')} size="sm" grow={false} />
@@ -231,27 +234,30 @@ function Filters({
           <label htmlFor={engineId} className="whitespace-nowrap text-xs font-medium text-ink-600">
             {t('runs.engine.label')}
           </label>
-          <select id={engineId} value={connectionId ?? ''} onChange={(event) => onConnection(event.target.value || null)} className={select}>
-            <option value="">{t('runs.engine.all')}</option>
-            {connections.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label || ENGINE_REGISTRY[c.engine].name}
-              </option>
-            ))}
-          </select>
+          <SpringSelect
+            id={engineId}
+            float
+            size="sm"
+            className="w-auto max-w-[14rem]"
+            value={connectionId ?? ALL}
+            onChange={(next) => onConnection(next === ALL ? null : next)}
+            options={[{ value: ALL, label: t('runs.engine.all') }, ...connections.map((c) => ({ value: c.id, label: c.label || ENGINE_REGISTRY[c.engine].name }))]}
+          />
         </div>
       ) : null}
       <div className="flex items-center gap-2">
         <label htmlFor={sortId} className="whitespace-nowrap text-xs font-medium text-ink-600">
           {t('runs.sort.label')}
         </label>
-        <select id={sortId} value={sort} onChange={(event) => onSort(event.target.value === 'started' ? 'started' : 'updated')} className={select}>
-          {PROCESSING_SORTS.map((key) => (
-            <option key={key} value={key}>
-              {t(`runs.sort.${key}`)}
-            </option>
-          ))}
-        </select>
+        <SpringSelect<ProcessingSort>
+          id={sortId}
+          float
+          size="sm"
+          className="w-auto"
+          value={sort}
+          onChange={onSort}
+          options={PROCESSING_SORTS.map((key) => ({ value: key, label: t(`runs.sort.${key}`) }))}
+        />
       </div>
       <div className="relative min-w-[min(100%,14rem)] flex-1">
         <Icon name="search" size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500" />
