@@ -1,5 +1,15 @@
 # Legal text for publishing to YouTube, TikTok, Snapchat, X and Pinterest — draft
 
+> **Status (2026-11-18, later): written into the pages at the owner's word («اكتبه في الموقع» was his reply to
+> "write it on the site as drafted"), on `claude/publish-youtube-tiktok`, live with the deploy of pull requests 35
+> and 36 (ISSUES `PRD-24`).** Beyond this draft, and named to him: the same facts in privacy section 1 and terms
+> section 2, a sentence on cookies in privacy section 2 that points to the cookie policy, the cookie policy's rows for
+> the cookies publishing sets (missing since 2026-11-14, `ME-140`), and the FAQ's exception. Three small wording
+> changes: "publishing accounts' tokens" in section 6 (refresh tokens are sealed too), each revoke-page address shown
+> with its `https://`, and in Arabic that address ends its sentence, isolated left to right, instead of sitting in
+> parentheses. `app/src/app/(site)/legal-pages.test.tsx` holds the pages to the code. What follows is the draft as
+> it was approved.
+>
 > **Status (2026-11-18): a draft for the owner's approval. Nothing here is on the site.** It is written into
 > `app/src/app/(site)/privacy/page.tsx`, `data-deletion/page.tsx` and `terms/page.tsx` only at his word, and it
 > ships **before or with** the deploy of pull request 36 (ISSUES `PRD-24`, `INF-23`; the lesson of `ME-102`).

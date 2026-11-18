@@ -8521,3 +8521,77 @@ entries:
       choose what code changes. The docs commits wait for the next real code commit and go out with it.
     evidence: ISSUES section 3, the graphify and push-gate row.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · The legal text on the pages, what the draft missed, and a test that holds them to the code
+
+```yaml
+entries:
+  - kind: decision
+    what: Wrote the approved draft into the privacy, data-deletion and terms pages in both languages, at the owner's word.
+    why: >-
+      The deploy of pull request 36 would make the privacy page's sentence that UwUMat9 does not connect to TikTok or
+      YouTube false, and YouTube's API Services policies ask four things of the privacy policy and one of the terms;
+      ME-102 is why the words ship before or with that deploy, never after it.
+    evidence: d91dfd4; the owner's reply to "write it on the site as drafted" was to write it.
+  - kind: deviation
+    what: Wrote five things the draft did not have, each the same facts he approved, and named each to him.
+    why: >-
+      Left alone, privacy section 1 and terms section 2 would describe a product that publishes to Facebook only, the
+      privacy policy's cookie sentence would list three cookies, the cookie policy would keep promising every cookie
+      while missing seven, and the FAQ would name two platforms. Each is a restatement, so he can take any of them back
+      without losing the rest.
+    evidence: privacy/page.tsx sections 1 and 2, terms/page.tsx section 2, cookies-view.tsx COOKIE_ROWS, _site/faq.ts.
+  - kind: mistake
+    what: The draft read the privacy and deletion pages only, and the cookie policy had missed the two Meta cookies since 2026-11-14.
+    why: >-
+      Which legal pages publishing touches was answered from the pages that named platforms, not from what the code
+      sets; uwu_meta_state and uwu_meta_pick went to production with ADR-108 and the cookie policy never changed, and
+      pull request 36 adds five more. ME-140.
+    evidence: every cookie the code sets, read from jar.set and SIGN_IN_COOKIE; cookies-view.tsx listed four.
+  - kind: decision
+    what: A test holds the legal pages to the code, from the platform registry, the sign-in providers and the cookie names.
+    why: >-
+      Every miss in this chapter, ME-102, ME-138 and ME-140, was the legal text drifting from code that changed. A
+      platform flipped to built, a revoke written or a cookie added now fails the suite until its words are written.
+    evidence: app/src/app/(site)/legal-pages.test.tsx, 6 tests, all six red before the words were written.
+  - kind: measurement
+    what: Six deliberate breaks each made one test fail, and the restored tree passed all six.
+    why: >-
+      A test that cannot go red proves nothing. The breaks were LinkedIn flipped to built, Pinterest given a revoke, the
+      pick cookie renamed, X dropped from the Arabic withdrawal sentence, the YouTube link dropped from the Arabic
+      terms, and Pinterest dropped from the English publishing item.
+    evidence: sed on each file, one failed test per break, restored from git or a scratch copy, git status as before.
+  - kind: rejected
+    what: Exporting the pages' prose constants for the test, and asserting the links against a constant in the code.
+    why: >-
+      An App Router page file may export only Next's own names, so the test reads what the page hands its reader, as
+      the about page's test does. The expected addresses come from YouTube's policy text, a source independent of the
+      code under test, so the test cannot pass by repeating the code.
+    evidence: about/page.test.tsx and its prose helper; developers.google.com/youtube/terms/developer-policies, III.A.
+  - kind: mistake
+    what: Wrote Google's revoke page as the link's own words, assuming Chrome breaks an address at its slashes.
+    why: >-
+      It does not. With no break opportunity the address is one word, and the UI gate measured the privacy page at
+      450 pixels in a 390 pixel window in English and 445 in Arabic; one rule on the legal prose's links wraps any
+      such address. ME-141.
+    evidence: the pages group on a fresh build, two findings on /privacy at 390; overflow-wrap anywhere on .legal-prose a.
+  - kind: measurement
+    what: The same run's two contrast findings, the language switcher on the Arabic privacy page at 390, went with the overflow.
+    why: >-
+      They were the switcher measured over ground the too-wide page had moved under it, not a colour that changed;
+      the contrast group was run again on the rebuilt site to prove it rather than assume it.
+    evidence: contrast group, 2 findings on /privacy ar 390 before the wrap rule, none after.
+  - kind: decision
+    what: In Arabic the revoke page's address ends its sentence, isolated left to right, instead of sitting in parentheses.
+    why: >-
+      A long left-to-right address inside right-to-left parentheses can throw its closing bracket to the wrong side;
+      an element with dir set is a bidi isolate, so the address reads whole and the full stop lands where Arabic puts
+      it.
+    evidence: privacy/page.tsx section 5, the anchor with dir ltr.
+  - kind: measurement
+    what: On the rebuilt site the UI gate's pages group, 584 checks, and contrast group, 292, found nothing.
+    why: >-
+      A long address in a narrow reading column can widen a phone's page, and new words can sit on a colour they were
+      never measured on; the gate measures every page at four widths in both languages, on a fresh build.
+    evidence: UI_CHECK_ONLY pages, then contrast, against next start on port 3100 built with ui.yml's placeholders.
+```
