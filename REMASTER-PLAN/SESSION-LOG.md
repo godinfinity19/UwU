@@ -8676,3 +8676,125 @@ entries:
       commit carries it (ME-139), so they are committed and named to the owner, not pushed by force.
     evidence: claude/production-2026-11-18 from origin/main, 052f0a0 cherry-picked as 491a1f9.
 ```
+
+## 2026-11-18 · claude/publish-window-redesign · One stamp, the publish and clips windows redrawn, a sending shown as it goes, and a genie measured twice
+
+```yaml
+entries:
+  - kind: decision
+    what: Named a kind for every corner and edge, removed the steps without one from the scale, and wrote a test that reads every class.
+    why: >-
+      The owner called the drift between parts of one area the worst fault in the design. A rule kept by eye had
+      already drifted to a 14 beside a 16 on two tiles of one size and to sheets of 20, 24 and 28; only a script
+      that fails keeps it.
+    evidence: >-
+      src/test/stamp.test.ts, red on 17 classes in 11 files before the sweep; tailwind.config.ts borderRadius;
+      commit 4d31781.
+  - kind: rejected
+    what: One fixed corner for every icon tile.
+    why: >-
+      A tile of 56 with the corner of a tile of 36 is a different shape. A corner of about a third of the side keeps
+      one shape at every size, so the two 48 px tiles of one page were made alike at 16, not forced to 12.
+    evidence: app/_site/IconTile.tsx sizes; add-content.tsx TitleTile and StepTile.
+  - kind: decision
+    what: The window sends one request for each account and shows the share of accounts that have answered.
+    why: >-
+      He asked for a progress in step with what really happens. One request for every account can only be shown
+      with a bar on a timer, which says nothing true, and one account's two minutes would hide another's refusal.
+    evidence: send-model.ts perAccount and its tests; send-progress.tsx; ADR-122 item 7.
+  - kind: rejected
+    what: Keeping the cover in the publication's row, or on the customer's server, in this chapter.
+    why: >-
+      A row keeps no image by design (migration 0023, 16 KB of options). A place in the run's folder changes the
+      template's one n8n workflow and the media service, which he reviews himself; so the cover is kept in the
+      page's memory and the rest is put to him as a decision.
+    evidence: cover-shelf.ts; ISSUES PRD-32.
+  - kind: mistake
+    what: Two askers used one video at once, and the strip of frames in the cover step never arrived.
+    why: >-
+      The second asker found the video mid-seek, read it as not loaded and waited for loadeddata, which a video
+      says once in its life. I had treated the element as if only one caller could want it.
+    evidence: image.test.ts with a fake video, red first; seekTo now answers within 8 seconds; ISSUES ME-143.
+  - kind: mistake
+    what: Cut what the genie paints before measuring where its time went.
+    why: >-
+      I assumed raster. CDP metrics showed 664 to 727 ms of style recalculation, because every strip held a whole
+      copy of the window; the painting was never the cost.
+    evidence: scripts/genie-measure.mjs; ADR-122 context; ISSUES ME-144.
+  - kind: mistake
+    what: Judged the motion from a throttled browser, and wrote a smoothing that depended on the frame count.
+    why: >-
+      The MCP Playwright browser and the built-in pane draw about once a second while hidden, so mid-motion
+      screenshots were wrong and I blamed hot reload. The first clamp of the step played the genie in slow motion
+      wherever frames stay rare.
+    evidence: document.visibilityState hidden in both; genieClock and its tests; ISSUES ME-145.
+  - kind: measurement
+    what: On the build that ships, an opening draws 33 to 34 frames with no gap over 33 ms, and a closing 28 to 30 with none over 17.
+    why: >-
+      The owner's words were that the genie catches. A number from next start, in a Chrome of its own at 1440 by
+      900, is what can be said to him; the earlier numbers came from a development build.
+    evidence: node scripts/genie-measure.mjs against the gate's server on port 3100, five runs.
+  - kind: measurement
+    what: A browser just started stalls once, 367 to 383 ms three frames into its first opening, and not after the page loads again.
+    why: >-
+      It decides what to mend. No long task, and the script and style time of a smooth opening, put the stall in
+      the browser's graphics process; a second and third load in the same browser did not stall, so it is paid
+      once per browser, not once per page.
+    evidence: a throwaway probe with a longtask observer and Performance.getMetrics, three page loads in one browser; deleted after.
+  - kind: decision
+    what: The genie's clock may fall one stall behind the wall, 420 ms where it was 160.
+    why: >-
+      At 160 the clock caught the stall up at once and the opening jumped over a third of itself. A pause near the
+      button is forgiven by the eye and a jump is not; a slow screen still ends the motion within the allowance.
+    evidence: genie.test.ts, red at 223 ms where one step is 34; the cold first opening draws 31 to 33 frames, was 16 to 17; commit a4d0f5b.
+  - kind: rejected
+    what: Warming the graphics path with an invisible warped element after the page loads.
+    why: >-
+      It is a guess about which shader a browser compiles, it could not be shown to remove the stall, and the stall
+      is paid once per browser. Recorded as a way out if he notices it.
+    evidence: ISSUES W-115.
+  - kind: mistake
+    what: Read the dialogs gate as proof that the sending's overlay was sound, when the gate never pressed Tab.
+    why: >-
+      The gate checked that focus was inside a dialog as it opened and came back when it closed. The overlay made
+      the window's parts inert, and the trap's question about the last control of its list then never said yes.
+    evidence: the new walk was red on four cases, one of them a leak older than this work; lib/tab-stops.ts; ISSUES ME-147.
+  - kind: decision
+    what: Mended the trap in the shared hook and added the walk to the gate for every modal dialog.
+    why: >-
+      Two dialogs with two keyboard behaviours is what the hook exists to prevent, and a leak found once by hand is
+      found again only if a machine walks it.
+    evidence: useDialog.ts; ui-check.mjs tabEscapes; dialogs 58 checked, none failing; commits 50aa789 and aab8356.
+  - kind: mistake
+    what: Reading the whole diff before the commit found a press that could send a clip twice, a count with the wrong noun and a sentence that was not true.
+    why: >-
+      The press was guarded by state written after an await. The Processing list counted publications and called
+      them clips. The cover was said to be kept until the page was left while it lived inside the details window.
+      Each was written from what I meant, not from what the code did.
+    evidence: pressGate and its tests; runs.pub.count; cover-shelf.ts; ISSUES ME-146.
+  - kind: mistake
+    what: A deletion staged earlier rode into an unrelated commit and left its tree unable to build.
+    why: >-
+      git rm had put platform-bar.tsx in the index hours before. I printed git status in the same command that
+      committed, so I read it after the fact.
+    evidence: the commit was remade without the deletion as 2603f93 before any push; ISSUES ME-148.
+  - kind: deviation
+    what: One commit carries both windows, the Processing list and the copy, where smaller commits were wanted.
+    why: >-
+      globals.css and messages.ts are single files shared by all three, and git add by hunk is not available here.
+      The stamp, the genie, the trap and the server side were split out, each a tree that builds.
+    evidence: git log 2603f93 to aab8356.
+  - kind: measurement
+    what: The UI gate on the build checked 954 cases in seven groups with no finding, and the dead-class check found two classes before it found none.
+    why: >-
+      w-44 is not a step of the spacing scale, so the phone's preview had no width while every other gate was green;
+      the other finding was an inline style value read as a class.
+    evidence: dialogs 58, wide 6, menus 4, sheets 4, motion 6, pages 584, contrast 292; check-dead-classes with no build.
+  - kind: decision
+    what: Titles by a model, a generated thumbnail, a kept cover and clip retention were written up as his decisions and not started.
+    why: >-
+      Each needs something only he can give, a key, a provider and its cost, a change he will see inside n8n, or
+      numbers for his plans. DeepSeek is a provider outside what ADR-099 allowed, and a speaker's face sent to a
+      third party touches the privacy page.
+    evidence: ISSUES PRD-25, PRD-32, PRD-33, INF-18.
+```
