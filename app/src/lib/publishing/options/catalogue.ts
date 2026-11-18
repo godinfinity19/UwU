@@ -96,46 +96,74 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     absent('privacy'),
     absent('earnings'),
   ],
-  // the Content Posting API: the creator's own privacy list with no default, and nothing scheduled by TikTok
+  // the Content Posting API (Direct Post, ADR-118): the creator's own privacy list with no default, interactions off
+  // until turned on, the commercial disclosure; TikTok schedules nothing, so the control plane publishes at the time
   tiktok: [
-    soon('caption'),
-    soon('hashtags'),
-    soon('cover'),
-    soon('privacy'),
-    soon('comments'),
-    soon('aiLabel'),
-    soon('partnership'),
+    built('caption'),
+    built('hashtags'),
+    built('cover'),
+    built('privacy'),
+    built('comments'),
+    built('aiLabel'),
+    built('partnership'),
+    built('schedule'),
+    // a post left in the creator's TikTok inbox to finish there is the upload mode (`video.upload`), not Direct Post
     soon('draft'),
-    soon('schedule'),
     absent('earnings'),
   ],
-  // the Data API's videos resource, thumbnails, captions and localizations
+  // the Data API's videos resource (ADR-118); thumbnails, captions, localizations and playlists are their own calls
   youtube: [
-    soon('title'),
-    soon('caption'),
+    built('title'),
+    built('caption'),
+    built('tags'),
+    built('privacy'),
+    built('schedule'),
+    built('madeForKids'),
+    built('aiLabel'),
+    // a hashtag is words in the title or description; a field of its own is to come
     soon('hashtags'),
-    soon('tags'),
+    // a custom thumbnail needs a channel verified by phone (`thumbnails.set`)
     soon('cover'),
     soon('captions'),
     soon('translations'),
-    soon('privacy'),
-    soon('schedule'),
-    soon('madeForKids'),
     soon('category'),
     soon('license'),
     soon('playlist'),
-    soon('aiLabel'),
     soon('partnership'),
     absent('earnings'),
   ],
-  // POST /2/tweets
-  x: [soon('caption'), soon('hashtags'), soon('peopleTags'), soon('replies'), soon('location'), soon('aiLabel'), soon('partnership'), soon('schedule')],
+  // POST /2/tweets (ADR-120): the words, who may reply, the two disclosures; X schedules nothing, so the control
+  // plane posts at the time
+  x: [
+    built('caption'),
+    built('hashtags'),
+    built('replies'),
+    built('aiLabel'),
+    built('partnership'),
+    built('schedule'),
+    // the accounts tagged in a video (`media.tagged_user_ids`) are ids, each read from its handle first
+    soon('peopleTags'),
+    // a post takes a place's id, and the API v2 has no way to find one
+    absent('location'),
+    // a video takes no cover through the API
+    absent('cover'),
+  ],
   // the Posts and Videos APIs
   linkedin: [soon('title'), soon('caption'), soon('hashtags'), soon('cover'), soon('captions'), soon('privacy'), soon('comments'), soon('schedule')],
-  // the Public Profile API (Spotlight)
-  snapchat: [soon('caption'), soon('hashtags'), soon('captions'), soon('link'), soon('schedule')],
-  // video Pins (API v5)
-  pinterest: [soon('title'), soon('caption'), soon('board'), soon('link'), soon('cover'), soon('schedule')],
+  // the Public Profile API (ADR-119): a Spotlight or a Story, its words, a link; Snap schedules nothing, so the
+  // control plane publishes at the time
+  snapchat: [
+    built('caption'),
+    built('hashtags'),
+    built('link'),
+    built('schedule'),
+    // its `captions` draw one fixed line of text on the snap, not subtitles timed to the words; the clip carries its own
+    absent('captions'),
+    absent('cover'),
+  ],
+  // video Pins (API v5, ADR-121): a Pin carries its cover, which a publication never keeps, so one goes now and a Pin
+  // for later is still to come
+  pinterest: [built('title'), built('caption'), built('hashtags'), built('board'), built('link'), built('cover'), built('aiLabel'), soon('schedule')],
   // the Threads publishing API
   threads: [soon('caption'), soon('topic'), soon('replies'), soon('location'), soon('aiLabel'), soon('schedule')],
 };

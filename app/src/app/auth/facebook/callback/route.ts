@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { session } from '@/app/(dashboard)/engines/access';
 import { isFailure } from '@/lib/action-result';
 import { isProduction, metaSettings } from '@/lib/env';
-import { metaLogLine } from '@/lib/meta/graph';
+import { platformLogLine } from '@/lib/publishing/platform-error';
 import { exchangeCode, listPages, mayPublish } from '@/lib/meta/login';
 import { keepMetaPage } from '@/lib/publishing/accounts';
 import {
@@ -13,9 +13,9 @@ import {
   META_STATE_PATH,
   metaRedirectUri,
   pickSchema,
-  sameState,
   stateSchema,
 } from '@/lib/publishing/meta-flow';
+import { sameState } from '@/lib/publishing/connect-state';
 import { seal, unseal } from '@/lib/publishing/sealed';
 import { dashboardUrl } from '@/lib/urls';
 
@@ -57,12 +57,12 @@ export async function GET(request: Request): Promise<Response> {
 
   const user = await exchangeCode({ appId: settings.appId, appSecret: settings.appSecret, redirectUri: metaRedirectUri(), code });
   if (!user.ok) {
-    console.error(`[publishing] Meta's code was not exchanged: ${metaLogLine(user.error)}`);
+    console.error(`[publishing] Meta's code was not exchanged: ${platformLogLine(user.error)}`);
     return landOn('failed');
   }
   const pages = await listPages({ token: user.value.token, appSecret: settings.appSecret });
   if (!pages.ok) {
-    console.error(`[publishing] Meta's Pages were not listed: ${metaLogLine(pages.error)}`);
+    console.error(`[publishing] Meta's Pages were not listed: ${platformLogLine(pages.error)}`);
     return landOn('failed');
   }
 

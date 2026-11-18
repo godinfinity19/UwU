@@ -1,0 +1,641 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
+import type { ReachableAccount } from './accounts';
+import type { TikTokOptions, YouTubeOptions } from './options/types';
+import type { InFlight } from './publications';
+
+/**
+ * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120) and Pinterest (ADR-121) through the publisher's own
+ * interface: an in-memory Supabase records every row, and the engine's doors and the platforms' calls are stubbed
+ * (each platform's own tests under `lib/<platform>/` test those against fake platforms). What each promise here
+ * keeps: a clip goes up with what was chosen, on the account's own token, with no Meta app on the Worker; YouTube
+ * holds a scheduled video itself and only as public; TikTok's post is checked against the creator's settings as they
+ * are when it is posted; a post for later waits with the control plane; what a platform holds is asked about at its
+ * own pace and written up with its link; a video waiting on YouTube is taken down there before it is called off; an
+ * X post is made once and never twice; and a Pin goes now, with its cover, on its account's board.
+ */
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const CONN = '22222222-2222-4222-8222-222222222222';
+const RUN = '77777777-7777-4777-8777-777777777777';
+const USER = '33333333-3333-4333-8333-333333333333';
+const CHANNEL = 'a0000000-0000-4000-8000-000000000011';
+const CREATOR = 'a0000000-0000-4000-8000-000000000012';
+const PUBLICATION = 'b0000000-0000-4000-8000-000000000001';
+
+/** Test values kept in constants whose names say what they stand for (ISSUES ME-118). */
+const CHANNEL_ACCESS = 'channel-access';
+const CREATOR_ACCESS = 'creator-access';
+const RUN_KEY = 'run-key-for-tests';
+const SEALED_WEBHOOK = 'sealed(webhook words)';
+
+const NOW = Date.parse('2026-11-20T18:30:00.000Z');
+const minutesFromNow = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+const IN_AN_HOUR = minutesFromNow(60);
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
+  youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn(), deleteYouTubeVideo: vi.fn() },
+  tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), tiktokProgress: vi.fn() },
+  snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
+  x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
+  pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn() },
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
+vi.mock('@/lib/net/safe-url', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/net/safe-url')>()),
+  assertPublicHttpUrl: async () => ({ ok: true }),
+}));
+vi.mock('@/lib/crypto/encryption', () => ({
+  encryptSecret: (plain: string) => `sealed(${plain})`,
+  decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
+}));
+vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/templates/content-repost/engine')>()),
+  ...state.engine,
+}));
+vi.mock('@/lib/youtube/videos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/youtube/videos')>()),
+  ...state.youtube,
+}));
+vi.mock('@/lib/tiktok/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/tiktok/posting')>()),
+  ...state.tiktok,
+}));
+vi.mock('@/lib/snapchat/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/snapchat/posting')>()),
+  ...state.snapchat,
+}));
+vi.mock('@/lib/x/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/x/posting')>()),
+  ...state.x,
+}));
+vi.mock('@/lib/pinterest/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pinterest/posting')>()),
+  ...state.pinterest,
+}));
+
+const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+
+const youtubeAccount: ReachableAccount = {
+  id: CHANNEL,
+  platform: 'youtube',
+  externalId: 'UCabcdefghijklmnopqrstuv',
+  name: 'Corner Shop',
+  handle: '@cornershop',
+  token: CHANNEL_ACCESS,
+  parentId: null,
+};
+const tiktokAccount: ReachableAccount = {
+  id: CREATOR,
+  platform: 'tiktok',
+  externalId: 'open-id-1',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: CREATOR_ACCESS,
+  parentId: null,
+};
+const SNAP_PROFILE = 'a0000000-0000-4000-8000-000000000013';
+const PROFILE_ACCESS = 'profile-access';
+const snapchatAccount: ReachableAccount = {
+  id: SNAP_PROFILE,
+  platform: 'snapchat',
+  externalId: 'b2f4c1d8-1e0a-4f6b-9c3d-7a5e2f1b0c9d',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: PROFILE_ACCESS,
+  parentId: null,
+};
+const X_ACCOUNT = 'a0000000-0000-4000-8000-000000000014';
+const X_ACCESS = 'x-account-access';
+const X_MEDIA = '1880028106020515840';
+const X_POST_ID = '1346889436626259968';
+const PIN_ACCOUNT = 'a0000000-0000-4000-8000-000000000015';
+const PIN_ACCESS = 'pin-account-access';
+const PIN_MEDIA = '12345678901234567';
+const PIN_ID = '987654321098';
+const BOARD = '549755885175';
+const COVER = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const pinterestAccount: ReachableAccount = {
+  id: PIN_ACCOUNT,
+  platform: 'pinterest',
+  externalId: '549755813888',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: PIN_ACCESS,
+  parentId: null,
+};
+const xAccount: ReachableAccount = {
+  id: X_ACCOUNT,
+  platform: 'x',
+  externalId: '2244994945',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: X_ACCESS,
+  parentId: null,
+};
+
+const accountRow = (account: ReachableAccount, overrides: Row = {}): Row => ({
+  id: account.id,
+  org_id: ORG,
+  platform: account.platform,
+  external_id: account.externalId,
+  name: account.name,
+  handle: account.handle,
+  parent_id: null,
+  token_ciphertext: `sealed(${account.token})`,
+  // a token good for hours: nothing here renews one (`accounts.test.ts` does)
+  token_expires_at: minutesFromNow(120),
+  refresh_ciphertext: 'sealed(refresh)',
+  refresh_expires_at: null,
+  status: 'connected',
+  last_error: null,
+  ...overrides,
+});
+
+const youtubeChoices = (overrides: Partial<YouTubeOptions> = {}): YouTubeOptions => ({
+  title: 'New in the shop',
+  description: 'Fresh bread every morning.',
+  tags: ['bakery', 'Cairo'],
+  privacy: 'public',
+  madeForKids: false,
+  syntheticMedia: false,
+  ...overrides,
+});
+
+const tiktokChoices = (overrides: Partial<TikTokOptions> = {}): TikTokOptions => ({
+  caption: 'Fresh bread',
+  hashtags: ['bakery'],
+  privacy: 'PUBLIC_TO_EVERYONE',
+  allowComments: true,
+  allowDuet: true,
+  allowStitch: false,
+  coverAtMs: null,
+  brandContent: false,
+  brandOrganic: false,
+  aiLabel: false,
+  ...overrides,
+});
+
+const clip = { door: { baseUrl: 'https://n8n.shop.example.com', runKey: RUN_KEY }, engineRunId: '16', n: 1, reportedBytes: 5, seconds: 61.5 };
+
+const delivery = (overrides: Record<string, unknown> = {}) => ({
+  runId: RUN,
+  when: { mode: 'now' as const },
+  facebook: null,
+  instagram: null,
+  youtube: youtubeChoices(),
+  tiktok: tiktokChoices(),
+  snapchat: null,
+  x: null,
+  pinterest: null,
+  covers: { main: null, versions: [], pinterest: null },
+  ...overrides,
+});
+
+const who = { orgId: ORG, userId: USER };
+
+const publication = (overrides: Row = {}): Row => ({
+  id: PUBLICATION,
+  org_id: ORG,
+  account_id: CHANNEL,
+  run_id: RUN,
+  clip_number: 1,
+  status: 'processing',
+  external_id: 'dQw4w9WgXcQ',
+  container_id: null,
+  ab_test_id: null,
+  permalink: null,
+  caption: 'Fresh bread every morning.',
+  options: {},
+  scheduled_for: null,
+  error: null,
+  published_by: USER,
+  created_at: minutesFromNow(-10),
+  updated_at: minutesFromNow(-5),
+  published_at: null,
+  ...overrides,
+});
+
+const rows = (): Row[] => state.db.tables.publications ?? [];
+/** A publication row as the publisher reads one a platform holds. */
+const held = (row: Row): InFlight => row as unknown as InFlight;
+const creatorAllows = (overrides: Record<string, unknown> = {}) => ({
+  ok: true,
+  value: {
+    nickname: 'Corner Shop',
+    username: 'cornershop',
+    privacyOptions: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'],
+    commentDisabled: false,
+    duetDisabled: true,
+    stitchDisabled: false,
+    maxSeconds: 600,
+    ...overrides,
+  },
+});
+
+beforeEach(() => {
+  // no Meta app on this Worker: YouTube and TikTok never wait for it
+  vi.stubEnv('META_APP_ID', '');
+  vi.stubEnv('META_APP_SECRET', '');
+  state.db = fakeDatabase();
+  state.db.user = null;
+  state.db.tables.engine_connections = [
+    { id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', webhook_secret_ciphertext: SEALED_WEBHOOK, status: 'connected' },
+  ];
+  state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '16', status: 'succeeded' }];
+  state.db.tables.publishing_accounts = [youtubeAccount, tiktokAccount, snapchatAccount, xAccount, pinterestAccount].map((account) => accountRow(account));
+  state.db.tables.publications = [];
+  const stubs = [state.engine, state.youtube, state.tiktok, state.snapchat, state.x, state.pinterest].flatMap((platform) => Object.values(platform));
+  for (const fn of stubs) fn.mockReset();
+  state.engine.askAboutRun.mockResolvedValue({
+    ok: true,
+    value: { status: 'succeeded', finishedAt: minutesFromNow(-30), error: null, progress: null, clips: [{ n: 1, seconds: 61.5, bytes: 5, checks: [] }], dropped: [] },
+  });
+  state.engine.askForClip.mockImplementation(async () => ({
+    ok: true,
+    value: { body: new ReadableStream<Uint8Array>({ start: (c) => (c.enqueue(new Uint8Array([1, 2, 3, 4, 5])), c.close()) }), length: 5 },
+  }));
+  state.youtube.uploadYouTubeVideo.mockResolvedValue({ ok: true, value: { videoId: 'dQw4w9WgXcQ' } });
+  state.tiktok.readTikTokCreator.mockResolvedValue(creatorAllows());
+  state.tiktok.postTikTokClip.mockResolvedValue({ ok: true, value: { publishId: 'v_pub_file~v2-1.7' } });
+  state.snapchat.uploadSnapMedia.mockResolvedValue({ ok: true, value: { mediaId: 'media-1' } });
+  state.snapchat.postSpotlight.mockResolvedValue({ ok: true, value: { spotlightId: 'W7_EDlXWTBiXAEEniNoMPwAAYZmJ2cHZmeGd6AYKzgDcrAYKzgDaiAAAAAA' } });
+  state.snapchat.postStory.mockResolvedValue({ ok: true, value: undefined });
+  state.x.uploadXMedia.mockResolvedValue({ ok: true, value: { mediaId: X_MEDIA, media: { state: 'ready' } } });
+  state.x.createXPost.mockResolvedValue({ ok: true, value: { postId: X_POST_ID } });
+  state.pinterest.uploadPinterestVideo.mockResolvedValue({ ok: true, value: { mediaId: PIN_MEDIA } });
+  state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'ready' });
+  state.pinterest.createPin.mockResolvedValue({ ok: true, value: { pinId: PIN_ID } });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('a clip on YouTube', () => {
+  it('goes up now with what was chosen, on the channel’s own token, with no Meta app on the Worker', async () => {
+    const outcome = await publishTo(who, youtubeAccount, clip, delivery(), NOW);
+
+    expect(outcome).toEqual({ accountId: CHANNEL, status: 'processing', key: null });
+    const sent = state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ token: CHANNEL_ACCESS, clip: { length: 5 } });
+    expect(sent.fields).toEqual({ ...youtubeChoices(), publishAt: null });
+    expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', caption: 'Fresh bread every morning.', options: { youtube: youtubeChoices() } });
+  });
+
+  it('is held by YouTube for its time, never by the control plane', async () => {
+    const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR } }), NOW);
+
+    expect(outcome.status).toBe('processing');
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields.publishAt).toBe(IN_AN_HOUR);
+    expect(rows()[0]).toMatchObject({ scheduled_for: IN_AN_HOUR, external_id: 'dQw4w9WgXcQ' });
+  });
+
+  it('refuses a video for later that was not chosen as public, before anything is claimed or sent', async () => {
+    const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, youtube: youtubeChoices({ privacy: 'unlisted' }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.youtubeScheduled' });
+    expect(rows()).toEqual([]);
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+  });
+
+  it('writes YouTube’s refusal on the row in our words, and marks an account whose sign-in ended', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.youtube.uploadYouTubeVideo.mockResolvedValue({ ok: false, error: { kind: 'expired', detail: 'Invalid Credentials' } });
+
+    const outcome = await publishTo(who, youtubeAccount, clip, delivery(), NOW);
+
+    expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.expired' });
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.expired' });
+    expect(state.db.tables.publishing_accounts?.find((row) => row.id === CHANNEL)).toMatchObject({ status: 'error' });
+  });
+
+  it('moves a processed video on: held for its time, then up with its link', async () => {
+    state.db.tables.publications = [publication({ scheduled_for: IN_AN_HOUR })];
+    state.youtube.youtubeProgress.mockResolvedValueOnce({ ok: true, value: { state: 'scheduled', reason: null } });
+
+    await advancePublication(ORG, held(publication({ scheduled_for: IN_AN_HOUR })), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'scheduled', external_id: 'dQw4w9WgXcQ' });
+
+    const later = NOW + 61 * 60_000;
+    const due = { ...rows()[0], updated_at: minutesFromNow(-5) };
+    state.db.tables.publications = [due];
+    state.youtube.youtubeProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', reason: null } });
+    await advancePublication(ORG, held(due), later);
+
+    expect(state.youtube.youtubeProgress).toHaveBeenLastCalledWith('dQw4w9WgXcQ', CHANNEL_ACCESS);
+    expect(rows()[0]).toMatchObject({ status: 'published', permalink: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  });
+
+  it('asks about a video at most once a minute, since every read spends the day’s quota', async () => {
+    const fresh = publication({ updated_at: minutesFromNow(-0.5) });
+    state.db.tables.publications = [fresh];
+
+    await advancePublication(ORG, held(fresh), NOW);
+
+    expect(state.youtube.youtubeProgress).not.toHaveBeenCalled();
+  });
+
+  it('fails a video YouTube did not keep in our words, its reason in the server’s log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication()];
+    state.youtube.youtubeProgress.mockResolvedValue({ ok: true, value: { state: 'failed', reason: 'duplicate' } });
+
+    await advancePublication(ORG, held(publication()), NOW);
+
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(logged.mock.calls.flat().join(' ')).toContain('duplicate');
+  });
+
+  it('takes a video waiting on YouTube down there before it is called off, and leaves it waiting when YouTube refuses', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [publication({ status: 'scheduled', scheduled_for: IN_AN_HOUR })];
+    state.youtube.deleteYouTubeVideo.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+
+    expect(await cancelPublication(ORG, PUBLICATION)).toBe('pub.err.unreachable');
+    expect(rows()[0]).toMatchObject({ status: 'scheduled' });
+
+    state.youtube.deleteYouTubeVideo.mockResolvedValueOnce({ ok: true, value: undefined });
+    expect(await cancelPublication(ORG, PUBLICATION)).toEqual({ runId: RUN });
+    expect(state.youtube.deleteYouTubeVideo).toHaveBeenLastCalledWith('dQw4w9WgXcQ', CHANNEL_ACCESS);
+    expect(rows()[0]).toMatchObject({ status: 'cancelled' });
+  });
+});
+
+describe('a clip on TikTok', () => {
+  it('is posted with the creator’s settings as they are now: an interaction turned off in TikTok stays off', async () => {
+    const outcome = await publishTo(who, tiktokAccount, clip, delivery(), NOW);
+
+    expect(outcome).toEqual({ accountId: CREATOR, status: 'processing', key: null });
+    expect(state.tiktok.readTikTokCreator).toHaveBeenCalledWith(CREATOR_ACCESS);
+    const sent = state.tiktok.postTikTokClip.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ token: CREATOR_ACCESS, clip: { length: 5 } });
+    expect(sent.fields).toMatchObject({ caption: 'Fresh bread\n\n#bakery', privacy: 'PUBLIC_TO_EVERYONE', allowComments: true, allowDuet: false, allowStitch: false });
+    expect(rows()[0]).toMatchObject({ status: 'processing', container_id: 'v_pub_file~v2-1.7', external_id: null });
+  });
+
+  it('refuses a visibility the account no longer offers, and a clip longer than it may post, before the clip is opened', async () => {
+    state.tiktok.readTikTokCreator.mockResolvedValueOnce(creatorAllows({ privacyOptions: ['SELF_ONLY'] }));
+    expect(await publishTo(who, tiktokAccount, clip, delivery(), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.privacyMismatch' });
+
+    state.db.tables.publications = [];
+    state.tiktok.readTikTokCreator.mockResolvedValueOnce(creatorAllows({ maxSeconds: 60 }));
+    expect(await publishTo(who, tiktokAccount, clip, delivery(), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.tooLong' });
+
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+  });
+
+  it('waits with the control plane for its time, then is posted with what was chosen, read again', async () => {
+    const outcome = await publishTo(who, tiktokAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR } }), NOW);
+    expect(outcome).toEqual({ accountId: CREATOR, status: 'scheduled', key: null });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+    expect(rows()[0]).toMatchObject({ status: 'scheduled', external_id: null, options: { tiktok: tiktokChoices() } });
+
+    const posted = await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
+
+    expect(posted).toMatchObject({ status: 'processing' });
+    expect(state.tiktok.postTikTokClip.mock.calls[0]?.[0].fields).toMatchObject({ caption: 'Fresh bread\n\n#bakery', privacy: 'PUBLIC_TO_EVERYONE' });
+  });
+
+  it('posts nothing for a post whose kept choices no longer read', async () => {
+    state.db.tables.publications = [
+      publication({ account_id: CREATOR, status: 'scheduled', external_id: null, scheduled_for: minutesFromNow(-1), options: { tiktok: { privacy: 'EVERYONE' } } }),
+    ];
+
+    expect(await startScheduled(PUBLICATION, NOW)).toMatchObject({ status: 'failed', key: 'pub.err.noOptions' });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+  });
+
+  it('writes a post up with its link once TikTok has it, asked at most once a minute', async () => {
+    const processing = publication({ account_id: CREATOR, external_id: null, container_id: 'v_pub_file~v2-1.7' });
+    state.db.tables.publications = [processing];
+    state.tiktok.tiktokProgress.mockResolvedValue({ ok: true, value: { state: 'published', postId: '7311111111111111111', reason: null } });
+
+    await advancePublication(ORG, held({ ...processing, updated_at: minutesFromNow(-0.5) }), NOW);
+    expect(state.tiktok.tiktokProgress).not.toHaveBeenCalled();
+
+    await advancePublication(ORG, held(processing), NOW);
+    expect(state.tiktok.tiktokProgress).toHaveBeenCalledWith('v_pub_file~v2-1.7', CREATOR_ACCESS);
+    expect(rows()[0]).toMatchObject({
+      status: 'published',
+      external_id: '7311111111111111111',
+      permalink: 'https://www.tiktok.com/@cornershop/video/7311111111111111111',
+    });
+  });
+
+  it('calls off a post waiting with the control plane without asking TikTok anything', async () => {
+    state.db.tables.publications = [publication({ account_id: CREATOR, status: 'scheduled', external_id: null, scheduled_for: IN_AN_HOUR })];
+
+    expect(await cancelPublication(ORG, PUBLICATION)).toEqual({ runId: RUN });
+    expect(rows()[0]).toMatchObject({ status: 'cancelled' });
+    expect(state.tiktok.readTikTokCreator).not.toHaveBeenCalled();
+  });
+});
+
+describe('a clip on Snapchat', () => {
+  const SPOTLIGHT = 'W7_EDlXWTBiXAEEniNoMPwAAYZmJ2cHZmeGd6AYKzgDcrAYKzgDaiAAAAAA';
+  const snapchatChoices = (overrides: Record<string, unknown> = {}) => ({
+    kind: 'spotlight' as const,
+    description: 'Fresh bread',
+    hashtags: ['bakery'],
+    locale: 'en_US' as const,
+    storyDays: 1 as const,
+    link: '',
+    ...overrides,
+  });
+
+  it('goes up as a Spotlight on the profile’s own token, its words in their language, and waits for Snapchat’s review', async () => {
+    const outcome = await publishTo(who, snapchatAccount, clip, delivery({ snapchat: snapchatChoices() }), NOW);
+
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'processing', key: null });
+    expect(state.snapchat.uploadSnapMedia.mock.calls[0]?.[0]).toMatchObject({ token: PROFILE_ACCESS, profileId: snapchatAccount.externalId, clip: { length: 5 } });
+    expect(state.snapchat.postSpotlight.mock.calls[0]?.[0]).toMatchObject({ mediaId: 'media-1', description: 'Fresh bread\n\n#bakery', locale: 'en_US', link: null });
+    expect(rows()[0]).toMatchObject({ status: 'processing', external_id: SPOTLIGHT, options: { snapchat: snapchatChoices() } });
+  });
+
+  it('goes up as a Story for its days, with no words, and is up once Snapchat has taken it', async () => {
+    const outcome = await publishTo(who, snapchatAccount, clip, delivery({ snapchat: snapchatChoices({ kind: 'story', storyDays: 3, link: 'https://shop.example.com' }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'published', key: null });
+    expect(state.snapchat.postStory.mock.calls[0]?.[0]).toMatchObject({ mediaId: 'media-1', days: 3, link: 'https://shop.example.com' });
+    expect(state.snapchat.postSpotlight).not.toHaveBeenCalled();
+    expect(rows()[0]).toMatchObject({ status: 'published', caption: '', external_id: null });
+    expect(rows()[0]?.published_at).toBeTruthy();
+  });
+
+  it('refuses a clip outside Snapchat’s 5 to 300 seconds before anything is claimed or sent', async () => {
+    const outcome = await publishTo(who, snapchatAccount, { ...clip, seconds: 3 }, delivery({ snapchat: snapchatChoices() }), NOW);
+
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'failed', key: 'pub.err.snapchatLength' });
+    expect(rows()).toEqual([]);
+    expect(state.snapchat.uploadSnapMedia).not.toHaveBeenCalled();
+  });
+
+  it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
+    const outcome = await publishTo(who, snapchatAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, snapchat: snapchatChoices() }), NOW);
+    expect(outcome).toEqual({ accountId: SNAP_PROFILE, status: 'scheduled', key: null });
+    expect(state.snapchat.uploadSnapMedia).not.toHaveBeenCalled();
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'processing' });
+    expect(state.snapchat.postSpotlight.mock.calls[0]?.[0]).toMatchObject({ description: 'Fresh bread\n\n#bakery', locale: 'en_US' });
+  });
+
+  it('writes a Spotlight up once it is live and fails it once rejected, asking at most every five minutes', async () => {
+    const inReview = publication({ account_id: SNAP_PROFILE, external_id: SPOTLIGHT, updated_at: minutesFromNow(-6) });
+    state.db.tables.publications = [inReview];
+    state.snapchat.spotlightState.mockResolvedValueOnce({ ok: true, value: 'live' });
+
+    await advancePublication(ORG, held({ ...inReview, updated_at: minutesFromNow(-2) }), NOW);
+    expect(state.snapchat.spotlightState).not.toHaveBeenCalled();
+
+    await advancePublication(ORG, held(inReview), NOW);
+    expect(state.snapchat.spotlightState).toHaveBeenCalledWith({ token: PROFILE_ACCESS, profileId: snapchatAccount.externalId, spotlightId: SPOTLIGHT });
+    expect(rows()[0]).toMatchObject({ status: 'published' });
+
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const another = publication({ account_id: SNAP_PROFILE, external_id: SPOTLIGHT, updated_at: minutesFromNow(-6) });
+    state.db.tables.publications = [another];
+    state.snapchat.spotlightState.mockResolvedValueOnce({ ok: true, value: 'rejected' });
+    await advancePublication(ORG, held(another), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+  });
+});
+
+describe('a clip on X', () => {
+  const xChoices = (overrides: Record<string, unknown> = {}) => ({
+    text: 'Fresh bread',
+    hashtags: ['bakery'],
+    replySettings: 'everyone' as const,
+    aiLabel: false,
+    partnership: false,
+    ...overrides,
+  });
+
+  it('is posted at once when X has the video ready as its upload ends, on the account’s own token, with its link', async () => {
+    const outcome = await publishTo(who, xAccount, clip, delivery({ x: xChoices({ replySettings: 'following', partnership: true }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: X_ACCOUNT, status: 'published', key: null });
+    expect(state.x.uploadXMedia.mock.calls[0]?.[0]).toMatchObject({ token: X_ACCESS, clip: { length: 5 } });
+    expect(state.x.createXPost.mock.calls[0]?.[0]).toEqual({
+      token: X_ACCESS,
+      mediaId: X_MEDIA,
+      fields: { text: 'Fresh bread\n\n#bakery', replySettings: 'following', aiLabel: false, partnership: true },
+    });
+    expect(rows()[0]).toMatchObject({ status: 'published', external_id: X_POST_ID, permalink: `https://x.com/cornershop/status/${X_POST_ID}` });
+  });
+
+  it('waits on its row while X processes the video, then is posted once with the words and options it kept', async () => {
+    state.x.uploadXMedia.mockResolvedValue({ ok: true, value: { mediaId: X_MEDIA, media: { state: 'processing' } } });
+    expect(await publishTo(who, xAccount, clip, delivery({ x: xChoices({ aiLabel: true }) }), NOW)).toEqual({ accountId: X_ACCOUNT, status: 'processing', key: null });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+    const waiting = { ...rows()[0], updated_at: minutesFromNow(-2) };
+    // the row as a second, slower call read it before the first moved it (the fake database writes rows in place)
+    const readBefore = { ...waiting };
+    state.db.tables.publications = [waiting];
+
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'ready' } });
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(state.x.createXPost).toHaveBeenCalledTimes(1);
+    expect(state.x.createXPost.mock.calls[0]?.[0]).toMatchObject({ mediaId: X_MEDIA, fields: { text: 'Fresh bread\n\n#bakery', aiLabel: true } });
+    expect(rows()[0]).toMatchObject({ status: 'published', external_id: X_POST_ID });
+
+    // a second ask about the row as it was read before, or about the row as it is now, posts nothing more
+    await advancePublication(ORG, held(readBefore), NOW + 60_000);
+    await advancePublication(ORG, held({ ...rows()[0] }), NOW + 120_000);
+    expect(state.x.createXPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves processing before X is asked for the post, so a refused post is never tried again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, caption: 'Fresh', options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
+    state.db.tables.publications = [waiting];
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'ready' } });
+    let statusWhenAsked: unknown = null;
+    state.x.createXPost.mockImplementation(async () => {
+      statusWhenAsked = rows()[0]?.status;
+      return { ok: false, error: { kind: 'unreachable', detail: 'network connection lost' } };
+    });
+
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(statusWhenAsked).toBe('uploading');
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.unreachable' });
+  });
+
+  it('fails a video X will not process, with its reason in the server’s log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const waiting = publication({ account_id: X_ACCOUNT, external_id: null, container_id: X_MEDIA, options: { x: xChoices() }, updated_at: minutesFromNow(-2) });
+    state.db.tables.publications = [waiting];
+    state.x.xMediaState.mockResolvedValue({ ok: true, value: { state: 'failed', reason: 'Unsupported video' } });
+
+    await advancePublication(ORG, held(waiting), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(state.x.createXPost).not.toHaveBeenCalled();
+    expect(logged.mock.calls.flat().join(' ')).toContain('Unsupported video');
+  });
+
+  it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
+    const outcome = await publishTo(who, xAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, x: xChoices() }), NOW);
+    expect(outcome).toEqual({ accountId: X_ACCOUNT, status: 'scheduled', key: null });
+    expect(state.x.uploadXMedia).not.toHaveBeenCalled();
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'published' });
+    expect(state.x.createXPost.mock.calls[0]?.[0]).toMatchObject({ fields: { text: 'Fresh bread\n\n#bakery' } });
+  });
+});
+
+describe('a clip on Pinterest', () => {
+  const pinChoices = (overrides: Record<string, unknown> = {}) => ({
+    title: 'Fresh bread',
+    description: 'Every morning',
+    hashtags: ['bakery'],
+    link: 'https://shop.example.com',
+    altText: 'Loaves on a counter',
+    aiModified: false,
+    boards: { [PIN_ACCOUNT]: BOARD },
+    ...overrides,
+  });
+  const withCover = { main: null, versions: [], pinterest: COVER };
+
+  it('is pinned now on the board chosen for the account, with its cover, once Pinterest has processed the video', async () => {
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
+
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'published', key: null });
+    expect(state.pinterest.uploadPinterestVideo.mock.calls[0]?.[0]).toMatchObject({ token: PIN_ACCESS, clip: { length: 5 } });
+    expect(state.pinterest.createPin.mock.calls[0]?.[0]).toEqual({
+      token: PIN_ACCESS,
+      mediaId: PIN_MEDIA,
+      cover: COVER,
+      fields: { boardId: BOARD, title: 'Fresh bread', description: 'Every morning\n\n#bakery', link: 'https://shop.example.com', altText: 'Loaves on a counter', aiModified: false },
+    });
+    expect(rows()[0]).toMatchObject({ status: 'published', external_id: PIN_ID, permalink: `https://www.pinterest.com/pin/${PIN_ID}/` });
+  });
+
+  it('refuses a Pin for later, and one without a cover, before anything is claimed or sent', async () => {
+    const later = await publishTo(who, pinterestAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, pinterest: pinChoices(), covers: withCover }), NOW);
+    expect(later).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestNow' });
+    const bare = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices() }), NOW);
+    expect(bare).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestCover' });
+    expect(rows()).toEqual([]);
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for an account no board was chosen for', async () => {
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices({ boards: {} }), covers: withCover }), NOW);
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestBoard' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+  });
+
+  it('makes no Pin while Pinterest is still processing the video at the end of the wait', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'processing' });
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestSlow' });
+    expect(state.pinterest.createPin).not.toHaveBeenCalled();
+  });
+});

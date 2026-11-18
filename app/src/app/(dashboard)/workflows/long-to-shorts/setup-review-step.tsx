@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
+import { shownAccountName } from '@/lib/publishing/platforms';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { Icon } from '@/components/ui/Icon';
 import { Tag } from '@/components/ui/Pill';
@@ -12,7 +13,7 @@ import { Tag } from '@/components/ui/Pill';
 import { curedBySetUp } from '../clips-model';
 import { Refusal, SetUpControl } from '../clips-set-up';
 import type { SetupDraft, SetupStepId } from './setup-model';
-import { ROW, accountName, type AccountsState } from './setup-parts';
+import { ROW, type AccountsState } from './setup-parts';
 
 /* ── The setup window's fifth step: the review (ADR-114 #5) ────────────────── */
 
@@ -65,7 +66,7 @@ export function ReviewStep({
             <span className="flex flex-wrap gap-1.5">
               {meant.map((account) => (
                 <Tag key={account.id} caps={false}>
-                  <bdi>{accountName(account)}</bdi>
+                  <bdi>{shownAccountName(account)}</bdi>
                 </Tag>
               ))}
             </span>

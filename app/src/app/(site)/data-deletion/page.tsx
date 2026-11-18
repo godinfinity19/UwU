@@ -9,9 +9,12 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * the endpoint that did it (`api/data-deletion/meta`) left `main` with the clip
  * factory (ADR-061), so the promise had become false. The 30-day account
  * deletion commitment is kept word for word. Section 2, disconnecting a
- * Facebook Page, came with publishing (ADR-108, ISSUES `PRD-24`, 2026-11-14);
- * the publishing app registers this page as its deletion INSTRUCTIONS, with no
- * callback, which is why section 2 asks for Disconnect or an email.
+ * publishing account, came with publishing (ADR-108, ISSUES `PRD-24`,
+ * 2026-11-14) and covers every platform since ADR-118…ADR-121 (2026-11-18, at
+ * the owner's word); the publishing app registers this page as its deletion
+ * INSTRUCTIONS, with no callback, which is why section 2 asks for Disconnect
+ * or an email. `legal-pages.test.tsx` holds its withdrawal sentence to the
+ * platforms whose sign-in has a revoke.
  *
  * ⚠️ This URL is registered in the Meta app console. Editing the WORDING is
  * fine; changing the PATH means re-submitting.
@@ -19,7 +22,7 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 export const metadata: Metadata = sitePageMetadata('/data-deletion')
 
 const CONTENT_EN = `<h1>Data Deletion</h1>
-<p>Last updated: November 14, 2026</p>
+<p>Last updated: November 18, 2026</p>
 
 <h2>1. Removing an engine connection</h2>
 <p>In your workspace, open <em>Engines</em>, choose the connection and select <strong>Remove</strong> (owners and admins can do this). It deletes, at once and permanently:</p>
@@ -30,13 +33,13 @@ const CONTENT_EN = `<h1>Data Deletion</h1>
 </ul>
 <p>Nothing on the engine itself is touched: the workflows keep existing there until you delete them in the engine. We never stored the data your runs processed, so there is none of it to delete.</p>
 
-<h2>2. Disconnecting a Facebook Page or Instagram account</h2>
+<h2>2. Disconnecting a publishing account</h2>
 <p>In your workspace, open <em>Publishing</em>, choose the account and select <strong>Disconnect</strong> (owners and admins can do this). It deletes, at once and permanently:</p>
 <ul>
-  <li>the account's access token, which we stored encrypted (disconnecting a Page also disconnects the Instagram account connected through it);</li>
+  <li>the account's access token, and the token that renews it where the platform issued one, which we stored encrypted (disconnecting a Facebook Page also disconnects the Instagram account connected through it);</li>
   <li>the record of what was published to the accounts it removes.</li>
 </ul>
-<p>Posts already published stay on Facebook and Instagram until you delete them there. Removing UwUMat9 Publishing in your Facebook settings stops our access at once, but Facebook does not tell us, so use <strong>Disconnect</strong> as well, or write to us.</p>
+<p>For YouTube, TikTok and X, <strong>Disconnect</strong> also asks the platform to withdraw our access. Posts already published stay on the platform until you delete them there. Removing UwUMat9 in a platform's own settings stops our access at once, but the platform does not tell us, so use <strong>Disconnect</strong> as well, or write to us.</p>
 
 <h2>3. Deleting everything, including your workspace</h2>
 <p>To erase your account and all of its data, email <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> from the address you signed up with, with the subject <strong>“Delete my account”</strong>. We complete the deletion within <span>30</span> days and confirm by email when it is done.</p>
@@ -53,7 +56,7 @@ const CONTENT_EN = `<h1>Data Deletion</h1>
 <p>Any question about your data: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>حذف البيانات</h1>
-<p>آخر تحديث: 14 نوفمبر 2026</p>
+<p>آخر تحديث: 18 نوفمبر 2026</p>
 
 <h2>1. إزالة اتصال محرّك</h2>
 <p>في مساحة عملك افتح <em>المحرّكات</em>، واختر الاتصال ثم <strong>إزالة</strong> (للمالك والمدير). يُحذف فورًا ونهائيًّا:</p>
@@ -64,13 +67,13 @@ const CONTENT_AR = `<h1>حذف البيانات</h1>
 </ul>
 <p>لا يُمسّ شيء على المحرّك نفسه: تبقى المسارات موجودة هناك حتى تحذفها من المحرّك. ولم نخزّن أبدًا البيانات التي عالجتها تشغيلاتك، فلا شيء منها يُحذف.</p>
 
-<h2>2. فصل صفحة Facebook أو حساب Instagram</h2>
+<h2>2. فصل حساب نشر</h2>
 <p>في مساحة عملك افتح <em>النشر</em>، واختر الحساب ثم <strong>افصل</strong> (للمالك والمدير). يُحذف فورًا ونهائيًّا:</p>
 <ul>
-  <li>رمز الوصول الخاص بالحساب، الذي كنا نخزّنه مشفّرًا (وفصل الصفحة يفصل معها حساب Instagram المربوط عبرها)؛</li>
+  <li>رمز الوصول الخاص بالحساب، ومعه رمز التجديد حين أصدرته المنصة، وكنا نخزّنهما مشفّرين (وفصل صفحة Facebook يفصل معها حساب Instagram المربوط عبرها)؛</li>
   <li>سجلّ ما نُشر على الحسابات التي يحذفها.</li>
 </ul>
-<p>ما نُشر فعلًا يبقى على Facebook وInstagram حتى تحذفه هناك. وإزالة «UwUMat9 Publishing» من إعدادات Facebook توقف وصولنا فورًا، لكن Facebook لا يُبلغنا بذلك، فاستخدم <strong>افصل</strong> أيضًا أو راسلنا.</p>
+<p>وفي YouTube وTikTok وX يطلب <strong>افصل</strong> من المنصة أيضًا أن تسحب وصولنا. ما نُشر فعلًا يبقى على المنصة حتى تحذفه هناك. وإزالة UwUMat9 من إعدادات المنصة نفسها توقف وصولنا فورًا، لكن المنصة لا تُبلغنا بذلك، فاستخدم <strong>افصل</strong> أيضًا أو راسلنا.</p>
 
 <h2>3. حذف كل شيء، بما فيه مساحة العمل</h2>
 <p>لمحو حسابك وكل بياناته، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«Delete my account»</strong>. ننفّذ الحذف خلال <span>30</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>

@@ -2,10 +2,38 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, withHashtags } from './compose';
+import {
+  hasAngleBrackets,
+  hashtagsIn,
+  isHttpLink,
+  mentionsIn,
+  normalizeHandle,
+  normalizeHashtag,
+  normalizeYouTubeTag,
+  utf8Bytes,
+  withHashtags,
+  xWeight,
+  youtubeTagsChars,
+} from './compose';
 import { COUNTRY_CODES } from './countries';
-import { AB_GOALS, FACEBOOK, INSTAGRAM, TRIAL_MODES } from './limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest } from './types';
+import {
+  AB_GOALS,
+  FACEBOOK,
+  INSTAGRAM,
+  PINTEREST,
+  SNAPCHAT,
+  SNAPCHAT_KINDS,
+  SNAPCHAT_LOCALES,
+  SNAPCHAT_STORY_DAYS,
+  TIKTOK,
+  TIKTOK_PRIVACY_LEVELS,
+  TRIAL_MODES,
+  X_POST,
+  X_REPLY_SETTINGS,
+  YOUTUBE,
+  YOUTUBE_PRIVACY,
+} from './limits';
+import type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from './types';
 
 /**
  * ── What the publish window sends, checked before anything reaches a platform ──
@@ -74,6 +102,81 @@ const instagramSchema = z
     return text.length <= INSTAGRAM.captionMax && hashtagsIn(text) <= INSTAGRAM.hashtagsMax && mentionsIn(text) <= INSTAGRAM.mentionsMax;
   }, 'beyond Instagram\'s limits for a caption');
 
+const youtubeTag = z
+  .string()
+  .max(120)
+  .refine((raw) => normalizeYouTubeTag(raw) !== null, 'not a tag YouTube takes')
+  .transform((raw) => normalizeYouTubeTag(raw) ?? '');
+
+const youtubeSchema = z
+  .object({
+    title: z.string().trim().min(1).max(YOUTUBE.titleMax).refine((title) => !hasAngleBrackets(title), 'a title holds no < or >'),
+    description: z
+      .string()
+      .max(YOUTUBE.descriptionBytesMax)
+      .refine((words) => utf8Bytes(words) <= YOUTUBE.descriptionBytesMax, 'longer than 5000 bytes')
+      .refine((words) => !hasAngleBrackets(words), 'a description holds no < or >'),
+    tags: z.array(youtubeTag).max(YOUTUBE.tagsMax),
+    privacy: z.enum(YOUTUBE_PRIVACY),
+    madeForKids: z.boolean(),
+    syntheticMedia: z.boolean(),
+  })
+  .refine((options) => youtubeTagsChars(options.tags) <= YOUTUBE.tagsCharsMax, 'tags longer than YouTube takes');
+
+const tiktokSchema = z
+  .object({
+    caption: z.string().max(TIKTOK.captionMax),
+    hashtags: z.array(hashtag).max(TIKTOK.hashtagsMax),
+    privacy: z.enum(TIKTOK_PRIVACY_LEVELS),
+    allowComments: z.boolean(),
+    allowDuet: z.boolean(),
+    allowStitch: z.boolean(),
+    coverAtMs: z.number().int().min(0).max(TIKTOK.coverAtMsMax).nullable(),
+    brandContent: z.boolean(),
+    brandOrganic: z.boolean(),
+    aiLabel: z.boolean(),
+  })
+  .refine((options) => withHashtags(options.caption, options.hashtags).length <= TIKTOK.captionMax, 'too long with its hashtags')
+  // TikTok's guidelines: branded content cannot be seen by its creator alone
+  .refine((options) => !(options.brandContent && options.privacy === 'SELF_ONLY'), 'branded content cannot be private');
+
+/** A link a viewer opens from a post: a full http(s) address, or empty for none. */
+const link = (max: number) => z.string().max(max).refine((value) => value === '' || isHttpLink(value), 'not an http(s) address');
+
+const snapchatSchema = z
+  .object({
+    kind: z.enum(SNAPCHAT_KINDS),
+    description: z.string().max(SNAPCHAT.descriptionMax),
+    hashtags: z.array(hashtag).max(SNAPCHAT.hashtagsMax),
+    locale: z.enum(SNAPCHAT_LOCALES),
+    storyDays: z.literal(SNAPCHAT_STORY_DAYS),
+    link: link(SNAPCHAT.linkMax),
+  })
+  .refine((options) => withHashtags(options.description, options.hashtags).length <= SNAPCHAT.descriptionMax, 'too long with its hashtags');
+
+const xSchema = z
+  .object({
+    text: z.string().max(X_POST.rawMax),
+    hashtags: z.array(hashtag).max(X_POST.hashtagsMax),
+    replySettings: z.enum(X_REPLY_SETTINGS),
+    aiLabel: z.boolean(),
+    partnership: z.boolean(),
+  })
+  .refine((options) => xWeight(withHashtags(options.text, options.hashtags)) <= X_POST.textMax, 'too long with its hashtags');
+
+const pinterestSchema = z
+  .object({
+    title: z.string().max(PINTEREST.titleMax),
+    description: z.string().max(PINTEREST.descriptionMax),
+    hashtags: z.array(hashtag).max(PINTEREST.hashtagsMax),
+    link: link(PINTEREST.linkMax),
+    altText: z.string().max(PINTEREST.altTextMax),
+    aiModified: z.boolean(),
+    // each Pinterest account's board, by the account's id: digits, as Pinterest hands them out
+    boards: z.record(z.guid(), z.string().regex(/^\d{1,30}$/)).refine((boards) => Object.keys(boards).length <= PINTEREST.boardsMax, 'too many boards'),
+  })
+  .refine((options) => withHashtags(options.description, options.hashtags).length <= PINTEREST.descriptionMax, 'too long with its hashtags');
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -87,10 +190,21 @@ export const publishRequestSchema = z.object({
   when: whenSchema,
   facebook: facebookSchema.nullable(),
   instagram: instagramSchema.nullable(),
+  // a page loaded before YouTube and TikTok existed sends neither; it still publishes to the others
+  youtube: youtubeSchema.nullable().default(null),
+  tiktok: tiktokSchema.nullable().default(null),
+  snapchat: snapchatSchema.nullable().default(null),
+  x: xSchema.nullable().default(null),
+  pinterest: pinterestSchema.nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
-/** An Instagram Reel's options as kept with a scheduled publication, read again before the scheduler sends it. */
+/** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
 export const instagramOptionsSchema = instagramSchema satisfies z.ZodType<InstagramOptions, unknown>;
 export const facebookOptionsSchema = facebookSchema satisfies z.ZodType<FacebookOptions, unknown>;
+export const youtubeOptionsSchema = youtubeSchema satisfies z.ZodType<YouTubeOptions, unknown>;
+export const tiktokOptionsSchema = tiktokSchema satisfies z.ZodType<TikTokOptions, unknown>;
+export const snapchatOptionsSchema = snapchatSchema satisfies z.ZodType<SnapchatOptions, unknown>;
+export const xOptionsSchema = xSchema satisfies z.ZodType<XOptions, unknown>;
+export const pinterestOptionsSchema = pinterestSchema satisfies z.ZodType<PinterestOptions, unknown>;
 
-export type { FacebookOptions, InstagramOptions, PublishRequest };
+export type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions };

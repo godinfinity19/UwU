@@ -26,11 +26,6 @@ export const TILE = 'glass-tile flex h-full flex-col gap-2 rounded-in p-4';
 export const CHOSEN = 'border-brand-500 ring-1 ring-brand-500/40';
 export const ROW = 'border-t border-ink-900/[0.06] py-3 first:border-t-0 first:pt-0';
 
-/** An account as a person reads it: an Instagram account by its handle, a Page by its name. */
-export function accountName(account: Account): string {
-  return account.platform === 'instagram' && account.handle ? `@${account.handle}` : account.name;
-}
-
 export function TileIcon({ name, muted = false }: { name: IconName; muted?: boolean }) {
   return (
     <span aria-hidden className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70', muted ? 'text-ink-500' : 'text-ink-700')}>

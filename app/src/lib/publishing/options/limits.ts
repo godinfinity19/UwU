@@ -47,6 +47,93 @@ export const INSTAGRAM = {
   coverAtMsMax: 15 * 60_000,
 } as const;
 
+/** A video on YouTube: the videos resource reference (read 2026-11-18, ADR-118). */
+export const YOUTUBE = {
+  /** `snippet.title`: 100 characters, with no `<` or `>` */
+  titleMax: 100,
+  /** `snippet.description`: 5,000 bytes, counted in UTF-8 (an Arabic letter is two) */
+  descriptionBytesMax: 5000,
+  /** `snippet.tags`: 500 characters in all, a tag with a space counting its quotes */
+  tagsCharsMax: 500,
+  /** tags offered one by one in the window: the product's own bound */
+  tagsMax: 30,
+} as const;
+
+/** Who sees a YouTube video: chosen by the person; a scheduled one is private until its time. */
+export const YOUTUBE_PRIVACY = ['public', 'unlisted', 'private'] as const;
+export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
+
+/** A post on TikTok: the Direct Post reference (read 2026-11-18, ADR-118). */
+export const TIKTOK = {
+  /** `post_info.title`, the caption with its hashtags: 2,200 UTF-16 code units */
+  captionMax: 2200,
+  /** hashtags appended to the caption; TikTok states no limit, the product keeps Instagram's */
+  hashtagsMax: 30,
+  /** a cover frame is no later than the longest post TikTok takes, 10 minutes */
+  coverAtMsMax: 10 * 60_000,
+} as const;
+
+/** Who sees a TikTok post: one of the levels the creator's account offers now, chosen every time with no default. */
+export const TIKTOK_PRIVACY_LEVELS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] as const;
+export type TikTokPrivacy = (typeof TIKTOK_PRIVACY_LEVELS)[number];
+
+/** A Spotlight or a Story on a Snapchat public profile: the Public Profile API's asset pages (read 2026-11-18, ADR-119). */
+export const SNAPCHAT = {
+  /** a Spotlight's `description`, its hashtags included: 160 characters */
+  descriptionMax: 160,
+  /** hashtags appended to it: the product's own bound, inside the 160 */
+  hashtagsMax: 10,
+  /** a Spotlight or a Story: an MP4 of 5 to 300 seconds */
+  secondsMin: 5,
+  secondsMax: 300,
+  /** a link a viewer can open from the snap: a full http(s) address */
+  linkMax: 2048,
+} as const;
+
+/** A Spotlight (kept on the profile and shown in Spotlight) or a Story (gone after its days). */
+export const SNAPCHAT_KINDS = ['spotlight', 'story'] as const;
+export type SnapchatKind = (typeof SNAPCHAT_KINDS)[number];
+
+/** How many days a Story stays up: Snap's four (`customized_ttl`). */
+export const SNAPCHAT_STORY_DAYS = [1, 2, 3, 7] as const;
+export type SnapchatStoryDays = (typeof SNAPCHAT_STORY_DAYS)[number];
+
+/** The language a Spotlight's words are in (`locale`): the product's two languages (ISSUES `W-101`). */
+export const SNAPCHAT_LOCALES = ['en_US', 'ar_AE'] as const;
+export type SnapchatLocale = (typeof SNAPCHAT_LOCALES)[number];
+
+/** A post on X: its API v2 pages (read 2026-11-18, ADR-120). */
+export const X_POST = {
+  /** `text` as X weighs it (most letters one, others two, a link 23): 280, unless the account has Premium */
+  textMax: 280,
+  /** the words as typed, links at their full length: the product's own bound on what is read */
+  rawMax: 4000,
+  /** hashtags appended to the words: the product's own bound, inside the 280 */
+  hashtagsMax: 10,
+  /** a `tweet_video` of most accounts: 20 minutes */
+  secondsMax: 20 * 60,
+} as const;
+
+/** Who may reply: everyone, or a circle X names (`reply_settings`); its "subscribers" needs Subscriptions and is not offered. */
+export const X_REPLY_SETTINGS = ['everyone', 'following', 'mentionedUsers', 'verified'] as const;
+export type XReplySetting = (typeof X_REPLY_SETTINGS)[number];
+
+/** A video Pin: the Create Pin reference and Pinterest's product specs (read 2026-11-18, ADR-121). */
+export const PINTEREST = {
+  titleMax: 100,
+  /** the description, its hashtags included */
+  descriptionMax: 800,
+  /** hashtags appended to it: the product's own bound, inside the 800 */
+  hashtagsMax: 20,
+  linkMax: 2048,
+  altTextMax: 500,
+  /** a video Pin: 4 seconds to 15 minutes */
+  secondsMin: 4,
+  secondsMax: 15 * 60,
+  /** the most Pinterest accounts one request names a board for */
+  boardsMax: 10,
+} as const;
+
 /** How a trial Reel graduates to everyone (`trial_params.graduation_strategy`), or no trial at all. */
 export const TRIAL_MODES = ['off', 'manual', 'performance'] as const;
 export type TrialMode = (typeof TRIAL_MODES)[number];
@@ -60,7 +147,7 @@ export const SCHEDULE_WINDOW = { minAheadMs: 10 * 60_000, maxAheadMs: 29 * 24 * 
 
 /**
  * The largest image a cover may be once the page has made it (a frame of the clip, or one picked and resized). A
- * request carries a cover for the Reel and one for each A/B version, four at most, and Next refuses a server
- * action's body past 2 MB (`next.config.mjs`): four of these fit with room for the rest (`limits.test.ts`).
+ * request carries a cover for the Reel, one for each A/B version (four at most) and one for a Pin, and Next refuses a
+ * server action's body past 2 MB (`next.config.mjs`): five of these fit with room for the rest (`limits.test.ts`).
  */
-export const COVER_UPLOAD_MAX_BYTES = 450_000;
+export const COVER_UPLOAD_MAX_BYTES = 390_000;

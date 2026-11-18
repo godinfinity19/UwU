@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { release, sized, type ClipBytes } from '@/lib/publishing/clip-bytes';
 import { oneLine } from '@/lib/text';
 
 import { GRAPH_ID, GRAPH_VERSION, graphAnswer, graphCall, metaFail, metaOk, type MetaAuth, type MetaError, type MetaResult } from './graph';
@@ -28,21 +29,6 @@ export const PAGE_REEL_SECONDS = { min: 3, max: 90 } as const;
 /** An Instagram caption holds 2,200 characters (the Media reference). */
 export const INSTAGRAM_CAPTION_MAX = 2200;
 
-/** A clip's bytes as the engine streams them, and their length, which the upload must declare. */
-export type ClipBytes = { readonly body: ReadableStream<Uint8Array>; readonly length: number };
-
-type FixedLengthStreamConstructor = new (length: number) => TransformStream<Uint8Array, Uint8Array>;
-
-/** The clip as a body of exactly its length: a Worker sends a stream with a Content-Length only through `FixedLengthStream`. */
-function sized(clip: ClipBytes): ReadableStream<Uint8Array> {
-  const Fixed = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
-  return Fixed ? clip.body.pipeThrough(new Fixed(clip.length)) : clip.body;
-}
-
-/** A clip that will not be sent is let go, so the engine's read of it ends now and not at its timeout. */
-async function release(clip: ClipBytes): Promise<void> {
-  await clip.body.cancel().catch(() => undefined);
-}
 
 const uploadAnswer = z.object({ success: z.literal(true) });
 

@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 import { PUBLISH_FIELDS, type FieldState } from '@/lib/publishing/options/catalogue';
+import { isHttpLink } from '@/lib/publishing/options/compose';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -104,7 +105,11 @@ export function CountedField({
 const REFUSALS: Record<TagKind, Record<TagRefusal, MessageKey>> = {
   hashtag: { invalid: 'pub.f.tag.invalid', duplicate: 'pub.f.tag.duplicate', full: 'pub.f.tag.full' },
   handle: { invalid: 'pub.f.handle.invalid', duplicate: 'pub.f.tag.duplicate', full: 'pub.f.tag.full' },
+  youtube: { invalid: 'pub.f.ytag.invalid', duplicate: 'pub.f.tag.duplicate', full: 'pub.f.tag.full' },
 };
+
+/** The mark a chip shows before its tag: a YouTube tag is a plain word or phrase. */
+const MARKS: Record<TagKind, string> = { hashtag: '#', handle: '@', youtube: '' };
 
 /** Enter, or a comma in either script, adds what was typed. */
 const ADDS = new Set(['Enter', ',', '،']);
@@ -138,12 +143,12 @@ export function TagsField({
   const statusId = useId();
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState<TagRefusal | null>(null);
-  const mark = kind === 'hashtag' ? '#' : '@';
+  const mark = MARKS[kind];
 
   const commit = (raw: string): void => {
     let list = values;
     let last: TagRefusal | null = null;
-    for (const part of splitTyped(raw)) {
+    for (const part of splitTyped(raw, kind)) {
       const next = addTag(list, part, kind, max);
       list = next.list;
       last = next.refused ?? last;
@@ -197,9 +202,10 @@ export function TagsField({
           onKeyDown={onKeyDown}
           onPaste={(event) => {
             const pasted = event.clipboardData.getData('text');
-            if (splitTyped(pasted).length < 2) return;
+            if (splitTyped(pasted, kind).length < 2) return;
             event.preventDefault();
-            commit(`${typed} ${pasted}`);
+            // what was typed and what was pasted stay two tags, a YouTube tag's spaces included
+            commit(`${typed}${kind === 'youtube' ? ',' : ' '}${pasted}`);
           }}
           aria-invalid={refused === 'invalid' || undefined}
           aria-describedby={[countId, statusId, hint ? hintId : ''].filter(Boolean).join(' ')}
@@ -212,6 +218,35 @@ export function TagsField({
       {/* always present, so a reader hears it when it speaks; it takes no room until it does */}
       <p id={statusId} role="status" className="text-xs text-critical-ink [&:not(:empty)]:mt-1">
         {refused ? t(REFUSALS[kind][refused]) : ''}
+      </p>
+    </Labelled>
+  );
+}
+
+/** A web address a viewer opens from a post (Snapchat, Pinterest): empty for none, otherwise a full http(s) address. */
+export function LinkField({ label, hint, value, onChange, max }: { label: string; hint: string; value: string; onChange: (next: string) => void; max: number }) {
+  const t = useT();
+  const id = useId();
+  const hintId = useId();
+  const statusId = useId();
+  const invalid = value !== '' && !isHttpLink(value);
+  return (
+    <Labelled id={id} label={label} hint={hint} hintId={hintId}>
+      <input
+        id={id}
+        type="url"
+        inputMode="url"
+        dir="ltr"
+        value={value}
+        maxLength={max}
+        placeholder="https://"
+        onChange={(event) => onChange(event.target.value.trim())}
+        aria-invalid={invalid || undefined}
+        aria-describedby={`${hintId} ${statusId}`}
+        className={inputClass}
+      />
+      <p id={statusId} role="status" className="text-xs text-critical-ink [&:not(:empty)]:mt-1">
+        {invalid ? t('pub.f.linkInvalid') : ''}
       </p>
     </Labelled>
   );

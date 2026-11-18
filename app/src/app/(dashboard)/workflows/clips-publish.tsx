@@ -8,6 +8,7 @@ import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
+import { shownAccountName } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
@@ -206,8 +207,7 @@ export function ClipPublishing({
   const accounts = state.accounts.filter((account) => account.status === 'connected');
   const nameOf = (id: string): string => {
     const account = state.accounts.find((candidate) => candidate.id === id);
-    if (!account) return '';
-    return account.platform === 'instagram' && account.handle ? `@${account.handle}` : account.name;
+    return account ? shownAccountName(account) : '';
   };
   const mine = state.publications.filter((publication) => publication.clipNumber === n);
 
@@ -256,7 +256,7 @@ export function ClipPublishing({
             id: account.id,
             platform: account.platform,
             name: nameOf(account.id),
-            blocked: account.platform === 'facebook' && !fitsPageReel,
+            blocked: account.platform === 'facebook' && !fitsPageReel ? 'pub.err.length' : null,
           }))}
           meant={meant}
           onClose={() => setOpen(false)}

@@ -8329,3 +8329,269 @@ entries:
       limits.ts, so the duplication is only the composition of the checks.
     evidence: workflows/publish/draft.ts facebookFits and instagramFits; lib/publishing/options/schema.ts.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · YouTube, TikTok, Snapchat, X and Pinterest through one channel and one sign-in per platform
+
+```yaml
+entries:
+  - kind: decision
+    what: One publishing channel per platform behind a registry typed over the database's platforms (ADR-118).
+    why: >-
+      publisher.ts branched on Facebook or Instagram and every caller handed it Meta's secret, so the next seven
+      platforms would each have added a branch and a secret parameter. A registry typed over PublishingPlatform
+      makes a missing channel a compile error.
+    evidence: lib/publishing/channels/index.ts CHANNELS; publisher.ts went from 493 lines to 140.
+  - kind: rejected
+    what: Threading a metaSecret parameter through the publisher.
+    why: >-
+      Every caller would learn which platforms need which secret; each platform reading its own app keeps a
+      missing app local to its platform.
+    evidence: ADR-118 alternatives.
+  - kind: decision
+    what: The sign-in became one provider per platform behind a registry over SignInPlatform (ADR-119).
+    why: >-
+      After the channels, sign-in.ts was the last place branching on platform names; a third platform would have
+      added a third branch. The page's tables and the renewals are records over the same type.
+    evidence: lib/publishing/sign-in/index.ts PROVIDERS; X and Pinterest each took one file and the entries tsc named.
+  - kind: decision
+    what: Snapchat's clip is encrypted a 16 MiB part at a time with chained IVs and the padding dropped.
+    why: >-
+      Snap decrypts the joined parts as one AES-256-CBC file, WebCrypto always pads, and the Worker cannot hold a
+      clip of hundreds of megabytes; chaining each part's IV from the last cipher block of the one before makes
+      the joined parts byte for byte the whole file encrypted at once.
+    evidence: snapchat.test.ts compares the joined parts with a one-shot encryption for eight lengths.
+  - kind: decision
+    what: An X post is made only once its video is processed, and its row leaves processing before X is asked.
+    why: >-
+      X processes a video after the upload ends, a write is never retried, and a lost answer must not become two
+      posts; flipping the row to uploading first means no later ask can post it again.
+    evidence: publisher.test.ts reads the row's status at the moment createXPost is called; both guards removed once and caught.
+  - kind: decision
+    what: A Pinterest Pin is made in one send with a bounded wait, and a Pin for later is refused.
+    why: >-
+      Pinterest refuses a video Pin without a cover sent in the same request, and a publication keeps no image
+      (0023 caps options at 16 KB by design), so X's two phases cannot carry the cover to a later ask.
+    evidence: Pinterest's video Pin guide; the official generated client's PinMediaSourceVideoID; ADR-121.
+  - kind: rejected
+    what: Adding Pinterest to the six platforms the workflow page wears.
+    why: >-
+      Its Blender renders and theme rotation would need it too, and its official logo file is not in the project;
+      downloading it needs the owner's word. A platform without a file now wears its initial.
+    evidence: lib/platforms/brand.ts brandOf and UNBRANDED_STYLE; W-108.
+  - kind: rejected
+    what: Building Medium.
+    why: >-
+      Medium issues no new integration tokens, marks its API unsupported, and takes no video; it goes to the owner
+      as a decision.
+    evidence: docs/research/publishing-snapchat-x-pinterest-medium.md.
+  - kind: measurement
+    what: The UI gate never reached a platform's panel in the publish window.
+    why: >-
+      It measured the window as it opens, on Facebook; the gate gained an inside step that opens each panel and
+      turns it on, and the dialogs group went from 32 to 40 checks with no finding.
+    evidence: app/scripts/ui-check.mjs PANELS; UI_CHECK_ONLY=dialogs run, 40 checked, 0 findings.
+  - kind: mistake
+    what: The manage window told YouTube and TikTok users about one Facebook sign-in.
+    why: >-
+      The component was written for Meta and generalised without reading each new platform's screen; tests and
+      the gate passed because nothing read the words per platform. ME-135.
+    evidence: publishing-view.tsx now takes SIGN_IN_COMPANY and MANAGE_SUB; shipped wrong in 33c9481.
+  - kind: mistake
+    what: Reused a row object the fake database writes in place, a second time in one day.
+    why: >-
+      The second ask saw the moved row instead of the row as read before; the test posted twice and, beyond the
+      test, showed that X's channel would have asked about a row in another status. ME-136.
+    evidence: publisher.test.ts readBefore copy; channels/x.ts readyToAsk checks status processing.
+```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · The gate run again after a build swapped under it, and what a second read of the platforms' policies found
+
+```yaml
+entries:
+  - kind: mistake
+    what: Ran the dead-class check without --no-build while the UI gate was measuring, a trap already written twice.
+    why: >-
+      The script builds into app/.next by default, the gate's next start serves that folder, and the build, made
+      without ui.yml's placeholders, replaced it in the middle of the contrast group; every page after that measured
+      the "new version available" screen instead of itself. ME-137, the third time after ME-93 and ME-101.
+    evidence: >-
+      First run's contrast group, 320 findings, all of them the four sentences of global-error.tsx; the pages group,
+      584 checks with none, had finished before the swap.
+  - kind: decision
+    what: Stopped the gate, rebuilt with ui.yml's placeholders, restarted the server and ran every group again.
+    why: >-
+      The findings showed the swap happened inside the contrast group, so no group measured after it could be
+      trusted, and rerunning only some groups would have rested on a guess of when the swap happened.
+    evidence: >-
+      Rebuild exit 0; the full gate on the fresh build with no finding (pages 584, contrast 292, motion 6, dialogs 44,
+      menus 4, sheets 4).
+  - kind: measurement
+    what: The new-version screen's small text reads below AA on its own background.
+    why: >-
+      The accidental measurement named a screen real visitors meet after every deploy; the ratios were recomputed
+      with a WCAG script so the register cites the screen's own colours, not the sky the gate saw behind it.
+    evidence: >-
+      Eyebrow #918f98 on #fbfaf7 3.05:1, kbd #716f78 on #f0eee9 4.26:1, digest #b8b6be on #fbfaf7 1.92:1, matching the
+      gate's 2.79, 4.32 and 4.26 over the sky; ISSUES BUG-33.
+  - kind: rejected
+    what: Fixing global-error.tsx inside pull request 36.
+    why: >-
+      It has nothing to do with publishing, and its language half needs a decision first, whether the screen may
+      import lib/messages.ts when a stale tab's chunks are gone; it is registered and offered to the owner.
+    evidence: ISSUES BUG-33.
+  - kind: rejected
+    what: Making the dead-class check refuse to build, in this pull request.
+    why: >-
+      Tooling outside the publishing change; CI and Deploy already pass --no-build, so the change only touches hand
+      runs; registered with its shape, a refusal when the build is older than the sources.
+    evidence: ci.yml line 311 and deploy.yml line 114 pass --no-build; ISSUES W-110.
+  - kind: mistake
+    what: Built YouTube's panel without reading YouTube's API Services Developer Policies.
+    why: >-
+      TikTok's panel was drawn from TikTok's own guidelines, YouTube's from its Data API reference alone; III.A.1
+      asks the product to link the YouTube Terms of Service and III.A.2 asks four things of the privacy policy. Found
+      while drafting the privacy text, fixed before the merge. ME-138.
+    evidence: >-
+      developers.google.com/youtube/terms/developer-policies read 2026-11-18; YouTubeAgreement in the panel and the
+      last step; the dialogs group on a new build, 44 checks with no finding; the link seen in Arabic in the preview.
+  - kind: decision
+    what: The line that says what publishing agrees to became one shared part, used by TikTok and YouTube.
+    why: >-
+      Two platforms now say it with the same link style, one source keeps them alike, and fields.tsx was already at
+      390 lines, so the part got a module of its own.
+    evidence: app/src/app/(dashboard)/workflows/publish/agreement.tsx; TikTokAgreement unchanged in behaviour.
+  - kind: measurement
+    what: X's and Pinterest's developer policies were read for what the product and its legal pages must say.
+    why: >-
+      After YouTube's gap the same question was asked of every platform built today. X asks for consent per post,
+      for showing exactly what will be published, and for deleting content deleted on X within 24 hours of a
+      request; Pinterest asks for a choice per Pin and no stored Pinterest data beyond the granting account; Snap
+      publishes no such rules for its Public Profile API.
+    evidence: >-
+      docs.x.com/developer-terms/policy and policy.pinterest.com/en/developer-guidelines read 2026-11-18; ISSUES
+      W-111; docs/research/legal-text-publishing-platforms.md.
+  - kind: decision
+    what: The privacy, deletion and terms text for the five platforms was drafted, not written into the pages.
+    why: >-
+      The privacy page says today that UwUMat9 does not connect to TikTok or YouTube, so the deploy of pull request 36
+      must carry new text; legal text goes on the site only at the owner's word, as Meta's did on 2026-11-14.
+    evidence: docs/research/legal-text-publishing-platforms.md; ISSUES PRD-24 and INF-23.
+  - kind: mistake
+    what: The manage window's account list still carried three Meta-only sentences after the first ME-135 fix.
+    why: >-
+      The first fix read the window's header and missed the list under it; nothing reads each platform's words, so
+      the read of the whole diff before the push was what found them. ME-135, its second evidence.
+    evidence: 4415d66.
+```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · Migration 0025 proven by its own test before the pull request's description named it
+
+```yaml
+entries:
+  - kind: decision
+    what: Gave migration 0025 its own test on the SQL harness instead of resting on the run with every migration.
+    why: >-
+      The changelog called it proven because it applied cleanly inside the default-privileges test, which asserts
+      nothing about a platform check; the migration goes to production at the owner's word, so what it accepts and
+      what it refuses is asked of Postgres directly, as 0024's was.
+    evidence: app/src/test/sql/publishing-snapchat-x-pinterest.test.ts, 4 tests; the full suite 151 files and 1517 tests.
+  - kind: measurement
+    what: With Pinterest removed from the check, two of the four tests failed; the file was restored from git.
+    why: >-
+      A test that cannot go red proves nothing; breaking the guard once is how this repository checks that a test
+      reads the thing it names.
+    evidence: sed on the migration, vitest 2 failed and 2 passed, git checkout of the file, git status clean.
+```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · A docs-only commit after the graph, and the push it stopped
+
+```yaml
+entries:
+  - kind: mistake
+    what: Committed ISSUES.md alone after the graph was built, so the graph's stamp stayed a commit behind.
+    why: >-
+      memory-check warned that ISSUES.md trailed the code commit of 0025's test, and the note went in as its own
+      commit after graphify had run; graphify writes nothing when the topology is unchanged, so the pre-push gate
+      refused. ISSUES section 3 names this exact trap. ME-139.
+    evidence: d245081 after 546ade7; memory-check FAIL with the graph built from 546ade7; the branch one commit ahead.
+  - kind: rejected
+    what: Deleting GRAPH_REPORT.md, or a code change made only to move the graph, to get the push through.
+    why: >-
+      The first hides the evidence the gate reads, which section 3 forbids by name; the second would let the tool
+      choose what code changes. The docs commits wait for the next real code commit and go out with it.
+    evidence: ISSUES section 3, the graphify and push-gate row.
+```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · The legal text on the pages, what the draft missed, and a test that holds them to the code
+
+```yaml
+entries:
+  - kind: decision
+    what: Wrote the approved draft into the privacy, data-deletion and terms pages in both languages, at the owner's word.
+    why: >-
+      The deploy of pull request 36 would make the privacy page's sentence that UwUMat9 does not connect to TikTok or
+      YouTube false, and YouTube's API Services policies ask four things of the privacy policy and one of the terms;
+      ME-102 is why the words ship before or with that deploy, never after it.
+    evidence: d91dfd4; the owner's reply to "write it on the site as drafted" was to write it.
+  - kind: deviation
+    what: Wrote five things the draft did not have, each the same facts he approved, and named each to him.
+    why: >-
+      Left alone, privacy section 1 and terms section 2 would describe a product that publishes to Facebook only, the
+      privacy policy's cookie sentence would list three cookies, the cookie policy would keep promising every cookie
+      while missing seven, and the FAQ would name two platforms. Each is a restatement, so he can take any of them back
+      without losing the rest.
+    evidence: privacy/page.tsx sections 1 and 2, terms/page.tsx section 2, cookies-view.tsx COOKIE_ROWS, _site/faq.ts.
+  - kind: mistake
+    what: The draft read the privacy and deletion pages only, and the cookie policy had missed the two Meta cookies since 2026-11-14.
+    why: >-
+      Which legal pages publishing touches was answered from the pages that named platforms, not from what the code
+      sets; uwu_meta_state and uwu_meta_pick went to production with ADR-108 and the cookie policy never changed, and
+      pull request 36 adds five more. ME-140.
+    evidence: every cookie the code sets, read from jar.set and SIGN_IN_COOKIE; cookies-view.tsx listed four.
+  - kind: decision
+    what: A test holds the legal pages to the code, from the platform registry, the sign-in providers and the cookie names.
+    why: >-
+      Every miss in this chapter, ME-102, ME-138 and ME-140, was the legal text drifting from code that changed. A
+      platform flipped to built, a revoke written or a cookie added now fails the suite until its words are written.
+    evidence: app/src/app/(site)/legal-pages.test.tsx, 6 tests, all six red before the words were written.
+  - kind: measurement
+    what: Six deliberate breaks each made one test fail, and the restored tree passed all six.
+    why: >-
+      A test that cannot go red proves nothing. The breaks were LinkedIn flipped to built, Pinterest given a revoke, the
+      pick cookie renamed, X dropped from the Arabic withdrawal sentence, the YouTube link dropped from the Arabic
+      terms, and Pinterest dropped from the English publishing item.
+    evidence: sed on each file, one failed test per break, restored from git or a scratch copy, git status as before.
+  - kind: rejected
+    what: Exporting the pages' prose constants for the test, and asserting the links against a constant in the code.
+    why: >-
+      An App Router page file may export only Next's own names, so the test reads what the page hands its reader, as
+      the about page's test does. The expected addresses come from YouTube's policy text, a source independent of the
+      code under test, so the test cannot pass by repeating the code.
+    evidence: about/page.test.tsx and its prose helper; developers.google.com/youtube/terms/developer-policies, III.A.
+  - kind: mistake
+    what: Wrote Google's revoke page as the link's own words, assuming Chrome breaks an address at its slashes.
+    why: >-
+      It does not. With no break opportunity the address is one word, and the UI gate measured the privacy page at
+      450 pixels in a 390 pixel window in English and 445 in Arabic; one rule on the legal prose's links wraps any
+      such address. ME-141.
+    evidence: the pages group on a fresh build, two findings on /privacy at 390; overflow-wrap anywhere on .legal-prose a.
+  - kind: measurement
+    what: The same run's two contrast findings, the language switcher on the Arabic privacy page at 390, went with the overflow.
+    why: >-
+      They were the switcher measured over ground the too-wide page had moved under it, not a colour that changed;
+      the contrast group was run again on the rebuilt site to prove it rather than assume it.
+    evidence: contrast group, 2 findings on /privacy ar 390 before the wrap rule, none after.
+  - kind: decision
+    what: In Arabic the revoke page's address ends its sentence, isolated left to right, instead of sitting in parentheses.
+    why: >-
+      A long left-to-right address inside right-to-left parentheses can throw its closing bracket to the wrong side;
+      an element with dir set is a bidi isolate, so the address reads whole and the full stop lands where Arabic puts
+      it.
+    evidence: privacy/page.tsx section 5, the anchor with dir ltr.
+  - kind: measurement
+    what: On the rebuilt site the UI gate's pages group, 584 checks, and contrast group, 292, found nothing.
+    why: >-
+      A long address in a narrow reading column can widen a phone's page, and new words can sit on a colour they were
+      never measured on; the gate measures every page at four widths in both languages, on a fresh build.
+    evidence: UI_CHECK_ONLY pages, then contrast, against next start on port 3100 built with ui.yml's placeholders.
+```

@@ -5,20 +5,51 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { duration } from '@/lib/format';
 import { useT } from '@/lib/prefs';
-import { INSTAGRAM } from '@/lib/publishing/options/limits';
-import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
+import { PUBLISH_FIELDS } from '@/lib/publishing/options/catalogue';
+import { INSTAGRAM, PINTEREST, TIKTOK } from '@/lib/publishing/options/limits';
+import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
 import { Pills } from '@/components/ui/Pills';
 
 import { coverFromFile, coverFromVideo, seekTo } from './image';
 
 /**
- * ── A Reel's cover (ADR-117) ─────────────────────────────────────────────────
+ * ── A clip's cover (ADR-117, ADR-118) ────────────────────────────────────────
  *
  * The platform's own choice, a frame of the clip, or a picture of the person's. Facebook takes a picture (the
  * thumbnails edge), so a frame is drawn from the clip's small copy, which a run kept since media 0.3.0; Instagram
- * takes the frame's moment (`thumb_offset`) and draws it itself, so it needs no picture and no small copy.
+ * (`thumb_offset`) and TikTok (`video_cover_timestamp_ms`) take the frame's moment and draw it themselves, so they
+ * need no picture and no small copy. A Pin is refused without a cover and takes a picture too (ADR-121), so it starts on
+ * the clip's first frame, drawn, and is never offered Pinterest's own choice. YouTube's own cover is chosen in YouTube
+ * for now, and Snapchat's and X's APIs take none (`CoverNote`).
  */
+
+/** The platforms whose cover this window chooses, and the latest moment each takes. */
+export type CoverPlatform = 'facebook' | 'instagram' | 'tiktok' | 'pinterest';
+const LATEST_MS: Record<CoverPlatform, number> = {
+  facebook: INSTAGRAM.coverAtMsMax,
+  instagram: INSTAGRAM.coverAtMsMax,
+  tiktok: TIKTOK.coverAtMsMax,
+  pinterest: PINTEREST.secondsMax * 1000,
+};
+/** The platforms that take a picture, so a frame is drawn: Facebook's thumbnails edge, and a Pin's cover. */
+const DRAWS_PICTURE: ReadonlySet<CoverPlatform> = new Set(['facebook', 'pinterest']);
+
+/** The cover modes each platform is offered: a Pin has no cover of its own, so it is given a frame or a picture. */
+function modesOf(platform: CoverPlatform, preview: string | null): readonly CoverPick['mode'][] {
+  if (platform === 'pinterest') return preview ? ['frame', 'upload'] : ['upload'];
+  if (platform === 'facebook') return preview ? ['auto', 'frame', 'upload'] : ['auto', 'upload'];
+  return ['auto', 'frame'];
+}
+
+/** The cover a platform starts with: its own choice, or for a Pin the clip's first frame (or a picture to pick). */
+export function firstCover(platform: CoverPlatform, preview: string | null): CoverPick {
+  if (platform !== 'pinterest') return AUTO_COVER;
+  return preview ? { mode: 'frame', atMs: 0, image: null } : { mode: 'upload', image: null };
+}
+
+/** Whether a cover is a picture ready to be sent: a frame drawn, or a picture picked. */
+export const hasPicture = (cover: CoverPick): boolean => cover.mode !== 'auto' && cover.image !== null;
 
 export type CoverPick =
   | { readonly mode: 'auto' }
@@ -65,7 +96,7 @@ export function CoverPicker({
   value,
   onChange,
 }: {
-  platform: 'facebook' | 'instagram';
+  platform: CoverPlatform;
   /** the clip's length, as its run reported it */
   seconds: number | null;
   /** the clip's small copy, when its run kept one */
@@ -75,22 +106,23 @@ export function CoverPicker({
 }) {
   const t = useT();
   const name = PLATFORM_REGISTRY[platform].name;
-  const modes: readonly Mode[] = platform === 'facebook' ? (preview ? ['auto', 'frame', 'upload'] : ['auto', 'upload']) : ['auto', 'frame'];
+  const modes = modesOf(platform, preview);
   const words: Record<Mode, string> = { auto: t('pub.f.cover.auto', { platform: name }), frame: t('pub.f.cover.frame'), upload: t('pub.f.cover.upload') };
   const choose = (mode: Mode): void => onChange(mode === 'auto' ? AUTO_COVER : mode === 'frame' ? { mode, atMs: 0, image: null } : { mode, image: null });
+  const hint =
+    platform === 'pinterest'
+      ? t(preview ? 'pub.f.cover.required' : 'pub.f.cover.requiredUpload', { platform: name })
+      : platform === 'facebook' && !preview
+        ? t('pub.f.cover.noFrame')
+        : undefined;
 
   return (
     <div className="flex flex-col gap-3">
-      <Pills
-        legend={t('pub.f.cover')}
-        value={value.mode}
-        options={modes.map((mode) => ({ value: mode, label: words[mode] }))}
-        onChange={choose}
-        hint={platform === 'facebook' && !preview ? t('pub.f.cover.noFrame') : undefined}
-      />
+      <Pills legend={t('pub.f.cover')} value={value.mode} options={modes.map((mode) => ({ value: mode, label: words[mode] }))} onChange={choose} hint={hint} />
       {value.mode === 'frame' ? (
         <FramePicker
-          drawsPicture={platform === 'facebook'}
+          drawsPicture={DRAWS_PICTURE.has(platform)}
+          latestMs={LATEST_MS[platform]}
           seconds={seconds}
           preview={preview}
           atMs={value.atMs}
@@ -103,17 +135,36 @@ export function CoverPicker({
 }
 
 /**
+ * A platform whose cover this window does not choose: one whose API takes a cover the product does not send yet
+ * (YouTube's), or one whose API takes none (Snapchat's), as the catalogue says. Said plainly, never drawn as a control
+ * that does nothing (ADR-058).
+ */
+export function CoverNote({ platform }: { platform: SocialPlatformId }) {
+  const t = useT();
+  const coming = PUBLISH_FIELDS[platform].some((field) => field.id === 'cover' && field.state === 'soon');
+  return (
+    <p className="flex items-center gap-2 rounded-lg border border-dashed border-ink-200 bg-white/60 px-4 py-3 text-body text-ink-700">
+      <Icon name="info" size={14} className="shrink-0 text-ink-500" />
+      {t(coming ? 'pub.f.cover.soon' : 'pub.f.cover.none', { platform: PLATFORM_REGISTRY[platform].name })}
+    </p>
+  );
+}
+
+/**
  * A moment of the clip, chosen on a slider over its small copy. Once the slider rests, the moment is kept, and its
  * frame drawn when the platform takes a picture; a frame drawn for a moment already left behind is dropped.
  */
 function FramePicker({
   drawsPicture,
+  latestMs,
   seconds,
   preview,
   atMs,
   onChange,
 }: {
   drawsPicture: boolean;
+  /** the latest moment the platform takes as a cover */
+  latestMs: number;
   seconds: number | null;
   preview: string | null;
   atMs: number;
@@ -129,7 +180,7 @@ function FramePicker({
     report.current = onChange;
   });
   const [at, setAt] = useState(atMs / 1000);
-  const limit = Math.max(0, Math.min(seconds ?? 0, INSTAGRAM.coverAtMsMax / 1000));
+  const limit = Math.max(0, Math.min(seconds ?? 0, latestMs / 1000));
 
   useEffect(() => {
     const mine = ++turn.current;

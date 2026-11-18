@@ -834,6 +834,9 @@
     color: var(--brand-700);
     text-decoration: underline;
     text-underline-offset: 3px;
+    /* an address written out as its own words (Google's revoke page, which YouTube's policies ask for) has no break
+       opportunity at its slashes, so it wraps here instead of widening a phone's page */
+    overflow-wrap: anywhere;
   }
   .legal-prose strong {
     color: var(--ink-900);

@@ -1,0 +1,117 @@
+import 'server-only';
+
+import type { z } from 'zod';
+
+import type { EngineError } from '@/lib/engines/port';
+import { metaSettings } from '@/lib/env';
+import type { MessageKey } from '@/lib/messages';
+import type { MetaAuth } from '@/lib/meta/graph';
+import { askForClip, MAX_CLIP_BYTES } from '@/lib/templates/content-repost/engine';
+import { oneLine } from '@/lib/text';
+
+import { markExpired, type ReachableAccount } from '../accounts';
+import type { ClipBytes } from '../clip-bytes';
+import { platformErrorKey, platformLogLine, type PlatformError } from '../platform-error';
+import { settlePublication } from '../publications';
+
+import type { Clip, PublishOutcome, Settle } from './types';
+
+/**
+ * ── What every channel does the same way ─────────────────────────────────────
+ *
+ * The clip opened from the engine for one send, a row settled, a platform's refusal written down, kept options read
+ * again. A platform's own words go to the server's log (`platformLogLine`); a publication's row keeps ours.
+ */
+
+/** One line for the server's log: why the engine did not hand a clip over, in its kind and its own words. */
+export function engineLine(error: EngineError): string {
+  const status = error.kind === 'rejected' ? ` ${error.status}` : '';
+  const said = 'detail' in error && error.detail ? `: ${oneLine(error.detail)}` : '';
+  return `${error.kind}${status}${said}`;
+}
+
+/** A size a run reported that an upload may declare: a whole number of bytes, more than none, no more than a clip. */
+function declarable(bytes: number): number | null {
+  return Number.isInteger(bytes) && bytes > 0 && bytes <= MAX_CLIP_BYTES ? bytes : null;
+}
+
+/**
+ * The clip's bytes from the engine, opened for one send (a consumed stream cannot be sent twice), with the length
+ * an upload must declare: the engine's own when it said one, otherwise the size the run reported for the same file.
+ * n8n 2.x streams a stored file with no Content-Length at all (ISSUES BUG-30). Why a clip could not be opened goes
+ * to the server's log; the page reads `pub.err.clip`.
+ */
+export async function openClip(clip: Clip): Promise<ClipBytes | null> {
+  const file = await askForClip(clip.door, clip.engineRunId, `clip-${clip.n}.mp4`);
+  if (!file.ok) {
+    console.error(`[publishing] clip ${clip.n} could not be read from the engine: ${engineLine(file.error)}`);
+    return null;
+  }
+  const length = file.value.length ?? declarable(clip.reportedBytes);
+  if (length === null) {
+    console.error(`[publishing] clip ${clip.n} came with no length, and its run reported no size to declare`);
+    await file.value.body.cancel().catch(() => undefined);
+    return null;
+  }
+  return { body: file.value.body, length };
+}
+
+/** A claimed publication's settling, and the outcome a page reads for it. */
+export function settler(orgId: string, publicationId: string, accountId: string): Settle {
+  return async (status, key, ids = {}) => {
+    // a note (a cover the Page would not take) is the page's to read, never the row's error
+    const kept = status === 'failed' ? key : null;
+    await settlePublication(orgId, publicationId, { status, error: kept, ...ids });
+    return { accountId, status, key };
+  };
+}
+
+/** A platform's refusal of a send: an expired sign-in marks the account, anything else is written to the log. */
+export async function refused(orgId: string, account: ReachableAccount, error: PlatformError, settle: Settle): Promise<PublishOutcome> {
+  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
+  else console.error(`[publishing] a clip was not sent to ${account.platform}: ${platformLogLine(error)}`);
+  return settle('failed', platformErrorKey(error));
+}
+
+/**
+ * A platform's refusal of a read about a publication it holds, written to the log as `what` says it ("Reel 555 could
+ * not be read from Meta"): an expired sign-in also marks the account; the next ask tries again.
+ */
+export async function unread(orgId: string, account: ReachableAccount, error: PlatformError, what: string): Promise<void> {
+  if (error.kind === 'expired') await markExpired(orgId, account.id, error.detail);
+  console.error(`[publishing] ${what}: ${platformLogLine(error)}`);
+}
+
+/** A platform's refusal to take down what it holds, written to the log, and our word for it. */
+export function notTakenDown(account: ReachableAccount, externalId: string, error: PlatformError): MessageKey {
+  console.error(`[publishing] scheduled ${account.platform} publication ${externalId} was not taken down: ${platformLogLine(error)}`);
+  return platformErrorKey(error);
+}
+
+/**
+ * The Meta app's secret, for a call with an account's token (every Graph call carries `appsecret_proof`); null,
+ * with a line in the server's log, while the app is not set up on this Worker. Facebook and Instagram only: no other
+ * platform waits for Meta's app.
+ */
+export function metaAuthFor(account: ReachableAccount): MetaAuth | null {
+  const settings = metaSettings();
+  if (settings.ok) return { token: account.token, appSecret: settings.appSecret };
+  console.error(`[publishing] the Meta app is not set up on this Worker (missing ${settings.missing.join(', ')}); ${account.platform} waits`);
+  return null;
+}
+
+/** What a scheduled publication kept for its platform, read again by the window's own schema; null when it no longer reads. */
+export function keptUnder<T>(kept: unknown, platform: string, schema: z.ZodType<T, unknown>): T | null {
+  const own = typeof kept === 'object' && kept !== null ? Reflect.get(kept, platform) : null;
+  const parsed = schema.safeParse(own);
+  return parsed.success ? parsed.data : null;
+}
+
+/** An instant as the rows keep it. */
+export const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** How long a platform that asks to be asked once a minute waits between two asks about one publication. */
+export const ONCE_A_MINUTE_MS = 60_000;
+
+/** Whether a publication was last touched long enough ago to be asked about again (`claimCheck` touches it when it asks). */
+export const restedFor = (updatedAt: string, ms: number, now: number): boolean => now - Date.parse(updatedAt) >= ms;

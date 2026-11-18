@@ -106,11 +106,13 @@ describe('publishing accounts and publications (0020)', () => {
     expect(elsewhere).toMatchObject({ ok: true })
   })
 
-  it('a link must be https, and a caption fits Instagram', async () => {
+  // the table holds the longest words any platform takes, a YouTube description (0024); each platform's own limit
+  // is the server's to keep (`lib/publishing/options/schema.ts`)
+  it('a link must be https, and the words fit the longest platform', async () => {
     const insecure = await asServiceRole(s.db, () =>
       attempt(s.db, `update public.publications set permalink = 'http://www.facebook.com/reel/1' where account_id = $1`, [pageId]),
     )
-    const long = await asServiceRole(s.db, () => attempt(s.db, PUBLISH, [s.orgId, pageId, s.runId, 3, 'x'.repeat(2201)]))
+    const long = await asServiceRole(s.db, () => attempt(s.db, PUBLISH, [s.orgId, pageId, s.runId, 3, 'x'.repeat(5001)]))
     expect(insecure).toMatchObject({ ok: false, code: '23514' })
     expect(long).toMatchObject({ ok: false, code: '23514' })
   })

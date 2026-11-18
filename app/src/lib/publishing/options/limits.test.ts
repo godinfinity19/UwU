@@ -8,7 +8,8 @@ import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from './limits';
 /**
  * The covers of one publish request travel in one server action, and Next refuses a body past
  * `serverActions.bodySizeLimit` (`next.config.mjs`) before our code reads a byte: the window would see a thrown
- * request, not our words. The most one request carries is a cover for the Reel and one for each A/B version.
+ * request, not our words. The most one request carries is a cover for the Reel, one for each A/B version, and one for
+ * a Pin (ADR-121).
  */
 
 /** The request's own fields and the form's framing around the files. */
@@ -24,7 +25,8 @@ function bodySizeLimitBytes(): number {
 
 describe('cover limits', () => {
   it('lets every cover one request can carry fit the server action’s body limit', () => {
-    const coversAtMost = FACEBOOK.abVersionsMax;
+    // the Reel's and each A/B version's (Facebook's four), and the Pin's
+    const coversAtMost = FACEBOOK.abVersionsMax + 1;
     expect(coversAtMost * COVER_UPLOAD_MAX_BYTES + ROOM_FOR_THE_REST).toBeLessThanOrEqual(bodySizeLimitBytes());
   });
 });

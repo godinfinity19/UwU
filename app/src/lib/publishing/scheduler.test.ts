@@ -155,6 +155,9 @@ const rowsOf = (table: string): Row[] => state.db.tables[table] ?? [];
 const rowById = (id: string): Row | undefined => rowsOf('publications').find((row) => row.id === id);
 
 beforeEach(() => {
+  // the Meta app as the Worker's secrets set it: Facebook's and Instagram's channels read it for every call
+  vi.stubEnv('META_APP_ID', '123456789');
+  vi.stubEnv('META_APP_SECRET', APP_KEY);
   state.db = fakeDatabase();
   state.db.user = null;
   state.db.tables.engine_connections = [connection()];
@@ -193,6 +196,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('planPublishing', () => {
@@ -201,7 +205,7 @@ describe('planPublishing', () => {
     const theirs = publication({ id: 'b0000000-0000-4000-8000-000000000002', org_id: OTHER_ORG, account_id: OTHER_PAGE, external_id: '556' });
     state.db.tables.publications = [mine, theirs];
 
-    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+    const plan = await planPublishing({ now: NOW });
 
     expect(plan).toEqual({ asked: 2, due: [] });
     expect(rowById(String(mine.id))).toMatchObject({ status: 'published', permalink: 'https://www.facebook.com/reel/555/' });
@@ -223,7 +227,7 @@ describe('planPublishing', () => {
       publication({ id: 'b0000000-0000-4000-8000-000000000004', status: 'scheduled', external_id: '558', scheduled_for: minutesFromNow(-2) }),
     ];
 
-    await planPublishing({ appSecret: APP_KEY, now: NOW });
+    await planPublishing({ now: NOW });
 
     expect(state.meta.pageReelProgress).toHaveBeenCalledTimes(1);
     expect(state.meta.pageReelProgress).toHaveBeenCalledWith('558', expect.anything());
@@ -237,7 +241,7 @@ describe('planPublishing', () => {
       publication({ id: 'b0000000-0000-4000-8000-000000000013', status: 'testing', external_id: '563', ab_test_id: '7003', scheduled_for: null }),
     ];
 
-    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+    const plan = await planPublishing({ now: NOW });
 
     expect(plan).toEqual({ asked: 2, due: [] });
     expect(state.tests.readAbTest.mock.calls.map(([testId]) => testId).sort()).toEqual(['7002', '7003']);
@@ -251,7 +255,7 @@ describe('planPublishing', () => {
       publication({ id: 'b0000000-0000-4000-8000-000000000008', status: 'scheduled', external_id: '559', scheduled_for: minutesFromNow(-5) }),
     ];
 
-    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+    const plan = await planPublishing({ now: NOW });
 
     expect(plan).toMatchObject({ due: ['b0000000-0000-4000-8000-000000000006', 'b0000000-0000-4000-8000-000000000005'] });
     expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
@@ -270,7 +274,7 @@ describe('planPublishing', () => {
       return { ok: true, value: { state: 'processing', permalink: null, reason: null } };
     });
 
-    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW, budgetMs: 25_000, clock: () => NOW + elapsed });
+    const plan = await planPublishing({ now: NOW, budgetMs: 25_000, clock: () => NOW + elapsed });
 
     expect(state.meta.pageReelProgress).toHaveBeenCalledTimes(1);
     expect(state.meta.pageReelProgress).toHaveBeenCalledWith('602', expect.anything());
@@ -286,7 +290,7 @@ describe('planPublishing', () => {
     ];
     state.meta.pageReelProgress.mockRejectedValueOnce(new Error('socket closed'));
 
-    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+    const plan = await planPublishing({ now: NOW });
 
     expect(plan).toEqual({ asked: 2, due: [] });
     expect(rowById('b0000000-0000-4000-8000-000000000013')).toMatchObject({ status: 'published' });
@@ -297,7 +301,7 @@ describe('planPublishing', () => {
     state.db.failures.publications = { code: '08006', message: 'connection failure' };
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    const plan = await planPublishing({ appSecret: APP_KEY, now: NOW });
+    const plan = await planPublishing({ now: NOW });
 
     expect(plan).toMatchObject({ ok: false });
     expect(state.meta.pageReelProgress).not.toHaveBeenCalled();
@@ -309,8 +313,8 @@ describe('startScheduled', () => {
     const reel = heldReel();
     state.db.tables.publications = [reel];
 
-    const first = await startScheduled(String(reel.id), APP_KEY, NOW);
-    const second = await startScheduled(String(reel.id), APP_KEY, NOW);
+    const first = await startScheduled(String(reel.id), NOW);
+    const second = await startScheduled(String(reel.id), NOW);
 
     expect(first).toEqual({ accountId: INSTAGRAM, status: 'processing', key: null });
     expect(second).toBeNull();
@@ -336,7 +340,7 @@ describe('startScheduled', () => {
     const reel = heldReel({ scheduled_for: minutesFromNow(3) });
     state.db.tables.publications = [reel];
 
-    expect(await startScheduled(String(reel.id), APP_KEY, NOW)).toBeNull();
+    expect(await startScheduled(String(reel.id), NOW)).toBeNull();
 
     expect(rowById(String(reel.id))).toMatchObject({ status: 'scheduled' });
     expect(state.engine.askAboutRun).not.toHaveBeenCalled();
@@ -347,7 +351,7 @@ describe('startScheduled', () => {
     const reel = heldReel({ options: { instagram: instagramChoices({ caption: 42 }) } });
     state.db.tables.publications = [reel];
 
-    const outcome = await startScheduled(String(reel.id), APP_KEY, NOW);
+    const outcome = await startScheduled(String(reel.id), NOW);
 
     expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.noOptions' });
     expect(rowById(String(reel.id))).toMatchObject({ status: 'failed', error: 'pub.err.noOptions' });
@@ -360,7 +364,7 @@ describe('startScheduled', () => {
     const reel = heldReel();
     state.db.tables.publications = [reel];
 
-    const outcome = await startScheduled(String(reel.id), APP_KEY, NOW);
+    const outcome = await startScheduled(String(reel.id), NOW);
 
     expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.clip' });
     expect(logged.mock.calls.flat().join(' ')).toContain('clips.err.notN8n');
@@ -371,7 +375,7 @@ describe('startScheduled', () => {
     const reel = heldReel();
     state.db.tables.publications = [reel];
 
-    await startScheduled(String(reel.id), APP_KEY, NOW);
+    await startScheduled(String(reel.id), NOW);
 
     const [claim, ...after] = state.db.queries;
     expect(claim).toMatchObject({ table: 'publications', op: 'update' });

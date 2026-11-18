@@ -6,13 +6,14 @@ import { describe, expect, it } from 'vitest';
 
 import type { PublishingPlatform } from '@/types/db';
 
+import { CHANNELS } from './channels';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, platformState, standingOf } from './platforms';
 
 /** `app/src/lib/`: every `home` is a folder directly under it, as in the engine registry. */
 const LIB = fileURLToPath(new URL('..', import.meta.url));
 
-/** The platforms an account can be kept for (`types/db.ts`): what publishing is written for today. */
-const KEPT: readonly PublishingPlatform[] = ['facebook', 'instagram'];
+/** The platforms a clip can be published to: each has a channel (`channels/index.ts`, typed over `types/db.ts`). */
+const KEPT: readonly PublishingPlatform[] = PLATFORM_ORDER.filter((id): id is PublishingPlatform => Object.hasOwn(CHANNELS, id));
 
 function holdsModules(dir: string): boolean {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return false;

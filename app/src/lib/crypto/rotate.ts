@@ -72,7 +72,8 @@ export type RotationTarget = {
 export const ROTATION_TARGETS: readonly RotationTarget[] = [
   { table: 'org_secrets', columns: ['value_ciphertext'] },
   { table: 'engine_connections', columns: ['api_key_ciphertext', 'webhook_secret_ciphertext'] },
-  { table: 'publishing_accounts', columns: ['token_ciphertext'] },
+  // the refresh token Google and TikTok renew from (0024, ADR-118); null on a Meta row, which the loop skips
+  { table: 'publishing_accounts', columns: ['token_ciphertext', 'refresh_ciphertext'] },
 ]
 
 export type RotationFailure = {

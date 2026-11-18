@@ -3,7 +3,20 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import { CLIPS_FAILED, CLIPS_RUNNING, clipsStages, FIXTURE_INSTAGRAM_ACCOUNT, FIXTURE_PAGE_ACCOUNT, fixtureRunId } from '@/lib/workspace/fixtures';
+import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
+import {
+  CLIPS_FAILED,
+  CLIPS_RUNNING,
+  clipsStages,
+  FIXTURE_INSTAGRAM_ACCOUNT,
+  FIXTURE_PAGE_ACCOUNT,
+  FIXTURE_PINTEREST_ACCOUNT,
+  FIXTURE_SNAPCHAT_ACCOUNT,
+  FIXTURE_TIKTOK_ACCOUNT,
+  FIXTURE_X_ACCOUNT,
+  FIXTURE_YOUTUBE_ACCOUNT,
+  fixtureRunId,
+} from '@/lib/workspace/fixtures';
 import type { ClipsRunView } from '@/app/(dashboard)/workflows/clips-actions';
 import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-model';
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
@@ -72,7 +85,10 @@ function answerFor(runId: string, read: number): ClipsAnswer {
 const PAGE_ACCOUNT = FIXTURE_PAGE_ACCOUNT;
 const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
 
-/** The fixture organisation publishes to a Page and the Instagram account linked to it: clip 1 is up on the Page and on its way to Instagram. */
+/**
+ * The fixture organisation publishes to a Page and the Instagram account linked to it, a YouTube channel, a TikTok
+ * account, a Snapchat public profile and an X account: clip 1 is up on the Page and on its way to Instagram.
+ */
 const PUBLISHING: RunPublishing = {
   accounts: [
     { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z' },
@@ -84,6 +100,51 @@ const PUBLISHING: RunPublishing = {
       parentId: PAGE_ACCOUNT,
       status: 'connected',
       connectedAt: '2026-11-13T09:00:00.000Z',
+    },
+    {
+      id: FIXTURE_YOUTUBE_ACCOUNT,
+      platform: 'youtube',
+      name: 'Corner Shop',
+      handle: '@cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
+    },
+    {
+      id: FIXTURE_TIKTOK_ACCOUNT,
+      platform: 'tiktok',
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
+    },
+    {
+      id: FIXTURE_SNAPCHAT_ACCOUNT,
+      platform: 'snapchat',
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
+    },
+    {
+      id: FIXTURE_X_ACCOUNT,
+      platform: 'x',
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
+    },
+    {
+      id: FIXTURE_PINTEREST_ACCOUNT,
+      platform: 'pinterest',
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
     },
   ],
   publications: [
@@ -124,6 +185,23 @@ const PUBLISHING: RunPublishing = {
   ],
 };
 
+/** The fixture TikTok account's settings: every visibility, and Duet turned off in TikTok, so the window shows a greyed one. */
+const CREATOR: TikTokCreator = {
+  nickname: 'Corner Shop',
+  username: 'cornershop',
+  privacyOptions: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'],
+  commentDisabled: false,
+  duetDisabled: true,
+  stitchDisabled: false,
+  maxSeconds: 600,
+};
+
+/** The fixture Pinterest account's boards, one in Arabic. */
+const BOARDS: readonly PinterestBoard[] = [
+  { id: '549755885175', name: 'New in the shop' },
+  { id: '549755885176', name: 'وصفات المخبز' },
+];
+
 function previewSource(): ClipsSource {
   let reads = 0;
   return {
@@ -145,6 +223,8 @@ function previewSource(): ClipsSource {
         }),
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
+      creator: async () => ok(CREATOR),
+      boards: async () => ok(BOARDS),
     },
     start: async () => ok({ runId: QUEUED }),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),

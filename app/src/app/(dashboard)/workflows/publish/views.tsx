@@ -1,9 +1,8 @@
 'use client';
 
-import Image from 'next/image';
 import { useId } from 'react';
 
-import { PLATFORMS } from '@/lib/platforms/brand';
+import { brandOf } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
@@ -12,6 +11,7 @@ import { Switch } from '@/components/ui/Switch';
 
 import type { DraftAccount } from './draft';
 import { FieldChips } from './fields';
+import { inkOf, PlatformLogo } from './platform-bar';
 
 /**
  * ── What shows under the platforms (ADR-117) ─────────────────────────────────
@@ -25,16 +25,14 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
   const t = useT();
   const id = useId();
   const reasonId = useId();
-  const brand = PLATFORMS[account.platform];
+  const name = brandOf(account.platform)?.name ?? PLATFORM_REGISTRY[account.platform].name;
   return (
     <div className="flex items-center gap-3">
-      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full ring-1 ring-ink-150" style={{ background: brand.ground }}>
-        <Image src={brand.logo} alt="" width={brand.width} height={brand.height} unoptimized className="size-5 object-contain" />
-      </span>
+      <PlatformLogo id={account.platform} box="size-10 shrink-0 ring-1 ring-ink-150" />
       <span className="min-w-0 flex-1">
         <bdi className="block truncate text-sub font-semibold text-ink-900">{account.name}</bdi>
         <span id={reasonId} className="block text-xs text-ink-600">
-          {account.blocked ? t('pub.err.length') : brand.name}
+          {account.blocked ? t(account.blocked) : name}
         </span>
       </span>
       <label htmlFor={id} className="text-sm font-medium text-ink-700">
@@ -43,9 +41,9 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
       <Switch
         id={id}
         checked={on && !account.blocked}
-        disabled={account.blocked}
+        disabled={account.blocked !== null}
         onCheckedChange={onToggle}
-        onColor={brand.ink}
+        onColor={inkOf(account.platform)}
         aria-describedby={reasonId}
       />
     </div>

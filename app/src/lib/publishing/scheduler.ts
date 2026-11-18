@@ -9,10 +9,11 @@ import { dueToStart, heldAcrossOrgs, type Scheduled } from './publications';
  * ── The scheduler: what moves a publication when nobody has its page open (ADR-117) ──
  *
  * Each minute the Worker's cron asks the app, through `/api/internal/publishing`, for the minute's plan: the
- * publications a platform holds are asked about (a Reel Meta is processing, an A/B test it runs, a Facebook Reel
- * it held for a time that has come), and the scheduled Instagram Reels whose time has come are named. The Worker
- * queues each named one and the queue hands it back to be started (`startScheduled` in `publisher.ts`), so a Reel
- * that takes minutes to upload never holds up the minute. No person is present: every read here runs across
+ * publications a platform holds are asked about (a Reel Meta is processing, an A/B test it runs, a video YouTube or
+ * a post TikTok is processing, a Facebook Reel or a YouTube video held for a time that has come), and the clips the
+ * control plane holds whose time has come (Instagram Reels, TikTok posts) are named. The Worker queues each named
+ * one and the queue hands it back to be started (`startScheduled` in `publisher.ts`), so a clip that takes minutes
+ * to upload never holds up the minute. No person is present: every read here runs across
  * organisations, and every step after it is scoped by the row's own organisation.
  */
 
@@ -24,7 +25,6 @@ export const DUE_PER_MINUTE = 50;
 export const ASKING_BUDGET_MS = 25_000;
 
 export type PlanOptions = {
-  readonly appSecret: string;
   /** the minute's instant, in milliseconds */
   readonly now: number;
   /** how long the minute may spend asking platforms; `ASKING_BUDGET_MS` unless a test says otherwise */
@@ -38,7 +38,7 @@ export type MinutePlan = { readonly asked: number; readonly due: readonly string
 
 /** The minute's plan: what platforms hold, asked about until the minute's time is spent; then the due ones, named. */
 export async function planPublishing(options: PlanOptions): Promise<MinutePlan | Failure> {
-  const { appSecret, now, budgetMs = ASKING_BUDGET_MS, clock = Date.now } = options;
+  const { now, budgetMs = ASKING_BUDGET_MS, clock = Date.now } = options;
   const at = new Date(now).toISOString();
   const held = await heldAcrossOrgs(at, HELD_PER_MINUTE);
   if (isFailure(held)) return held;
@@ -47,7 +47,7 @@ export async function planPublishing(options: PlanOptions): Promise<MinutePlan |
   let asked = 0;
   for (const item of held) {
     if (clock() - started > budgetMs) break;
-    await askAbout(item, appSecret, now);
+    await askAbout(item, now);
     asked += 1;
   }
   // no silent cap: a minute that ran out of time says how far it got
@@ -59,9 +59,9 @@ export async function planPublishing(options: PlanOptions): Promise<MinutePlan |
 }
 
 /** One held publication, asked about in its own organisation; one that cannot be moved never holds up the rest. */
-async function askAbout(item: Scheduled, appSecret: string, now: number): Promise<void> {
+async function askAbout(item: Scheduled, now: number): Promise<void> {
   try {
-    await advancePublication(item.org_id, item, appSecret, now);
+    await advancePublication(item.org_id, item, now);
   } catch (error) {
     console.error(`[publishing] publication ${item.id} could not be moved on; the next minute asks again`, error);
   }

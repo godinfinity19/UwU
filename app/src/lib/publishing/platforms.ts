@@ -30,19 +30,28 @@ export type PlatformEntry = {
 export const PLATFORM_REGISTRY = {
   facebook: { id: 'facebook', name: 'Facebook', state: 'built', home: 'meta' },
   instagram: { id: 'instagram', name: 'Instagram', state: 'built', home: 'meta' },
-  // the roadmap's next two, in its order (ROADMAP, "After")
-  tiktok: { id: 'tiktok', name: 'TikTok', state: 'soon', home: 'tiktok' },
-  youtube: { id: 'youtube', name: 'YouTube', state: 'soon', home: 'youtube' },
+  // the roadmap's next two, built at the owner's word of 2026-11-18 (ADR-118)
+  tiktok: { id: 'tiktok', name: 'TikTok', state: 'built', home: 'tiktok' },
+  youtube: { id: 'youtube', name: 'YouTube', state: 'built', home: 'youtube' },
+  // built at the owner's word of 2026-11-18 (ADR-119…ADR-121)
+  snapchat: { id: 'snapchat', name: 'Snapchat', state: 'built', home: 'snapchat' },
+  x: { id: 'x', name: 'X', state: 'built', home: 'x' },
+  pinterest: { id: 'pinterest', name: 'Pinterest', state: 'built', home: 'pinterest' },
   // listed by the owner's word (ADR-114 #8), each locked until its client is written
-  x: { id: 'x', name: 'X', state: 'soon', home: 'x' },
   linkedin: { id: 'linkedin', name: 'LinkedIn', state: 'soon', home: 'linkedin' },
-  snapchat: { id: 'snapchat', name: 'Snapchat', state: 'soon', home: 'snapchat' },
-  pinterest: { id: 'pinterest', name: 'Pinterest', state: 'soon', home: 'pinterest' },
   threads: { id: 'threads', name: 'Threads', state: 'soon', home: 'threads' },
 } as const satisfies Record<SocialPlatformId, PlatformEntry>;
 
 export function platformState(id: SocialPlatformId): BuildState {
   return PLATFORM_REGISTRY[id].state;
+}
+
+/** The platforms whose people know an account by its @name; a Page and a channel go by their name. */
+const KNOWN_BY_HANDLE: ReadonlySet<string> = new Set(['instagram', 'tiktok', 'x']);
+
+/** An account as a person reads it: by its @name where its platform's people know it so, otherwise by its name. */
+export function shownAccountName(account: { readonly platform: string; readonly name: string; readonly handle: string | null }): string {
+  return KNOWN_BY_HANDLE.has(account.platform) && account.handle ? `@${account.handle}` : account.name;
 }
 
 /** How a platform stands for an organisation: its accounts all connected, one of them needing a new sign-in, or none. */

@@ -1,5 +1,5 @@
 import type { CountryCode } from './countries';
-import type { AbGoal, TrialMode } from './limits';
+import type { AbGoal, SnapchatKind, SnapchatLocale, SnapchatStoryDays, TikTokPrivacy, TrialMode, XReplySetting, YouTubePrivacy } from './limits';
 
 /**
  * ── What the publish window sends, per platform ──────────────────────────────
@@ -41,6 +41,100 @@ export type InstagramOptions = {
   readonly aiLabel: boolean;
 };
 
+/** A video on YouTube (ADR-118): a vertical clip of 3 minutes or less shows as a Short by itself. */
+export type YouTubeOptions = {
+  readonly title: string;
+  readonly description: string;
+  readonly tags: readonly string[];
+  readonly privacy: YouTubePrivacy;
+  /** YouTube asks every upload whether it is made for children (COPPA) */
+  readonly madeForKids: boolean;
+  /** realistic altered or synthetic content, as YouTube asks creators to say */
+  readonly syntheticMedia: boolean;
+};
+
+/**
+ * A post on TikTok (ADR-118), as its content sharing guidelines ask the post page to take it: the privacy chosen by
+ * the person every time (never by default), every interaction off until they turn it on, a commercial disclosure,
+ * and the music usage confirmation agreed to before the post.
+ */
+export type TikTokOptions = {
+  readonly caption: string;
+  readonly hashtags: readonly string[];
+  readonly privacy: TikTokPrivacy;
+  readonly allowComments: boolean;
+  readonly allowDuet: boolean;
+  readonly allowStitch: boolean;
+  /** the frame of the clip the cover is, in milliseconds, or null for the first frame */
+  readonly coverAtMs: number | null;
+  /** a paid partnership promoting someone else ("Branded content") */
+  readonly brandContent: boolean;
+  /** promoting the creator's own business ("Your brand") */
+  readonly brandOrganic: boolean;
+  readonly aiLabel: boolean;
+};
+
+/**
+ * A snap on a Snapchat public profile (ADR-119): a Spotlight, with words of up to 160 characters in the language they
+ * are in, or a Story that stays up for its days. Either can carry a link a viewer opens from it.
+ */
+export type SnapchatOptions = {
+  readonly kind: SnapchatKind;
+  /** a Spotlight's words; a Story takes none */
+  readonly description: string;
+  readonly hashtags: readonly string[];
+  readonly locale: SnapchatLocale;
+  readonly storyDays: SnapchatStoryDays;
+  /** a full http(s) address, or empty for none */
+  readonly link: string;
+};
+
+/**
+ * A post on X (ADR-120): its words with their hashtags, weighed as X weighs them against 280; who may reply; and the
+ * two disclosures X takes, media made with AI and a paid partnership.
+ */
+export type XOptions = {
+  readonly text: string;
+  readonly hashtags: readonly string[];
+  readonly replySettings: XReplySetting;
+  readonly aiLabel: boolean;
+  readonly partnership: boolean;
+};
+
+/**
+ * A video Pin (ADR-121): its title, its description with its hashtags, a link, the words a screen reader says for it,
+ * whether it was made or modified with AI, and the board each Pinterest account's Pin goes on (by account id). Its
+ * cover is an image that travels beside the request, never in it.
+ */
+export type PinterestOptions = {
+  readonly title: string;
+  readonly description: string;
+  readonly hashtags: readonly string[];
+  /** a full http(s) address, or empty for none */
+  readonly link: string;
+  readonly altText: string;
+  readonly aiModified: boolean;
+  readonly boards: Readonly<Record<string, string>>;
+};
+
+/** A Pinterest board a Pin can go on, as the window lists it. */
+export type PinterestBoard = { readonly id: string; readonly name: string };
+
+/**
+ * A TikTok creator's settings as they are now, read when the publish window opens and again right before a post
+ * (TikTok asks both): the account's name, the visibilities it offers, the interactions it turned off, and the longest
+ * video it may post.
+ */
+export type TikTokCreator = {
+  readonly nickname: string;
+  readonly username: string | null;
+  readonly privacyOptions: readonly TikTokPrivacy[];
+  readonly commentDisabled: boolean;
+  readonly duetDisabled: boolean;
+  readonly stitchDisabled: boolean;
+  readonly maxSeconds: number | null;
+};
+
 /** Now, or at a time (an ISO instant with its offset) in the schedule window. */
 export type PublishWhen = { readonly mode: 'now' } | { readonly mode: 'schedule'; readonly at: string };
 
@@ -52,4 +146,9 @@ export type PublishRequest = {
   readonly when: PublishWhen;
   readonly facebook: FacebookOptions | null;
   readonly instagram: InstagramOptions | null;
+  readonly youtube: YouTubeOptions | null;
+  readonly tiktok: TikTokOptions | null;
+  readonly snapchat: SnapchatOptions | null;
+  readonly x: XOptions | null;
+  readonly pinterest: PinterestOptions | null;
 };

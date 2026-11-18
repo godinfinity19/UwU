@@ -79,18 +79,34 @@ function PasswordPreview(): JSX.Element {
 const PUB_PAGE = 'a0000000-0000-4000-8000-000000000001';
 
 /**
- * Publishing (ADR-108): a Page and its Instagram account connected, a second Page whose sign-in Meta no longer
- * accepts, and a sign-in that left three Pages to choose from, one the person cannot publish on. Empty: nothing
- * connected and nothing waiting.
+ * Publishing (ADR-108, ADR-118): a Page and its Instagram account connected, a second Page whose sign-in Meta no
+ * longer accepts, a YouTube channel just connected, TikTok not connected yet, and a Meta sign-in that left three
+ * Pages to choose from, one the person cannot publish on, and a Snapchat public profile. Empty: nothing connected and
+ * nothing waiting, and TikTok's and Snapchat's apps not set up on this installation.
  */
 function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
-  if (empty) return <PublishingView accounts={[]} choice={null} outcome={null} available problem={null} />;
+  if (empty) {
+    return (
+      <PublishingView
+        accounts={[]}
+        choice={null}
+        outcome={null}
+        signIn={null}
+        availability={{ meta: true, youtube: true, tiktok: false, snapchat: false, x: false, pinterest: false }}
+        problem={null}
+      />
+    );
+  }
   return (
     <PublishingView
       accounts={[
         { id: PUB_PAGE, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
         { id: 'a0000000-0000-4000-8000-000000000002', platform: 'instagram', name: 'cornershop', handle: 'cornershop', parentId: PUB_PAGE, status: 'connected' },
         { id: 'a0000000-0000-4000-8000-000000000003', platform: 'facebook', name: 'Corner Shop Alexandria', handle: null, parentId: null, status: 'error' },
+        { id: 'a0000000-0000-4000-8000-000000000004', platform: 'youtube', name: 'Corner Shop TV', handle: '@cornershoptv', parentId: null, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000005', platform: 'snapchat', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000006', platform: 'x', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000007', platform: 'pinterest', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
       ]}
       choice={[
         { id: '1111', name: 'Corner Shop', instagram: 'cornershop', canPublish: true },
@@ -98,7 +114,8 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
         { id: '3333', name: 'An old fan page', instagram: null, canPublish: false },
       ]}
       outcome="choose"
-      available
+      signIn={{ platform: 'youtube', outcome: 'connected' }}
+      availability={{ meta: true, youtube: true, tiktok: true, snapchat: true, x: true, pinterest: true }}
       problem={null}
     />
   );

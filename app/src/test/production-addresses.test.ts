@@ -77,10 +77,23 @@ function assembled(node: ts.Expression): string {
 const scriptKind = (fileName: string): ts.ScriptKind =>
   fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : fileName.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS
 
+/**
+ * A file parsed once and kept: both checks below read the whole tree, and parsing it twice put the first check past
+ * vitest's five seconds once the tree had grown (ISSUES `W-102`). Probes pass their own text and are never kept.
+ */
+const PARSED = new Map<string, ts.SourceFile>()
+function parsed(text: string, fileName: string): ts.SourceFile {
+  const kept = PARSED.get(fileName)
+  if (kept && kept.text === text) return kept
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(fileName))
+  if (ALL_FILES.includes(fileName)) PARSED.set(fileName, source)
+  return source
+}
+
 /** Every piece of text a file holds: in code, its values, whole and assembled; anything else, as it is. */
 function textsOfSource(text: string, fileName: string): string[] {
   if (!CODE.test(fileName)) return [text]
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(fileName))
+  const source = parsed(text, fileName)
   const texts: string[] = []
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isRegularExpressionLiteral(node)) texts.push(node.text)
@@ -109,7 +122,7 @@ function isCrawlers(specifier: string, fromFile: string): boolean {
 
 /** The names a file takes from `lib/seo/crawlers`, by import or re-export; `*` for all of them at once. */
 function identityImports(text: string, fileName: string): string[] {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(fileName))
+  const source = parsed(text, fileName)
   const names: string[] = []
   const visit = (node: ts.Node): void => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -132,13 +145,16 @@ function identityImports(text: string, fileName: string): string[] {
 const namesProduction = (text: string): boolean => PRODUCTION_NAME.test(text.replace(/\\\./g, '.').replace(MAIL, ' '))
 const takesIdentity = (names: string[]): boolean => names.some((name) => name === '*' || IDENTITY_NAMES.has(name))
 
+/** The two checks that parse every file of the tree: their time grows with it, so they are given a budget of their own. */
+const WHOLE_TREE = { timeout: 20_000 }
+
 describe('production names in the code', () => {
-  it('are spelled only where the site states its identity', () => {
+  it('are spelled only where the site states its identity', WHOLE_TREE, () => {
     const naming = ALL_FILES.filter((path) => textsOfSource(readFileSync(path, 'utf8'), path).some(namesProduction)).map(relativeName).sort()
     expect(naming).toEqual(IDENTITY)
   })
 
-  it('are used only by the files that describe the site to crawlers', () => {
+  it('are used only by the files that describe the site to crawlers', WHOLE_TREE, () => {
     const users = ALL_FILES.filter((path) => CODE.test(path))
       .filter((path) => takesIdentity(identityImports(readFileSync(path, 'utf8'), path)))
       .map(relativeName)

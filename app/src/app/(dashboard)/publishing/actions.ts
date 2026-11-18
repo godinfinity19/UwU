@@ -8,6 +8,7 @@ import { fail, isFailure, ok, succeed, type ActionResult } from '@/lib/action-re
 import { isProduction, metaSettings } from '@/lib/env';
 import { authorizeUrl, listPages, mayPublish } from '@/lib/meta/login';
 import { keepMetaPage, removeAccount } from '@/lib/publishing/accounts';
+import { CONNECT_COOKIE_TTL_MS, newState } from '@/lib/publishing/connect-state';
 import {
   META_COOKIE_TTL_MS,
   META_PICK_COOKIE,
@@ -15,10 +16,10 @@ import {
   META_STATE_PATH,
   metaFailure,
   metaRedirectUri,
-  newState,
   pickSchema,
 } from '@/lib/publishing/meta-flow';
 import { seal, unseal } from '@/lib/publishing/sealed';
+import { isSignInPlatform, openSignIn, revokeGrant, SIGN_IN_COOKIE, SIGN_IN_PATH, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in';
 
 import { session } from '../engines/access';
 
@@ -27,12 +28,14 @@ import { session } from '../engines/access';
  *
  * Each action checks `publishing.manage` on the server first: hiding a button hides nothing, and a server
  * action is a public endpoint. A token never leaves the server: the dialog's address goes to the browser,
- * the code comes back to the callback, and the choice of a Page is a Page's id (ADR-108).
+ * the code comes back to the callback, and the choice of a Page is a Page's id (ADR-108). Every other platform
+ * opens its own dialog the same way (ADR-118, `lib/publishing/sign-in/`).
  */
 
 const PATH = '/publishing';
 const pageIdSchema = z.string().regex(/^[0-9]{1,30}$/);
 const accountIdSchema = z.guid();
+const signInPlatformSchema = z.enum(SIGN_IN_PLATFORMS);
 
 /** Meta's dialog for this person, with a fresh state sealed for the callback. The browser goes there itself (the CSP's `form-action` is 'self'). */
 export async function startMetaConnect(): Promise<ActionResult<{ url: string }>> {
@@ -92,7 +95,36 @@ export async function discardMetaChoice(): Promise<ActionResult> {
   return succeed('pub.meta.discarded');
 }
 
-/** One account disconnected, with the Instagram account that publishes through it and what both published here. */
+/**
+ * A platform's own dialog (YouTube, TikTok…) for this person, with a fresh state sealed for its callback alone
+ * (ADR-118). The platform is read again here: a server action takes any value from anyone.
+ */
+export async function startPlatformConnect(platform: unknown): Promise<ActionResult<{ url: string }>> {
+  const s = await session('publishing.manage');
+  if (isFailure(s)) return s;
+  const parsed = signInPlatformSchema.safeParse(platform);
+  if (!parsed.success) return fail('err.invalid');
+  const chosen = parsed.data;
+  const opened = await openSignIn(chosen, s);
+  if ('missing' in opened) {
+    console.error(`[publishing] ${chosen} is not set up on this installation: ${opened.missing.join(', ')} missing`);
+    return fail('pub.err.notSetUp');
+  }
+  const jar = await cookies();
+  jar.set(SIGN_IN_COOKIE[chosen], opened.sealed, {
+    httpOnly: true,
+    secure: isProduction(),
+    sameSite: 'lax',
+    path: SIGN_IN_PATH[chosen],
+    maxAge: CONNECT_COOKIE_TTL_MS / 1000,
+  });
+  return ok({ url: opened.url });
+}
+
+/**
+ * One account disconnected, with the Instagram account that publishes through it and what both published here. An
+ * account signed in to through its platform's own OAuth has its grant revoked there too, so nothing here can post for it.
+ */
 export async function disconnectAccount(accountId: string): Promise<ActionResult> {
   const s = await session('publishing.manage');
   if (isFailure(s)) return s;
@@ -100,6 +132,7 @@ export async function disconnectAccount(accountId: string): Promise<ActionResult
   if (!id.success) return fail('err.invalid');
   const removed = await removeAccount(s.orgId, id.data);
   if (isFailure(removed)) return removed;
+  if (isSignInPlatform(removed.platform)) await revokeGrant(removed.platform, removed.tokens);
   revalidatePath(PATH);
   return succeed('pub.account.removed', { name: removed.name });
 }

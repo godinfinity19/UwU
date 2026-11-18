@@ -5,13 +5,13 @@ import { useId } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
-import { PLATFORM_ORDER, PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformMark } from '@/components/ui/PlatformMark';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 
 import type { SetupDraft } from './setup-model';
-import { ROW, TileIcon, accountName, type Account, type AccountsState, type Change } from './setup-parts';
+import { ROW, TileIcon, type Account, type AccountsState, type Change } from './setup-parts';
 
 /* ── The setup window's fourth step: the publishing (ADR-114 #8 and #9) ────── */
 
@@ -103,7 +103,7 @@ function PlatformRow({
                       onChange={() => onToggle(account.id)}
                     />
                     <span className="min-w-0">
-                      <bdi className="break-words">{accountName(account)}</bdi>
+                      <bdi className="break-words">{shownAccountName(account)}</bdi>
                       {account.status === 'connected' ? null : <span className="block text-xs text-critical-ink">{t('pubstate.needsSignIn')}</span>}
                     </span>
                   </label>

@@ -17,3 +17,38 @@ export const SCOPE_WORDS = {
 } as const satisfies Record<string, MessageKey>;
 
 export const META_SCOPE_WORDS: readonly MessageKey[] = Object.values(SCOPE_WORDS);
+
+/** Google's two scopes for YouTube (ADR-118), held to `YOUTUBE_SCOPES` (`lib/youtube/google.ts`) by `scopes.test.ts`. */
+export const YOUTUBE_SCOPE_WORDS = {
+  'https://www.googleapis.com/auth/youtube.upload': 'pub.scope.youtube.upload',
+  'https://www.googleapis.com/auth/youtube.readonly': 'pub.scope.youtube.readonly',
+} as const satisfies Record<string, MessageKey>;
+
+/** TikTok's two scopes (ADR-118), held to `TIKTOK_SCOPES` (`lib/tiktok/oauth.ts`) by `scopes.test.ts`. */
+export const TIKTOK_SCOPE_WORDS = {
+  'user.info.basic': 'pub.scope.tiktok.user',
+  'video.publish': 'pub.scope.tiktok.publish',
+} as const satisfies Record<string, MessageKey>;
+
+/** Snap's one scope (ADR-119), held to `SNAPCHAT_SCOPES` (`lib/snapchat/oauth.ts`) by `scopes.test.ts`. */
+export const SNAPCHAT_SCOPE_WORDS = {
+  'snapchat-profile-api': 'pub.scope.snapchat.profile',
+} as const satisfies Record<string, MessageKey>;
+
+/** Pinterest's five scopes (ADR-121), held to `PINTEREST_SCOPES` (`lib/pinterest/oauth.ts`) by `scopes.test.ts`. */
+export const PINTEREST_SCOPE_WORDS = {
+  'boards:read': 'pub.scope.pinterest.boardsRead',
+  'boards:write': 'pub.scope.pinterest.boardsWrite',
+  'pins:read': 'pub.scope.pinterest.pinsRead',
+  'pins:write': 'pub.scope.pinterest.pinsWrite',
+  'user_accounts:read': 'pub.scope.pinterest.account',
+} as const satisfies Record<string, MessageKey>;
+
+/** X's five scopes (ADR-120), held to `X_SCOPES` (`lib/x/oauth.ts`) by `scopes.test.ts`. */
+export const X_SCOPE_WORDS = {
+  'tweet.read': 'pub.scope.x.read',
+  'tweet.write': 'pub.scope.x.write',
+  'users.read': 'pub.scope.x.users',
+  'media.write': 'pub.scope.x.media',
+  'offline.access': 'pub.scope.x.offline',
+} as const satisfies Record<string, MessageKey>;

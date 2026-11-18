@@ -8,6 +8,12 @@
       "port": 3000
     },
     {
+      "name": "app-ui-gate",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set UWU_DESIGN_PREVIEW=1&& cd app && npx next start -p 3100"],
+      "port": 3100
+    },
+    {
       "name": "app-design-preview-dev",
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "set UWU_DESIGN_PREVIEW=1&& cd app && npm run dev"],

@@ -10,13 +10,16 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * §6 one phrase, §8 one sentence. Every legal clause — liability, termination,
  * survival (section numbers unchanged), governing law — is word for word.
  * Pending the owner's review (OWNER_TASKS). The PATH is registered with
- * third parties and must not change.
+ * third parties and must not change. On 2026-11-18, at the owner's word, §2
+ * says the Service publishes and binds publishing to YouTube to YouTube's Terms
+ * of Service, as YouTube's API Services policies ask (III.A.1, ISSUES `PRD-24`);
+ * `legal-pages.test.tsx` holds it there.
  */
 export const metadata: Metadata = sitePageMetadata('/terms')
 
 const CONTENT_EN = `<header>
     <h1>Terms of Service</h1>
-    <p>Last updated: October 24, 2026 · Effective date: October 23, 2026</p>
+    <p>Last updated: November 18, 2026 · Effective date: October 23, 2026</p>
   </header>
 
   <section>
@@ -25,7 +28,8 @@ const CONTENT_EN = `<header>
     <p>These Terms of Service ("Terms") govern your access to and use of <strong>UwUMat9</strong> ("the Service", "we", "us"). By creating an account or using the Service you agree to these Terms and to our <a href="/privacy">Privacy Policy</a>. If you do not agree, do not use the Service.</p>
 
     <h2>2. The Service</h2>
-    <p>UwUMat9 is an automation control plane operated by UwU Technologies LLC: it connects automation engines you run or rent (such as your own n8n instance), installs, activates or removes workflows on them on your instruction, and shows you the status of their runs. Features marked "Soon" on the site or in the product are not available yet.</p>
+    <p>UwUMat9 is an automation control plane operated by UwU Technologies LLC: it connects automation engines you run or rent (such as your own n8n instance), installs, activates or removes workflows on them on your instruction, shows you the status of their runs and, when you connect accounts to publish to, publishes the clips you choose to them. Features marked "Soon" on the site or in the product are not available yet.</p>
+    <p><strong>Publishing to YouTube:</strong> UwUMat9 uses YouTube API Services. By publishing to YouTube through UwUMat9, you agree to be bound by the <a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a>.</p>
 
     <h2>3. Eligibility &amp; Accounts</h2>
     <ul>
@@ -82,7 +86,7 @@ const CONTENT_EN = `<header>
 
 const CONTENT_AR = `<header>
     <h1>الشروط والأحكام</h1>
-    <p>آخر تحديث: 24 أكتوبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+    <p>آخر تحديث: 18 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
   </header>
 
   <section>
@@ -93,7 +97,8 @@ const CONTENT_AR = `<header>
     <p>باستخدامك <span>UwUMat9</span> («الخدمة») فأنت توافق على هذه الشروط وعلى <a href="/privacy">سياسة الخصوصية</a>. إن لم توافق، لا تستخدم الخدمة.</p>
 
     <h2>2. وصف الخدمة</h2>
-    <p>طبقة تحكّم في الأتمتة تشغّلها شركة UwU Technologies LLC: تربط محرّكات الأتمتة التي تشغّلها أنت أو تستأجرها (مثل نسختك من n8n)، وتثبّت عليها المسارات أو تفعّلها أو تزيلها بأمرك، وتعرض لك حالة تشغيلاتها. ما يحمل شارة «قريبًا» في الموقع أو المنتج غير متاح بعد.</p>
+    <p>طبقة تحكّم في الأتمتة تشغّلها شركة UwU Technologies LLC: تربط محرّكات الأتمتة التي تشغّلها أنت أو تستأجرها (مثل نسختك من n8n)، وتثبّت عليها المسارات أو تفعّلها أو تزيلها بأمرك، وتعرض لك حالة تشغيلاتها، وحين تربط حسابات للنشر عليها تنشر عليها المقاطع التي تختارها. ما يحمل شارة «قريبًا» في الموقع أو المنتج غير متاح بعد.</p>
+    <p><strong>النشر على YouTube:</strong> يستخدم UwUMat9 «YouTube API Services». وبالنشر على YouTube عبر UwUMat9 توافق على الالتزام بـ<a href="https://www.youtube.com/t/terms" rel="noopener">شروط خدمة YouTube</a>.</p>
 
     <h2>3. الأهلية والحساب</h2>
     <p>يجب ألا يقل عمرك عن <span>13</span> عامًا (أو السن القانونية في بلدك)، وأن تقدّم بيانات صحيحة وتحافظ على سرية بيانات دخولك؛ أنت مسؤول عن كل نشاط يتم عبر حسابك.</p>

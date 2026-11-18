@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { readCappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
+import type { PlatformError, PlatformResult } from '@/lib/publishing/platform-error';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -31,15 +32,10 @@ const REQUEST_TIMEOUT_MS = 15_000;
 /** The most a Graph answer may weigh: a list of a person's Pages is the largest thing read. */
 export const MAX_ANSWER_BYTES = 1024 * 1024;
 
-export type MetaError =
-  | { readonly kind: 'unreachable'; readonly detail: string }
-  | { readonly kind: 'expired'; readonly detail: string }
-  | { readonly kind: 'permission'; readonly detail: string }
-  | { readonly kind: 'limit'; readonly detail: string }
-  | { readonly kind: 'rejected'; readonly status: number; readonly code: number | null; readonly detail: string }
-  | { readonly kind: 'malformed'; readonly detail: string };
+/** Meta's refusals in every platform's kinds (`lib/publishing/platform-error.ts`, ADR-118). */
+export type MetaError = PlatformError;
 
-export type MetaResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: MetaError };
+export type MetaResult<T> = PlatformResult<T>;
 
 export function metaOk<T>(value: T): MetaResult<T> {
   return { ok: true, value };
@@ -85,19 +81,6 @@ export function graphErrorOf(status: number, text: string): MetaError {
   return { kind: 'rejected', status, code: code ?? null, detail };
 }
 
-/**
- * A Meta refusal as the server's log keeps it (ADR-108): Meta's own words, with the status and the code when Meta
- * gave them. A request that never reached Meta keeps its kind only: its line is the fetch's, which may carry the
- * address, and a read's address carries its token. Every line that logs a `MetaError` is written by it.
- */
-export function metaLogLine(error: MetaError): string {
-  if (error.kind === 'unreachable') return 'unreachable';
-  if (error.kind === 'rejected') {
-    const code = error.code === null ? '' : `, code ${error.code}`;
-    return `rejected (HTTP ${error.status}${code}): ${error.detail}`;
-  }
-  return `${error.kind}: ${error.detail}`;
-}
 
 const toHex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 

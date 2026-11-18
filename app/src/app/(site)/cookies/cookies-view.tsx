@@ -6,8 +6,11 @@ import { usePrefs } from '@/lib/prefs'
 
 type Row = { readonly name: string; readonly what: Record<Locale, string>; readonly where: Record<Locale, string>; readonly lasts: Record<Locale, string> }
 
-/** The cookies, as they are in the code. A name is an identifier, so it stays out of the two voices. */
-const ROWS: readonly Row[] = [
+/**
+ * The cookies, as they are in the code. A name is an identifier, so it stays out of the two voices; `…` stands for
+ * the part of a name that varies. `legal-pages.test.tsx` holds this list to the names the code sets.
+ */
+export const COOKIE_ROWS: readonly Row[] = [
   {
     name: 'rf_locale_v2',
     what: { en: 'Remembers the language you chose, so every page opens in it.', ar: 'يتذكّر اللغة التي اخترتها، فتُفتح كل صفحة بها.' },
@@ -30,6 +33,24 @@ const ROWS: readonly Row[] = [
     lasts: { en: 'One year', ar: 'سنة واحدة' },
   },
   {
+    name: 'uwu_…_state',
+    what: {
+      en: 'Set when you connect an account to publish to, one for each platform, so that only you can finish connecting it. Only our server can read it.',
+      ar: 'يُضبط حين تربط حسابًا للنشر عليه، واحد لكل منصة، كي لا يُكمل ربطه أحد غيرك. ولا يقرؤه إلا خادمنا.',
+    },
+    where: { en: 'The dashboard, only where the platform sends you back', ar: 'لوحة التحكم، وفقط في الصفحة التي تعيدك إليها المنصة' },
+    lasts: { en: 'Until you finish connecting, at most ten minutes', ar: 'حتى يكتمل الربط، وعشر دقائق على الأكثر' },
+  },
+  {
+    name: 'uwu_meta_pick',
+    what: {
+      en: 'Holds your Facebook sign-in, encrypted, while you choose which of your Pages to connect. Set only when you manage more than one Page. Only our server can read it.',
+      ar: 'يحمل تسجيل دخولك إلى Facebook مشفّرًا بينما تختار أيّ صفحاتك تربط. ولا يُضبط إلا إن كنت تدير أكثر من صفحة. ولا يقرؤه إلا خادمنا.',
+    },
+    where: { en: 'The dashboard', ar: 'لوحة التحكم' },
+    lasts: { en: 'Until you choose a Page, at most ten minutes', ar: 'حتى تختار صفحة، وعشر دقائق على الأكثر' },
+  },
+  {
     name: '__cf_bm · cf_clearance',
     what: {
       en: 'Set by Cloudflare, which delivers the site, when it checks that a visitor is a person. They hold nothing about what you do here.',
@@ -46,17 +67,17 @@ const HEAD: Record<Locale, readonly [string, string, string, string]> = {
 }
 
 const INTRO_EN = `<h1>Cookie Policy</h1>
-<p>Last updated: October 24, 2026</p>
+<p>Last updated: November 18, 2026</p>
 <p>This policy lists every cookie <strong>UwUMat9</strong> sets, why it is needed, and how long it lasts. We set only cookies the site and the product need in order to work. There are no advertising or tracking cookies, and none of ours is shared with anyone.</p>
 <h2>1. The cookies</h2>`
 
 const INTRO_AR = `<h1>سياسة ملفات تعريف الارتباط</h1>
-<p>آخر تحديث: 24 أكتوبر 2026</p>
+<p>آخر تحديث: 18 نوفمبر 2026</p>
 <p>تسرد هذه السياسة كل ملف تعريف ارتباط يضبطه <strong>UwUMat9</strong>، ولماذا نحتاجه، وكم يبقى. لا نضبط إلا الملفات التي يحتاجها الموقع والمنتج ليعملا. لا ملفات إعلانية ولا ملفات تتبّع، ولا نشارك أيًّا من ملفاتنا مع أحد.</p>
 <h2>١. الملفات</h2>`
 
 const REST_EN = `<h2>2. No consent banner, and why</h2>
-<p>Every cookie above is strictly necessary for something you asked for: a language, a sign-in, an organization, or a site that stays up. Under the EU ePrivacy rules and similar laws, cookies that are strictly necessary for a service you requested do not need consent, so the site shows no consent banner. If we ever add a cookie that is not strictly necessary, we will ask you first and update this page before it is set.</p>
+<p>Every cookie above is strictly necessary for something you asked for: a language, a sign-in, an organization, connecting an account to publish to, or a site that stays up. Under the EU ePrivacy rules and similar laws, cookies that are strictly necessary for a service you requested do not need consent, so the site shows no consent banner. If we ever add a cookie that is not strictly necessary, we will ask you first and update this page before it is set.</p>
 <h2>3. Other browser storage</h2>
 <p>UwUMat9 keeps nothing else in your browser: no local storage or similar storage is used to follow you.</p>
 <h2>4. Controlling cookies</h2>
@@ -65,7 +86,7 @@ const REST_EN = `<h2>2. No consent banner, and why</h2>
 <p>When this list changes, this page changes first. Questions go to <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>. UwUMat9 is operated by UwU Technologies LLC. See also our <a href="/privacy">Privacy Policy</a>.</p>`
 
 const REST_AR = `<h2>٢. لا نافذة موافقة، ولماذا</h2>
-<p>كل ملف أعلاه ضروري تمامًا لشيء طلبته: لغة، أو تسجيل دخول، أو مؤسسة، أو موقع يبقى متاحًا. وبحسب قواعد الخصوصية الإلكترونية في الاتحاد الأوروبي والقوانين المشابهة، لا تحتاج الملفات الضرورية تمامًا لخدمة طلبتها إلى موافقة، لذلك لا يعرض الموقع نافذة موافقة. وإن أضفنا يومًا ملفًا غير ضروري تمامًا، فسنطلب موافقتك أولًا ونحدّث هذه الصفحة قبل ضبطه.</p>
+<p>كل ملف أعلاه ضروري تمامًا لشيء طلبته: لغة، أو تسجيل دخول، أو مؤسسة، أو ربط حساب للنشر عليه، أو موقع يبقى متاحًا. وبحسب قواعد الخصوصية الإلكترونية في الاتحاد الأوروبي والقوانين المشابهة، لا تحتاج الملفات الضرورية تمامًا لخدمة طلبتها إلى موافقة، لذلك لا يعرض الموقع نافذة موافقة. وإن أضفنا يومًا ملفًا غير ضروري تمامًا، فسنطلب موافقتك أولًا ونحدّث هذه الصفحة قبل ضبطه.</p>
 <h2>٣. تخزين آخر في المتصفّح</h2>
 <p>لا يحتفظ UwUMat9 بأي شيء آخر في متصفّحك: لا نستخدم التخزين المحلي ولا ما يشبهه لتتبّعك.</p>
 <h2>٤. التحكّم في الملفات</h2>
@@ -86,7 +107,7 @@ export function CookiesView() {
       <BilingualProse en={INTRO_EN} ar={INTRO_AR} />
       <div className="legal-prose mx-auto">
         <div className="sm:hidden">
-          {ROWS.map((row) => (
+          {COOKIE_ROWS.map((row) => (
             <dl key={row.name} className="border-b border-ink-150 py-3">
               {/* every pair in its own div: a list holds either bare pairs or divs, never both */}
               <div>
@@ -115,7 +136,7 @@ export function CookiesView() {
             </tr>
           </thead>
           <tbody>
-            {ROWS.map((row) => (
+            {COOKIE_ROWS.map((row) => (
               <tr key={row.name}>
                 <td>
                   <code dir="ltr">{row.name}</code>
