@@ -603,7 +603,8 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
     <li className="rule-dotted flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-[min(100%,12rem)] flex-1">
-          <p className="text-xs font-medium text-ink-600">{t(account.platform === 'facebook' ? 'pub.account.facebook' : 'pub.account.instagram')}</p>
+          {/* a Page is named as one; every other account by its platform, a brand the same in both languages */}
+          <p className="text-xs font-medium text-ink-600">{account.platform === 'facebook' ? t('pub.account.facebook') : PLATFORM_REGISTRY[account.platform].name}</p>
           <p dir="auto" className="break-words text-body font-semibold text-ink-900 align-page">
             {shownName}
           </p>
@@ -619,13 +620,16 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
       </div>
       {account.status === 'error' ? (
         <p role="status" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
-          {t('pub.account.needsSignIn')}
+          {t('pub.account.needsSignIn', { company: SIGN_IN_COMPANY[appOf(account.platform)] })}
         </p>
       ) : null}
       {asking ? (
         <div role="group" aria-label={t('pub.account.removeTitle', { name: shownName })} className="rounded-in border border-ink-150 bg-white/80 p-3">
           <p className="text-body font-semibold text-ink-900">{t('pub.account.removeTitle', { name: shownName })}</p>
-          <p className="mt-1 text-sm text-ink-700">{t('pub.account.removeBody')}</p>
+          <p className="mt-1 text-sm text-ink-700">
+            {t('pub.account.removeBody')}
+            {account.platform === 'facebook' ? ` ${t('pub.account.removeWithPage')}` : null}
+          </p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(false)}>
               {t('action.cancel')}
