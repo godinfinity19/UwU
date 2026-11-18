@@ -8502,3 +8502,22 @@ entries:
       reads the thing it names.
     evidence: sed on the migration, vitest 2 failed and 2 passed, git checkout of the file, git status clean.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · A docs-only commit after the graph, and the push it stopped
+
+```yaml
+entries:
+  - kind: mistake
+    what: Committed ISSUES.md alone after the graph was built, so the graph's stamp stayed a commit behind.
+    why: >-
+      memory-check warned that ISSUES.md trailed the code commit of 0025's test, and the note went in as its own
+      commit after graphify had run; graphify writes nothing when the topology is unchanged, so the pre-push gate
+      refused. ISSUES section 3 names this exact trap. ME-139.
+    evidence: d245081 after 546ade7; memory-check FAIL with the graph built from 546ade7; the branch one commit ahead.
+  - kind: rejected
+    what: Deleting GRAPH_REPORT.md, or a code change made only to move the graph, to get the push through.
+    why: >-
+      The first hides the evidence the gate reads, which section 3 forbids by name; the second would let the tool
+      choose what code changes. The docs commits wait for the next real code commit and go out with it.
+    evidence: ISSUES section 3, the graphify and push-gate row.
+```
