@@ -7,6 +7,7 @@ import type { YouTubeOptions } from '@/lib/publishing/options/types';
 import { Pills } from '@/components/ui/Pills';
 
 import { Advanced } from './advanced';
+import { Agreement, AgreementLink } from './agreement';
 import { youtubeCounts } from './draft';
 import { CountedField, FieldGroup, FieldNotes, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
@@ -16,14 +17,30 @@ import { Rise } from './motion';
  *
  * In front, what YouTube's own upload asks first: the title (required), the description counted in bytes as YouTube
  * counts it (an Arabic letter takes two), the tags, who can watch, and whether it is made for children (YouTube asks
- * every video). A vertical clip of 3 minutes or less shows as a Short by itself. Folded under "Advanced": altered or
+ * every video); then what publishing agrees to, YouTube's Terms of Service, which its API Services policies ask the
+ * product to link. A vertical clip of 3 minutes or less shows as a Short by itself. Folded under "Advanced": altered or
  * synthetic content. YouTube publishes a scheduled video as public at its time, so the visibility says so while the
  * window schedules.
  */
 
 const INK = PLATFORMS.youtube.ink;
 
+/** YouTube's Terms of Service: every upload is bound by them, and its API Services policies ask the product to link them (III.A.1). */
+export const YOUTUBE_TERMS_URL = 'https://www.youtube.com/t/terms';
+
 type Options = { options: YouTubeOptions; onChange: (next: YouTubeOptions) => void };
+
+/** What publishing to YouTube agrees to, shown before the press: in the panel, and again in the review. */
+export function YouTubeAgreement() {
+  const t = useT();
+  return (
+    <Agreement>
+      {t('pub.youtube.agree')}{' '}
+      <AgreementLink href={YOUTUBE_TERMS_URL}>{t('pub.youtube.terms')}</AgreementLink>
+      {t('pub.youtube.agreeEnd')}
+    </Agreement>
+  );
+}
 
 export function YouTubeWords({
   options,
@@ -83,6 +100,9 @@ export function YouTubeWords({
           onChange={(madeForKids) => set('madeForKids', madeForKids)}
           onColor={INK}
         />
+      </Rise>
+      <Rise index={5}>
+        <YouTubeAgreement />
       </Rise>
     </FieldGroup>
   );

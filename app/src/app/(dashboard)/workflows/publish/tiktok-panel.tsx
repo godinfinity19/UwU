@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 
 import { Advanced } from './advanced';
+import { Agreement, AgreementLink } from './agreement';
 import { tiktokCount, type TikTokDraft } from './draft';
 import { CountedField, FieldGroup, FieldNotes, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
@@ -36,23 +37,18 @@ type Options = { options: TikTokDraft; onChange: (next: TikTokDraft) => void };
 /** What posting agrees to, shown before the post: TikTok's Music Usage Confirmation, and its Branded Content Policy for branded content. */
 export function TikTokAgreement({ branded }: { branded: boolean }) {
   const t = useT();
-  const link = 'font-semibold text-brand-700 underline underline-offset-2 hover:text-brand-600';
   return (
-    <p className="text-xs leading-relaxed text-ink-700">
+    <Agreement>
       {t('pub.tiktok.agree')}{' '}
       {branded ? (
         <>
-          <a href={TIKTOK_BRANDED_URL} target="_blank" rel="noopener noreferrer" className={link}>
-            {t('pub.tiktok.brandedLink')}
-          </a>
+          <AgreementLink href={TIKTOK_BRANDED_URL}>{t('pub.tiktok.brandedLink')}</AgreementLink>
           {t('pub.tiktok.and')}
         </>
       ) : null}
-      <a href={TIKTOK_MUSIC_URL} target="_blank" rel="noopener noreferrer" className={link}>
-        {t('pub.tiktok.musicLink')}
-      </a>
+      <AgreementLink href={TIKTOK_MUSIC_URL}>{t('pub.tiktok.musicLink')}</AgreementLink>
       {t('pub.tiktok.agreeEnd')}
-    </p>
+    </Agreement>
   );
 }
 

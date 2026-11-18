@@ -28,13 +28,15 @@ import { Rise } from './motion';
 import { PlatformLogo } from './platform-bar';
 import { TikTokAgreement } from './tiktok-panel';
 import { WhenSection } from './when';
+import { YouTubeAgreement } from './youtube-panel';
 
 /**
  * ── The last step: when, and what goes where (ADR-117…ADR-120) ──────────────
  *
  * The clip itself, the time, then one line per account switched on: the words it goes with, its hashtags, its cover
  * and what else it was set to. An account whose details cannot be sent as they are says why here, with the way back
- * to them, so nothing is found out after the press; a TikTok post says what posting agrees to, before the press.
+ * to them, so nothing is found out after the press; a TikTok post and a YouTube video say what publishing agrees to,
+ * before the press.
  */
 
 const COVER_WORDS: Record<CoverPick['mode'], MessageKey> = { auto: 'pub.f.cover.auto', frame: 'pub.f.cover.frame', upload: 'pub.f.cover.upload' };
@@ -215,6 +217,11 @@ export function ReviewStep(props: ReviewProps) {
                       <div className="mt-2 flex flex-col gap-1">
                         <TikTokAgreement branded={tiktok.disclose && tiktok.brandContent} />
                         <p className="text-xs text-ink-600">{t('pub.tiktok.processing')}</p>
+                      </div>
+                    ) : null}
+                    {account.platform === 'youtube' ? (
+                      <div className="mt-2">
+                        <YouTubeAgreement />
                       </div>
                     ) : null}
                     {account.platform === 'snapchat' && snapchat.kind === 'spotlight' ? <p className="mt-2 text-xs text-ink-600">{t('pub.snapchat.review')}</p> : null}
