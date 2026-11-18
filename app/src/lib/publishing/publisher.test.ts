@@ -7,13 +7,14 @@ import type { TikTokOptions, YouTubeOptions } from './options/types';
 import type { InFlight } from './publications';
 
 /**
- * YouTube and TikTok through the publisher's own interface (ADR-118): an in-memory Supabase records every row, and
- * the engine's doors and the platforms' calls are stubbed (`lib/youtube/*.test.ts` and `lib/tiktok/*.test.ts` test
- * those against fake platforms). What each promise here keeps: a clip goes up with what was chosen, on the account's
- * own token, with no Meta app on the Worker; YouTube holds a scheduled video itself and only as public; TikTok's post
- * is checked against the creator's settings as they are when it is posted, and a post for later waits with the
- * control plane; what a platform holds is asked about at most once a minute and written up with its link; and a
- * video waiting on YouTube is taken down there before it is called off.
+ * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120) and Pinterest (ADR-121) through the publisher's own
+ * interface: an in-memory Supabase records every row, and the engine's doors and the platforms' calls are stubbed
+ * (each platform's own tests under `lib/<platform>/` test those against fake platforms). What each promise here
+ * keeps: a clip goes up with what was chosen, on the account's own token, with no Meta app on the Worker; YouTube
+ * holds a scheduled video itself and only as public; TikTok's post is checked against the creator's settings as they
+ * are when it is posted; a post for later waits with the control plane; what a platform holds is asked about at its
+ * own pace and written up with its link; a video waiting on YouTube is taken down there before it is called off; an
+ * X post is made once and never twice; and a Pin goes now, with its cover, on its account's board.
  */
 
 const ORG = '11111111-1111-4111-8111-111111111111';

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 /**
- * Connecting a YouTube channel, a TikTok account (ADR-118) or a Snapchat public profile (ADR-119), at `finishSignIn`:
+ * Connecting a YouTube channel, a TikTok account (ADR-118), a Snapchat public profile (ADR-119), an X account
+ * (ADR-120) or a Pinterest account (ADR-121), at `finishSignIn`:
  * the code is taken only with the state sealed for the same person in the same organisation; a refusal on the
  * platform's screen is a word, not an error; a grant without the posting scope or without a channel is revoked (where
  * the platform has a revoke) and not kept; a channel, an account or a profile is kept with both its tokens sealed.
