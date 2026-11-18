@@ -3,7 +3,16 @@ import type { Door } from '@/lib/templates/content-repost/engine';
 import type { PublicationStatus } from '@/types/db';
 
 import type { ReachableAccount } from '../accounts';
-import type { FacebookOptions, InstagramOptions, PublishWhen, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from '../options/types';
+import type {
+  FacebookOptions,
+  InstagramOptions,
+  PinterestOptions,
+  PublishWhen,
+  SnapchatOptions,
+  TikTokOptions,
+  XOptions,
+  YouTubeOptions,
+} from '../options/types';
 import type { InFlight } from '../publications';
 
 /**
@@ -30,8 +39,8 @@ export type Clip = {
   readonly seconds: number | null;
 };
 
-/** Cover images the page made (a frame of the clip, or a picture the person picked): the Reel's, then each version's. */
-export type Covers = { readonly main: Uint8Array | null; readonly versions: readonly (Uint8Array | null)[] };
+/** Cover images the page made (a frame of the clip, or a picture the person picked): the Reel's, each version's, and the Pin's. */
+export type Covers = { readonly main: Uint8Array | null; readonly versions: readonly (Uint8Array | null)[]; readonly pinterest: Uint8Array | null };
 
 /** What one clip is sent with: each platform's own fields, one time for all, and the covers. */
 export type Delivery = {
@@ -43,6 +52,7 @@ export type Delivery = {
   readonly tiktok: TikTokOptions | null;
   readonly snapchat: SnapchatOptions | null;
   readonly x: XOptions | null;
+  readonly pinterest: PinterestOptions | null;
   readonly covers: Covers;
 };
 

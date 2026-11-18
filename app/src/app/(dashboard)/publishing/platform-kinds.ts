@@ -1,6 +1,6 @@
 import type { MessageKey } from '@/lib/messages';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
-import { META_SCOPE_WORDS, SNAPCHAT_SCOPE_WORDS, TIKTOK_SCOPE_WORDS, X_SCOPE_WORDS, YOUTUBE_SCOPE_WORDS } from '@/lib/publishing/scopes';
+import { META_SCOPE_WORDS, PINTEREST_SCOPE_WORDS, SNAPCHAT_SCOPE_WORDS, TIKTOK_SCOPE_WORDS, X_SCOPE_WORDS, YOUTUBE_SCOPE_WORDS } from '@/lib/publishing/scopes';
 import type { SignInPlatform } from '@/lib/publishing/sign-in/types';
 import type { PublishingPlatform } from '@/types/db';
 
@@ -26,6 +26,7 @@ const APP_OF: Readonly<Record<PublishingPlatform, ConnectApp>> = {
   tiktok: 'tiktok',
   snapchat: 'snapchat',
   x: 'x',
+  pinterest: 'pinterest',
 };
 
 /** Whether a platform is one an account can be connected on, so it can have publishing accounts. */
@@ -42,7 +43,7 @@ export function connectAppOf(platform: SocialPlatformId): ConnectApp | null {
 export const appOf = (platform: PublishingPlatform): ConnectApp => APP_OF[platform];
 
 /** The company each app signs in through, named where the window says whose sign-in it is. */
-export const SIGN_IN_COMPANY = { meta: 'Meta', youtube: 'Google', tiktok: 'TikTok', snapchat: 'Snapchat', x: 'X' } as const satisfies Record<ConnectApp, string>;
+export const SIGN_IN_COMPANY = { meta: 'Meta', youtube: 'Google', tiktok: 'TikTok', snapchat: 'Snapchat', x: 'X', pinterest: 'Pinterest' } as const satisfies Record<ConnectApp, string>;
 
 /** What one sign-in connects, as the manage window says it under its title. */
 export const MANAGE_SUB = {
@@ -51,6 +52,7 @@ export const MANAGE_SUB = {
   tiktok: 'pub.manage.sub.tiktok',
   snapchat: 'pub.manage.sub.snapchat',
   x: 'pub.manage.sub.x',
+  pinterest: 'pub.manage.sub.pinterest',
 } as const satisfies Record<ConnectApp, MessageKey>;
 
 export const OPENING_WORDS = {
@@ -59,6 +61,7 @@ export const OPENING_WORDS = {
   tiktok: 'pub.tiktok.opening',
   snapchat: 'pub.snapchat.opening',
   x: 'pub.x.opening',
+  pinterest: 'pub.pinterest.opening',
 } as const satisfies Record<ConnectApp, MessageKey>;
 
 export const UNAVAILABLE_WORDS = {
@@ -67,6 +70,7 @@ export const UNAVAILABLE_WORDS = {
   tiktok: 'pub.tiktok.unavailable',
   snapchat: 'pub.snapchat.unavailable',
   x: 'pub.x.unavailable',
+  pinterest: 'pub.pinterest.unavailable',
 } as const satisfies Record<ConnectApp, MessageKey>;
 
 export const SCOPE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
@@ -75,6 +79,7 @@ export const SCOPE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = 
   tiktok: Object.values(TIKTOK_SCOPE_WORDS),
   snapchat: Object.values(SNAPCHAT_SCOPE_WORDS),
   x: Object.values(X_SCOPE_WORDS),
+  pinterest: Object.values(PINTEREST_SCOPE_WORDS),
 };
 
 export const RULE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
@@ -83,6 +88,7 @@ export const RULE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
   tiktok: ['pub.rules.once', 'pub.rules.tiktok', 'pub.rules.tiktokReview'],
   snapchat: ['pub.rules.once', 'pub.rules.snapchat', 'pub.rules.snapchatReview'],
   x: ['pub.rules.once', 'pub.rules.x', 'pub.rules.xWeight'],
+  pinterest: ['pub.rules.once', 'pub.rules.pinterest', 'pub.rules.pinterestNow'],
 };
 
 export const SECURITY_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
@@ -91,4 +97,5 @@ export const SECURITY_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>>
   tiktok: ['pub.security.tiktok.sealed', 'pub.security.passes', 'pub.security.tiktok.remove'],
   snapchat: ['pub.security.snapchat.sealed', 'pub.security.passes', 'pub.security.snapchat.remove'],
   x: ['pub.security.x.sealed', 'pub.security.passes', 'pub.security.x.remove'],
+  pinterest: ['pub.security.pinterest.sealed', 'pub.security.passes', 'pub.security.pinterest.remove'],
 };

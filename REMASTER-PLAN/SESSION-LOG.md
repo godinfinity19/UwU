@@ -8329,3 +8329,77 @@ entries:
       limits.ts, so the duplication is only the composition of the checks.
     evidence: workflows/publish/draft.ts facebookFits and instagramFits; lib/publishing/options/schema.ts.
 ```
+
+## 2026-11-18 · claude/publish-youtube-tiktok · YouTube, TikTok, Snapchat, X and Pinterest through one channel and one sign-in per platform
+
+```yaml
+entries:
+  - kind: decision
+    what: One publishing channel per platform behind a registry typed over the database's platforms (ADR-118).
+    why: >-
+      publisher.ts branched on Facebook or Instagram and every caller handed it Meta's secret, so the next seven
+      platforms would each have added a branch and a secret parameter. A registry typed over PublishingPlatform
+      makes a missing channel a compile error.
+    evidence: lib/publishing/channels/index.ts CHANNELS; publisher.ts went from 493 lines to 140.
+  - kind: rejected
+    what: Threading a metaSecret parameter through the publisher.
+    why: >-
+      Every caller would learn which platforms need which secret; each platform reading its own app keeps a
+      missing app local to its platform.
+    evidence: ADR-118 alternatives.
+  - kind: decision
+    what: The sign-in became one provider per platform behind a registry over SignInPlatform (ADR-119).
+    why: >-
+      After the channels, sign-in.ts was the last place branching on platform names; a third platform would have
+      added a third branch. The page's tables and the renewals are records over the same type.
+    evidence: lib/publishing/sign-in/index.ts PROVIDERS; X and Pinterest each took one file and the entries tsc named.
+  - kind: decision
+    what: Snapchat's clip is encrypted a 16 MiB part at a time with chained IVs and the padding dropped.
+    why: >-
+      Snap decrypts the joined parts as one AES-256-CBC file, WebCrypto always pads, and the Worker cannot hold a
+      clip of hundreds of megabytes; chaining each part's IV from the last cipher block of the one before makes
+      the joined parts byte for byte the whole file encrypted at once.
+    evidence: snapchat.test.ts compares the joined parts with a one-shot encryption for eight lengths.
+  - kind: decision
+    what: An X post is made only once its video is processed, and its row leaves processing before X is asked.
+    why: >-
+      X processes a video after the upload ends, a write is never retried, and a lost answer must not become two
+      posts; flipping the row to uploading first means no later ask can post it again.
+    evidence: publisher.test.ts reads the row's status at the moment createXPost is called; both guards removed once and caught.
+  - kind: decision
+    what: A Pinterest Pin is made in one send with a bounded wait, and a Pin for later is refused.
+    why: >-
+      Pinterest refuses a video Pin without a cover sent in the same request, and a publication keeps no image
+      (0023 caps options at 16 KB by design), so X's two phases cannot carry the cover to a later ask.
+    evidence: Pinterest's video Pin guide; the official generated client's PinMediaSourceVideoID; ADR-121.
+  - kind: rejected
+    what: Adding Pinterest to the six platforms the workflow page wears.
+    why: >-
+      Its Blender renders and theme rotation would need it too, and its official logo file is not in the project;
+      downloading it needs the owner's word. A platform without a file now wears its initial.
+    evidence: lib/platforms/brand.ts brandOf and UNBRANDED_STYLE; W-108.
+  - kind: rejected
+    what: Building Medium.
+    why: >-
+      Medium issues no new integration tokens, marks its API unsupported, and takes no video; it goes to the owner
+      as a decision.
+    evidence: docs/research/publishing-snapchat-x-pinterest-medium.md.
+  - kind: measurement
+    what: The UI gate never reached a platform's panel in the publish window.
+    why: >-
+      It measured the window as it opens, on Facebook; the gate gained an inside step that opens each panel and
+      turns it on, and the dialogs group went from 32 to 40 checks with no finding.
+    evidence: app/scripts/ui-check.mjs PANELS; UI_CHECK_ONLY=dialogs run, 40 checked, 0 findings.
+  - kind: mistake
+    what: The manage window told YouTube and TikTok users about one Facebook sign-in.
+    why: >-
+      The component was written for Meta and generalised without reading each new platform's screen; tests and
+      the gate passed because nothing read the words per platform. ME-135.
+    evidence: publishing-view.tsx now takes SIGN_IN_COMPANY and MANAGE_SUB; shipped wrong in 33c9481.
+  - kind: mistake
+    what: Reused a row object the fake database writes in place, a second time in one day.
+    why: >-
+      The second ask saw the moved row instead of the row as read before; the test posted twice and, beyond the
+      test, showed that X's channel would have asked about a row in another status. ME-136.
+    evidence: publisher.test.ts readBefore copy; channels/x.ts readyToAsk checks status processing.
+```

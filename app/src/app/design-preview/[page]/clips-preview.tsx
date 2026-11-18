@@ -3,13 +3,14 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import type { TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
 import {
   CLIPS_FAILED,
   CLIPS_RUNNING,
   clipsStages,
   FIXTURE_INSTAGRAM_ACCOUNT,
   FIXTURE_PAGE_ACCOUNT,
+  FIXTURE_PINTEREST_ACCOUNT,
   FIXTURE_SNAPCHAT_ACCOUNT,
   FIXTURE_TIKTOK_ACCOUNT,
   FIXTURE_X_ACCOUNT,
@@ -136,6 +137,15 @@ const PUBLISHING: RunPublishing = {
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
     },
+    {
+      id: FIXTURE_PINTEREST_ACCOUNT,
+      platform: 'pinterest',
+      name: 'Corner Shop',
+      handle: 'cornershop',
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-18T09:00:00.000Z',
+    },
   ],
   publications: [
     {
@@ -186,6 +196,12 @@ const CREATOR: TikTokCreator = {
   maxSeconds: 600,
 };
 
+/** The fixture Pinterest account's boards, one in Arabic. */
+const BOARDS: readonly PinterestBoard[] = [
+  { id: '549755885175', name: 'New in the shop' },
+  { id: '549755885176', name: 'وصفات المخبز' },
+];
+
 function previewSource(): ClipsSource {
   let reads = 0;
   return {
@@ -208,6 +224,7 @@ function previewSource(): ClipsSource {
       advance: async (runId) => ok({ publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
       creator: async () => ok(CREATOR),
+      boards: async () => ok(BOARDS),
     },
     start: async () => ok({ runId: QUEUED }),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),

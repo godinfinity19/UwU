@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
-import type { PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
 import { checkClipsReady, readClips, startClips } from './clips-actions';
@@ -12,6 +12,7 @@ import {
   advancePublications,
   cancelPublication,
   publishClip,
+  readBoards,
   readCreator,
   readDestinations,
   readPublishing,
@@ -22,7 +23,8 @@ import {
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
  * beside it), what a platform holds is moved on, a publication waiting for its time is called off, and a TikTok
- * account's settings are read as the window opens (ADR-108, ADR-117, ADR-118).
+ * account's settings and a Pinterest account's boards are read as the window opens (ADR-108, ADR-117, ADR-118,
+ * ADR-121).
  */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
@@ -30,6 +32,7 @@ export type PublishingSource = {
   readonly advance: (runId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
+  readonly boards: (accountId: string) => Promise<ActionResult<readonly PinterestBoard[]>>;
 };
 
 /**
@@ -68,7 +71,14 @@ const LIVE: ClipsSource = {
   ready: askReady,
   read: readClips,
   files: clipFiles,
-  publishing: { read: readPublishing, publish: publishClip, advance: advancePublications, cancel: cancelPublication, creator: readCreator },
+  publishing: {
+    read: readPublishing,
+    publish: publishClip,
+    advance: advancePublications,
+    cancel: cancelPublication,
+    creator: readCreator,
+    boards: readBoards,
+  },
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,
   picture: videoPicture,

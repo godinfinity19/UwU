@@ -4,12 +4,13 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
-import { imageTypeOf } from '@/lib/meta/covers';
+import { imageTypeOf } from '@/lib/publishing/images';
 import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publishing/accounts';
+import { boardsOf } from '@/lib/publishing/channels/pinterest';
 import { creatorSettings } from '@/lib/publishing/channels/tiktok';
 import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
-import type { TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
 import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { listPublications, publicationsInFlight, type Publication } from '@/lib/publishing/publications';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
@@ -41,7 +42,7 @@ async function coverOf(form: FormData | undefined, field: string): Promise<Uint8
   return imageTypeOf(bytes) ? bytes : 'refused';
 }
 
-/** The covers a request came with: the Reel's, then each A/B version's. A cover that is not an image refuses the request. */
+/** The covers a request came with: the Reel's, each A/B version's, and the Pin's. A cover that is not an image refuses the request. */
 async function coversOf(form: FormData | undefined, versions: number): Promise<Covers | 'refused'> {
   const main = await coverOf(form, 'cover');
   if (main === 'refused') return 'refused';
@@ -51,7 +52,9 @@ async function coversOf(form: FormData | undefined, versions: number): Promise<C
     if (cover === 'refused') return 'refused';
     rest.push(cover);
   }
-  return { main, versions: rest };
+  const pinterest = await coverOf(form, 'cover-pinterest');
+  if (pinterest === 'refused') return 'refused';
+  return { main, versions: rest, pinterest };
 }
 
 /**
@@ -107,6 +110,19 @@ export async function readCreator(accountId: string): Promise<ActionResult<TikTo
   if (account.platform !== 'tiktok') return fail('err.invalid');
   const creator = await creatorSettings(s.orgId, account);
   return typeof creator === 'string' ? fail(creator) : ok(creator);
+}
+
+/** A Pinterest account's boards, for the publish window as it opens (ADR-121): a Pin goes on one the person chooses. */
+export async function readBoards(accountId: string): Promise<ActionResult<readonly PinterestBoard[]>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  const id = z.guid().safeParse(accountId);
+  if (!id.success) return fail('err.invalid');
+  const account = await reachAccount(s.orgId, id.data);
+  if (isFailure(account)) return account;
+  if (account.platform !== 'pinterest') return fail('err.invalid');
+  const boards = await boardsOf(s.orgId, account);
+  return typeof boards === 'string' ? fail(boards) : ok(boards);
 }
 
 /** A publication waiting for its time, called off (ADR-117): the person who may publish may call it off. */

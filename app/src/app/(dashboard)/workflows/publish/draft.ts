@@ -13,10 +13,11 @@ import {
   xWeight,
   youtubeTagsChars,
 } from '@/lib/publishing/options/compose';
-import { FACEBOOK, INSTAGRAM, SNAPCHAT, TIKTOK, X_POST, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
+import { FACEBOOK, INSTAGRAM, PINTEREST, SNAPCHAT, TIKTOK, X_POST, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
 import type {
   FacebookOptions,
   InstagramOptions,
+  PinterestOptions,
   PublishRequest,
   PublishWhen,
   SnapchatOptions,
@@ -66,6 +67,7 @@ export type Draft = {
   readonly tiktok: TikTokDraft;
   readonly snapchat: SnapchatOptions;
   readonly x: XOptions;
+  readonly pinterest: PinterestOptions;
 };
 
 export function defaultFacebook(): FacebookOptions {
@@ -78,6 +80,11 @@ export function defaultInstagram(): InstagramOptions {
 
 export function defaultYouTube(): YouTubeOptions {
   return { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false };
+}
+
+/** A Pin with no words yet, no board chosen, and no AI mark. */
+export function defaultPinterest(): PinterestOptions {
+  return { title: '', description: '', hashtags: [], link: '', altText: '', aiModified: false, boards: {} };
 }
 
 /** A post anyone may reply to, with neither disclosure. */
@@ -250,6 +257,31 @@ export function xProblem(options: XOptions): Problem | null {
   return xCount(options) > X_POST.textMax || options.hashtags.length > X_POST.hashtagsMax || options.text.length > X_POST.rawMax ? overLimit('X') : null;
 }
 
+/** A Pin's description as Pinterest counts it: its words, then the hashtags it does not already hold. */
+export function pinterestCount(options: PinterestOptions): number {
+  return withHashtags(options.description, options.hashtags).length;
+}
+
+/** What a Pin's check needs beyond its words: the Pinterest accounts turned on, whether it is for later, and its cover. */
+export type PinContext = { readonly accountIds: readonly string[]; readonly scheduled: boolean; readonly hasCover: boolean };
+
+/**
+ * Why a Pin cannot be sent as it is, or null when it can: a board for each Pinterest account turned on, now and not
+ * later (its cover is never kept), a cover, a full link, and words within Pinterest's limits.
+ */
+export function pinterestProblem(options: PinterestOptions, context: PinContext): Problem | null {
+  if (context.accountIds.some((id) => !options.boards[id])) return { key: 'pub.window.pinterestBoard' };
+  if (context.scheduled) return { key: 'pub.window.pinterestNow' };
+  if (!context.hasCover) return { key: 'pub.window.pinterestCover' };
+  if (options.link !== '' && !isHttpLink(options.link)) return { key: 'pub.window.pinterestLink' };
+  const over =
+    options.title.length > PINTEREST.titleMax ||
+    pinterestCount(options) > PINTEREST.descriptionMax ||
+    options.hashtags.length > PINTEREST.hashtagsMax ||
+    options.altText.length > PINTEREST.altTextMax;
+  return over ? overLimit('Pinterest') : null;
+}
+
 /** The TikTok options a draft sends: its visibility as chosen, and what the disclosure says only while it is on. */
 function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOptions {
   return {
@@ -300,12 +332,22 @@ export type Built = { readonly ok: true; readonly request: PublishRequest } | { 
  */
 export function buildRequest(
   draft: Draft,
-  context: { readonly runId: string; readonly clip: number; readonly accounts: readonly DraftAccount[]; readonly nowMs: number; readonly hasCover: boolean },
+  context: {
+    readonly runId: string;
+    readonly clip: number;
+    readonly accounts: readonly DraftAccount[];
+    readonly nowMs: number;
+    readonly hasCover: boolean;
+    /** whether the window made a cover for a Pin (a Pin is refused without one) */
+    readonly hasPinterestCover: boolean;
+  },
 ): Built {
   const usable = new Map(context.accounts.filter((account) => !account.blocked).map((account) => [account.id, account]));
   const accountIds = [...new Set(draft.chosen)].filter((id) => usable.has(id));
   if (accountIds.length === 0) return { ok: false, key: 'pub.window.none' };
   const on = new Set(accountIds.map((id) => usable.get(id)?.platform));
+  const pinterestIds = accountIds.filter((id) => usable.get(id)?.platform === 'pinterest');
+  const pinContext = { accountIds: pinterestIds, scheduled: draft.when.mode === 'schedule', hasCover: context.hasPinterestCover };
 
   const facebook = on.has('facebook') ? { ...draft.facebook, cover: context.hasCover } : null;
   if (facebook && !facebookFits(facebook)) return { ok: false, ...overLimit('Facebook') };
@@ -315,7 +357,8 @@ export function buildRequest(
     (on.has('youtube') ? youtubeProblem(draft.youtube) : null) ??
     (on.has('tiktok') ? tiktokProblem(draft.tiktok) : null) ??
     (on.has('snapchat') ? snapchatProblem(draft.snapchat) : null) ??
-    (on.has('x') ? xProblem(draft.x) : null);
+    (on.has('x') ? xProblem(draft.x) : null) ??
+    (on.has('pinterest') ? pinterestProblem(draft.pinterest, pinContext) : null);
   if (problem) return { ok: false, ...problem };
 
   const when = whenOf(draft.when, context.nowMs);
@@ -327,5 +370,7 @@ export function buildRequest(
   // a Story carries no words: none are sent for it
   const snapchat = on.has('snapchat') ? (draft.snapchat.kind === 'story' ? { ...draft.snapchat, description: '', hashtags: [] } : draft.snapchat) : null;
   const x = on.has('x') ? draft.x : null;
-  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat, x } };
+  // only the boards of the Pinterest accounts turned on are sent
+  const pinterest = on.has('pinterest') ? { ...draft.pinterest, boards: Object.fromEntries(pinterestIds.map((id) => [id, draft.pinterest.boards[id] ?? ''])) } : null;
+  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat, x, pinterest } };
 }

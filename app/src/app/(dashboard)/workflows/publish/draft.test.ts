@@ -6,6 +6,7 @@ import {
   buildRequest,
   defaultFacebook,
   defaultInstagram,
+  defaultPinterest,
   defaultSnapchat,
   defaultTikTok,
   defaultX,
@@ -52,11 +53,12 @@ const draft = (overrides: Partial<Draft> = {}): Draft => ({
   tiktok: { ...defaultTikTok(), caption: 'New in the shop', privacy: 'PUBLIC_TO_EVERYONE' },
   snapchat: { ...defaultSnapchat('en'), description: 'New in the shop' },
   x: { ...defaultX(), text: 'New in the shop' },
+  pinterest: { ...defaultPinterest(), title: 'New in the shop' },
   ...overrides,
 });
 
-const build = (value: Draft, accounts: readonly DraftAccount[] = [PAGE, INSTAGRAM], hasCover = false) =>
-  buildRequest(value, { runId: RUN, clip: 2, accounts, nowMs: NOW, hasCover });
+const build = (value: Draft, accounts: readonly DraftAccount[] = [PAGE, INSTAGRAM], hasCover = false, hasPinterestCover = true) =>
+  buildRequest(value, { runId: RUN, clip: 2, accounts, nowMs: NOW, hasCover, hasPinterestCover });
 
 describe('addTag', () => {
   it('adds a hashtag as typed, without its mark, once, whatever its case', () => {
@@ -288,5 +290,29 @@ describe('buildRequest for X', () => {
     expect(pageOnly.ok && pageOnly.request.x).toBeNull();
     const posted = build(draft({ chosen: [ACCOUNT.id], x: { ...defaultX(), text: 'Fresh', replySettings: 'following', partnership: true } }), all);
     expect(posted.ok && posted.request.x).toMatchObject({ replySettings: 'following', partnership: true });
+  });
+});
+
+describe('buildRequest for Pinterest', () => {
+  const PIN: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000007', platform: 'pinterest', name: 'Corner Shop', blocked: null };
+  const OTHER: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000008', platform: 'pinterest', name: 'Corner Shop Alexandria', blocked: null };
+  const all = [PAGE, INSTAGRAM, PIN, OTHER];
+  const pins = (boards: Record<string, string>) => ({ ...defaultPinterest(), title: 'Fresh', boards });
+
+  it('asks for a board for every Pinterest account turned on', () => {
+    expect(build(draft({ chosen: [PIN.id, OTHER.id], pinterest: pins({ [PIN.id]: '1' }) }), all)).toEqual({ ok: false, key: 'pub.window.pinterestBoard' });
+  });
+
+  it('sends a Pin now only, and only with a cover', () => {
+    const later = { mode: 'schedule' as const, local: asTyped(NOW + 60 * 60_000) };
+    expect(build(draft({ chosen: [PIN.id], when: later, pinterest: pins({ [PIN.id]: '1' }) }), all)).toEqual({ ok: false, key: 'pub.window.pinterestNow' });
+    expect(build(draft({ chosen: [PIN.id], pinterest: pins({ [PIN.id]: '1' }) }), all, false, false)).toEqual({ ok: false, key: 'pub.window.pinterestCover' });
+  });
+
+  it('sends only the boards of the Pinterest accounts turned on', () => {
+    const sent = build(draft({ chosen: [PIN.id], pinterest: pins({ [PIN.id]: '1', [OTHER.id]: '2' }) }), all);
+    expect(sent.ok && sent.request.pinterest?.boards).toEqual({ [PIN.id]: '1' });
+    const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
+    expect(pageOnly.ok && pageOnly.request.pinterest).toBeNull();
   });
 });

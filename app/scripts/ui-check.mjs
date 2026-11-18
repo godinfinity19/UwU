@@ -210,7 +210,7 @@ const publishHere = () => ({ css: '[role="dialog"] [role="switch"]' });
  */
 const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
-  ...['YouTube', 'TikTok', 'Snapchat', 'X'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
+  ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
 ];
 /** @type {DialogCheck[]} */
 const DIALOGS = [

@@ -28,10 +28,65 @@ export function partsFailure(error: unknown): PlatformError {
 
 type FixedLengthStreamConstructor = new (length: number) => TransformStream<Uint8Array, Uint8Array>;
 
-/** The clip as a body of exactly its length: a Worker sends a stream with a Content-Length only through `FixedLengthStream`. */
-export function sized(clip: ClipBytes): ReadableStream<Uint8Array> {
+/** A stream sent at exactly `length`: a Worker sends a stream with a Content-Length only through `FixedLengthStream`. */
+function fixedLength(stream: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> {
   const Fixed = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
-  return Fixed ? clip.body.pipeThrough(new Fixed(clip.length)) : clip.body;
+  return Fixed ? stream.pipeThrough(new Fixed(length)) : stream;
+}
+
+/** The clip as a body of exactly its length. */
+export function sized(clip: ClipBytes): ReadableStream<Uint8Array> {
+  return fixedLength(clip.body, clip.length);
+}
+
+/** A form field's name or value as one may be written in a multipart head: no quote, no line break. */
+const FORM_SAFE = /^[^"\r\n]*$/;
+
+/**
+ * A multipart form whose last field is the clip, streamed at its declared length and never held whole: an upload
+ * that takes the file in a form (Pinterest's, into S3) and refuses a body sent in chunks. Null when a field could not
+ * be written into the form's head as it is.
+ */
+export function clipForm(
+  fields: Readonly<Record<string, string>>,
+  clip: ClipBytes,
+  fileName: string,
+): { readonly body: ReadableStream<Uint8Array>; readonly type: string } | null {
+  const entries = Object.entries(fields);
+  if (![...entries.flat(), fileName].every((part) => FORM_SAFE.test(part))) return null;
+  const boundary = `uwu-${crypto.randomUUID()}`;
+  const encoder = new TextEncoder();
+  const head = encoder.encode(
+    entries.map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') +
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName}"\r\nContent-Type: video/mp4\r\n\r\n`,
+  );
+  const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
+  const reader = clip.body.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(head);
+    },
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.enqueue(tail);
+        controller.close();
+        return;
+      }
+      controller.enqueue(value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+  return { body: fixedLength(stream, head.byteLength + clip.length + tail.byteLength), type: `multipart/form-data; boundary=${boundary}` };
+}
+
+/** Bytes as Base64, a slice at a time (one call with every byte as an argument overflows the stack past ~100 KB). */
+export function base64Of(bytes: Uint8Array): string {
+  let binary = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
 }
 
 /** A clip that will not be sent is let go, so the engine's read of it ends now and not at its timeout. */

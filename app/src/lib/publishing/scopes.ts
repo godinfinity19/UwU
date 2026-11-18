@@ -35,6 +35,15 @@ export const SNAPCHAT_SCOPE_WORDS = {
   'snapchat-profile-api': 'pub.scope.snapchat.profile',
 } as const satisfies Record<string, MessageKey>;
 
+/** Pinterest's five scopes (ADR-121), held to `PINTEREST_SCOPES` (`lib/pinterest/oauth.ts`) by `scopes.test.ts`. */
+export const PINTEREST_SCOPE_WORDS = {
+  'boards:read': 'pub.scope.pinterest.boardsRead',
+  'boards:write': 'pub.scope.pinterest.boardsWrite',
+  'pins:read': 'pub.scope.pinterest.pinsRead',
+  'pins:write': 'pub.scope.pinterest.pinsWrite',
+  'user_accounts:read': 'pub.scope.pinterest.account',
+} as const satisfies Record<string, MessageKey>;
+
 /** X's five scopes (ADR-120), held to `X_SCOPES` (`lib/x/oauth.ts`) by `scopes.test.ts`. */
 export const X_SCOPE_WORDS = {
   'tweet.read': 'pub.scope.x.read',

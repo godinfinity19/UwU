@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   tiktok: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn(), creator: vi.fn() },
   snapchat: { exchange: vi.fn(), profile: vi.fn() },
   x: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn() },
+  pinterest: { exchange: vi.fn(), user: vi.fn() },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -37,6 +38,7 @@ vi.mock('@/lib/env', async (importOriginal) => ({
   tiktokSettings: () => ({ ok: true, clientId: 'tiktok-key', clientSecret: 'tiktok-words' }),
   snapchatSettings: () => ({ ok: true, clientId: 'snap-client', clientSecret: 'snap-words' }),
   xSettings: () => ({ ok: true, clientId: 'x-client', clientSecret: 'x-words' }),
+  pinterestSettings: () => ({ ok: true, clientId: '1234567', clientSecret: 'pin-words' }),
 }));
 vi.mock('@/lib/youtube/google', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/youtube/google')>()),
@@ -62,6 +64,11 @@ vi.mock('@/lib/x/oauth', async (importOriginal) => ({
   revokeXToken: state.x.revoke,
   readXUser: state.x.user,
 }));
+vi.mock('@/lib/pinterest/oauth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pinterest/oauth')>()),
+  exchangePinterestCode: state.pinterest.exchange,
+  readPinterestUser: state.pinterest.user,
+}));
 vi.mock('./sealed', () => ({
   seal: (value: unknown) => JSON.stringify(value),
   unseal: (sealed: string | undefined, schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } }) => {
@@ -81,7 +88,7 @@ const grant = { accessToken: 'access-1', accessExpiresAt: '2026-11-18T10:00:00.0
 beforeEach(() => {
   state.db = fakeDatabase();
   state.db.tables.publishing_accounts = [];
-  for (const fn of [...Object.values(state.google), ...Object.values(state.tiktok), ...Object.values(state.snapchat), ...Object.values(state.x)]) fn.mockReset();
+  for (const fn of [state.google, state.tiktok, state.snapchat, state.x, state.pinterest].flatMap((platform) => Object.values(platform))) fn.mockReset();
   state.google.revoke.mockResolvedValue({ ok: true, value: undefined });
   state.tiktok.revoke.mockResolvedValue({ ok: true, value: undefined });
   state.x.revoke.mockResolvedValue({ ok: true, value: undefined });
@@ -228,6 +235,36 @@ describe('finishSignIn', () => {
     expect(await finishSignIn('x', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
     expect(state.x.revoke).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'x-client' }), 'x-rft.1');
     expect(state.x.user).not.toHaveBeenCalled();
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+  });
+
+  const pinGrant = {
+    accessToken: 'pina-1',
+    accessExpiresAt: '2026-12-18T09:00:00.000Z',
+    refreshToken: 'pinr-1',
+    refreshExpiresAt: '2027-01-17T09:00:00.000Z',
+    scopes: ['boards:read', 'boards:write', 'pins:read', 'pins:write', 'user_accounts:read'],
+  };
+
+  it('keeps a Pinterest account by its id, with its continuous refresh token and its end', async () => {
+    state.pinterest.exchange.mockResolvedValue({ ok: true, value: pinGrant });
+    state.pinterest.user.mockResolvedValue({ ok: true, value: { id: '549755813888', name: 'Corner Shop', username: 'cornershop' } });
+    expect(await finishSignIn('pinterest', { url: back(`code=c&state=${STATE}`), sealed: sealedFor({ verifier: undefined }), who, nowMs: NOW })).toBe('connected');
+    expect(state.db.tables.publishing_accounts?.[0]).toMatchObject({
+      platform: 'pinterest',
+      external_id: '549755813888',
+      handle: 'cornershop',
+      refresh_ciphertext: 'sealed(pinr-1)',
+      refresh_expires_at: '2027-01-17T09:00:00.000Z',
+    });
+  });
+
+  it('keeps nothing when Pinterest names the sign-in’s scopes without one a Pin needs, or will not hand the account over', async () => {
+    state.pinterest.exchange.mockResolvedValue({ ok: true, value: { ...pinGrant, scopes: ['boards:read', 'pins:read'] } });
+    expect(await finishSignIn('pinterest', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
+    state.pinterest.exchange.mockResolvedValue({ ok: true, value: pinGrant });
+    state.pinterest.user.mockResolvedValue({ ok: false, error: { kind: 'permission', detail: 'PINNER_DATA_ACCESS_DENIED' } });
+    expect(await finishSignIn('pinterest', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('nochannel');
     expect(state.db.tables.publishing_accounts).toEqual([]);
   });
 });

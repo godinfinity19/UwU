@@ -20,6 +20,7 @@ import {
   AB_GOALS,
   FACEBOOK,
   INSTAGRAM,
+  PINTEREST,
   SNAPCHAT,
   SNAPCHAT_KINDS,
   SNAPCHAT_LOCALES,
@@ -32,7 +33,7 @@ import {
   YOUTUBE,
   YOUTUBE_PRIVACY,
 } from './limits';
-import type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from './types';
+import type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from './types';
 
 /**
  * ── What the publish window sends, checked before anything reaches a platform ──
@@ -163,6 +164,19 @@ const xSchema = z
   })
   .refine((options) => xWeight(withHashtags(options.text, options.hashtags)) <= X_POST.textMax, 'too long with its hashtags');
 
+const pinterestSchema = z
+  .object({
+    title: z.string().max(PINTEREST.titleMax),
+    description: z.string().max(PINTEREST.descriptionMax),
+    hashtags: z.array(hashtag).max(PINTEREST.hashtagsMax),
+    link: link(PINTEREST.linkMax),
+    altText: z.string().max(PINTEREST.altTextMax),
+    aiModified: z.boolean(),
+    // each Pinterest account's board, by the account's id: digits, as Pinterest hands them out
+    boards: z.record(z.guid(), z.string().regex(/^\d{1,30}$/)).refine((boards) => Object.keys(boards).length <= PINTEREST.boardsMax, 'too many boards'),
+  })
+  .refine((options) => withHashtags(options.description, options.hashtags).length <= PINTEREST.descriptionMax, 'too long with its hashtags');
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -181,6 +195,7 @@ export const publishRequestSchema = z.object({
   tiktok: tiktokSchema.nullable().default(null),
   snapchat: snapchatSchema.nullable().default(null),
   x: xSchema.nullable().default(null),
+  pinterest: pinterestSchema.nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
 /** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
@@ -190,5 +205,6 @@ export const youtubeOptionsSchema = youtubeSchema satisfies z.ZodType<YouTubeOpt
 export const tiktokOptionsSchema = tiktokSchema satisfies z.ZodType<TikTokOptions, unknown>;
 export const snapchatOptionsSchema = snapchatSchema satisfies z.ZodType<SnapchatOptions, unknown>;
 export const xOptionsSchema = xSchema satisfies z.ZodType<XOptions, unknown>;
+export const pinterestOptionsSchema = pinterestSchema satisfies z.ZodType<PinterestOptions, unknown>;
 
-export type { FacebookOptions, InstagramOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions };
+export type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions };

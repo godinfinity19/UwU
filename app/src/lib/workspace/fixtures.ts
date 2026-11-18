@@ -19,9 +19,10 @@ export const FIXTURE_INSTAGRAM_ACCOUNT = 'a0000000-0000-4000-8000-000000000002';
 /** Its YouTube channel and its TikTok account (ADR-118). */
 export const FIXTURE_YOUTUBE_ACCOUNT = 'a0000000-0000-4000-8000-000000000003';
 export const FIXTURE_TIKTOK_ACCOUNT = 'a0000000-0000-4000-8000-000000000004';
-/** Its Snapchat public profile (ADR-119) and its X account (ADR-120). */
+/** Its Snapchat public profile (ADR-119), its X account (ADR-120) and its Pinterest account (ADR-121). */
 export const FIXTURE_SNAPCHAT_ACCOUNT = 'a0000000-0000-4000-8000-000000000005';
 export const FIXTURE_X_ACCOUNT = 'a0000000-0000-4000-8000-000000000006';
+export const FIXTURE_PINTEREST_ACCOUNT = 'a0000000-0000-4000-8000-000000000007';
 
 const at = (iso: string) => iso;
 

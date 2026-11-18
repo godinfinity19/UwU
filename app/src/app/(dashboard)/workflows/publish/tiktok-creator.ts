@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
 import type { ActionResult } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
 
+import { useAccountReads } from './account-reads';
 import type { DraftAccount } from './draft';
 
 /**
@@ -22,37 +21,16 @@ export type CreatorState =
   | { readonly status: 'ready'; readonly creator: TikTokCreator }
   | { readonly status: 'failed'; readonly key: MessageKey };
 
-const READING: CreatorState = { status: 'reading' };
-
 /** Each TikTok account's settings, read once when the window opens; an account not answered yet is still being read. */
 export function useCreators(
   accounts: readonly DraftAccount[],
   read: (accountId: string) => Promise<ActionResult<TikTokCreator>>,
 ): (accountId: string) => CreatorState {
-  const ids = accounts
-    .filter((account) => account.platform === 'tiktok')
-    .map((account) => account.id)
-    .join(',');
-  const [states, setStates] = useState<ReadonlyMap<string, CreatorState>>(() => new Map());
-
-  useEffect(() => {
-    let live = true;
-    const keep = (id: string, state: CreatorState): void => {
-      if (live) setStates((now) => new Map(now).set(id, state));
-    };
-    for (const id of ids ? ids.split(',') : []) {
-      void read(id).then(
-        (res) => keep(id, res.ok ? { status: 'ready', creator: res.value } : { status: 'failed', key: res.key }),
-        // no answer at all (the network, a deploy in between): the account is not offered this time
-        () => keep(id, { status: 'failed', key: 'pub.err.unreachable' }),
-      );
-    }
-    return () => {
-      live = false;
-    };
-  }, [ids, read]);
-
-  return (accountId) => states.get(accountId) ?? READING;
+  const stateOf = useAccountReads(accounts, 'tiktok', read);
+  return (accountId) => {
+    const state = stateOf(accountId);
+    return state.status === 'ready' ? { status: 'ready', creator: state.value } : state;
+  };
 }
 
 /** An account as the window offers it once its TikTok settings are known: never one whose clip is longer than it may post. */

@@ -1,19 +1,20 @@
 'use client';
 
-import Image from 'next/image';
 import type { ReactNode } from 'react';
 
 import type { MessageKey } from '@/lib/messages';
-import { PLATFORMS } from '@/lib/platforms/brand';
+import { brandOf } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
-import type { FacebookOptions, InstagramOptions, SnapchatOptions, XOptions, YouTubeOptions } from '@/lib/publishing/options/types';
+import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
+import type { FacebookOptions, InstagramOptions, PinterestOptions, SnapchatOptions, XOptions, YouTubeOptions } from '@/lib/publishing/options/types';
 import type { PublishingPlatform } from '@/types/db';
 import { Icon } from '@/components/ui/Icon';
 
-import type { CoverPick } from './cover';
+import { hasPicture, type CoverPick } from './cover';
 import {
   facebookFits,
   instagramFits,
+  pinterestProblem,
   snapchatProblem,
   tiktokProblem,
   xProblem,
@@ -24,6 +25,7 @@ import {
   type WhenDraft,
 } from './draft';
 import { Rise } from './motion';
+import { PlatformLogo } from './platform-bar';
 import { TikTokAgreement } from './tiktok-panel';
 import { WhenSection } from './when';
 
@@ -50,7 +52,8 @@ export type ReviewProps = {
   tiktok: TikTokDraft;
   snapchat: SnapchatOptions;
   x: XOptions;
-  covers: { readonly facebook: CoverPick; readonly instagram: CoverPick; readonly tiktok: CoverPick };
+  pinterest: PinterestOptions;
+  covers: { readonly facebook: CoverPick; readonly instagram: CoverPick; readonly tiktok: CoverPick; readonly pinterest: CoverPick };
   /** the clip's small copy, when its run kept one: what is posted, shown before it is */
   preview: string | null;
   when: WhenDraft;
@@ -132,6 +135,17 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
     ],
     problem: xProblem(x),
   }),
+  pinterest: ({ pinterest, covers, accounts, chosen, when }, t) => ({
+    words: pinterest.title || pinterest.description,
+    tags: pinterest.hashtags.length,
+    cover: covers.pinterest,
+    facts: [...(pinterest.link ? [t('pub.f.link')] : []), ...(pinterest.aiModified ? [t('pub.f.aiLabel')] : [])],
+    problem: pinterestProblem(pinterest, {
+      accountIds: accounts.filter((account) => account.platform === 'pinterest' && !account.blocked && chosen.includes(account.id)).map((account) => account.id),
+      scheduled: when.mode === 'schedule',
+      hasCover: hasPicture(covers.pinterest),
+    }),
+  }),
 };
 
 export function ReviewStep(props: ReviewProps) {
@@ -165,13 +179,11 @@ export function ReviewStep(props: ReviewProps) {
           {going.length === 0 ? <p className="text-body text-ink-600">{t('pub.window.none')}</p> : null}
           <ul className="flex flex-col gap-2">
             {going.map((account) => {
-              const brand = PLATFORMS[account.platform];
+              const brand = { name: brandOf(account.platform)?.name ?? PLATFORM_REGISTRY[account.platform].name };
               const line = lineOf(account);
               return (
                 <li key={account.id} className="flex items-start gap-3 rounded-lg border border-ink-150 bg-white px-3.5 py-3">
-                  <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full ring-1 ring-ink-150" style={{ background: brand.ground }}>
-                    <Image src={brand.logo} alt="" width={brand.width} height={brand.height} unoptimized className="size-[18px] object-contain" />
-                  </span>
+                  <PlatformLogo id={account.platform} box="size-9 shrink-0 ring-1 ring-ink-150" />
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <bdi className="truncate text-body font-semibold text-ink-900">{account.name}</bdi>

@@ -4,6 +4,7 @@ import type { PublishingPlatform } from '@/types/db';
 
 import { facebookChannel } from './facebook';
 import { instagramChannel } from './instagram';
+import { pinterestChannel } from './pinterest';
 import { snapchatChannel } from './snapchat';
 import { tiktokChannel } from './tiktok';
 import type { PublishingChannel } from './types';
@@ -21,6 +22,7 @@ export const CHANNELS: Readonly<Record<PublishingPlatform, PublishingChannel>> =
   tiktok: tiktokChannel,
   snapchat: snapchatChannel,
   x: xChannel,
+  pinterest: pinterestChannel,
 };
 
 export type { Clip, Covers, Delivery, PublishingChannel, PublishOutcome } from './types';

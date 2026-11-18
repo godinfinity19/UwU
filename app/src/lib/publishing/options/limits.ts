@@ -118,6 +118,22 @@ export const X_POST = {
 export const X_REPLY_SETTINGS = ['everyone', 'following', 'mentionedUsers', 'verified'] as const;
 export type XReplySetting = (typeof X_REPLY_SETTINGS)[number];
 
+/** A video Pin: the Create Pin reference and Pinterest's product specs (read 2026-11-18, ADR-121). */
+export const PINTEREST = {
+  titleMax: 100,
+  /** the description, its hashtags included */
+  descriptionMax: 800,
+  /** hashtags appended to it: the product's own bound, inside the 800 */
+  hashtagsMax: 20,
+  linkMax: 2048,
+  altTextMax: 500,
+  /** a video Pin: 4 seconds to 15 minutes */
+  secondsMin: 4,
+  secondsMax: 15 * 60,
+  /** the most Pinterest accounts one request names a board for */
+  boardsMax: 10,
+} as const;
+
 /** How a trial Reel graduates to everyone (`trial_params.graduation_strategy`), or no trial at all. */
 export const TRIAL_MODES = ['off', 'manual', 'performance'] as const;
 export type TrialMode = (typeof TRIAL_MODES)[number];
@@ -131,7 +147,7 @@ export const SCHEDULE_WINDOW = { minAheadMs: 10 * 60_000, maxAheadMs: 29 * 24 * 
 
 /**
  * The largest image a cover may be once the page has made it (a frame of the clip, or one picked and resized). A
- * request carries a cover for the Reel and one for each A/B version, four at most, and Next refuses a server
- * action's body past 2 MB (`next.config.mjs`): four of these fit with room for the rest (`limits.test.ts`).
+ * request carries a cover for the Reel, one for each A/B version (four at most) and one for a Pin, and Next refuses a
+ * server action's body past 2 MB (`next.config.mjs`): five of these fit with room for the rest (`limits.test.ts`).
  */
-export const COVER_UPLOAD_MAX_BYTES = 450_000;
+export const COVER_UPLOAD_MAX_BYTES = 390_000;

@@ -6,6 +6,7 @@ import type { PublishingPlatform } from '@/types/db';
 import { challengeOf, CONNECT_COOKIE_TTL_MS, connectStateSchema, newState, newVerifier, sameState } from '../connect-state';
 import { seal, unseal } from '../sealed';
 
+import { pinterestSignIn } from './pinterest';
 import { snapchatSignIn } from './snapchat';
 import { tiktokSignIn } from './tiktok';
 import type { HeldTokens, SignInOutcome, SignInPlatform, SignInProvider, Who } from './types';
@@ -26,14 +27,21 @@ export type { SignInOutcome, SignInPlatform };
 export { SIGN_IN_OUTCOMES } from './types';
 
 /** Every platform signed in to through its own OAuth, and its provider. */
-const PROVIDERS: Readonly<Record<SignInPlatform, SignInProvider>> = { youtube: youtubeSignIn, tiktok: tiktokSignIn, snapchat: snapchatSignIn, x: xSignIn };
+const PROVIDERS: Readonly<Record<SignInPlatform, SignInProvider>> = {
+  youtube: youtubeSignIn,
+  tiktok: tiktokSignIn,
+  snapchat: snapchatSignIn,
+  x: xSignIn,
+  pinterest: pinterestSignIn,
+};
 
-export const SIGN_IN_PLATFORMS = ['youtube', 'tiktok', 'snapchat', 'x'] as const satisfies readonly SignInPlatform[];
+export const SIGN_IN_PLATFORMS = ['youtube', 'tiktok', 'snapchat', 'x', 'pinterest'] as const satisfies readonly SignInPlatform[];
 export const SIGN_IN_COOKIE = {
   youtube: 'uwu_youtube_state',
   tiktok: 'uwu_tiktok_state',
   snapchat: 'uwu_snapchat_state',
   x: 'uwu_x_state',
+  pinterest: 'uwu_pinterest_state',
 } as const satisfies Record<SignInPlatform, string>;
 /** The path a state cookie is sent on: its callback's, and no other. */
 export const SIGN_IN_PATH = {
@@ -41,6 +49,7 @@ export const SIGN_IN_PATH = {
   tiktok: '/auth/tiktok',
   snapchat: '/auth/snapchat',
   x: '/auth/x',
+  pinterest: '/auth/pinterest',
 } as const satisfies Record<SignInPlatform, string>;
 
 const CODE_MAX = 4096;
@@ -48,7 +57,7 @@ const CODE_MAX = 4096;
 /** Whether each platform's app is set up on this installation, so its sign-in can open. */
 export function signInAvailability(): Readonly<Record<SignInPlatform, boolean>> {
   const ready = (platform: SignInPlatform): boolean => PROVIDERS[platform].settings().ok;
-  return { youtube: ready('youtube'), tiktok: ready('tiktok'), snapchat: ready('snapchat'), x: ready('x') };
+  return { youtube: ready('youtube'), tiktok: ready('tiktok'), snapchat: ready('snapchat'), x: ready('x'), pinterest: ready('pinterest') };
 }
 
 /** Whether a platform is signed in to through its own OAuth (every platform but Meta's). */

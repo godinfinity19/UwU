@@ -102,6 +102,25 @@ export type XOptions = {
 };
 
 /**
+ * A video Pin (ADR-121): its title, its description with its hashtags, a link, the words a screen reader says for it,
+ * whether it was made or modified with AI, and the board each Pinterest account's Pin goes on (by account id). Its
+ * cover is an image that travels beside the request, never in it.
+ */
+export type PinterestOptions = {
+  readonly title: string;
+  readonly description: string;
+  readonly hashtags: readonly string[];
+  /** a full http(s) address, or empty for none */
+  readonly link: string;
+  readonly altText: string;
+  readonly aiModified: boolean;
+  readonly boards: Readonly<Record<string, string>>;
+};
+
+/** A Pinterest board a Pin can go on, as the window lists it. */
+export type PinterestBoard = { readonly id: string; readonly name: string };
+
+/**
  * A TikTok creator's settings as they are now, read when the publish window opens and again right before a post
  * (TikTok asks both): the account's name, the visibilities it offers, the interactions it turned off, and the longest
  * video it may post.
@@ -131,4 +150,5 @@ export type PublishRequest = {
   readonly tiktok: TikTokOptions | null;
   readonly snapchat: SnapchatOptions | null;
   readonly x: XOptions | null;
+  readonly pinterest: PinterestOptions | null;
 };

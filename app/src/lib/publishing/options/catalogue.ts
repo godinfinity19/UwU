@@ -161,8 +161,9 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     absent('captions'),
     absent('cover'),
   ],
-  // video Pins (API v5)
-  pinterest: [soon('title'), soon('caption'), soon('board'), soon('link'), soon('cover'), soon('schedule')],
+  // video Pins (API v5, ADR-121): a Pin carries its cover, which a publication never keeps, so one goes now and a Pin
+  // for later is still to come
+  pinterest: [built('title'), built('caption'), built('hashtags'), built('board'), built('link'), built('cover'), built('aiLabel'), soon('schedule')],
   // the Threads publishing API
   threads: [soon('caption'), soon('topic'), soon('replies'), soon('location'), soon('aiLabel'), soon('schedule')],
 };

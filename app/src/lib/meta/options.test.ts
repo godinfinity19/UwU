@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { abTestParams, createAbTest, readAbTest } from './ab-tests'
-import { imageTypeOf, setReelCover } from './covers'
+import { imageTypeOf } from '@/lib/publishing/images'
+import { setReelCover } from './covers'
 import { deleteReel, instagramContainerParams, pageReelFinishParams, reelStateOf, reelTargeting } from './reels'
 
 /**

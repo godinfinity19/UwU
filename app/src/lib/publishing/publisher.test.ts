@@ -41,6 +41,7 @@ const state = vi.hoisted(() => ({
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
+  pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn() },
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -71,6 +72,10 @@ vi.mock('@/lib/snapchat/posting', async (importOriginal) => ({
 vi.mock('@/lib/x/posting', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/x/posting')>()),
   ...state.x,
+}));
+vi.mock('@/lib/pinterest/posting', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/pinterest/posting')>()),
+  ...state.pinterest,
 }));
 
 const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
@@ -108,6 +113,21 @@ const X_ACCOUNT = 'a0000000-0000-4000-8000-000000000014';
 const X_ACCESS = 'x-account-access';
 const X_MEDIA = '1880028106020515840';
 const X_POST_ID = '1346889436626259968';
+const PIN_ACCOUNT = 'a0000000-0000-4000-8000-000000000015';
+const PIN_ACCESS = 'pin-account-access';
+const PIN_MEDIA = '12345678901234567';
+const PIN_ID = '987654321098';
+const BOARD = '549755885175';
+const COVER = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const pinterestAccount: ReachableAccount = {
+  id: PIN_ACCOUNT,
+  platform: 'pinterest',
+  externalId: '549755813888',
+  name: 'Corner Shop',
+  handle: 'cornershop',
+  token: PIN_ACCESS,
+  parentId: null,
+};
 const xAccount: ReachableAccount = {
   id: X_ACCOUNT,
   platform: 'x',
@@ -171,7 +191,8 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
   tiktok: tiktokChoices(),
   snapchat: null,
   x: null,
-  covers: { main: null, versions: [] },
+  pinterest: null,
+  covers: { main: null, versions: [], pinterest: null },
   ...overrides,
 });
 
@@ -226,9 +247,9 @@ beforeEach(() => {
     { id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', webhook_secret_ciphertext: SEALED_WEBHOOK, status: 'connected' },
   ];
   state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '16', status: 'succeeded' }];
-  state.db.tables.publishing_accounts = [accountRow(youtubeAccount), accountRow(tiktokAccount), accountRow(snapchatAccount), accountRow(xAccount)];
+  state.db.tables.publishing_accounts = [youtubeAccount, tiktokAccount, snapchatAccount, xAccount, pinterestAccount].map((account) => accountRow(account));
   state.db.tables.publications = [];
-  const stubs = [state.engine, state.youtube, state.tiktok, state.snapchat, state.x].flatMap((platform) => Object.values(platform));
+  const stubs = [state.engine, state.youtube, state.tiktok, state.snapchat, state.x, state.pinterest].flatMap((platform) => Object.values(platform));
   for (const fn of stubs) fn.mockReset();
   state.engine.askAboutRun.mockResolvedValue({
     ok: true,
@@ -246,6 +267,9 @@ beforeEach(() => {
   state.snapchat.postStory.mockResolvedValue({ ok: true, value: undefined });
   state.x.uploadXMedia.mockResolvedValue({ ok: true, value: { mediaId: X_MEDIA, media: { state: 'ready' } } });
   state.x.createXPost.mockResolvedValue({ ok: true, value: { postId: X_POST_ID } });
+  state.pinterest.uploadPinterestVideo.mockResolvedValue({ ok: true, value: { mediaId: PIN_MEDIA } });
+  state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'ready' });
+  state.pinterest.createPin.mockResolvedValue({ ok: true, value: { pinId: PIN_ID } });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -561,5 +585,56 @@ describe('a clip on X', () => {
 
     expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'published' });
     expect(state.x.createXPost.mock.calls[0]?.[0]).toMatchObject({ fields: { text: 'Fresh bread\n\n#bakery' } });
+  });
+});
+
+describe('a clip on Pinterest', () => {
+  const pinChoices = (overrides: Record<string, unknown> = {}) => ({
+    title: 'Fresh bread',
+    description: 'Every morning',
+    hashtags: ['bakery'],
+    link: 'https://shop.example.com',
+    altText: 'Loaves on a counter',
+    aiModified: false,
+    boards: { [PIN_ACCOUNT]: BOARD },
+    ...overrides,
+  });
+  const withCover = { main: null, versions: [], pinterest: COVER };
+
+  it('is pinned now on the board chosen for the account, with its cover, once Pinterest has processed the video', async () => {
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
+
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'published', key: null });
+    expect(state.pinterest.uploadPinterestVideo.mock.calls[0]?.[0]).toMatchObject({ token: PIN_ACCESS, clip: { length: 5 } });
+    expect(state.pinterest.createPin.mock.calls[0]?.[0]).toEqual({
+      token: PIN_ACCESS,
+      mediaId: PIN_MEDIA,
+      cover: COVER,
+      fields: { boardId: BOARD, title: 'Fresh bread', description: 'Every morning\n\n#bakery', link: 'https://shop.example.com', altText: 'Loaves on a counter', aiModified: false },
+    });
+    expect(rows()[0]).toMatchObject({ status: 'published', external_id: PIN_ID, permalink: `https://www.pinterest.com/pin/${PIN_ID}/` });
+  });
+
+  it('refuses a Pin for later, and one without a cover, before anything is claimed or sent', async () => {
+    const later = await publishTo(who, pinterestAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, pinterest: pinChoices(), covers: withCover }), NOW);
+    expect(later).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestNow' });
+    const bare = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices() }), NOW);
+    expect(bare).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestCover' });
+    expect(rows()).toEqual([]);
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for an account no board was chosen for', async () => {
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices({ boards: {} }), covers: withCover }), NOW);
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestBoard' });
+    expect(state.pinterest.uploadPinterestVideo).not.toHaveBeenCalled();
+  });
+
+  it('makes no Pin while Pinterest is still processing the video at the end of the wait', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'processing' });
+    const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
+    expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestSlow' });
+    expect(state.pinterest.createPin).not.toHaveBeenCalled();
   });
 });

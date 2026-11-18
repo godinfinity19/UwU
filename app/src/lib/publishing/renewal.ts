@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { snapchatSettings, tiktokSettings, xSettings, youtubeSettings, type OAuthAppSettings } from '@/lib/env';
+import { pinterestSettings, snapchatSettings, tiktokSettings, xSettings, youtubeSettings, type OAuthAppSettings } from '@/lib/env';
+import { renewPinterestToken } from '@/lib/pinterest/oauth';
 import { renewSnapToken } from '@/lib/snapchat/oauth';
 import { renewTikTokToken } from '@/lib/tiktok/oauth';
 import { renewXToken } from '@/lib/x/oauth';
@@ -34,6 +35,7 @@ const RENEWERS: Readonly<Record<SignInPlatform, Renewer>> = {
   tiktok: { settings: tiktokSettings, renew: (app, token, nowMs) => renewTikTokToken({ clientKey: app.clientId, clientSecret: app.clientSecret }, token, nowMs) },
   snapchat: { settings: snapchatSettings, renew: (app, token, nowMs) => renewSnapToken(app, token, nowMs) },
   x: { settings: xSettings, renew: (app, token, nowMs) => renewXToken(app, token, nowMs) },
+  pinterest: { settings: pinterestSettings, renew: (app, token, nowMs) => renewPinterestToken(app, token, nowMs) },
 };
 
 const isRenewed = (platform: PublishingPlatform): platform is SignInPlatform => Object.hasOwn(RENEWERS, platform);

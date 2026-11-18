@@ -13,11 +13,13 @@ import { tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 import type { PublishOutcome } from '../publish-actions';
 
-import { AUTO_COVER, CoverNote, CoverPicker, type CoverPick } from './cover';
+import { useAccountReads } from './account-reads';
+import { AUTO_COVER, CoverNote, CoverPicker, firstCover, type CoverPick } from './cover';
 import {
   buildRequest,
   defaultFacebook,
   defaultInstagram,
+  defaultPinterest,
   defaultSnapchat,
   defaultTikTok,
   defaultX,
@@ -29,6 +31,8 @@ import {
 import { FacebookAdvanced, FacebookWords } from './facebook-panel';
 import { InstagramAdvanced, InstagramWords } from './instagram-panel';
 import { Swap } from './motion';
+import { withBoards } from './pinterest-boards';
+import { PinterestAdvanced, PinterestWords } from './pinterest-panel';
 import { PlatformBar, tabIdOf, viewsOf, type View } from './platform-bar';
 import { ReviewStep } from './review';
 import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
@@ -96,8 +100,10 @@ export function PublishDialog({
   const { publishing } = useClipsSource();
   const panelId = useId();
   const creatorOf = useCreators(given, publishing.creator);
-  // a TikTok account whose settings say the clip cannot go there is offered as blocked, with why
-  const accounts = given.map((account) => withCreator(account, creatorOf(account.id), seconds));
+  const boardsOf = useAccountReads(given, 'pinterest', publishing.boards);
+  // a TikTok account whose settings say the clip cannot go there, or a Pinterest account whose boards could not be
+  // read, is offered as blocked, with why
+  const accounts = given.map((account) => withBoards(withCreator(account, creatorOf(account.id), seconds), boardsOf(account.id)));
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(
       given.filter((account) => !account.blocked).map((account) => account.id),
@@ -115,6 +121,8 @@ export function PublishDialog({
   const [tiktok, setTikTok] = useState(defaultTikTok);
   const [snapchat, setSnapchat] = useState(() => defaultSnapchat(locale));
   const [x, setX] = useState(defaultX);
+  const [pinterest, setPinterest] = useState(defaultPinterest);
+  const [pinterestCover, setPinterestCover] = useState<CoverPick>(() => firstCover('pinterest', preview));
   const [facebookCover, setFacebookCover] = useState<CoverPick>(AUTO_COVER);
   const [instagramCover, setInstagramCover] = useState<CoverPick>(AUTO_COVER);
   const [tiktokCover, setTikTokCover] = useState<CoverPick>(AUTO_COVER);
@@ -164,14 +172,17 @@ export function PublishDialog({
       tiktok: { ...tiktok, coverAtMs: momentOf(tiktokCover) },
       snapchat,
       x,
+      pinterest,
     };
-    const built = buildRequest(draft, { runId, clip: n, accounts, nowMs: Date.now(), hasCover: facebookImage !== null });
+    const pinImage = pinterestCover.mode === 'auto' ? null : pinterestCover.image;
+    const built = buildRequest(draft, { runId, clip: n, accounts, nowMs: Date.now(), hasCover: facebookImage !== null, hasPinterestCover: pinImage !== null });
     if (!built.ok) {
       toast('bad', t(built.key, built.params));
       return;
     }
     const covers = new FormData();
     if (built.request.facebook && facebookImage) covers.set('cover', facebookImage, 'cover.jpg');
+    if (built.request.pinterest && pinImage) covers.set('cover-pinterest', pinImage, 'cover-pinterest.jpg');
     built.request.facebook?.abTest?.versions.forEach((_, index) => {
       const image = versionCovers[index];
       if (image) covers.set(`cover-${index + 1}`, image, `cover-${index + 1}.jpg`);
@@ -203,6 +214,7 @@ export function PublishDialog({
     youtube: <CoverNote platform="youtube" />,
     snapchat: <CoverNote platform="snapchat" />,
     x: <CoverNote platform="x" />,
+    pinterest: <CoverPicker platform="pinterest" seconds={seconds} preview={preview} value={pinterestCover} onChange={setPinterestCover} />,
   } satisfies Record<DraftAccount['platform'], ReactNode>;
 
   /** What one account asks for in the step shown: its words and folded options, or its cover. */
@@ -249,6 +261,12 @@ export function PublishDialog({
         <>
           <XWords options={x} onChange={setX} />
           <XAdvanced options={x} onChange={setX} />
+        </>
+      ),
+      pinterest: () => (
+        <>
+          <PinterestWords options={pinterest} onChange={setPinterest} board={{ accountId: shown.id, boards: boardsOf(shown.id) }} />
+          <PinterestAdvanced options={pinterest} onChange={setPinterest} />
         </>
       ),
     };
@@ -325,7 +343,8 @@ export function PublishDialog({
                 tiktok={tiktok}
                 snapchat={snapchat}
                 x={x}
-                covers={{ facebook: facebookCover, instagram: instagramCover, tiktok: tiktokCover }}
+                pinterest={pinterest}
+                covers={{ facebook: facebookCover, instagram: instagramCover, tiktok: tiktokCover, pinterest: pinterestCover }}
                 preview={preview}
                 when={when}
                 onWhen={setWhen}

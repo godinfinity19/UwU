@@ -72,6 +72,25 @@ export const PLATFORMS: Readonly<Record<PlatformId, PlatformBrand>> = {
   },
 };
 
+/** A platform's brand when its official file is in the project; null for one that has none yet (ISSUES `W-38`). */
+export function brandOf(id: string): PlatformBrand | null {
+  return (PLATFORM_IDS as readonly string[]).includes(id) ? PLATFORMS[id as PlatformId] : null;
+}
+
+/**
+ * What a platform without its official file wears where it can be published to (ISSUES `W-38`): the product's own ink
+ * on white from the token block (`globals.css`), its initial standing for the logo no one may redraw.
+ */
+export const UNBRANDED_STYLE: Readonly<Record<string, string>> = {
+  '--platform-1': 'var(--ink-900)',
+  '--platform-2': 'var(--ink-900)',
+  '--platform-3': 'var(--ink-700)',
+  '--platform-4': 'var(--ink-700)',
+  '--platform-ink': 'var(--ink-900)',
+  '--platform-on': '#FFFFFF',
+  '--platform-ground': '#FFFFFF',
+};
+
 /** How long one platform stays before the next takes its place. */
 export const PLATFORM_DWELL_MS = 4000;
 

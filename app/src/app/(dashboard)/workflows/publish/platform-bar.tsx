@@ -7,7 +7,7 @@ import type { KeyboardEvent } from 'react';
 
 import { cn } from '@/lib/cn';
 import { T } from '@/lib/motion';
-import { PLATFORM_IDS, PLATFORMS, platformStyle, type PlatformId } from '@/lib/platforms/brand';
+import { brandOf, platformStyle, UNBRANDED_STYLE } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { PLATFORM_ORDER, PLATFORM_REGISTRY, platformState, type SocialPlatformId } from '@/lib/publishing/platforms';
 import { useReduce } from '@/components/motion/reduce';
@@ -28,8 +28,6 @@ import type { DraftAccount } from './draft';
 /** What the window shows under its platforms: an account's options, or what a platform not built yet will ask. */
 export type View = `account:${string}` | `soon:${SocialPlatformId}`;
 
-const isBranded = (id: SocialPlatformId): id is PlatformId => (PLATFORM_IDS as readonly string[]).includes(id);
-
 /** The row's tabs in order: each account of the built platforms, then the platforms not built yet. */
 export function viewsOf(accounts: readonly DraftAccount[]): View[] {
   const own: View[] = accounts.map((account) => `account:${account.id}` as const);
@@ -39,20 +37,31 @@ export function viewsOf(accounts: readonly DraftAccount[]): View[] {
 
 export const tabIdOf = (panelId: string, view: View): string => `${panelId}-${view.replace(':', '-')}`;
 
-/** A platform's logo as its owner publishes it, or its initial until the file is in the project (`W-38`). */
-function Logo({ id, size }: { id: SocialPlatformId; size: 'pill' | 'dot' }) {
-  const brand = isBranded(id) ? PLATFORMS[id] : null;
-  const box = size === 'pill' ? 'size-8' : 'size-full';
+/**
+ * A platform's logo as its owner publishes it, or its initial until the file is in the project (`W-38`), in a round
+ * box the caller sizes. `greys` lets the row grey it while its account is off.
+ */
+export function PlatformLogo({ id, box, greys = false }: { id: SocialPlatformId; box: string; greys?: boolean }) {
+  const brand = brandOf(id);
   if (!brand) {
-    return <span className={cn('platform-logo grid place-items-center text-sm font-bold text-ink-500', box)}>{PLATFORM_REGISTRY[id].name.slice(0, 1)}</span>;
+    return (
+      <span aria-hidden className={cn('grid place-items-center rounded-full bg-white text-sm font-bold text-ink-700', greys && 'platform-logo', box)}>
+        {PLATFORM_REGISTRY[id].name.slice(0, 1)}
+      </span>
+    );
   }
   // the grey is laid on the logo with its ground, so Snap's yellow greys with its Ghost
   return (
-    <span className={cn('platform-logo grid place-items-center overflow-hidden rounded-full', box)} style={{ background: brand.ground }}>
+    <span aria-hidden className={cn('grid place-items-center overflow-hidden rounded-full', greys && 'platform-logo', box)} style={{ background: brand.ground }}>
       <Image src={brand.logo} alt="" width={brand.width} height={brand.height} unoptimized className="size-[55%] object-contain" />
     </span>
   );
 }
+
+/** A platform's name as its capsule says it: its brand's, or the registry's for one with no file yet. */
+const nameOf = (id: SocialPlatformId): string => brandOf(id)?.name ?? PLATFORM_REGISTRY[id].name;
+/** The ink an account's marks take: its platform's, or the product's own for one with no file yet. */
+export const inkOf = (id: SocialPlatformId): string => brandOf(id)?.ink ?? 'var(--ink-900)';
 
 export function PlatformBar({
   accounts,
@@ -92,17 +101,17 @@ export function PlatformBar({
       <div role="tablist" aria-label={t('pub.window.where')} className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {accounts.map((account, index) => {
           const on = chosen.includes(account.id) && !account.blocked;
-          const brand = PLATFORMS[account.platform];
+          const brand = brandOf(account.platform);
           return (
             <button
               key={account.id}
               {...tab(`account:${account.id}`, index)}
               data-on={on}
-              style={platformStyle(account.platform)}
+              style={brand ? platformStyle(brand.id) : UNBRANDED_STYLE}
               className="platform-pill platform-theme flex h-11 max-w-[15rem] items-center gap-2 rounded-full pe-3.5 ps-1.5 text-start focus-visible:outline-offset-2"
             >
               <span className="relative shrink-0">
-                <Logo id={account.platform} size="pill" />
+                <PlatformLogo id={account.platform} box="size-8" greys />
                 <AnimatePresence initial={false}>
                   {on ? (
                     <motion.span
@@ -113,7 +122,7 @@ export function PlatformBar({
                       exit={reduce ? { scale: 1 } : { scale: 0 }}
                       transition={T.med}
                       className="absolute -bottom-1 -end-1 grid size-4 place-items-center rounded-full text-white ring-2 ring-white"
-                      style={{ background: brand.ink }}
+                      style={{ background: inkOf(account.platform) }}
                     >
                       <Icon name="check" size={10} strokeWidth={3} />
                     </motion.span>
@@ -123,7 +132,7 @@ export function PlatformBar({
               <span className="min-w-0">
                 <bdi className="block truncate text-sm font-semibold leading-tight text-ink-900">{account.name}</bdi>
                 <span className="block text-xs leading-tight text-ink-600">
-                  {brand.name} · {on ? t('pub.window.on') : t('pub.window.off')}
+                  {nameOf(account.platform)} · {on ? t('pub.window.on') : t('pub.window.off')}
                 </span>
               </span>
             </button>
@@ -140,7 +149,7 @@ export function PlatformBar({
               aria-label={t('pub.window.lockedName', { platform: name })}
               className="platform-dot group relative size-8 shrink-0 rounded-full p-1.5 focus-visible:outline-offset-2 sm:size-9"
             >
-              <Logo id={id} size="dot" />
+              <PlatformLogo id={id} box="size-full" greys />
               <span aria-hidden className="absolute -bottom-0.5 -end-0.5 grid size-4 place-items-center rounded-full bg-white text-ink-600 ring-1 ring-ink-150">
                 <Icon name="lock" size={9} strokeWidth={2} />
               </span>
