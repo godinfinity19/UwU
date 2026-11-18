@@ -8819,3 +8819,53 @@ entries:
       also made the address one constant where the window had been building it from the anchor.
     evidence: lib/publishing/processing-link.ts; tsc, lint and the 138 tests of the two folders pass.
 ```
+
+## 2026-11-18 · claude/publish-window-redesign · Partners on the site, told as they stand
+
+```yaml
+entries:
+  - kind: decision
+    what: Checked the pasted partners brief against the records before building, and asked the owner where they disagreed.
+    why: >-
+      The brief said partners powered products and pipelines that ADR-099, ADR-095, the code and the privacy policy
+      say they do not, and it would have named data processors the privacy policy does not. The owner reads his
+      own records; what his company holds is his to say.
+    evidence: two AskUserQuestion rounds; ADR-123 context.
+  - kind: decision
+    what: Each partner says where it truly stands with the product, and only the eight programs he confirmed are named.
+    why: >-
+      He chose the true standing over the brief's wording, said "not all" of the thirteen were his and then named
+      eight, and said Orbit and OpenCut Studio are unrelated and are not to be named.
+    evidence: app/src/app/_site/partners.ts; partners.test.ts.
+  - kind: rejected
+    what: The brief's dark theme and fonts, its four-stage schematic, and monograms drawn for each partner.
+    why: >-
+      The brief itself said to match the site's tokens and the site is light only; no media flows through the
+      partners, so a schematic of it would be fiction; and another company's logo is never drawn (W-38).
+    evidence: ADR-123 alternatives.
+  - kind: deviation
+    what: The landing block sits above the last ask, not directly above the footer as the brief said.
+    why: >-
+      Every page ends on its one ask (ADR-090); the block still sits at the bottom of the page, under the questions.
+    evidence: Landing.tsx order; the measurement found partners right before start on every width.
+  - kind: measurement
+    what: The partners page and block measured in Chrome at 1440 and 390 in both languages, with no overflow, every address present and every outside link noopener noreferrer.
+    why: >-
+      The brief asked for working anchors and no overflow at both widths, and a program team's link must land on its
+      card even after a filter hid it.
+    evidence: a throwaway Playwright script, deleted after; four runs, all zero.
+  - kind: mistake
+    what: The first pictures showed Arabic text glued to a Latin name by a prefix letter, and Latin names aligned to the wrong side on the Arabic page.
+    why: >-
+      A prefix such as لـ joined to a Latin word breaks in a right-to-left line, and an element given dir="ltr"
+      aligns left whatever the page says; both were mended (the sentence rewritten, align-page added) before any
+      commit.
+    evidence: partners.ts Arabic lines; Partners.tsx and partners-view.tsx align-page.
+  - kind: mistake
+    what: Reported every gate green on pull request 38 before reading CI, where Semgrep failed on the genie's measuring script.
+    why: >-
+      Semgrep does not run on this machine, so its verdict exists only in CI. A page address written as text,
+      /design-preview/clips with a query, read as a PostgREST query on the clips table with no org filter. A false
+      alarm, but a blocking one.
+    evidence: CI run 44343095120, job code; genie-measure.mjs now builds the address with URL; ISSUES ME-149.
+```

@@ -14,6 +14,8 @@ import type { SitePath } from '@/lib/seo/crawlers';
 import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, type TemplateEntry } from '@/lib/templates/catalog';
 import type { RunStatus } from '@/lib/workspace/types';
 
+import type { PartnerCategory, Standing } from './partners';
+
 /**
  * ── The public site's own copy ───────────────────────────────────────────────
  *
@@ -169,12 +171,28 @@ export type SiteCopy = {
     modes: Record<ServerMode, { name: string; title: string; body: string; points: readonly [string, string, string] }>;
   };
   pricing: { eyebrow: string; title: string; lede: string; notLive: string; announced: string; more: string; rows: Record<PlanId, readonly string[]> };
+  /** the companies that support us through their startup programs (ADR-123): the landing's block and the page's shared words */
+  partners: {
+    eyebrow: string;
+    title: string;
+    lede: string;
+    more: string;
+    /** the grants that ask for attribution, and the other programs */
+    grants: string;
+    others: string;
+    categories: Record<PartnerCategory, string>;
+    standing: Record<Standing, string>;
+    program: string;
+    /** said to a screen reader after a partner's link */
+    newTab: string;
+    footnote: string;
+  };
   cta: { title: string; lede: string };
   footer: { blurb: string; cols: readonly { title: string; links: readonly NavItem[] }[]; rights: string };
 };
 
 /** The landing's blocks, top to bottom — each one screen on a desktop (ADR-084). */
-export const LANDING_BLOCKS = ['hero', 'engines', 'how', 'capabilities', 'workflows', 'servers', 'pricing', 'faq', 'start'] as const;
+export const LANDING_BLOCKS = ['hero', 'engines', 'how', 'capabilities', 'workflows', 'servers', 'pricing', 'faq', 'partners', 'start'] as const;
 export type LandingBlock = (typeof LANDING_BLOCKS)[number];
 
 /** ADR-080: a server we run for the customer, or n8n the customer installs and lets us into. */
@@ -195,6 +213,7 @@ const HREF = {
   security: '/security',
   pricing: '/pricing',
   faq: '/faq',
+  partners: '/partners',
   community: '/community',
   whitepaper: '/whitepaper',
   legal: '/legal',
@@ -208,6 +227,7 @@ const EN: SiteCopy = {
     { label: 'Servers', href: HREF.servers },
     { label: 'Security', href: HREF.security },
     { label: 'Pricing', href: HREF.pricing },
+    { label: 'Partners', href: HREF.partners },
   ],
   signIn: 'Sign in',
   startFree: 'Start free',
@@ -224,6 +244,7 @@ const EN: SiteCopy = {
       servers: 'Servers',
       pricing: 'Pricing',
       faq: 'Questions',
+      partners: 'Partners',
       start: 'Start',
     },
   },
@@ -383,6 +404,19 @@ const EN: SiteCopy = {
       scale: ['Several managed servers', 'Several workspaces and teams', 'A named automation engineer', 'Custom agreements'],
     },
   },
+  partners: {
+    eyebrow: 'Partners',
+    title: 'Built with the support of companies we admire.',
+    lede: 'These companies back UwUMat9 through their startup programs. Each one says what it makes and where it stands with the product today.',
+    more: 'All partners',
+    grants: 'Startup grants',
+    others: 'Startup programs',
+    categories: { voice: 'Voice', spatial: '3D', ai: 'AI', data: 'Data', support: 'Customer service' },
+    standing: { build: 'We build with it', planned: 'Planned', program: 'Program member', inProduct: 'In UwUMat9' },
+    program: 'Program',
+    newTab: '(opens in a new tab)',
+    footnote: 'Every partnership here is non-exclusive. Names, logos and program badges belong to their owners.',
+  },
   cta: { title: 'Ready to put your business on autopilot?', lede: 'Start free with your own engine, or talk to us about a server we run for you.' },
   footer: {
     blurb: 'Control the Eco. Engines connected, workflows installed, runs watched, and an honest Soon on everything not built yet.',
@@ -440,6 +474,7 @@ const AR: SiteCopy = {
     { label: 'الخوادم', href: HREF.servers },
     { label: 'الأمان', href: HREF.security },
     { label: 'الأسعار', href: HREF.pricing },
+    { label: 'الشركاء', href: HREF.partners },
   ],
   signIn: 'تسجيل الدخول',
   startFree: 'ابدأ مجانًا',
@@ -456,6 +491,7 @@ const AR: SiteCopy = {
       servers: 'الخوادم',
       pricing: 'الأسعار',
       faq: 'الأسئلة',
+      partners: 'الشركاء',
       start: 'ابدأ',
     },
   },
@@ -614,6 +650,19 @@ const AR: SiteCopy = {
       business: ['خادم مخصّص لك ونديره نحن', 'يعمل بـ n8n، محدَّث ومنسوخ احتياطيًا', 'مسارات عمل مخصّصة نبنيها معك', 'دعم ذو أولوية'],
       scale: ['عدة خوادم مُدارة', 'عدة مساحات عمل وفرق', 'مهندس أتمتة مخصّص', 'اتفاقيات مخصّصة'],
     },
+  },
+  partners: {
+    eyebrow: 'الشركاء',
+    title: 'نبني بدعم شركات نقدّر عملها.',
+    lede: 'تدعم هذه الشركات UwUMat9 ببرامجها للشركات الناشئة. يقول كل منها ماذا تصنع، وأين تقف من المنتج اليوم.',
+    more: 'كل الشركاء',
+    grants: 'منح الشركات الناشئة',
+    others: 'برامج الشركات الناشئة',
+    categories: { voice: 'الصوت', spatial: 'ثلاثي الأبعاد', ai: 'الذكاء الاصطناعي', data: 'البيانات', support: 'خدمة العملاء' },
+    standing: { build: 'نبني به', planned: 'مخطط', program: 'عضو في البرنامج', inProduct: 'في UwUMat9' },
+    program: 'البرنامج',
+    newTab: '(يفتح في تبويب جديد)',
+    footnote: 'كل الشراكات هنا غير حصرية. الأسماء والشعارات وشارات البرامج ملك أصحابها.',
   },
   cta: { title: 'جاهز تضع عملك على الطيار الآلي؟', lede: 'ابدأ مجانًا بمحرّكك الخاص، أو تواصل معنا بشأن خادم نديره لك.' },
   footer: {

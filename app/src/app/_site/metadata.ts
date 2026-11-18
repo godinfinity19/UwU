@@ -105,7 +105,7 @@ export const SITE_PAGE_META: Readonly<Record<SitePath, SitePageMeta>> = {
   },
   '/partners': {
     title: 'Partners — UwUMat9',
-    description: 'Hosting providers, agencies and engine vendors who want to work with the UwUMat9 automation control plane.',
+    description: 'The companies that support UwUMat9 through their startup programs, where each stands with the product, and the partners we would like to hear from.',
   },
   '/pricing': {
     title: 'Pricing — UwUMat9',
