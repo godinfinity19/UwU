@@ -10,6 +10,7 @@ import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
+import { HoldButton } from '@/components/ui/HoldButton';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 
@@ -125,6 +126,7 @@ export function PublishDialog({
   const { publishing } = useClipsSource();
   const panelId = useId();
   const previewId = useId();
+  const holdHintId = useId();
   const handle = useRef<PreviewHandle | null>(null);
   const gate = useRef(pressGate());
   const creatorOf = useCreators(given, publishing.creator);
@@ -375,6 +377,11 @@ export function PublishDialog({
             <span role="status" className="min-w-0 text-xs font-medium text-critical-ink">
               {t(tiktokStop.key, tiktokStop.params)}
             </span>
+          ) : !next && !held ? (
+            // the last step's one action is held, not clicked (ADR-124): said where it is done
+            <span id={holdHintId} className="min-w-0 text-xs font-medium text-ink-700">
+              {t('pub.hold.hint')}
+            </span>
           ) : (
             <span className="text-xs tabular-nums text-ink-600">{t('pub.step.of', { n: at + 1, total: STEPS.length })}</span>
           )}
@@ -395,9 +402,13 @@ export function PublishDialog({
             ) : sending ? null : (
               // the button and the sending's mark are one element: pressed, it leaves here and becomes the mark
               <motion.div layoutId={SEND_MARK_ID} transition={SPRING.morph} style={{ borderRadius: 999 }} className="inline-flex">
-                <Button variant="solid" icon={when.mode === 'schedule' ? 'calendar' : 'send'} aria-disabled={held || undefined} onClick={held ? undefined : () => void send()}>
-                  {action}
-                </Button>
+                <HoldButton
+                  label={action}
+                  icon={when.mode === 'schedule' ? 'calendar' : 'send'}
+                  disabled={held}
+                  describedBy={held ? undefined : holdHintId}
+                  onConfirm={() => void send()}
+                />
               </motion.div>
             )}
           </div>
