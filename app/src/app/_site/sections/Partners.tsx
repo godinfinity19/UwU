@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { usePrefs } from '@/lib/prefs';
@@ -148,8 +149,19 @@ function BandLogo({ partner }: { partner: Partner }) {
  * `globals.css`).
  */
 export function PartnerBand({ label }: { label: string }) {
+  // a band that keeps moving stops while it is off the screen (UI Skills' fixing-motion-performance: pause what is
+  // not seen); the stylesheet reads the attribute
+  const band = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    const el = band.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([entry]) => setSeen(entry?.isIntersecting ?? true));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   return (
-    <div className="partner-band relative overflow-hidden">
+    <div ref={band} data-unseen={seen ? undefined : ''} className="partner-band relative overflow-hidden">
       <ul aria-label={label} className="sr-only">
         {PARTNERS.map((partner) => (
           <li key={partner.id}>{partner.name}</li>

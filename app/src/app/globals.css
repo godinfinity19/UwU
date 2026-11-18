@@ -678,7 +678,8 @@
   [dir='rtl'] .partner-band-track {
     animation-name: partner-band-rtl;
   }
-  .partner-band:hover .partner-band-track {
+  .partner-band:hover .partner-band-track,
+  .partner-band[data-unseen] .partner-band-track {
     animation-play-state: paused;
   }
   .partner-band-logo {
