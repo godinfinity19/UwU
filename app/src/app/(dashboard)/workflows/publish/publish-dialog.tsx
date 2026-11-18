@@ -3,15 +3,18 @@
 import { motion } from 'framer-motion';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
+import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
+import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
 import { HoldButton } from '@/components/ui/HoldButton';
 import { Icon } from '@/components/ui/Icon';
+import { MentionContext } from '@/components/ui/MentionMenu';
 import { Modal } from '@/components/ui/Modal';
 
 import { tickedAtOpen } from '../clips-model';
@@ -131,6 +134,7 @@ export function PublishDialog({
   const gate = useRef(pressGate());
   const creatorOf = useCreators(given, publishing.creator);
   const boardsOf = useAccountReads(given, 'pinterest', publishing.boards);
+  const mentions = useMentions(publishing.mentions);
   // a TikTok account whose settings say the clip cannot go there, or a Pinterest account whose boards could not be
   // read, is offered as blocked, with why
   const accounts = given.map((account) => withBoards(withCreator(account, creatorOf(account.id), seconds), boardsOf(account.id)));
@@ -415,6 +419,7 @@ export function PublishDialog({
         </div>
       }
     >
+      <MentionContext.Provider value={mentions}>
       <div className="grid gap-x-6 gap-y-4 md:grid-cols-[13.5rem_minmax(0,1fr)]">
         {/* the clip stands beside every step; on a phone it folds away under its own name, and the step comes first */}
         <div className="md:sticky md:top-0 md:self-start">
@@ -492,6 +497,30 @@ export function PublishDialog({
           </Swap>
         </div>
       </div>
+      </MentionContext.Provider>
     </Modal>
   );
+}
+
+/**
+ * The accounts the window's captions may mention, read once as it opens (`readMentions`, ADR-124): none until they
+ * arrive, and none if they cannot be read, which turns the picker off and leaves the fields as they were.
+ */
+function useMentions(read: (() => Promise<ActionResult<{ suggestions: readonly MentionSuggestion[] }>>) | undefined): readonly MentionSuggestion[] {
+  const [suggestions, setSuggestions] = useState<readonly MentionSuggestion[]>([]);
+  useEffect(() => {
+    if (!read) return;
+    let live = true;
+    read()
+      .then((answer) => {
+        if (live && answer.ok) setSuggestions(answer.value.suggestions);
+      })
+      .catch(() => {
+        // the suggestions never arrived: the captions work as they did, without them
+      });
+    return () => {
+      live = false;
+    };
+  }, [read]);
+  return suggestions;
 }

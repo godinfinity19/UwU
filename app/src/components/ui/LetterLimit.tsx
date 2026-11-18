@@ -95,8 +95,11 @@ const MIRRORED = [
   'borderBottomWidth', 'borderLeftWidth', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'direction',
 ] as const;
 
-/** Where the next letter would go in `field` if it held `text`: the end of that text, in the field's own box. */
-function endOf(field: HTMLInputElement | HTMLTextAreaElement, text: string): { x: number; y: number } {
+/**
+ * Where the next letter would go in `field` if it held `text`: the end of that text, in the field's own box (its
+ * line's middle). The mention list hangs under the same point (`MentionMenu`).
+ */
+export function endOf(field: HTMLInputElement | HTMLTextAreaElement, text: string): { x: number; y: number } {
   const style = getComputedStyle(field);
   const mirror = document.createElement('div');
   for (const key of MIRRORED) mirror.style[key] = style[key];

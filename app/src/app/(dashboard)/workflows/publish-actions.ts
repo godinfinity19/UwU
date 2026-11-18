@@ -13,6 +13,8 @@ import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limit
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
 import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
 import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
+import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-handles';
+import { publishedTexts } from '@/lib/publishing/mentions';
 import { listPublications, publicationsInFlight, type Publication } from '@/lib/publishing/publications';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
@@ -188,4 +190,19 @@ export async function readDestinations(): Promise<ActionResult<{ accounts: reado
   if (isFailure(s)) return s;
   const accounts = await listAccounts(s.orgId);
   return isFailure(accounts) ? accounts : ok({ accounts });
+}
+
+/**
+ * The accounts a caption may mention when "@" is typed (ADR-124): the organisation's own connected accounts and the
+ * handles its publications mentioned before, most used first. For anyone who can open the publish window; a handle
+ * is text the workspace already wrote, never anything read from a platform.
+ */
+export async function readMentions(): Promise<ActionResult<{ suggestions: readonly MentionSuggestion[] }>> {
+  const s = await session();
+  if (isFailure(s)) return s;
+  const [accounts, texts] = await Promise.all([listAccounts(s.orgId), publishedTexts(s.orgId)]);
+  if (isFailure(accounts)) return accounts;
+  if (isFailure(texts)) return texts;
+  const own = accounts.flatMap((account) => (account.handle ? [account.handle] : []));
+  return ok({ suggestions: rankHandles(texts, own) });
 }

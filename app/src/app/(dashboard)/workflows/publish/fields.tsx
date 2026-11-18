@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass, textareaClass } from '@/components/ui/Modal';
 import { LetterMeter, useLetterThrow } from '@/components/ui/LetterLimit';
+import { useMentionPicker } from '@/components/ui/MentionMenu';
 import { TagChip } from '@/components/ui/TagChip';
 import { fitToLimit } from '@/components/ui/letter-limit';
 import { SpringSelect } from '@/components/ui/SpringSelect';
@@ -94,6 +95,9 @@ export function CountedField({
   const { layer, throwOut } = useLetterThrow(fieldRef);
   const n = count ?? value.length;
   const hard = count === undefined;
+  // a caption (a field of a few lines) suggests whom to mention as "@" is typed (`MentionMenu`, ADR-124)
+  const mention = useMentionPicker({ field: fieldRef, value, onChange: (next) => change(next, false) });
+  const mentions = multiline && mention.enabled;
 
   const change = (next: string, composing: boolean): void => {
     // a word an input method is still composing is let through; the next keystroke is measured
@@ -128,11 +132,30 @@ export function CountedField({
     <Labelled id={id} label={label} hint={hint} hintId={hintId} end={end}>
       <div className="relative">
         {multiline ? (
-          <textarea {...field} rows={rows} onChange={(event) => change(event.target.value, event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)} className={textareaClass} />
+          <textarea
+            {...field}
+            {...(mentions ? mention.fieldProps : {})}
+            rows={rows}
+            onChange={(event) => {
+              change(event.target.value, event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing);
+              if (mentions) requestAnimationFrame(mention.look);
+            }}
+            onKeyDown={(event) => {
+              if (mentions) mention.onKeyDown(event);
+            }}
+            onKeyUp={(event) => {
+              if (mentions && (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End')) mention.look();
+            }}
+            onClick={() => {
+              if (mentions) mention.look();
+            }}
+            className={textareaClass}
+          />
         ) : (
           <input {...field} onChange={(event) => change(event.target.value, event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)} className={inputClass} />
         )}
         {layer}
+        {mentions ? mention.layer : null}
       </div>
       {/* said once when a refusal first happens, then only when it happens again after the text was under its limit */}
       <p id={statusId} role="status" className="sr-only">

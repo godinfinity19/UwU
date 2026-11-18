@@ -3,6 +3,7 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
+import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
 import {
   CLIPS_FAILED,
@@ -200,6 +201,13 @@ const CREATOR: TikTokCreator = {
 const SEND_MS = 1_100;
 
 /** The fixture Pinterest account's boards, one in Arabic. */
+/** The accounts the preview's captions may mention: the workspace's own, then two mentioned before. */
+const MENTIONS: readonly MentionSuggestion[] = [
+  { handle: 'cornershop', uses: 0, own: true },
+  { handle: 'nour.adel', uses: 4, own: false },
+  { handle: 'omar_said', uses: 2, own: false },
+];
+
 const BOARDS: readonly PinterestBoard[] = [
   { id: '549755885175', name: 'New in the shop' },
   { id: '549755885176', name: 'وصفات المخبز' },
@@ -232,6 +240,7 @@ function previewSource(): ClipsSource {
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
       creator: async () => ok(CREATOR),
       boards: async () => ok(BOARDS),
+      mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),
