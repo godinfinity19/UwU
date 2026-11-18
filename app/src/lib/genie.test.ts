@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { genieQuads, leadsDown, stripCount, warpOf, warpPoint, type Point, type Quad, type Rect } from './genie';
+import { GENIE_MAX_LAG_MS, GENIE_MAX_STEP_MS, genieClock, genieQuads, leadsDown, stripCount, warpOf, warpPoint, type Point, type Quad, type Rect } from './genie';
 
 /**
  * The macOS genie's geometry (the owner's order of 2026-11-17): a window drawn as horizontal strips, each warped onto
@@ -137,5 +137,27 @@ describe('warpOf', () => {
     expect(warp.every(Number.isFinite)).toBe(true);
     const placed = warpPoint(warp, { x: PANEL.width, y: PANEL.height / 6 });
     nearPoint({ x: placed.x + PANEL.x, y: placed.y + PANEL.y }, BELOW, 2.5);
+  });
+});
+
+describe('genieClock', () => {
+  it('moves with the clock on the wall while frames come on time', () => {
+    let clock = genieClock.start(1_000);
+    for (const now of [1_016, 1_033, 1_050]) clock = genieClock.tick(clock, now);
+    near(clock.elapsed, 50);
+  });
+
+  it('moves one step for a frame that comes late, never a jump', () => {
+    // the first frames of a window's picture are the slow ones: each strip is painted for the first time
+    const clock = genieClock.tick(genieClock.start(1_000), 1_120);
+    expect(clock.elapsed).toBe(GENIE_MAX_STEP_MS);
+  });
+
+  it('never falls further behind the clock on the wall than it is allowed to', () => {
+    // a screen that draws a few frames a second (a slow device, a window behind another): the motion still ends on
+    // time, give or take the allowance, instead of playing in slow motion over a hidden window
+    let clock = genieClock.start(0);
+    for (const now of [400, 800, 1_200]) clock = genieClock.tick(clock, now);
+    expect(clock.elapsed).toBe(1_200 - GENIE_MAX_LAG_MS);
   });
 });

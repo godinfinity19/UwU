@@ -135,3 +135,26 @@ export function warpOf(width: number, top: number, bottom: number, quad: Quad, o
   // the square's u runs across the band (x / width), its v down it ((y - top) / band)
   return asMatrix3d(a / width, b / band, p0.x - (b * top) / band, d / width, e / band, p0.y - (e * top) / band, g / width, h / band, 1 - (h * top) / band);
 }
+
+/** The most one frame may move the genie's clock: two frames of a 60 Hz screen. */
+export const GENIE_MAX_STEP_MS = 34;
+/** The most the genie's clock may fall behind the clock on the wall. */
+export const GENIE_MAX_LAG_MS = 160;
+
+export type GenieClock = { readonly started: number; readonly last: number; readonly elapsed: number };
+
+/**
+ * The genie's own clock. A window's picture is painted for the first time on its first frames, and those come late:
+ * read against the clock on the wall, the motion would open already part of the way through, which is what the eye
+ * calls catching. So a frame that comes late moves the motion one step, never a jump. That alone would play the
+ * genie in slow motion over a hidden window wherever frames stay rare (a slow device, a window behind another), so
+ * the motion is never allowed further behind the wall than a moment no eye misses.
+ */
+export const genieClock = {
+  start: (now: number): GenieClock => ({ started: now, last: now, elapsed: 0 }),
+  tick: (clock: GenieClock, now: number): GenieClock => ({
+    started: clock.started,
+    last: now,
+    elapsed: Math.max(clock.elapsed + Math.min(now - clock.last, GENIE_MAX_STEP_MS), now - clock.started - GENIE_MAX_LAG_MS),
+  }),
+};
