@@ -8,14 +8,13 @@ import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { DUR, EASE, SPRING } from '@/lib/motion';
 import { useT } from '@/lib/prefs';
+import { PUBLISHING_ON_PROCESSING } from '@/lib/publishing/processing-link';
 import type { Publication } from '@/lib/publishing/publications';
 import { Drawn, type DrawnMark } from '@/components/motion/Drawn';
 import { useReduce } from '@/components/motion/reduce';
 import { Button } from '@/components/ui/Button';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
-
-import { PUBLISHING_ANCHOR } from '../../runs/publishing-feed';
 
 import type { DraftAccount } from './draft';
 import { failureWords, isMoving } from './publication-words';
@@ -189,7 +188,7 @@ export function SendOverlay({
               {done ? t('pub.send.done') : t('action.close')}
             </Button>
             {overall && overall !== 'failed' ? (
-              <Link href={`/runs#${PUBLISHING_ANCHOR}`} className="inline-flex h-[38px] items-center gap-1.5 rounded-full px-3 text-sm font-medium text-brand-700 underline-offset-2 hover:underline">
+              <Link href={PUBLISHING_ON_PROCESSING} className="inline-flex h-[38px] items-center gap-1.5 rounded-full px-3 text-sm font-medium text-brand-700 underline-offset-2 hover:underline">
                 {t('pub.send.follow')}
               </Link>
             ) : null}

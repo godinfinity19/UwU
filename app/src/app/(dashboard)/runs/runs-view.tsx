@@ -5,6 +5,7 @@ import { useId, useMemo, useState, useTransition } from 'react';
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { nowInstant } from '@/lib/now';
 import { useT } from '@/lib/prefs';
+import { PUBLISHING_ANCHOR } from '@/lib/publishing/processing-link';
 import {
   elapsedSeconds,
   PROCESSING_FILTERS,
@@ -38,7 +39,7 @@ import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer
 import { clipsInstallIds, failureOf, newerProgress, plainWords, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
-import { PUBLISHING_ANCHOR, type PublishingFeed } from './publishing-feed';
+import type { PublishingFeed } from './publishing-feed';
 import { PublishingList } from './publishing-list';
 
 /** The page that shows a clips run's clips, opened on that run: the workflow's own page (ADR-114). */

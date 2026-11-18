@@ -8798,3 +8798,24 @@ entries:
       third party touches the privacy page.
     evidence: ISSUES PRD-25, PRD-32, PRD-33, INF-18.
 ```
+
+## 2026-11-18 · claude/publish-window-redesign · The graph named an import out of a feature that nothing else makes
+
+```yaml
+entries:
+  - kind: measurement
+    what: After the rebuild, the graph showed the publish window importing a constant from the Processing page's folder.
+    why: >-
+      Processing has always read from the workflows feature and never the other way. This was the only import out
+      of that folder anywhere in the app, an EXTRACTED edge, so it was coupling that had just leaked in and not the
+      tool's guess.
+    evidence: >-
+      graphify explain PUBLISHING_ANCHOR, three connections, one of them send-progress.tsx; a search for imports
+      from the runs folder outside it found that one line and the design preview.
+  - kind: decision
+    what: The list's anchor and the address the window links to moved to one neutral module that both read.
+    why: >-
+      An unintended edge is mended before the chapter closes, and a value two features need belongs to neither. It
+      also made the address one constant where the window had been building it from the anchor.
+    evidence: lib/publishing/processing-link.ts; tsc, lint and the 138 tests of the two folders pass.
+```

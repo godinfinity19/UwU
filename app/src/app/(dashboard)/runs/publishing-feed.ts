@@ -62,6 +62,3 @@ const TRACKS: Readonly<Record<PublicationStatus, readonly [TrackStep, TrackStep,
 export function trackOf(status: PublicationStatus): readonly [TrackStep, TrackStep, TrackStep] | null {
   return TRACKS[status];
 }
-
-/** Where the list stands on the Processing page: the window that sent a clip links straight to it. */
-export const PUBLISHING_ANCHOR = 'publishing';
