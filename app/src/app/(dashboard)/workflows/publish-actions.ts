@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
+import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/publishing/images';
 import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publishing/accounts';
@@ -26,6 +27,8 @@ import { findClipsRun, openDoor } from './clips-access';
  * what it was sent with the server's own schema (`publishRequestSchema`) and the covers by their first bytes, and
  * leaves the sending to the publisher, whose channels decide what each platform takes (a Page Reel is 3 to 90
  * seconds, say). What a page reads of a publication is its status, its time, its link, and our word for a failure.
+ * Every write that changes how a publication stands is told to the organisation's open pages (`publishLive`), so the
+ * Processing page and a clip's card show it without being asked (ADR-122).
  */
 
 export type { PublishOutcome };
@@ -93,6 +96,8 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
         : await publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now),
     );
   }
+  // the rows now stand differently: the pages that show them read again
+  await publishLive(s.orgId, 'runs');
   return ok({ outcomes });
 }
 
@@ -133,6 +138,7 @@ export async function cancelPublication(publicationId: string): Promise<ActionRe
   if (!id.success) return fail('err.invalid');
   const answer = await cancelHeld(s.orgId, id.data);
   if (typeof answer === 'string') return fail(answer satisfies MessageKey);
+  await publishLive(s.orgId, 'runs');
   const publications = await listPublications(s.orgId, answer.runId);
   return isFailure(publications) ? publications : ok({ publications });
 }
@@ -150,6 +156,7 @@ export async function advancePublications(runId: string): Promise<ActionResult<{
   const inFlight = await publicationsInFlight(s.orgId, run.id, now);
   if (isFailure(inFlight)) return inFlight;
   for (const item of inFlight.slice(0, ADVANCE_MAX)) await advancePublication(s.orgId, item, now);
+  if (inFlight.length > 0) await publishLive(s.orgId, 'runs');
 
   const publications = await listPublications(s.orgId, run.id);
   return isFailure(publications) ? publications : ok({ publications });

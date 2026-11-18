@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { isFailure, type Failure } from '@/lib/action-result';
+import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
@@ -90,6 +91,14 @@ async function askingNow(orgId: string, item: InFlight, now: number): Promise<bo
 export async function startScheduled(id: string, nowMs: number): Promise<PublishOutcome | null | Failure> {
   const row = await claimDue(id, new Date(nowMs).toISOString());
   if (row === null || isFailure(row)) return row;
+  const outcome = await sendClaimed(row, nowMs);
+  // no person pressed anything: the organisation's open pages still hear that the clip moved on (ADR-122)
+  await publishLive(row.org_id, 'runs');
+  return outcome;
+}
+
+/** A due publication this delivery claimed, sent, or marked with why it could not be. */
+async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcome> {
   const settle = settler(row.org_id, row.id, row.account_id);
   const account = await reachAccount(row.org_id, row.account_id, nowMs);
   if (isFailure(account)) return settle('failed', account.key);

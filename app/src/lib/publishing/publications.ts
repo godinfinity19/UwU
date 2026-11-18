@@ -299,3 +299,20 @@ export async function heldAcrossOrgs(now: string, limit: number): Promise<readon
   const rows = [...(moving.data ?? []), ...(testing.data ?? []), ...(released.data ?? [])] as Scheduled[];
   return rows.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at)).slice(0, limit);
 }
+
+/**
+ * An organisation's publications, the most recently touched first, for the Processing page (ADR-122): a clip on its
+ * way is seen there as it is seen under its card, from the same rows. Bounded: the page shows what moves and what
+ * ended lately, never a history.
+ */
+export async function recentPublications(orgId: string, limit: number): Promise<readonly Publication[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    .select(VISIBLE)
+    .eq('org_id', orgId)
+    .order('updated_at', { ascending: false })
+    .limit(limit);
+  if (error) return readFailed('publishing', 'publications', error);
+  return ((data ?? []) as VisibleRow[]).map(visible);
+}
