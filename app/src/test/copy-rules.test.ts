@@ -41,6 +41,8 @@ const NAMES = new Set([
   'Google', 'Microsoft', 'Meta', 'Facebook', 'Instagram', 'TikTok', 'YouTube',
   // the other platforms clips are meant to be published to (`lib/publishing/platforms.ts`, ADR-114 #8)
   'X', 'LinkedIn', 'Snapchat', 'Pinterest', 'Threads',
+  // the company behind Snapchat, named where the privacy policy says who receives a published clip
+  'Snap',
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
   'Contabo', 'Discord', 'Postgres',
   'AES-256-GCM', 'HTTPS', 'TLS',

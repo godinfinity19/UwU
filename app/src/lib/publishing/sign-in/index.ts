@@ -65,6 +65,11 @@ export function isSignInPlatform(platform: PublishingPlatform): platform is Sign
   return Object.hasOwn(PROVIDERS, platform);
 }
 
+/** Whether disconnecting an account asks its platform to withdraw the grant: not where the platform has no revoke. */
+export function revokesOnDisconnect(platform: SignInPlatform): boolean {
+  return PROVIDERS[platform].revoke !== null;
+}
+
 /** The address the platform sends the person back to, registered with its app. */
 export function signInRedirectUri(platform: SignInPlatform): string {
   return `${dashboardUrl()}/auth/${platform}/callback`;

@@ -1,0 +1,141 @@
+import type { ReactElement } from 'react'
+import { describe, expect, it } from 'vitest'
+
+import { LOCALE_COOKIE } from '@/lib/i18n'
+import { ORG_COOKIE } from '@/lib/org/active'
+import { META_PICK_COOKIE, META_STATE_COOKIE } from '@/lib/publishing/meta-flow'
+import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms'
+import { revokesOnDisconnect, SIGN_IN_COOKIE, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in'
+
+import { COOKIE_ROWS } from './cookies/cookies-view'
+import DataDeletionPage from './data-deletion/page'
+import PrivacyPage from './privacy/page'
+import TermsPage from './terms/page'
+
+/**
+ * The legal pages say what the code does, in both languages (ISSUES `PRD-24`; `ME-102`, `ME-138`, `ME-140`): every
+ * platform the product publishes to is named in the privacy policy; Disconnect is said to withdraw our access exactly
+ * where the platform's sign-in has a revoke; what YouTube's API Services policies ask of the privacy policy and the
+ * terms is there (III.A.1 and III.A.2, read 2026-11-18); and every cookie the code sets has its row in the cookie
+ * policy. A platform built, a revoke written or a cookie added without its words fails here, before a deploy can make
+ * a page untrue.
+ */
+
+type Prose = { readonly en: string; readonly ar: string }
+type Version = keyof Prose
+
+/** The two versions a legal page hands to its reader (`BilingualProse` inside `SitePageShell`). */
+function proseOf(page: () => unknown): Prose {
+  const shell = page() as ReactElement<{ children: ReactElement<Prose> }>
+  return shell.props.children.props
+}
+
+const PRIVACY = proseOf(PrivacyPage)
+const DELETION = proseOf(DataDeletionPage)
+const TERMS = proseOf(TermsPage)
+const VERSIONS = ['en', 'ar'] as const satisfies readonly Version[]
+
+/** Every platform the product publishes to. */
+const PUBLISHED_TO = Object.values(PLATFORM_REGISTRY)
+  .filter((platform) => platform.state === 'built')
+  .map((platform) => platform.name)
+/** The platforms whose grant Disconnect asks to withdraw. */
+const WITHDRAWN = SIGN_IN_PLATFORMS.filter(revokesOnDisconnect).map((platform) => PLATFORM_REGISTRY[platform].name)
+
+/** The addresses YouTube's API Services policies name, written as they ask (III.A.1, III.A.2). */
+const YOUTUBE_TERMS = 'https://www.youtube.com/t/terms'
+const GOOGLE_PRIVACY = 'https://www.google.com/policies/privacy'
+const GOOGLE_PERMISSIONS = 'https://security.google.com/settings/security/permissions'
+
+/** The words that say Disconnect asks a platform to withdraw our access. */
+const WITHDRAW_SAID: Record<Version, string> = { en: 'asks the platform to withdraw our access', ar: 'أن تسحب وصولنا' }
+
+/** The privacy policy's item on what is kept for each account connected to publish to. */
+const KEPT_FOR_PUBLISHING: Record<Version, RegExp> = {
+  en: /<li><strong>Publishing accounts:<\/strong>([\s\S]*?)<\/li>/,
+  ar: /<li><strong>حسابات النشر:<\/strong>([\s\S]*?)<\/li>/,
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A brand named as a word of its own, so "X" is the platform and never a letter inside another word. */
+const names = (text: string, brand: string): boolean =>
+  new RegExp(`(?<![A-Za-z0-9_])${escaped(brand)}(?![A-Za-z0-9_])`).test(text)
+
+/** A page's sentences: its inline markup dropped, a block, a full stop or a semicolon ending each one. */
+function sentencesOf(html: string): string[] {
+  return html
+    .replace(/<\/?(?:strong|em|a|span)\b[^>]*>/g, '')
+    .split(/<[^>]+>|(?<=[.;])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+}
+
+const sorted = (list: readonly string[]): string[] => [...list].sort()
+
+describe('the privacy policy', () => {
+  it('names every platform the product publishes to where it says what it keeps for publishing, in both languages', () => {
+    for (const version of VERSIONS) {
+      const item = PRIVACY[version].match(KEPT_FOR_PUBLISHING[version])?.[1] ?? ''
+      expect(item, version).not.toBe('')
+      expect(
+        PUBLISHED_TO.filter((brand) => !names(item, brand)),
+        version,
+      ).toEqual([])
+    }
+  })
+
+  it('never says the product does not connect to a platform', () => {
+    expect(PRIVACY.en).not.toMatch(/does not connect/i)
+    expect(PRIVACY.ar).not.toMatch(/لا يتصل/)
+  })
+
+  it("says what YouTube's API Services policies ask: the API named, Google's privacy policy, the revoke page, the terms and how to reach us", () => {
+    for (const version of VERSIONS) {
+      expect(PRIVACY[version], version).toContain('YouTube API Services')
+      for (const address of [GOOGLE_PRIVACY, GOOGLE_PERMISSIONS, YOUTUBE_TERMS]) {
+        expect(PRIVACY[version], `${version} ${address}`).toContain(`href="${address}"`)
+      }
+      expect(PRIVACY[version], version).toContain('href="mailto:Support@UwUMat9.com"')
+    }
+  })
+})
+
+describe('disconnecting an account', () => {
+  it("is said to withdraw our access exactly where the platform's sign-in has a revoke, on the privacy and deletion pages", () => {
+    const pages = { privacy: PRIVACY, 'data-deletion': DELETION }
+    for (const [page, prose] of Object.entries(pages)) {
+      for (const version of VERSIONS) {
+        const said = sentencesOf(prose[version]).filter((sentence) => sentence.includes(WITHDRAW_SAID[version]))
+        expect(said, `${page} ${version}`).toHaveLength(1)
+        const named = PUBLISHED_TO.filter((brand) => names(said[0] ?? '', brand))
+        expect(sorted(named), `${page} ${version}`).toEqual(sorted(WITHDRAWN))
+      }
+    }
+  })
+})
+
+describe('the terms', () => {
+  it("bind publishing to YouTube to YouTube's Terms of Service, in both languages", () => {
+    for (const version of VERSIONS) {
+      expect(TERMS[version], version).toContain('YouTube API Services')
+      expect(TERMS[version], version).toContain(`href="${YOUTUBE_TERMS}"`)
+    }
+    expect(TERMS.en).toContain('you agree to be bound by')
+    expect(TERMS.ar).toContain('توافق على الالتزام')
+  })
+})
+
+describe('the cookie policy', () => {
+  /** Every cookie our code sets, by the name it sets it under; the sign-in session is the auth library's, with its own row. */
+  const SET_BY_US = [LOCALE_COOKIE, ORG_COOKIE, META_STATE_COOKIE, META_PICK_COOKIE, ...Object.values(SIGN_IN_COOKIE)]
+
+  /** A row's name as patterns: " · " parts two cookies in one row, and "…" stands for the part that varies. */
+  const patternsOf = (name: string): RegExp[] =>
+    name.split(' · ').map((one) => new RegExp(`^${one.split('…').map(escaped).join('[a-z0-9_-]+')}$`))
+
+  it('lists every cookie the code sets', () => {
+    const listed = COOKIE_ROWS.flatMap((row) => patternsOf(row.name))
+    expect(SET_BY_US.filter((name) => !listed.some((pattern) => pattern.test(name)))).toEqual([])
+  })
+})
