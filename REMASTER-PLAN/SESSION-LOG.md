@@ -8956,3 +8956,35 @@ entries:
       slot is w-48, and the dead-class check runs from the repository root.
     evidence: Partners.tsx; partners.test.ts holds the slot and the area.
 ```
+
+## 2026-11-18 · claude/motion-kit · The gate holds what has to be held
+
+```yaml
+entries:
+  - kind: mistake
+    what: Replaced the publish window's send with a HoldButton without looking for its line in the UI gate, and the dialogs group timed out on the sending in both languages.
+    why: >-
+      The gate found the send as the dialog's button.brand-fill and pressed it once. The new button is ink with the
+      fill on a span inside it, and one click never sends a control that must be held for 1.2 seconds. The dialogs
+      group runs only on demand and inside Deploy, so the deploy is where it would have failed.
+    evidence: gate-run.log (dialogs 58 checked, 2 findings, locator.click timeout after 30 s); ISSUES ME-151.
+  - kind: decision
+    what: Taught the gate to hold a control marked hold with Space until it leaves the page, instead of confirming it with the screen reader's single activation.
+    why: >-
+      A click with no key or pointer behind it would let the gate pass without ever holding anything. Holding Space
+      walks the keyboard path the button promises, and the button leaving the page is the one sign that the fill
+      completed and the window moved on to the sending.
+    evidence: press() and HOLD_TIMEOUT_MS in app/scripts/ui-check.mjs; data-hold on HoldButton.
+  - kind: rejected
+    what: Locating the held send by its accessible name from the message table.
+    why: >-
+      Its words change with the mode (send now or schedule) and with the count of accounts, so a name would need the
+      fixture's state written into the gate; data-hold says what the element is and nothing about its words.
+    evidence: publish-dialog.tsx builds the label from pub.window.sendAll or pub.window.scheduleAll with the count.
+  - kind: measurement
+    what: The dialogs group passed after the fix, the sending included in both languages.
+    why: >-
+      The group was run alone on a fresh production build with the CI placeholders; every other group had already
+      passed on the build before the fix, and the fix touches nothing they measure.
+    evidence: gate-dialogs.log (dialogs 58 checked in 186 s, 0 findings, gate-exit=0).
+```

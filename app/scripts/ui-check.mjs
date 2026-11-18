@@ -81,6 +81,8 @@ const HEIGHT = 900;
 const PAGE_CONCURRENCY = 4;
 const NAVIGATION_TIMEOUT_MS = 90_000;
 const FOCUS_TIMEOUT_MS = 3_000;
+/** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
+const HOLD_TIMEOUT_MS = 8_000;
 const SETTLE_MS = 400;
 const SETTLE_TIMEOUT_MS = 4_000;
 /** How long a page may take to hydrate, or its reveals to come to rest, before it is measured as it is. */
@@ -191,10 +193,11 @@ function pageUrls(locale) {
  * `tab` is a tab of the page to open before anything else, for a control that lives on one that is not shown
  * first. `type` is words to type into a field before the trigger is pressed, for a control that waits for them.
  * `inside` is controls pressed in the dialog once it is open and focus is in it, in order, for a part of it that is
- * not shown first (a platform's panel in the publish window); the dialog is measured after them.
+ * not shown first (a platform's panel in the publish window); the dialog is measured after them. A control marked
+ * `hold` is held down, not clicked (`press`).
  *
  * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
- * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string }} Locate
+ * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string, hold?: boolean }} Locate
  */
 
 /** @param {'en' | 'ar'} l */
@@ -211,8 +214,8 @@ const playClip = (l) => ({ name: label(l, 'clips.card.play').replace('{which}', 
 const nextStep = (l) => ({ name: label(l, 'pub.step.next'), exact: true });
 /** One way to choose the clip's cover: a card, named by its title. @param {'en' | 'ar'} l @param {keyof typeof MESSAGES.en} key */
 const coverWay = (l, key) => ({ css: `[role="dialog"] label:has-text("${label(l, key)}")` });
-/** The publish window's one filled control: the press that sends the clip. */
-const publishAll = () => ({ css: '[role="dialog"] button.brand-fill' });
+/** The publish window's one held control (ADR-124): the press that sends the clip, kept down until it fills. */
+const publishAll = () => ({ css: '[role="dialog"] button[data-hold]', hold: true });
 /**
  * Each platform's panel in the publish window, which the window does not show first: Instagram's is on in the
  * fixture's choice; the others are turned on so their fields are measured (ADR-117…ADR-120).
@@ -223,7 +226,7 @@ const PANELS = [
 ];
 /**
  * The publish window's other faces (ADR-122), each measured as it stands: its one "Connect" opened, the cover step
- * with a moment chosen and a platform's own cover unfolded, the last step, and the sending that follows the press
+ * with a moment chosen and a platform's own cover unfolded, the last step, and the sending that follows the hold
  * (the fixture answers account by account, so the window is caught on its way).
  */
 const PUBLISH_FACES = [
@@ -834,6 +837,24 @@ function locate(page, spec) {
   return narrowed.filter({ visible: true }).first();
 }
 
+/**
+ * Presses a control the way a person does: a click, or for a hold-to-confirm button (`HoldButton`, ADR-124) Space
+ * kept down until the button leaves the page, which it does once it has filled and its window has moved on. A hold
+ * that never fills fails here, by its time limit, rather than letting the dialog be measured on the wrong face.
+ * @param {import('playwright-core').Page} page @param {Locate} spec
+ */
+async function press(page, spec) {
+  const target = locate(page, spec);
+  if (!spec.hold) return target.click();
+  await target.focus();
+  await page.keyboard.down('Space');
+  try {
+    await target.waitFor({ state: 'detached', timeout: HOLD_TIMEOUT_MS });
+  } finally {
+    await page.keyboard.up('Space');
+  }
+}
+
 /** Polls until `predicate` holds in the page, or the time runs out. @returns {Promise<boolean>} */
 async function within(page, predicate, arg, timeout = FOCUS_TIMEOUT_MS) {
   try {
@@ -1357,7 +1378,7 @@ async function checkDialogs(browser) {
           return open.length > n && Boolean(open[open.length - 1]?.contains(document.activeElement));
         }, under);
         if (!focusedInside) failures.push(`${where}: focus is not inside the dialog after it opened — it is on ${await focusNow(page)}`);
-        for (const control of dialog.inside?.(locale) ?? []) await locate(page, control).click();
+        for (const control of dialog.inside?.(locale) ?? []) await press(page, control);
         await settle(page);
         for (const finding of [...(await axeFindings(page, [], true)), ...(await strandedGlass(page)), ...(await fadingGlass(page))]) failures.push(`${where}, open: ${finding}`);
         const escaped = await tabEscapes(page);

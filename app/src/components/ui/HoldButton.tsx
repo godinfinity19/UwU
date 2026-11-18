@@ -130,6 +130,8 @@ export function HoldButton({
   return (
     <motion.button
       type="button"
+      // what it is to the UI gate, which holds it down instead of clicking it (`scripts/ui-check.mjs`)
+      data-hold=""
       aria-disabled={disabled || undefined}
       aria-describedby={describedBy}
       onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
