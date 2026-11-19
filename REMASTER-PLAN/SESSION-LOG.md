@@ -9187,3 +9187,21 @@ entries:
       before it was trusted.
     evidence: graph-stamp-proof.mjs on 5e62a98..0e03c4a (0 of 4), 9f95aba..496fab9 (0 of 0), 496fab9..5e62a98 (2 of 6).
 ```
+
+## 2026-11-19 · claude/production-496fab9 · The stray folder stays, and the first docs-only push under the new rule
+
+```yaml
+entries:
+  - kind: decision
+    what: The stray impeccable folder at the root of C stays where it is.
+    why: >-
+      The owner answered «سيبه» after being told what it is, that deleting it breaks nothing and that keeping it costs
+      only 23 MB; nothing is deleted without his word, and he kept it.
+    evidence: the next-step box's question and his answer; ISSUES ME-150; ROADMAP.
+  - kind: measurement
+    what: This records commit was pushed without running graphify after it, with the graph's stamp one commit behind.
+    why: >-
+      It is the first docs-only commit under the new memory-check rule, so it is the live test of that rule; the code
+      the graph reads has not changed since its stamp, and the pre-push gate let it through.
+    evidence: GRAPH_REPORT stamp 961e765b; memory-check --strict in pre-push passing on this commit.
+```
