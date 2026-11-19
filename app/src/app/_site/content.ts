@@ -14,7 +14,7 @@ import type { SitePath } from '@/lib/seo/crawlers';
 import { TEMPLATE_ORDER, TEMPLATE_REGISTRY, type TemplateEntry } from '@/lib/templates/catalog';
 import type { RunStatus } from '@/lib/workspace/types';
 
-import type { PartnerCategory, Standing } from './partners';
+import type { Standing } from './partners';
 
 /**
  * ── The public site's own copy ───────────────────────────────────────────────
@@ -171,16 +171,14 @@ export type SiteCopy = {
     modes: Record<ServerMode, { name: string; title: string; body: string; points: readonly [string, string, string] }>;
   };
   pricing: { eyebrow: string; title: string; lede: string; notLive: string; announced: string; more: string; rows: Record<PlanId, readonly string[]> };
-  /** the companies that support us through their startup programs (ADR-123): the landing's block and the page's shared words */
+  /** the companies that support us through their startup programs (ADR-123, ADR-125): the landing's block and the page's shared words */
   partners: {
     eyebrow: string;
     title: string;
     lede: string;
     more: string;
-    /** the grants that ask for attribution, and the other programs */
-    categories: Record<PartnerCategory, string>;
+    /** where a partner stands, said under its logo on the partners page when it is more than a program we hold */
     standing: Record<Standing, string>;
-    program: string;
     /** said to a screen reader after a partner's link */
     newTab: string;
     footnote: string;
@@ -405,11 +403,9 @@ const EN: SiteCopy = {
   partners: {
     eyebrow: 'Partners',
     title: 'Built with the support of companies we admire.',
-    lede: 'These companies back UwUMat9 through their startup programs. Each one says what it makes and where it stands with the product today.',
+    lede: 'These companies back UwUMat9 through their startup programs.',
     more: 'All partners',
-    categories: { voice: 'Voice', spatial: '3D', ai: 'AI', data: 'Data', support: 'Customer service' },
     standing: { build: 'We build with it', planned: 'Planned', program: 'Program member', inProduct: 'In UwUMat9' },
-    program: 'Program',
     newTab: '(opens in a new tab)',
     footnote: 'Every partnership here is non-exclusive. Names, logos and program badges belong to their owners.',
   },
@@ -650,11 +646,9 @@ const AR: SiteCopy = {
   partners: {
     eyebrow: 'الشركاء',
     title: 'نبني بدعم شركات نقدّر عملها.',
-    lede: 'تدعم هذه الشركات UwUMat9 ببرامجها للشركات الناشئة. يقول كل منها ماذا تصنع، وأين تقف من المنتج اليوم.',
+    lede: 'تدعم هذه الشركات UwUMat9 ببرامجها للشركات الناشئة.',
     more: 'كل الشركاء',
-    categories: { voice: 'الصوت', spatial: 'ثلاثي الأبعاد', ai: 'الذكاء الاصطناعي', data: 'البيانات', support: 'خدمة العملاء' },
     standing: { build: 'نبني به', planned: 'مخطط', program: 'عضو في البرنامج', inProduct: 'في UwUMat9' },
-    program: 'البرنامج',
     newTab: '(يفتح في تبويب جديد)',
     footnote: 'كل الشراكات هنا غير حصرية. الأسماء والشعارات وشارات البرامج ملك أصحابها.',
   },

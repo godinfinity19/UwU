@@ -663,11 +663,37 @@
     display: block;
   }
 
+  /* ── a partner's logo, grey until pointed at (Partners.tsx, ADR-124, ADR-125) ───
+     In the landing's band, a logo lights when a pointer rests on it; on the partners page's wall, when its cell is
+     pointed at or focused. The grey is on the element around the image, so a logo a company publishes only in white
+     can be drawn in ink on the image itself. Nothing in either is glass, so the logos' opacity is theirs to change
+     (ADR-089). A wall cell's focus ring is drawn inside it: the wall's frame clips what passes its edges. */
+  .partner-logo {
+    filter: grayscale(1);
+    opacity: 0.6;
+    transition:
+      filter var(--dur-med) var(--ease),
+      opacity var(--dur-med) var(--ease);
+  }
+  .partner-cell:focus-visible .partner-logo {
+    filter: none;
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .partner-logo:hover,
+    .partner-cell:hover .partner-logo {
+      filter: none;
+      opacity: 1;
+    }
+  }
+  .partner-cell:focus-visible {
+    outline-offset: -6px;
+  }
+
   /* ── the partners' band (Partners.tsx, ADR-124) ─────────────────────────────
      Two runs of the same logos side by side, moved by half the track's width, so the second run takes the first's
-     place without a seam; in Arabic the row starts at the right and moves the other way. Grey until pointed at; the
-     band stops under a pointer. Nothing in it is glass, so the logos' opacity is theirs to change (ADR-089). Under
-     reduced motion it stands still: one run, wrapped and centred, and the faded edges go. */
+     place without a seam; in Arabic the row starts at the right and moves the other way. The band stops under a
+     pointer. Under reduced motion it stands still: one run, wrapped and centred, and the faded edges go. */
   .partner-band {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
     mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent);
@@ -681,17 +707,6 @@
   .partner-band:hover .partner-band-track,
   .partner-band[data-unseen] .partner-band-track {
     animation-play-state: paused;
-  }
-  .partner-band-logo {
-    filter: grayscale(1);
-    opacity: 0.6;
-    transition:
-      filter var(--dur-med) var(--ease),
-      opacity var(--dur-med) var(--ease);
-  }
-  .partner-band-logo:hover {
-    filter: none;
-    opacity: 1;
   }
   @keyframes partner-band {
     to {

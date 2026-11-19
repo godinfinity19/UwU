@@ -9057,3 +9057,71 @@ entries:
       any number before it is written.
     evidence: du -sh on the folder; ISSUES ME-150.
 ```
+
+## 2026-11-19 · claude/partners-wall · The partners page as one wall of logos
+
+```yaml
+entries:
+  - kind: decision
+    what: Rebuilt the partners page as one wall of official logos on hairlines, with no box per partner and no company record in the opening.
+    why: >-
+      The owner called the cards with sentences and the registry record unprofessional and asked how large companies
+      set such a page. The pages read (Vercel, Stripe, Pinecone, Linear, Deel) open with a headline and one or two
+      actions and show partners with little or no prose, never a box each for a short list.
+    evidence: WebFetch of vercel.com/partners, stripe.com/partners, pinecone.io/partners; linear.app/customers in the browser; ADR-125.
+  - kind: rejected
+    what: One glass pane holding the whole wall.
+    why: >-
+      It is one container for all, not one per partner, but the landing's band sits on the bare sky and the owner asked
+      for no containers; hairlines carry the grid without a box.
+    evidence: ADR-125, alternatives.
+  - kind: rejected
+    what: Grouping the logos under headings by standing.
+    why: >-
+      Anthropic is the only partner we build with and ClickHouse the only planned one, so two of three groups would hold
+      one logo each; the standing is said in two words under those two logos instead.
+    evidence: partners.ts standings; StandingNote in Partners.tsx.
+  - kind: decision
+    what: Took Meshy's logo from its media kit and Hyper3D Rodin's from its site's header, and drew the white-only Hyper3D file in ink.
+    why: >-
+      The owner said the names set in type were wrong. Meshy publishes a full-colour wordmark for a white ground; Hyper3D
+      publishes no brand page and only a white wordmark of 208 by 34, so the light page draws it with brightness zero
+      rather than redrawing it, and the test makes a white-only file say so.
+    evidence: meshy.ai/media-kit; hyper3d.ai/_astro wordmark PNG; hyper3d.ai/brand, /press, /media-kit all 404; partners.test.ts.
+  - kind: measurement
+    what: The ClickHouse file's shapes covered 47 percent of its viewBox and Meshy's 78 percent, so area from the file box made them look smaller.
+    why: >-
+      getBBox in a browser gave each drawing's box; the two viewBoxes were cut to them and the logos' numbers set from the
+      cut files, which a test now compares with each file.
+    evidence: getBBox on uwumat9.com/brand/partners/*.svg and the Meshy CDN file; ISSUES ME-153.
+  - kind: measurement
+    what: On the build every wall logo measured 3577 to 3623 px² at 1440 and 2013 to 2038 at 390 in both languages, with no page wider than its window.
+    why: >-
+      At 390 Anthropic first measured 1797 because the cell's padding squeezed it; the cells take 16 pixels a side below
+      sm and 24 above, and all eight then held one weight.
+    evidence: scratchpad partners-shots.mjs on next start with the CI placeholders.
+  - kind: decision
+    what: Removed the company's registry record from the partners page without moving it elsewhere.
+    why: >-
+      Its entity number and registered address now appear on no page; their natural place is the legal centre, and legal
+      text goes on the site only at the owner's word, so it is put to him rather than moved.
+    evidence: grep for the entity number in app/ found only partners-view.tsx; ADR-125 point 3.
+  - kind: deviation
+    what: impeccable's context step did not run, and the project's design contract was read instead.
+    why: >-
+      Its launcher is not on the shell allowlist, which is the owner's and is never edited by a session; the skill's own
+      fallback is to read the existing design context directly.
+    evidence: ctx_shell refusal for impeccable; CLAUDE.md design contract and docs/PRD.md read.
+  - kind: mistake
+    what: The partners page went out as cards with sentences and a registry record, designed without reading a single large company's partners page.
+    why: >-
+      DesignBookmark had no pattern and the site's own parts were used as they were; the owner's rule to research before
+      building anything new covers the kind of page, not only its components.
+    evidence: ISSUES ME-152.
+  - kind: mistake
+    what: Logo weight was taken from each file's box, and the page set every logo at one height.
+    why: >-
+      A file's empty margin counts as logo in its box, and one height makes a long wordmark look large and a compact one
+      small; both are measured from the drawing now.
+    evidence: ISSUES ME-153.
+```
