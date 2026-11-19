@@ -3,6 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
+import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
@@ -15,6 +16,7 @@ import {
   readBoards,
   readCreator,
   readDestinations,
+  readMentions,
   readPublishing,
   type PublishOutcome,
   type RunPublishing,
@@ -33,6 +35,8 @@ export type PublishingSource = {
   readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
   readonly boards: (accountId: string) => Promise<ActionResult<readonly PinterestBoard[]>>;
+  /** the accounts a caption may mention, read as the window opens (`readMentions`, ADR-124); none where it is left out */
+  readonly mentions?: () => Promise<ActionResult<{ suggestions: readonly MentionSuggestion[] }>>;
 };
 
 /**
@@ -78,6 +82,7 @@ const LIVE: ClipsSource = {
     cancel: cancelPublication,
     creator: readCreator,
     boards: readBoards,
+    mentions: readMentions,
   },
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,

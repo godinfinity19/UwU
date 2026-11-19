@@ -5,7 +5,7 @@ import { useState, useTransition, type ReactNode } from 'react';
 import type { ActionResult } from '@/lib/action-result';
 import { fullDate } from '@/lib/format';
 import { changeRole, inviteMember, removeMember, revokeInvite } from '@/lib/org/actions';
-import { can, canInviteAs, canRemoveMember, isMemberRole, MEMBER_ROLES, type MemberRole, type OrgSummary } from '@/lib/org/types';
+import { can, canInviteAs, canRemoveMember, MEMBER_ROLES, type MemberRole, type OrgSummary } from '@/lib/org/types';
 import type { PendingInvite, RosterMember } from '@/lib/org/roster';
 import { useLocale, useT } from '@/lib/prefs';
 import { RevealBlock } from '@/components/motion/Reveal';
@@ -16,6 +16,8 @@ import { Card, CardHead } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
+import { SpringSelect } from '@/components/ui/SpringSelect';
+import { UndoButton } from '@/components/ui/UndoButton';
 
 /**
  * The roster, the invitations, and what a role actually buys.
@@ -104,22 +106,16 @@ export function TeamClient({
                     ) : null}
 
                     {mayChangeRole && !isMe ? (
-                      <select
+                      <SpringSelect<MemberRole>
                         aria-label={t('team.roleFor', { name })}
                         defaultValue={m.role}
                         disabled={pending}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          if (isMemberRole(next)) run(() => changeRole(m.userId, next));
-                        }}
-                        className="h-[30px] shrink-0 rounded-in border border-ink-200 bg-white px-2 text-xs text-ink-900 outline-none focus:border-brand-500"
-                      >
-                        {MEMBER_ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {t(`role.${r}`)}
-                          </option>
-                        ))}
-                      </select>
+                        float
+                        size="sm"
+                        className="w-auto shrink-0"
+                        onChange={(next) => run(() => changeRole(m.userId, next))}
+                        options={MEMBER_ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))}
+                      />
                     ) : (
                       <StatusPill
                         tone={m.role === 'owner' ? 'info' : 'neutral'}
@@ -131,14 +127,15 @@ export function TeamClient({
 
                     {/* hidden, not offered-then-refused: the last owner, yourself, and anyone above your rank */}
                     {!isMe && canRemoveMember(myRole, m.role) && !(m.role === 'owner' && owners.length === 1) ? (
-                      <button
-                        type="button"
+                      <UndoButton
+                        label={t('action.remove')}
+                        doneLabel={t('undo.removed')}
+                        icon="trash"
+                        tone="danger"
+                        context={name}
                         disabled={pending}
-                        onClick={() => run(() => removeMember(m.userId))}
-                        className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
-                      >
-                        {t('action.remove')}
-                      </button>
+                        onCommit={() => run(() => removeMember(m.userId))}
+                      />
                     ) : null}
                   </div>
                 </li>
@@ -165,13 +162,7 @@ export function TeamClient({
               </label>
               <label className="flex flex-col gap-1">
                 <span className="eyebrow">{t('team.role')}</span>
-                <select name="role" defaultValue="member" className={inputClass}>
-                  {invitable.map((r) => (
-                    <option key={r} value={r}>
-                      {t(`role.${r}`)}
-                    </option>
-                  ))}
-                </select>
+                <SpringSelect<MemberRole> name="role" defaultValue="member" float options={invitable.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
               </label>
               <button
                 type="submit"
@@ -195,14 +186,15 @@ export function TeamClient({
                         <code className="ltr-num max-w-[220px] shrink-0 truncate rounded-sm bg-ink-50 px-[6px] py-[2px] font-mono text-mono-sm text-ink-600">
                           /invite/{i.token}
                         </code>
-                        <button
-                          type="button"
+                        <UndoButton
+                          label={t('team.invite.revoke')}
+                          doneLabel={t('undo.revoked')}
+                          icon="unlink"
+                          tone="danger"
+                          context={i.email}
                           disabled={pending}
-                          onClick={() => run(() => revokeInvite(i.id))}
-                          className="shrink-0 rounded-in px-2 py-[5px] text-xs text-critical-ink transition-colors duration-150 hover:bg-critical-wash disabled:opacity-50"
-                        >
-                          {t('team.invite.revoke')}
-                        </button>
+                          onCommit={() => run(() => revokeInvite(i.id))}
+                        />
                       </>
                     ) : (
                       <span className="shrink-0 text-xs text-ink-600">{t('team.invite.linkOwnerOnly')}</span>

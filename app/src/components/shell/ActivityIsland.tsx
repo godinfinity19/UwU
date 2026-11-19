@@ -14,6 +14,7 @@ import { ENGINE_REGISTRY, type EngineId } from '@/lib/engines/registry';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
+import { RingingBell } from '@/components/ui/RingingBell';
 
 /** The panel's width before a phone narrows it. */
 const PANEL_WIDTH = 380;
@@ -61,18 +62,20 @@ export function ActivityIsland() {
           attention > 0 ? 'text-critical-ink' : 'text-ink-700',
         )}
       >
-        <span className="relative grid h-[16px] w-[16px] place-items-center">
+        {/* the activity bell (ADR-124): it rings when a new alert arrives; its dot keeps the state's colour */}
+        <span className={cn('relative grid h-[16px] w-[16px] place-items-center', attention > 0 ? 'text-critical-ink' : running > 0 ? 'text-brand-600' : 'text-ink-600')}>
+          <RingingBell rings={attention} />
           <span
             aria-hidden
             className={cn(
-              'h-2 w-2 rounded-full',
+              'absolute -end-0.5 -top-0.5 size-1.5 rounded-full',
               attention > 0 ? 'bg-critical-ink' : running > 0 ? 'bg-brand-500' : 'bg-success-lift',
             )}
           />
           {running > 0 && !reduce ? (
             <motion.span
               aria-hidden
-              className="absolute h-2 w-2 rounded-full bg-brand-500"
+              className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-brand-500"
               animate={{ scale: [1, 2.2], opacity: [0.5, 0] }}
               transition={{ duration: 1.6, ease: 'easeOut', repeat: Infinity }}
             />

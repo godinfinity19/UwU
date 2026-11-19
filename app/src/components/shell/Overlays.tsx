@@ -10,6 +10,7 @@ import { useWorkspace } from '@/lib/workspace/provider';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Confirm';
 import { Field, inputClass, Modal } from '@/components/ui/Modal';
+import { SpringSelect } from '@/components/ui/SpringSelect';
 
 /**
  * Every overlay in the product, mounted once beside the shell: the invite
@@ -71,13 +72,11 @@ function InviteDialog({ role, onClose }: { role: MemberRole; onClose: () => void
             <input name="email" type="email" required autoComplete="off" className={inputClass} />
           </Field>
           <Field label={t('team.role')}>
-            <select name="role" defaultValue="member" className={inputClass}>
-              {MEMBER_ROLES.filter((r) => canInviteAs(role, r)).map((r) => (
-                <option key={r} value={r}>
-                  {t(`role.${r}`)}
-                </option>
-              ))}
-            </select>
+            <SpringSelect<MemberRole>
+              name="role"
+              defaultValue="member"
+              options={MEMBER_ROLES.filter((r) => canInviteAs(role, r)).map((r) => ({ value: r, label: t(`role.${r}`) }))}
+            />
           </Field>
           {error ? (
             <p role="alert" className="text-xs text-critical-ink">

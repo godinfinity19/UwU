@@ -1,25 +1,24 @@
 'use client';
 
 import Image from 'next/image';
+import { useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { usePrefs } from '@/lib/prefs';
-import { RevealBlock, RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { RevealBlock } from '@/components/motion/Reveal';
 import { Icon } from '@/components/ui/Icon';
 
 import { MoreLink } from '../MoreLink';
 import { CARD_PAD, SPACE, Section, SectionHead } from '../Section';
 import { siteCopy } from '../content';
-import { FEATURED_PARTNERS, PARTNERS, type Partner, type Standing } from '../partners';
+import { PARTNERS, bandSize, type Partner, type Standing } from '../partners';
 
 /**
- * ── The companies that support UwUMat9, on the landing (ADR-123) ─────────────
+ * ── The companies that support UwUMat9, on the landing (ADR-123, ADR-124) ────
  *
- * Under the questions and above the last ask: the three startup grants whose terms ask for attribution, as cards,
- * then the other programs, as a row of smaller cards, and the line that says every partnership is non-exclusive.
- * Every partner links to its own site in a new tab, and every card says where the partner stands with the product
- * today (`partners.ts`), so a program's reviewer can check the attribution in a glance and a visitor is never told
- * more than is true. The parts are the partners page's too.
+ * Under the questions and above the last ask: the partners' logos in one moving band, the line that says every
+ * partnership is non-exclusive, and the way to the partners page, where each partner is a card that says what it
+ * makes, the program we hold and where it stands with the product today (`partners.ts`), linking to its own site.
  */
 
 /** A standing's mark: its own colour on a dot beside the words, never the colour alone. */
@@ -127,61 +126,73 @@ export function PartnerCard({ partner, index, detail = false }: { partner: Partn
   );
 }
 
-/** One of the other programs, smaller: what it works on, its name, its program and its standing. */
-export function PartnerTile({ partner }: { partner: Partner }) {
-  const { locale } = usePrefs();
-  const copy = siteCopy(locale).partners;
+/** One partner in the band: its official logo, or its name set in type until the file is in the project. */
+function BandLogo({ partner }: { partner: Partner }) {
+  if (partner.logo) {
+    const size = bandSize(partner.logo);
+    return <Image src={partner.logo.src} alt="" width={size.width} height={size.height} unoptimized draggable={false} style={size} />;
+  }
   return (
-    <a href={partner.url} target="_blank" rel="noopener noreferrer" className="card group flex w-full flex-col gap-3 rounded-card p-5 text-start">
-      <span className="flex items-start justify-between gap-2">
-        <span className="font-mono text-mono-sm uppercase text-ink-600 ltr:tracking-wide">{copy.categories[partner.category]}</span>
-        <LeavesSite className="size-7" />
-      </span>
-      <PartnerMark partner={partner} size="md" />
-      <span dir="ltr" className="align-page text-xs font-medium text-ink-600">
-        {partner.program}
-      </span>
-      <span className="mt-auto pt-1">
-        <StandingChip standing={partner.standing} />
-      </span>
-      <span className="sr-only">{copy.newTab}</span>
-    </a>
+    <span dir="ltr" className="whitespace-nowrap text-tile font-semibold tracking-tight text-ink-900">
+      {partner.name}
+    </span>
+  );
+}
+
+/**
+ * ── The band (the owner's word of 2026-11-18, ADR-124) ────────────────────────
+ *
+ * The way a company shows who backs it: every partner's logo in one row that keeps moving, each in a slot of the same
+ * size, grey until a pointer rests on it and in its own colours then; the row stops while a pointer is over it. It is
+ * drawn twice so it can run without an end, and the drawing is a picture to a screen reader, which hears the names
+ * from a list instead. Under reduced motion it stands still, once, wrapped and centred (`.partner-band` in
+ * `globals.css`).
+ */
+export function PartnerBand({ label }: { label: string }) {
+  // a band that keeps moving stops while it is off the screen (UI Skills' fixing-motion-performance: pause what is
+  // not seen); the stylesheet reads the attribute
+  const band = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    const el = band.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([entry]) => setSeen(entry?.isIntersecting ?? true));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <div ref={band} data-unseen={seen ? undefined : ''} className="partner-band relative overflow-hidden">
+      <ul aria-label={label} className="sr-only">
+        {PARTNERS.map((partner) => (
+          <li key={partner.id}>{partner.name}</li>
+        ))}
+      </ul>
+      <div aria-hidden className="partner-band-track flex w-max">
+        {[0, 1].map((copy) => (
+          <div key={copy} className="partner-band-run flex shrink-0">
+            {PARTNERS.map((partner) => (
+              <span key={partner.id} data-contrast="logo" className="partner-band-logo grid h-16 w-48 shrink-0 place-items-center">
+                <BandLogo partner={partner} />
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
 export function Partners({ block = false }: { block?: boolean }) {
   const { locale } = usePrefs();
   const copy = siteCopy(locale).partners;
-  const others = PARTNERS.filter((partner) => !partner.featured);
 
   return (
     <Section id="partners" block={block ? 'partners' : undefined}>
       <SectionHead eyebrow={copy.eyebrow} title={copy.title} lede={copy.lede} aside={<MoreLink href="/partners">{copy.more}</MoreLink>} />
       <div className={cn(SPACE.content, SPACE.column)}>
-        <div>
-          <RevealBlock>
-            <p className="eyebrow">{copy.grants}</p>
-          </RevealBlock>
-          <RevealGroup className={cn('mt-4 grid lg:grid-cols-3', SPACE.cards)}>
-            {FEATURED_PARTNERS.map((partner, index) => (
-              <RevealItem key={partner.id} className="flex">
-                <PartnerCard partner={partner} index={index} />
-              </RevealItem>
-            ))}
-          </RevealGroup>
-        </div>
-        <div>
-          <RevealBlock>
-            <p className="eyebrow">{copy.others}</p>
-          </RevealBlock>
-          <RevealGroup className={cn('mt-4 grid grid-cols-2 lg:grid-cols-5', SPACE.cards)}>
-            {others.map((partner) => (
-              <RevealItem key={partner.id} className="flex">
-                <PartnerTile partner={partner} />
-              </RevealItem>
-            ))}
-          </RevealGroup>
-        </div>
+        <RevealBlock>
+          <PartnerBand label={copy.eyebrow} />
+        </RevealBlock>
         <RevealBlock>
           <p className="max-w-[72ch] text-xs leading-relaxed text-ink-600">{copy.footnote}</p>
         </RevealBlock>

@@ -4,20 +4,19 @@ import { useId } from 'react';
 
 import { inOwnClock } from '@/lib/format';
 import { usePrefs, useT } from '@/lib/prefs';
-import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
 import { Icon } from '@/components/ui/Icon';
-import { inputClass } from '@/components/ui/Modal';
 
 import { ChoiceCards } from './choice-cards';
 import { fromLocalInput, toLocalInput, whenOf, type WhenDraft } from './draft';
+import { ScheduleWheel } from './schedule-wheel';
 
 /**
  * ── When a clip goes out (ADR-117) ───────────────────────────────────────────
  *
  * Now, or at a time in the person's own clock from ten minutes to twenty-nine days ahead, Facebook's own window,
- * kept for Instagram too. The two ways are cards, each saying what it does (ADR-122). The time chosen is read back
- * in words with its clock named, so "18:30" is never ambiguous, and a time outside the window says why before
- * anything is sent.
+ * kept for Instagram too. The two ways are cards, each saying what it does (ADR-122). The time is picked on four
+ * wheels (ADR-124), read back in words with its clock named, so "18:30" is never ambiguous, and a time outside the
+ * window says why before anything is sent.
  */
 
 /** A schedule starts an hour ahead, on the next five minutes. */
@@ -49,19 +48,16 @@ export function WhenSection({ value, onChange, nowMs }: { value: WhenDraft; onCh
       />
       {value.mode === 'schedule' ? (
         <div className="sheet-tile flex flex-col gap-2 p-3">
-          <label htmlFor={id} className="eyebrow">
+          <p id={id} className="eyebrow">
             {t('pub.when.at')}
-          </label>
-          <input
-            id={id}
-            type="datetime-local"
-            value={value.local}
-            min={toLocalInput(nowMs + SCHEDULE_WINDOW.minAheadMs)}
-            max={toLocalInput(nowMs + SCHEDULE_WINDOW.maxAheadMs)}
-            onChange={(event) => onChange({ mode: 'schedule', local: event.target.value })}
-            aria-invalid={problem !== null || undefined}
-            aria-describedby={`${statusId} ${hintId}`}
-            className={`${inputClass} max-w-[320px]`}
+          </p>
+          <ScheduleWheel
+            local={value.local}
+            fallback={firstTime(nowMs)}
+            nowMs={nowMs}
+            labelledBy={id}
+            describedBy={`${statusId} ${hintId}`}
+            onChange={(local) => onChange({ mode: 'schedule', local })}
           />
           <p id={statusId} role="status" className={problem ? 'flex items-center gap-1.5 text-xs font-medium text-critical-ink' : 'flex items-center gap-1.5 text-xs font-medium text-ink-800'}>
             {problem || Number.isFinite(at) ? <Icon name={problem ? 'alert' : 'clock'} size={12} className="shrink-0" /> : null}

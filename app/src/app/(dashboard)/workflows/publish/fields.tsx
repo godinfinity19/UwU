@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
@@ -11,6 +12,11 @@ import { PLATFORM_REGISTRY, type SocialPlatformId } from '@/lib/publishing/platf
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { inputClass, textareaClass } from '@/components/ui/Modal';
+import { LetterMeter, useLetterThrow } from '@/components/ui/LetterLimit';
+import { useMentionPicker } from '@/components/ui/MentionMenu';
+import { TagChip } from '@/components/ui/TagChip';
+import { fitToLimit } from '@/components/ui/letter-limit';
+import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
 
 import { addTag, splitTyped, type TagKind, type TagRefusal } from './draft';
@@ -55,8 +61,10 @@ function Labelled({ id, label, end, hint, hintId, children }: { id: string; labe
 }
 
 /**
- * Words a platform counts: a line or a few. `count` is what the platform will count when it differs from what was
- * typed (a description with its hashtags); a field whose count is its own length stops at its limit.
+ * Words a platform counts: a line or a few, with DesignBookmark's Letter Limit beside them (`LetterMeter`, ADR-124).
+ * `count` is what the platform will count when it differs from what was typed (a description with its hashtags): such
+ * a field shows it in red past the limit. A field whose count is its own length stops at its limit: what runs past it
+ * is thrown out of the end of the text as letters, the meter shakes its head, and a screen reader is told once.
  */
 export function CountedField({
   label,
@@ -77,27 +85,82 @@ export function CountedField({
   multiline?: boolean;
   rows?: number;
 }) {
+  const t = useT();
   const id = useId();
   const hintId = useId();
   const countId = useId();
+  const statusId = useId();
+  const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const [refusals, setRefusals] = useState(0);
+  const { layer, throwOut } = useLetterThrow(fieldRef);
   const n = count ?? value.length;
+  const hard = count === undefined;
+  // a caption (a field of a few lines) suggests whom to mention as "@" is typed (`MentionMenu`, ADR-124)
+  const mention = useMentionPicker({ field: fieldRef, value, onChange: (next) => change(next, false) });
+  const mentions = multiline && mention.enabled;
+
+  const change = (next: string, composing: boolean): void => {
+    // a word an input method is still composing is let through; the next keystroke is measured
+    if (!hard || composing) {
+      onChange(next);
+      return;
+    }
+    const { kept, cut } = fitToLimit(next, max);
+    if (cut) {
+      throwOut(cut, kept);
+      setRefusals((seen) => seen + 1);
+    }
+    onChange(kept);
+  };
+
   const field = {
     id,
+    ref: fieldRef,
     // empty, a field takes the page's direction (an empty `auto` reads left to right); typed, its words decide
     dir: value ? ('auto' as const) : undefined,
     value,
-    // only a field counted as typed may stop at its limit; one counted with what it carries shows it in red
-    maxLength: count === undefined ? max : undefined,
     'aria-invalid': n > max || undefined,
-    'aria-describedby': hint ? `${countId} ${hintId}` : countId,
+    'aria-describedby': [countId, statusId, hint ? hintId : ''].filter(Boolean).join(' '),
   };
+  const end = (
+    <span id={countId} className="flex items-center">
+      <span className="sr-only">{t('pub.f.count', { n, max })}</span>
+      <LetterMeter length={n} max={max} refusals={refusals} />
+    </span>
+  );
   return (
-    <Labelled id={id} label={label} hint={hint} hintId={hintId} end={<Counter id={countId} n={n} max={max} />}>
-      {multiline ? (
-        <textarea {...field} rows={rows} onChange={(event) => onChange(event.target.value)} className={textareaClass} />
-      ) : (
-        <input {...field} onChange={(event) => onChange(event.target.value)} className={inputClass} />
-      )}
+    <Labelled id={id} label={label} hint={hint} hintId={hintId} end={end}>
+      <div className="relative">
+        {multiline ? (
+          <textarea
+            {...field}
+            {...(mentions ? mention.fieldProps : {})}
+            rows={rows}
+            onChange={(event) => {
+              change(event.target.value, event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing);
+              if (mentions) requestAnimationFrame(mention.look);
+            }}
+            onKeyDown={(event) => {
+              if (mentions) mention.onKeyDown(event);
+            }}
+            onKeyUp={(event) => {
+              if (mentions && (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End')) mention.look();
+            }}
+            onClick={() => {
+              if (mentions) mention.look();
+            }}
+            className={textareaClass}
+          />
+        ) : (
+          <input {...field} onChange={(event) => change(event.target.value, event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)} className={inputClass} />
+        )}
+        {layer}
+        {mentions ? mention.layer : null}
+      </div>
+      {/* said once when a refusal first happens, then only when it happens again after the text was under its limit */}
+      <p id={statusId} role="status" className="sr-only">
+        {refusals > 0 && n >= max ? t('pub.f.cut') : ''}
+      </p>
     </Labelled>
   );
 }
@@ -143,6 +206,7 @@ export function TagsField({
   const statusId = useId();
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState<TagRefusal | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const mark = MARKS[kind];
 
   const commit = (raw: string): void => {
@@ -160,6 +224,12 @@ export function TagsField({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // Backspace in an empty field takes the last chip back, as the reference does
+    if (event.key === 'Backspace' && typed === '' && values.length > 0) {
+      event.preventDefault();
+      onChange(values.slice(0, -1));
+      return;
+    }
     if (!ADDS.has(event.key)) return;
     event.preventDefault();
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -168,49 +238,48 @@ export function TagsField({
 
   return (
     <Labelled id={id} label={label} hint={hint} hintId={hintId} end={<Counter id={countId} n={values.length} max={max} />}>
-      {values.length > 0 ? (
-        <ul className="mb-2 flex flex-wrap gap-1.5">
-          {values.map((value) => (
-            <li key={value} className="inline-flex items-center gap-0.5 rounded-full border border-ink-150 bg-white py-0.5 pe-0.5 ps-2.5 text-xs font-medium text-ink-800">
-              <bdi>
-                {mark}
-                {value}
-              </bdi>
-              <button
-                type="button"
-                onClick={() => onChange(values.filter((held) => held !== value))}
-                aria-label={t('pub.f.remove', { name: `${mark}${value}` })}
-                className="grid size-6 place-items-center rounded-full text-ink-600 transition-colors duration-150 ease-brand hover:bg-ink-100 hover:text-ink-900"
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex gap-2">
-        <input
-          id={id}
-          // empty, the page's direction, so a placeholder in Arabic reads right to left; typed, its words decide
-          dir={typed ? 'auto' : undefined}
-          value={typed}
-          placeholder={placeholder}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            setRefused(null);
-          }}
-          onKeyDown={onKeyDown}
-          onPaste={(event) => {
-            const pasted = event.clipboardData.getData('text');
-            if (splitTyped(pasted, kind).length < 2) return;
-            event.preventDefault();
-            // what was typed and what was pasted stay two tags, a YouTube tag's spaces included
-            commit(`${typed}${kind === 'youtube' ? ',' : ' '}${pasted}`);
-          }}
-          aria-invalid={refused === 'invalid' || undefined}
-          aria-describedby={[countId, statusId, hint ? hintId : ''].filter(Boolean).join(' ')}
-          className={inputClass}
-        />
+      <div className="flex items-start gap-2">
+        {/* DesignBookmark's Tag Input: the chips live in the field, beside what is being typed */}
+        <div
+          onClick={() => inputRef.current?.focus()}
+          className="flex min-h-[38px] min-w-0 flex-1 cursor-text flex-wrap items-center gap-1.5 rounded-in border border-ink-200 bg-white px-1.5 py-1 transition-[border-color,box-shadow] duration-150 ease-brand hover:border-ink-300 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20"
+        >
+          {values.length > 0 ? (
+            <ul className="flex min-w-0 flex-wrap gap-1.5">
+              <AnimatePresence initial={false}>
+                {values.map((value) => (
+                  <TagChip key={value} removeLabel={t('pub.f.remove', { name: `${mark}${value}` })} onRemove={() => onChange(values.filter((held) => held !== value))}>
+                    {mark}
+                    {value}
+                  </TagChip>
+                ))}
+              </AnimatePresence>
+            </ul>
+          ) : null}
+          <input
+            ref={inputRef}
+            id={id}
+            // empty, the page's direction, so a placeholder in Arabic reads right to left; typed, its words decide
+            dir={typed ? 'auto' : undefined}
+            value={typed}
+            placeholder={values.length > 0 ? undefined : placeholder}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setRefused(null);
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={(event) => {
+              const pasted = event.clipboardData.getData('text');
+              if (splitTyped(pasted, kind).length < 2) return;
+              event.preventDefault();
+              // what was typed and what was pasted stay two tags, a YouTube tag's spaces included
+              commit(`${typed}${kind === 'youtube' ? ',' : ' '}${pasted}`);
+            }}
+            aria-invalid={refused === 'invalid' || undefined}
+            aria-describedby={[countId, statusId, hint ? hintId : ''].filter(Boolean).join(' ')}
+            className="h-7 min-w-[7rem] flex-1 border-0 bg-transparent px-1.5 text-body text-ink-900 outline-none placeholder:text-ink-500"
+          />
+        </div>
         <Button variant="paper" icon="plus" onClick={() => commit(typed)}>
           {t('pub.f.add')}
         </Button>
@@ -295,7 +364,7 @@ export function SwitchField({
   );
 }
 
-/** A choice of a few named values, as a native list: its keyboard and its screen-reader words come with it. */
+/** A choice of a few named values, as the spring list (`SpringSelect`): its keyboard and its screen-reader words come with it. */
 export function SelectField<V extends string>({
   label,
   hint,
@@ -313,22 +382,7 @@ export function SelectField<V extends string>({
   const hintId = useId();
   return (
     <Labelled id={id} label={label} hint={hint} hintId={hintId}>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => {
-          const next = options.find((option) => option.value === event.target.value);
-          if (next) onChange(next.value);
-        }}
-        aria-describedby={hint ? hintId : undefined}
-        className={inputClass}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <SpringSelect id={id} value={value} onChange={onChange} options={options} aria-describedby={hint ? hintId : undefined} />
     </Labelled>
   );
 }

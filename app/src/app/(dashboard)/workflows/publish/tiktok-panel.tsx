@@ -7,7 +7,7 @@ import { useT } from '@/lib/prefs';
 import { TIKTOK, TIKTOK_PRIVACY_LEVELS, type TikTokPrivacy } from '@/lib/publishing/options/limits';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
 import { Icon } from '@/components/ui/Icon';
-import { inputClass } from '@/components/ui/Modal';
+import { SpringSelect } from '@/components/ui/SpringSelect';
 
 import { Advanced } from './advanced';
 import { Agreement, AgreementLink } from './agreement';
@@ -64,26 +64,19 @@ function PrivacyField({ creator, options, onChange }: Options & { creator: TikTo
       <label htmlFor={id} className="eyebrow mb-2 block">
         {t('pub.f.visibility')}
       </label>
-      <select
+      <SpringSelect
         id={id}
         value={options.privacy ?? ''}
-        onChange={(event) => {
-          const chosen = offered.find((level) => level === event.target.value);
-          if (chosen) onChange({ ...options, privacy: chosen });
-        }}
+        placeholder={t('pub.tiktok.privacyChoose')}
+        onChange={(chosen: TikTokPrivacy) => onChange({ ...options, privacy: chosen })}
+        options={offered.map((level: TikTokPrivacy) => ({
+          value: level,
+          label: t(`pub.tiktok.privacy.${level}`),
+          disabled: branded && level === 'SELF_ONLY',
+        }))}
         aria-describedby={hintId}
         aria-invalid={options.privacy === null || undefined}
-        className={inputClass}
-      >
-        <option value="" disabled>
-          {t('pub.tiktok.privacyChoose')}
-        </option>
-        {offered.map((level: TikTokPrivacy) => (
-          <option key={level} value={level} disabled={branded && level === 'SELF_ONLY'}>
-            {t(`pub.tiktok.privacy.${level}`)}
-          </option>
-        ))}
-      </select>
+      />
       <p id={hintId} className="mt-1.5 text-xs text-ink-600">
         {branded ? t('pub.tiktok.brandPrivate') : t('pub.tiktok.privacyHint')}
       </p>
