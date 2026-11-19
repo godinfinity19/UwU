@@ -8869,3 +8869,27 @@ entries:
       alarm, but a blocking one.
     evidence: CI run 44343095120, job code; genie-measure.mjs now builds the address with URL; ISSUES ME-149.
 ```
+
+## 2026-11-18 · claude/production-9ea9109 · Merged and deployed at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Merged pull request 38 only after its five checks passed on the last commit, then started the Deploy workflow on main.
+    why: >-
+      The owner said to merge and publish once the partners work was done; a merge with a red check would put a
+      failing gate on main, and production publishes from a GitHub runner only.
+    evidence: gh pr checks 38 all pass on 0620e78; merge commit 9ea9109; Deploy run 44358570417.
+  - kind: measurement
+    what: The Deploy run uploaded the Worker and failed at the routes, and the manual smoke passed.
+    why: >-
+      INF-19 for the ninth time. The health commit on both hosts and the new pages read from production are what
+      prove the bundle serves.
+    evidence: /api/health 9ea9109 on both hosts; /partners with the eight programs in both languages; the landing block; /runs to sign-in; clips route 401.
+  - kind: decision
+    what: The production record went on a new branch from main, since the branch it was written on is merged.
+    why: >-
+      Records follow the code they describe; a docs-only commit is pushed after the graph is brought up to it, and
+      waits for the owner's word to merge.
+    evidence: claude/production-9ea9109 from origin/main.
+```
