@@ -9156,3 +9156,34 @@ entries:
       reverted before it was trusted, then on every width against the shipped padding.
     evidence: pages at 390 with px-6, 146 checked, 2 findings (ClickHouse 2038 px², Anthropic 1797 px², en and ar); pages at all widths, 584 checked, 0 findings.
 ```
+
+## 2026-11-19 · claude/production-496fab9 · The registry record stays off the site, and a docs-only commit no longer stops a push
+
+```yaml
+entries:
+  - kind: decision
+    what: The company's registry record stays off the site, on no page and not on the legal centre.
+    why: >-
+      The owner answered «لأ، سيبهم» when asked whether its entity number and registered address, removed from the
+      partners page's opening, should go on the legal centre.
+    evidence: the next-step box's question and his answer; ROADMAP and ADR-125's update line.
+  - kind: decision
+    what: Changed memory-check to compare only the code files between the commit the graph was built from and HEAD.
+    why: >-
+      Recording that one decision is a docs-only commit, and graphify update reads code only, so it writes nothing for
+      such a commit and its stamp can never reach it; the old rule counted every commit and stopped the push on a graph
+      that was current. The trap had been written down five times and worked around with real code changes each time.
+    evidence: scripts/graph-stamp.mjs and its 3 tests; checkGraph in scripts/memory-check.mjs.
+  - kind: rejected
+    what: Leaving the records commit unpushed until the next code commit, or adding a code change only to move the stamp.
+    why: >-
+      An unpushed commit can be lost to another session, and a change made to satisfy the gate rather than the code is
+      the evidence-hiding the trap's own row warns against; the gate itself was answering the wrong question.
+    evidence: ISSUES §3 rows on graphify and on unpushed commits.
+  - kind: measurement
+    what: On this branch's history the records commit changes no code file and the merge of 42 changes nothing, while the gate-check commit changes two.
+    why: >-
+      The rule was checked against commits the old check had called behind, and against one it must still stop on,
+      before it was trusted.
+    evidence: graph-stamp-proof.mjs on 5e62a98..0e03c4a (0 of 4), 9f95aba..496fab9 (0 of 0), 496fab9..5e62a98 (2 of 6).
+```
