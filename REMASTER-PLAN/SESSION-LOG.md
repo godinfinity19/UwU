@@ -9205,3 +9205,60 @@ entries:
       the graph reads has not changed since its stamp, and the pre-push gate let it through.
     evidence: GRAPH_REPORT stamp 961e765b; memory-check --strict in pre-push passing on this commit.
 ```
+
+## 2026-11-19 · claude/production-496fab9 · YouTube and TikTok sign in on production, on apps in the company's name
+
+```yaml
+entries:
+  - kind: decision
+    what: Created a dedicated Google Cloud project, UwU Technologies, under the Support-org organization instead of reusing My First Project.
+    why: >-
+      Both existing projects were empty defaults and one was tied to the free-trial billing account; a project of its
+      own under the company's organization belongs to the company and carries no billing, and the YouTube Data API is
+      free by quota.
+    evidence: the Manage resources listing; project uwu-technologies, number 764680109079, with no billing section.
+  - kind: decision
+    what: Pushed the Google app to production and had its branding verified, leaving data-access verification for later.
+    why: >-
+      The owner asked for the app to be published with its details, the logo and the company's name, and In production
+      also keeps refresh tokens from expiring after 7 days; data-access verification needs a video of a real upload,
+      which he deferred.
+    evidence: Audience shows In production; Verification Center shows the branding verified and shown and the data access not verified.
+  - kind: rejected
+    what: Search Console's automatic verification through Cloudflare.
+    why: >-
+      It authorizes Google on the Cloudflare DNS account; a TXT record added by the owner proves the same ownership and
+      grants nothing.
+    evidence: Search Console offered Start verification for Cloudflare.com; the Any DNS provider record was used and verified.
+  - kind: decision
+    what: Left pressing Create on the OAuth client, copying its secret and setting every Worker secret to the owner, and read no page while he did.
+    why: >-
+      Google shows a client secret once on screen, so pressing Create myself would have put it into the conversation;
+      no secret value passes through me, and the browser's pages are read again only after a reload masks them.
+    evidence: the client page afterwards shows its name, type and redirect URI; wrangler secret list shows names only.
+  - kind: decision
+    what: Registered the TikTok app under a new developer organization, UwU Technologies, rather than the individual account.
+    why: >-
+      TikTok calls an individually owned app not recommended for real integrations, and moving one to an organization
+      later is irreversible; an organization needs only a name.
+    evidence: organization 7709881752046584840 and app 7709865048977950727; Roles and Access shows the Support account as Org owner.
+  - kind: decision
+    what: Put the TikTok sandbox's credentials on the Worker and connected through the sandbox.
+    why: >-
+      The portal saves the production version only with its icon, verified addresses, the usage text and a demo video,
+      and a never-approved app must record that video from a sandbox; the sandbox needed only the icon.
+    evidence: Save on production listed six errors including the video; Apply changes on the sandbox listed only the icon.
+  - kind: mistake
+    what: Clicked a button on TikTok's portal with javascript_tool instead of the browser's own tools.
+    why: >-
+      The JavaScript tool is for reading only; I used it once to open the Create Sandbox window after a coordinate click
+      showed no result. It only opened the window, and the network afterwards held two create requests for the one
+      sandbox the portal lists.
+    evidence: ISSUES ME-154.
+  - kind: measurement
+    what: Both connections were read from production's database without the token columns.
+    why: >-
+      A connection a page shows is a claim; the row with its status, its error and whether it holds a refresh token is
+      the measurement, and the first read came before the owner had finished, so it was read again.
+    evidence: publishing_accounts with youtube connected at 15:21:03 UTC with a refresh token, and tiktok connected at 15:21:18 UTC with a refresh token valid to 2027-11-19.
+```
