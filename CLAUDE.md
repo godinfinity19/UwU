@@ -419,7 +419,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   them (`PartnerWall`, `WALL_LOGO_AREA`, ADR-125): no box around any partner, no company record in the opening, the
   program under each logo and the standing only where it is more than a program. A logo's weight is its drawing's area:
   a file's empty margin is cut before it is sized (an SVG's viewBox to its `getBBox`), and a file a company publishes only
-  in white says `white` and is drawn in ink (`ME-153`). A hyphen-joined name
+  in white says `white` and is drawn in ink (`ME-153`); a row of logos carries `data-equal-logos`, and the UI gate's pages
+  group fails when its drawn areas differ by more than a tenth (`unequalLogos`). A hyphen-joined name
   in copy goes through `keepNamesWhole` (AES-256-GCM never breaks). The hero's picture is the owner's automation factory
   (ADR-086), built in Blender from code (`app/scripts/eco-factory/`, headless with `blender -b`, never as a long job through
   MCP in the open Blender, `ME-39`) and published as a still plus a transparent VP9 loop that a capable desktop plays over it
