@@ -663,11 +663,12 @@ async function collisions(page) {
       .filter((c) => c.parts.length > 0);
 
     const found = [];
-    const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']); // a field scrolls its own value
+    // a field scrolls its own value; not `FIELDS`, which the code graph tied to the session log's lint
+    const FIELD_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
     for (const { el } of controls) {
       const style = getComputedStyle(el);
       const spill = el.scrollWidth - el.clientWidth;
-      if (!FIELDS.has(el.tagName) && style.display !== 'inline' && style.overflowX === 'visible' && el.clientWidth > 0 && spill > tolerance) {
+      if (!FIELD_TAGS.has(el.tagName) && style.display !== 'inline' && style.overflowX === 'visible' && el.clientWidth > 0 && spill > tolerance) {
         found.push(`the words of ${name(el)} spill ${spill}px out of it`);
       }
     }

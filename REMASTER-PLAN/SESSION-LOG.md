@@ -9007,3 +9007,53 @@ entries:
       was believed then.
     evidence: app/scripts/ui-check.mjs pressControl with a comment on its name; graph-edges.mjs after the rename.
 ```
+
+## 2026-11-19 · claude/production-6d43088 · Merged and deployed at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Merged pull request 39 and then 40 with merge commits, each after its five checks passed on its head, and started the Deploy workflow on main.
+    why: >-
+      The owner answered the next-step box with «Merge and deploy». The repository's earlier merges are merge commits,
+      the one commit of 39 was already inside 40 so the second merge could not conflict, and production publishes from
+      a GitHub runner only.
+    evidence: gh pr checks 39 and 40 all pass (40 on feca0d8); merge commits 42a3699 and 6d43088; Deploy run 44470047222.
+  - kind: deviation
+    what: Did not try the merged commit on the development environment before the merge, which ADR-101 asks for.
+    why: >-
+      The box offered both and the owner chose to merge and deploy; the Deploy workflow still ran every gate on the
+      commit, the UI checks on the Worker bundle among them, before anything was uploaded.
+    evidence: the next-step box and its two buttons; every step of the Deploy run passed up to the routes.
+  - kind: measurement
+    what: The Deploy run uploaded the Worker and its triggers and failed at the routes, and the manual smoke passed.
+    why: >-
+      INF-19 for the tenth time. The health commit on both hosts, and the partners band, the engines' colours and the
+      partners page read from production, are what prove the bundle serves.
+    evidence: /api/health 6d43088 on both hosts; landing HTML with two band runs and the colours FF91AC, 6D00CC and FF4F00; /partners 200 in both languages; /overview 307 to login; clips route 401; live socket 426.
+  - kind: measurement
+    what: wrangler warned during the deploy that the Durable Object class Room is not exported, though worker/index.ts exports it and it extends DurableObject.
+    why: >-
+      The same warning is in the previous deploy's log, so it is not this merge's doing; whether the rooms run on
+      production is unmeasured, and the warning says a later workerd may refuse to start on it, so it is registered.
+    evidence: the Deploy the Worker step of runs 44470047222 and 44358570417, one line each; ISSUES W-119.
+  - kind: decision
+    what: Unset the upstream that git switch -c gave the records branch from origin/main before any push.
+    why: >-
+      With origin/main as its upstream, a push without a named target is one mistake away from main; the branch is
+      pushed by its own name instead.
+    evidence: git branch --unset-upstream; git push -u origin claude/production-6d43088.
+  - kind: decision
+    what: Renamed the UI gate's local FIELDS to FIELD_TAGS on the records branch.
+    why: >-
+      The graph drew an EXTRACTED edge from collisions() to the session log lint's exported FIELDS, two files that
+      never import each other, and the constitution asks for an unintended edge to be fixed before a chapter closes;
+      it is also the real topology change that lets the graph's stamp reach a records commit (ISSUES §3).
+    evidence: app/scripts/ui-check.mjs FIELD_TAGS; the motion group 6 checked and the pages group 584 checked in 395 s, 0 findings.
+  - kind: mistake
+    what: Wrote the stray folder's size into ME-150 as under a megabyte without measuring it, and du -sh says 23 MB.
+    why: >-
+      A number in the register was written from a guess. The row now carries the measured size and a rule to measure
+      any number before it is written.
+    evidence: du -sh on the folder; ISSUES ME-150.
+```
