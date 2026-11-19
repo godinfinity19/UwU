@@ -9125,3 +9125,34 @@ entries:
       small; both are measured from the drawing now.
     evidence: ISSUES ME-153.
 ```
+
+## 2026-11-19 · claude/production-496fab9 · The partners wall merged and deployed at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Waited for the last check on pull request 42 before merging, then merged 41 and 42 with merge commits and started the Deploy workflow on main.
+    why: >-
+      The owner answered «ادمج وانشر» while verify was still running on 42; a merge with a check unfinished could put a
+      failing gate on main, and 41's two commits were already inside 42, so the second merge could not conflict.
+    evidence: gh pr checks 42 all pass on 9f95aba; merge commits b933d6e and 496fab9; Deploy run 44489278907.
+  - kind: measurement
+    what: The Deploy run uploaded the Worker and its triggers and failed at the routes, and the manual smoke passed, the partners wall measured on production.
+    why: >-
+      INF-19 for the eleventh time. The health commit on both hosts, the eight cells without the registry record in both
+      languages, and the logo areas read in a browser on the live site are what prove the bundle serves the new page.
+    evidence: /api/health 496fab9 on both hosts; /partners HTML; areas 3577 to 3623 px² on uwumat9.com; W-119 seen a third time.
+  - kind: decision
+    what: Added a check to the UI gate that holds every row of logos marked data-equal-logos to one drawn area, on the records branch.
+    why: >-
+      The unit test of the sizing arithmetic stayed green while the wall's cells squeezed Anthropic at 390; only a
+      rendered measurement sees that. It is also the real code change that lets the graph's stamp reach the records
+      commit (ISSUES §3), which is said here rather than left implied.
+    evidence: unequalLogos in app/scripts/ui-check.mjs; data-equal-logos on the band's track and the wall; commit 5e62a98.
+  - kind: measurement
+    what: The new check went red on exactly the squeeze found by hand when the old padding was put back, and green with the padding as shipped.
+    why: >-
+      A check that cannot fail on the fault it names guards nothing; it was run at 390 against a build with the padding
+      reverted before it was trusted, then on every width against the shipped padding.
+    evidence: pages at 390 with px-6, 146 checked, 2 findings (ClickHouse 2038 px², Anthropic 1797 px², en and ar); pages at all widths, 584 checked, 0 findings.
+```
