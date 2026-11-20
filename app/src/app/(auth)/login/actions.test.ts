@@ -29,6 +29,8 @@ const state = vi.hoisted(() => {
     Redirected,
     /** The Workers binding when "on the Worker"; undefined is every other runtime. */
     shared: undefined as undefined | { limit: (options: { key: string }) => Promise<{ success: boolean }> },
+    /** What Supabase Auth's settings say about Google (`lib/auth/providers`). */
+    google: 'on' as 'on' | 'off' | 'unknown',
   }
 })
 
@@ -40,6 +42,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/guardrails/edge-limiter', () => ({ AUTH_LIMITER: 'AUTH_RATE_LIMITER', sharedLimiter: () => state.shared }))
+vi.mock('@/lib/auth/providers', () => ({ googleSignInState: async () => state.google }))
 
 const { forgotPasswordAction, googleOAuthAction, loginAction, signupAction } = await import('./actions')
 
@@ -67,6 +70,7 @@ function form(fields: Record<string, string>): FormData {
 const redirectedTo = (url: string) => ({ url })
 
 beforeEach(() => {
+  state.google = 'on'
   state.db = fakeDatabase()
   state.db.user = null
   state.headers = new Headers({ host: 'dashboard.uwumat9.com', 'cf-connecting-ip': '198.51.100.7' })
@@ -389,9 +393,20 @@ describe('googleOAuthAction', () => {
       provider: 'google',
       options: {
         redirectTo: `${CALLBACK}?next=${encodeURIComponent('/invite/9f2c')}`,
-        queryParams: { access_type: 'offline', prompt: 'select_account' },
+        queryParams: { prompt: 'select_account' },
       },
     })
+  })
+
+  it('sends nobody to Supabase while Google sign-in is switched off there, and says why on the sign-in page', async () => {
+    state.google = 'off'
+    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(redirectedTo('/login?error=google_off'))
+    expect(authCalls(state.db, 'signInWithOAuth')).toHaveLength(0)
+  })
+
+  it('still tries when Supabase Auth could not say whether Google is on', async () => {
+    state.google = 'unknown'
+    await expect(googleOAuthAction(form({}))).rejects.toMatchObject(redirectedTo('https://accounts.google.com/o/oauth2/v2/auth?client_id=fake'))
   })
 
   it('never puts a foreign `next` into the callback', async () => {

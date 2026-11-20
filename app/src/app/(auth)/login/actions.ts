@@ -6,6 +6,8 @@ import { z } from 'zod'
 
 import { fail, succeed, type ActionResult } from '@/lib/action-result'
 import { callbackUrl, landingPath } from '@/lib/auth/landing'
+import { googleSignInState } from '@/lib/auth/providers'
+import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/auth/password'
 import { AUTH_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter'
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
@@ -39,23 +41,24 @@ const sentToInbox = (key: MessageKey): LoginState => ({ ...succeed(key), mascotS
  * to Google's consent screen. Upon completion, Google redirects back to
  * `/auth/callback`, which exchanges the PKCE code and lands on the page the
  * sign-in started from (`next`, checked by `landingPath`) or the overview.
+ * While Google is switched off in Supabase Auth it sends nobody there: the
+ * address `signInWithOAuth` builds would land on a bare JSON error (BUG-34).
+ * No `access_type=offline`: a sign-in needs no Google token kept for later.
  */
 export async function googleOAuthAction(formData: FormData): Promise<void> {
+  if ((await googleSignInState()) === 'off') redirect(`/login?error=${SIGN_IN_ERRORS.googleOff}`)
   const supabase = await createSupabaseServerClient()
   const origin = dashboardUrl() || (await getOrigin())
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: callbackUrl(origin, landingPath(formData.get('next'))),
-      queryParams: {
-        access_type: 'offline',
-        prompt: 'select_account',
-      },
+      queryParams: { prompt: 'select_account' },
     },
   })
 
   if (error || !data?.url) {
-    redirect('/login?error=google_oauth')
+    redirect(`/login?error=${SIGN_IN_ERRORS.googleStart}`)
   }
 
   redirect(data.url)

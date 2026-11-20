@@ -8,11 +8,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  * zone the cookies were set for.
  */
 
-const jar = vi.hoisted(() => ({ cookies: [] as { name: string; value: string }[] }))
+const jar = vi.hoisted(() => ({ cookies: [] as { name: string; value: string }[], signOuts: 0 }))
 
 vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => jar.cookies }) }))
 vi.mock('@/lib/supabase/server', () => ({
-  createSupabaseServerClient: async () => ({ auth: { signOut: async () => ({ error: null }) } }),
+  createSupabaseServerClient: async () => ({
+    auth: {
+      signOut: async () => {
+        jar.signOuts += 1
+        return { error: null }
+      },
+    },
+  }),
 }))
 
 const { GET, POST } = await import('./route')
@@ -25,8 +32,10 @@ function deployedAs(vars: Record<string, string>): void {
   for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value)
 }
 
-function request(url: string, method: 'GET' | 'POST'): NextRequest {
-  return new NextRequest(url, { method, headers: { host: new URL(url).host } })
+function request(url: string, method: 'GET' | 'POST', fetchSite?: string): NextRequest {
+  const headers: Record<string, string> = { host: new URL(url).host }
+  if (fetchSite) headers['sec-fetch-site'] = fetchSite
+  return new NextRequest(url, { method, headers })
 }
 
 /** The Set-Cookie lines that clear `name`. */
@@ -35,6 +44,7 @@ function clearsOf(response: Response, name: string): string[] {
 }
 
 beforeEach(() => {
+  jar.signOuts = 0
   jar.cookies = [
     { name: SESSION, value: 'session' },
     { name: ORG_COOKIE, value: 'organisation' },
@@ -82,5 +92,24 @@ describe('sign-out in production', () => {
   it('sends the browser to the dashboard to sign in', async () => {
     const response = await GET(request('https://uwumat9.com/api/auth/signout', 'GET'))
     expect(response.headers.get('location')).toBe('https://dashboard.uwumat9.com/login')
+  })
+
+  it('signs out from our own pages, on either host', async () => {
+    for (const site of ['same-origin', 'same-site', 'none']) {
+      const response = await GET(request('https://dashboard.uwumat9.com/api/auth/signout', 'GET', site))
+      expect(response.headers.get('location'), site).toBe('https://dashboard.uwumat9.com/login')
+      expect(clearsOf(response, SESSION).length, site).toBeGreaterThan(0)
+    }
+    expect(jar.signOuts).toBe(3)
+  })
+
+  it('signs nobody out when a link or a form on another site sends the browser here', async () => {
+    const link = await GET(request('https://dashboard.uwumat9.com/api/auth/signout', 'GET', 'cross-site'))
+    expect(link.headers.get('location')).toBe('https://dashboard.uwumat9.com/overview')
+    expect(link.headers.getSetCookie()).toEqual([])
+    const form = await POST(request('https://dashboard.uwumat9.com/api/auth/signout', 'POST', 'cross-site'))
+    expect(form.status).toBe(403)
+    expect(form.headers.getSetCookie()).toEqual([])
+    expect(jar.signOuts).toBe(0)
   })
 })

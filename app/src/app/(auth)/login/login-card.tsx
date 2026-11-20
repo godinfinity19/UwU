@@ -15,11 +15,26 @@ import { loginAction, type LoginState } from './actions';
 import { Icon } from '@/components/ui/Icon';
 import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
+import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
 
 type Mode = 'password' | 'magic';
 
-export function LoginCard({ supabaseConfigured = true, next }: { supabaseConfigured?: boolean; next?: string }) {
+/**
+ * `google`: whether Supabase Auth takes Google now (the page asked); `notice`: why a sign-in came back here,
+ * already turned into words the reader can act on (`lib/auth/sign-in-errors`).
+ */
+export function LoginCard({
+  supabaseConfigured = true,
+  google = true,
+  notice = null,
+  next,
+}: {
+  supabaseConfigured?: boolean;
+  google?: boolean;
+  notice?: MessageKey | null;
+  next?: string;
+}) {
   const [mode, setMode] = useState<Mode>('password');
   const [state, formAction] = useActionState<LoginState, FormData>(loginAction, null);
   const { flash, setRestState } = useMascot();
@@ -55,11 +70,23 @@ export function LoginCard({ supabaseConfigured = true, next }: { supabaseConfigu
         </p>
       )}
 
-      <div className="mt-5">
-        {/* Primary OAuth — Google Sign-In */}
-        <GoogleOAuthButton labelKey="auth.google.signIn" next={next} />
+      {notice ? (
+        <p
+          role="alert"
+          className="mt-4 flex items-start gap-2.5 rounded-in border border-critical-line bg-critical-wash p-3 text-body leading-relaxed text-critical-ink"
+        >
+          <Icon name="alert" size={17} className="mt-0.5 shrink-0" />
+          <span>{t(notice)}</span>
+        </p>
+      ) : null}
 
-        <AuthDivider textKey="auth.or.signIn" />
+      <div className="mt-5">
+        {google ? (
+          <>
+            <GoogleOAuthButton labelKey="auth.google.signIn" next={next} />
+            <AuthDivider textKey="auth.or.signIn" />
+          </>
+        ) : null}
 
         {/* Mode Switch Tabs (Password vs Magic Link) */}
         <div
