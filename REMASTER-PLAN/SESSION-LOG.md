@@ -9522,3 +9522,33 @@ entries:
       the test can tell.
     evidence: vitest showed 3 failed with the mutation and 172 passed in lib/publishing and lib/tiktok after it.
 ```
+
+## 2026-11-20 · claude/tiktok-drafts · TikTok's scopes on the portal
+
+```yaml
+entries:
+  - kind: mistake
+    what: Asked the owner to add video.upload to the TikTok app when the sandbox already held it.
+    why: >-
+      An older register row said the scope comes locked with the Content Posting API and I read locked as not
+      enabled, then wrote an owner step without opening the portal that was signed in in the built-in browser.
+    evidence: the sandbox's Scopes list reads video.upload, Included in Content Posting API; ISSUES ME-162.
+  - kind: measurement
+    what: Read the sandbox's products and scopes on the portal without changing anything.
+    why: >-
+      The owner's screenshot of Add scopes did not list video.upload, which could mean it was absent or already
+      there; only the app's own page tells which.
+    evidence: user.info.basic, video.publish and video.upload listed; Upload to TikTok enabled by default.
+  - kind: decision
+    what: Advised against adding the other scopes now and recorded them as the owner's request.
+    why: >-
+      TikTok's review guidelines ask apps to request only what they need and to show every selected scope in the
+      demo video, removing the rest or the review is delayed; a scope with no feature behind it cannot be shown.
+    evidence: developers.tiktok.com app review guidelines, read 2026-11-20; ISSUES PRD-35.
+  - kind: rejected
+    what: Adding minis.public.upsert.
+    why: >-
+      It lets an app upload TikTok Minis metadata and code packages, small programs inside TikTok, which the product
+      does not build.
+    evidence: the scope's own line on the portal and TikTok's scopes reference.
+```
