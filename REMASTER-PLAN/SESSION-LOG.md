@@ -9416,3 +9416,78 @@ entries:
       its statuses and what the creator must do afterwards.
     evidence: the upload, get-started and status references at developers.tiktok.com, read 2026-11-20.
 ```
+
+## 2026-11-20 · claude/tiktok-drafts · TikTok drafts to the creator's inbox
+
+```yaml
+entries:
+  - kind: decision
+    what: Built TikTok drafts through the upload mode, the file alone to the creator's inbox.
+    why: >-
+      The owner asked for the TikTok demo to post a draft and for the work to move to TikTok next; TikTok's upload
+      address takes no post fields, so the words, cover and visibility are chosen in the app and the window says so
+      instead of asking for them.
+    evidence: ADR-126; app/src/lib/tiktok/posting.ts sendTikTokDraft; the upload reference at developers.tiktok.com.
+  - kind: rejected
+    what: Refusing a TikTok sign-in that does not grant video.upload.
+    why: >-
+      Direct Post needs only video.publish, so the refusal would turn away an account that can post over a mode it
+      may never use; a draft from such an account fails with scope_not_authorized, read as permission.
+    evidence: app/src/lib/publishing/sign-in/tiktok.ts still checks video.publish only.
+  - kind: rejected
+    what: Following a TikTok draft every minute until the creator posts it.
+    why: >-
+      The creator may take days or never post, and every question spends TikTok's status pace for the token; the
+      inbox status is TikTok's last word on it to the app, so the row becomes draft and is not asked about again.
+    evidence: ISSUES W-122.
+  - kind: decision
+    what: Reused the draft status publications already have instead of adding one.
+    why: >-
+      Migration 0023 already allows draft and every page reads it as done, so no migration is needed; the words
+      differ by platform instead, through stateWords, because Facebook's draft waits on a Page and TikTok's in an
+      inbox.
+    evidence: app/src/app/(dashboard)/workflows/publish/publication-words.ts stateWords; publication-words.test.ts.
+  - kind: decision
+    what: Gave draft a default of false in the schema and let privacy be null for a draft only.
+    why: >-
+      A page loaded before the deploy and a scheduled publication kept before it hold no draft field, and both must
+      still read as posts; a post without a visibility stays refused, by the schema and again by the channel.
+    evidence: app/src/lib/publishing/options/schema.test.ts, three new cases.
+  - kind: measurement
+    what: Seventeen new tests were red first, then the full suite, tsc, lint and the dead-class gate passed.
+    why: >-
+      Each failure was read for its reason before the code was written (sendTikTokDraft not a function, a status
+      read as processing instead of inbox, a scope list without video.upload), so the tests hold the behaviour and
+      not only a shape.
+    evidence: vitest 165 files and 1661 tests; npm run typecheck exit 0; npm run lint clean; check-dead-classes 0 dead.
+  - kind: measurement
+    what: Saw the panel, the cover step and the last step in the design preview, in English at 1440 and in Arabic at 375.
+    why: >-
+      A switch that hides half a panel inside a window that fits its height can break a layout no test sees; at 375
+      the page and the window were exactly as wide as the screen and the note was fully drawn.
+    evidence: scrollWidth 375 for a 375 viewport, the dialog's overflow 0, the note's opacity 1.
+  - kind: deviation
+    what: Did not run the UI gate locally; its two new lines run in CI on the pull request.
+    why: >-
+      The gate needs a build made with the Supabase placeholders and several minutes per group on this machine; the
+      pull request's checks run every face, the two new ones included, before anything merges.
+    evidence: app/scripts/ui-check.mjs PANELS and PUBLISH_FACES gained the TikTok draft lines.
+  - kind: decision
+    what: Recorded that video.upload must be added to the TikTok app before the deploy that asks for it.
+    why: >-
+      TikTok's pages say the app must be approved for the scope; a dialog asking for a scope the app lacks would make
+      every TikTok connect fail, not only drafts, so the owner's portal step comes before the deploy.
+    evidence: ISSUES INF-29; OWNER_TASKS د-٤٧.
+  - kind: mistake
+    what: Clicked the History tab with javascript_tool in the local design preview.
+    why: >-
+      JavaScript reads and the computer tool presses; it slipped once while checking the Arabic window, with no
+      effect beyond the tab opening, and every press after it went through refs.
+    evidence: ISSUES ME-154, where it is merged.
+  - kind: mistake
+    what: A click by coordinates closed the publish window after it had grown shorter.
+    why: >-
+      Turning the draft on fits the window to its content, the Next button had moved up from where the last
+      screenshot showed it, and the click landed on the scrim; the presses after it used refs from find.
+    evidence: ISSUES ME-156, where it is merged.
+```

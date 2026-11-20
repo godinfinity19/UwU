@@ -17,14 +17,15 @@ import { bearer, TIKTOK_API, tiktokCall, tiktokCodeError, tiktokErrorOf } from '
  * client secret, as a form (`code_verifier` is asked of mobile and desktop apps only); an access token that lives 2
  * hours and a refresh token that lives 180 days and is replaced at every renewal, the old one stopping at once; the
  * token revoked at `/v2/oauth/revoke/` when the account is disconnected. Scopes: `user.info.basic` to name the
- * account, `video.publish` to post (Direct Post and the creator's settings).
+ * account, `video.publish` to post (Direct Post and the creator's settings), `video.upload` to leave a draft in the
+ * creator's inbox (ADR-126). Each must be added to the app on TikTok's developer portal before it is asked for here.
  */
 
 export const TIKTOK_AUTHORIZE_URL = 'https://www.tiktok.com/v2/auth/authorize/';
 const TOKEN_URL = `${TIKTOK_API}/v2/oauth/token/`;
 const REVOKE_URL = `${TIKTOK_API}/v2/oauth/revoke/`;
 
-export const TIKTOK_SCOPES = ['user.info.basic', 'video.publish'] as const;
+export const TIKTOK_SCOPES = ['user.info.basic', 'video.publish', 'video.upload'] as const;
 
 export type TikTokApp = { readonly clientKey: string; readonly clientSecret: string };
 

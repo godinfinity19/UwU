@@ -21,7 +21,7 @@ import { UndoButton } from '@/components/ui/UndoButton';
 import { useClipsSource } from './clips-source';
 import type { RunPublishing } from './publish-actions';
 import type { DraftAccount } from './publish/draft';
-import { failureWords, isMoving, MOVING, STATE_TONE } from './publish/publication-words';
+import { failureWords, isMoving, MOVING, STATE_TONE, stateWords } from './publish/publication-words';
 
 /**
  * ── A clip, published to the organisation's accounts ─────────────────────────
@@ -247,7 +247,7 @@ export function ClipWent({ n, publishing }: { n: number; publishing: RunPublishi
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <motion.span key={publication.status} initial={reduce ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING.pop} className="shrink-0">
                       <StatusPill tone={STATE_TONE[publication.status]} live={isMoving(publication.status)}>
-                        {t(`pubstate.${publication.status}`)}
+                        {t(stateWords(publication.status, account?.platform ?? null))}
                       </StatusPill>
                     </motion.span>
                     {publication.status === 'scheduled' ? <WaitingLine publication={publication} name={name} mayCancel={mayPost} onCalledOff={publishing.replace} /> : null}

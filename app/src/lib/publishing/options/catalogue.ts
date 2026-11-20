@@ -107,8 +107,8 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     built('aiLabel'),
     built('partnership'),
     built('schedule'),
-    // a post left in the creator's TikTok inbox to finish there is the upload mode (`video.upload`), not Direct Post
-    soon('draft'),
+    // the upload mode (`video.upload`, ADR-126): the file left in the creator's inbox, finished and posted in TikTok
+    built('draft'),
     absent('earnings'),
   ],
   // the Data API's videos resource (ADR-118); thumbnails, captions, localizations and playlists are their own calls

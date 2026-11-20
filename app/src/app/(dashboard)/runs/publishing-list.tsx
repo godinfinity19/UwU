@@ -16,7 +16,7 @@ import { StatusPill } from '@/components/ui/Pill';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 
 import { videoName } from '@/app/(dashboard)/workflows/clips-details';
-import { failureWords, isMoving, STATE_TONE } from '@/app/(dashboard)/workflows/publish/publication-words';
+import { failureWords, isMoving, STATE_TONE, stateWords } from '@/app/(dashboard)/workflows/publish/publication-words';
 
 import { feedRows, trackOf, type PublishingFeed, type TrackStep } from './publishing-feed';
 
@@ -94,7 +94,7 @@ export function PublishingList({ feed }: { feed: PublishingFeed }) {
                 {/* the badge arrives again each time what it says changes */}
                 <motion.span key={publication.status} initial={reduce ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING.pop} className="shrink-0">
                   <StatusPill tone={STATE_TONE[publication.status]} live={isMoving(publication.status)}>
-                    {t(`pubstate.${publication.status}`)}
+                    {t(stateWords(publication.status, account?.platform ?? null))}
                   </StatusPill>
                 </motion.span>
                 <span className="shrink-0 text-xs tabular-nums text-ink-600 sm:min-w-[7rem] sm:text-end">

@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { tiktokChunkPlan, tiktokPostBody, isTikTokUpload } = await import('./posting');
+const { tiktokChunkPlan, tiktokPostBody, tiktokDraftBody, isTikTokUpload } = await import('./posting');
 
 /**
- * How a clip goes to TikTok (ADR-118), against the media transfer guide's own rules (read 2026-11-18): chunks of 5 to
- * 64 MB sent in order, the count rounded down so the last chunk takes what is left (up to 128 MB), a file under 5 MB
- * sent whole; the post's fields as the Direct Post reference names them; and an upload address that is TikTok's.
+ * How a clip goes to TikTok (ADR-118, ADR-126), against the media transfer guide's own rules (read 2026-11-18): chunks
+ * of 5 to 64 MB sent in order, the count rounded down so the last chunk takes what is left (up to 128 MB), a file
+ * under 5 MB sent whole; the post's fields as the Direct Post reference names them; a draft for the creator's inbox
+ * with the file alone, as the upload reference takes it; and an upload address that is TikTok's.
  */
 
 const MIB = 1024 * 1024;
@@ -81,6 +82,14 @@ describe('tiktokPostBody', () => {
     );
     expect(body.post_info).not.toHaveProperty('video_cover_timestamp_ms');
     expect(body.post_info).toMatchObject({ is_aigc: true });
+  });
+});
+
+describe('tiktokDraftBody', () => {
+  it('sends the file alone: the creator writes the post in TikTok, from the draft in the inbox', () => {
+    expect(tiktokDraftBody({ chunkSize: 10 * MIB, sizes: [10_485_760, 20_081_340] })).toEqual({
+      source_info: { source: 'FILE_UPLOAD', video_size: 30_567_100, chunk_size: 10 * MIB, total_chunk_count: 2 },
+    });
   });
 });
 

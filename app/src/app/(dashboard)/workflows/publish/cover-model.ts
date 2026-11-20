@@ -98,7 +98,8 @@ export function willHavePicture(platform: CoverPlatform, covers: Covers, hasPrev
 
 /**
  * What the window says of a platform's cover, as one word the page has a sentence for: its own, the shared one, what
- * it falls back to and why, or that this window does not choose it.
+ * it falls back to and why, that it is chosen in the platform's own app where the post is finished this time (a
+ * TikTok draft, ADR-126), or that this window does not choose it.
  */
 export type CoverSaying =
   | `own.${CoverPick['mode']}`
@@ -106,10 +107,12 @@ export type CoverSaying =
   | 'firstFrame'
   | 'needsPicture'
   | 'momentOnly'
+  | 'inApp'
   | 'soon'
   | 'none';
 
-export function coverSaying(platform: PublishingPlatform, covers: Covers, hasPreview: boolean): CoverSaying {
+export function coverSaying(platform: PublishingPlatform, covers: Covers, hasPreview: boolean, finishedInApp = false): CoverSaying {
+  if (finishedInApp) return 'inApp';
   if (!isCoverPlatform(platform)) return coverTaking(platform) === 'soon' ? 'soon' : 'none';
   const { pick, from } = resolveCover(platform, covers, hasPreview);
   if (from !== 'fallback') return `${from}.${pick.mode}`;

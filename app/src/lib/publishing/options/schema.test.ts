@@ -64,3 +64,34 @@ describe('what the publish window sends, as the server reads it', () => {
     expect(publishRequestSchema.safeParse(input).success).toBe(false);
   });
 });
+
+describe('a TikTok post or draft, as the server reads it (ADR-118, ADR-126)', () => {
+  // as a page loaded before drafts existed sends it, and as a publication kept before then holds it
+  const tiktokBefore = {
+    caption: 'Fresh bread',
+    hashtags: ['bakery'],
+    privacy: 'PUBLIC_TO_EVERYONE',
+    allowComments: false,
+    allowDuet: false,
+    allowStitch: false,
+    coverAtMs: null,
+    brandContent: false,
+    brandOrganic: false,
+    aiLabel: false,
+  };
+  const withTikTok = (tiktok: Record<string, unknown>) => ({ ...request, facebook: null, instagram: null, tiktok });
+
+  it('reads a post sent before drafts existed as a post, not a draft', () => {
+    const parsed = publishRequestSchema.safeParse(withTikTok(tiktokBefore));
+    expect(parsed.success && parsed.data.tiktok?.draft).toBe(false);
+  });
+
+  it('takes a draft for the creator’s inbox with no visibility: the creator chooses it in TikTok', () => {
+    const parsed = publishRequestSchema.safeParse(withTikTok({ ...tiktokBefore, draft: true, privacy: null }));
+    expect(parsed.success && parsed.data.tiktok).toMatchObject({ draft: true, privacy: null });
+  });
+
+  it('refuses a post with no visibility: TikTok gives the choice no default', () => {
+    expect(publishRequestSchema.safeParse(withTikTok({ ...tiktokBefore, draft: false, privacy: null })).success).toBe(false);
+  });
+});

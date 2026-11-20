@@ -69,6 +69,12 @@ describe('one cover for the clip, as far as each platform takes it', () => {
     expect(coverSaying('snapchat', covers, true)).toBe('none');
     expect(coverSaying('x', covers, true)).toBe('none');
   });
+
+  it('says a platform whose post is finished in its own app chooses its cover there, whatever was chosen here', () => {
+    const covers = shared({ mode: 'frame', atMs: 4200, image: null });
+    expect(coverSaying('tiktok', covers, true, true)).toBe('inApp');
+    expect(coverSaying('tiktok', covers, true)).toBe('shared.frame');
+  });
 });
 
 describe('whether a Pin will have its cover when it is sent', () => {

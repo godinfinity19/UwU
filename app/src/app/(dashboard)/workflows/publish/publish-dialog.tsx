@@ -34,6 +34,7 @@ import {
   defaultTikTok,
   defaultX,
   defaultYouTube,
+  finishedInApp,
   tiktokProblem,
   type DraftAccount,
   type WhenDraft,
@@ -471,7 +472,7 @@ export function PublishDialog({
                 }}
               />
             ) : step === 'cover' ? (
-              <CoverStep accounts={going} covers={covers} onCovers={onCovers} seconds={seconds} hasPreview={hasPreview} preview={handle} />
+              <CoverStep accounts={going} covers={covers} onCovers={onCovers} seconds={seconds} hasPreview={hasPreview} preview={handle} inApp={finishedInApp(drafts)} />
             ) : (
               <div className="flex flex-col gap-5">
                 <Destinations accounts={accounts} chosen={chosen} view={view} onView={show} panelId={panelId} />

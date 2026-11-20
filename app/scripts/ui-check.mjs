@@ -198,7 +198,7 @@ function pageUrls(locale) {
  * `hold` is held down, not clicked (`pressControl`).
  *
  * @typedef {{ name: string, page: string, over?: boolean, tab?: () => Locate, type?: () => { into: Locate, text: string }, before?: (l: 'en' | 'ar') => Locate, trigger: (l: 'en' | 'ar') => Locate, inside?: (l: 'en' | 'ar') => Locate[], returnsTo?: (l: 'en' | 'ar') => Locate }} DialogCheck
- * @typedef {{ role?: 'button' | 'menuitem', name?: string, exact?: boolean, expanded?: boolean, css?: string, hold?: boolean }} Locate
+ * @typedef {{ role?: 'button' | 'menuitem' | 'switch', name?: string, exact?: boolean, expanded?: boolean, css?: string, hold?: boolean }} Locate
  */
 
 /** @param {'en' | 'ar'} l */
@@ -217,13 +217,17 @@ const nextStep = (l) => ({ name: label(l, 'pub.step.next'), exact: true });
 const coverWay = (l, key) => ({ css: `[role="dialog"] label:has-text("${label(l, key)}")` });
 /** The publish window's one held control (ADR-124): the press that sends the clip, kept down until it fills. */
 const publishAll = () => ({ css: '[role="dialog"] button[data-hold]', hold: true });
+/** TikTok's account turned on and its post turned into a draft for the creator's inbox (ADR-126). @param {'en' | 'ar'} l */
+const tiktokDraft = (l) => [platformTab('TikTok'), publishHere(), { role: /** @type {const} */ ('switch'), name: label(l, 'pub.tiktok.draft'), exact: true }];
 /**
  * Each platform's panel in the publish window, which the window does not show first: Instagram's is on in the
- * fixture's choice; the others are turned on so their fields are measured (ADR-117…ADR-120).
+ * fixture's choice; the others are turned on so their fields are measured (ADR-117…ADR-120), and TikTok's again as a
+ * draft, the panel's other face (ADR-126).
  */
 const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
   ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
+  { platform: 'TikTok, as a draft', inside: tiktokDraft },
 ];
 /**
  * The publish window's other faces (ADR-122), each measured as it stands: its one "Connect" opened, the cover step
@@ -239,6 +243,8 @@ const PUBLISH_FACES = [
   },
   { face: 'a picture as the cover', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.upload')] },
   { face: 'the last step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l)] },
+  // a TikTok draft names where its words and cover are chosen, and how the creator finishes it (ADR-126)
+  { face: 'the last step, with a TikTok draft', inside: (/** @type {'en' | 'ar'} */ l) => [...tiktokDraft(l), nextStep(l), nextStep(l)] },
   { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l), publishAll()] },
 ];
 /** @type {DialogCheck[]} */

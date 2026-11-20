@@ -55,9 +55,10 @@ export type WhenDraft = { readonly mode: 'now' } | { readonly mode: 'schedule'; 
 /**
  * A TikTok post as the window holds it. TikTok's content sharing guidelines: no visibility until the person chooses
  * one, every interaction off until it is turned on, and the commercial disclosure as a switch of its own with what it
- * discloses under it (sent only while the switch is on).
+ * discloses under it (sent only while the switch is on). Turned into a draft for the creator's inbox (ADR-126), it
+ * keeps what was typed for a post, so turning the draft off again brings it back, and sends none of it.
  */
-export type TikTokDraft = Omit<TikTokOptions, 'privacy'> & { readonly privacy: TikTokPrivacy | null; readonly disclose: boolean };
+export type TikTokDraft = TikTokOptions & { readonly disclose: boolean };
 
 export type Draft = {
   /** the accounts turned on, in the order they were */
@@ -112,7 +113,16 @@ export function defaultTikTok(): TikTokDraft {
     brandContent: false,
     brandOrganic: false,
     aiLabel: false,
+    draft: false,
   };
+}
+
+/**
+ * The platforms whose post is finished in their own app this time, so the window sends them neither words nor a
+ * cover: TikTok while its post is a draft for the creator's inbox (ADR-126).
+ */
+export function finishedInApp(drafts: { readonly tiktok: TikTokDraft }): readonly PublishingPlatform[] {
+  return drafts.tiktok.draft ? ['tiktok'] : [];
 }
 
 /** How long an A/B test runs, each with its words (`pub.dur.*`): Meta takes thirty minutes to a week. */
@@ -231,6 +241,8 @@ export function tiktokCount(options: TikTokDraft): number {
 
 /** Why a TikTok post cannot be sent as it is, or null when it can: TikTok asks for each of these before a post. */
 export function tiktokProblem(options: TikTokDraft): Problem | null {
+  // a draft goes with the file alone: what a post asks for is chosen in TikTok
+  if (options.draft) return null;
   if (options.privacy === null) return { key: 'pub.window.tiktokPrivacy' };
   if (options.disclose && !options.brandContent && !options.brandOrganic) return { key: 'pub.window.tiktokDisclose' };
   if (options.disclose && options.brandContent && options.privacy === 'SELF_ONLY') return { key: 'pub.window.tiktokBrandPrivate' };
@@ -284,7 +296,7 @@ export function pinterestProblem(options: PinterestOptions, context: PinContext)
   return over ? overLimit('Pinterest') : null;
 }
 
-/** The TikTok options a draft sends: its visibility as chosen, and what the disclosure says only while it is on. */
+/** The TikTok options a post sends: its visibility as chosen, and what the disclosure says only while it is on. */
 function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOptions {
   return {
     caption: draft.caption,
@@ -297,7 +309,29 @@ function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOpti
     brandContent: draft.disclose && draft.brandContent,
     brandOrganic: draft.disclose && draft.brandOrganic,
     aiLabel: draft.aiLabel,
+    draft: false,
   };
+}
+
+/** A draft for the creator's inbox as it is sent: the file alone, nothing typed for a post going with it. */
+const TIKTOK_INBOX_DRAFT: TikTokOptions = {
+  caption: '',
+  hashtags: [],
+  privacy: null,
+  allowComments: false,
+  allowDuet: false,
+  allowStitch: false,
+  coverAtMs: null,
+  brandContent: false,
+  brandOrganic: false,
+  aiLabel: false,
+  draft: true,
+};
+
+/** What TikTok is sent: a draft as the file alone, a post once the person has chosen who can watch it. */
+function tiktokRequestOf(draft: TikTokDraft): TikTokOptions | null {
+  if (draft.draft) return TIKTOK_INBOX_DRAFT;
+  return draft.privacy === null ? null : tiktokOptionsOf(draft, draft.privacy);
 }
 
 // ── time ─────────────────────────────────────────────────────────────────────
@@ -367,8 +401,7 @@ export function buildRequest(
   if (typeof when === 'string') return { ok: false, key: when };
   // YouTube publishes a scheduled video as public at its time: the window says so, and sends what YouTube will do
   const youtube = on.has('youtube') ? { ...draft.youtube, title: draft.youtube.title.trim(), privacy: when.mode === 'schedule' ? 'public' : draft.youtube.privacy } : null;
-  const privacy = draft.tiktok.privacy;
-  const tiktok = on.has('tiktok') && privacy !== null ? tiktokOptionsOf(draft.tiktok, privacy) : null;
+  const tiktok = on.has('tiktok') ? tiktokRequestOf(draft.tiktok) : null;
   // a Story carries no words: none are sent for it
   const snapchat = on.has('snapchat') ? (draft.snapchat.kind === 'story' ? { ...draft.snapchat, description: '', hashtags: [] } : draft.snapchat) : null;
   const x = on.has('x') ? draft.x : null;

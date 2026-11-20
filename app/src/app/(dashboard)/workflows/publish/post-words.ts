@@ -7,9 +7,10 @@ import type { TikTokDraft } from './draft';
  * ── The words a post is shown with, on each platform (ADR-122) ───────────────
  *
  * One answer for the window's preview and its last step: the line a viewer reads first on each platform, and the
- * hashtags that go with it. A Facebook Reel and a Pin lead with their title when they have one; a Story carries no
- * words; YouTube shows a video's title, and its tags are for search, never shown. Pure and client-safe, typed over
- * every platform an account can be kept for: a new one does not compile without its own.
+ * hashtags that go with it. A Facebook Reel and a Pin lead with their title when they have one; a Story and a TikTok
+ * draft carry no words (a draft's are written in TikTok); YouTube shows a video's title, and its tags are for search,
+ * never shown. Pure and client-safe, typed over every platform an account can be kept for: a new one does not compile
+ * without its own.
  */
 
 export type PostDrafts = {
@@ -30,7 +31,7 @@ const WORDS: { readonly [P in PublishingPlatform]: (drafts: PostDrafts) => PostW
   facebook: ({ facebook }) => ({ words: facebook.title || facebook.description, tags: facebook.hashtags }),
   instagram: ({ instagram }) => ({ words: instagram.caption, tags: instagram.hashtags }),
   youtube: ({ youtube }) => ({ words: youtube.title, tags: NONE }),
-  tiktok: ({ tiktok }) => ({ words: tiktok.caption, tags: tiktok.hashtags }),
+  tiktok: ({ tiktok }) => (tiktok.draft ? { words: '', tags: NONE } : { words: tiktok.caption, tags: tiktok.hashtags }),
   snapchat: ({ snapchat }) => (snapchat.kind === 'spotlight' ? { words: snapchat.description, tags: snapchat.hashtags } : { words: '', tags: NONE }),
   x: ({ x }) => ({ words: x.text, tags: x.hashtags }),
   pinterest: ({ pinterest }) => ({ words: pinterest.title || pinterest.description, tags: pinterest.hashtags }),
