@@ -16,7 +16,8 @@
  * It checks six kinds of lie:
  *   1. SILENCE    — code moved, the memory files did not.
  *   2. BAD MATH   — the header claims counts that do not match the rows below it.
- *   3. STALE MAP  — the Graphify graph was built from an older commit.
+ *   3. STALE MAP  — the Graphify graph was built from code that has changed since
+ *                   (scripts/graph-stamp.mjs: a docs-only commit changes none of it).
  *   4. FAKE DATE  — "last updated" says today but nothing was actually edited.
  *   5. DIRTY TREE — code edited with no memory file touched (advisory).
  *   6. UNREADABLE — a session block the outside journal could not parse
@@ -34,6 +35,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { graphedFiles } from './graph-stamp.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -151,12 +153,21 @@ function checkGraph() {
   const head = git('rev-parse HEAD')
   const built = m[1]
   if (head.startsWith(built) || built.startsWith(head.slice(0, built.length))) return
+  // `cat-file -t`, not `rev-parse <sha>^{commit}`: on Windows the shell is cmd.exe, where a caret escapes
+  if (git(`cat-file -t ${built}`) !== 'commit') {
+    return add('FAIL', 'Graphify — كوميت البناء مش في الريبو ده', `الرسم مبنيّ من ${built}، والكوميت ده مش موجود هنا.`, 'graphify update .')
+  }
 
+  // the snapshot the graph was built from against the one checked out, in the files `graphify update` reads: a commit
+  // of memory files, docs or pictures leaves it nothing to write, so its stamp could never reach that commit (ISSUES §3),
+  // and a merge of code the graph already read changes none of them
+  const changed = graphedFiles(git(`diff --name-only ${built} HEAD`).split('\n').filter(Boolean))
+  if (changed.length === 0) return
   const behind = git(`rev-list ${built}..HEAD`).split('\n').filter(Boolean).length
   add(
     behind > 0 ? 'FAIL' : 'WARN',
     `Graphify متأخّر بـ${behind} كوميت`,
-    `الرسم مبنيّ من ${built} · الرأس ${head.slice(0, 8)}`,
+    `الرسم مبنيّ من ${built} · الرأس ${head.slice(0, 8)} · ${changed.length} ملف كود اتغيّر:\n     ${changed.slice(0, 5).join('\n     ')}${changed.length > 5 ? `\n     … و${changed.length - 5} غيرها` : ''}`,
     'graphify update .  (تزايدي · بلا تكلفة API)',
   )
 }

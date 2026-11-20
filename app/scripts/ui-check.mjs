@@ -11,7 +11,8 @@
  *            public page, the sign-in pages and the 404 — in English and
  *            Arabic, at 1440, 1024, 768 and 390 px: axe-core finds nothing,
  *            nothing is wider than the viewport, no two controls cover each
- *            other, nothing is logged as an error.
+ *            other, every row of logos draws them at one size, nothing is
+ *            logged as an error.
  *   dialogs  every dialog the preview can open, in both languages: focus is
  *            inside it once it shows, axe finds nothing with it open, Tab
  *            and Shift+Tab never leave it past either of its ends, and
@@ -830,6 +831,35 @@ async function fadingGlass(page) {
   });
 }
 
+/** How far apart the drawn areas in one row of logos may be: rounding to whole pixels moves a small logo by a few percent. */
+const LOGO_AREA_SPREAD = 1.1;
+
+/**
+ * Every row of logos marked `data-equal-logos` draws them at one area (ADR-124, ADR-125). The sizing arithmetic has a
+ * unit test; what it cannot see is a page squeezing one logo at some width, as the partners wall's cells did to
+ * Anthropic's at 390 (`ME-153`). An image the page hides draws nothing and is left out.
+ * @param {import('playwright-core').Page} page
+ */
+function unequalLogos(page) {
+  return page.evaluate((spread) => {
+    /** @type {string[]} */
+    const found = [];
+    for (const row of document.querySelectorAll('[data-equal-logos]')) {
+      const logos = [...row.querySelectorAll('img')]
+        .map((img) => {
+          const box = img.getBoundingClientRect();
+          return { name: img.getAttribute('alt') || img.getAttribute('src') || 'a logo', area: box.width * box.height };
+        })
+        .filter((logo) => logo.area > 0);
+      if (logos.length < 2) continue;
+      const least = logos.reduce((a, b) => (b.area < a.area ? b : a));
+      const most = logos.reduce((a, b) => (b.area > a.area ? b : a));
+      if (most.area / least.area > spread) found.push(`a row of logos is not one size: ${most.name} draws ${Math.round(most.area)} px² and ${least.name} ${Math.round(least.area)} px²`);
+    }
+    return found;
+  }, LOGO_AREA_SPREAD);
+}
+
 /** @param {import('playwright-core').Page} page @param {Locate} spec */
 function locate(page, spec) {
   if (spec.css) return page.locator(spec.css).filter({ visible: true }).first();
@@ -1144,7 +1174,7 @@ async function checkPages(browser) {
             await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: NAVIGATION_TIMEOUT_MS });
             const unsettled = await revealAll(page);
             const logged = path === NOT_FOUND_PATH ? errors.filter((e) => !/status of 404/.test(e)) : errors;
-            const findings = [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
+            const findings = [...unsettled, ...(await axeFindings(page)), ...(await overflow(page)), ...(await collisions(page)), ...(await unequalLogos(page)), ...(await strandedGlass(page)), ...(await fadingGlass(page)), ...logged];
             for (const finding of findings) failures.push(`${path} [${locale} ${width}] ${finding}`);
           } catch (error) {
             failures.push(`${path} [${locale} ${width}] did not load: ${String(error).split('\n')[0]}`);

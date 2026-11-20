@@ -9125,3 +9125,140 @@ entries:
       small; both are measured from the drawing now.
     evidence: ISSUES ME-153.
 ```
+
+## 2026-11-19 · claude/production-496fab9 · The partners wall merged and deployed at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: Waited for the last check on pull request 42 before merging, then merged 41 and 42 with merge commits and started the Deploy workflow on main.
+    why: >-
+      The owner answered «ادمج وانشر» while verify was still running on 42; a merge with a check unfinished could put a
+      failing gate on main, and 41's two commits were already inside 42, so the second merge could not conflict.
+    evidence: gh pr checks 42 all pass on 9f95aba; merge commits b933d6e and 496fab9; Deploy run 44489278907.
+  - kind: measurement
+    what: The Deploy run uploaded the Worker and its triggers and failed at the routes, and the manual smoke passed, the partners wall measured on production.
+    why: >-
+      INF-19 for the eleventh time. The health commit on both hosts, the eight cells without the registry record in both
+      languages, and the logo areas read in a browser on the live site are what prove the bundle serves the new page.
+    evidence: /api/health 496fab9 on both hosts; /partners HTML; areas 3577 to 3623 px² on uwumat9.com; W-119 seen a third time.
+  - kind: decision
+    what: Added a check to the UI gate that holds every row of logos marked data-equal-logos to one drawn area, on the records branch.
+    why: >-
+      The unit test of the sizing arithmetic stayed green while the wall's cells squeezed Anthropic at 390; only a
+      rendered measurement sees that. It is also the real code change that lets the graph's stamp reach the records
+      commit (ISSUES §3), which is said here rather than left implied.
+    evidence: unequalLogos in app/scripts/ui-check.mjs; data-equal-logos on the band's track and the wall; commit 5e62a98.
+  - kind: measurement
+    what: The new check went red on exactly the squeeze found by hand when the old padding was put back, and green with the padding as shipped.
+    why: >-
+      A check that cannot fail on the fault it names guards nothing; it was run at 390 against a build with the padding
+      reverted before it was trusted, then on every width against the shipped padding.
+    evidence: pages at 390 with px-6, 146 checked, 2 findings (ClickHouse 2038 px², Anthropic 1797 px², en and ar); pages at all widths, 584 checked, 0 findings.
+```
+
+## 2026-11-19 · claude/production-496fab9 · The registry record stays off the site, and a docs-only commit no longer stops a push
+
+```yaml
+entries:
+  - kind: decision
+    what: The company's registry record stays off the site, on no page and not on the legal centre.
+    why: >-
+      The owner answered «لأ، سيبهم» when asked whether its entity number and registered address, removed from the
+      partners page's opening, should go on the legal centre.
+    evidence: the next-step box's question and his answer; ROADMAP and ADR-125's update line.
+  - kind: decision
+    what: Changed memory-check to compare only the code files between the commit the graph was built from and HEAD.
+    why: >-
+      Recording that one decision is a docs-only commit, and graphify update reads code only, so it writes nothing for
+      such a commit and its stamp can never reach it; the old rule counted every commit and stopped the push on a graph
+      that was current. The trap had been written down five times and worked around with real code changes each time.
+    evidence: scripts/graph-stamp.mjs and its 3 tests; checkGraph in scripts/memory-check.mjs.
+  - kind: rejected
+    what: Leaving the records commit unpushed until the next code commit, or adding a code change only to move the stamp.
+    why: >-
+      An unpushed commit can be lost to another session, and a change made to satisfy the gate rather than the code is
+      the evidence-hiding the trap's own row warns against; the gate itself was answering the wrong question.
+    evidence: ISSUES §3 rows on graphify and on unpushed commits.
+  - kind: measurement
+    what: On this branch's history the records commit changes no code file and the merge of 42 changes nothing, while the gate-check commit changes two.
+    why: >-
+      The rule was checked against commits the old check had called behind, and against one it must still stop on,
+      before it was trusted.
+    evidence: graph-stamp-proof.mjs on 5e62a98..0e03c4a (0 of 4), 9f95aba..496fab9 (0 of 0), 496fab9..5e62a98 (2 of 6).
+```
+
+## 2026-11-19 · claude/production-496fab9 · The stray folder stays, and the first docs-only push under the new rule
+
+```yaml
+entries:
+  - kind: decision
+    what: The stray impeccable folder at the root of C stays where it is.
+    why: >-
+      The owner answered «سيبه» after being told what it is, that deleting it breaks nothing and that keeping it costs
+      only 23 MB; nothing is deleted without his word, and he kept it.
+    evidence: the next-step box's question and his answer; ISSUES ME-150; ROADMAP.
+  - kind: measurement
+    what: This records commit was pushed without running graphify after it, with the graph's stamp one commit behind.
+    why: >-
+      It is the first docs-only commit under the new memory-check rule, so it is the live test of that rule; the code
+      the graph reads has not changed since its stamp, and the pre-push gate let it through.
+    evidence: GRAPH_REPORT stamp 961e765b; memory-check --strict in pre-push passing on this commit.
+```
+
+## 2026-11-19 · claude/production-496fab9 · YouTube and TikTok sign in on production, on apps in the company's name
+
+```yaml
+entries:
+  - kind: decision
+    what: Created a dedicated Google Cloud project, UwU Technologies, under the Support-org organization instead of reusing My First Project.
+    why: >-
+      Both existing projects were empty defaults and one was tied to the free-trial billing account; a project of its
+      own under the company's organization belongs to the company and carries no billing, and the YouTube Data API is
+      free by quota.
+    evidence: the Manage resources listing; project uwu-technologies, number 764680109079, with no billing section.
+  - kind: decision
+    what: Pushed the Google app to production and had its branding verified, leaving data-access verification for later.
+    why: >-
+      The owner asked for the app to be published with its details, the logo and the company's name, and In production
+      also keeps refresh tokens from expiring after 7 days; data-access verification needs a video of a real upload,
+      which he deferred.
+    evidence: Audience shows In production; Verification Center shows the branding verified and shown and the data access not verified.
+  - kind: rejected
+    what: Search Console's automatic verification through Cloudflare.
+    why: >-
+      It authorizes Google on the Cloudflare DNS account; a TXT record added by the owner proves the same ownership and
+      grants nothing.
+    evidence: Search Console offered Start verification for Cloudflare.com; the Any DNS provider record was used and verified.
+  - kind: decision
+    what: Left pressing Create on the OAuth client, copying its secret and setting every Worker secret to the owner, and read no page while he did.
+    why: >-
+      Google shows a client secret once on screen, so pressing Create myself would have put it into the conversation;
+      no secret value passes through me, and the browser's pages are read again only after a reload masks them.
+    evidence: the client page afterwards shows its name, type and redirect URI; wrangler secret list shows names only.
+  - kind: decision
+    what: Registered the TikTok app under a new developer organization, UwU Technologies, rather than the individual account.
+    why: >-
+      TikTok calls an individually owned app not recommended for real integrations, and moving one to an organization
+      later is irreversible; an organization needs only a name.
+    evidence: organization 7709881752046584840 and app 7709865048977950727; Roles and Access shows the Support account as Org owner.
+  - kind: decision
+    what: Put the TikTok sandbox's credentials on the Worker and connected through the sandbox.
+    why: >-
+      The portal saves the production version only with its icon, verified addresses, the usage text and a demo video,
+      and a never-approved app must record that video from a sandbox; the sandbox needed only the icon.
+    evidence: Save on production listed six errors including the video; Apply changes on the sandbox listed only the icon.
+  - kind: mistake
+    what: Clicked a button on TikTok's portal with javascript_tool instead of the browser's own tools.
+    why: >-
+      The JavaScript tool is for reading only; I used it once to open the Create Sandbox window after a coordinate click
+      showed no result. It only opened the window, and the network afterwards held two create requests for the one
+      sandbox the portal lists.
+    evidence: ISSUES ME-154.
+  - kind: measurement
+    what: Both connections were read from production's database without the token columns.
+    why: >-
+      A connection a page shows is a claim; the row with its status, its error and whether it holds a refresh token is
+      the measurement, and the first read came before the owner had finished, so it was read again.
+    evidence: publishing_accounts with youtube connected at 15:21:03 UTC with a refresh token, and tiktok connected at 15:21:18 UTC with a refresh token valid to 2027-11-19.
+```

@@ -90,7 +90,7 @@ export function PartnerBand({ label }: { label: string }) {
           <li key={partner.id}>{partner.name}</li>
         ))}
       </ul>
-      <div aria-hidden className="partner-band-track flex w-max">
+      <div aria-hidden data-equal-logos="" className="partner-band-track flex w-max">
         {[0, 1].map((copy) => (
           <div key={copy} className="partner-band-run flex shrink-0">
             {PARTNERS.map((partner) => {
@@ -133,7 +133,7 @@ export function PartnerWall({ label }: { label: string }) {
   const copy = siteCopy(locale).partners;
   return (
     <div className="overflow-hidden border-y border-ink-900/[0.08]">
-      <ul aria-label={label} className="-mb-px -me-px grid grid-cols-2 lg:grid-cols-4">
+      <ul aria-label={label} data-equal-logos="" className="-mb-px -me-px grid grid-cols-2 lg:grid-cols-4">
         {PARTNERS.map((partner) => {
           const size = wallSize(partner.logo);
           return (
