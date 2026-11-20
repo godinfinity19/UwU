@@ -40,7 +40,7 @@ interface without touching the core.
 
 **NOW (2026-11-20, noon): 📥 a TikTok post can go as a draft to the creator's inbox (ADR-126), on the branch `claude/tiktok-drafts`.** Production still runs `496fab9`; nothing is pushed.
 - **Built:** the TikTok panel's first switch, "Send as a draft to the TikTok inbox": the clip goes with the file alone through TikTok's upload mode (`video.upload`), TikTok sends the account a notification, and the creator writes the words, chooses the cover and who can watch, and posts in the app. The publication reads "In the TikTok inbox" once it is there, and is not followed after (`W-122`).
-- **Checked:** 17 new tests red first; the full suite (165 files, 1661 tests), `tsc`, lint and the dead-class gate green; the panel, the cover step and the last step seen on the build, in English at 1440 and in Arabic at 375. The UI gate's two new lines run in CI.
+- **Checked:** 18 new tests red first (the scheduled draft's by breaking the channel once); the full suite (165 files, 1662 tests), `tsc`, lint and the dead-class gate green; the panel, the cover step and the last step seen on the build, in English at 1440 and in Arabic at 375. The UI gate's two new lines run in CI.
 - **Before the deploy, his step:** add `video.upload` to the TikTok sandbox's scopes, or every TikTok connect fails (`INF-29`, `OWNER_TASKS` د-٤٧); then the deploy at his word, his account connected again, and a draft from the sandbox for his demo video (د-٤٤).
 
 **Before it (2026-11-20, morning): 🎬 the video for Google's verification is recorded, and the first real YouTube upload from production went up, Unlisted.** Production still runs `496fab9`; no code changed.

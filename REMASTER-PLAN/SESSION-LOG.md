@@ -9491,3 +9491,34 @@ entries:
       screenshot showed it, and the click landed on the scrim; the presses after it used refs from find.
     evidence: ISSUES ME-156, where it is merged.
 ```
+
+## 2026-11-20 · claude/tiktok-drafts · the push gate and the graph's stamp
+
+```yaml
+entries:
+  - kind: mistake
+    what: Ran graphify update before the drafts commit, so the push gate stopped the pull request.
+    why: >-
+      The graph was built from the working tree while HEAD was still 7c3df21; graphify writes nothing when the
+      topology has not changed, so its stamp could not move to the new commit. ISSUES §3 says to run it after the
+      commit, and the lesson was already written as ME-129.
+    evidence: memory-check failed with the graph built from 7c3df21 and HEAD 0d9b8f9; ISSUES ME-129, where it is merged.
+  - kind: rejected
+    what: Deleting GRAPH_REPORT.md or editing its stamp by hand to let the push through.
+    why: >-
+      Either one turns the gate's failure into a pass by hiding the evidence instead of making the graph current,
+      which ISSUES §3 forbids by name.
+    evidence: ISSUES §3, the row on graphify and the push gate.
+  - kind: decision
+    what: Cleared it with code that was owed anyway, then graphify after the commit.
+    why: >-
+      The two TikTok sends ended with the same two lines, now one settledSend, and the scheduled draft's path had no
+      test; both are real changes the graph reads, which is the way §3 gives.
+    evidence: app/src/lib/publishing/channels/tiktok.ts settledSend; publisher.test.ts, the scheduled draft.
+  - kind: measurement
+    what: The scheduled draft's test failed once the channel was made to send every draft as a post, and passed again after.
+    why: >-
+      It describes a path that already worked, so it could not be red first by itself; breaking the code once shows
+      the test can tell.
+    evidence: vitest showed 3 failed with the mutation and 172 passed in lib/publishing and lib/tiktok after it.
+```

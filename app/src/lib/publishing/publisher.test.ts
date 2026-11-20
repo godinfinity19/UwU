@@ -450,6 +450,17 @@ describe('a clip on TikTok', () => {
     expect(rows()[0]).toMatchObject({ status: 'processing', container_id: 'v_inbox_file~v2-1.9', external_id: null, caption: '' });
   });
 
+  it('holds a draft for later with the control plane, then sends it to the inbox from its kept choices', async () => {
+    const later = delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, tiktok: tiktokChoices({ draft: true, privacy: null }) });
+    expect(await publishTo(who, tiktokAccount, clip, later, NOW)).toEqual({ accountId: CREATOR, status: 'scheduled', key: null });
+    expect(rows()[0]).toMatchObject({ status: 'scheduled', caption: '', options: { tiktok: { draft: true, privacy: null } } });
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'processing' });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+    expect(state.tiktok.sendTikTokDraft).toHaveBeenCalledTimes(1);
+    expect(rows()[0]).toMatchObject({ status: 'processing', container_id: 'v_inbox_file~v2-1.9' });
+  });
+
   it('refuses a draft longer than the account may post before the clip is opened', async () => {
     state.tiktok.readTikTokCreator.mockResolvedValueOnce(creatorAllows({ maxSeconds: 60 }));
 

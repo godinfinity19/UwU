@@ -8,7 +8,7 @@ import { withHashtags } from '../options/compose';
 import type { TikTokPrivacy } from '../options/limits';
 import { tiktokOptionsSchema } from '../options/schema';
 import type { TikTokOptions } from '../options/types';
-import { platformErrorKey, platformLogLine } from '../platform-error';
+import { platformErrorKey, platformLogLine, type PlatformResult } from '../platform-error';
 import { settlePublication } from '../publications';
 
 import { iso, keptUnder, ONCE_A_MINUTE_MS, openClip, refused, restedFor, unread } from './shared';
@@ -62,9 +62,15 @@ async function creatorFor({ orgId, account, clip }: SendStep): Promise<TikTokCre
   return clip.seconds !== null && maxSeconds !== null && clip.seconds > maxSeconds ? 'pub.err.tooLong' : creator;
 }
 
+/** What a send to TikTok comes to, a post's or a draft's: refused in our words, or processing under the id to follow it by. */
+async function settledSend({ orgId, account, settle }: SendStep, sent: PlatformResult<{ readonly publishId: string }>): Promise<PublishOutcome> {
+  if (!sent.ok) return refused(orgId, account, sent.error, settle);
+  return settle('processing', null, { container_id: sent.value.publishId });
+}
+
 /** The clip posted, once the creator's settings as they are now allow what was chosen. */
 async function post(step: SendStep, options: TikTokOptions, words: string): Promise<PublishOutcome> {
-  const { orgId, account, clip, settle } = step;
+  const { account, clip, settle } = step;
   const { privacy } = options;
   // the schema lets a post go without a visibility only as a draft; anything else is a request that does not read
   if (privacy === null) return settle('failed', 'pub.err.noOptions');
@@ -73,21 +79,17 @@ async function post(step: SendStep, options: TikTokOptions, words: string): Prom
   if (!creator.privacyOptions.includes(privacy)) return settle('failed', 'pub.err.privacyMismatch');
   const bytes = await openClip(clip);
   if (!bytes) return settle('failed', 'pub.err.clip');
-  const posted = await postTikTokClip({ token: account.token, fields: postFields(options, privacy, words, creator), clip: bytes });
-  if (!posted.ok) return refused(orgId, account, posted.error, settle);
-  return settle('processing', null, { container_id: posted.value.publishId });
+  return settledSend(step, await postTikTokClip({ token: account.token, fields: postFields(options, privacy, words, creator), clip: bytes }));
 }
 
 /** The clip sent to the creator's inbox as a draft, once it is no longer than the account may post. */
 async function sendDraft(step: SendStep): Promise<PublishOutcome> {
-  const { orgId, account, clip, settle } = step;
+  const { account, clip, settle } = step;
   const creator = await creatorFor(step);
   if (typeof creator === 'string') return settle('failed', creator);
   const bytes = await openClip(clip);
   if (!bytes) return settle('failed', 'pub.err.clip');
-  const sent = await sendTikTokDraft({ token: account.token, clip: bytes });
-  if (!sent.ok) return refused(orgId, account, sent.error, settle);
-  return settle('processing', null, { container_id: sent.value.publishId });
+  return settledSend(step, await sendTikTokDraft({ token: account.token, clip: bytes }));
 }
 
 const prepared = (options: TikTokOptions, words: string): Prepared => ({
