@@ -9552,3 +9552,27 @@ entries:
       does not build.
     evidence: the scope's own line on the portal and TikTok's scopes reference.
 ```
+
+## 2026-11-20 · claude/production-12db945 · TikTok drafts deployed
+
+```yaml
+entries:
+  - kind: decision
+    what: Merged pull request 43 before 44, each with a merge commit, then deployed main.
+    why: >-
+      Pull request 44 carried 43's commits, so merging 43 first closes it as itself instead of leaving it to be
+      swallowed, and merge commits keep each pull request's history readable as the earlier deploys did.
+    evidence: origin/main at 12db945 over 8579167; both heads had five green checks.
+  - kind: measurement
+    what: The deploy uploaded the Worker and failed at the routes, and production then reported 12db945 on both hosts.
+    why: >-
+      A red Deploy run proves nothing either way since INF-19, so the commit production runs is read from the
+      health route and the pages are smoked by hand.
+    evidence: run 44730402453 printed Uploaded uwumat9-app and the routes error; /api/health on both hosts.
+  - kind: measurement
+    what: Read Google's verification progress before answering the owner.
+    why: >-
+      He asked whether the app was sent for review; the morning's record said so, but the console is the source,
+      and its progress shows what passed and what is still being read.
+    evidence: Verification Center, data access under review, homepage and branding reviewed 2026-11-20, privacy policy in review.
+```
