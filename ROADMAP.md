@@ -43,7 +43,8 @@ interface without touching the core.
 - **Measured:** YouTube's upload took about 6 seconds for 56.8 MB, the row turned `published` within two minutes, and the Processing page changed by itself (`W-96`, `INF-23`).
 - **Found:** Google blocks the app on hawser122@gmail.com, the account of «Fardous TAROT» ("This app is blocked", `INF-28`, د-٤٦). «brazilians» (fardousnashaatus@gmail.com) was connected by my mistake (`ME-155`) and is the channel he then chose for the demo.
 - **Decided (2026-11-20):** the demo publishes to «brazilians», not «Fardous TAROT» («brazilians (Recommended)»); YouTube Studio stays out of the video («دي داشبورد ارقامها و معلوماتها خاصة»).
-- **Next, at his word:** he uploads the video as Unlisted and submits Google's verification (د-٤٥) and checks hawser122's protection (د-٤٦); then TikTok's demo video (د-٤٤).
+- **Submitted the same morning, at his word («انت ارفع الفيديو و ابعتلهم الفديو و قدم»):** the video went up Unlisted on his empty channel «Fardous Nashaat» (https://youtu.be/3Ipn2tCpw_E) and the data-access verification was sent with the scopes' justification, the link and a note for the reviewer; Verification Center says it is under review (`W-120`).
+- **Next:** TikTok's drafts (the inbox upload with `video.upload`, the catalogue's `soon('draft')`), which his TikTok demo video needs (د-٤٤); he checks hawser122's protection (د-٤٦).
 - **Also in the tree:** `REMASTER-PLAN/ORBIT.ar.md`, the full Arabic description of Orbit he asked for on 2026-11-19.
 
 **Before it (2026-11-19, afternoon): 📺 YouTube and TikTok sign in on production, each on an app in the company's name; nothing has been uploaded yet, by the owner's choice.** Production still runs `496fab9`: only the Worker's secrets changed (he set them in the dashboard, new versions of the same bundle).

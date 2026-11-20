@@ -9373,3 +9373,46 @@ entries:
       to see which account grants the scopes.
     evidence: regions-a.json and regions-b.json in the scratchpad; the final frames checked on two contact sheets.
 ```
+
+## 2026-11-20 · claude/production-496fab9 · Google's verification submitted, and TikTok's drafts planned
+
+```yaml
+entries:
+  - kind: decision
+    what: Uploaded the verification video to the owner's empty channel Fardous Nashaat, not to Fardous TAROT or brazilians.
+    why: >-
+      He said any channel would do; an Unlisted video on a channel with no subscribers keeps his main channel clean,
+      brazilians carries an old copyright strike that Studio shows first, and the active channel was switched back
+      after the upload.
+    evidence: youtube.com/account listed the channels; the active channel was Fardous TAROT again afterwards.
+  - kind: measurement
+    what: Confirmed the video's id with YouTube itself before writing it into Google's form.
+    why: >-
+      The id on screen could read with a lowercase l or a capital I, and a wrong link in a verification request costs a
+      review cycle; YouTube's oEmbed answers only for the real one.
+    evidence: oEmbed answered 404 for 3lpn2tCpw_E and 200 with the title for 3Ipn2tCpw_E.
+  - kind: decision
+    what: Wrote the scopes' justification from what the code calls, including the delete of a scheduled video the user calls off.
+    why: >-
+      A reviewer compares the justification with the app's behaviour and the video; leaving out a call the code makes
+      would be a misstatement, and naming the exact calls shows why narrower scopes do not suffice.
+    evidence: app/src/lib/youtube/videos.ts calls channels.list with mine=true, videos.list part=status, the resumable videos.insert and videos.delete.
+  - kind: decision
+    what: Ticked Google's two submission acknowledgments as part of the submission the owner asked for.
+    why: >-
+      The form submits only with both ticked; the first states the app meets the published requirements, which the
+      branding and data pages show, and the second concerns restricted scopes, which the app does not request.
+    evidence: the Verification Questionnaire panel; Verification Center then read under review.
+  - kind: mistake
+    what: Clicked from an old screenshot after YouTube moved the page by itself, which opened Studio's settings on the main channel.
+    why: >-
+      Switching a channel sends YouTube back to Studio, and my next click was planned on the page before; the dialog
+      was closed with its save button still disabled. It repeats the lesson already written.
+    evidence: ISSUES ME-156, where it is merged.
+  - kind: measurement
+    what: Read TikTok's references for the inbox upload before planning drafts.
+    why: >-
+      Anything new is researched online first, and the upload mode differs from Direct Post in its endpoint, its scope,
+      its statuses and what the creator must do afterwards.
+    evidence: the upload, get-started and status references at developers.tiktok.com, read 2026-11-20.
+```
