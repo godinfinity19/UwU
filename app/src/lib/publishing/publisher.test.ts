@@ -359,11 +359,11 @@ describe('a clip on YouTube', () => {
     state.db.tables.publications = [publication({ status: 'scheduled', scheduled_for: IN_AN_HOUR })];
     state.youtube.deleteYouTubeVideo.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
 
-    expect(await cancelPublication(ORG, PUBLICATION)).toBe('pub.err.unreachable');
+    expect(await cancelPublication(ORG, PUBLICATION, NOW)).toBe('pub.err.unreachable');
     expect(rows()[0]).toMatchObject({ status: 'scheduled' });
 
     state.youtube.deleteYouTubeVideo.mockResolvedValueOnce({ ok: true, value: undefined });
-    expect(await cancelPublication(ORG, PUBLICATION)).toEqual({ runId: RUN });
+    expect(await cancelPublication(ORG, PUBLICATION, NOW)).toEqual({ runId: RUN });
     expect(state.youtube.deleteYouTubeVideo).toHaveBeenLastCalledWith('dQw4w9WgXcQ', CHANNEL_ACCESS);
     expect(rows()[0]).toMatchObject({ status: 'cancelled' });
   });
@@ -434,7 +434,7 @@ describe('a clip on TikTok', () => {
   it('calls off a post waiting with the control plane without asking TikTok anything', async () => {
     state.db.tables.publications = [publication({ account_id: CREATOR, status: 'scheduled', external_id: null, scheduled_for: IN_AN_HOUR })];
 
-    expect(await cancelPublication(ORG, PUBLICATION)).toEqual({ runId: RUN });
+    expect(await cancelPublication(ORG, PUBLICATION, NOW)).toEqual({ runId: RUN });
     expect(rows()[0]).toMatchObject({ status: 'cancelled' });
     expect(state.tiktok.readTikTokCreator).not.toHaveBeenCalled();
   });
