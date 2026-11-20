@@ -9576,3 +9576,64 @@ entries:
       and its progress shows what passed and what is still being read.
     evidence: Verification Center, data access under review, homepage and branding reviewed 2026-11-20, privacy policy in review.
 ```
+
+## 2026-11-20 · claude/google-signin-security · TikTok review, Google sign-in, security review
+
+```yaml
+entries:
+  - kind: decision
+    what: Disconnected and reconnected the owner's TikTok account to film TikTok's consent screen.
+    why: >-
+      TikTok skipped its consent page for an account that had already authorized the same scopes, and the review
+      video must show every scope; the account held no publication, and the owner had told me to redo the
+      connection and approve all the permissions myself.
+    evidence: publishing_accounts read with zero tiktok publications before the disconnect; the consent screen captured after.
+  - kind: rejected
+    what: Setting the owner's public TikTok account to private so the sandbox Direct Post would succeed.
+    why: >-
+      It would hide his whole public profile from his audience, an account change nobody asked for; the video
+      shows TikTok's refusal and the draft that did reach the inbox instead.
+    evidence: the publish window's line said TikTok accepts posts only from a private account; nothing was posted.
+  - kind: decision
+    what: Built the demo video from real screenshots of the built-in browser, with a pointer box and captions.
+    why: >-
+      The Claude window was minimized, so neither a screen recorder nor ffmpeg's desktop capture could see the
+      pane, and driving the owner's mouse is the route ME-161 forbids without his word.
+    evidence: the desktop capture showed only his Brave and Chrome windows; set_sidebar_collapsed refused, the window being minimized.
+  - kind: rejected
+    what: Clicking the portal's Upload button, or reaching the file through another browser.
+    why: >-
+      The built-in browser has no file upload, a native file dialog could block the minimized app while the owner
+      was away, and Claude in Chrome was neither connected nor asked for.
+    evidence: list_connected_browsers returned none; the portal saves nothing while its one error (no video) stands.
+  - kind: measurement
+    what: Asked Supabase's authorize endpoint for a Google sign-in directly.
+    why: >-
+      The auth logs held no Google attempt in a day, so the failure had to sit before Supabase's callback; the
+      endpoint answers for the provider itself.
+    evidence: HTTP 400 with "Unsupported provider, provider is not enabled".
+  - kind: decision
+    what: Hid the Google button while the provider is off instead of keeping it with an error.
+    why: >-
+      A button that can only fail is a dead control (CLAUDE.md section 13); the action still asks again, and an
+      unreadable settings page keeps the old behaviour rather than hiding a working button.
+    evidence: lib/auth/providers.ts and its six tests; login and sign-up pages.
+  - kind: decision
+    what: Refused sign-outs a page on another site starts, by Sec-Fetch-Site, keeping GET for our own fallback.
+    why: >-
+      Our sign-out buttons fall back to a GET navigation, so removing it would break them, while the header tells
+      a link elsewhere from our own pages in every current browser.
+    evidence: UserCard.tsx and account-form.tsx fall back to window.location; two new tests.
+  - kind: rejected
+    what: Bumping Next.js to 15.5.29 in the same pull request.
+    why: >-
+      A framework bump needs its own build, UI gate and Worker bundle check, and mixing it with the auth fixes
+      would make either one hard to roll back.
+    evidence: npm audit, three moderate advisories; ISSUES SEC-52.
+  - kind: mistake
+    what: Ran node -e, bash and gitleaks through the restricted shell, and lost thirty minutes to a Playwright call that never answered.
+    why: >-
+      The memory names node -e as refused; I did not reread it before the new commands, and I reached for
+      Playwright for a quick check the built-in browser or curl could make.
+    evidence: ISSUES ME-163.
+```
