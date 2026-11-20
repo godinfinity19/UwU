@@ -39,7 +39,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
   youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn(), deleteYouTubeVideo: vi.fn() },
-  tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), tiktokProgress: vi.fn() },
+  tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), sendTikTokDraft: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
   pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn() },
@@ -178,6 +178,7 @@ const tiktokChoices = (overrides: Partial<TikTokOptions> = {}): TikTokOptions =>
   brandContent: false,
   brandOrganic: false,
   aiLabel: false,
+  draft: false,
   ...overrides,
 });
 
@@ -263,6 +264,7 @@ beforeEach(() => {
   state.youtube.uploadYouTubeVideo.mockResolvedValue({ ok: true, value: { videoId: 'dQw4w9WgXcQ' } });
   state.tiktok.readTikTokCreator.mockResolvedValue(creatorAllows());
   state.tiktok.postTikTokClip.mockResolvedValue({ ok: true, value: { publishId: 'v_pub_file~v2-1.7' } });
+  state.tiktok.sendTikTokDraft.mockResolvedValue({ ok: true, value: { publishId: 'v_inbox_file~v2-1.9' } });
   state.snapchat.uploadSnapMedia.mockResolvedValue({ ok: true, value: { mediaId: 'media-1' } });
   state.snapchat.postSpotlight.mockResolvedValue({ ok: true, value: { spotlightId: 'W7_EDlXWTBiXAEEniNoMPwAAYZmJ2cHZmeGd6AYKzgDcrAYKzgDaiAAAAAA' } });
   state.snapchat.postStory.mockResolvedValue({ ok: true, value: undefined });
@@ -435,6 +437,55 @@ describe('a clip on TikTok', () => {
     expect(await cancelPublication(ORG, PUBLICATION)).toEqual({ runId: RUN });
     expect(rows()[0]).toMatchObject({ status: 'cancelled' });
     expect(state.tiktok.readTikTokCreator).not.toHaveBeenCalled();
+  });
+
+  it('sends a draft to the creator’s inbox with the file alone: no words, visibility or interactions go with it', async () => {
+    const outcome = await publishTo(who, tiktokAccount, clip, delivery({ tiktok: tiktokChoices({ draft: true, privacy: null }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: CREATOR, status: 'processing', key: null });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+    const sent = state.tiktok.sendTikTokDraft.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ token: CREATOR_ACCESS, clip: { length: 5 } });
+    expect(sent).not.toHaveProperty('fields');
+    expect(rows()[0]).toMatchObject({ status: 'processing', container_id: 'v_inbox_file~v2-1.9', external_id: null, caption: '' });
+  });
+
+  it('holds a draft for later with the control plane, then sends it to the inbox from its kept choices', async () => {
+    const later = delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, tiktok: tiktokChoices({ draft: true, privacy: null }) });
+    expect(await publishTo(who, tiktokAccount, clip, later, NOW)).toEqual({ accountId: CREATOR, status: 'scheduled', key: null });
+    expect(rows()[0]).toMatchObject({ status: 'scheduled', caption: '', options: { tiktok: { draft: true, privacy: null } } });
+
+    expect(await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000)).toMatchObject({ status: 'processing' });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+    expect(state.tiktok.sendTikTokDraft).toHaveBeenCalledTimes(1);
+    expect(rows()[0]).toMatchObject({ status: 'processing', container_id: 'v_inbox_file~v2-1.9' });
+  });
+
+  it('refuses a draft longer than the account may post before the clip is opened', async () => {
+    state.tiktok.readTikTokCreator.mockResolvedValueOnce(creatorAllows({ maxSeconds: 60 }));
+
+    expect(await publishTo(who, tiktokAccount, clip, delivery({ tiktok: tiktokChoices({ draft: true, privacy: null }) }), NOW)).toMatchObject({
+      status: 'failed',
+      key: 'pub.err.tooLong',
+    });
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
+    expect(state.tiktok.sendTikTokDraft).not.toHaveBeenCalled();
+  });
+
+  it('posts nothing for a post that is no draft and has no visibility', async () => {
+    expect(await publishTo(who, tiktokAccount, clip, delivery({ tiktok: tiktokChoices({ privacy: null }) }), NOW)).toMatchObject({ status: 'failed', key: 'pub.err.noOptions' });
+    expect(state.tiktok.postTikTokClip).not.toHaveBeenCalled();
+  });
+
+  it('writes a draft up as one once TikTok has put it in the creator’s inbox, with no link: the post is finished in TikTok', async () => {
+    const processing = publication({ account_id: CREATOR, external_id: null, container_id: 'v_inbox_file~v2-1.9', caption: '' });
+    state.db.tables.publications = [processing];
+    state.tiktok.tiktokProgress.mockResolvedValue({ ok: true, value: { state: 'inbox', postId: null, reason: null } });
+
+    await advancePublication(ORG, held(processing), NOW);
+
+    expect(state.tiktok.tiktokProgress).toHaveBeenCalledWith('v_inbox_file~v2-1.9', CREATOR_ACCESS);
+    expect(rows()[0]).toMatchObject({ status: 'draft', external_id: null, permalink: null, error: null });
   });
 });
 

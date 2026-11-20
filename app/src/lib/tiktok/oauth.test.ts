@@ -4,13 +4,14 @@ vi.mock('server-only', () => ({}));
 
 const { tiktokCodeError, tiktokErrorOf } = await import('./api');
 const { tiktokAuthorizeUrl, exchangeTikTokCode, renewTikTokToken, readTikTokUser } = await import('./oauth');
-const { readTikTokCreator, tiktokStateOf, tiktokLink } = await import('./posting');
+const { readTikTokCreator, sendTikTokDraft, tiktokStateOf, tiktokLink } = await import('./posting');
 
 /**
- * TikTok at its boundary (ADR-118), against its own pages (read 2026-11-18): the dialog asks for the two scopes;
- * a refusal reads as the shared kinds whether it came with HTTP 200 or not; a renewal replaces the refresh token;
- * the creator's settings keep only the privacy levels TikTok names; a post's status reads as processing, published
- * or failed. `fetch` is a fake that records every request.
+ * TikTok at its boundary (ADR-118, ADR-126), against its own pages (read 2026-11-18 and 2026-11-20): the dialog asks
+ * for the three scopes; a refusal reads as the shared kinds whether it came with HTTP 200 or not; a renewal replaces
+ * the refresh token; the creator's settings keep only the privacy levels TikTok names; a draft goes to the creator's
+ * inbox with the file alone; a post's status reads as processing, in the inbox, published or failed. `fetch` is a
+ * fake that records every request.
  */
 
 const APP = { clientKey: 'client-key', clientSecret: 'client-words' };
@@ -40,10 +41,15 @@ afterEach(() => {
 });
 
 describe('tiktokAuthorizeUrl', () => {
-  it('opens TikTok’s dialog with both scopes, comma-separated, and the state', () => {
+  it('opens TikTok’s dialog with its three scopes, comma-separated, and the state', () => {
     const url = new URL(tiktokAuthorizeUrl({ clientKey: APP.clientKey, redirectUri: 'https://dashboard.example.com/auth/tiktok/callback', state: 's'.repeat(43) }));
     expect(url.origin + url.pathname).toBe('https://www.tiktok.com/v2/auth/authorize/');
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({ client_key: 'client-key', scope: 'user.info.basic,video.publish', response_type: 'code', state: 's'.repeat(43) });
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_key: 'client-key',
+      scope: 'user.info.basic,video.publish,video.upload',
+      response_type: 'code',
+      state: 's'.repeat(43),
+    });
   });
 });
 
@@ -119,6 +125,33 @@ describe('the account and its settings', () => {
   });
 });
 
+describe('a draft for the creator’s inbox', () => {
+  const clipOf = (bytes: readonly number[]) => ({
+    body: new ReadableStream<Uint8Array>({ start: (controller) => (controller.enqueue(new Uint8Array(bytes)), controller.close()) }),
+    length: bytes.length,
+  });
+  const UPLOAD = 'https://open-upload.tiktokapis.com/video/?upload_id=67890&upload_token=Xza123';
+
+  it('opens an upload with the file alone, then sends its bytes to TikTok’s own address', async () => {
+    const calls = fakeFetch([() => json({ data: { publish_id: 'v_inbox_file~v2-1.9', upload_url: UPLOAD }, error: ok }), () => new Response(null, { status: 201 })]);
+
+    expect(await sendTikTokDraft({ token: 'act.1', clip: clipOf([1, 2, 3, 4, 5]) })).toEqual({ ok: true, value: { publishId: 'v_inbox_file~v2-1.9' } });
+    expect(calls[0]?.url).toBe('https://open.tiktokapis.com/v2/post/publish/inbox/video/init/');
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ source_info: { source: 'FILE_UPLOAD', video_size: 5, chunk_size: 5, total_chunk_count: 1 } });
+    expect(calls[1]).toMatchObject({ url: UPLOAD, init: { method: 'PUT' } });
+    expect((calls[1]?.init.headers as Record<string, string>)['content-range']).toBe('bytes 0-4/5');
+  });
+
+  it('sends no byte to an address that is not TikTok’s, and reads too many drafts waiting as a limit', async () => {
+    const calls = fakeFetch([() => json({ data: { publish_id: 'v_inbox_file~v2-1.9', upload_url: 'https://evil.example/upload' }, error: ok })]);
+    expect(await sendTikTokDraft({ token: 'act.1', clip: clipOf([1, 2, 3]) })).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(calls).toHaveLength(1);
+
+    fakeFetch([() => json({ data: {}, error: { code: 'spam_risk_too_many_pending_share', message: 'Too many pending shares', log_id: 'x' } })]);
+    expect(await sendTikTokDraft({ token: 'act.1', clip: clipOf([1, 2, 3]) })).toMatchObject({ ok: false, error: { kind: 'limit' } });
+  });
+});
+
 describe('a post’s status', () => {
   it('reads processing, published with its id kept as text, and failed with TikTok’s reason', () => {
     expect(tiktokStateOf({ status: 'PROCESSING_UPLOAD' })).toEqual({ state: 'processing', postId: null, reason: null });
@@ -126,6 +159,10 @@ describe('a post’s status', () => {
     // a number past 2^53 has lost digits by the time it is parsed: it is no id
     expect(tiktokStateOf({ status: 'PUBLISH_COMPLETE', publicaly_available_post_id: [7445612345678901000] })).toEqual({ state: 'published', postId: null, reason: null });
     expect(tiktokStateOf({ status: 'FAILED', fail_reason: 'file_format_check_failed' })).toEqual({ state: 'failed', postId: null, reason: 'file_format_check_failed' });
+  });
+
+  it('reads a draft TikTok has put in the creator’s inbox as delivered there, with no post yet', () => {
+    expect(tiktokStateOf({ status: 'SEND_TO_USER_INBOX' })).toEqual({ state: 'inbox', postId: null, reason: null });
   });
 
   it('builds a link only from a real name and a real id', () => {

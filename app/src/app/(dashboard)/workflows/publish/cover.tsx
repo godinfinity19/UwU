@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { duration } from '@/lib/format';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
+import type { PublishingPlatform } from '@/types/db';
 import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
@@ -35,9 +36,10 @@ import { Rise } from './motion';
  * picture of the person's. A moment is chosen on a strip of the clip's own frames, and the window's standing preview
  * shows it as it is chosen; a picture is dropped on its slot or picked. Under the choice, one line for each account
  * the clip goes to says what its platform is given, and why where it is not the clip's cover: Instagram and TikTok
- * take a moment and never a picture, a Pin is refused without a cover, YouTube's is chosen in YouTube for now, and
- * Snapchat's and X's APIs take none. Folded under "A cover of its own", one platform can be given a different cover
- * while the others keep the clip's. Nothing is drawn as a control that does nothing (ADR-058).
+ * take a moment and never a picture, a Pin is refused without a cover, YouTube's is chosen in YouTube for now, a
+ * TikTok draft's is chosen in TikTok where it is finished (ADR-126), and Snapchat's and X's APIs take none. Folded
+ * under "A cover of its own", one platform can be given a different cover while the others keep the clip's. Nothing
+ * is drawn as a control that does nothing (ADR-058).
  */
 
 type Mode = CoverPick['mode'];
@@ -65,6 +67,7 @@ const SAYINGS: Record<CoverSaying, MessageKey> = {
   firstFrame: 'pub.cover.say.firstFrame',
   needsPicture: 'pub.cover.say.needsPicture',
   momentOnly: 'pub.cover.say.momentOnly',
+  inApp: 'pub.cover.say.inApp',
   soon: 'pub.f.cover.soon',
   none: 'pub.f.cover.none',
 };
@@ -345,6 +348,7 @@ export function CoverStep({
   seconds,
   hasPreview,
   preview,
+  inApp,
 }: {
   /** the accounts the clip goes to */
   accounts: readonly DraftAccount[];
@@ -356,13 +360,15 @@ export function CoverStep({
   hasPreview: boolean;
   /** the window's standing preview, which shows and draws a moment */
   preview: { readonly current: PreviewHandle | null };
+  /** the platforms whose post is finished in their own app this time: their cover is chosen there (ADR-126) */
+  inApp: readonly PublishingPlatform[];
 }) {
   const t = useT();
   const customId = useId();
   const [custom, setCustom] = useState<CoverPlatform | null>(null);
   // one line a platform: two accounts of one platform are given the same cover
   const platforms = [...new Set(accounts.map((account) => account.platform))];
-  const customisable = platforms.filter(isCoverPlatform);
+  const customisable = platforms.filter(isCoverPlatform).filter((platform) => !inApp.includes(platform));
   const sharedModes: readonly Mode[] = hasPreview ? ['auto', 'frame', 'upload'] : ['auto', 'upload'];
   const setOwn = (platform: CoverPlatform, pick: CoverPick | null): void => {
     const others: Covers['own'] = Object.fromEntries(Object.entries(covers.own).filter(([key]) => key !== platform));
@@ -397,8 +403,9 @@ export function CoverStep({
             <ul className="sheet-tile flex flex-col px-3.5">
               {platforms.map((platform) => {
                 const name = platformNameOf(platform);
-                const saying = coverSaying(platform, covers, hasPreview);
-                const own = isCoverPlatform(platform) && covers.own[platform] !== undefined;
+                const finished = inApp.includes(platform);
+                const saying = coverSaying(platform, covers, hasPreview, finished);
+                const own = !finished && isCoverPlatform(platform) && covers.own[platform] !== undefined;
                 return (
                   <li key={platform} className="rule-dotted py-3">
                     <Line

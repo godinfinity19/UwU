@@ -12,6 +12,7 @@ import {
   defaultX,
   defaultYouTube,
   facebookCount,
+  finishedInApp,
   instagramCounts,
   splitTyped,
   toLocalInput,
@@ -26,8 +27,8 @@ import {
  * account names are cleaned the way the server cleans them, counters count what the platform will count, only the
  * accounts turned on are sent, a platform's fields go only to that platform, a time is the person's own clock sent as
  * an instant inside the window every platform keeps, a YouTube video has a title and is public when scheduled, a
- * TikTok post goes only with a visibility the person chose and a disclosure that says what it discloses, and a
- * Snapchat Story carries no words.
+ * TikTok post goes only with a visibility the person chose and a disclosure that says what it discloses, a TikTok
+ * draft goes with the file alone, and a Snapchat Story carries no words.
  */
 
 const RUN = '77777777-7777-4777-8777-777777777777';
@@ -229,10 +230,37 @@ describe('buildRequest for TikTok', () => {
 
   it('sends what the disclosure says only while it is on', () => {
     const off = build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: false, brandContent: true, brandOrganic: true }) }), all);
-    expect(off.ok && off.request.tiktok).toMatchObject({ brandContent: false, brandOrganic: false, privacy: 'PUBLIC_TO_EVERYONE' });
+    expect(off.ok && off.request.tiktok).toMatchObject({ brandContent: false, brandOrganic: false, privacy: 'PUBLIC_TO_EVERYONE', draft: false });
     const on = build(draft({ chosen: [CREATOR.id], tiktok: tiktok({ disclose: true, brandOrganic: true }) }), all);
     expect(on.ok && on.request.tiktok).toMatchObject({ brandContent: false, brandOrganic: true });
     expect(on.ok && on.request.tiktok && 'disclose' in on.request.tiktok).toBe(false);
+  });
+
+  it('starts as a post, not a draft', () => {
+    expect(defaultTikTok().draft).toBe(false);
+  });
+
+  it('sends a draft for the creator’s inbox with the file alone, whatever was typed for a post before', () => {
+    const typed = tiktok({ draft: true, privacy: null, caption: 'Typed for a post', hashtags: ['sale'], allowComments: true, disclose: true, coverAtMs: 2500, aiLabel: true });
+    const sent = build(draft({ chosen: [CREATOR.id], tiktok: typed }), all);
+    expect(sent.ok && sent.request.tiktok).toEqual({
+      caption: '',
+      hashtags: [],
+      privacy: null,
+      allowComments: false,
+      allowDuet: false,
+      allowStitch: false,
+      coverAtMs: null,
+      brandContent: false,
+      brandOrganic: false,
+      aiLabel: false,
+      draft: true,
+    });
+  });
+
+  it('names TikTok as finished in its own app only while its post is a draft', () => {
+    expect(finishedInApp({ tiktok: tiktok({ draft: true }) })).toEqual(['tiktok']);
+    expect(finishedInApp({ tiktok: tiktok() })).toEqual([]);
   });
 });
 

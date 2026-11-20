@@ -56,12 +56,14 @@ export type YouTubeOptions = {
 /**
  * A post on TikTok (ADR-118), as its content sharing guidelines ask the post page to take it: the privacy chosen by
  * the person every time (never by default), every interaction off until they turn it on, a commercial disclosure,
- * and the music usage confirmation agreed to before the post.
+ * and the music usage confirmation agreed to before the post. Or a draft left in the creator's inbox (ADR-126), which
+ * goes with the file alone: its words, cover and visibility are chosen in TikTok, so it carries no visibility here.
  */
 export type TikTokOptions = {
   readonly caption: string;
   readonly hashtags: readonly string[];
-  readonly privacy: TikTokPrivacy;
+  /** who can watch the post; null only for a draft */
+  readonly privacy: TikTokPrivacy | null;
   readonly allowComments: boolean;
   readonly allowDuet: boolean;
   readonly allowStitch: boolean;
@@ -72,6 +74,8 @@ export type TikTokOptions = {
   /** promoting the creator's own business ("Your brand") */
   readonly brandOrganic: boolean;
   readonly aiLabel: boolean;
+  /** sent to the creator's TikTok inbox as a draft, to finish and post in the app (`video.upload`), not posted */
+  readonly draft: boolean;
 };
 
 /**

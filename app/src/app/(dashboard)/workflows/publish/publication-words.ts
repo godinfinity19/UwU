@@ -1,6 +1,6 @@
 import type { MessageKey } from '@/lib/messages';
 import type { Tone } from '@/components/ui/Pill';
-import type { PublicationStatus } from '@/types/db';
+import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
 /**
  * ── How a publication stands, in the product's words (ADR-108, ADR-117) ──────
@@ -19,6 +19,15 @@ export const STATE_TONE = {
   failed: 'bad',
   cancelled: 'muted',
 } as const satisfies Record<PublicationStatus, Tone>;
+
+/**
+ * A publication's state in our words. A draft is named by where it waits: on a Facebook Page, or in the creator's
+ * TikTok inbox to be finished and posted there (ADR-126); a draft whose account is gone reads as a Page's.
+ */
+export function stateWords(status: PublicationStatus, platform: PublishingPlatform | null): MessageKey {
+  if (status === 'draft' && platform === 'tiktok') return 'pubstate.inbox';
+  return `pubstate.${status}`;
+}
 
 /** The states a platform still holds a publication in: the page asks again while one is in them. */
 export const MOVING: readonly PublicationStatus[] = ['uploading', 'processing', 'testing'];

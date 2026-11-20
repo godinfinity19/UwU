@@ -127,7 +127,7 @@ const tiktokSchema = z
   .object({
     caption: z.string().max(TIKTOK.captionMax),
     hashtags: z.array(hashtag).max(TIKTOK.hashtagsMax),
-    privacy: z.enum(TIKTOK_PRIVACY_LEVELS),
+    privacy: z.enum(TIKTOK_PRIVACY_LEVELS).nullable(),
     allowComments: z.boolean(),
     allowDuet: z.boolean(),
     allowStitch: z.boolean(),
@@ -135,7 +135,11 @@ const tiktokSchema = z
     brandContent: z.boolean(),
     brandOrganic: z.boolean(),
     aiLabel: z.boolean(),
+    // a page loaded before drafts existed sends none, and a publication kept before then holds none: a post (ADR-126)
+    draft: z.boolean().default(false),
   })
+  // TikTok's guidelines: who can watch is chosen by the person every time; a draft's is chosen in TikTok
+  .refine((options) => options.draft || options.privacy !== null, 'a post needs who can watch it')
   .refine((options) => withHashtags(options.caption, options.hashtags).length <= TIKTOK.captionMax, 'too long with its hashtags')
   // TikTok's guidelines: branded content cannot be seen by its creator alone
   .refine((options) => !(options.brandContent && options.privacy === 'SELF_ONLY'), 'branded content cannot be private');

@@ -24,10 +24,11 @@ export const YOUTUBE_SCOPE_WORDS = {
   'https://www.googleapis.com/auth/youtube.readonly': 'pub.scope.youtube.readonly',
 } as const satisfies Record<string, MessageKey>;
 
-/** TikTok's two scopes (ADR-118), held to `TIKTOK_SCOPES` (`lib/tiktok/oauth.ts`) by `scopes.test.ts`. */
+/** TikTok's three scopes (ADR-118, ADR-126), held to `TIKTOK_SCOPES` (`lib/tiktok/oauth.ts`) by `scopes.test.ts`. */
 export const TIKTOK_SCOPE_WORDS = {
   'user.info.basic': 'pub.scope.tiktok.user',
   'video.publish': 'pub.scope.tiktok.publish',
+  'video.upload': 'pub.scope.tiktok.upload',
 } as const satisfies Record<string, MessageKey>;
 
 /** Snap's one scope (ADR-119), held to `SNAPCHAT_SCOPES` (`lib/snapchat/oauth.ts`) by `scopes.test.ts`. */

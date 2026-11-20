@@ -12,7 +12,7 @@ import { oneLine } from '@/lib/text';
 import { bearer, TIKTOK_API, tiktokCall, tiktokErrorOf } from './api';
 
 /**
- * ── A clip posted to TikTok (ADR-118) ────────────────────────────────────────
+ * ── A clip posted to TikTok (ADR-118), or left in the creator's inbox (ADR-126) ──
  *
  * Direct Post, as TikTok's references read on 2026-11-18:
  *   · the creator's settings first (`creator_info/query`): the privacy levels the account offers, the interactions
@@ -24,6 +24,10 @@ import { bearer, TIKTOK_API, tiktokCall, tiktokErrorOf } from './api';
  *   · `status/fetch` until the post is complete or failed (moderation can take hours).
  * Until TikTok has reviewed the app, a post can come only from a private account and is seen by its owner alone
  * (`unaudited_client_can_only_post_to_private_accounts`, ISSUES INF-23). The clip is held one chunk at a time.
+ *
+ * A draft, as the upload references read on 2026-11-20 (scope `video.upload`): `inbox/video/init` with the file
+ * alone, the same chunks, and a status that stops at `SEND_TO_USER_INBOX`, where TikTok has sent the creator a
+ * notification to finish the post in the app; its words, cover and visibility are chosen there, never by us.
  */
 
 const MIB = 1024 * 1024;
@@ -63,6 +67,12 @@ export type TikTokPostFields = {
   readonly aiLabel: boolean;
 };
 
+/** The file as an upload's `source_info` names it: sent by us, in the plan's chunks. */
+function fileSource(plan: ChunkPlan): Record<string, unknown> {
+  const size = plan.sizes.reduce((sum, chunk) => sum + chunk, 0);
+  return { source: 'FILE_UPLOAD', video_size: size, chunk_size: plan.chunkSize, total_chunk_count: plan.sizes.length };
+}
+
 /** The body `video/init` is sent: the post's fields as TikTok names them, and the file's plan. Exported for its tests. */
 export function tiktokPostBody(fields: TikTokPostFields, plan: ChunkPlan): { post_info: Record<string, unknown>; source_info: Record<string, unknown> } {
   const post: Record<string, unknown> = {
@@ -76,8 +86,12 @@ export function tiktokPostBody(fields: TikTokPostFields, plan: ChunkPlan): { pos
   post.brand_content_toggle = fields.brandContent;
   post.brand_organic_toggle = fields.brandOrganic;
   post.is_aigc = fields.aiLabel;
-  const size = plan.sizes.reduce((sum, chunk) => sum + chunk, 0);
-  return { post_info: post, source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: plan.chunkSize, total_chunk_count: plan.sizes.length } };
+  return { post_info: post, source_info: fileSource(plan) };
+}
+
+/** The body `inbox/video/init` is sent: the file alone, since the creator writes the post in TikTok. Exported for its tests. */
+export function tiktokDraftBody(plan: ChunkPlan): { source_info: Record<string, unknown> } {
+  return { source_info: fileSource(plan) };
 }
 
 /** Whether an address TikTok handed back is its own upload host, before a clip is sent to it. Exported for its tests. */
@@ -124,9 +138,13 @@ export async function readTikTokCreator(token: string): Promise<PlatformResult<T
 
 const initAnswer = z.object({ publish_id: z.string().regex(PUBLISH_ID), upload_url: z.string().max(2048).optional() });
 
-/** A post opened with its fields; its id, and the address its bytes go to. */
-async function startTikTokPost(token: string, fields: TikTokPostFields, plan: ChunkPlan): Promise<PlatformResult<{ readonly publishId: string; readonly uploadUrl: string }>> {
-  const answer = await tiktokCall({ url: `${TIKTOK_API}/v2/post/publish/video/init/`, method: 'POST', headers: bearer(token), json: tiktokPostBody(fields, plan) }, initAnswer);
+/** Where an upload is opened: a post with its fields, or a draft for the creator's inbox. */
+const DIRECT_POST_INIT = `${TIKTOK_API}/v2/post/publish/video/init/`;
+const INBOX_INIT = `${TIKTOK_API}/v2/post/publish/inbox/video/init/`;
+
+/** An upload opened at `url` with `body`; its id, and the address its bytes go to. */
+async function openUpload(token: string, url: string, body: Record<string, unknown>): Promise<PlatformResult<{ readonly publishId: string; readonly uploadUrl: string }>> {
+  const answer = await tiktokCall({ url, method: 'POST', headers: bearer(token), json: body }, initAnswer);
   if (!answer.ok) return answer;
   const uploadUrl = answer.value.upload_url ?? null;
   if (!isTikTokUpload(uploadUrl)) return platformFail({ kind: 'malformed', detail: 'TikTok gave an upload address that is not its own.' });
@@ -172,20 +190,35 @@ async function uploadTikTokChunks(uploadUrl: string, clip: ClipBytes, plan: Chun
   }
 }
 
-/** A clip posted: the post opened with its fields, then its bytes; the publish id to follow it by. */
-export async function postTikTokClip(input: { readonly token: string; readonly fields: TikTokPostFields; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly publishId: string }>> {
-  const plan = tiktokChunkPlan(input.clip.length);
+/** A clip sent: the upload opened at `url` with the body its plan gives, then its bytes; the publish id to follow it by. */
+async function sendClip(
+  token: string,
+  clip: ClipBytes,
+  url: string,
+  bodyOf: (plan: ChunkPlan) => Record<string, unknown>,
+): Promise<PlatformResult<{ readonly publishId: string }>> {
+  const plan = tiktokChunkPlan(clip.length);
   if (!plan) {
-    await release(input.clip);
+    await release(clip);
     return platformFail({ kind: 'malformed', detail: 'The clip has no size TikTok can take.' });
   }
-  const started = await startTikTokPost(input.token, input.fields, plan);
+  const started = await openUpload(token, url, bodyOf(plan));
   if (!started.ok) {
-    await release(input.clip);
+    await release(clip);
     return started;
   }
-  const sent = await uploadTikTokChunks(started.value.uploadUrl, input.clip, plan);
+  const sent = await uploadTikTokChunks(started.value.uploadUrl, clip, plan);
   return sent.ok ? platformOk({ publishId: started.value.publishId }) : sent;
+}
+
+/** A clip posted: the post opened with its fields, then its bytes; the publish id to follow it by. */
+export async function postTikTokClip(input: { readonly token: string; readonly fields: TikTokPostFields; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly publishId: string }>> {
+  return sendClip(input.token, input.clip, DIRECT_POST_INIT, (plan) => tiktokPostBody(input.fields, plan));
+}
+
+/** A clip sent to the creator's inbox as a draft: the file alone, then its bytes; the publish id to follow it by. */
+export async function sendTikTokDraft(input: { readonly token: string; readonly clip: ClipBytes }): Promise<PlatformResult<{ readonly publishId: string }>> {
+  return sendClip(input.token, input.clip, INBOX_INIT, tiktokDraftBody);
 }
 
 const statusAnswer = z.object({
@@ -195,7 +228,8 @@ const statusAnswer = z.object({
   publicaly_available_post_id: z.array(z.union([z.string().max(64), z.number()])).max(10).optional(),
 });
 
-export type TikTokPostState = 'processing' | 'published' | 'failed';
+/** Where a post stands: still being processed, a draft in the creator's inbox, up, or refused. */
+export type TikTokPostState = 'processing' | 'inbox' | 'published' | 'failed';
 
 export type TikTokProgress = { readonly state: TikTokPostState; readonly postId: string | null; readonly reason: string | null };
 
@@ -204,6 +238,8 @@ export function tiktokStateOf(answer: z.infer<typeof statusAnswer>): TikTokProgr
   const postId = answer.publicaly_available_post_id?.find((id): id is string => typeof id === 'string' && /^[0-9]{1,30}$/.test(id)) ?? null;
   if (answer.status === 'PUBLISH_COMPLETE') return { state: 'published', postId, reason: null };
   if (answer.status === 'FAILED') return { state: 'failed', postId: null, reason: answer.fail_reason ?? 'failed' };
+  // a draft's last word from TikTok: the creator has been notified, and finishes the post in the app
+  if (answer.status === 'SEND_TO_USER_INBOX') return { state: 'inbox', postId: null, reason: null };
   return { state: 'processing', postId: null, reason: null };
 }
 

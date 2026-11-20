@@ -17,7 +17,7 @@ import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
 import type { DraftAccount } from './draft';
-import { failureWords, isMoving } from './publication-words';
+import { failureWords, isMoving, stateWords } from './publication-words';
 import { overallOf, progressOf, verdictOf, type Overall, type Sent, type Verdict } from './send-model';
 
 /**
@@ -212,7 +212,7 @@ function Row({ row, going }: { row: SendRow; going: boolean }) {
         ? t('pub.send.going')
         : t('pub.send.waiting')
       : sent.kind === 'answered'
-        ? t(`pubstate.${sent.status}`)
+        ? t(stateWords(sent.status, account.platform))
         : t('pubstate.failed');
   const reason =
     sent === null

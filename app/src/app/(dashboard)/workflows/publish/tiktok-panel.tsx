@@ -17,13 +17,15 @@ import { Rise } from './motion';
 import type { CreatorState } from './tiktok-creator';
 
 /**
- * ── A post on TikTok, as its content sharing guidelines ask (ADR-118) ────────
+ * ── A post on TikTok, as its content sharing guidelines ask (ADR-118), or a draft for its inbox (ADR-126) ──
  *
- * The account the post goes to, by the name TikTok has for it now; the caption and hashtags; who can watch, chosen
- * from the visibilities the account offers, with nothing chosen until the person chooses; each interaction off until
- * it is turned on, and greyed where the creator turned it off in TikTok; the commercial disclosure, off until it is
- * turned on, with what it discloses under it and the label TikTok will show; and, before anything is posted, what
- * posting agrees to. Folded under "Advanced": the AI label. TikTok's pages are linked, never retold.
+ * The account the post goes to, by the name TikTok has for it now; whether it goes as a draft to the creator's inbox;
+ * then, for a post, the caption and hashtags; who can watch, chosen from the visibilities the account offers, with
+ * nothing chosen until the person chooses; each interaction off until it is turned on, and greyed where the creator
+ * turned it off in TikTok; the commercial disclosure, off until it is turned on, with what it discloses under it and
+ * the label TikTok will show; and, before anything is posted, what posting agrees to. Folded under "Advanced": the AI
+ * label. A draft asks for none of these: they are chosen in the TikTok app, where it is finished, and the panel says
+ * how the creator gets there (the notification TikTok sends). TikTok's pages are linked, never retold.
  */
 
 const INK = PLATFORMS.tiktok.ink;
@@ -150,25 +152,13 @@ function Disclosure({ options, onChange }: Options) {
   );
 }
 
-export function TikTokWords({ options, onChange, creator }: Options & { creator: CreatorState }) {
+/** What a post asks for: its words, then, once the creator's settings are read, who can watch, the interactions and the disclosure. */
+function PostFields({ options, onChange, creator }: Options & { creator: CreatorState }) {
   const t = useT();
   const set = <K extends keyof TikTokDraft>(key: K, value: TikTokDraft[K]): void => onChange({ ...options, [key]: value });
-
   return (
-    <FieldGroup>
-      <Rise index={0}>
-        {creator.status === 'ready' ? (
-          <p className="text-body text-ink-700">
-            {t('pub.tiktok.postingAs')} <bdi className="font-semibold text-ink-900">{creator.creator.nickname}</bdi>
-          </p>
-        ) : (
-          <p role="status" className="flex items-center gap-2 text-body text-ink-700">
-            <Icon name="spinner" size={14} className="animate-spin motion-reduce:animate-none" />
-            {t('pub.tiktok.reading')}
-          </p>
-        )}
-      </Rise>
-      <Rise index={1}>
+    <>
+      <Rise index={2}>
         <CountedField
           label={t('pub.f.caption')}
           value={options.caption}
@@ -179,7 +169,7 @@ export function TikTokWords({ options, onChange, creator }: Options & { creator:
           rows={3}
         />
       </Rise>
-      <Rise index={2}>
+      <Rise index={3}>
         <TagsField
           label={t('pub.f.hashtags')}
           placeholder={t('pub.f.hashtagsAdd')}
@@ -191,27 +181,68 @@ export function TikTokWords({ options, onChange, creator }: Options & { creator:
       </Rise>
       {creator.status === 'ready' ? (
         <>
-          <Rise index={3}>
+          <Rise index={4}>
             <PrivacyField creator={creator.creator} options={options} onChange={onChange} />
           </Rise>
-          <Rise index={4}>
+          <Rise index={5}>
             <Interactions creator={creator.creator} options={options} onChange={onChange} />
           </Rise>
-          <Rise index={5}>
+          <Rise index={6}>
             <Disclosure options={options} onChange={onChange} />
           </Rise>
         </>
       ) : null}
-      <Rise index={6}>
+      <Rise index={7}>
         <TikTokAgreement branded={options.disclose && options.brandContent} />
       </Rise>
+    </>
+  );
+}
+
+export function TikTokWords({ options, onChange, creator }: Options & { creator: CreatorState }) {
+  const t = useT();
+
+  return (
+    <FieldGroup>
+      <Rise index={0}>
+        {creator.status === 'ready' ? (
+          <p className="text-body text-ink-700">
+            {t(options.draft ? 'pub.tiktok.sendingTo' : 'pub.tiktok.postingAs')} <bdi className="font-semibold text-ink-900">{creator.creator.nickname}</bdi>
+          </p>
+        ) : (
+          <p role="status" className="flex items-center gap-2 text-body text-ink-700">
+            <Icon name="spinner" size={14} className="animate-spin motion-reduce:animate-none" />
+            {t('pub.tiktok.reading')}
+          </p>
+        )}
+      </Rise>
+      <Rise index={1}>
+        <SwitchField
+          label={t('pub.tiktok.draft')}
+          hint={t('pub.tiktok.draftHint')}
+          checked={options.draft}
+          onChange={(draft) => onChange({ ...options, draft })}
+          onColor={INK}
+        />
+      </Rise>
+      {options.draft ? (
+        <Rise index={2}>
+          <p role="status" className="sheet-note flex items-start gap-2 px-3.5 py-3 text-body text-ink-700">
+            <Icon name="info" size={14} className="mt-0.5 shrink-0 text-ink-500" />
+            {t('pub.tiktok.inboxNote')}
+          </p>
+        </Rise>
+      ) : (
+        <PostFields options={options} onChange={onChange} creator={creator} />
+      )}
     </FieldGroup>
   );
 }
 
-/** What a TikTok post can also be set to, folded until it is wanted. */
+/** What a TikTok post can also be set to, folded until it is wanted; a draft's are set in TikTok, so it has none. */
 export function TikTokAdvanced({ options, onChange }: Options) {
   const t = useT();
+  if (options.draft) return null;
   return (
     <Advanced hint={t('pub.window.advancedHint.tiktok')}>
       <FieldGroup>

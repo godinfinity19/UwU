@@ -13,7 +13,19 @@ import { StatusPill } from '@/components/ui/Pill';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
 import { isCoverPlatform, resolveCover, willHavePicture, type CoverPick, type Covers } from './cover-model';
-import { facebookFits, instagramFits, pinterestProblem, snapchatProblem, tiktokProblem, xProblem, youtubeProblem, type DraftAccount, type Problem, type WhenDraft } from './draft';
+import {
+  facebookFits,
+  finishedInApp,
+  instagramFits,
+  pinterestProblem,
+  snapchatProblem,
+  tiktokProblem,
+  xProblem,
+  youtubeProblem,
+  type DraftAccount,
+  type Problem,
+  type WhenDraft,
+} from './draft';
 import { Rise } from './motion';
 import { postWords, type PostDrafts } from './post-words';
 import { TikTokAgreement } from './tiktok-panel';
@@ -26,8 +38,9 @@ import { YouTubeAgreement } from './youtube-panel';
  * The time first, as two cards; then one line for each account the clip goes to, in one block: the words it goes
  * with, its hashtags, its cover and what else it was set to, and a badge that says it is ready or needs a fix. An
  * account whose details cannot be sent as they are says why here, with the way back to them, so nothing is found out
- * after the press; a TikTok post and a YouTube video say what publishing agrees to, before the press. The clip
- * itself stands beside this step, in the window's preview.
+ * after the press; a TikTok post and a YouTube video say what publishing agrees to, before the press, and a TikTok
+ * draft says where its words and cover are chosen and how the creator finishes it. The clip itself stands beside this
+ * step, in the window's preview.
  */
 
 const COVER_WORDS: Record<CoverPick['mode'], MessageKey> = { auto: 'pub.f.cover.auto', frame: 'pub.f.cover.frame', upload: 'pub.f.cover.upload' };
@@ -79,10 +92,12 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
     problem: youtubeProblem(youtube),
   }),
   tiktok: ({ drafts: { tiktok } }, t) => ({
-    facts: [
-      ...(tiktok.privacy ? [t(`pub.tiktok.privacy.${tiktok.privacy}`)] : []),
-      ...(tiktok.disclose && tiktok.brandContent ? [t('pub.tiktok.paidShort')] : tiktok.disclose && tiktok.brandOrganic ? [t('pub.tiktok.promotionalShort')] : []),
-    ],
+    facts: tiktok.draft
+      ? [t('pubstate.inbox')]
+      : [
+          ...(tiktok.privacy ? [t(`pub.tiktok.privacy.${tiktok.privacy}`)] : []),
+          ...(tiktok.disclose && tiktok.brandContent ? [t('pub.tiktok.paidShort')] : tiktok.disclose && tiktok.brandOrganic ? [t('pub.tiktok.promotionalShort')] : []),
+        ],
     problem: tiktokProblem(tiktok),
   }),
   snapchat: ({ drafts: { snapchat } }, t) => ({
@@ -111,9 +126,13 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
   }),
 };
 
-/** The cover an account's platform is sent, as a fact: the platform's own choice where this window chooses none. */
-function coverFact(platform: PublishingPlatform, covers: Covers, hasPreview: boolean): CoverPick['mode'] {
-  return isCoverPlatform(platform) ? resolveCover(platform, covers, hasPreview).pick.mode : 'auto';
+/**
+ * The cover an account's platform is sent, as a fact: the platform's own choice where this window chooses none, and
+ * chosen in its app where the post is finished there.
+ */
+function coverFact(platform: PublishingPlatform, covers: Covers, hasPreview: boolean, inApp: boolean): MessageKey {
+  if (inApp) return 'pub.f.cover.inApp';
+  return COVER_WORDS[isCoverPlatform(platform) ? resolveCover(platform, covers, hasPreview).pick.mode : 'auto'];
 }
 
 /** A line's badge, which arrives as the step does, one after another, and again when what it says changes. */
@@ -137,6 +156,7 @@ export function ReviewStep(props: ReviewProps) {
   const { accounts, chosen, drafts, covers, hasPreview, when, onWhen, nowMs, onFix } = props;
   const t = useT();
   const going = accounts.filter((account) => chosen.includes(account.id) && !account.blocked);
+  const inApp = finishedInApp(drafts);
   return (
     <div className="flex flex-col gap-5">
       <Rise index={0}>
@@ -159,6 +179,7 @@ export function ReviewStep(props: ReviewProps) {
                 const name = platformNameOf(account.platform);
                 const line = LINES[account.platform](props, t);
                 const { words, tags } = postWords(account.platform, drafts);
+                const finished = inApp.includes(account.platform);
                 return (
                   <li key={account.id} className="rule-dotted flex items-start gap-3 py-3">
                     <PlatformLogo id={account.platform} box="size-9 shrink-0 rounded-full ring-1 ring-ink-150" />
@@ -171,13 +192,13 @@ export function ReviewStep(props: ReviewProps) {
                         <Standing ready={line.problem === null} index={index} />
                       </div>
                       <p dir={words ? 'auto' : undefined} className="align-page mt-0.5 truncate text-sm text-ink-700">
-                        {words || t('pub.review.noWords')}
+                        {words || (finished ? t('pub.review.wordsInApp', { platform: name }) : t('pub.review.noWords'))}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {tags.length > 0 ? <Fact>#{tags.length}</Fact> : null}
                         <Fact>
                           <Icon name="thumbnail" size={11} />
-                          {t(COVER_WORDS[coverFact(account.platform, covers, hasPreview)], { platform: name })}
+                          {t(coverFact(account.platform, covers, hasPreview, finished), { platform: name })}
                         </Fact>
                         {line.facts.map((fact) => (
                           <Fact key={fact}>{fact}</Fact>
@@ -194,8 +215,14 @@ export function ReviewStep(props: ReviewProps) {
                       ) : null}
                       {account.platform === 'tiktok' ? (
                         <div className="mt-2 flex flex-col gap-1">
-                          <TikTokAgreement branded={drafts.tiktok.disclose && drafts.tiktok.brandContent} />
-                          <p className="text-xs text-ink-600">{t('pub.tiktok.processing')}</p>
+                          {drafts.tiktok.draft ? (
+                            <p className="text-xs text-ink-600">{t('pub.tiktok.inboxNote')}</p>
+                          ) : (
+                            <>
+                              <TikTokAgreement branded={drafts.tiktok.disclose && drafts.tiktok.brandContent} />
+                              <p className="text-xs text-ink-600">{t('pub.tiktok.processing')}</p>
+                            </>
+                          )}
                         </div>
                       ) : null}
                       {account.platform === 'youtube' ? (
