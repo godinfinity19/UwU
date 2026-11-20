@@ -53,6 +53,7 @@ export type AuthMethod =
   | 'resetPasswordForEmail'
   | 'updateUser'
   | 'signInWithOAuth'
+  | 'signInWithIdToken'
 export type AuthAnswer = { data: unknown; error: { message: string; code?: string } | null }
 
 /** What Supabase Auth answers when a call succeeds and nothing else is asked for. */
@@ -64,6 +65,7 @@ const AUTH_SUCCESS: Readonly<Record<AuthMethod, () => unknown>> = {
   resetPasswordForEmail: () => ({}),
   updateUser: () => ({ user: { id: 'u-1' } }),
   signInWithOAuth: () => ({ provider: 'google', url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=fake' }),
+  signInWithIdToken: () => ({ user: { id: 'u-1' }, session: { access_token: 'session-for-tests' } }),
 }
 
 /** postgrest-js's `count` option, which every query method takes; a query that leaves it out is answered `count: null`. */
@@ -191,6 +193,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
       resetPasswordForEmail: (email: string, options?: unknown) => answer('resetPasswordForEmail', { email, options }),
       updateUser: (args: unknown) => answer('updateUser', args),
       signInWithOAuth: (args: unknown) => answer('signInWithOAuth', args),
+      signInWithIdToken: (args: unknown) => answer('signInWithIdToken', args),
     },
     rpc: async (fn: string, args: Record<string, unknown>) => {
       db.calls.push({ client, fn, args })

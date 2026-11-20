@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 
+import { GOOGLE_SIGN_IN_COOKIE } from '@/lib/auth/google-sign-in'
 import { LOCALE_COOKIE } from '@/lib/i18n'
 import { ORG_COOKIE } from '@/lib/org/active'
 import { META_PICK_COOKIE, META_STATE_COOKIE } from '@/lib/publishing/meta-flow'
@@ -128,7 +129,7 @@ describe('the terms', () => {
 
 describe('the cookie policy', () => {
   /** Every cookie our code sets, by the name it sets it under; the sign-in session is the auth library's, with its own row. */
-  const SET_BY_US = [LOCALE_COOKIE, ORG_COOKIE, META_STATE_COOKIE, META_PICK_COOKIE, ...Object.values(SIGN_IN_COOKIE)]
+  const SET_BY_US = [LOCALE_COOKIE, ORG_COOKIE, META_STATE_COOKIE, META_PICK_COOKIE, GOOGLE_SIGN_IN_COOKIE, ...Object.values(SIGN_IN_COOKIE)]
 
   /** A row's name as patterns: " · " parts two cookies in one row, and "…" stands for the part that varies. */
   const patternsOf = (name: string): RegExp[] =>

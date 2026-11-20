@@ -42,6 +42,15 @@ export const COOKIE_ROWS: readonly Row[] = [
     lasts: { en: 'Until you finish connecting, at most ten minutes', ar: 'حتى يكتمل الربط، وعشر دقائق على الأكثر' },
   },
   {
+    name: 'uwu_google_signin',
+    what: {
+      en: 'Set when you sign in with Google, so that only you can finish signing in, and holds the page you were going to. Only our server can read it.',
+      ar: 'يُضبط حين تسجّل الدخول بحساب Google، كي لا يُكمل الدخول أحد غيرك، ويحمل الصفحة التي كنت ذاهبًا إليها. ولا يقرؤه إلا خادمنا.',
+    },
+    where: { en: 'The dashboard, only where Google sends you back', ar: 'لوحة التحكم، وفقط في الصفحة التي يعيدك إليها Google' },
+    lasts: { en: 'Until you finish signing in, at most ten minutes', ar: 'حتى يكتمل الدخول، وعشر دقائق على الأكثر' },
+  },
+  {
     name: 'uwu_meta_pick',
     what: {
       en: 'Holds your Facebook sign-in, encrypted, while you choose which of your Pages to connect. Set only when you manage more than one Page. Only our server can read it.',

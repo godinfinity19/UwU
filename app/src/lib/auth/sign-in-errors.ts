@@ -8,7 +8,7 @@ import type { MessageKey } from '@/lib/messages';
 export const SIGN_IN_ERRORS = {
   /** Google is switched off in Supabase Auth */
   googleOff: 'google_off',
-  /** Supabase would not start the Google sign-in */
+  /** Google refused the sign-in's code, or Supabase refused Google's ID token (`/auth/google/callback`) */
   googleStart: 'google_oauth',
   /** the code coming back was missing, expired or refused (a cancelled Google sign-in comes back this way too) */
   callback: 'auth_callback',
