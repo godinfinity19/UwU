@@ -9637,3 +9637,72 @@ entries:
       Playwright for a quick check the built-in browser or curl could make.
     evidence: ISSUES ME-163.
 ```
+
+## 2026-11-21 · claude/google-signin-security · Google sign-in on our own domain, migration 0026
+
+```yaml
+entries:
+  - kind: decision
+    what: Built Google sign-in on our own domain with signInWithIdToken instead of switching on Supabase's redirect flow.
+    why: >-
+      Google's verification covers every domain of a redirect URI, supabase.co cannot be proven ours, and the
+      data-access verification under review is the one the owner's main account waits for; he chose this path.
+    evidence: >-
+      ADR-127; Google Cloud help article 10311615; the owner's answer «Our own sign-in (Recommended)».
+  - kind: rejected
+    what: Switching Google on in Supabase with its own callback on supabase.co.
+    why: >-
+      It is the documented path and needs no code, but it adds a domain we cannot verify to the Google project
+      under review, which puts that verification at risk for every user and for hawser122.
+    evidence: ISSUES INF-30; the alternatives in ADR-127.
+  - kind: decision
+    what: Reused the YouTube Google client for the sign-in instead of creating a second client.
+    why: >-
+      One client on the domain Google already verified keeps one consent screen and one verification, and the
+      sign-in's scopes (openid, email, profile) are not sensitive.
+    evidence: lib/auth/google-sign-in.ts and the callback read youtubeSettings().
+  - kind: decision
+    what: Revoked EXECUTE on the three trigger functions from every client role.
+    why: >-
+      Postgres checks EXECUTE on a trigger function when the trigger is created, not when it fires, so the
+      triggers keep working while no client can call the functions directly; proven on PGlite first.
+    evidence: api-functions.test.ts, the trigger cases run as a role without EXECUTE.
+  - kind: measurement
+    what: Applied migration 0026 to production at the owner's word and asked the API as a visitor.
+    why: >-
+      The advisor listed SECURITY DEFINER functions the anon key could execute and anon grants on seven tables,
+      and only a request made as a visitor shows the door is shut.
+    evidence: >-
+      rpc/is_org_member and organizations answer 42501; the advisor's anon and search_path warnings are gone;
+      the dashboard reads its data.
+  - kind: mistake
+    what: Opened the dashboard in the tab holding the unsaved TikTok form, and lost the form.
+    why: >-
+      I wanted a quick look at the dashboard after the migration and reused the tab that was open; the portal
+      saves nothing until the video is uploaded, so the import and the description had to be done again.
+    evidence: ISSUES ME-164.
+  - kind: decision
+    what: Wrote the owner's Supabase step to come after the deploy.
+    why: >-
+      Production's code still starts Google through Supabase, so switching Google on first would bring the
+      button back and send people to a supabase.co callback Google does not know, an error page until the deploy.
+    evidence: OWNER_TASKS d-48 step 3; ISSUES INF-30.
+  - kind: rejected
+    what: Bumping Next.js to 15.5.29 inside this pull request.
+    why: >-
+      Dependabot's pull request 45 already carries it with its five checks green; merged on its own after the UI
+      gate, either change can be rolled back without the other.
+    evidence: gh pr checks 45; ISSUES SEC-52.
+  - kind: decision
+    what: Deleted the TikTok demo's raw takes permanently and kept the final demo.
+    why: >-
+      The owner chose permanent deletion after the recycle-bin move was refused by the shell's allowlist, which
+      I did not try to get around.
+    evidence: 15 files and 891 MB removed; Videos/UwUMat9/UwUMat9-TikTok-review-demo.mp4 kept.
+  - kind: decision
+    what: Added a middleware test that Google's sign-in callback is never redirected.
+    why: >-
+      The callback is reached by a signed-out visitor and lives on the exemption the platform callbacks share,
+      so a later edit to that pattern would break signing in with nothing failing.
+    evidence: middleware.test.ts, red with the exemption narrowed, green with it restored.
+```
