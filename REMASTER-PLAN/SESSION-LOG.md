@@ -9870,3 +9870,107 @@ entries:
       ran directly in the allowed shell instead.
     evidence: the blocked call and the direct run with git, grep, sed and curl.
 ```
+
+## 2026-11-21 · claude/snap-x-records · X costs and gates, YouTube detection and quota, the Google form
+
+```yaml
+entries:
+  - kind: decision
+    what: Priced X per post from X's own pay-per-use page and gated it by plan.
+    why: >-
+      X bills each post, $0.015 without a link and $0.200 with one, so a link post costs about thirteen normal
+      ones. The owner set the plans (Pro $20, Ultra $40, Goat $70, Enterprise custom), normal X posts from Pro
+      and posts with a link from Ultra.
+    evidence: docs.x.com pricing, read 2026-11-21; ISSUES W-105.
+  - kind: decision
+    what: Counted X in units per plan, with a smaller separate quota for link posts and ten posts a day per account.
+    why: >-
+      One counter serves both kinds of post (a normal post is 1 unit, a link post 13). The owner approved 60, 300
+      and 500 units for Pro, Ultra and Goat, and a cap per account bounds what a bug can spend.
+    evidence: the owner's approval in chat; ISSUES W-105.
+  - kind: rejected
+    what: Analytics on X, and any paid X read.
+    why: >-
+      A user read costs $0.010, so a profile read on every page load would turn a bug into a bill. The owner ruled
+      out analytics on X and on any platform where analytics costs that much.
+    evidence: ISSUES W-105 and BUG-37.
+  - kind: decision
+    what: Kept X out of reconciliation and held its at-most-once in the database.
+    why: >-
+      The owner pointed out that scheduler and code bugs are not rare, and one would repeat a paid call in a loop.
+      A unique ticket claimed before the call means the worst a bug can do is not post. A lost answer waits for
+      the creator's one free look at their own profile, and a daily breaker on the spend counter stops every X call.
+    evidence: ISSUES BUG-37, the owner's X decision.
+  - kind: rejected
+    what: Settling a lost X answer by reading X automatically.
+    why: >-
+      Every read is billed, and an automatic read inside a retry loop is exactly the failure the owner described.
+    evidence: the owner's message ordering X out of reconciliation.
+  - kind: decision
+    what: Learn of new YouTube uploads by WebSub push with a six-hour safety poll, inside the same Worker.
+    why: >-
+      Push costs no quota and arrives in seconds, and the poll catches a missed notification at one unit a call.
+      A worker of its own would add a deployable for no gain, which the owner questioned.
+    evidence: ISSUES PRD-31; the owner approved both in chat.
+  - kind: mistake
+    what: Proposed a fifteen-minute poll and a switch per channel without computing the cost (ME-167).
+    why: >-
+      The owner's design was one source channel picked from a list and a check every three minutes. The slower poll
+      traded away the speed that matters most, to save a cost that had not been computed.
+    evidence: ISSUES ME-167.
+  - kind: decision
+    what: A custom thumbnail for every YouTube clip, through thumbnails.set.
+    why: >-
+      The owner called it a feature that cannot be missed, and thumbnails.set takes Shorts covers since 2026-11-03
+      at 50 units a call.
+    evidence: ISSUES PRD-32 and W-127.
+  - kind: measurement
+    what: Since 2026-11-16 a YouTube upload that leaves paid placement out is no longer declared free of it.
+    why: >-
+      Every upload of ours leaves the field out, so each one has to send hasPaidProductPlacement explicitly.
+    evidence: YouTube Data API revision history; ISSUES BUG-36.
+  - kind: measurement
+    what: Sized the YouTube quota request at 200,000 units and 3,000 uploads a day.
+    why: >-
+      A clip needs about 55 units and one upload. A thousand creators at about three Shorts a day need about
+      170,000 units with upload detection, and the margin covers channel connections and checks after errors.
+    evidence: ISSUES W-127; form-answers.txt in the google-audit folder.
+  - kind: decision
+    what: Filled the Audit and Quota Extension Form and left the owner's parts to him.
+    why: >-
+      His legal name, the eight attestations and the submit are his to give, and the built-in browser cannot
+      upload files.
+    evidence: OWNER_TASKS d-51.
+  - kind: measurement
+    what: The browser pane closed before the submit, and the form was filled again from the backup answers.
+    why: >-
+      Google's form keeps no draft, so the backup file is what made the refill take minutes instead of a session.
+    evidence: >-
+      tabs_context reported no open browser; after the refill every value was read back from the page.
+  - kind: mistake
+    what: Mapped the form's evidence files without reading each upload box (ME-169).
+    why: >-
+      Every box takes one file, and the conditional evidence box is required when users sign in with Google and
+      the app uploads videos. The first mapping put three files in one box and nothing in the required one, and it
+      surfaced only when the tab closed and the form was filled again.
+    evidence: >-
+      multiple=false on every file input and an asterisk on the conditional box, read on the refilled form;
+      ISSUES ME-169.
+  - kind: mistake
+    what: Read memory-check through grep and committed a stale header (ME-168).
+    why: >-
+      The pipeline returned grep's exit code, so the gate's failure read as a pass until the next run caught it.
+    evidence: commits d5b7751 and c2c1018; ISSUES ME-168.
+  - kind: decision
+    what: Recorded that Google's verification names only the channel's name and picture for youtube.readonly.
+    why: >-
+      Automation will read the channel's uploads, and a reason that no longer matches the use can fail the
+      verification, so it is updated before automation reads any customer's uploads.
+    evidence: ISSUES W-120.
+  - kind: decision
+    what: The production database moves to Supabase Pro before the first paying customer.
+    why: >-
+      Production runs on the Free plan, and the owner asked to count Supabase's costs with a safety margin. Pro is
+      $25 a month with $10 of compute credit.
+    evidence: Supabase pricing page, read 2026-11-21.
+```
