@@ -1,19 +1,18 @@
 name: CI
 
-# Every push and every pull request runs the same gates that must pass locally
-# before a deploy. The point is not ceremony: three of these have each caught a
+# ON DEMAND SINCE ADR-128 (2026-11-21). Every push to main and every pull
+# request used to run these gates by themselves, and three weeks of that spent
+# most of the account's Actions minutes on commits the deploy checked again. At
+# the owner's word, the Deploy workflow now runs every gate below once, on the
+# commit that ships, and this file runs only when someone asks for it on a
+# branch before a risky merge: `gh workflow run ci.yml --ref <branch>`.
+#
+# What the gates are worth has not changed: three of these have each caught a
 # real defect in this repo, one (dead classes) catches a failure mode that `tsc`,
 # `eslint` AND `next build` all report as success, and one (secrets) is the only
 # check here that guards something you cannot undo by pushing a fix.
 on:
-  push:
-    branches: [main]
-  # `main` is the remote's default branch since 2026-10-22 (`git ls-remote
-  # --symref origin HEAD`). Until then it was `design-transplant`, which had to
-  # be listed here too: a pull request opened with git's default base targeted
-  # it and ran zero CI. `phase0-security` was merged into `main` the same day.
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 # A second push to the same branch cancels the first — a queue of runs against
 # superseded commits tells you nothing and costs minutes.
@@ -31,8 +30,9 @@ jobs:
   #
   # It complements, and does not duplicate, the pre-commit hook. The hook scans
   # the INDEX (`gitleaks git --staged`) and can be skipped with `--no-verify` or
-  # simply never installed on a given clone; this scans the pushed HISTORY, and
-  # nobody can opt out of it. Neither one alone is sufficient.
+  # simply never installed on a given clone; this scans the HISTORY, and since
+  # ADR-128 the Deploy workflow runs the same scan before every deploy, so
+  # nothing reaches production without it. Neither one alone is sufficient.
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -76,10 +76,10 @@ jobs:
       # full-history sweep is a deliberate, occasional operation (`npm run
       # scan:live`), not something to run on a typo fix.
       #
-      # `github.event.before` is all-zeros for a branch's first push, and is
-      # absent entirely for pull_request events. In both cases there is no usable
-      # range, so the step scans the single HEAD commit rather than silently
-      # scanning nothing and reporting success.
+      # A run asked for by hand carries no pushed range, so the range is the
+      # branch's own: from where it left main, or main's previous commit when
+      # the run is on main itself. It is never empty, so the step cannot scan
+      # nothing and report success.
       # Pinned to the version the findings in ISSUES.md were actually produced
       # with, for the same reason gitleaks is pinned above: a scanner that
       # disagrees with the one a developer ran locally turns every CI failure
@@ -93,24 +93,17 @@ jobs:
             | tar -xz -C /usr/local/bin trufflehog
           trufflehog --version
 
-      - name: Scan pushed range for LIVE credentials
-        env:
-          BEFORE: ${{ github.event.before }}
+      - name: Scan the branch's range for LIVE credentials
         run: |
           set -euo pipefail
-          if [ -n "${BEFORE:-}" ] && [ "${BEFORE}" != "0000000000000000000000000000000000000000" ] \
-             && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            RANGE="--since-commit ${BEFORE}"
-            echo "scanning range ${BEFORE}..HEAD"
-          else
-            RANGE="--max-depth 1"
-            echo "no usable base commit — scanning HEAD only"
-          fi
+          BASE="$(git merge-base origin/main HEAD)"
+          if [ "${BASE}" = "$(git rev-parse HEAD)" ]; then BASE="$(git rev-parse HEAD~1)"; fi
+          echo "scanning range ${BASE}..HEAD"
           # `--fail` turns a verified finding into a non-zero exit. No `--json`:
           # TruffleHog has no `--redact`, so JSON output would print the live
           # secret into a build log and leak it a second time in the act of
           # reporting it.
-          trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
+          trufflehog git "file://$(pwd)" --since-commit "${BASE}" --only-verified --fail --no-update
 
   # The memory files are load-bearing in this repo (Constitution §0/§12), and a
   # rule no machine enforces decays — this one already did, which is why ME-5
@@ -215,20 +208,15 @@ jobs:
       # the workflow. A baseline gates new defects without editing a single one
       # of those strings. The 60 standing findings stay visible in the inventory
       # step below and are registered in ISSUES.md, not hidden.
-      - name: Semgrep — findings introduced by this change
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # The baseline is the secret scan's range: where the branch left main, or
+      # main's previous commit when the run is on main itself.
+      - name: Semgrep — findings introduced by this branch
         run: |
           set -euo pipefail
-          if [ -n "${BASE:-}" ] && [ "${BASE}" != "0000000000000000000000000000000000000000" ] \
-             && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
-            echo "baseline: ${BASE}"
-            semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit "${BASE}"
-          else
-            echo "no usable baseline — this branch has no ancestor in this event."
-            echo "Falling back to the full scan, which is expected to fail while ISSUES.md still lists the standing findings."
-            semgrep scan --config .semgrep/rules.yml --error --metrics=off
-          fi
+          BASE="$(git merge-base origin/main HEAD)"
+          if [ "${BASE}" = "$(git rev-parse HEAD)" ]; then BASE="$(git rev-parse HEAD~1)"; fi
+          echo "baseline: ${BASE}"
+          semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit "${BASE}"
 
       # NON-BLOCKING BY DESIGN, AND SAID OUT LOUD. These are the defects already
       # registered in ISSUES.md. Failing on them would make CI permanently red,

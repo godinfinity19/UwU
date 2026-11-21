@@ -9832,3 +9832,41 @@ entries:
       local commit keeps the record without a run.
     evidence: the owner's message about GitHub Actions on 2026-11-21, with 1,800 of 2,000 minutes used.
 ```
+
+## 2026-11-21 · claude/snap-x-records · CI on demand, the deploy as the batch
+
+```yaml
+entries:
+  - kind: decision
+    what: Put ci.yml behind workflow_dispatch and made the Deploy workflow run every gate once.
+    why: >-
+      The owner asked to switch CI off and batch the work; a commit was checked on its pull request, again on
+      main and a third time inside the deploy, and the deploy alone guards what reaches production.
+    evidence: ADR-128; the measured runs since 2026-11-01 (66 on pull requests, 41 on main, 17 deploys).
+  - kind: decision
+    what: Moved the secret scans, the memory gate and Semgrep into the deploy before its build.
+    why: >-
+      They ran only in CI, and switching CI off without moving them would have let a committed key or a new
+      Semgrep finding ship unseen; cheap gates first stop the job before the build spends its minutes.
+    evidence: deploy.yml now has 24 steps, parsed with the yaml package.
+  - kind: decision
+    what: Run the deploy's UI checks only when a file under app/ that is not a test changed since production.
+    why: >-
+      They are 34.6 of about 40 minutes a deploy, and docs, migrations, the media service and the workflows
+      cannot change a page; with no readable base the checks run, so the rule fails safe.
+    evidence: >-
+      On real history this branch's range skips them, pull request 47's range runs them, and a route with its
+      test runs them; the live health answer gives 3b28467, which is behind this branch.
+  - kind: rejected
+    what: A manual switch on the deploy to skip the UI checks.
+    why: >-
+      A person would decide what the diff already says, and a wrong guess ships a broken page; the diff rule
+      needs no judgement.
+    evidence: ADR-128, alternatives.
+  - kind: rejected
+    what: Running the scope check as a bash script on this machine.
+    why: >-
+      bash is not in the lean-ctx allowlist, a permanent rule never worked around (ME-161); the same commands
+      ran directly in the allowed shell instead.
+    evidence: the blocked call and the direct run with git, grep, sed and curl.
+```
