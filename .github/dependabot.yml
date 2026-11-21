@@ -6,8 +6,10 @@ version: 2
 # thirty PRs that nobody reads, which trains everyone to ignore the one that
 # actually matters. So: security fixes arrive individually and immediately
 # (GitHub sends those regardless of the schedule below), everything else is
-# grouped into one weekly PR, and major bumps are excluded from the group so a
-# breaking change is never buried inside a routine batch.
+# grouped into one monthly PR, and major bumps are excluded from the group so a
+# breaking change is never buried inside a routine batch. Monthly since ADR-128:
+# a pull request no longer runs CI by itself, so the routine batch is checked
+# once, by hand or at the deploy that ships it.
 #
 # `cooldown` (ISSUES `SEC-32`): a version is proposed only once it has been
 # public for a week. A hijacked package is usually caught and pulled within
@@ -21,8 +23,7 @@ updates:
   - package-ecosystem: npm
     directory: /app
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: '06:00'
       timezone: Africa/Cairo
     open-pull-requests-limit: 5

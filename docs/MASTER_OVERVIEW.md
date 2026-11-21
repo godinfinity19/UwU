@@ -67,7 +67,7 @@ scripts/                   gates: check-dead-classes · memory-check (+ session-
                            tests in `npm run egress:test`; it runs on an engine server, not in the app)
 .agents/skills/            anthropic-batch/ — the Message Batches CLI and its tests (`npm run batch`, ADR-085)
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
-.github/workflows/         ci.yml (verify on push) · deploy.yml (manual, production, from main only)
+.github/workflows/         ci.yml (on demand, ADR-128) · deploy.yml (manual, production, from main only; every gate once, the UI checks when a page changed)
 ```
 
 Beside the app: `addons/media/` is the media service (ADR-098), the add-on that does a run's heavy media

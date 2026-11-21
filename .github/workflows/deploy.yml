@@ -64,7 +64,13 @@ jobs:
       TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
     steps:
+      # The whole history (ADR-128): the secret scan reads every commit,
+      # memory-check counts the commits since a memory file changed, and the
+      # scoped gates compare this commit with the one production runs. A shallow
+      # clone would give each of them one commit and an all-clear.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -85,17 +91,108 @@ jobs:
             exit 1
           fi
 
+      # EVERY GATE RUNS HERE, ONCE PER DEPLOY (ADR-128). ci.yml no longer runs by
+      # itself on a push or a pull request, so this job is the batch: all the
+      # work merged since the last deploy is checked together, on the exact
+      # commit that ships. The cheap gates go first, so a finding stops the job
+      # before the build and the UI checks spend their minutes.
+      #
+      # The commit production runs, read from its own health answer, is the base
+      # the scoped gates compare with. If it cannot be read, or is not behind
+      # this commit, there is no base, and each scoped gate falls back to its
+      # widest form instead of reporting an all-clear.
+      - name: The commit production runs
+        id: live
+        run: |
+          set -uo pipefail
+          sha="$(curl -fsS --max-time 15 "https://dashboard.uwumat9.com/api/health?deploy=${GITHUB_SHA}" \
+            | sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p' || true)"
+          if [ -n "${sha}" ] && git cat-file -e "${sha}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${sha}" HEAD; then
+            echo "base=${sha}" >> "$GITHUB_OUTPUT"
+            echo "production runs ${sha}"
+          else
+            echo "base=" >> "$GITHUB_OUTPUT"
+            echo "::warning title=No base::the commit production runs could not be read or is not behind this one; the scoped gates run on everything"
+          fi
+
+      # THE ONE GATE THAT GUARDS AN IRREVERSIBLE MISTAKE (it was ci.yml's
+      # `secrets` job; its reasons are written there). gitleaks reads the whole
+      # history; TruffleHog asks the providers whether a candidate still works,
+      # over what this deploy brings, or the last commit alone without a base.
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Scan history for secrets
+        run: gitleaks git . --redact --no-banner
+
+      - name: Install TruffleHog
+        env:
+          TRUFFLEHOG_VERSION: 3.96.0
+        run: |
+          curl -sSfL \
+            "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin trufflehog
+          trufflehog --version
+
+      - name: Scan what this deploy brings for LIVE credentials
+        env:
+          BASE: ${{ steps.live.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE}" ]; then RANGE="--since-commit ${BASE}"; echo "scanning ${BASE}..HEAD"; else RANGE="--max-depth 1"; echo "no base: scanning HEAD only"; fi
+          trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
+
+      # ci.yml's `memory` job: node and Python's standard library only, no
+      # install. WARNs stay advisory (the graph is gitignored, ISSUES ME-3).
+      - name: Memory, the session log and the node-only suites
+        run: |
+          set -euo pipefail
+          npm run memory:test
+          npm run batch:test
+          npm run egress:test
+          npm run media:test
+          npm run memory:strict
+
+      # ci.yml's `code` job: the rules are tested before their verdict is
+      # trusted, then only findings this deploy brings fail it. Without a base,
+      # the previous commit on main is the baseline: a merge commit's parent, so
+      # the whole merged branch is compared.
+      - name: Install semgrep
+        run: |
+          pipx install semgrep==1.172.0
+          semgrep --version
+
+      - name: Semgrep self-test
+        env:
+          SEMGREP_REQUIRED: '1'
+        run: npm run scan:code:selftest
+
+      - name: Semgrep — findings this deploy brings
+        env:
+          BASE: ${{ steps.live.outputs.base }}
+        run: |
+          set -euo pipefail
+          semgrep scan --config .semgrep/rules.yml --error --metrics=off --baseline-commit "${BASE:-$(git rev-parse HEAD~1)}"
+
       - name: Install
         working-directory: app
         run: npm ci
 
-      # The same gates ci.yml runs, run again here on the exact commit that ships.
-      # ci.yml having passed on this commit is likely but not guaranteed (a deploy
-      # can be requested before CI finishes), and a deploy is the one place where
-      # "probably green" is not good enough.
       - name: Unit tests (app)
         working-directory: app
         run: npm test
+
+      # The development environment's configuration must share nothing with
+      # production's (ADR-101); ci.yml's `verify` job checked it on every push.
+      - name: The two environments are apart
+        working-directory: app
+        run: npm run deploy:test
 
       - name: Typecheck
         working-directory: app
@@ -121,7 +218,31 @@ jobs:
       # eighteen minutes; a finding stops the deploy before anything is uploaded,
       # and each group's findings come back as job annotations (the sandbox cannot
       # read this log).
+      #
+      # ONLY WHEN A PAGE CAN HAVE CHANGED (ADR-128): something under app/ that is
+      # not a test, since the commit production runs. Docs, the memory files,
+      # migrations, the media service and the workflows cannot change a page,
+      # and this step is three quarters of the job's minutes. Without a base,
+      # it runs.
+      - name: Does this deploy change a page?
+        id: pages
+        env:
+          BASE: ${{ steps.live.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "no base: the UI checks run"; exit 0; fi
+          changed="$(git diff --name-only "${BASE}" HEAD -- app | grep -vE '(\.test\.(ts|tsx|mjs)$|^app/src/test/)' || true)"
+          if [ -n "${changed}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            # `|| true`: head closing the pipe early is not a failure of this step
+            printf 'app files changed since %s:\n%s\n' "${BASE}" "${changed}" | head -n 60 || true
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=UI checks skipped::nothing under app/ but tests changed since ${BASE}"
+          fi
+
       - name: UI checks on the Worker that ships
+        if: steps.pages.outputs.run == 'true'
         working-directory: app
         run: npm run ui:check:worker
 

@@ -9742,3 +9742,235 @@ entries:
       passes it.
     evidence: .semgrep/rules.yml excludes only the .test.mjs files today.
 ```
+
+## 2026-11-21 · claude/production-3b28467 · Google sign-in deployed
+
+```yaml
+entries:
+  - kind: measurement
+    what: Deployed main 3b28467 through the Deploy workflow and checked both hosts by hand.
+    why: >-
+      The owner said merge and deploy; the workflow re-runs every gate on the commit it ships, and only requests
+      to production show what is live.
+    evidence: >-
+      Run 44843598168 passed every gate including 34 minutes of UI checks, uploaded the Worker and its triggers
+      and failed at the routes as since 2026-11-13; /api/health reports 3b28467 on both hosts.
+  - kind: measurement
+    what: Compared the smoke against a baseline taken on 12db945 before the deploy.
+    why: >-
+      A check that cannot tell the old build from the new one proves nothing; the baseline shows which answers
+      changed because of this deploy.
+    evidence: >-
+      The Google button left the sign-in page, Google's callback went from 404 to 303, and a cross-site sign-out
+      went from 200 to 403.
+  - kind: mistake
+    what: Wrote the clips route's smoke path from memory, and it answered 404 instead of 401.
+    why: >-
+      The route answers 404 to any name that is not a clip file before it asks for a session, and I did not copy
+      the path from the last recorded smoke; a well-formed path answered 401 as expected.
+    evidence: ISSUES ME-166; app/src/app/api/clips/[run]/[name]/route.ts.
+  - kind: rejected
+    what: Registering the deploy log's Durable Object warning about the class Room as a defect.
+    why: >-
+      It follows wrangler's notice that internal Durable Objects do not work in local development, it was in the
+      12db945 log too, and live updates worked on that build.
+    evidence: the failed-step logs of runs 44843598168 and 44730402453.
+  - kind: decision
+    what: Pushed the records from this worktree's own branch to the remote name claude/production-3b28467.
+    why: >-
+      The local branch of that name is checked out in the original session's worktree, and git refuses one
+      branch in two worktrees; the remote name keeps the records branches' convention.
+    evidence: git push origin HEAD to claude/production-3b28467.
+```
+
+## 2026-11-21 · claude/snap-x-records · Snapchat allowlisting requested, X app configured
+
+```yaml
+entries:
+  - kind: measurement
+    what: Followed the link in Snap Smart Assistant's answer before drafting anything.
+    why: >-
+      The owner sent the assistant's claim of a formal developer application; only the page it cites can show
+      whether a form exists.
+    evidence: >-
+      The link opens businesshelp.snapchat.com/s/article/api-apply, which covers only creating, editing and
+      deleting an OAuth app.
+  - kind: measurement
+    what: Read Snap's Public Profile API Get Started and FAQ pages for the access request.
+    why: >-
+      The assistant's wording is generated text; Snap's own page is the source that says what the request holds
+      and where it goes.
+    evidence: >-
+      Get Started says to send the OAuth client ID and a description of the intended use, never the secret, and
+      its troubleshooting section says to request allowlisting by contacting support.
+  - kind: decision
+    what: Sent the request through Snap Ad Support's chat, opened from the Smart Assistant in Business Manager.
+    why: >-
+      We have no Snap point of contact, Snap's Smart Assistant article says it escalates to a human or a ticket,
+      and the owner said send it.
+    evidence: >-
+      The agent escalated the request to the appropriate team and moved the conversation to email on
+      support@uwumat9.com.
+  - kind: decision
+    what: Wrote the intended use only from what the code does.
+    why: >-
+      A reviewer grants what the request describes, and a promise the code does not keep would be a false
+      statement to Snap.
+    evidence: >-
+      SNAPCHAT_SCOPES holds snapchat-profile-api alone, posting.ts creates Spotlights and Stories, and the
+      Snapchat sign-in provider has revoke set to null, so the request says tokens are deleted on our side.
+  - kind: rejected
+    what: A third-party social API vendor that already holds Snap's access.
+    why: >-
+      It would put another company between our customers and Snap, holding their tokens, while the documented
+      request costs nothing but waiting.
+    evidence: vendors seen in search results (Ayrshare, Zernio, bundle.social).
+  - kind: rejected
+    what: Pushing these records at once.
+    why: >-
+      Every push to a pull request runs CI, the owner asked to spend as few Actions minutes as possible, and a
+      local commit keeps the record without a run.
+    evidence: the owner's message about GitHub Actions on 2026-11-21, with 1,800 of 2,000 minutes used.
+```
+
+## 2026-11-21 · claude/snap-x-records · CI on demand, the deploy as the batch
+
+```yaml
+entries:
+  - kind: decision
+    what: Put ci.yml behind workflow_dispatch and made the Deploy workflow run every gate once.
+    why: >-
+      The owner asked to switch CI off and batch the work; a commit was checked on its pull request, again on
+      main and a third time inside the deploy, and the deploy alone guards what reaches production.
+    evidence: ADR-128; the measured runs since 2026-11-01 (66 on pull requests, 41 on main, 17 deploys).
+  - kind: decision
+    what: Moved the secret scans, the memory gate and Semgrep into the deploy before its build.
+    why: >-
+      They ran only in CI, and switching CI off without moving them would have let a committed key or a new
+      Semgrep finding ship unseen; cheap gates first stop the job before the build spends its minutes.
+    evidence: deploy.yml now has 24 steps, parsed with the yaml package.
+  - kind: decision
+    what: Run the deploy's UI checks only when a file under app/ that is not a test changed since production.
+    why: >-
+      They are 34.6 of about 40 minutes a deploy, and docs, migrations, the media service and the workflows
+      cannot change a page; with no readable base the checks run, so the rule fails safe.
+    evidence: >-
+      On real history this branch's range skips them, pull request 47's range runs them, and a route with its
+      test runs them; the live health answer gives 3b28467, which is behind this branch.
+  - kind: rejected
+    what: A manual switch on the deploy to skip the UI checks.
+    why: >-
+      A person would decide what the diff already says, and a wrong guess ships a broken page; the diff rule
+      needs no judgement.
+    evidence: ADR-128, alternatives.
+  - kind: rejected
+    what: Running the scope check as a bash script on this machine.
+    why: >-
+      bash is not in the lean-ctx allowlist, a permanent rule never worked around (ME-161); the same commands
+      ran directly in the allowed shell instead.
+    evidence: the blocked call and the direct run with git, grep, sed and curl.
+```
+
+## 2026-11-21 · claude/snap-x-records · X costs and gates, YouTube detection and quota, the Google form
+
+```yaml
+entries:
+  - kind: decision
+    what: Priced X per post from X's own pay-per-use page and gated it by plan.
+    why: >-
+      X bills each post, $0.015 without a link and $0.200 with one, so a link post costs about thirteen normal
+      ones. The owner set the plans (Pro $20, Ultra $40, Goat $70, Enterprise custom), normal X posts from Pro
+      and posts with a link from Ultra.
+    evidence: docs.x.com pricing, read 2026-11-21; ISSUES W-105.
+  - kind: decision
+    what: Counted X in units per plan, with a smaller separate quota for link posts and ten posts a day per account.
+    why: >-
+      One counter serves both kinds of post (a normal post is 1 unit, a link post 13). The owner approved 60, 300
+      and 500 units for Pro, Ultra and Goat, and a cap per account bounds what a bug can spend.
+    evidence: the owner's approval in chat; ISSUES W-105.
+  - kind: rejected
+    what: Analytics on X, and any paid X read.
+    why: >-
+      A user read costs $0.010, so a profile read on every page load would turn a bug into a bill. The owner ruled
+      out analytics on X and on any platform where analytics costs that much.
+    evidence: ISSUES W-105 and BUG-37.
+  - kind: decision
+    what: Kept X out of reconciliation and held its at-most-once in the database.
+    why: >-
+      The owner pointed out that scheduler and code bugs are not rare, and one would repeat a paid call in a loop.
+      A unique ticket claimed before the call means the worst a bug can do is not post. A lost answer waits for
+      the creator's one free look at their own profile, and a daily breaker on the spend counter stops every X call.
+    evidence: ISSUES BUG-37, the owner's X decision.
+  - kind: rejected
+    what: Settling a lost X answer by reading X automatically.
+    why: >-
+      Every read is billed, and an automatic read inside a retry loop is exactly the failure the owner described.
+    evidence: the owner's message ordering X out of reconciliation.
+  - kind: decision
+    what: Learn of new YouTube uploads by WebSub push with a six-hour safety poll, inside the same Worker.
+    why: >-
+      Push costs no quota and arrives in seconds, and the poll catches a missed notification at one unit a call.
+      A worker of its own would add a deployable for no gain, which the owner questioned.
+    evidence: ISSUES PRD-31; the owner approved both in chat.
+  - kind: mistake
+    what: Proposed a fifteen-minute poll and a switch per channel without computing the cost (ME-167).
+    why: >-
+      The owner's design was one source channel picked from a list and a check every three minutes. The slower poll
+      traded away the speed that matters most, to save a cost that had not been computed.
+    evidence: ISSUES ME-167.
+  - kind: decision
+    what: A custom thumbnail for every YouTube clip, through thumbnails.set.
+    why: >-
+      The owner called it a feature that cannot be missed, and thumbnails.set takes Shorts covers since 2026-11-03
+      at 50 units a call.
+    evidence: ISSUES PRD-32 and W-127.
+  - kind: measurement
+    what: Since 2026-11-16 a YouTube upload that leaves paid placement out is no longer declared free of it.
+    why: >-
+      Every upload of ours leaves the field out, so each one has to send hasPaidProductPlacement explicitly.
+    evidence: YouTube Data API revision history; ISSUES BUG-36.
+  - kind: measurement
+    what: Sized the YouTube quota request at 200,000 units and 3,000 uploads a day.
+    why: >-
+      A clip needs about 55 units and one upload. A thousand creators at about three Shorts a day need about
+      170,000 units with upload detection, and the margin covers channel connections and checks after errors.
+    evidence: ISSUES W-127; form-answers.txt in the google-audit folder.
+  - kind: decision
+    what: Filled the Audit and Quota Extension Form and left the owner's parts to him.
+    why: >-
+      His legal name, the eight attestations and the submit are his to give, and the built-in browser cannot
+      upload files.
+    evidence: OWNER_TASKS d-51.
+  - kind: measurement
+    what: The browser pane closed before the submit, and the form was filled again from the backup answers.
+    why: >-
+      Google's form keeps no draft, so the backup file is what made the refill take minutes instead of a session.
+    evidence: >-
+      tabs_context reported no open browser; after the refill every value was read back from the page.
+  - kind: mistake
+    what: Mapped the form's evidence files without reading each upload box (ME-169).
+    why: >-
+      Every box takes one file, and the conditional evidence box is required when users sign in with Google and
+      the app uploads videos. The first mapping put three files in one box and nothing in the required one, and it
+      surfaced only when the tab closed and the form was filled again.
+    evidence: >-
+      multiple=false on every file input and an asterisk on the conditional box, read on the refilled form;
+      ISSUES ME-169.
+  - kind: mistake
+    what: Read memory-check through grep and committed a stale header (ME-168).
+    why: >-
+      The pipeline returned grep's exit code, so the gate's failure read as a pass until the next run caught it.
+    evidence: commits d5b7751 and c2c1018; ISSUES ME-168.
+  - kind: decision
+    what: Recorded that Google's verification names only the channel's name and picture for youtube.readonly.
+    why: >-
+      Automation will read the channel's uploads, and a reason that no longer matches the use can fail the
+      verification, so it is updated before automation reads any customer's uploads.
+    evidence: ISSUES W-120.
+  - kind: decision
+    what: The production database moves to Supabase Pro before the first paying customer.
+    why: >-
+      Production runs on the Free plan, and the owner asked to count Supabase's costs with a safety margin. Pro is
+      $25 a month with $10 of compute credit.
+    evidence: Supabase pricing page, read 2026-11-21.
+```
