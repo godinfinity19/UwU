@@ -198,10 +198,10 @@ describe('buildRequest for YouTube', () => {
     expect(sent.ok && sent.request.facebook).toBeNull();
   });
 
-  it('sends a scheduled video as public, what YouTube will make it at its time, whatever was shown before', () => {
+  it('sends a video for later with the visibility that was chosen, since it goes up at its time as it was chosen (BUG-38)', () => {
     const at = NOW + 2 * 3600_000;
     const result = build(draft({ chosen: [CHANNEL.id], when: { mode: 'schedule', local: asTyped(at) }, youtube: { ...defaultYouTube(), title: 'Fresh', privacy: 'unlisted' } }), all);
-    expect(result.ok && result.request.youtube?.privacy).toBe('public');
+    expect(result.ok && result.request.youtube?.privacy).toBe('unlisted');
     const now = build(draft({ chosen: [CHANNEL.id], youtube: { ...defaultYouTube(), title: 'Fresh', privacy: 'unlisted' } }), all);
     expect(now.ok && now.request.youtube?.privacy).toBe('unlisted');
   });

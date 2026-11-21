@@ -18,9 +18,10 @@ import { googleErrorOf } from './google';
  *   · an upload: `videos.insert` through the resumable protocol, the metadata first (a session opened at Google's
  *     upload host, its address in `Location`), then the clip's bytes in one request at their declared length;
  *     a vertical clip of 3 minutes or less is a Short by itself (there is no flag);
- *   · native scheduling: `status.publishAt` while the video is private and has never been published;
  *   · where a video stands: `videos.list` `part=status` (`uploadStatus`: uploaded, processed, failed, rejected,
- *     deleted); a scheduled one is taken down with `videos.delete`.
+ *     deleted).
+ * Nothing here schedules or deletes a video: `videos.delete` needs a broader scope than the sign-in asks for, so a
+ * video for later is held by the control plane and uploaded at its time (ADR-129, BUG-38).
  * Since 2026-11-02 an unreviewed project's uploads are no longer kept private (the API's revision history), and
  * `videos.insert` has a bucket of its own, 100 a day for the whole project. The token travels in a header, never
  * in an address, and nothing here logs an address, a token or a body.
@@ -64,21 +65,18 @@ export type YouTubeVideoFields = {
   readonly description: string;
   readonly tags: readonly string[];
   readonly privacy: YouTubePrivacy;
-  /** an instant when YouTube publishes it; the video stays private until then */
-  readonly publishAt: string | null;
   readonly madeForKids: boolean;
   /** realistic altered or synthetic content, as YouTube asks creators to say */
   readonly syntheticMedia: boolean;
 };
 
-/** The video resource `videos.insert` is sent: a scheduled video is private until its time, as YouTube requires. Exported for its tests. */
+/** The video resource `videos.insert` is sent, with the visibility that was chosen. Exported for its tests. */
 export function youtubeInsertBody(fields: YouTubeVideoFields): Record<string, unknown> {
   const status: Record<string, unknown> = {
-    privacyStatus: fields.publishAt ? 'private' : fields.privacy,
+    privacyStatus: fields.privacy,
     selfDeclaredMadeForKids: fields.madeForKids,
     containsSyntheticMedia: fields.syntheticMedia,
   };
-  if (fields.publishAt) status.publishAt = fields.publishAt;
   const snippet: Record<string, unknown> = { title: fields.title, description: fields.description };
   if (fields.tags.length > 0) snippet.tags = [...fields.tags];
   return { snippet, status };
@@ -163,8 +161,6 @@ const videoAnswer = z.object({
           uploadStatus: z.string().max(40),
           failureReason: z.string().max(100).optional(),
           rejectionReason: z.string().max(100).optional(),
-          privacyStatus: z.string().max(40).optional(),
-          publishAt: z.string().max(40).optional(),
         }),
       }),
     )
@@ -172,13 +168,13 @@ const videoAnswer = z.object({
     .optional(),
 });
 
-export type YouTubeState = 'processing' | 'scheduled' | 'published' | 'failed';
+export type YouTubeState = 'processing' | 'published' | 'failed';
 
 export type YouTubeProgress = { readonly state: YouTubeState; readonly reason: string | null };
 
 type VideoStatus = NonNullable<z.infer<typeof videoAnswer>['items']>[number]['status'];
 
-/** Where a video stands from its status: still processing, held for its time, up, or refused. Exported for its tests. */
+/** Where a video stands from its status: still processing, up, or refused. Exported for its tests. */
 export function youtubeStateOf(status: VideoStatus | undefined): YouTubeProgress {
   if (!status) return { state: 'failed', reason: 'the video is no longer on YouTube' };
   const upload = (UPLOAD_STATES as readonly string[]).includes(status.uploadStatus) ? status.uploadStatus : 'uploaded';
@@ -186,7 +182,6 @@ export function youtubeStateOf(status: VideoStatus | undefined): YouTubeProgress
     return { state: 'failed', reason: status.failureReason ?? status.rejectionReason ?? upload };
   }
   if (upload === 'uploaded') return { state: 'processing', reason: null };
-  if (status.privacyStatus === 'private' && status.publishAt) return { state: 'scheduled', reason: null };
   return { state: 'published', reason: null };
 }
 
@@ -196,13 +191,6 @@ export async function youtubeProgress(videoId: string, token: string): Promise<P
   const answer = await platformCall({ url: `${YOUTUBE_API}/videos?part=status&id=${videoId}`, method: 'GET', headers: bearer(token) }, videoAnswer, googleErrorOf);
   if (!answer.ok) return answer;
   return platformOk(youtubeStateOf(answer.value.items?.[0]?.status));
-}
-
-/** A scheduled video taken down before its time. */
-export async function deleteYouTubeVideo(videoId: string, token: string): Promise<PlatformResult<void>> {
-  if (!VIDEO_ID.test(videoId)) return platformFail({ kind: 'malformed', detail: 'A video id was not one.' });
-  const answer = await platformCall({ url: `${YOUTUBE_API}/videos?id=${videoId}`, method: 'DELETE', headers: bearer(token) }, z.unknown(), googleErrorOf);
-  return answer.ok ? platformOk(undefined) : answer;
 }
 
 /** A video's address on YouTube; a vertical clip opens as a Short from it. */

@@ -399,8 +399,8 @@ export function buildRequest(
 
   const when = whenOf(draft.when, context.nowMs);
   if (typeof when === 'string') return { ok: false, key: when };
-  // YouTube publishes a scheduled video as public at its time: the window says so, and sends what YouTube will do
-  const youtube = on.has('youtube') ? { ...draft.youtube, title: draft.youtube.title.trim(), privacy: when.mode === 'schedule' ? 'public' : draft.youtube.privacy } : null;
+  // a YouTube video for later goes up at its time with the visibility that was chosen (ADR-129)
+  const youtube = on.has('youtube') ? { ...draft.youtube, title: draft.youtube.title.trim() } : null;
   const tiktok = on.has('tiktok') ? tiktokRequestOf(draft.tiktok) : null;
   // a Story carries no words: none are sent for it
   const snapchat = on.has('snapchat') ? (draft.snapchat.kind === 'story' ? { ...draft.snapchat, description: '', hashtags: [] } : draft.snapchat) : null;

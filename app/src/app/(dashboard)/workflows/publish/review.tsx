@@ -83,9 +83,9 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
     facts: instagram.trial !== 'off' ? [t('pub.f.trial')] : [],
     problem: instagramFits(instagram) ? null : overLimit('Instagram'),
   }),
-  youtube: ({ drafts: { youtube }, when }, t) => ({
+  youtube: ({ drafts: { youtube } }, t) => ({
     facts: [
-      when.mode === 'schedule' ? t('pub.f.youtubeScheduledShort') : t(`pub.youtube.privacy.${youtube.privacy}`),
+      t(`pub.youtube.privacy.${youtube.privacy}`),
       ...(youtube.tags.length > 0 ? [t('pub.review.tags', { n: youtube.tags.length })] : []),
       ...(youtube.madeForKids ? [t('pub.f.madeForKids')] : []),
     ],
