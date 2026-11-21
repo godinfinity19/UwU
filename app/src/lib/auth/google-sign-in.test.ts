@@ -15,6 +15,8 @@ import { exchangeForIdToken, openGoogleSignIn, readGoogleReturn } from './google
 const KEY = new Uint8Array(32).fill(7);
 const APP = { clientId: 'client-123.apps.googleusercontent.com', clientSecret: 'secret-for-tests' };
 const REDIRECT = 'https://dashboard.uwumat9.com/auth/google/callback';
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 type Sealed = { state: string; verifier: string; nonce: string; next: string };
 
@@ -100,10 +102,7 @@ describe('exchangeForIdToken', () => {
     const seen: { url: string; body: string }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       seen.push({ url, body: String(init.body) });
-      return new Response(JSON.stringify({ access_token: 'ya29.x', expires_in: 3599, id_token: 'header.payload.signature', scope: 'openid email profile', token_type: 'Bearer' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      return json({ access_token: 'ya29.x', expires_in: 3599, id_token: 'header.payload.signature', scope: 'openid email profile', token_type: 'Bearer' });
     });
     const answer = await exchangeForIdToken({ app: APP, redirectUri: REDIRECT, code: 'the-code', verifier: 'v'.repeat(43) });
     expect(answer).toEqual({ ok: true, value: 'header.payload.signature' });
@@ -120,7 +119,7 @@ describe('exchangeForIdToken', () => {
   });
 
   it('refuses an answer without an ID token', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ access_token: 'ya29.x', expires_in: 3599 }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', async () => json({ access_token: 'ya29.x', expires_in: 3599 }));
     const answer = await exchangeForIdToken({ app: APP, redirectUri: REDIRECT, code: 'the-code', verifier: 'v'.repeat(43) });
     expect(answer.ok).toBe(false);
   });

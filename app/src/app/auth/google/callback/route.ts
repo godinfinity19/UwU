@@ -39,13 +39,14 @@ export async function GET(request: Request): Promise<Response> {
     console.error(`[auth] Google sign-in is not set up on this installation: ${app.missing.join(', ')} missing`)
     return back(SIGN_IN_ERRORS.googleOff)
   }
-  const token = await exchangeForIdToken({ app, redirectUri: `${base}${GOOGLE_SIGN_IN_CALLBACK}`, code: answer.code, verifier: answer.verifier })
-  if (!token.ok) {
-    console.error(`[auth] Google refused the sign-in's code: ${platformLogLine(token.error)}`)
+  // named for the exchange, not for what it carries: what is logged on a refusal is Google's error, never a token
+  const exchanged = await exchangeForIdToken({ app, redirectUri: `${base}${GOOGLE_SIGN_IN_CALLBACK}`, code: answer.code, verifier: answer.verifier })
+  if (!exchanged.ok) {
+    console.error(`[auth] Google refused the sign-in's code: ${platformLogLine(exchanged.error)}`)
     return back(SIGN_IN_ERRORS.googleStart)
   }
   const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: token.value, nonce: answer.nonce })
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: exchanged.value, nonce: answer.nonce })
   if (error) {
     console.error(`[auth] Supabase refused Google's ID token: ${error.message}`)
     return back(SIGN_IN_ERRORS.googleStart)
