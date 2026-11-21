@@ -7,9 +7,9 @@ const { youtubeInsertBody, isUploadSession, youtubeStateOf, uploadYouTubeVideo, 
 
 /**
  * YouTube at its boundary (ADR-118), against Google's own pages (read 2026-11-18): the consent dialog asks for
- * offline access with PKCE; Google's refusals read as the shared kinds; a scheduled video is private until its time;
- * the clip and the token go only to Google's own upload session; and a video's status reads as processing,
- * scheduled, published or failed. `fetch` is a fake that records every request.
+ * offline access with PKCE; Google's refusals read as the shared kinds; a video goes up with the visibility that was
+ * chosen; the clip and the token go only to Google's own upload session; and a video's status reads as processing,
+ * published or failed. `fetch` is a fake that records every request.
  */
 
 const APP = { clientId: 'client-id.apps.googleusercontent.com', clientSecret: 'client-words' };
@@ -105,7 +105,7 @@ describe('the token endpoint', () => {
 });
 
 describe('youtubeInsertBody', () => {
-  const fields = { title: 'New in the shop', description: 'Words #sale', tags: ['shop', 'sale'], privacy: 'public' as const, publishAt: null, madeForKids: false, syntheticMedia: false };
+  const fields = { title: 'New in the shop', description: 'Words #sale', tags: ['shop', 'sale'], privacy: 'public' as const, madeForKids: false, syntheticMedia: false };
 
   it('sends the title, the words, the tags and every status field YouTube asks for', () => {
     expect(youtubeInsertBody(fields)).toEqual({
@@ -114,10 +114,9 @@ describe('youtubeInsertBody', () => {
     });
   });
 
-  it('keeps a scheduled video private until its time, whatever privacy was chosen', () => {
-    expect(youtubeInsertBody({ ...fields, publishAt: '2026-11-20T18:00:00.000Z' }).status).toEqual({
-      privacyStatus: 'private',
-      publishAt: '2026-11-20T18:00:00.000Z',
+  it('sends the visibility that was chosen, and never a time for YouTube to hold the video until (BUG-38)', () => {
+    expect(youtubeInsertBody({ ...fields, privacy: 'unlisted' }).status).toEqual({
+      privacyStatus: 'unlisted',
       selfDeclaredMadeForKids: false,
       containsSyntheticMedia: false,
     });
@@ -139,7 +138,7 @@ describe('uploadYouTubeVideo', () => {
     const calls = fakeFetch([() => json({}, 200, { location: SESSION }), () => json({ id: 'dQw4w9WgXcQ', status: { uploadStatus: 'uploaded' } }, 201)]);
     const uploaded = await uploadYouTubeVideo({
       token: 'access-1',
-      fields: { title: 'T', description: 'D', tags: [], privacy: 'unlisted', publishAt: null, madeForKids: false, syntheticMedia: true },
+      fields: { title: 'T', description: 'D', tags: [], privacy: 'unlisted', madeForKids: false, syntheticMedia: true },
       clip: clip([1, 2, 3, 4, 5]),
     });
     expect(uploaded).toEqual({ ok: true, value: { videoId: 'dQw4w9WgXcQ' } });
@@ -153,23 +152,22 @@ describe('uploadYouTubeVideo', () => {
 
   it('sends nothing on when Google names an upload address that is not its own', async () => {
     const calls = fakeFetch([() => json({}, 200, { location: 'https://evil.example/upload?upload_id=1' })]);
-    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', publishAt: null, madeForKids: false, syntheticMedia: false }, clip: clip([1]) });
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false }, clip: clip([1]) });
     expect(uploaded).toMatchObject({ ok: false, error: { kind: 'malformed' } });
     expect(calls).toHaveLength(1);
   });
 
   it('reads a full quota at the session’s opening as a limit', async () => {
     fakeFetch([() => json({ error: { code: 403, message: 'The request cannot be completed because you have exceeded your quota.', errors: [{ reason: 'quotaExceeded' }] } }, 403)]);
-    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', publishAt: null, madeForKids: false, syntheticMedia: false }, clip: clip([1]) });
+    const uploaded = await uploadYouTubeVideo({ token: 'access-1', fields: { title: 'T', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false }, clip: clip([1]) });
     expect(uploaded).toMatchObject({ ok: false, error: { kind: 'limit' } });
   });
 });
 
 describe('youtubeStateOf', () => {
-  it('reads processing, scheduled, published and refused from a video’s status', () => {
-    expect(youtubeStateOf({ uploadStatus: 'uploaded', privacyStatus: 'public' })).toEqual({ state: 'processing', reason: null });
-    expect(youtubeStateOf({ uploadStatus: 'processed', privacyStatus: 'private', publishAt: '2026-11-20T18:00:00Z' })).toEqual({ state: 'scheduled', reason: null });
-    expect(youtubeStateOf({ uploadStatus: 'processed', privacyStatus: 'public' })).toEqual({ state: 'published', reason: null });
+  it('reads processing, published and refused from a video’s status', () => {
+    expect(youtubeStateOf({ uploadStatus: 'uploaded' })).toEqual({ state: 'processing', reason: null });
+    expect(youtubeStateOf({ uploadStatus: 'processed' })).toEqual({ state: 'published', reason: null });
     expect(youtubeStateOf({ uploadStatus: 'rejected', rejectionReason: 'duplicate' })).toEqual({ state: 'failed', reason: 'duplicate' });
     expect(youtubeStateOf(undefined)).toMatchObject({ state: 'failed' });
   });

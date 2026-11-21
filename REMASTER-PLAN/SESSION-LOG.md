@@ -9974,3 +9974,73 @@ entries:
       $25 a month with $10 of compute credit.
     evidence: Supabase pricing page, read 2026-11-21.
 ```
+
+## 2026-11-21 · claude/youtube-held-schedule · Google's checklist, YouTube's schedule held here, the quota form sent
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read Google's verification email from the owner's two PDFs, which are one message sent to To and Cc.
+    why: >-
+      Support@ has no Gmail and the Gmail connector refused to authenticate, so the PDFs were the only way to the
+      exact checklist the owner summarised.
+    evidence: the two files are the same size and the email lists support@ as both To and Cc.
+  - kind: measurement
+    what: Checked each item of the checklist against Cloud Console and the code before writing anything.
+    why: >-
+      A reply that claims what the app does not do would hurt the verification more than a late reply.
+    evidence: >-
+      Data Access lists two sensitive scopes and no restricted one, the project has one OAuth client, and the
+      privacy policy held the Limited Use sentence but no word on AI or machine learning.
+  - kind: decision
+    what: Added the AI and machine learning sentence to the privacy policy in both languages and shipped it.
+    why: >-
+      The checklist asks for it, the owner said to carry out the checklist, and Google reads the live page.
+    evidence: commit cfe2622; production at 5e3eec7 serves the sentence and the new date.
+  - kind: measurement
+    what: Found that videos.delete is not allowed by either scope the sign-in asks for.
+    why: >-
+      The justification sent to Google said youtube.upload deletes a scheduled video, and the code relied on it to
+      cancel one, so both were wrong.
+    evidence: Google's reference page for videos.delete lists youtube, youtube.force-ssl and youtubepartner only.
+  - kind: decision
+    what: Moved YouTube's videos for later to the control plane, the owner's option A.
+    why: >-
+      It removes the need for videos.delete without asking for a broader scope during the review, and Instagram and
+      TikTok already schedule this way.
+    evidence: commit 5758bfe, ADR-129; three tests were red on the old code before the change.
+  - kind: rejected
+    what: Asking for youtube.force-ssl to keep the delete.
+    why: >-
+      It also edits and deletes any video on the channel, which is broader than the product needs and against the
+      least privilege the review checks.
+    evidence: ADR-129, alternatives.
+  - kind: rejected
+    what: Driving the Windows file dialog with UI Automation to upload the evidence files.
+    why: >-
+      Add-Type is off the shell allowlist, a permanent rule never worked around, and the Chrome extension was not
+      connected, so the owner uploaded the files himself.
+    evidence: the blocked call and an empty list of connected Chrome browsers.
+  - kind: measurement
+    what: Answered the owner's storage question from the media service and the encoder settings.
+    why: >-
+      A clip waits on the customer's server, never ours, and the service keeps the newest 200 runs, so a month of
+      daily schedules fits in a few gigabytes.
+    evidence: MAX_REMEMBERED in runs.py and the x264 ceiling of 10 Mb/s in render.py; ISSUES W-128.
+  - kind: mistake
+    what: Held the turn open polling the form twice while the owner waited for the turn to end (ME-170).
+    why: >-
+      He acts between turns, so seventeen and ten minutes of polling only delayed him.
+    evidence: both times the files appeared only after the turn ended; ISSUES ME-170.
+  - kind: measurement
+    what: The first Deploy with ADR-128's gates passed every gate and failed only at the routes.
+    why: >-
+      The routes step has failed on every run since 2026-11-13 for the token's missing permission, after the upload.
+    evidence: run 44932379265; health reports 5e3eec7 on both hosts.
+  - kind: decision
+    what: Submitted the quota extension form at the owner's word once every box was filled.
+    why: >-
+      He said to submit right away when everything was right, uploaded the last file, and the Content Owner ID box
+      was emptied because it held a channel id.
+    evidence: Google's page answered that the form was submitted; 11-submitted-confirmation.jpg in the audit folder.
+```

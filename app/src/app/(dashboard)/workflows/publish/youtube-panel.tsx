@@ -47,13 +47,12 @@ export function YouTubeWords({
   onChange,
   scheduled,
 }: Options & {
-  /** the window publishes later: YouTube holds the video private until its time, then makes it public */
+  /** the window publishes later: the control plane uploads the video at its time, as it was chosen */
   scheduled: boolean;
 }) {
   const t = useT();
   const set = <K extends keyof YouTubeOptions>(key: K, value: YouTubeOptions[K]): void => onChange({ ...options, [key]: value });
   const counts = youtubeCounts(options);
-  const shown = scheduled ? 'public' : options.privacy;
 
   return (
     <FieldGroup>
@@ -86,10 +85,10 @@ export function YouTubeWords({
       <Rise index={3}>
         <Pills
           legend={t('pub.f.visibility')}
-          value={shown}
-          options={YOUTUBE_PRIVACY.map((privacy) => ({ value: privacy, label: t(`pub.youtube.privacy.${privacy}`), disabled: scheduled && privacy !== 'public' }))}
+          value={options.privacy}
+          options={YOUTUBE_PRIVACY.map((privacy) => ({ value: privacy, label: t(`pub.youtube.privacy.${privacy}`) }))}
           onChange={(privacy) => set('privacy', privacy)}
-          hint={scheduled ? t('pub.f.youtubeScheduledPublic') : t(`pub.youtube.privacyHint.${shown}`)}
+          hint={scheduled ? t('pub.f.youtubeScheduledHint') : t(`pub.youtube.privacyHint.${options.privacy}`)}
         />
       </Rise>
       <Rise index={4}>

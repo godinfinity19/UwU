@@ -10,11 +10,11 @@ import type { InFlight } from './publications';
  * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120) and Pinterest (ADR-121) through the publisher's own
  * interface: an in-memory Supabase records every row, and the engine's doors and the platforms' calls are stubbed
  * (each platform's own tests under `lib/<platform>/` test those against fake platforms). What each promise here
- * keeps: a clip goes up with what was chosen, on the account's own token, with no Meta app on the Worker; YouTube
- * holds a scheduled video itself and only as public; TikTok's post is checked against the creator's settings as they
- * are when it is posted; a post for later waits with the control plane; what a platform holds is asked about at its
- * own pace and written up with its link; a video waiting on YouTube is taken down there before it is called off; an
- * X post is made once and never twice; and a Pin goes now, with its cover, on its account's board.
+ * keeps: a clip goes up with what was chosen, on the account's own token, with no Meta app on the Worker; TikTok's
+ * post is checked against the creator's settings as they are when it is posted; a post for later waits with the
+ * control plane, a YouTube video too, so calling one off never deletes anything on YouTube (BUG-38); what a platform
+ * holds is asked about at its own pace and written up with its link; an X post is made once and never twice; and a
+ * Pin goes now, with its cover, on its account's board.
  */
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -38,7 +38,7 @@ const IN_AN_HOUR = minutesFromNow(60);
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   engine: { askAboutRun: vi.fn(), askForClip: vi.fn() },
-  youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn(), deleteYouTubeVideo: vi.fn() },
+  youtube: { uploadYouTubeVideo: vi.fn(), youtubeProgress: vi.fn() },
   tiktok: { readTikTokCreator: vi.fn(), postTikTokClip: vi.fn(), sendTikTokDraft: vi.fn(), tiktokProgress: vi.fn() },
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
@@ -286,24 +286,30 @@ describe('a clip on YouTube', () => {
     expect(outcome).toEqual({ accountId: CHANNEL, status: 'processing', key: null });
     const sent = state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0];
     expect(sent).toMatchObject({ token: CHANNEL_ACCESS, clip: { length: 5 } });
-    expect(sent.fields).toEqual({ ...youtubeChoices(), publishAt: null });
+    expect(sent.fields).toEqual(youtubeChoices());
     expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ', caption: 'Fresh bread every morning.', options: { youtube: youtubeChoices() } });
   });
 
-  it('is held by YouTube for its time, never by the control plane', async () => {
+  it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
     const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR } }), NOW);
+    expect(outcome).toEqual({ accountId: CHANNEL, status: 'scheduled', key: null });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(rows()[0]).toMatchObject({ status: 'scheduled', external_id: null, scheduled_for: IN_AN_HOUR, options: { youtube: youtubeChoices() } });
 
-    expect(outcome.status).toBe('processing');
-    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields.publishAt).toBe(IN_AN_HOUR);
-    expect(rows()[0]).toMatchObject({ scheduled_for: IN_AN_HOUR, external_id: 'dQw4w9WgXcQ' });
+    const sent = await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
+
+    expect(sent).toMatchObject({ status: 'processing' });
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toEqual(youtubeChoices());
+    expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ' });
   });
 
-  it('refuses a video for later that was not chosen as public, before anything is claimed or sent', async () => {
+  it('keeps the visibility chosen for a video for later: an unlisted one goes up unlisted at its time', async () => {
     const outcome = await publishTo(who, youtubeAccount, clip, delivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, youtube: youtubeChoices({ privacy: 'unlisted' }) }), NOW);
+    expect(outcome.status).toBe('scheduled');
 
-    expect(outcome).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.youtubeScheduled' });
-    expect(rows()).toEqual([]);
-    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
+
+    expect(state.youtube.uploadYouTubeVideo.mock.calls[0]?.[0].fields).toMatchObject({ privacy: 'unlisted' });
   });
 
   it('writes YouTube’s refusal on the row in our words, and marks an account whose sign-in ended', async () => {
@@ -317,18 +323,18 @@ describe('a clip on YouTube', () => {
     expect(state.db.tables.publishing_accounts?.find((row) => row.id === CHANNEL)).toMatchObject({ status: 'error' });
   });
 
-  it('moves a processed video on: held for its time, then up with its link', async () => {
-    state.db.tables.publications = [publication({ scheduled_for: IN_AN_HOUR })];
-    state.youtube.youtubeProgress.mockResolvedValueOnce({ ok: true, value: { state: 'scheduled', reason: null } });
+  it('writes a processed video up with its link, and leaves one YouTube is still processing as it is', async () => {
+    state.db.tables.publications = [publication()];
+    state.youtube.youtubeProgress.mockResolvedValueOnce({ ok: true, value: { state: 'processing', reason: null } });
 
-    await advancePublication(ORG, held(publication({ scheduled_for: IN_AN_HOUR })), NOW);
-    expect(rows()[0]).toMatchObject({ status: 'scheduled', external_id: 'dQw4w9WgXcQ' });
+    await advancePublication(ORG, held(publication()), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'processing', external_id: 'dQw4w9WgXcQ' });
 
-    const later = NOW + 61 * 60_000;
-    const due = { ...rows()[0], updated_at: minutesFromNow(-5) };
-    state.db.tables.publications = [due];
+    const later = NOW + 2 * 60_000;
+    const asked = { ...rows()[0], updated_at: minutesFromNow(-5) };
+    state.db.tables.publications = [asked];
     state.youtube.youtubeProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', reason: null } });
-    await advancePublication(ORG, held(due), later);
+    await advancePublication(ORG, held(asked), later);
 
     expect(state.youtube.youtubeProgress).toHaveBeenLastCalledWith('dQw4w9WgXcQ', CHANNEL_ACCESS);
     expect(rows()[0]).toMatchObject({ status: 'published', permalink: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
@@ -354,18 +360,13 @@ describe('a clip on YouTube', () => {
     expect(logged.mock.calls.flat().join(' ')).toContain('duplicate');
   });
 
-  it('takes a video waiting on YouTube down there before it is called off, and leaves it waiting when YouTube refuses', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    state.db.tables.publications = [publication({ status: 'scheduled', scheduled_for: IN_AN_HOUR })];
-    state.youtube.deleteYouTubeVideo.mockResolvedValueOnce({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+  it('calls off a video waiting with the control plane without asking YouTube anything (BUG-38)', async () => {
+    state.db.tables.publications = [publication({ status: 'scheduled', external_id: null, scheduled_for: IN_AN_HOUR })];
 
-    expect(await cancelPublication(ORG, PUBLICATION, NOW)).toBe('pub.err.unreachable');
-    expect(rows()[0]).toMatchObject({ status: 'scheduled' });
-
-    state.youtube.deleteYouTubeVideo.mockResolvedValueOnce({ ok: true, value: undefined });
     expect(await cancelPublication(ORG, PUBLICATION, NOW)).toEqual({ runId: RUN });
-    expect(state.youtube.deleteYouTubeVideo).toHaveBeenLastCalledWith('dQw4w9WgXcQ', CHANNEL_ACCESS);
     expect(rows()[0]).toMatchObject({ status: 'cancelled' });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(state.youtube.youtubeProgress).not.toHaveBeenCalled();
   });
 });
 
