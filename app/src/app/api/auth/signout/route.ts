@@ -40,7 +40,18 @@ async function clearAuthCookies(response: NextResponse, request: NextRequest): P
   }
 }
 
+/**
+ * A sign-out a link or a form on another site started signs nobody out (logout CSRF, ISSUES SEC-51): Supabase's
+ * `signOut` ends the session on every device, and GET answers a plain link. The browser says where a request came
+ * from in `Sec-Fetch-Site`; our own pages send `same-origin` (the dashboard) or `same-site` (the site), a typed
+ * address `none`. A browser that sends no such header is let through, as before.
+ */
+function fromAnotherSite(request: NextRequest): boolean {
+  return request.headers.get('sec-fetch-site') === 'cross-site'
+}
+
 export async function POST(request: NextRequest) {
+  if (fromAnotherSite(request)) return NextResponse.json({ ok: false }, { status: 403 })
   try {
     const supabase = await createSupabaseServerClient()
     await supabase.auth.signOut()
@@ -55,6 +66,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const base = dashboardUrl() || request.nextUrl.origin
+  if (fromAnotherSite(request)) return NextResponse.redirect(new URL('/overview', base), 302)
   try {
     const supabase = await createSupabaseServerClient()
     await supabase.auth.signOut()
@@ -62,7 +75,6 @@ export async function GET(request: NextRequest) {
     // Ignore upstream signOut errors
   }
 
-  const base = dashboardUrl() || request.nextUrl.origin
   const response = NextResponse.redirect(new URL('/login', base), 302)
   await clearAuthCookies(response, request)
   return response

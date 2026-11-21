@@ -21,8 +21,9 @@ import { useT } from '@/lib/prefs';
 /**
  * Wires the signup markup to `signupAction` and drives the `<Uwu />` mascot state
  * (`email` when waiting for inbox confirmation, `problem` on validation/signup errors).
+ * `google`: whether Supabase Auth takes Google now, as the page read it (ISSUES BUG-34).
  */
-export function SignupFormShell({ mainSiteUrl, next }: { mainSiteUrl: string; next?: string }) {
+export function SignupFormShell({ mainSiteUrl, next, google = true }: { mainSiteUrl: string; next?: string; google?: boolean }) {
   const [state, formAction] = useActionState<LoginState, FormData>(signupAction, null);
   const { flash, setRestState } = useMascot();
   const t = useT();
@@ -48,9 +49,12 @@ export function SignupFormShell({ mainSiteUrl, next }: { mainSiteUrl: string; ne
       </div>
 
       <div className="mt-5">
-        <GoogleOAuthButton labelKey="auth.google.signUp" next={next} />
-
-        <AuthDivider textKey="auth.or.signUp" />
+        {google ? (
+          <>
+            <GoogleOAuthButton labelKey="auth.google.signUp" next={next} />
+            <AuthDivider textKey="auth.or.signUp" />
+          </>
+        ) : null}
 
         <form action={formAction} className="flex flex-col gap-3.5">
           {next ? <input type="hidden" name="next" value={next} /> : null}

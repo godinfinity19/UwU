@@ -24,10 +24,12 @@ import { updateSession } from '@/lib/supabase/middleware'
  */
 
 /**
- * The five platform OAuth callbacks are registered in five external developer
- * consoles. Redirecting or rewriting one breaks live publishing on that platform
- * and needs re-approval to fix. They are exempt on EVERY host, checked before
- * anything else, and `/auth/callback` (Supabase's own, no platform segment) is
+ * Every OAuth callback under `/auth/<name>/callback` is registered in an
+ * external developer console: the publishing platforms' and Google's sign-in
+ * (`/auth/google/callback`, which a signed-out visitor reaches, INF-30).
+ * Redirecting or rewriting one breaks live publishing or signing in, and needs
+ * re-approval to fix. They are exempt on EVERY host, checked before anything
+ * else, and `/auth/callback` (Supabase's own, no platform segment) is
  * deliberately not caught by this — it is in APEX_ALLOWED instead.
  */
 function isPlatformCallback(pathname: string): boolean {

@@ -76,4 +76,11 @@ describe('production, two hosts', () => {
     expect(response.status).toBe(301)
     expect(response.headers.get('location')).toBe('https://uwumat9.com/pricing')
   })
+
+  it("lets Google's sign-in come back to a signed-out visitor on either host, never redirected (INF-30)", async () => {
+    for (const origin of ['https://dashboard.uwumat9.com', 'https://uwumat9.com']) {
+      const response = await middleware(request(`${origin}/auth/google/callback?state=s&code=c`))
+      expect(response.headers.get('location'), origin).toBeNull()
+    }
+  })
 })

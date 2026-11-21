@@ -29,10 +29,19 @@ const state = vi.hoisted(() => {
     Redirected,
     /** The Workers binding when "on the Worker"; undefined is every other runtime. */
     shared: undefined as undefined | { limit: (options: { key: string }) => Promise<{ success: boolean }> },
+    /** What Supabase Auth's settings say about Google (`lib/auth/providers`). */
+    google: 'on' as 'on' | 'off' | 'unknown',
+    /** Cookies the actions set, by name. */
+    cookiesSet: new Map<string, { value: string; options: Record<string, unknown> }>(),
   }
 })
 
-vi.mock('next/headers', () => ({ headers: async () => state.headers }))
+vi.mock('next/headers', () => ({
+  headers: async () => state.headers,
+  cookies: async () => ({
+    set: (name: string, value: string, options: Record<string, unknown>) => state.cookiesSet.set(name, { value, options }),
+  }),
+}))
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new state.Redirected(url)
@@ -40,6 +49,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/guardrails/edge-limiter', () => ({ AUTH_LIMITER: 'AUTH_RATE_LIMITER', sharedLimiter: () => state.shared }))
+vi.mock('@/lib/auth/providers', () => ({ googleSignInState: async () => state.google }))
 
 const { forgotPasswordAction, googleOAuthAction, loginAction, signupAction } = await import('./actions')
 
@@ -67,6 +77,8 @@ function form(fields: Record<string, string>): FormData {
 const redirectedTo = (url: string) => ({ url })
 
 beforeEach(() => {
+  state.google = 'on'
+  state.cookiesSet.clear()
   state.db = fakeDatabase()
   state.db.user = null
   state.headers = new Headers({ host: 'dashboard.uwumat9.com', 'cf-connecting-ip': '198.51.100.7' })
@@ -381,26 +393,65 @@ describe('forgotPasswordAction', () => {
 })
 
 describe('googleOAuthAction', () => {
-  it('sends the browser to Google with the landing page in the callback', async () => {
-    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(
-      redirectedTo('https://accounts.google.com/o/oauth2/v2/auth?client_id=fake'),
+  const GOOGLE_CLIENT = 'client-123.apps.googleusercontent.com'
+  const GOOGLE_CALLBACK = `${DASHBOARD}/auth/google/callback`
+
+  beforeEach(() => {
+    vi.stubEnv('YOUTUBE_OAUTH_CLIENT_ID', GOOGLE_CLIENT)
+    vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', 'secret-for-tests')
+    vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(new Uint8Array(32).fill(7)).toString('base64'))
+  })
+
+  /** Where the action sent the browser, as a URL. */
+  async function startedAt(fields: Record<string, string>): Promise<URL> {
+    const thrown = await googleOAuthAction(form(fields)).then(
+      () => null,
+      (error: unknown) => error,
     )
-    expect(authCalls(state.db, 'signInWithOAuth')[0]?.args).toEqual({
-      provider: 'google',
-      options: {
-        redirectTo: `${CALLBACK}?next=${encodeURIComponent('/invite/9f2c')}`,
-        queryParams: { access_type: 'offline', prompt: 'select_account' },
-      },
-    })
+    if (!(thrown instanceof state.Redirected)) throw new Error('the action did not redirect')
+    return new URL(thrown.url, DASHBOARD)
+  }
+
+  it('sends the browser to Google itself, coming back to our own domain, without asking Supabase', async () => {
+    const url = await startedAt({ next: '/invite/9f2c' })
+    expect(`${url.origin}${url.pathname}`).toBe('https://accounts.google.com/o/oauth2/v2/auth')
+    expect(url.searchParams.get('client_id')).toBe(GOOGLE_CLIENT)
+    expect(url.searchParams.get('redirect_uri')).toBe(GOOGLE_CALLBACK)
+    expect(url.searchParams.get('scope')).toBe('openid email profile')
+    expect(authCalls(state.db, 'signInWithOAuth')).toHaveLength(0)
   })
 
-  it('never puts a foreign `next` into the callback', async () => {
-    await expect(googleOAuthAction(form({ next: '//evil.example' }))).rejects.toBeInstanceOf(state.Redirected)
-    expect(authCalls(state.db, 'signInWithOAuth')[0]?.args).toMatchObject({ options: { redirectTo: CALLBACK } })
+  it('seals the state for the callback alone, in a cookie no script can read', async () => {
+    await startedAt({ next: '/invite/9f2c' })
+    const cookie = state.cookiesSet.get('uwu_google_signin')
+    expect(cookie?.value.length).toBeGreaterThan(40)
+    expect(cookie?.options).toMatchObject({ httpOnly: true, sameSite: 'lax', path: '/auth/google', maxAge: 600 })
   })
 
-  it('goes back to the sign-in page with a reason when the start is refused', async () => {
-    state.db.auth.signInWithOAuth = { data: { provider: 'google', url: null }, error: { message: 'Unsupported provider' } }
-    await expect(googleOAuthAction(form({}))).rejects.toMatchObject(redirectedTo('/login?error=google_oauth'))
+  it('sends nobody anywhere while Google sign-in is switched off in Supabase, and says why on the sign-in page', async () => {
+    state.google = 'off'
+    await expect(googleOAuthAction(form({ next: '/invite/9f2c' }))).rejects.toMatchObject(redirectedTo('/login?error=google_off'))
+    expect(state.cookiesSet.size).toBe(0)
+  })
+
+  it('says Google is off when the Google client is not set up on this installation', async () => {
+    vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', '')
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await expect(googleOAuthAction(form({}))).rejects.toMatchObject(redirectedTo('/login?error=google_off'))
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'))
+    logged.mockRestore()
+  })
+
+  it('still tries when Supabase Auth could not say whether Google is on', async () => {
+    state.google = 'unknown'
+    expect((await startedAt({})).hostname).toBe('accounts.google.com')
+  })
+
+  it('keeps a foreign `next` out of what the callback will land on', async () => {
+    const { readGoogleReturn } = await import('@/lib/auth/google-sign-in')
+    const url = await startedAt({ next: '//evil.example' })
+    const sealed = state.cookiesSet.get('uwu_google_signin')?.value
+    const back = readGoogleReturn(new URL(`${GOOGLE_CALLBACK}?code=c&state=${url.searchParams.get('state') ?? ''}`), sealed)
+    expect(back).toMatchObject({ next: '/overview' })
   })
 })

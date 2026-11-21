@@ -130,14 +130,15 @@ async function scheduledClip(row: Scheduled): Promise<Clip | null> {
  * A publication waiting for its time, called off: one the control plane holds is marked cancelled; one a platform
  * holds (a Facebook Reel, a YouTube video) is taken down there first, and marked only once it is. Anything else is
  * not waiting. The answer names the run it belonged to, so the page can read the run's publications again.
+ * `nowMs` decides whether the account's token still lasts, as everywhere else here, so a test is not a clock.
  */
-export async function cancelPublication(orgId: string, id: string): Promise<{ readonly runId: string } | MessageKey> {
+export async function cancelPublication(orgId: string, id: string, nowMs: number = Date.now()): Promise<{ readonly runId: string } | MessageKey> {
   const row = await readPublication(orgId, id);
   if (row === null) return 'err.notFound';
   if (isFailure(row)) return row.key;
   if (row.status !== 'scheduled') return 'pub.err.notWaiting';
   if (row.external_id !== null) {
-    const account = await reachAccount(orgId, row.account_id);
+    const account = await reachAccount(orgId, row.account_id, nowMs);
     if (isFailure(account)) return account.key;
     const channel = CHANNELS[account.platform];
     // only a platform that holds clips for a time keeps one waiting under its own id

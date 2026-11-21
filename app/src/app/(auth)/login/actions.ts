@@ -1,11 +1,21 @@
 'use server'
 
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { fail, succeed, type ActionResult } from '@/lib/action-result'
+import {
+  GOOGLE_SIGN_IN_CALLBACK,
+  GOOGLE_SIGN_IN_COOKIE,
+  GOOGLE_SIGN_IN_PATH,
+  GOOGLE_SIGN_IN_TTL_MS,
+  openGoogleSignIn,
+} from '@/lib/auth/google-sign-in'
 import { callbackUrl, landingPath } from '@/lib/auth/landing'
+import { googleSignInState } from '@/lib/auth/providers'
+import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
+import { isProduction, youtubeSettings } from '@/lib/env'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordSchema } from '@/lib/auth/password'
 import { AUTH_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter'
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
@@ -35,30 +45,37 @@ const problem = (key: MessageKey, params?: Params): LoginState => ({ ...fail(key
 const sentToInbox = (key: MessageKey): LoginState => ({ ...succeed(key), mascotState: 'email' })
 
 /**
- * Initiates Supabase Google OAuth flow on the server and redirects the user
- * to Google's consent screen. Upon completion, Google redirects back to
- * `/auth/callback`, which exchanges the PKCE code and lands on the page the
- * sign-in started from (`next`, checked by `landingPath`) or the overview.
+ * Sends the browser to Google's own dialog, which comes back to the dashboard
+ * (`/auth/google/callback`), never to Supabase's domain: that would put a domain
+ * we cannot prove is ours into the Google project under verification (INF-30,
+ * `lib/auth/google-sign-in.ts`). The landing page (`next`, checked by
+ * `landingPath`) waits sealed with the state for the callback alone. While
+ * Google is switched off in Supabase Auth, or the company's Google client is not
+ * set up here, it sends nobody anywhere and the sign-in page says so (BUG-34).
  */
 export async function googleOAuthAction(formData: FormData): Promise<void> {
-  const supabase = await createSupabaseServerClient()
-  const origin = dashboardUrl() || (await getOrigin())
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: callbackUrl(origin, landingPath(formData.get('next'))),
-      queryParams: {
-        access_type: 'offline',
-        prompt: 'select_account',
-      },
-    },
-  })
-
-  if (error || !data?.url) {
-    redirect('/login?error=google_oauth')
+  if ((await googleSignInState()) === 'off') redirect(`/login?error=${SIGN_IN_ERRORS.googleOff}`)
+  // one Google client for the company: the sign-in uses YouTube's, on the domain Google verified
+  const app = youtubeSettings()
+  if (!app.ok) {
+    console.error(`[auth] Google sign-in is not set up on this installation: ${app.missing.join(', ')} missing`)
+    redirect(`/login?error=${SIGN_IN_ERRORS.googleOff}`)
   }
-
-  redirect(data.url)
+  const origin = dashboardUrl() || (await getOrigin())
+  const started = await openGoogleSignIn({
+    clientId: app.clientId,
+    redirectUri: `${origin}${GOOGLE_SIGN_IN_CALLBACK}`,
+    next: landingPath(formData.get('next')),
+  })
+  const jar = await cookies()
+  jar.set(GOOGLE_SIGN_IN_COOKIE, started.sealed, {
+    httpOnly: true,
+    secure: isProduction(),
+    sameSite: 'lax',
+    path: GOOGLE_SIGN_IN_PATH,
+    maxAge: GOOGLE_SIGN_IN_TTL_MS / 1000,
+  })
+  redirect(started.url)
 }
 
 /**
