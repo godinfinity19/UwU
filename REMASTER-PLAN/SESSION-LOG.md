@@ -9742,3 +9742,43 @@ entries:
       passes it.
     evidence: .semgrep/rules.yml excludes only the .test.mjs files today.
 ```
+
+## 2026-11-21 · claude/production-3b28467 · Google sign-in deployed
+
+```yaml
+entries:
+  - kind: measurement
+    what: Deployed main 3b28467 through the Deploy workflow and checked both hosts by hand.
+    why: >-
+      The owner said merge and deploy; the workflow re-runs every gate on the commit it ships, and only requests
+      to production show what is live.
+    evidence: >-
+      Run 44843598168 passed every gate including 34 minutes of UI checks, uploaded the Worker and its triggers
+      and failed at the routes as since 2026-11-13; /api/health reports 3b28467 on both hosts.
+  - kind: measurement
+    what: Compared the smoke against a baseline taken on 12db945 before the deploy.
+    why: >-
+      A check that cannot tell the old build from the new one proves nothing; the baseline shows which answers
+      changed because of this deploy.
+    evidence: >-
+      The Google button left the sign-in page, Google's callback went from 404 to 303, and a cross-site sign-out
+      went from 200 to 403.
+  - kind: mistake
+    what: Wrote the clips route's smoke path from memory, and it answered 404 instead of 401.
+    why: >-
+      The route answers 404 to any name that is not a clip file before it asks for a session, and I did not copy
+      the path from the last recorded smoke; a well-formed path answered 401 as expected.
+    evidence: ISSUES ME-166; app/src/app/api/clips/[run]/[name]/route.ts.
+  - kind: rejected
+    what: Registering the deploy log's Durable Object warning about the class Room as a defect.
+    why: >-
+      It follows wrangler's notice that internal Durable Objects do not work in local development, it was in the
+      12db945 log too, and live updates worked on that build.
+    evidence: the failed-step logs of runs 44843598168 and 44730402453.
+  - kind: decision
+    what: Pushed the records from this worktree's own branch to the remote name claude/production-3b28467.
+    why: >-
+      The local branch of that name is checked out in the original session's worktree, and git refuses one
+      branch in two worktrees; the remote name keeps the records branches' convention.
+    evidence: git push origin HEAD to claude/production-3b28467.
+```
