@@ -10113,3 +10113,55 @@ entries:
       The last four Deploy runs took 36 to 45 minutes; the roadmap's entry for ADR-128 records 1,800 of 2,000 minutes
       used before the day's two deploys.
 ```
+
+## 2026-11-21 · claude/reviews-records · Next.js 15.5.29 and the scope words live, the review requests checked
+
+```yaml
+entries:
+  - kind: decision
+    what: Merged Dependabot's Next.js bump and deployed it together with the scope words, at the owner's word.
+    why: >-
+      One deploy carried both changes, so the three medium advisories closed for the same Actions minutes the words
+      would have cost alone.
+    evidence: >-
+      Pull request 45 was mergeable and clean with its checks green; run 44945427151 passed every gate in 33 minutes
+      and health reports 72db9f4 on both hosts.
+  - kind: measurement
+    what: Confirmed the new scope words in the code production serves, not only in the preview.
+    why: >-
+      The messages ship whole in one browser chunk, so reading it proves what every visitor's page says.
+    evidence: >-
+      The chunk 8776-88e05efc7cadb2dd.js holds the channel's name and handle in English and Arabic and no name and
+      picture.
+  - kind: measurement
+    what: Read TikTok's submitted review text on the developer portal while answering the owner's question.
+    why: >-
+      He asked whether every platform was submitted properly, and only the submitted text could answer that.
+    evidence: >-
+      The production version shows In review; the text says user.info.basic shows the display name and avatar, and the
+      code reads open_id and display_name only.
+  - kind: decision
+    what: Kept TikTok's submission as it is, at the owner's word.
+    why: >-
+      He plans to show each account's picture, which makes the line true, and recalling it would lose the queue's
+      place.
+    evidence: ISSUES W-121 and PRD-36.
+  - kind: rejected
+    what: Recalling the TikTok submission to correct the avatar line now.
+    why: >-
+      TikTok warns that reviews are slow under load, and the owner chose to build the picture instead.
+    evidence: The portal's note beside the Recall button.
+  - kind: decision
+    what: Let the running deploy finish when the owner asked to avoid Actions runs, and asked before cancelling.
+    why: >-
+      He had approved that run minutes earlier, and cancelling it would have kept the security fix out of production
+      and wasted the minutes already spent.
+    evidence: His answer to continue it; the no-github-actions-without-word memory.
+  - kind: measurement
+    what: Checked the clips path for the owner's test without starting a run.
+    why: >-
+      A run costs his video and his time, so everything that can be read first was read first.
+    evidence: >-
+      The engine was connected at the Worker's check at 20:38 UTC, the Facebook and Instagram accounts connected with
+      no error, the runs of 14 and 16 November and the posts of 18 November successful, and clips run 60 to 90 seconds.
+```
