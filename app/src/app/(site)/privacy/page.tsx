@@ -22,7 +22,7 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = `<h1>Privacy Policy</h1>
-<p>Last updated: November 18, 2026 · Effective date: October 23, 2026</p>
+<p>Last updated: November 21, 2026 · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
 <p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, shows you the status of the runs and, when you connect accounts to publish to (a Facebook Page and the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X or Pinterest account), publishes the clips you choose to them. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
@@ -86,7 +86,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 
 <h2>8. Third-Party Services</h2>
 <p>UwUMat9 runs on infrastructure providers that process data on our behalf under standard data-protection safeguards: <strong>Supabase</strong> (database and authentication) and <strong>Cloudflare</strong> (hosting and network). If you sign in with Google, Google's own terms and privacy policy apply to that sign-in. The automation engine you connect is yours, and its provider's terms apply to it.</p>
-<p>UwUMat9's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p>UwUMat9's use and transfer to any other app of information received from Google APIs, including YouTube API Services, adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. We use that information only to sign you in and to provide the YouTube features described in section 5. We do not sell it, use it for advertising, or use it to develop, improve or train generalized artificial intelligence or machine learning models, and we do not transfer it to anyone for those purposes.</p>
 <p><strong>Platforms you publish to:</strong> when you publish, the clip and its words go to the platform you chose: Meta (Facebook and Instagram), Google (YouTube), TikTok, Snap (Snapchat), X or Pinterest. Each platform's terms and privacy policy apply to what is published there (section 5).</p>
 <p><strong>Earlier social connections:</strong> until October 23, 2026, UwUMat9 offered connections to TikTok, YouTube and Meta platforms for an earlier video-clip service, which has been retired. If you connected one of them before that date, you can revoke that access from the platform's own settings, and write to us to have any credential we still hold deleted.</p>
 <p><strong>International transfers:</strong> our infrastructure providers may process data on servers located outside your country. Where that happens, we rely on the providers' standard data-protection safeguards and contractual commitments.</p>
@@ -104,7 +104,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: 18 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+<p>آخر تحديث: 21 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
@@ -169,7 +169,7 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
 
 <h2>8. الخدمات الخارجية</h2>
 <p>يعمل UwUMat9 على مزوّدي بنية تحتية يعالجون البيانات نيابةً عنا بضمانات حماية البيانات المعتادة: <strong>Supabase</strong> (قاعدة البيانات والمصادقة) و<strong>Cloudflare</strong> (الاستضافة والشبكة). وإن سجّلت الدخول عبر Google فشروط Google وسياسة خصوصيته تنطبق على ذلك الدخول. والمحرّك الذي تربطه ملكك، وتنطبق عليه شروط مزوّده.</p>
-<p>استخدام UwUMat9 للمعلومات الواردة من واجهات Google يلتزم بـ <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">سياسة بيانات مستخدمي خدمات Google API</a>، بما في ذلك متطلبات الاستخدام المحدود.</p>
+<p>استخدام UwUMat9 للمعلومات الواردة من واجهات Google، ومنها «YouTube API Services»، ونقلها إلى أي تطبيق آخر، يلتزم بـ <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">سياسة بيانات مستخدمي خدمات Google API</a>، بما في ذلك متطلبات الاستخدام المحدود. ولا نستخدم هذه المعلومات إلا لتسجيل دخولك ولتقديم مزايا YouTube الموضّحة في البند 5. ولا نبيعها، ولا نستخدمها في الإعلانات، ولا في تطوير نماذج ذكاء اصطناعي أو تعلّم آلي عامة أو تحسينها أو تدريبها، ولا ننقلها إلى أي جهة لهذه الأغراض.</p>
 <p><strong>المنصات التي تنشر عليها:</strong> حين تنشر يذهب المقطع ونصه إلى المنصة التي اخترتها: Meta (Facebook وInstagram)، أو Google (YouTube)، أو TikTok، أو Snap (Snapchat)، أو X، أو Pinterest، وتنطبق شروط كل منصة وسياسة خصوصيتها على ما يُنشر هناك (البند 5).</p>
 <p><strong>الاتصالات الاجتماعية السابقة:</strong> حتى 23 أكتوبر 2026 كان UwUMat9 يتيح ربط TikTok وYouTube ومنصّات Meta لخدمة مقاطع فيديو سابقة، وقد أُوقفت تلك الخدمة. إن كنت ربطت إحداها قبل ذلك التاريخ، يمكنك إلغاء ذلك الوصول من إعدادات المنصّة نفسها، ومراسلتنا لحذف أي اعتماد ما زلنا نحتفظ به.</p>
 <p><strong>نقل البيانات دوليًّا:</strong> قد يعالج مزوّدو البنية التحتية البيانات على خوادم خارج بلدك، وحينها نعتمد على ضماناتهم والتزاماتهم التعاقدية المعتادة لحماية البيانات.</p>
