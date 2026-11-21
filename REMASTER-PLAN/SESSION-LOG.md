@@ -9782,3 +9782,53 @@ entries:
       branch in two worktrees; the remote name keeps the records branches' convention.
     evidence: git push origin HEAD to claude/production-3b28467.
 ```
+
+## 2026-11-21 · claude/snap-x-records · Snapchat allowlisting requested, X app configured
+
+```yaml
+entries:
+  - kind: measurement
+    what: Followed the link in Snap Smart Assistant's answer before drafting anything.
+    why: >-
+      The owner sent the assistant's claim of a formal developer application; only the page it cites can show
+      whether a form exists.
+    evidence: >-
+      The link opens businesshelp.snapchat.com/s/article/api-apply, which covers only creating, editing and
+      deleting an OAuth app.
+  - kind: measurement
+    what: Read Snap's Public Profile API Get Started and FAQ pages for the access request.
+    why: >-
+      The assistant's wording is generated text; Snap's own page is the source that says what the request holds
+      and where it goes.
+    evidence: >-
+      Get Started says to send the OAuth client ID and a description of the intended use, never the secret, and
+      its troubleshooting section says to request allowlisting by contacting support.
+  - kind: decision
+    what: Sent the request through Snap Ad Support's chat, opened from the Smart Assistant in Business Manager.
+    why: >-
+      We have no Snap point of contact, Snap's Smart Assistant article says it escalates to a human or a ticket,
+      and the owner said send it.
+    evidence: >-
+      The agent escalated the request to the appropriate team and moved the conversation to email on
+      support@uwumat9.com.
+  - kind: decision
+    what: Wrote the intended use only from what the code does.
+    why: >-
+      A reviewer grants what the request describes, and a promise the code does not keep would be a false
+      statement to Snap.
+    evidence: >-
+      SNAPCHAT_SCOPES holds snapchat-profile-api alone, posting.ts creates Spotlights and Stories, and the
+      Snapchat sign-in provider has revoke set to null, so the request says tokens are deleted on our side.
+  - kind: rejected
+    what: A third-party social API vendor that already holds Snap's access.
+    why: >-
+      It would put another company between our customers and Snap, holding their tokens, while the documented
+      request costs nothing but waiting.
+    evidence: vendors seen in search results (Ayrshare, Zernio, bundle.social).
+  - kind: rejected
+    what: Pushing these records at once.
+    why: >-
+      Every push to a pull request runs CI, the owner asked to spend as few Actions minutes as possible, and a
+      local commit keeps the record without a run.
+    evidence: the owner's message about GitHub Actions on 2026-11-21, with 1,800 of 2,000 minutes used.
+```
