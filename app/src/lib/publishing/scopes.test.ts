@@ -27,18 +27,28 @@ describe('the permissions the Publishing page lists', () => {
     expect(Object.keys(PINTEREST_SCOPE_WORDS)).toEqual([...PINTEREST_SCOPES]);
   });
 
+  const everyWords = [
+    ...META_SCOPE_WORDS,
+    ...Object.values(YOUTUBE_SCOPE_WORDS),
+    ...Object.values(TIKTOK_SCOPE_WORDS),
+    ...Object.values(SNAPCHAT_SCOPE_WORDS),
+    ...Object.values(X_SCOPE_WORDS),
+    ...Object.values(PINTEREST_SCOPE_WORDS),
+  ];
+
   it('each have words in both languages', () => {
-    const keys = [
-      ...META_SCOPE_WORDS,
-      ...Object.values(YOUTUBE_SCOPE_WORDS),
-      ...Object.values(TIKTOK_SCOPE_WORDS),
-      ...Object.values(SNAPCHAT_SCOPE_WORDS),
-      ...Object.values(X_SCOPE_WORDS),
-      ...Object.values(PINTEREST_SCOPE_WORDS),
-    ];
-    for (const key of keys) {
+    for (const key of everyWords) {
       expect(MESSAGES.en[key]).toBeTruthy();
       expect(MESSAGES.ar[key]).toBeTruthy();
+    }
+  });
+
+  // No sign-in reads a picture: YouTube keeps a channel's id, name and handle, TikTok an account's id and name. The
+  // words were written from what each scope allows; a platform's reviewer compares them with what the app does.
+  it('say nothing of a picture, since no sign-in reads one (BUG-39)', () => {
+    for (const key of everyWords) {
+      expect(MESSAGES.en[key], key).not.toMatch(/picture|photo|avatar|image/i);
+      expect(MESSAGES.ar[key], key).not.toMatch(/صور/);
     }
   });
 });

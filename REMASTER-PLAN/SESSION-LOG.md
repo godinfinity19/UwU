@@ -10044,3 +10044,72 @@ entries:
       was emptied because it held a channel id.
     evidence: Google's page answered that the form was submitted; 11-submitted-confirmation.jpg in the audit folder.
 ```
+
+## 2026-11-21 · claude/scope-words-truth · The scope words fixed, Google's reply drafted, production on 6d536ea
+
+```yaml
+entries:
+  - kind: measurement
+    what: Confirmed the reviewer account from the database after the owner created it.
+    why: >-
+      The reply gives Google this account, so it had to exist, be confirmed and own a workspace before it was named.
+    evidence: >-
+      A read-only query returned confirmed, created 19:01 UTC, the workspace Google Review, and the role owner.
+  - kind: measurement
+    what: Matched every item of Google's checklist to the code, the privacy policy and the database before drafting.
+    why: >-
+      Google's reviewer compares the justification, the demo and the app, and a claim the app does not keep fails the
+      review.
+    evidence: >-
+      readOwnChannel keeps id, title and customUrl; the sign-in asks for openid, email and profile; only the UwUMat9
+      workspace has YouTube connected, two channels; sections 2, 3, 5, 6, 7 and 8 of the privacy policy cover the five
+      disclosures.
+  - kind: mistake
+    what: The YouTube scope words and the justification said the app reads the channel's picture (ME-171).
+    why: >-
+      The words were written from what the scope allows instead of what the request asks for, and they reached
+      Google's form.
+    evidence: >-
+      channels.list uses part=snippet and keeps no thumbnail; TikTok asks for open_id and display_name only; ISSUES
+      ME-171.
+  - kind: decision
+    what: Fixed the YouTube and TikTok scope words in both languages at the owner's word, with a test against any picture.
+    why: >-
+      He approved the YouTube fix, and the TikTok words carried the same false picture, found by checking every
+      platform's reader.
+    evidence: commit 4576991; scopes.test.ts was red on YouTube first; 170 files and 1699 tests pass.
+  - kind: measurement
+    what: Saw the new words in the YouTube window on the design preview, in English and in Arabic.
+    why: >-
+      A test proves the strings, and the rule for a visible change is to look at it on the page.
+    evidence: >-
+      The Permissions section listed the channel's name and handle in both languages, with no console error.
+  - kind: measurement
+    what: Production runs 6d536ea after the Deploy passed every gate and failed only at the routes.
+    why: >-
+      The routes step has failed after the upload on every run since 2026-11-13, so the health answer is the truth.
+    evidence: >-
+      Run 44937036588 with no UI finding; health reports 6d536ea on both hosts; the smoke answered 200, 307, 401, 426
+      and 404 where each was expected.
+  - kind: decision
+    what: Kept the corrected justification in the reply and left Data Access unchanged.
+    why: >-
+      Google's pages do not say that saving it during a review keeps the request's place, a developer forum says it
+      resets the wait, and Google's email accepts a reply instead.
+    evidence: >-
+      Two web searches on 2026-11-21; the email says to reply to it or to update the Cloud Console request.
+  - kind: rejected
+    what: Saving the new justification in Data Access before sending the reply.
+    why: >-
+      The owner's rule is never to risk the verification, and the reply carries the same text with an offer to update
+      Data Access if the reviewer asks.
+    evidence: ISSUES W-120.
+  - kind: decision
+    what: Asked the owner before a second deploy for the scope words.
+    why: >-
+      Each deploy with UI checks costs about forty Actions minutes on a private repository near its monthly limit,
+      and Google's first email takes days.
+    evidence: >-
+      The last four Deploy runs took 36 to 45 minutes; the roadmap's entry for ADR-128 records 1,800 of 2,000 minutes
+      used before the day's two deploys.
+```
