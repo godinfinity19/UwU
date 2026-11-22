@@ -44,6 +44,8 @@ const NAMES = new Set([
   // the company behind Snapchat, named where the privacy policy says who receives a published clip
   'Snap',
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
+  // the error tracker the privacy policy names as a processor (ADR-130); ClickHouse, the log store, is below
+  'Sentry',
   // the companies that support us through their startup programs, and what they make (ADR-123, `_site/partners.ts`)
   'Anthropic', 'Claude', 'Cartesia', 'Sonic', 'ElevenLabs', 'Deemos', 'Hyper3D', 'Rodin', 'Meshy',
   'ClickHouse', 'Confluent', 'Apache', 'Kafka', 'Intercom', 'Fin', 'Blender', 'PBR',

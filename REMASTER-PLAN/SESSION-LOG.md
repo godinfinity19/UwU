@@ -10272,3 +10272,44 @@ entries:
       Two runs of graphify update; graph.json names no node from lib/observability, instrumentation*.ts or
       api/monitoring, while worker/index.ts and site-paths.ts are present.
 ```
+
+## 2026-11-22 · claude/observability-sentry-clickstack · The privacy lines in, the connectors found, a wrong finding corrected
+
+```yaml
+entries:
+  - kind: decision
+    what: Wrote the two privacy-policy lines naming Sentry and ClickHouse, at the owner's word.
+    why: >-
+      A tool that receives request data is named in the policy before it is switched on, and he approved the text as
+      drafted.
+    evidence: >-
+      Section 8 of app/src/app/(site)/privacy/page.tsx in both languages, last updated 2026-11-22; his answer
+      «موافق على كل حاجة».
+  - kind: decision
+    what: Dropped the Graph API Explorer step for the Instagram container, at the owner's word.
+    why: >-
+      He would rather catch the reason on the next attempt with Sentry and the logs than spend a manual step on the old
+      container.
+    evidence: ISSUES BUG-32, where the reason of 2026-11-22 now stays unknown.
+  - kind: measurement
+    what: Found the official Sentry and ClickHouse connectors in the registry, both unconnected.
+    why: >-
+      The owner wants the code to read errors and logs from these tools directly, and a connector signs in by OAuth, so
+      no token passes through the chat.
+    evidence: >-
+      The registry lists Sentry at mcp.sentry.dev with issue tools, and ClickHouse at mcp.clickhouse.cloud with
+      run_select_query.
+  - kind: measurement
+    what: Checked whether the connected Cloudflare connector could read production's logs.
+    why: >-
+      If it could, the Worker's kept logs would be readable without ClickStack.
+    evidence: >-
+      Its session is the owner's personal login and sees only the personal account, not the Support@ account where
+      production runs.
+  - kind: mistake
+    what: Concluded that graphify skipped new files, when it had run in app/ because the PowerShell tool had stayed there.
+    why: >-
+      A stateful shell keeps its directory between calls, and I blamed the tool before checking where it ran.
+    evidence: >-
+      ISSUES ME-176; rebuilt from the root, the graph is stamped 21f66c75 and holds all four new files.
+```
