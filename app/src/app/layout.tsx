@@ -5,8 +5,10 @@ import Script from 'next/script'
 import { SITE_META } from '@/app/_site/content'
 import { OPEN_GRAPH_BASE, SITE_NAME, TWITTER_BASE } from '@/app/_site/metadata'
 import { MascotProvider } from '@/components/uwu/useMascot'
+import { errorReportingSettings } from '@/lib/env'
 import { DEFAULT_LOCALE } from '@/lib/i18n'
 import { NONCE_HEADER } from '@/lib/net/csp'
+import { ERROR_REPORTING_META, readDsn } from '@/lib/observability/error-reporting'
 import { PrefsProvider } from '@/lib/prefs'
 import { SITE_ORIGIN } from '@/lib/seo/crawlers'
 import './globals.css'
@@ -68,10 +70,16 @@ export const viewport: Viewport = {
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined
+  const reporting = errorReportingSettings()
+  const errorDsn = readDsn(reporting.dsn)
 
   return (
     <html lang="en" dir="ltr" className={arabic.variable} suppressHydrationWarning>
       <head>
+        {/* The browser's error reporting (ADR-130): `instrumentation-client.ts` reads this tag; without it the page loads none of the SDK. */}
+        {errorDsn ? (
+          <meta name={ERROR_REPORTING_META} content={errorDsn} data-environment={reporting.environment ?? ''} data-release={reporting.release ?? ''} />
+        ) : null}
         {/*
           The persisted language, before the first paint, so an Arabic visitor
           never sees a left-to-right frame, and the dashboard's rail folded if

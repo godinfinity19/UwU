@@ -150,6 +150,16 @@ export function buildSha(): string | null {
   return process.env.NEXT_PUBLIC_BUILD_SHA?.trim() || null
 }
 
+/**
+ * The error tracker's DSN and this deployment's name for itself (ADR-130), raw:
+ * `lib/observability/error-reporting.ts` decides whether they are usable. The
+ * Worker vars `SENTRY_DSN` and `SENTRY_ENVIRONMENT`; an unset DSN means no
+ * reporting. The release is the commit the bundle was built from.
+ */
+export function errorReportingSettings(): { dsn: string | undefined; environment: string | undefined; release: string | null } {
+  return { dsn: process.env.SENTRY_DSN, environment: process.env.SENTRY_ENVIRONMENT, release: buildSha() }
+}
+
 const userIdSchema = z.string().uuid()
 
 /**

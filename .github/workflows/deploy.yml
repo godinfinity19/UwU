@@ -203,9 +203,16 @@ jobs:
         run: npm run lint
 
       # OpenNext runs `next build` itself and then shapes the output for Workers.
+      # ADR-130: with the token, the build uploads this commit's source maps to
+      # the error tracker and deletes them from the bundle; without it (until
+      # the owner sets it, OWNER_TASKS د-٥٣) it uploads nothing.
       - name: Build for Cloudflare Workers
         working-directory: app
         run: npm run cf:build
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
 
       - name: Dead classes
         run: node scripts/check-dead-classes.mjs --no-build

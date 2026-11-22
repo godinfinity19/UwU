@@ -18,7 +18,21 @@
      `.open-next/worker.js`, which `npm run cf:build` generates */
   "main": "worker/index.ts",
   "compatibility_date": "2025-03-25",
-  "compatibility_flags": ["nodejs_compat"],
+  /* `enable_nodejs_http_modules` gives the error tracker's SDK the `https.request`
+     it sends with (ADR-130); the date that would turn it on, 2025-08-15, would
+     turn on everything else since 2025-03-25 too. Both files carry the same
+     flags (scripts/environments.mjs, runtimeShape). */
+  "compatibility_flags": ["nodejs_compat", "enable_nodejs_http_modules"],
+  /* ADR-130: the Worker's logs, every invocation and every console line, are
+     kept by Cloudflare (seven days) without the query string of any address,
+     where a sign-in code would travel. Exporting them to ClickStack is a
+     destination named under `logs`, once it exists on the account
+     (OWNER_TASKS د-٥٣). */
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 }
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -57,7 +71,11 @@
        permissions). Neither is a secret: both travel in Meta's sign-in address.
        The app's secret is the Worker secret META_APP_SECRET, set by the owner. */
     "META_APP_ID": "2342941459798596",
-    "META_LOGIN_CONFIG_ID": "1921248172368294"
+    "META_LOGIN_CONFIG_ID": "1921248172368294",
+    /* ADR-130: the error tracker's DSN (not a secret: the browser receives it)
+       and this deployment's name in it. Empty means no error reporting. */
+    "SENTRY_DSN": "",
+    "SENTRY_ENVIRONMENT": "production"
   },
   "routes": [
     { "pattern": "uwumat9.com/*", "zone_name": "uwumat9.com" },

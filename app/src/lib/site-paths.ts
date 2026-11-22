@@ -7,6 +7,7 @@
  * `site-paths.test.ts` holds this list to that folder: a page added there and
  * forgotten here would be redirected away from the only host that serves it.
  */
+import { ERROR_TUNNEL_PATH } from '@/lib/observability/error-reporting'
 
 /** One folder each under `app/(site)/`; the landing (`/`) is that folder's own page. */
 export const SITE_PAGES = [
@@ -37,9 +38,11 @@ export const SITE_PAGES = [
 /**
  * Endpoints the apex answers on its own host. `/auth/callback` is where
  * Supabase returns a sign-in started on either host; the cookie it sets is
- * zone-wide, so it does not matter which.
+ * zone-wide, so it does not matter which. The error tunnel takes a page's error
+ * reports on the host the page is on (ADR-130): sent to the other host, a
+ * report would be a cross-origin request the CSP refuses.
  */
-export const APEX_ENDPOINTS = ['/auth/callback', '/api/auth/signout', '/api/health'] as const
+export const APEX_ENDPOINTS = ['/auth/callback', '/api/auth/signout', '/api/health', ERROR_TUNNEL_PATH] as const
 
 /**
  * What a crawler asks a host for before any page — `app/robots.ts`,

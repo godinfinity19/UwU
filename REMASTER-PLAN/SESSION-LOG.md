@@ -10165,3 +10165,110 @@ entries:
       The engine was connected at the Worker's check at 20:38 UTC, the Facebook and Instagram accounts connected with
       no error, the runs of 14 and 16 November and the posts of 18 November successful, and clips run 60 to 90 seconds.
 ```
+
+## 2026-11-22 · claude/observability-sentry-clickstack · Instagram's refusal read, the perks sorted, error reporting and kept logs built
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read the failed Instagram publication from production rows, read-only.
+    why: >-
+      The owner reported that a scheduled post reached Facebook and not Instagram, and the rows say where it stopped.
+    evidence: >-
+      Clip 2 of run 54b56f9b, scheduled for 12:00 UTC; Facebook published at 12:00:52, TikTok a draft, Instagram's
+      container 18324588271303797 made and its file sent, then ERROR at 12:03:53 with pub.err.rejected.
+  - kind: measurement
+    what: Found that Instagram refused three of four clips while Facebook took all four.
+    why: >-
+      A refusal rate that high points at the file or the upload, not at a random fault on Meta's side.
+    evidence: >-
+      Runs b7806a7a clips 1 to 3 and 54b56f9b clip 2 in the publications table; Facebook published every one.
+  - kind: measurement
+    what: Read Meta's official error codes and Reel specifications.
+    why: >-
+      The fix depends on which codes Meta itself calls retryable, and our render had never been held to the spec.
+    evidence: >-
+      The Instagram Platform error codes page says to make a new container for 2207053; the Reel spec asks for no edit
+      lists and 128 kbps audio, where render.py writes AAC at 192 kbps.
+  - kind: decision
+    what: Put evidence before any Instagram fix, reading the container's own status before it expires.
+    why: >-
+      An automatic retry would hide a file problem rather than solve it, and Meta keeps the reason for 24 hours.
+    evidence: ISSUES BUG-32 (the 2026-11-22 addition) and the steps given to the owner for Graph API Explorer.
+  - kind: mistake
+    what: Priced the thumbnail engine on paid API rates alone, without researching open models.
+    why: >-
+      The owner's budget rules out per-image API prices at scale, and the first table showed thousands of dollars.
+    evidence: ISSUES ME-172.
+  - kind: mistake
+    what: Repeated grant statuses from an AI-made perks file as if they were confirmed.
+    why: >-
+      Nothing in the file proved them, and a plan resting on unconfirmed money can sink a company before revenue.
+    evidence: ISSUES ME-173.
+  - kind: mistake
+    what: Left EL FARDOUS perks out of the recommendations for entity separation, a rule the owner never gave.
+    why: >-
+      He decides which entity pays for a tool, and the rule came from the perks file.
+    evidence: ISSUES ME-174 and the elfardous-perks-allowed memory.
+  - kind: mistake
+    what: Tried the broken Bash tool four times before re-reading the shell-limits memory.
+    why: >-
+      The memory had recorded the failure and the PowerShell route since 2026-11-14.
+    evidence: ISSUES ME-175.
+  - kind: decision
+    what: Wired Sentry the way Sentry's guide for OpenNext on Cloudflare has it, around our own Worker entry.
+    why: >-
+      The guide is the vendor's tested path for this exact stack, and the entry already exists for the live socket.
+    evidence: >-
+      worker/index.ts wraps its handler with withSentry; instrumentation.ts exports captureRequestError as
+      onRequestError; next.config.mjs is wrapped with withSentryConfig.
+  - kind: decision
+    what: Added enable_nodejs_http_modules to both Wrangler files instead of moving the compatibility date.
+    why: >-
+      The SDK needs https.request, and the date that turns it on would also turn on eight months of other flags.
+    evidence: Cloudflare's node http page names the flag for earlier dates; ADR-130.
+  - kind: decision
+    what: Switched off every data category and stripped every address's query before it leaves.
+    why: >-
+      A Graph call carries its access token in the query, and sign-in callbacks carry their codes there.
+    evidence: >-
+      lib/observability/error-reporting.ts and its tests; the envelope the browser sent on workerd held no token,
+      sign-in code, query string, user or cookie.
+  - kind: rejected
+    what: Datadog's credit, Sentry's rewrite tunnel, and Session Replay with tracing in Sentry now.
+    why: >-
+      Datadog binds the product after the year, the route handler keeps the allowlist explicit, and replay needs a
+      privacy-policy line and a CSP change while traces go to ClickStack.
+    evidence: ADR-130 alternatives; ISSUES W-129.
+  - kind: measurement
+    what: Ran the bundle under workerd with no DSN and with a test DSN.
+    why: >-
+      The Worker entry, the build plugin and the new flag change how production runs, which tests alone cannot show.
+    evidence: >-
+      With no DSN the pages rendered with no console error and the tunnel answered 404; with a test DSN the tag and
+      the SDK appeared, a foreign DSN got 403, and the reports went to our own origin only.
+  - kind: measurement
+    what: Found that the SDK's tunnel handler answers 500 when the deployment has no DSN, and made the route a 404.
+    why: >-
+      A disabled feature should not look like a broken one, and the allowlist reads better written out.
+    evidence: app/src/app/api/monitoring/route.ts and route.test.ts.
+  - kind: decision
+    what: Left the DSN and the privacy-policy lines for the owner's word.
+    why: >-
+      Sentry and ClickHouse would receive request data, legal text changes only at his word, and the DSN waits for it.
+    evidence: OWNER_TASKS د-٥٣; ISSUES INF-31.
+  - kind: measurement
+    what: Read the 331-offer perks export with a script that masked codes, e-mails and numbers.
+    why: >-
+      The owner asked to spend few tokens, and the export holds codes and account ids that should not be repeated.
+    evidence: >-
+      78 accepted, 208 in review, 27 rejected and 18 cancelled in the file; 13 accepted and 17 in review are
+      observability or developer tools.
+  - kind: measurement
+    what: Found that graphify update did not add the four new files to the graph, staged or not.
+    why: >-
+      The report must say what the graph showed, and a graph that leaves out new files cannot show new edges.
+    evidence: >-
+      Two runs of graphify update; graph.json names no node from lib/observability, instrumentation*.ts or
+      api/monitoring, while worker/index.ts and site-paths.ts are present.
+```

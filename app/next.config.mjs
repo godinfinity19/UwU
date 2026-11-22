@@ -1,3 +1,4 @@
+import { withSentryConfig } from '@sentry/nextjs/config'
 import htmlBots from 'next/dist/shared/lib/router/utils/html-bots.js'
 
 // Readers that take a page's HTML as it arrives and run no script. Next 15
@@ -82,4 +83,20 @@ const nextConfig = {
   },
 }
 
-export default nextConfig
+// ADR-130: the build hands the error tracker what it needs to read a stack
+// trace. With SENTRY_AUTH_TOKEN (a secret of the Deploy workflow) it uploads
+// this commit's source maps and then deletes them from the bundle, so no map
+// is ever served; without one (a laptop, CI) it uploads nothing. Its own
+// telemetry is off. The runtime options are in lib/observability/error-reporting.ts.
+const uploadingSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN)
+
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  telemetry: false,
+  silent: !process.env.CI,
+  sourcemaps: { disable: !uploadingSourceMaps, deleteSourcemapsAfterUpload: true },
+  release: { create: uploadingSourceMaps, finalize: uploadingSourceMaps },
+  widenClientFileUpload: true,
+})
