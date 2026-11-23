@@ -38,6 +38,9 @@ describe('the error tunnel', () => {
     const response = await POST(request)
     expect(response.status).toBe(200)
     expect(tunnel.create).toHaveBeenCalledWith({ allowedDsns: [DSN] })
-    expect(tunnel.post).toHaveBeenCalledWith(request)
+    expect(tunnel.post).toHaveBeenCalledOnce()
+    const [handed] = tunnel.post.mock.calls[0] as [Request]
+    expect(handed.url).toBe(request.url)
+    expect(await handed.text()).toBe('{}\n{}\n{}')
   })
 })

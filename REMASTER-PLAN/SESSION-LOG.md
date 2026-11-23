@@ -10395,3 +10395,131 @@ entries:
       placeholder public values, since the real ones live in GitHub secrets.
     evidence: app/scripts/wrangler-gate.mjs; ADR-101; ISSUES SEC-48.
 ```
+
+## 2026-11-23 · claude/sentry-errors-only · The first deploy stopped in its UI check; errors only, read in the SDK's code
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read why the first Deploy of ADR-130 failed before reading any code.
+    why: >-
+      The run stopped five minutes in, and whether production had been touched decided everything that followed.
+    evidence: >-
+      Run 45107919412 failed in the UI checks on the Worker that ships with ERR_MODULE_NOT_FOUND for the package
+      @/lib, imported from app/src/lib/site-paths.ts; /api/health still reported 72db9f4 on both hosts.
+  - kind: mistake
+    what: Gave site-paths.ts an import through the @/ alias and ran no UI check before asking for the deploy.
+    why: >-
+      Vitest, the type check and the build all resolve the alias, so every gate I ran was green while the script
+      that loads the file with plain Node could not start; the run spent Actions minutes the owner had asked to save.
+    evidence: ISSUES ME-177; src/test/script-imports.test.ts failed with the CI's exact error before the fix.
+  - kind: decision
+    what: Moved the tunnel's path into site-paths.ts and made that file import nothing.
+    why: >-
+      The path registry is where paths live, and a file a plain-Node script loads can use neither an alias nor an
+      import without its extension.
+    evidence: >-
+      error-reporting.ts imports the path by a relative import, as every module the Worker's entry reaches does.
+  - kind: decision
+    what: Added a test that loads under plain Node every file of src that a script imports.
+    why: >-
+      Only loading the file the way the script does catches this, and the list is read from the scripts themselves,
+      so a new import is covered without editing the test.
+    evidence: src/test/script-imports.test.ts, red then green; three files today.
+  - kind: measurement
+    what: Read Sentry 11.12.0's own code for what its defaults send while nothing breaks.
+    why: >-
+      The SDK had never run on production, and the failed deploy left time to check it before the next one.
+    evidence: >-
+      hasSpansEnabled counts a rate of 0 as on; shouldPropagateTraceForUrl returns true with no list; the browser's
+      default integrations end with BrowserSession; the tunnel's forwardHeaders sends cf-connecting-ip on as
+      X-Sentry-Forwarded-For; the browser client sets infer_ip never when userInfo is off, the Cloudflare client
+      does not.
+  - kind: mistake
+    what: Took tracesSampleRate 0 to mean no tracing and left the rest of the SDK's defaults as they came.
+    why: >-
+      I trusted an option's name over the SDK's code; shipped, every request the Worker sends would have carried
+      Sentry's headers, every page view would have cost a Worker request, and reports would have carried addresses.
+    evidence: >-
+      ISSUES ME-178; a browser test error arrived marked Giza, and an event of the local Worker was filed with the
+      sender's address as its user.
+  - kind: decision
+    what: Wrote errors only as a list of what is switched off, tested against the SDK's own functions.
+    why: >-
+      ADR-130 promises errors only and the privacy policy describes error reports alone; an option that only sounds
+      right is what failed here.
+    evidence: >-
+      No rate, tracePropagationTargets empty, BrowserSession and BrowserTracing dropped, infer_ip never on every
+      event; error-reporting.test.ts asks shouldPropagateTraceForUrl and hasSpansEnabled.
+  - kind: decision
+    what: Made the tunnel take the visitor's address headers off before Sentry's handler sees the request.
+    why: >-
+      The policy names nothing of the kind and ADR-130 switched user information off, yet the handler forwards the
+      address whatever the SDK's options say.
+    evidence: >-
+      forwarded.test.ts runs the real handler and reads what leaves at fetch; red with x-sentry-forwarded-for, green
+      after.
+  - kind: mistake
+    what: Built the tunnel's copy of the request with new Request(request, init) and checked it in Node only.
+    why: >-
+      Node takes a request as input and OpenNext's Request on workerd does not, so the unit test could not see the
+      difference.
+    evidence: >-
+      ISSUES ME-179; on the local Worker the tunnel answered 500 with TypeError Invalid URL, which the Worker's own
+      Sentry client reported as UWUMAT9-APP-2.
+  - kind: decision
+    what: Built the copy from the request's parts and wrote workerd's constraint into the test as a class.
+    why: >-
+      A difference measured between two runtimes is kept by a test that fails, not by memory.
+    evidence: >-
+      RequestOnWorkerd in forwarded.test.ts, red then green; on the rebuilt bundle a thrown error went through the
+      tunnel with 200.
+  - kind: decision
+    what: Kept the browser's user agent and the page's origin in what the tunnel forwards.
+    why: >-
+      They are technical details of an error, the policy's list of what Sentry never receives does not name them, and
+      the SDK posts with strict-origin so the origin carries no path or query.
+    evidence: >-
+      The fetch transport of @sentry/browser sets referrerPolicy strict-origin; FORWARDED_CLIENT_HEADERS in the core's
+      tunnelForward.
+  - kind: decision
+    what: The UI check's Worker reports under the environment ui-check.
+    why: >-
+      An error the checks set off still reaches Sentry for diagnosis, apart from production's own.
+    evidence: >-
+      app/scripts/ui-check-worker.sh and the app-worker-local entry; the local events carried environment ui-check.
+  - kind: rejected
+    what: Switching Sentry off for the UI check.
+    why: >-
+      The check exists to measure the bundle that ships, and that bundle loads the SDK in every page.
+    evidence: The Deploy step is named UI checks on the Worker that ships.
+  - kind: measurement
+    what: Ran the whole UI check on the new bundle, served by workerd on the owner's PC, before asking for a second Deploy.
+    why: >-
+      A failed Deploy costs Actions minutes, the check had never run with the SDK in the pages, and the same check on
+      the machine costs nothing.
+    evidence: >-
+      Pages 584, contrast 292, motion 6, wide 6, dialogs 62, menus 4 and sheets 4, no finding; an open page sent
+      nothing to /api/monitoring.
+  - kind: measurement
+    what: Checked that the production account can take Workers Logpush before the deploy that switches it on.
+    why: >-
+      Workers Trace Events Logpush needs the Workers Paid plan, and a refused upload would fail the deploy after its
+      UI check.
+    evidence: >-
+      docs/OWNER_TASKS.md records the Support@ account on Workers Paid (checked 2026-11-12); Cloudflare's Workers
+      Logpush page names that plan.
+  - kind: deviation
+    what: Did not measure infer_ip on an event the Worker raised itself after the fix.
+    why: >-
+      No server path fails on the local Worker without changing code, and a fault planted for the check would be code
+      that ships or a second build.
+    evidence: >-
+      The browser's events carry the same setting and arrived with no address; the unit test holds the setting on
+      every event.
+  - kind: decision
+    what: Asked the owner before dispatching the second Deploy.
+    why: >-
+      His word covered one run and that run happened; a second run is a new one.
+    evidence: The owner's rule that no Actions run starts without his word for that run.
+```
