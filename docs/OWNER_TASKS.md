@@ -1247,45 +1247,51 @@ The Organization Admin will reply "CONFIRMED" to authorize this request.
 **المطلوب منك، بالترتيب:**
 1. ~~**وافق على سطرين في سياسة الخصوصية.**~~ ✅ وافقت 2026-11-22 («موافق على كل حاجة»)، واتكتبوا بالعربي والإنجليزي في البند ٨ من سياسة الخصوصية.
 2. ~~**Sentry.**~~ ✅ اتعمل 2026-11-23: المشروع `uwumat9-app` في منظمة `uwu-technologies-llc-5p` (منطقة US)، والـDSN في ملفي Wrangler. **اختياري** عشان الأخطاء تبان بسطور الكود الأصلية: اعمل «Organization Token» من Sentry، وحطه في GitHub كـsecret اسمه `SENTRY_AUTH_TOKEN`، وفي Variables حط `SENTRY_ORG` = `uwu-technologies-llc-5p` و`SENTRY_PROJECT` = `uwumat9-app`.
-3. **ClickHouse، على الخدمة «My first service» (الطريق اتغيّر، `ADR-131`):**
-   - **فعّل وصول الموصّل:** افتح الخدمة، ثم «Connect»، ثم «MCP»، وشغّله.
-   - **شغّل الأوامر دي في «SQL console» بتاع الخدمة.** حط باسورد طويل من عندك مكان `PASSWORD`: 12 حرف أو أكتر، فيه حروف كبيرة وصغيرة وأرقام، وعلامة واحدة من `-` أو `_`، عشان يمشي جوه الرابط من غير ترميز. الباسورد ده ما يتبعتليش.
+3. **السجلات: R2 + ClickHouse وقت السؤال بس (`ADR-132`، اختيارك 2026-11-23).** الطريق القديم (Logpush يكتب في ClickHouse على طول، `ADR-131`) كان هيخلي الخدمة صاحية طول الوقت بحوالي 650 دولار في الشهر من الرصيد (`ME-180`)، فاتلغى قبل ما يتعمل. **الترتيب مهم: المفتاحين بيظهروا مرة واحدة بس، فانسخ كل واحد في الخطوة اللي بعده على طول. وماحدش منهم يتبعتلي.**
 
-     ```sql
-     CREATE DATABASE IF NOT EXISTS uwu_logs;
-     CREATE TABLE IF NOT EXISTS uwu_logs.worker_events
-     (
-         EventTimestampMs UInt64 DEFAULT 0,
-         Timestamp DateTime64(3, 'UTC') MATERIALIZED fromUnixTimestamp64Milli(toInt64(EventTimestampMs), 'UTC'),
-         EventType LowCardinality(String) DEFAULT '',
-         Outcome LowCardinality(String) DEFAULT '',
-         ScriptName LowCardinality(String) DEFAULT '',
-         ScriptVersion String DEFAULT '',
-         Logs String DEFAULT '',
-         Exceptions String DEFAULT ''
-     )
-     ENGINE = MergeTree
-     PARTITION BY toYYYYMMDD(Timestamp)
-     ORDER BY (ScriptName, Timestamp)
-     TTL toDateTime(Timestamp) + INTERVAL 30 DAY;
-     CREATE USER IF NOT EXISTS logpush_ingest IDENTIFIED BY 'PASSWORD';
-     GRANT INSERT ON uwu_logs.worker_events TO logpush_ingest;
-     ```
-   - **حط حد إنفاق** في فواتير ClickHouse أقل من الرصيد. السجلات المستمرة هتصحّي الخدمة، وهتصرف من الرصيد من أول دفعة.
-4. **Cloudflare، على حساب Support@ (حساب الإنتاج):** من «Analytics & Logs» ثم «Logpush» ثم «Create a Logpush job»:
-   - **Destination:** «HTTP destination»، والرابط ده بعد ما تحط الباسورد مكان `PASSWORD`:
-     `https://wetc4dbtlk.eu-west-1.aws.clickhouse.cloud:8443/?query=INSERT%20INTO%20uwu_logs.worker_events%20FORMAT%20JSONEachRow&input_format_skip_unknown_fields=1&input_format_json_read_objects_as_strings=1&input_format_json_read_arrays_as_strings=1&header_X-ClickHouse-User=logpush_ingest&header_X-ClickHouse-Key=PASSWORD`
-   - **Dataset:** «Workers trace events».
-   - **Fields:** السبعة دول بس: `EventTimestampMs` و`EventType` و`Outcome` و`ScriptName` و`ScriptVersion` و`Logs` و`Exceptions`. **ما تختارش `Event`**، لأن فيه عنوان الطلب والـheaders بتوعه.
-   - قولّي إنك عملته، وأنا أتأكد بالموصّل إن الصفوف بتوصل.
+   **على Cloudflare، حساب Support@ (حساب الإنتاج):**
+   1. **اعمل الـbucket:** «R2 Object Storage» ← «Create bucket». الاسم `uwu-worker-logs`، والـLocation «Western Europe (WEUR)» (جنب خدمة ClickHouse في أيرلندا). باقي الإعدادات زي ما هي.
+   2. **امسح القديم لوحده:** جوه الـbucket ← «Settings» ← «Object lifecycle rules» ← «Add rule». الاسم `delete-after-30-days`، والـprefix `workers/`، واختار إن الملفات تتمسح بعد **30 يوم**.
+   3. **مفتاح الكتابة (لـLogpush):** «R2 Object Storage» ← «Manage API tokens» ← «Create API token». الاسم `logpush-write`، والصلاحية **Object Read & Write**، و«Apply to specific buckets only» ← `uwu-worker-logs`. هيظهرلك «Access Key ID» و«Secret Access Key» مرة واحدة: سيبهم مفتوحين للخطوة اللي بعدها.
+   4. **الـjob:** «Analytics & Logs» ← «Logpush» ← «Create a Logpush job» ← **«R2 Object Storage»** (مش «automatic»، لأن الـautomatic مابيخليكش تختار الحقول):
+      - **Bucket:** `uwu-worker-logs` · **Path:** `workers` · علّم على **«Organize logs into daily subfolders»**.
+      - **Authentication:** الـ«Access Key ID» والـ«Secret Access Key» بتوع الخطوة ٣.
+      - **Dataset:** «Workers trace events».
+      - **Fields:** السبعة دول بس: `EventTimestampMs` و`EventType` و`Outcome` و`ScriptName` و`ScriptVersion` و`Logs` و`Exceptions`. **ما تختارش `Event`**، لأن فيه عنوان الطلب والـheaders بتوعه.
+   5. **مفتاح القراية (لـClickHouse):** «Manage API tokens» تاني ← «Create API token». الاسم `clickhouse-read`، والصلاحية **Object Read only**، ونفس الـbucket بس. سيب الـ«Access Key ID» والـ«Secret Access Key» مفتوحين للخطوة ٧.
+
+   **على ClickHouse، الخدمة «My first service»:**
+   6. **فعّل وصول الموصّل:** «Connect» ← «MCP» ← شغّله.
+   7. **شغّل الأوامر دي في «SQL console»**، بعد ما تحط مفتاح الخطوة ٥ مكان `R2_READ_KEY_ID` و`R2_READ_SECRET`. المفتاح بيتحفظ جوه ClickHouse، والكود بيقرا الجدول من غير ما يشوفه:
+
+      ```sql
+      CREATE NAMED COLLECTION uwu_r2_logs AS
+          url = 'https://453f163f870a488f15968e131648c1c2.r2.cloudflarestorage.com/uwu-worker-logs/workers/*/*.log.gz',
+          access_key_id = 'R2_READ_KEY_ID',
+          secret_access_key = 'R2_READ_SECRET',
+          format = 'JSONEachRow';
+      CREATE DATABASE IF NOT EXISTS uwu_logs;
+      CREATE TABLE IF NOT EXISTS uwu_logs.worker_events
+      (
+          EventTimestampMs UInt64,
+          EventType String,
+          Outcome String,
+          ScriptName String,
+          ScriptVersion String,
+          Logs String,
+          Exceptions String
+      )
+      ENGINE = S3(uwu_r2_logs);
+      ```
+   8. **قولّي إنك خلّصت.** هسأل الجدول من الموصّل بعد كام دقيقة (أول ملف بيتكتب خلال دقايق)، وهقولك لو محتاج صلاحية زيادة للموصّل. الخدمة بتصحى وقت السؤال بس، وبتنام بعده بربع ساعة.
 5. ~~**الموصّلين:** اضغط «Connect» على موصّل Sentry وموصّل ClickHouse الرسميين، وسجّل دخول.~~ ✅ اتوصّلوا 2026-11-23. مشروع Sentry اتعمل من الموصّل، والـDSN اتحط، وخطأ تجريبي وصل متنضّف.
-6. **النشر:** نشرة واحدة بالـDeploy على GitHub، وبكلمتك. بعدها السجلات بتبدأ تتبعت لوحدها أول ما الـjob بتاعة الخطوة ٤ تتعمل، من غير نشرة تانية، لأن `logpush` محطوط في الملف.
+6. ~~**النشر.**~~ ✅ اتعمل 2026-11-23: الإنتاج على `afa8b58`، وSentry شغال واتأكد بخطأ تجريبي. السجلات بتبدأ تتكتب في R2 لوحدها أول ما الـjob بتاعة الخطوة ٣-٤ تتعمل، من غير نشرة تانية، لأن `logpush` محطوط في الملف من النشرة دي.
 
 ## الخلاصة — اعمل الترتيب ده
 
 | الوقت | اعمل |
 |---|---|
-| **دلوقتي** | **د-٥٣ (ClickHouse: فعّل الموصّل، وشغّل الـSQL، واعمل الـLogpush job؛ Sentry اتربط 2026-11-23؛ وكلمتك للنشر)** · ~~د-٥٢~~ اتعملت 2026-11-21 (رد Google على قائمة التدقيق اتبعت) · ~~د-٥١~~ اتعملت 2026-11-21 (فورم حصة YouTube اتقدّم) · **د-٤ (تابع إيميل Snap على `support@uwumat9.com`؛ ورقم التليفون والمستند لتصحيح الاسم بكرة 2026-11-22 بقرارك)** · **د-٥٠ (كارت رصيد X؛ المفتاحين اتحطوا 2026-11-21)** · **د-٤٨ (رابط رجوع Google، وتفعيل Google في Supabase: الكود اتنشر 2026-11-21، فالخطوتين مفتوحين)** · ~~د-٤٩~~ اتعملت 2026-11-21 (مراجعة TikTok اتقدّمت، والنسخة «in review») · **د-٤١ (عنوان بيتك في فايروول Contabo، عشان تقوية المحرّك تتثبّت والـworkflow الواحد يتبني)** · **د-٣٨ (جرّب المقاطع بإيدك من الداشبورد: الجولة التانية، بخطوات الصفحة الجديدة)** · **د-٤٢ (اعمل مفتاح Gemini واحتفظ بيه، وهتلصقه في n8n لما أقولك)** · ~~د-٤٣~~ اتعملت 2026-11-19 (YouTube وTikTok اتربطوا) · ~~د-٤٥~~ اتعملت 2026-11-20 (توثيق Google اتقدّم) · ~~د-٤٦~~ اتحسمت (hawser122 هيستنى توثيق Google) · ~~د-٤٧~~ طلعت متعملة (`video.upload` في الـSandbox من الأول) · **د-٤٤ (فيديو عرض TikTok ومراجعته، لما تقرر)** · **د-٤٠ (جهّز تطبيق Meta للنشر)** · **د-٣٩ (صلاحية الـroutes لتوكن النشر)** · ~~الدمج (الطلبات 17 و18 و19) والنشر~~ اتعملوا 2026-11-15 بكلمتك («ادمج وانشر») · ~~الدمج (طلب رقم 2) والنشر~~ اتعملوا 2026-11-13 · **د-٣٣ (موافقتك على شكل التعلّم حسب المجال، `ADR-104`)** · ~~د-٢٨~~ ~~د-٣٢~~ اتعملوا (n8n العميل صفر متوصّل) · ~~د-١٦~~ ~~د-٢٢~~ ~~د-٢٩~~ ~~د-٣١~~ ~~د-٣٦~~ اتعملوا 2026-11-12 · **د-١٤ (افتح `/platform` واتأكد)** · **د-٢٤ (شعارات المحرّكات)** — *أ-٢ وج-٢ معلّقين مع `ADR-061` · ب-١ اتقاست ومفيش حاجة تتعمل* |
+| **دلوقتي** | **د-٥٣ (السجلات على R2: الـbucket ومفتاحين والـjob، وفي ClickHouse الموصّل وأمر SQL؛ Sentry شغال على الإنتاج من 2026-11-23)** · ~~د-٥٢~~ اتعملت 2026-11-21 (رد Google على قائمة التدقيق اتبعت) · ~~د-٥١~~ اتعملت 2026-11-21 (فورم حصة YouTube اتقدّم) · **د-٤ (تابع إيميل Snap على `support@uwumat9.com`؛ ورقم التليفون والمستند لتصحيح الاسم بكرة 2026-11-22 بقرارك)** · **د-٥٠ (كارت رصيد X؛ المفتاحين اتحطوا 2026-11-21)** · **د-٤٨ (رابط رجوع Google، وتفعيل Google في Supabase: الكود اتنشر 2026-11-21، فالخطوتين مفتوحين)** · ~~د-٤٩~~ اتعملت 2026-11-21 (مراجعة TikTok اتقدّمت، والنسخة «in review») · **د-٤١ (عنوان بيتك في فايروول Contabo، عشان تقوية المحرّك تتثبّت والـworkflow الواحد يتبني)** · **د-٣٨ (جرّب المقاطع بإيدك من الداشبورد: الجولة التانية، بخطوات الصفحة الجديدة)** · **د-٤٢ (اعمل مفتاح Gemini واحتفظ بيه، وهتلصقه في n8n لما أقولك)** · ~~د-٤٣~~ اتعملت 2026-11-19 (YouTube وTikTok اتربطوا) · ~~د-٤٥~~ اتعملت 2026-11-20 (توثيق Google اتقدّم) · ~~د-٤٦~~ اتحسمت (hawser122 هيستنى توثيق Google) · ~~د-٤٧~~ طلعت متعملة (`video.upload` في الـSandbox من الأول) · **د-٤٤ (فيديو عرض TikTok ومراجعته، لما تقرر)** · **د-٤٠ (جهّز تطبيق Meta للنشر)** · **د-٣٩ (صلاحية الـroutes لتوكن النشر)** · ~~الدمج (الطلبات 17 و18 و19) والنشر~~ اتعملوا 2026-11-15 بكلمتك («ادمج وانشر») · ~~الدمج (طلب رقم 2) والنشر~~ اتعملوا 2026-11-13 · **د-٣٣ (موافقتك على شكل التعلّم حسب المجال، `ADR-104`)** · ~~د-٢٨~~ ~~د-٣٢~~ اتعملوا (n8n العميل صفر متوصّل) · ~~د-١٦~~ ~~د-٢٢~~ ~~د-٢٩~~ ~~د-٣١~~ ~~د-٣٦~~ اتعملوا 2026-11-12 · **د-١٤ (افتح `/platform` واتأكد)** · **د-٢٤ (شعارات المحرّكات)** — *أ-٢ وج-٢ معلّقين مع `ADR-061` · ب-١ اتقاست ومفيش حاجة تتعمل* |
 | **مؤجّل بقرارك** | د-١ (المفاتيح المكشوفة، لآخر الشغل) · د-١-ب (حماية `main`) · د-١٨ (قيم Contabo الأربعة) · ب-٣ (Search Console، لمرحلة السيو) · ~~د-٢٠~~ اتلغت (بتشتغل بالاشتراك) |
 | **لما أقولك** | ~~أ-١ (الدومين)~~ اتلغت (الموقع على Workers) · أ-٣ معلّقة (`ADR-061`) · ~~د-٣٧~~ اتعملت 2026-11-13 (`0019` على الإنتاج) |
 | **بعد الشغل يخلص** | ج-١ (الفيديوهات) ← ج-٣ ج-٤ ج-٥ — *معلّقين مع `ADR-061`، بيرجعوا لما النشر على المنصات يرجع* |
