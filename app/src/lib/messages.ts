@@ -364,6 +364,7 @@ const en = {
   'clips.err.engine': 'The engine could not do that just now. Try again in a moment.',
   'clips.err.notFound': 'That run could not be found.',
   'clips.err.rights': 'Tick the box that says the video is yours to reuse, then start again.',
+  'clips.err.alreadyRunning': 'Clips of this video are already being made on this engine. Follow that run on the Processing page, and start again once it ends.',
 
   /* ── clips: the panel that makes them, on the Workflows page ───────────── */
   'clips.setUp.needed': 'Clips are not set up on this engine yet.',
@@ -1861,6 +1862,7 @@ const ar = {
   'clips.err.engine': 'تعذّر على المحرّك فعل ذلك الآن. حاول مرة أخرى بعد قليل.',
   'clips.err.notFound': 'تعذّر العثور على هذا التشغيل.',
   'clips.err.rights': 'ضع علامة على أن الفيديو لك أو أن لك حقّ إعادة استخدامه، ثم ابدأ مرة أخرى.',
+  'clips.err.alreadyRunning': 'تُصنع مقاطع من هذا الفيديو على هذا المحرّك بالفعل. تابع ذلك التشغيل من صفحة المعالجة، وابدأ من جديد بعد أن ينتهي.',
 
   'clips.setUp.needed': 'صناعة المقاطع غير مُعدّة على هذا المحرّك بعد.',
   'clips.setUp.action': 'أعدّها على {label}',

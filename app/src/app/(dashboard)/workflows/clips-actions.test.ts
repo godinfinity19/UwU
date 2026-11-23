@@ -401,6 +401,88 @@ describe('startClips', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  describe('a video whose run is still in the engine’s queue', () => {
+    /** What an earlier start of a video kept on its run (`request.ts`). */
+    const askedFor = (overrides: Row = {}): Row => ({
+      v: 1,
+      source: 'youtube',
+      videoId: VIDEO,
+      title: null,
+      channel: null,
+      quality: 'max',
+      count: 3,
+      destinations: [],
+      ...overrides,
+    });
+
+    it('refuses a second start while the engine says the video’s run still waits or works, and starts nothing', async () => {
+      for (const [kept, said] of [
+        ['queued', 'queued'],
+        ['running', 'running'],
+        ['running', 'queued'],
+      ]) {
+        state.db.tables.workflow_runs = [run({ status: kept, request: askedFor() })];
+        state.engine.askAboutRun.mockResolvedValueOnce(answer(view({ status: said })));
+        expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+      }
+      // the engine is asked with the connection's own door, about the run by the engine's id for it
+      expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(state.lookUp).not.toHaveBeenCalled();
+      expect(writes()).toHaveLength(0);
+      expectEveryQueryScoped();
+    });
+
+    it('starts the video again when the engine says its kept run ended, or no longer knows it', async () => {
+      state.engine.askToStart.mockResolvedValue(answer({ runId: '43' }));
+      const ended = [
+        answer(view({ status: 'succeeded', finishedAt: '2026-11-13T10:20:00.000Z' })),
+        answer(view({ status: 'failed', finishedAt: '2026-11-13T10:20:00.000Z', error: 'fetch: video-unavailable' })),
+        // the engine's server was set up again since: the run left its queue with everything else
+        refusal({ kind: 'rejected', status: 404, detail: 'No such run.' }),
+      ];
+      for (const said of ended) {
+        state.db.tables.workflow_runs = [run({ status: 'running', request: askedFor() })];
+        state.engine.askAboutRun.mockResolvedValueOnce(said);
+        expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+      }
+      expect(state.engine.askToStart).toHaveBeenCalledTimes(ended.length);
+    });
+
+    it('asks only about a run of this video kept as waiting or working on this connection of this organization', async () => {
+      state.engine.askToStart.mockResolvedValue(answer({ runId: '43' }));
+      state.db.tables.workflow_runs = [
+        run({ id: 'another-video', engine_run_id: '11', request: askedFor({ videoId: 'aBcDeFgHiJk' }) }),
+        run({ id: 'ended', engine_run_id: '12', status: 'succeeded', request: askedFor() }),
+        run({ id: 'failed', engine_run_id: '13', status: 'failed', request: askedFor() }),
+        run({ id: 'cancelled', engine_run_id: '14', status: 'cancelled', request: askedFor() }),
+        run({ id: 'another-engine', engine_run_id: '15', connection_id: MAKE_CONN, request: askedFor() }),
+        run({ id: 'another-org', engine_run_id: '16', org_id: OTHER_ORG, connection_id: FOREIGN_CONN, request: askedFor() }),
+        run({ id: 'no-request', engine_run_id: '17', request: null }),
+        run({ id: 'unreadable-request', engine_run_id: '18', request: { videoId: VIDEO } }),
+      ];
+      expect((await startClips(INSTALL, LINK, MINE)).ok).toBe(true);
+      expect(state.engine.askAboutRun).not.toHaveBeenCalled();
+      expect(state.engine.askToStart).toHaveBeenCalledOnce();
+    });
+
+    it('says what the engine said when it cannot be asked about the kept run, and starts nothing', async () => {
+      state.db.tables.workflow_runs = [run({ status: 'queued', request: askedFor() })];
+      state.engine.askAboutRun.mockResolvedValueOnce(refusal({ kind: 'unreachable', detail: 'fetch failed' }));
+      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'engine.err.unreachable', params: { detail: isolate('fetch failed') } });
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(writes()).toHaveLength(0);
+    });
+
+    it('starts nothing when the kept runs cannot be read: a second run of the video could start beside the first', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      state.db.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' };
+      expect(await startClips(INSTALL, LINK, MINE)).toEqual({ ok: false, key: 'err.unexpected' });
+      expect(state.engine.askToStart).not.toHaveBeenCalled();
+      expect(writes()).toHaveLength(0);
+    });
+  });
+
   it('sends the engine the video’s id, never the pasted text, and keeps the run under the engine’s id for it', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     const res = await startClips(INSTALL, `  https://youtu.be/${VIDEO}?si=share-tracker-123&t=3 `, MINE);

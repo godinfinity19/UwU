@@ -19,12 +19,13 @@ import {
   RUN_WORKFLOW_NAME,
   setRunKey,
   type ClipsStatus,
+  type Door,
   type RunView,
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality } from '@/lib/templates/content-repost/quality';
-import { buildRunRequest, MAX_REQUEST_DESTINATIONS, type RunRequest } from '@/lib/templates/content-repost/request';
+import { buildRunRequest, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
@@ -52,6 +53,12 @@ const CLIPS_VERSION = TEMPLATE_REGISTRY[CLIPS_TEMPLATE].version;
 
 /** The stored report's number, as a PostgREST filter reads it (`run-ingest.ts`). */
 const STORED_SEQ = 'progress->seq';
+
+/**
+ * The most kept runs of one engine read before a start. The media service holds twenty runs waiting and works on
+ * one (`runs.py`, `MAX_WAITING`); a row can say "running" after its run is gone, so the bound leaves room.
+ */
+const QUEUED_RUNS_READ = 50;
 
 /** Where a run is and what it made, as the page draws it. */
 export type ClipsRunView = {
@@ -179,6 +186,9 @@ export async function startClips(installId: string, link: string, choices: Start
   const missing = await requireRunWorkflow(opened.reached);
   if (missing) return missing;
 
+  const queued = await videoInQueue(s, opened.door, install.connection_id, videoId);
+  if (queued) return queued;
+
   const destinations = await meantAccounts(s.orgId, asked.destinations);
   if (isFailure(destinations)) return destinations;
 
@@ -212,6 +222,36 @@ async function findInstall(s: Session, installId: unknown): Promise<InstallRef |
     .maybeSingle();
   if (error) return readFailed('clips start', 'workflow_installs', error);
   return data ?? fail('clips.err.notSetUp');
+}
+
+/**
+ * A second start of a video whose run still waits or works on this engine is refused (the owner's order,
+ * 2026-11-24): the same clips would take the server's hours and the bought address's requests twice. A kept row
+ * is a claim and the engine is the truth: it is asked about each run of the video kept as waiting or working, and
+ * a run it says ended, or no longer knows, refuses nothing. One it cannot be asked about refuses the start with
+ * what it said, since a second run could otherwise start beside the first. Null when the video is in no queue.
+ */
+async function videoInQueue(s: Session, door: Door, connectionId: string, videoId: string): Promise<Failure | null> {
+  const { data, error } = await s.supabase
+    .from('workflow_runs')
+    .select('engine_run_id, request')
+    .eq('org_id', s.orgId)
+    .eq('connection_id', connectionId)
+    .in('status', ['queued', 'running'])
+    .limit(QUEUED_RUNS_READ);
+  if (error) return readFailed('clips start', 'workflow_runs', error);
+  for (const row of data ?? []) {
+    if (readRunRequest(row.request)?.videoId !== videoId) continue;
+    const asked = await askAboutRun(door, row.engine_run_id);
+    if (!asked.ok) {
+      const failure = doorFailure(asked.error, 'view');
+      // the engine does not know the run: its queue went with a server set up again, and nothing of it waits
+      if (failure.key === 'clips.err.notFound') continue;
+      return failure;
+    }
+    if (asked.value.status === 'queued' || asked.value.status === 'running') return fail('clips.err.alreadyRunning');
+  }
+  return null;
 }
 
 /**
