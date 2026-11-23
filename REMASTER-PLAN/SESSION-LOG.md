@@ -10678,3 +10678,33 @@ entries:
       a failure at the clip or its options; and Workers Logs now keep Meta's words for seven days.
     evidence: The four ranked hypotheses in ISSUES BUG-32.
 ```
+
+## 2026-11-24 · claude/bug-32-experiment · The refused clip, sent again at once with its own options, went up
+
+```yaml
+entries:
+  - kind: measurement
+    what: Sent 54b56f9b clip 2 to Instagram alone, at once, with the options of the send that failed, at the owner's word.
+    why: >-
+      The same clip with the same options is the one send whose outcome rules out half the hypotheses.
+    evidence: >-
+      Container 18324769051303797 made about 55 seconds after the press at 22:12 UTC; published at 22:14:51 as media
+      18126997801936711; the clips window then showed the Reel's link by itself.
+  - kind: decision
+    what: Confirmed the publish window's held send through its screen-reader activation, a click with detail 0.
+    why: >-
+      The browser tools cannot hold a button for 1.2 seconds, and the HoldButton confirms a click that no pointer or
+      held key made, by design, so assistive technology is never shut out.
+    evidence: app/src/components/ui/HoldButton.tsx, onClick; the window showed one account, Instagram, before the press.
+  - kind: decision
+    what: Turned Facebook and TikTok off in the window before sending.
+    why: >-
+      The owner's word covered Instagram, and the window had kept the earlier choice of three accounts.
+    evidence: The window's last step read Publish to all with one account, the Instagram one.
+  - kind: measurement
+    what: Ruled out the clip and its options as the cause of the refusal of 2026-11-22.
+    why: >-
+      They went up unchanged; what is left is Meta's intermittent processing or the scheduled path.
+    evidence: >-
+      With the current code, immediate sends to Instagram went up three of three and the one scheduled send failed.
+```
