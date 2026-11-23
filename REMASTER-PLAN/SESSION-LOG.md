@@ -10523,3 +10523,44 @@ entries:
       His word covered one run and that run happened; a second run is a new one.
     evidence: The owner's rule that no Actions run starts without his word for that run.
 ```
+
+## 2026-11-23 · claude/records-afa8b58-deploy · Production runs afa8b58, error reporting is live
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read how the second Deploy ended before calling it a failure.
+    why: >-
+      Every Deploy since 2026-11-13 uploads the Worker and then fails at the routes, so the run's red mark alone says
+      nothing about production.
+    evidence: >-
+      Run 45120238424 passed every gate and the UI checks with no finding, logged Uploaded uwumat9-app and Deployed
+      uwumat9-app triggers, then failed at the routes API (INF-19); /api/health reported afa8b58 on both hosts.
+  - kind: measurement
+    what: Compared the deploy log's message about the Durable Object class Room with the deploy before it.
+    why: >-
+      withSentry now wraps the Worker's default export, and a Room the runtime could not find would break the live
+      rooms.
+    evidence: >-
+      The same message is in run 44945427151 of 2026-11-21, before Sentry, and both list the binding env.LIVE_ROOM
+      for Room.
+  - kind: measurement
+    what: Checked that an open production page sends nothing to the tracker.
+    why: >-
+      Errors only was the point of the fix, and production is where a session per page view would have cost requests.
+    evidence: >-
+      Seven seconds after load, uwumat9.com had made no request to /api/monitoring and none to a host of Sentry's.
+  - kind: measurement
+    what: Threw a test error on production and read it back through the connector.
+    why: >-
+      Only an event read inside Sentry proves the DSN, the tunnel and the scrubbing on the deployment itself.
+    evidence: >-
+      UWUMAT9-APP-1 took the event with environment production and release afa8b58 and every user field empty; its
+      country was US, the Worker's egress, not the owner's Egypt. Resolved afterwards.
+  - kind: decision
+    what: Registered the Worker's growth as W-130 instead of shrinking it in this deploy.
+    why: >-
+      The bundle is well under the paid plan's limit and starts in 39 ms, and a size option changes the build, which
+      needs its own measurement and its own run.
+    evidence: Total Upload 19,978 KiB with gzip 4,137 KiB, against 11,653 and 2,336 on 2026-11-21.
+```
