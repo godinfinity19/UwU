@@ -23,22 +23,15 @@
      turn on everything else since 2025-03-25 too. Both files carry the same
      flags (scripts/environments.mjs, runtimeShape). */
   "compatibility_flags": ["nodejs_compat", "enable_nodejs_http_modules"],
-  /* ADR-130: the Worker's logs, every invocation and every console line, are
-     kept by Cloudflare (seven days) without the query string of any address,
-     where a sign-in code would travel. Exporting them to ClickStack is a
-     destination named under `logs`, once it exists on the account
-     (OWNER_TASKS د-٥٣). */
+  /* ADR-130, ADR-133: the Worker's logs, every invocation and every console
+     line, are kept by Cloudflare (seven days) without the query string of any
+     address, where a sign-in code would travel, and are not exported anywhere:
+     the owner declined Logpush, which asks for a card authorised for usage. */
   "observability": {
     "enabled": true,
     "redact_query_string": true,
     "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 }
   },
-  /* ADR-132: the Workers Trace Events Logpush job on the account (the owner's,
-     OWNER_TASKS د-٥٣) picks this Worker up and writes its log lines, outcomes and
-     exceptions to the R2 bucket `uwu-worker-logs` (30 days), which ClickHouse
-     reads only when asked. The job sends no `Event`, the field that carries a
-     request's address and headers. Without a job this sends nothing. */
-  "logpush": true,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
