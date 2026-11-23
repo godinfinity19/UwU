@@ -10564,3 +10564,48 @@ entries:
       needs its own measurement and its own run.
     evidence: Total Upload 19,978 KiB with gzip 4,137 KiB, against 11,653 and 2,336 on 2026-11-21.
 ```
+
+## 2026-11-23 · claude/logs-r2-clickhouse · The logs land in R2, and ClickHouse reads them only when asked
+
+```yaml
+entries:
+  - kind: measurement
+    what: Priced ADR-131 before the owner made its job, from the service's own record.
+    why: >-
+      The service is billed by the hour it is awake, and the plan had said only that it would spend from the credit.
+    evidence: >-
+      My first service floors at 24 GiB across two replicas, three units at about 0.30 dollars a unit-hour on Scale;
+      its first day cost 0.399 credits for about half an hour awake; the Worker's health check runs every minute, so
+      batches never stop and the service would never sleep, near 650 dollars a month.
+  - kind: mistake
+    what: Proposed ADR-131 without writing its monthly cost as a number.
+    why: >-
+      The owner's budget rule asks for the cost at 0, 50, 100 and 1,000 customers before any proposal, and a service
+      kept awake by a minute's cron is the kind of cost that hides in a sentence.
+    evidence: ISSUES ME-180; ADR-131 said the cost would be read daily and named no figure.
+  - kind: decision
+    what: Put three priced options to the owner and recommended R2 with ClickHouse reading on demand.
+    why: >-
+      It keeps the owner's choice of ClickHouse and an open format, costs almost nothing at any size, keeps 30 days,
+      and stays readable through the connector the code already has.
+    evidence: >-
+      The owner answered R2 + ClickHouse; ADR-132 records the options with their prices.
+  - kind: rejected
+    what: Cloudflare's Workers Logs alone.
+    why: >-
+      Free and already on, but kept seven days and readable by the code only through a connector signed in to the
+      production account, which it is not.
+    evidence: Cloudflare Observability pricing from 2026-12-01; the Cloudflare connector sees the personal account.
+  - kind: decision
+    what: Kept the R2 address, its glob and the format inside the named collection, so the table overrides nothing.
+    why: >-
+      ClickHouse asks for the privilege that shows a collection's secrets before it lets a query override one of its
+      values.
+    evidence: ClickHouse's named collections documentation; the SQL in OWNER_TASKS د-٥٣.
+  - kind: decision
+    what: Chose the custom R2 destination over the automatic one.
+    why: >-
+      The automatic setup picks the dataset and a region and nothing else, and the job must leave out Event, which
+      carries the request's address and headers.
+    evidence: Cloudflare's Enable R2 page, automatic and custom setup.
+```

@@ -33,10 +33,11 @@
     "redact_query_string": true,
     "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 }
   },
-  /* ADR-131: the Workers Trace Events Logpush job on the account (the owner's,
-     OWNER_TASKS د-٥٣) picks this Worker up and inserts its log lines, outcomes
-     and exceptions into ClickHouse over HTTP. The job sends no `Event`, the field
-     that carries a request's address and headers. Without a job this sends nothing. */
+  /* ADR-132: the Workers Trace Events Logpush job on the account (the owner's,
+     OWNER_TASKS د-٥٣) picks this Worker up and writes its log lines, outcomes and
+     exceptions to the R2 bucket `uwu-worker-logs` (30 days), which ClickHouse
+     reads only when asked. The job sends no `Event`, the field that carries a
+     request's address and headers. Without a job this sends nothing. */
   "logpush": true,
   "assets": {
     "directory": ".open-next/assets",
