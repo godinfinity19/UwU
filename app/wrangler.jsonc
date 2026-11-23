@@ -84,7 +84,7 @@
     "NEXT_PUBLIC_SUPABASE_URL": "",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY": "",
     /* ADR-130: the error tracker, with this deployment's own name in it. */
-    "SENTRY_DSN": "",
+    "SENTRY_DSN": "https://8b6668823194609a0556cda812363a7b@o4512478866112512.ingest.us.sentry.io/4512478921097216",
     "SENTRY_ENVIRONMENT": "development"
   }
 }

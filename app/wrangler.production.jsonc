@@ -74,7 +74,7 @@
     "META_LOGIN_CONFIG_ID": "1921248172368294",
     /* ADR-130: the error tracker's DSN (not a secret: the browser receives it)
        and this deployment's name in it. Empty means no error reporting. */
-    "SENTRY_DSN": "",
+    "SENTRY_DSN": "https://8b6668823194609a0556cda812363a7b@o4512478866112512.ingest.us.sentry.io/4512478921097216",
     "SENTRY_ENVIRONMENT": "production"
   },
   "routes": [

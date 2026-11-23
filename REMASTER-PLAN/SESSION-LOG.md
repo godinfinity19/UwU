@@ -10313,3 +10313,43 @@ entries:
     evidence: >-
       ISSUES ME-176; rebuilt from the root, the graph is stamped 21f66c75 and holds all four new files.
 ```
+
+## 2026-11-23 · claude/observability-sentry-clickstack · Sentry connected and proven, ClickHouse waits on a switch
+
+```yaml
+entries:
+  - kind: decision
+    what: Downloaded and read Sentry's agent-handoff installer before running it, instead of piping it into a shell.
+    why: >-
+      A piped install runs whatever the address serves at that moment; reading it first showed it verifies a SHA-256,
+      edits the PATH, installs agent skills and reports its own failures to Sentry.
+    evidence: >-
+      install.sh and install.ps1 from cli.sentry.dev, kept in the session's scratchpad; the release registry checksum in
+      both.
+  - kind: rejected
+    what: Rerouting the installer around the lean-ctx allowlist when bash was refused.
+    why: >-
+      The owner's guard refused the shell on purpose, and the official connector reached the same account without it.
+    evidence: The refusal named bash as outside the allowlist and offered only an owner-side change.
+  - kind: decision
+    what: Made the Sentry project uwumat9-app through the official connector and set its DSN in both Wrangler files.
+    why: >-
+      The owner connected the connector for this setup, the organisation had no project yet, and one project with two
+      environments keeps production and development apart.
+    evidence: >-
+      Project 4512478921097216 in organisation uwu-technologies-llc-5p, US region; environments production and
+      development.
+  - kind: measurement
+    what: Threw a test error in the browser against the real DSN on workerd and read it back through the connector.
+    why: >-
+      Only an event read inside Sentry proves the DSN, the tunnel and the scrubbing together.
+    evidence: >-
+      Issue UWUMAT9-APP-1 arrived with its access token, the page's sign-in code and every user field gone,
+      environment local-test; it was resolved afterwards.
+  - kind: measurement
+    what: Found that the ClickHouse service refuses the connector.
+    why: >-
+      The logs plan needs the code to read the store, and the service has to allow it first.
+    evidence: >-
+      My first service, eu-west-1, two replicas with idle scaling, answered HTTP 403 Service does not allow MCP calls.
+```
