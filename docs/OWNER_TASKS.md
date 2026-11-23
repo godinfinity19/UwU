@@ -1246,24 +1246,46 @@ The Organization Admin will reply "CONFIRMED" to authorize this request.
 
 **المطلوب منك، بالترتيب:**
 1. ~~**وافق على سطرين في سياسة الخصوصية.**~~ ✅ وافقت 2026-11-22 («موافق على كل حاجة»)، واتكتبوا بالعربي والإنجليزي في البند ٨ من سياسة الخصوصية.
-2. **Sentry:**
-   - اعمل حساب على sentry.io ببريد UwU، واختار تخزين البيانات في أوروبا (EU)، جنب Supabase في فرانكفورت.
-   - اعمل مشروع جديد: المنصة «Next.js»، والاسم `uwumat9-app`.
-   - من «Settings» ثم «Client Keys (DSN)» انسخ الـDSN وابعتهولي. ده مش سر، المتصفح بيستلمه أصلًا.
-   - اختياري، عشان الأخطاء تبان بسطور الكود الأصلية: اعمل «Organization Token» وحطه في GitHub كـsecret اسمه `SENTRY_AUTH_TOKEN`، وحط في Variables `SENTRY_ORG` باسم المنظمة و`SENTRY_PROJECT` = `uwumat9-app`.
-3. **ClickStack على رصيد ClickHouse:**
-   - من حساب ClickHouse Cloud اللي عليه الرصيد، اعمل خدمة جديدة من نوع ClickStack أو Observability في أوروبا (فرانكفورت).
-   - لو الخدمة إدّتك «OTLP endpoint» وtoken، انسخهم. لو طلبت إننا نشغّل collector بتاعنا، قولّي، ونحطه على سيرفر العميل صفر بعد د-٤١.
-   - حط حد إنفاق أقل من الرصيد، عشان مفيش حاجة تتخصم من الكارت.
-4. **Cloudflare:** على حساب Support@ (حساب الإنتاج)، من «Workers & Pages» ثم «Observability» ثم «Destinations»، ضيف وجهة OTLP بالرابط والـtoken واسمها `clickstack-logs`، وقولّي إنك عملتها. الـtoken مايتبعتليش.
-5. ~~**الموصّلين:** اضغط «Connect» على موصّل Sentry وموصّل ClickHouse الرسميين، وسجّل دخول.~~ ✅ اتوصّلوا 2026-11-23. مشروع Sentry اتعمل من الموصّل، والـDSN اتحط، وخطأ تجريبي وصل متنضّف. **فاضل في ClickHouse:** فعّل وصول الموصّل («MCP») من إعدادات الخدمة «My first service»، لأنها بترفضه دلوقتي.
-6. **أنا بعدها:** أحط الـDSN واسم الوجهة في ملفات Wrangler، وأجرّب خطأ تجريبي في الاتنين، والنشر يتم بكلمتك.
+2. ~~**Sentry.**~~ ✅ اتعمل 2026-11-23: المشروع `uwumat9-app` في منظمة `uwu-technologies-llc-5p` (منطقة US)، والـDSN في ملفي Wrangler. **اختياري** عشان الأخطاء تبان بسطور الكود الأصلية: اعمل «Organization Token» من Sentry، وحطه في GitHub كـsecret اسمه `SENTRY_AUTH_TOKEN`، وفي Variables حط `SENTRY_ORG` = `uwu-technologies-llc-5p` و`SENTRY_PROJECT` = `uwumat9-app`.
+3. **ClickHouse، على الخدمة «My first service» (الطريق اتغيّر، `ADR-131`):**
+   - **فعّل وصول الموصّل:** افتح الخدمة، ثم «Connect»، ثم «MCP»، وشغّله.
+   - **شغّل الأوامر دي في «SQL console» بتاع الخدمة.** حط باسورد طويل من عندك مكان `PASSWORD`: 12 حرف أو أكتر، فيه حروف كبيرة وصغيرة وأرقام، وعلامة واحدة من `-` أو `_`، عشان يمشي جوه الرابط من غير ترميز. الباسورد ده ما يتبعتليش.
+
+     ```sql
+     CREATE DATABASE IF NOT EXISTS uwu_logs;
+     CREATE TABLE IF NOT EXISTS uwu_logs.worker_events
+     (
+         EventTimestampMs UInt64 DEFAULT 0,
+         Timestamp DateTime64(3, 'UTC') MATERIALIZED fromUnixTimestamp64Milli(toInt64(EventTimestampMs), 'UTC'),
+         EventType LowCardinality(String) DEFAULT '',
+         Outcome LowCardinality(String) DEFAULT '',
+         ScriptName LowCardinality(String) DEFAULT '',
+         ScriptVersion String DEFAULT '',
+         Logs String DEFAULT '',
+         Exceptions String DEFAULT ''
+     )
+     ENGINE = MergeTree
+     PARTITION BY toYYYYMMDD(Timestamp)
+     ORDER BY (ScriptName, Timestamp)
+     TTL toDateTime(Timestamp) + INTERVAL 30 DAY;
+     CREATE USER IF NOT EXISTS logpush_ingest IDENTIFIED BY 'PASSWORD';
+     GRANT INSERT ON uwu_logs.worker_events TO logpush_ingest;
+     ```
+   - **حط حد إنفاق** في فواتير ClickHouse أقل من الرصيد. السجلات المستمرة هتصحّي الخدمة، وهتصرف من الرصيد من أول دفعة.
+4. **Cloudflare، على حساب Support@ (حساب الإنتاج):** من «Analytics & Logs» ثم «Logpush» ثم «Create a Logpush job»:
+   - **Destination:** «HTTP destination»، والرابط ده بعد ما تحط الباسورد مكان `PASSWORD`:
+     `https://wetc4dbtlk.eu-west-1.aws.clickhouse.cloud:8443/?query=INSERT%20INTO%20uwu_logs.worker_events%20FORMAT%20JSONEachRow&input_format_skip_unknown_fields=1&input_format_json_read_objects_as_strings=1&input_format_json_read_arrays_as_strings=1&header_X-ClickHouse-User=logpush_ingest&header_X-ClickHouse-Key=PASSWORD`
+   - **Dataset:** «Workers trace events».
+   - **Fields:** السبعة دول بس: `EventTimestampMs` و`EventType` و`Outcome` و`ScriptName` و`ScriptVersion` و`Logs` و`Exceptions`. **ما تختارش `Event`**، لأن فيه عنوان الطلب والـheaders بتوعه.
+   - قولّي إنك عملته، وأنا أتأكد بالموصّل إن الصفوف بتوصل.
+5. ~~**الموصّلين:** اضغط «Connect» على موصّل Sentry وموصّل ClickHouse الرسميين، وسجّل دخول.~~ ✅ اتوصّلوا 2026-11-23. مشروع Sentry اتعمل من الموصّل، والـDSN اتحط، وخطأ تجريبي وصل متنضّف.
+6. **النشر:** نشرة واحدة بالـDeploy على GitHub، وبكلمتك. بعدها السجلات بتبدأ تتبعت لوحدها أول ما الـjob بتاعة الخطوة ٤ تتعمل، من غير نشرة تانية، لأن `logpush` محطوط في الملف.
 
 ## الخلاصة — اعمل الترتيب ده
 
 | الوقت | اعمل |
 |---|---|
-| **دلوقتي** | **د-٥٣ (اربط Sentry وClickStack: الـDSN، والوجهة، والموصّلين؛ سطري الخصوصية اتوافق عليهم 2026-11-22)** · ~~د-٥٢~~ اتعملت 2026-11-21 (رد Google على قائمة التدقيق اتبعت) · ~~د-٥١~~ اتعملت 2026-11-21 (فورم حصة YouTube اتقدّم) · **د-٤ (تابع إيميل Snap على `support@uwumat9.com`؛ ورقم التليفون والمستند لتصحيح الاسم بكرة 2026-11-22 بقرارك)** · **د-٥٠ (كارت رصيد X؛ المفتاحين اتحطوا 2026-11-21)** · **د-٤٨ (رابط رجوع Google، وتفعيل Google في Supabase: الكود اتنشر 2026-11-21، فالخطوتين مفتوحين)** · ~~د-٤٩~~ اتعملت 2026-11-21 (مراجعة TikTok اتقدّمت، والنسخة «in review») · **د-٤١ (عنوان بيتك في فايروول Contabo، عشان تقوية المحرّك تتثبّت والـworkflow الواحد يتبني)** · **د-٣٨ (جرّب المقاطع بإيدك من الداشبورد: الجولة التانية، بخطوات الصفحة الجديدة)** · **د-٤٢ (اعمل مفتاح Gemini واحتفظ بيه، وهتلصقه في n8n لما أقولك)** · ~~د-٤٣~~ اتعملت 2026-11-19 (YouTube وTikTok اتربطوا) · ~~د-٤٥~~ اتعملت 2026-11-20 (توثيق Google اتقدّم) · ~~د-٤٦~~ اتحسمت (hawser122 هيستنى توثيق Google) · ~~د-٤٧~~ طلعت متعملة (`video.upload` في الـSandbox من الأول) · **د-٤٤ (فيديو عرض TikTok ومراجعته، لما تقرر)** · **د-٤٠ (جهّز تطبيق Meta للنشر)** · **د-٣٩ (صلاحية الـroutes لتوكن النشر)** · ~~الدمج (الطلبات 17 و18 و19) والنشر~~ اتعملوا 2026-11-15 بكلمتك («ادمج وانشر») · ~~الدمج (طلب رقم 2) والنشر~~ اتعملوا 2026-11-13 · **د-٣٣ (موافقتك على شكل التعلّم حسب المجال، `ADR-104`)** · ~~د-٢٨~~ ~~د-٣٢~~ اتعملوا (n8n العميل صفر متوصّل) · ~~د-١٦~~ ~~د-٢٢~~ ~~د-٢٩~~ ~~د-٣١~~ ~~د-٣٦~~ اتعملوا 2026-11-12 · **د-١٤ (افتح `/platform` واتأكد)** · **د-٢٤ (شعارات المحرّكات)** — *أ-٢ وج-٢ معلّقين مع `ADR-061` · ب-١ اتقاست ومفيش حاجة تتعمل* |
+| **دلوقتي** | **د-٥٣ (ClickHouse: فعّل الموصّل، وشغّل الـSQL، واعمل الـLogpush job؛ Sentry اتربط 2026-11-23؛ وكلمتك للنشر)** · ~~د-٥٢~~ اتعملت 2026-11-21 (رد Google على قائمة التدقيق اتبعت) · ~~د-٥١~~ اتعملت 2026-11-21 (فورم حصة YouTube اتقدّم) · **د-٤ (تابع إيميل Snap على `support@uwumat9.com`؛ ورقم التليفون والمستند لتصحيح الاسم بكرة 2026-11-22 بقرارك)** · **د-٥٠ (كارت رصيد X؛ المفتاحين اتحطوا 2026-11-21)** · **د-٤٨ (رابط رجوع Google، وتفعيل Google في Supabase: الكود اتنشر 2026-11-21، فالخطوتين مفتوحين)** · ~~د-٤٩~~ اتعملت 2026-11-21 (مراجعة TikTok اتقدّمت، والنسخة «in review») · **د-٤١ (عنوان بيتك في فايروول Contabo، عشان تقوية المحرّك تتثبّت والـworkflow الواحد يتبني)** · **د-٣٨ (جرّب المقاطع بإيدك من الداشبورد: الجولة التانية، بخطوات الصفحة الجديدة)** · **د-٤٢ (اعمل مفتاح Gemini واحتفظ بيه، وهتلصقه في n8n لما أقولك)** · ~~د-٤٣~~ اتعملت 2026-11-19 (YouTube وTikTok اتربطوا) · ~~د-٤٥~~ اتعملت 2026-11-20 (توثيق Google اتقدّم) · ~~د-٤٦~~ اتحسمت (hawser122 هيستنى توثيق Google) · ~~د-٤٧~~ طلعت متعملة (`video.upload` في الـSandbox من الأول) · **د-٤٤ (فيديو عرض TikTok ومراجعته، لما تقرر)** · **د-٤٠ (جهّز تطبيق Meta للنشر)** · **د-٣٩ (صلاحية الـroutes لتوكن النشر)** · ~~الدمج (الطلبات 17 و18 و19) والنشر~~ اتعملوا 2026-11-15 بكلمتك («ادمج وانشر») · ~~الدمج (طلب رقم 2) والنشر~~ اتعملوا 2026-11-13 · **د-٣٣ (موافقتك على شكل التعلّم حسب المجال، `ADR-104`)** · ~~د-٢٨~~ ~~د-٣٢~~ اتعملوا (n8n العميل صفر متوصّل) · ~~د-١٦~~ ~~د-٢٢~~ ~~د-٢٩~~ ~~د-٣١~~ ~~د-٣٦~~ اتعملوا 2026-11-12 · **د-١٤ (افتح `/platform` واتأكد)** · **د-٢٤ (شعارات المحرّكات)** — *أ-٢ وج-٢ معلّقين مع `ADR-061` · ب-١ اتقاست ومفيش حاجة تتعمل* |
 | **مؤجّل بقرارك** | د-١ (المفاتيح المكشوفة، لآخر الشغل) · د-١-ب (حماية `main`) · د-١٨ (قيم Contabo الأربعة) · ب-٣ (Search Console، لمرحلة السيو) · ~~د-٢٠~~ اتلغت (بتشتغل بالاشتراك) |
 | **لما أقولك** | ~~أ-١ (الدومين)~~ اتلغت (الموقع على Workers) · أ-٣ معلّقة (`ADR-061`) · ~~د-٣٧~~ اتعملت 2026-11-13 (`0019` على الإنتاج) |
 | **بعد الشغل يخلص** | ج-١ (الفيديوهات) ← ج-٣ ج-٤ ج-٥ — *معلّقين مع `ADR-061`، بيرجعوا لما النشر على المنصات يرجع* |

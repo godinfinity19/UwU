@@ -10353,3 +10353,45 @@ entries:
     evidence: >-
       My first service, eu-west-1, two replicas with idle scaling, answered HTTP 403 Service does not allow MCP calls.
 ```
+
+## 2026-11-23 · claude/observability-sentry-clickstack · ClickHouse by Logpush, one deploy for everything
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read Managed ClickStack's ingestion documentation before wiring the logs.
+    why: >-
+      ADR-130 assumed an OTLP destination, and Cloudflare's export can only send to an OTLP receiver.
+    evidence: >-
+      The current getting-started guide has the user run the ClickStack collector; a hosted OTLP endpoint appears only
+      in ClickStack Cloud's private preview.
+  - kind: decision
+    what: Sent the Worker's logs to ClickHouse by Workers Trace Events Logpush over HTTPS instead.
+    why: >-
+      It needs no server and no code, while a collector would need SSH to a customer's server that is closed to the
+      owner's address.
+    evidence: ADR-131; the header parameters of Cloudflare's HTTP destination and ClickHouse's HTTP insert.
+  - kind: decision
+    what: Left the Event field out of the Logpush job.
+    why: >-
+      Event carries the request's address and headers, and the privacy policy promises ClickHouse no address parameters
+      and no cookies.
+    evidence: The seven fields named in OWNER_TASKS د-٥٣ and ADR-131.
+  - kind: decision
+    what: Put logpush true in the production file before the deploy.
+    why: >-
+      One deploy then carries Sentry and the logs switch, and the owner's job can start later with no second deploy and
+      no second run of Actions minutes.
+    evidence: app/wrangler.production.jsonc; the 63 deploy tests passed.
+  - kind: measurement
+    what: Read the ClickHouse organisation's cost for the month before.
+    why: >-
+      Continuous logs keep the service awake, and the owner's budget rules ask for the cost before the switch.
+    evidence: Zero ClickHouse credits from 2026-10-24 to 2026-11-22, the service asleep throughout.
+  - kind: rejected
+    what: Deploying production from the owner's PC to save Actions minutes.
+    why: >-
+      The Wrangler gate publishes production only from a GitHub runner by design, and a local build would bake
+      placeholder public values, since the real ones live in GitHub secrets.
+    evidence: app/scripts/wrangler-gate.mjs; ADR-101; ISSUES SEC-48.
+```
