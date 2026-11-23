@@ -1,6 +1,8 @@
 import type { Breadcrumb, BrowserOptions, ErrorEvent } from '@sentry/nextjs'
 import type { CloudflareOptions } from '@sentry/nextjs/cloudflare'
 
+import { ERROR_TUNNEL_PATH } from '../site-paths'
+
 /**
  * ── Error reporting (ADR-130) ────────────────────────────────────────────────
  *
@@ -10,14 +12,13 @@ import type { CloudflareOptions } from '@sentry/nextjs/cloudflare'
  *
  * Nothing that names a person is collected, and nothing a token can hide in: no cookies, headers, bodies, query
  * strings, user fields or local variables of a stack frame, and every address loses its query before it leaves
- * (a Graph API call carries its `access_token` in the query, `lib/meta/graph.ts`). Errors only: no tracing,
- * which the Worker's own logs and traces carry to ClickStack instead.
+ * (a Graph API call carries its `access_token` in the query, `lib/meta/graph.ts`). Errors only: nothing is sent
+ * while nothing breaks, so no session for each page a visitor opens, no span, and no header of the tracker's on a
+ * request the Worker or a page sends; the Worker's own logs carry the rest (ADR-131).
  *
- * Framework-free at run time (the Worker's entry imports it, ADR-091): the Sentry imports are types.
+ * Framework-free at run time (the Worker's entry imports it, ADR-091): the Sentry imports are types, and what it
+ * imports from `src/` it imports by a relative path, as everything the Worker's entry reaches does.
  */
-
-/** Where the browser posts its reports: our own origin, so the page talks to no other host (CSP `connect-src 'self'`). */
-export const ERROR_TUNNEL_PATH = '/api/monitoring'
 
 /** The meta tag the root layout writes the browser's settings into; no tag, no reporting. */
 export const ERROR_REPORTING_META = 'uwu-errors'
@@ -29,6 +30,20 @@ export const ERROR_REPORTING_META = 'uwu-errors'
  * matches (`Type: message`) for an error no boundary caught; a test holds the two to one meaning.
  */
 export const STALE_BUILD_PATTERNS: readonly RegExp[] = [/^ChunkLoadError:/, /Loading (CSS )?chunk \S+ failed/i]
+
+/**
+ * The browser's default integrations that send while nothing breaks: a session for every page opened
+ * (`BrowserSession`, one request through the tunnel each) and the spans of a page and its requests
+ * (`BrowserTracing`, which @sentry/nextjs adds). Read in the SDK's own code, 11.12.0.
+ */
+const SENDS_WITHOUT_AN_ERROR: ReadonlySet<string> = new Set(['BrowserSession', 'BrowserTracing'])
+
+/** One of the SDK's integrations, as its browser options name it (the package exports no name for the type). */
+type Integration = Exclude<NonNullable<BrowserOptions['integrations']>, (...args: never[]) => unknown>[number]
+
+/** The SDK's default integrations, less those that send while nothing breaks. */
+const errorsOnly = (integrations: Integration[]): Integration[] =>
+  integrations.filter((integration) => !SENDS_WITHOUT_AN_ERROR.has(integration.name))
 
 const ENVIRONMENT = /^[a-z][a-z0-9-]{0,31}$/
 const RELEASE = /^[0-9a-f]{7,40}$/
@@ -89,8 +104,14 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   return breadcrumb
 }
 
-/** An event with the page and method of its request and nothing else of it, no person, and no address's query. */
+/**
+ * An event with the page and method of its request and nothing else of it, no person, and no address's query; and
+ * an event that asks the tracker not to read the address it arrived from (`infer_ip: 'never'`). The browser's SDK
+ * asks that itself when `userInfo` is off, the Worker's does not, and the tracker then files the sender's address as
+ * the user (ISSUES `ME-178`). The SDK merges these settings under its own when it sends.
+ */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
+  event.sdk = { ...event.sdk, settings: { ...event.sdk?.settings, infer_ip: 'never' } }
   const request = event.request
   if (request) {
     const kept: NonNullable<ErrorEvent['request']> = {}
@@ -109,13 +130,17 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   return event
 }
 
-/** What both sides send with, and what they never collect. */
+/**
+ * What both sides send with, and what they never collect. No sample rate: a rate of 0 is not "off" in the SDK,
+ * it switches spans on and samples none. And an empty list of addresses to carry a trace to: with no list the SDK
+ * adds `sentry-trace` and `baggage` to every request the Worker sends (a platform's API, a customer's engine).
+ */
 function common(dsn: string, environment: unknown) {
   return {
     dsn,
     environment: environmentOf(environment),
     dataCollection: NOTHING_PERSONAL,
-    tracesSampleRate: 0,
+    tracePropagationTargets: [],
     maxBreadcrumbs: 50,
     beforeSend: scrubEvent,
     beforeBreadcrumb: scrubBreadcrumb,
@@ -132,5 +157,11 @@ export function serverReportingOptions(settings: { dsn?: unknown; environment?: 
 export function browserReportingOptions(settings: { dsn?: unknown; environment?: unknown; release?: unknown }): BrowserOptions | null {
   const dsn = readDsn(settings.dsn)
   if (!dsn) return null
-  return { ...common(dsn, settings.environment), release: releaseOf(settings.release), tunnel: ERROR_TUNNEL_PATH, ignoreErrors: [...STALE_BUILD_PATTERNS] }
+  return {
+    ...common(dsn, settings.environment),
+    release: releaseOf(settings.release),
+    tunnel: ERROR_TUNNEL_PATH,
+    ignoreErrors: [...STALE_BUILD_PATTERNS],
+    integrations: errorsOnly,
+  }
 }

@@ -34,8 +34,10 @@ if curl -fs -o /dev/null "http://localhost:${PORT}/"; then
 fi
 
 # Its own session, so the whole tree — npx, wrangler, workerd — stops together.
+# An error the checks set off still reaches the error tracker, filed apart from
+# production's own (ADR-130): the environment `ui-check`.
 WRANGLER_SEND_METRICS=false setsid npx wrangler dev --local --config wrangler.production.jsonc --port "$PORT" \
-  --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1 \
+  --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1 --var SENTRY_ENVIRONMENT:ui-check \
   >"$LOG" 2>&1 &
 SERVER=$!
 trap 'kill -- -"$SERVER" 2>/dev/null || true' EXIT

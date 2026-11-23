@@ -6,8 +6,14 @@
  * The public pages are exactly the folders under `app/(site)/`, and
  * `site-paths.test.ts` holds this list to that folder: a page added there and
  * forgotten here would be redirected away from the only host that serves it.
+ *
+ * Imports nothing: `scripts/ui-check.mjs` loads this file with plain Node,
+ * which knows neither the `@/` alias nor an import without its extension
+ * (`src/test/script-imports.test.ts`, ISSUES `ME-177`).
  */
-import { ERROR_TUNNEL_PATH } from '@/lib/observability/error-reporting'
+
+/** Where a page posts its error reports (ADR-130): its own host, so the page talks to no other (CSP `connect-src 'self'`). */
+export const ERROR_TUNNEL_PATH = '/api/monitoring'
 
 /** One folder each under `app/(site)/`; the landing (`/`) is that folder's own page. */
 export const SITE_PAGES = [

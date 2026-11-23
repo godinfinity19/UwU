@@ -1,11 +1,13 @@
+import { browserSessionIntegration, browserTracingIntegration, dedupeIntegration, globalHandlersIntegration } from '@sentry/browser'
+import { hasSpansEnabled, shouldPropagateTraceForUrl } from '@sentry/core'
 import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs'
 import { describe, expect, it } from 'vitest'
 
+import { ERROR_TUNNEL_PATH } from '@/lib/site-paths'
 import { isFromEarlierBuild } from '@/lib/stale-build'
 
 import {
   browserReportingOptions,
-  ERROR_TUNNEL_PATH,
   readDsn,
   scrubBreadcrumb,
   scrubEvent,
@@ -17,6 +19,8 @@ import {
 const DSN = 'https://0123456789abcdef0123456789abcdef@o4508000000000000.ingest.de.sentry.io/4508000000000001'
 const GLITCHTIP_DSN = 'https://0123456789abcdef0123456789abcdef@errors.example.com/7'
 const TOKEN = 'EAAB-a-meta-token-that-must-never-leave'
+/** Where the Worker sends requests of its own: a platform's API, a customer's engine, the database. */
+const OUTGOING = ['https://graph.facebook.com/v25.0/me', 'https://n8n.example.com/webhook/clips', 'https://project.supabase.co/rest/v1/workflow_runs']
 
 describe('a DSN', () => {
   it('is taken from Sentry and from any server that speaks its protocol', () => {
@@ -61,10 +65,29 @@ describe('the options', () => {
         queues: false,
         stackFrameVariables: false,
       })
-      expect(options?.tracesSampleRate).toBe(0)
       expect(options?.beforeSend).toBe(scrubEvent)
       expect(options?.beforeBreadcrumb).toBe(scrubBreadcrumb)
     }
+  })
+
+  it('send errors only: no request leaves with a trace header of ours, and no span is made', () => {
+    const sides = { worker: serverReportingOptions({ dsn: DSN }), browser: browserReportingOptions({ dsn: DSN }) }
+    for (const [side, options] of Object.entries(sides)) {
+      if (!options) throw new Error(`no ${side} options for a usable DSN`)
+      for (const url of OUTGOING) expect(shouldPropagateTraceForUrl(url, options.tracePropagationTargets), `${side} → ${url}`).toBe(false)
+      expect(hasSpansEnabled(options), side).toBe(false)
+    }
+    // with no list the SDK sends `sentry-trace` and `baggage` to every address: what the empty list is for
+    expect(shouldPropagateTraceForUrl(OUTGOING[0], undefined)).toBe(true)
+    // and a rate of 0 is not "off": it switches spans on and samples none of them
+    expect(hasSpansEnabled({ tracesSampleRate: 0 })).toBe(true)
+  })
+
+  it('send no session from the browser for a page that broke nothing, and make no span there', () => {
+    const integrations = browserReportingOptions({ dsn: DSN })?.integrations
+    if (typeof integrations !== 'function') throw new Error('the browser options leave the default integrations as they are')
+    const defaults = [globalHandlersIntegration(), browserSessionIntegration(), dedupeIntegration(), browserTracingIntegration()]
+    expect(integrations(defaults).map((integration) => integration.name)).toEqual(['GlobalHandlers', 'Dedupe'])
   })
 
   it('name the environment and the release, or say they are unknown', () => {
@@ -135,6 +158,14 @@ describe('an event', () => {
     expect(JSON.stringify(scrubbed)).not.toContain(TOKEN)
     expect(JSON.stringify(scrubbed)).not.toContain('owner@example.com')
     expect(scrubbed.exception?.values?.[0]?.value).toBe('upload to https://rupload.facebook.com/ig-api-upload/v25.0/1 failed')
+  })
+
+  it('asks the tracker not to read the address it came from', () => {
+    // the browser's SDK says so itself; the Worker's does not, and an event of its own arrived with the sender's
+    // address and a city (ISSUES ME-178)
+    const fromTheWorker = scrubEvent({ type: undefined, sdk: { name: 'sentry.javascript.cloudflare', version: '11.12.0' } } as ErrorEvent)
+    expect(fromTheWorker.sdk).toMatchObject({ name: 'sentry.javascript.cloudflare', settings: { infer_ip: 'never' } })
+    expect(scrubEvent({ type: undefined } as ErrorEvent).sdk?.settings?.infer_ip).toBe('never')
   })
 })
 
