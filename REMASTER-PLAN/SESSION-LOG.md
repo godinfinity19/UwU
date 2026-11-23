@@ -10609,3 +10609,40 @@ entries:
       carries the request's address and headers.
     evidence: Cloudflare's Enable R2 page, automatic and custom setup.
 ```
+
+## 2026-11-23 · claude/no-logpush · No Logpush; the logs stay with Cloudflare and the code reads them there
+
+```yaml
+entries:
+  - kind: decision
+    what: Removed Logpush from the plan and from the production Wrangler file, at the owner's word.
+    why: >-
+      Making the job opens Activate Logpush, which asks to authorise the card for usage beyond the free allowance, and
+      the owner declined it; a config line for a job that will not exist is dead config.
+    evidence: >-
+      The owner's screenshot of Activate Logpush; app/wrangler.production.jsonc keeps observability and loses logpush;
+      ADR-133.
+  - kind: measurement
+    what: Checked what the Cloudflare connector can see before proposing it as the way to read the logs.
+    why: >-
+      The logs are only useful to the code if the code can query them, and the connector's account decides that.
+    evidence: >-
+      whoami answered the owner's personal user, and GET /accounts listed only the personal account, not Support@.
+  - kind: measurement
+    what: Found the least role that lets the connector query Workers Logs on the production account.
+    why: >-
+      A member role that carries more than logs would hand the connector the production Worker and its secrets.
+    evidence: >-
+      The telemetry query endpoint asks for Workers Observability Write; the account roles include Observability Read
+      and Observability Write, both limited to logs, traces, analytics and their exports.
+  - kind: rejected
+    what: Signing the connector in as the production account's own user.
+    why: >-
+      It would carry every permission of that account, where a member with Observability Write carries only the logs.
+    evidence: ADR-133, alternatives.
+  - kind: rejected
+    what: Arguing for Logpush on the ground that its usage would stay inside the free allowance.
+    why: >-
+      The owner saw the zero due today and declined the card authorisation itself, which is his decision to make.
+    evidence: The owner's message with the screenshot.
+```
