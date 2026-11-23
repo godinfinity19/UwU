@@ -17,6 +17,7 @@
 
 import { useEffect } from 'react'
 
+import { reportClientError } from '@/lib/observability/client'
 import { useT } from '@/lib/prefs'
 import { isFromEarlierBuild } from '@/lib/stale-build'
 
@@ -35,6 +36,7 @@ export default function DashboardError({
   useEffect(() => {
     // Next already logs this server-side; this catches the client-navigation case.
     console.error('dashboard failed to load', error)
+    reportClientError(error)
   }, [error])
 
   return (

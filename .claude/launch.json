@@ -18,6 +18,13 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "set UWU_DESIGN_PREVIEW=1&& cd app && npm run dev"],
       "port": 3000
+    },
+    {
+      "name": "app-worker-local",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd app && npx wrangler dev --local --config wrangler.production.jsonc --ip 127.0.0.1 --port 8790 --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1"],
+      "port": 8790,
+      "autoPort": false
     }
   ]
 }

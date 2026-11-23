@@ -1,6 +1,8 @@
 'use client'
 
-import type { JSX } from 'react'
+import { useEffect, type JSX } from 'react'
+
+import { reportClientError } from '@/lib/observability/client'
 
 /**
  * The last resort — what renders when an error escapes every route boundary,
@@ -35,6 +37,10 @@ export default function GlobalError({
   error: Error & { digest?: string }
   reset: () => void
 }): JSX.Element {
+  // What escaped every boundary goes to the error tracker when reporting is on (ADR-130); a tab from an earlier
+  // build, the case this page was written for, is not reported.
+  useEffect(() => reportClientError(error), [error])
+
   return (
     <html lang="en" dir="ltr">
       <body

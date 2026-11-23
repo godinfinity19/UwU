@@ -28,7 +28,13 @@
      from app/: the command is run in wrangler's own working directory. */
   "build": { "command": "node scripts/wrangler-gate.mjs development" },
   "compatibility_date": "2025-03-25",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "enable_nodejs_http_modules"],
+  /* ADR-130: this Worker's logs, kept by Cloudflare without any query string. */
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 }
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -76,6 +82,9 @@
     "DASHBOARD_URL": "",
     "COOKIE_DOMAIN": "",
     "NEXT_PUBLIC_SUPABASE_URL": "",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY": ""
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "",
+    /* ADR-130: the error tracker, with this deployment's own name in it. */
+    "SENTRY_DSN": "https://8b6668823194609a0556cda812363a7b@o4512478866112512.ingest.us.sentry.io/4512478921097216",
+    "SENTRY_ENVIRONMENT": "development"
   }
 }

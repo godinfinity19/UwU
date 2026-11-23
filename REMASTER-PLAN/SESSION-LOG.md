@@ -10165,3 +10165,233 @@ entries:
       The engine was connected at the Worker's check at 20:38 UTC, the Facebook and Instagram accounts connected with
       no error, the runs of 14 and 16 November and the posts of 18 November successful, and clips run 60 to 90 seconds.
 ```
+
+## 2026-11-22 · claude/observability-sentry-clickstack · Instagram's refusal read, the perks sorted, error reporting and kept logs built
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read the failed Instagram publication from production rows, read-only.
+    why: >-
+      The owner reported that a scheduled post reached Facebook and not Instagram, and the rows say where it stopped.
+    evidence: >-
+      Clip 2 of run 54b56f9b, scheduled for 12:00 UTC; Facebook published at 12:00:52, TikTok a draft, Instagram's
+      container 18324588271303797 made and its file sent, then ERROR at 12:03:53 with pub.err.rejected.
+  - kind: measurement
+    what: Found that Instagram refused three of four clips while Facebook took all four.
+    why: >-
+      A refusal rate that high points at the file or the upload, not at a random fault on Meta's side.
+    evidence: >-
+      Runs b7806a7a clips 1 to 3 and 54b56f9b clip 2 in the publications table; Facebook published every one.
+  - kind: measurement
+    what: Read Meta's official error codes and Reel specifications.
+    why: >-
+      The fix depends on which codes Meta itself calls retryable, and our render had never been held to the spec.
+    evidence: >-
+      The Instagram Platform error codes page says to make a new container for 2207053; the Reel spec asks for no edit
+      lists and 128 kbps audio, where render.py writes AAC at 192 kbps.
+  - kind: decision
+    what: Put evidence before any Instagram fix, reading the container's own status before it expires.
+    why: >-
+      An automatic retry would hide a file problem rather than solve it, and Meta keeps the reason for 24 hours.
+    evidence: ISSUES BUG-32 (the 2026-11-22 addition) and the steps given to the owner for Graph API Explorer.
+  - kind: mistake
+    what: Priced the thumbnail engine on paid API rates alone, without researching open models.
+    why: >-
+      The owner's budget rules out per-image API prices at scale, and the first table showed thousands of dollars.
+    evidence: ISSUES ME-172.
+  - kind: mistake
+    what: Repeated grant statuses from an AI-made perks file as if they were confirmed.
+    why: >-
+      Nothing in the file proved them, and a plan resting on unconfirmed money can sink a company before revenue.
+    evidence: ISSUES ME-173.
+  - kind: mistake
+    what: Left EL FARDOUS perks out of the recommendations for entity separation, a rule the owner never gave.
+    why: >-
+      He decides which entity pays for a tool, and the rule came from the perks file.
+    evidence: ISSUES ME-174 and the elfardous-perks-allowed memory.
+  - kind: mistake
+    what: Tried the broken Bash tool four times before re-reading the shell-limits memory.
+    why: >-
+      The memory had recorded the failure and the PowerShell route since 2026-11-14.
+    evidence: ISSUES ME-175.
+  - kind: decision
+    what: Wired Sentry the way Sentry's guide for OpenNext on Cloudflare has it, around our own Worker entry.
+    why: >-
+      The guide is the vendor's tested path for this exact stack, and the entry already exists for the live socket.
+    evidence: >-
+      worker/index.ts wraps its handler with withSentry; instrumentation.ts exports captureRequestError as
+      onRequestError; next.config.mjs is wrapped with withSentryConfig.
+  - kind: decision
+    what: Added enable_nodejs_http_modules to both Wrangler files instead of moving the compatibility date.
+    why: >-
+      The SDK needs https.request, and the date that turns it on would also turn on eight months of other flags.
+    evidence: Cloudflare's node http page names the flag for earlier dates; ADR-130.
+  - kind: decision
+    what: Switched off every data category and stripped every address's query before it leaves.
+    why: >-
+      A Graph call carries its access token in the query, and sign-in callbacks carry their codes there.
+    evidence: >-
+      lib/observability/error-reporting.ts and its tests; the envelope the browser sent on workerd held no token,
+      sign-in code, query string, user or cookie.
+  - kind: rejected
+    what: Datadog's credit, Sentry's rewrite tunnel, and Session Replay with tracing in Sentry now.
+    why: >-
+      Datadog binds the product after the year, the route handler keeps the allowlist explicit, and replay needs a
+      privacy-policy line and a CSP change while traces go to ClickStack.
+    evidence: ADR-130 alternatives; ISSUES W-129.
+  - kind: measurement
+    what: Ran the bundle under workerd with no DSN and with a test DSN.
+    why: >-
+      The Worker entry, the build plugin and the new flag change how production runs, which tests alone cannot show.
+    evidence: >-
+      With no DSN the pages rendered with no console error and the tunnel answered 404; with a test DSN the tag and
+      the SDK appeared, a foreign DSN got 403, and the reports went to our own origin only.
+  - kind: measurement
+    what: Found that the SDK's tunnel handler answers 500 when the deployment has no DSN, and made the route a 404.
+    why: >-
+      A disabled feature should not look like a broken one, and the allowlist reads better written out.
+    evidence: app/src/app/api/monitoring/route.ts and route.test.ts.
+  - kind: decision
+    what: Left the DSN and the privacy-policy lines for the owner's word.
+    why: >-
+      Sentry and ClickHouse would receive request data, legal text changes only at his word, and the DSN waits for it.
+    evidence: OWNER_TASKS د-٥٣; ISSUES INF-31.
+  - kind: measurement
+    what: Read the 331-offer perks export with a script that masked codes, e-mails and numbers.
+    why: >-
+      The owner asked to spend few tokens, and the export holds codes and account ids that should not be repeated.
+    evidence: >-
+      78 accepted, 208 in review, 27 rejected and 18 cancelled in the file; 13 accepted and 17 in review are
+      observability or developer tools.
+  - kind: measurement
+    what: Found that graphify update did not add the four new files to the graph, staged or not.
+    why: >-
+      The report must say what the graph showed, and a graph that leaves out new files cannot show new edges.
+    evidence: >-
+      Two runs of graphify update; graph.json names no node from lib/observability, instrumentation*.ts or
+      api/monitoring, while worker/index.ts and site-paths.ts are present.
+```
+
+## 2026-11-22 · claude/observability-sentry-clickstack · The privacy lines in, the connectors found, a wrong finding corrected
+
+```yaml
+entries:
+  - kind: decision
+    what: Wrote the two privacy-policy lines naming Sentry and ClickHouse, at the owner's word.
+    why: >-
+      A tool that receives request data is named in the policy before it is switched on, and he approved the text as
+      drafted.
+    evidence: >-
+      Section 8 of app/src/app/(site)/privacy/page.tsx in both languages, last updated 2026-11-22; his answer
+      «موافق على كل حاجة».
+  - kind: decision
+    what: Dropped the Graph API Explorer step for the Instagram container, at the owner's word.
+    why: >-
+      He would rather catch the reason on the next attempt with Sentry and the logs than spend a manual step on the old
+      container.
+    evidence: ISSUES BUG-32, where the reason of 2026-11-22 now stays unknown.
+  - kind: measurement
+    what: Found the official Sentry and ClickHouse connectors in the registry, both unconnected.
+    why: >-
+      The owner wants the code to read errors and logs from these tools directly, and a connector signs in by OAuth, so
+      no token passes through the chat.
+    evidence: >-
+      The registry lists Sentry at mcp.sentry.dev with issue tools, and ClickHouse at mcp.clickhouse.cloud with
+      run_select_query.
+  - kind: measurement
+    what: Checked whether the connected Cloudflare connector could read production's logs.
+    why: >-
+      If it could, the Worker's kept logs would be readable without ClickStack.
+    evidence: >-
+      Its session is the owner's personal login and sees only the personal account, not the Support@ account where
+      production runs.
+  - kind: mistake
+    what: Concluded that graphify skipped new files, when it had run in app/ because the PowerShell tool had stayed there.
+    why: >-
+      A stateful shell keeps its directory between calls, and I blamed the tool before checking where it ran.
+    evidence: >-
+      ISSUES ME-176; rebuilt from the root, the graph is stamped 21f66c75 and holds all four new files.
+```
+
+## 2026-11-23 · claude/observability-sentry-clickstack · Sentry connected and proven, ClickHouse waits on a switch
+
+```yaml
+entries:
+  - kind: decision
+    what: Downloaded and read Sentry's agent-handoff installer before running it, instead of piping it into a shell.
+    why: >-
+      A piped install runs whatever the address serves at that moment; reading it first showed it verifies a SHA-256,
+      edits the PATH, installs agent skills and reports its own failures to Sentry.
+    evidence: >-
+      install.sh and install.ps1 from cli.sentry.dev, kept in the session's scratchpad; the release registry checksum in
+      both.
+  - kind: rejected
+    what: Rerouting the installer around the lean-ctx allowlist when bash was refused.
+    why: >-
+      The owner's guard refused the shell on purpose, and the official connector reached the same account without it.
+    evidence: The refusal named bash as outside the allowlist and offered only an owner-side change.
+  - kind: decision
+    what: Made the Sentry project uwumat9-app through the official connector and set its DSN in both Wrangler files.
+    why: >-
+      The owner connected the connector for this setup, the organisation had no project yet, and one project with two
+      environments keeps production and development apart.
+    evidence: >-
+      Project 4512478921097216 in organisation uwu-technologies-llc-5p, US region; environments production and
+      development.
+  - kind: measurement
+    what: Threw a test error in the browser against the real DSN on workerd and read it back through the connector.
+    why: >-
+      Only an event read inside Sentry proves the DSN, the tunnel and the scrubbing together.
+    evidence: >-
+      Issue UWUMAT9-APP-1 arrived with its access token, the page's sign-in code and every user field gone,
+      environment local-test; it was resolved afterwards.
+  - kind: measurement
+    what: Found that the ClickHouse service refuses the connector.
+    why: >-
+      The logs plan needs the code to read the store, and the service has to allow it first.
+    evidence: >-
+      My first service, eu-west-1, two replicas with idle scaling, answered HTTP 403 Service does not allow MCP calls.
+```
+
+## 2026-11-23 · claude/observability-sentry-clickstack · ClickHouse by Logpush, one deploy for everything
+
+```yaml
+entries:
+  - kind: measurement
+    what: Read Managed ClickStack's ingestion documentation before wiring the logs.
+    why: >-
+      ADR-130 assumed an OTLP destination, and Cloudflare's export can only send to an OTLP receiver.
+    evidence: >-
+      The current getting-started guide has the user run the ClickStack collector; a hosted OTLP endpoint appears only
+      in ClickStack Cloud's private preview.
+  - kind: decision
+    what: Sent the Worker's logs to ClickHouse by Workers Trace Events Logpush over HTTPS instead.
+    why: >-
+      It needs no server and no code, while a collector would need SSH to a customer's server that is closed to the
+      owner's address.
+    evidence: ADR-131; the header parameters of Cloudflare's HTTP destination and ClickHouse's HTTP insert.
+  - kind: decision
+    what: Left the Event field out of the Logpush job.
+    why: >-
+      Event carries the request's address and headers, and the privacy policy promises ClickHouse no address parameters
+      and no cookies.
+    evidence: The seven fields named in OWNER_TASKS د-٥٣ and ADR-131.
+  - kind: decision
+    what: Put logpush true in the production file before the deploy.
+    why: >-
+      One deploy then carries Sentry and the logs switch, and the owner's job can start later with no second deploy and
+      no second run of Actions minutes.
+    evidence: app/wrangler.production.jsonc; the 63 deploy tests passed.
+  - kind: measurement
+    what: Read the ClickHouse organisation's cost for the month before.
+    why: >-
+      Continuous logs keep the service awake, and the owner's budget rules ask for the cost before the switch.
+    evidence: Zero ClickHouse credits from 2026-10-24 to 2026-11-22, the service asleep throughout.
+  - kind: rejected
+    what: Deploying production from the owner's PC to save Actions minutes.
+    why: >-
+      The Wrangler gate publishes production only from a GitHub runner by design, and a local build would bake
+      placeholder public values, since the real ones live in GitHub secrets.
+    evidence: app/scripts/wrangler-gate.mjs; ADR-101; ISSUES SEC-48.
+```
