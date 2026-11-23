@@ -10788,3 +10788,29 @@ entries:
       calls a day per project, and unverified projects are no longer held private; Pinterest trial 1000 requests a
       day per app; X 200 posts per 15 minutes per user.
 ```
+
+## 2026-11-24 · claude/run-guards · The graph's stamp stuck behind the commits, again
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Ran graphify update before committing the change, so its stamp stayed on the parent and the pre-push gate stopped.
+    why: >-
+      I wanted the graph's findings for the report while the code was still uncommitted. graphify writes nothing when
+      the topology does not change, so no later run could move the stamp. The same trap is written in ISSUES section
+      3 and in ME-129, where this repeat is recorded.
+    evidence: >-
+      memory-check said Graphify behind by 4 commits, built from b7383141; a second graphify run said outputs left
+      untouched.
+  - kind: decision
+    what: >-
+      Resolved it the written way, with a commit carrying a needed code change, then graphify after it.
+    why: >-
+      Deleting GRAPH_REPORT.md would turn the failure into a warning and hide the evidence, and skipping the hook is
+      what the gate exists to stop. The two status names were written in two places, which the constitution's one
+      source of truth already asked to fix.
+    evidence: >-
+      2ba34c0 adds IN_QUEUE and isInQueue in clips-actions.ts; 45 tests, tsc and lint green; the stamp now reads
+      2ba34c0b.
+```
