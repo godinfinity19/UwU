@@ -60,6 +60,14 @@ const STORED_SEQ = 'progress->seq';
  */
 const QUEUED_RUNS_READ = 50;
 
+/** The statuses of a run that still holds the media service's queue: waiting for its turn, or being worked on. */
+const IN_QUEUE = ['queued', 'running'] as const;
+
+/** Whether a status, kept or told by the engine, is one of a run still in the queue. */
+function isInQueue(status: string): boolean {
+  return (IN_QUEUE as readonly string[]).includes(status);
+}
+
 /** Where a run is and what it made, as the page draws it. */
 export type ClipsRunView = {
   status: ClipsStatus;
@@ -237,7 +245,7 @@ async function videoInQueue(s: Session, door: Door, connectionId: string, videoI
     .select('engine_run_id, request')
     .eq('org_id', s.orgId)
     .eq('connection_id', connectionId)
-    .in('status', ['queued', 'running'])
+    .in('status', [...IN_QUEUE])
     .limit(QUEUED_RUNS_READ);
   if (error) return readFailed('clips start', 'workflow_runs', error);
   for (const row of data ?? []) {
@@ -249,7 +257,7 @@ async function videoInQueue(s: Session, door: Door, connectionId: string, videoI
       if (failure.key === 'clips.err.notFound') continue;
       return failure;
     }
-    if (asked.value.status === 'queued' || asked.value.status === 'running') return fail('clips.err.alreadyRunning');
+    if (isInQueue(asked.value.status)) return fail('clips.err.alreadyRunning');
   }
   return null;
 }
