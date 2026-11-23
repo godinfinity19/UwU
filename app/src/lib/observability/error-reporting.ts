@@ -46,7 +46,8 @@ const errorsOnly = (integrations: Integration[]): Integration[] =>
   integrations.filter((integration) => !SENDS_WITHOUT_AN_ERROR.has(integration.name))
 
 const ENVIRONMENT = /^[a-z][a-z0-9-]{0,31}$/
-const RELEASE = /^[0-9a-f]{7,40}$/
+/** A release is the commit a build was made from, short or whole. */
+const COMMIT_SHA = /^[0-9a-f]{7,40}$/
 const PROJECT_AT_END = /\/\d+$/
 const URL_WITH_QUERY = /(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/g
 const ADDRESS_FIELDS = ['url', 'from', 'to'] as const
@@ -80,7 +81,7 @@ export function readDsn(raw: unknown): string | null {
 }
 
 const environmentOf = (raw: unknown): string => (typeof raw === 'string' && ENVIRONMENT.test(raw.trim()) ? raw.trim() : 'unknown')
-const releaseOf = (raw: unknown): string | undefined => (typeof raw === 'string' && RELEASE.test(raw.trim()) ? raw.trim() : undefined)
+const releaseOf = (raw: unknown): string | undefined => (typeof raw === 'string' && COMMIT_SHA.test(raw.trim()) ? raw.trim() : undefined)
 
 /** An address without its query and its fragment, where a token or a sign-in code would travel. */
 export function stripQuery(url: string): string {
