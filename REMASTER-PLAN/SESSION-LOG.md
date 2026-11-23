@@ -10646,3 +10646,35 @@ entries:
       The owner saw the zero due today and declined the card authorisation itself, which is his decision to make.
     evidence: The owner's message with the screenshot.
 ```
+
+## 2026-11-23 · claude/bug-32-tally · Instagram's refusals counted from the table, and an experiment to split them
+
+```yaml
+entries:
+  - kind: measurement
+    what: Counted every publication of the last 30 days from production, read-only and without the accounts' tokens.
+    why: >-
+      A diagnosis starts from what happened, and the register's tally had been written from memory of the failures.
+    evidence: >-
+      Instagram published b7806a7a clip 3 on 2026-11-18 and 54b56f9b clip 1 on 2026-11-22 at 17:56; it refused three,
+      two of them on 2026-11-16 before the code that resends, and 54b56f9b clip 2, the only scheduled send.
+  - kind: mistake
+    what: Wrote in BUG-32 that Instagram refused three of four clips without counting the publications table.
+    why: >-
+      The wrong number made an intermittent failure look constant and hid that the one failure under the current code
+      was the one scheduled send.
+    evidence: ISSUES ME-181.
+  - kind: measurement
+    what: Read the scheduled path against the immediate one before blaming it.
+    why: >-
+      A scheduled send that returned before its upload finished would hand Meta a cut file.
+    evidence: >-
+      startScheduled awaits sendClaimed, which awaits the same sendToInstagram and its whole upload; a failed row is
+      reclaimable, so the same clip can be sent again.
+  - kind: decision
+    what: Proposed sending 54b56f9b clip 2 again at once with its own options, Meta's reason read from Workers Logs.
+    why: >-
+      One send splits the hypotheses in two: a success points at Meta's intermittent processing or the scheduled path,
+      a failure at the clip or its options; and Workers Logs now keep Meta's words for seven days.
+    evidence: The four ranked hypotheses in ISSUES BUG-32.
+```
