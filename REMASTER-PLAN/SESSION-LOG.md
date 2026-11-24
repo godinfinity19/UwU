@@ -10708,3 +10708,109 @@ entries:
     evidence: >-
       With the current code, immediate sends to Instagram went up three of three and the one scheduled send failed.
 ```
+
+## 2026-11-24 · claude/run-guards · Route before you block, a video starts once, and every platform's limits by scope
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Proposed a preflight plan that turned a platform API's duration limit into a block for the whole clip.
+    why: >-
+      I copied Facebook's 3 to 90 second Reels limit and a 3 minute cap into the plan without asking whether another
+      route reaches the same audience. The owner corrected it the same day; a limit that stops a legitimate use is a
+      loss like a failed send. Registered as ME-182.
+    evidence: >-
+      The owner's reply of 2026-11-24; Facebook's creator blog says every video is a Reel with no length limit since
+      June 2025, while the Reels Publishing API page still says 3 to 90 seconds.
+  - kind: decision
+    what: >-
+      Refuse a second start of a video only after asking the engine about the kept run, never on the row alone.
+    why: >-
+      A workflow_runs row is a claim. A run whose report never came, or a server set up again, leaves a row saying
+      running for a run that is gone, and refusing on it would lock that video for the customer for good.
+    evidence: >-
+      clips-actions.ts videoInQueue; five tests, three red first; removing the connection filter and the not-found
+      rule each failed its test once.
+  - kind: rejected
+    what: >-
+      A partial unique index on the video in workflow_runs, with a row reserved before the engine is called.
+    why: >-
+      The engine run starts before its row can exist, so an index alone would stop the second row and not the second
+      run; a reservation row also races the media service's first report, which can create the row first. It needs a
+      migration on production at the owner's word. The atomic place is the media service's accept, under the lock
+      that already takes runs (W-131).
+    evidence: >-
+      keepRun's UNIQUE_VIOLATION branch for the report that lands first; runs.py accept holds self._lock.
+  - kind: decision
+    what: >-
+      Cap the error tunnel's body at 1 MiB, Sentry's own ceiling for one event decompressed, and answer 413.
+    why: >-
+      The browser sends one error at a time, uncompressed, with no replay, attachment, profile or session, so nothing
+      of ours comes near it, and anything larger the tracker would drop anyway. Anyone may post there.
+    evidence: >-
+      route.ts with readCappedBytes; on workerd with the cf build, 2 MiB declared and chunked answered 413, and a
+      small body reached the SDK handler, which answered 400 for a missing DSN.
+  - kind: decision
+    what: >-
+      The rate limit for the tunnel is one Cloudflare rule on its path and POST, 20 per 10 seconds per IP, not code.
+    why: >-
+      A rule stops the request before the Worker runs, so it is neither billed nor forwarded to Sentry. An in-Worker
+      limit would still count every request. The free plan allows one rule, a 10 second period and a 10 second block.
+    evidence: >-
+      Cloudflare's rate limiting rules availability table and its dashboard steps, read 2026-11-24.
+  - kind: rejected
+    what: >-
+      Putting the same rule on every /api/ path.
+    why: >-
+      The run reports come from the customer's one server address in bursts and would trip a small limit; they carry
+      a signature and their own per-connection limit in the code.
+    evidence: >-
+      app/src/app/api/hooks/runs/[connectionId]/route.ts, 600 a minute per connection and a signature.
+  - kind: mistake
+    what: >-
+      Wrote TikTok's daily cap so the owner read it as 15 posts a day for the whole app, and never told him the
+      app-wide cap after the audit comes from the estimates in the audit form.
+    why: >-
+      The 15 is per creator account; the app's cap is a daily count of creators set from our own estimate. That
+      belonged with the TikTok review steps, as a decision for him. Registered as ME-183 and INF-32.
+    evidence: >-
+      TikTok's Content Sharing Guidelines, read 2026-11-24, the Creator cap and Posting cap lines; OWNER_TASKS d-44
+      step 4 named only the five users before the audit.
+  - kind: measurement
+    what: >-
+      Read every platform's posting limits from its official pages and split them per account and per app.
+    why: >-
+      The owner asked for an honest, sourced picture, and a per-app limit stops every customer at once.
+    evidence: >-
+      Facebook Reels API 3 to 90 seconds and 30 API Reels per 24 hours; Instagram 100 API posts per 24 hours, and
+      Reels 3 seconds to 15 minutes and 300 MB; TikTok 6 init requests per minute per token; YouTube videos.insert 100
+      calls a day per project, and unverified projects are no longer held private; Pinterest trial 1000 requests a
+      day per app; X 200 posts per 15 minutes per user.
+```
+
+## 2026-11-24 · claude/run-guards · The graph's stamp stuck behind the commits, again
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Ran graphify update before committing the change, so its stamp stayed on the parent and the pre-push gate stopped.
+    why: >-
+      I wanted the graph's findings for the report while the code was still uncommitted. graphify writes nothing when
+      the topology does not change, so no later run could move the stamp. The same trap is written in ISSUES section
+      3 and in ME-129, where this repeat is recorded.
+    evidence: >-
+      memory-check said Graphify behind by 4 commits, built from b7383141; a second graphify run said outputs left
+      untouched.
+  - kind: decision
+    what: >-
+      Resolved it the written way, with a commit carrying a needed code change, then graphify after it.
+    why: >-
+      Deleting GRAPH_REPORT.md would turn the failure into a warning and hide the evidence, and skipping the hook is
+      what the gate exists to stop. The two status names were written in two places, which the constitution's one
+      source of truth already asked to fix.
+    evidence: >-
+      2ba34c0 adds IN_QUEUE and isInQueue in clips-actions.ts; 45 tests, tsc and lint green; the stamp now reads
+      2ba34c0b.
+```

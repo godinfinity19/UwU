@@ -1,7 +1,17 @@
 import { createSentryTunnelRoute } from '@sentry/nextjs/tunnel'
 
 import { errorReportingSettings } from '@/lib/env'
+import { readCappedBytes } from '@/lib/net/capped-body'
 import { readDsn } from '@/lib/observability/error-reporting'
+
+/**
+ * The largest report passed on: the tracker's own ceiling for one event, decompressed (its "Size Limits" page),
+ * which the browser's reports never come near, since it sends one error at a time, uncompressed, and never a replay,
+ * an attachment, a profile or a session (ADR-130). Anyone may post here, so a larger body is refused before the
+ * isolate holds it or the tracker is asked: it can only be a report the tracker would drop, or not a report at all.
+ */
+const REPORT_MAX_BYTES = 1024 * 1024
+const TOO_LARGE = 413
 
 /**
  * The headers that carry a visitor's address. Cloudflare writes `cf-connecting-ip` on every request, and the SDK's
@@ -22,15 +32,14 @@ const VISITOR_ADDRESS_HEADERS = [
 ] as const
 
 /**
- * The same request, its body passed on as a stream, without the headers that say who sent it from where. Built from
- * its parts: on workerd, OpenNext's `Request` reads a request given as `input` as an address and throws
+ * The same request with the body already read, without the headers that say who sent it from where. Built from its
+ * parts: on workerd, OpenNext's `Request` reads a request given as `input` as an address and throws
  * (`forwarded.test.ts`).
  */
-function withoutVisitorAddress(request: Request): Request {
+function withoutVisitorAddress(request: Request, body: Uint8Array): Request {
   const headers = new Headers(request.headers)
   for (const name of VISITOR_ADDRESS_HEADERS) headers.delete(name)
-  const init: RequestInit & { duplex: 'half' } = { method: request.method, headers, body: request.body, duplex: 'half' }
-  return new Request(request.url, init)
+  return new Request(request.url, { method: request.method, headers, body })
 }
 
 /**
@@ -38,11 +47,14 @@ function withoutVisitorAddress(request: Request): Request {
  * `connect-src 'self'`, and no blocker drops a first-party request); the SDK's handler sends on the envelope, the
  * browser's name (`user-agent` and its client hints) and the page's origin, never its cookies, never a query (the
  * SDK posts with `referrerPolicy: 'strict-origin'`), and only for this deployment's DSN (any other answers 403).
- * The visitor's address is taken off first. Where the deployment has no DSN the route does not exist: reporting is
- * off, so there is nothing to forward to.
+ * The visitor's address is taken off first, and a body past `REPORT_MAX_BYTES`, declared or streamed, or one cut off
+ * before its end, is refused unread. Where the deployment has no DSN the route does not exist: reporting is off, so
+ * there is nothing to forward to.
  */
 export async function POST(request: Request): Promise<Response> {
   const dsn = readDsn(errorReportingSettings().dsn)
   if (!dsn) return new Response(null, { status: 404 })
-  return createSentryTunnelRoute({ allowedDsns: [dsn] }).POST(withoutVisitorAddress(request))
+  const body = await readCappedBytes(request, REPORT_MAX_BYTES)
+  if (!body) return new Response(null, { status: TOO_LARGE })
+  return createSentryTunnelRoute({ allowedDsns: [dsn] }).POST(withoutVisitorAddress(request, body))
 }
