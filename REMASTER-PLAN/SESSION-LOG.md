@@ -10814,3 +10814,70 @@ entries:
       2ba34c0 adds IN_QUEUE and isInQueue in clips-actions.ts; 45 tests, tsc and lint green; the stamp now reads
       2ba34c0b.
 ```
+
+## 2026-11-24 · claude/records-69a0dd8-deploy · The deploy stopped on a clip player's Escape, and the tunnel's rule is live
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The Deploy of 69a0dd8 stopped in the UI check before uploading anything; production kept afa8b58.
+    why: >-
+      One finding in 958 checks, dialogs group, watch a clip in Arabic, Escape did not close it. The runner was slower
+      than on the last deploy, pages 916 seconds against 768.
+    evidence: >-
+      Run 45300061374, the check-run annotations of job 138130064647; health on both hosts still reports afa8b58.
+  - kind: measurement
+    what: >-
+      The same dialogs group passed on the owner's machine against the local Worker, 62 checks with no finding.
+    why: >-
+      A finding that comes and goes is either timing or state, so it had to be run where the code was the same and
+      the machine was not.
+    evidence: >-
+      UI_CHECK_ONLY dialogs against 127.0.0.1 port 8790, 232 seconds, exit 0.
+  - kind: measurement
+    what: >-
+      Reproduced the gap by hand, with focus inside the clip player's native video controls neither Escape nor Tab
+      reaches the page at all.
+    why: >-
+      A capture listener on window saw no keydown while focus was inside the controls, and saw Tab again once focus
+      left them, so no listener of ours can answer Escape there. With focus on the video element itself, Escape closed
+      the player. Focus never left the dialog, so it is not a keyboard trap.
+    evidence: >-
+      The built-in browser on the Arabic preview of the clips page; dialogs 2 before and after Escape; keys seen were
+      Tab on A, BUTTON and VIDEO and nothing for the presses inside the controls.
+  - kind: rejected
+    what: >-
+      Changing the UI check to refocus a control of the dialog before it presses Escape.
+    why: >-
+      It would make the gate pass by testing around a real gap. The gap is registered as BUG-41 and its fix is a
+      player with controls of our own.
+    evidence: >-
+      app/scripts/ui-check.mjs counts only our controls when it walks Tab, so its walk can end inside the video's own.
+  - kind: rejected
+    what: >-
+      Listening for Escape in the capture phase in useDialog.
+    why: >-
+      The keys pressed inside the native controls never reach window at all, so the capture phase cannot hear them;
+      it would also close a dialog before a select or a menu inside it could answer Escape first.
+    evidence: >-
+      The same capture listener measurement as above.
+  - kind: measurement
+    what: >-
+      The owner's Cloudflare rule for the error tunnel blocks a burst before the Worker.
+    why: >-
+      Requests over the rate answered 429 from Cloudflare, so they were neither billed to the Worker nor sent on to
+      Sentry; the empty bodies would have been refused by the SDK's handler anyway.
+    evidence: >-
+      A burst of 40 got 429 Error code 1015 after about 23; six of eight right after were blocked; after 15 seconds
+      requests answered 400 again. The first burst of 30, minutes after the rule was made, all passed.
+  - kind: decision
+    what: >-
+      Asked the owner whether to run the deploy again now or to build the player's controls first.
+    why: >-
+      A second run is a new run of the workflow and needs his word, and the choice trades about 45 minutes of Actions
+      against a UI change that removes the cause.
+    evidence: >-
+      The memory rule on GitHub Actions. Of the thirteen Deploy runs before this one, eleven passed the UI checks;
+      1fd3777 stopped there on the import of ME-177, and the reason 4edd26f stopped there was not read.
+```
