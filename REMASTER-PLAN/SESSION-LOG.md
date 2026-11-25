@@ -11277,3 +11277,42 @@ entries:
       Pull request 62 was the records of the 69a0dd8 deploy; GitHub's runner pricing page gives a Linux minute at
       $0.006, used for the estimate in d-57.
 ```
+
+## 2026-11-25 · claude/records-0027-production · migration 0027 on production
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Applied migration 0027 to production through the Supabase connector, at the owner's word.
+    why: >-
+      He said apply it; the change only widens the platform check, so the code production runs now is untouched, and
+      it has to be there before a Vimeo account is connected.
+    evidence: >-
+      apply_migration answered success; the migration is recorded as version 20261125112938, named
+      0027_publishing_vimeo.
+  - kind: decision
+    what: >-
+      Passed the whole file, comments and transaction included, as the migration's text.
+    why: >-
+      Production stores 0025 and 0026 as their whole files, one block each, so the history reads the same way.
+    evidence: >-
+      supabase_migrations.schema_migrations, read for versions 20261118102358 and 20261120221438.
+  - kind: measurement
+    what: >-
+      Read the table back before and after the migration.
+    why: >-
+      A migration is checked where it ran, not by its success message alone.
+    evidence: >-
+      Before, the check held seven platforms and the table five accounts, all of them inside the new set; after, the
+      check holds eight with vimeo, is validated, the five accounts are there, and anon and authenticated hold no grant
+      on publishing_accounts.
+  - kind: measurement
+    what: >-
+      Supabase's security advisor after the change raised nothing new.
+    why: >-
+      Supabase asks for the advisor after a DDL change, and an unread finding is an unknown one.
+    evidence: >-
+      Three notices, each from before: leaked password protection (W-125, a Pro feature), the six helper functions left
+      to authenticated by 0026 (CL-136), and server-only tables with no policy, by design.
+```
