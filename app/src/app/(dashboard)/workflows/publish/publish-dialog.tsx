@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
+import { withWords } from '@/lib/editor/apply';
+import type { ClipWords } from '@/lib/editor/words';
 import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
@@ -16,6 +18,7 @@ import { HoldButton } from '@/components/ui/HoldButton';
 import { Icon } from '@/components/ui/Icon';
 import { MentionContext } from '@/components/ui/MentionMenu';
 import { Modal } from '@/components/ui/Modal';
+import type { PublishingPlatform } from '@/types/db';
 
 import { tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
@@ -56,6 +59,7 @@ import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
 import { AccountHeader, LockedView, OffNote } from './views';
 import { VimeoAdvanced, VimeoWords } from './vimeo-panel';
 import { viewsAllowed, withVimeoViews } from './vimeo-views';
+import { WriterBar } from './writer';
 import { XAdvanced, XWords } from './x-panel';
 import { YouTubeAdvanced, YouTubeWords } from './youtube-panel';
 
@@ -379,9 +383,27 @@ export function PublishDialog({
     return panels[shown.platform]();
   };
 
+  // the platforms the writer is asked for: the ones turned on that take words this time (a draft finished in its own
+  // app and a Story take none)
+  const wordless: readonly PublishingPlatform[] = [...finishedInApp(drafts), ...(snapchat.kind === 'story' ? (['snapchat'] as const) : [])];
+  const worded = [...new Set(going.map((candidate) => candidate.platform))].filter((platform) => !wordless.includes(platform));
+  /** The writer's words laid into the fields a person types in: only the words, everything else as it was chosen. */
+  const layWritten = (written: ClipWords): void => {
+    const { facebook: forFacebook, instagram: forInstagram, youtube: forYouTube, tiktok: forTikTok } = written;
+    const { snapchat: forSnapchat, x: forX, pinterest: forPinterest, vimeo: forVimeo } = written;
+    if (forFacebook) setFacebook((options) => withWords('facebook', options, forFacebook));
+    if (forInstagram) setInstagram((options) => withWords('instagram', options, forInstagram));
+    if (forYouTube) setYouTube((options) => withWords('youtube', options, forYouTube));
+    if (forTikTok) setTikTok((options) => withWords('tiktok', options, forTikTok));
+    if (forSnapchat) setSnapchat((options) => withWords('snapchat', options, forSnapchat));
+    if (forX) setX((options) => withWords('x', options, forX));
+    if (forPinterest) setPinterest((options) => withWords('pinterest', options, forPinterest));
+    if (forVimeo) setVimeo((options) => withWords('vimeo', options, forVimeo));
+  };
+
   // the words laid over the clip: the account shown in the details, the first one the clip goes to at the last step
-  const worded = step === 'details' ? (account && accountOn ? account : null) : step === 'publish' ? (going[0] ?? null) : null;
-  const overlay: PreviewOverlay | null = worded ? { platform: worded.platform, name: worded.name, ...postWords(worded.platform, drafts) } : null;
+  const shownWith = step === 'details' ? (account && accountOn ? account : null) : step === 'publish' ? (going[0] ?? null) : null;
+  const overlay: PreviewOverlay | null = shownWith ? { platform: shownWith.platform, name: shownWith.name, ...postWords(shownWith.platform, drafts) } : null;
   const picture = useObjectUrl(step === 'cover' && covers.shared.mode === 'upload' ? covers.shared.image : null);
 
   const action = when.mode === 'schedule' ? t('pub.window.scheduleAll', { n: count }) : t('pub.window.sendAll', { n: count });
@@ -501,6 +523,7 @@ export function PublishDialog({
             ) : (
               <div className="flex flex-col gap-5">
                 <Destinations accounts={accounts} chosen={chosen} view={view} onView={show} panelId={panelId} />
+                <WriterBar runId={runId} clip={n} platforms={worded} onWritten={layWritten} />
                 <div
                   id={panelId}
                   role={account ? 'tabpanel' : 'group'}

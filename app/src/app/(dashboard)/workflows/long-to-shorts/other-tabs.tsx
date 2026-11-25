@@ -19,6 +19,7 @@ import { useWorkflowViewer } from '../../engines/use-workflow-viewer';
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSteps } from '../clips-run';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
+import { EditorKeyCard } from '../editor-key';
 
 /**
  * ── The workflow's two quieter tabs (ADR-114 #3) ─────────────────────────────
@@ -70,6 +71,9 @@ export function SettingsTab({ connections }: { connections: readonly EngineConne
   const viewer = useWorkflowViewer();
   return (
     <div className="grid gap-5 lg:grid-cols-2">
+      <div className="lg:col-span-2">
+        <EditorKeyCard />
+      </div>
       <Card>
         <CardHead title={t('lts.settings.where.title')} />
         <p className="text-body text-ink-700">{t('lts.settings.where.body')}</p>

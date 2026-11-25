@@ -8,8 +8,11 @@ import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
 import type { Publication } from '@/lib/publishing/publications';
 
+import type { PublishingPlatform } from '@/types/db';
+
 import { checkClipsReady, readClips, startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
+import { readEditor, removeKey, saveKey, writeWords, type EditorView, type WordsView } from './editor-actions';
 import {
   advancePublications,
   cancelPublication,
@@ -43,6 +46,17 @@ export type PublishingSource = {
 };
 
 /**
+ * Where a page learns whether the organisation has a writer, keeps or removes its key, and asks it for one clip's
+ * words (ADR-137). The words come back to the page; nothing is published by asking.
+ */
+export type EditorSource = {
+  readonly read: () => Promise<ActionResult<EditorView>>;
+  readonly save: (key: string) => Promise<ActionResult<EditorView>>;
+  readonly remove: () => Promise<ActionResult<EditorView>>;
+  readonly write: (runId: string, clip: number, platforms: readonly PublishingPlatform[]) => Promise<ActionResult<WordsView>>;
+};
+
+/**
  * Where the clips panel learns which connections can make clips, reads an open
  * run, and finds its files. The page uses the real ones: `checkClipsReady`
  * asks each engine, `readClips` asks the run's server, the clips route serves
@@ -62,6 +76,8 @@ export type ClipsSource = {
   readonly destinations: () => Promise<ActionResult<{ accounts: RunPublishing['accounts'] }>>;
   /** where a run's video picture is read: the run's own video, through the control plane */
   readonly picture: (runId: string) => string;
+  /** the writer of a clip's words; a page shows nothing of it where this is left out */
+  readonly editor?: EditorSource;
 };
 
 /** What an engine says of a connection, as the card takes it: its yes or its no, and null for what could not be asked. */
@@ -91,6 +107,7 @@ const LIVE: ClipsSource = {
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,
   picture: videoPicture,
+  editor: { read: readEditor, save: saveKey, remove: removeKey, write: (runId, clip, platforms) => writeWords(runId, clip, platforms) },
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);

@@ -3,6 +3,7 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
+import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
@@ -25,6 +26,7 @@ import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-m
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
 import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
+import type { PublishingPlatform } from '@/types/db';
 
 /**
  * Long to Shorts, the workflow's page (ADR-114), on the fixture's content-repost install
@@ -228,9 +230,43 @@ const BOARDS: readonly PinterestBoard[] = [
 /** The fixture Vimeo account is on a free plan: Unlisted is for paid plans, so the window shows it locked, with why. */
 const VIMEO_VIEWS: readonly VimeoPrivacy[] = ['anybody', 'nobody'];
 
-function previewSource(): ClipsSource {
+/** What the fixture writer hands back for one platform: Arabic, as a customer's clip would be written for. */
+const WRITTEN: WrittenWords = {
+  title: 'اللي خانك مايستاهلش دمعة',
+  text: 'إزاي تقوم تاني بعد ما أقرب الناس خذلك؟ الكلام ده ليك.',
+  tags: ['تعافي', 'قوة'],
+  alt: 'رجل يتحدث إلى الكاميرا في غرفة هادئة.',
+};
+
+/**
+ * The fixture's writer: a key saved, words that come back after a moment for every platform asked, and X's held as
+ * too long, so the control, its waiting and a platform it could not write for can all be seen.
+ */
+function previewEditor(connected: boolean): NonNullable<ClipsSource['editor']> {
+  let view: { readonly connected: boolean; readonly savedAt: string | null } = connected ? { connected: true, savedAt: '2026-11-25T09:30:00.000Z' } : { connected: false, savedAt: null };
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
+  return {
+    read: async () => ok(view),
+    save: async () => {
+      view = { connected: true, savedAt: '2026-11-25T09:30:00.000Z' };
+      return soon(ok(view));
+    },
+    remove: async () => {
+      view = { connected: false, savedAt: null };
+      return ok(view);
+    },
+    write: async (_runId, _clip, platforms) => {
+      const words: { [P in PublishingPlatform]?: WrittenWords } = {};
+      for (const platform of platforms) if (platform !== 'x') words[platform] = WRITTEN;
+      return soon(ok({ words, held: platforms.includes('x') ? { x: 'tooLong' as const } : {}, sensitive: [], language: 'ar-EG' }));
+    },
+  };
+}
+
+function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   return {
+    editor: previewEditor(writerReady),
     ready: async () => true,
     read: async (runId) => {
       reads += 1;
@@ -269,6 +305,21 @@ function previewSource(): ClipsSource {
  * Processing preview hands it in too, so the runs it follows answer there as they do here.
  */
 export const PREVIEW_CLIPS_SOURCE = previewSource();
+
+/** The same organisation before it gave the writer a key: the settings show the field a key is pasted into. */
+const NO_KEY_SOURCE = previewSource(false);
+
+/**
+ * The workflow's settings, where the writer's key is kept (ADR-137): with a key saved, and `?state=empty` before one
+ * is; `?role=viewer` reads how the writer stands and who can change it.
+ */
+export function WriterPreview({ empty }: { empty: boolean }): JSX.Element {
+  return (
+    <ClipsSourceProvider source={empty ? NO_KEY_SOURCE : PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="settings" />
+    </ClipsSourceProvider>
+  );
+}
 
 /** The workflow's page as Workflows opens it, at rest: the tour is taken by hand here, so every check sees the page itself. */
 export function ClipsPreview(): JSX.Element {

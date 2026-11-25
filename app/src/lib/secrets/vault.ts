@@ -15,6 +15,12 @@ import { encryptSecret, decryptSecret } from '@/lib/crypto/encryption'
 
 /** Known secret keys. Add new ones here so callers can't typo a key at runtime. */
 export const SECRET_KEYS = {
+  /**
+   * The customer's own Gemini key, which the editor writes a clip's words with (ADR-137). A name of its own, never
+   * `gemini_api_key`: that one is the clip era's, and a row left under it since then must not become a live key by
+   * a feature being added.
+   */
+  editorGeminiKey: 'editor_gemini_key',
   geminiApiKey: 'gemini_api_key',
   youtubeDataApiKey: 'youtube_data_api_key',
   youtubeOauthClientId: 'youtube_oauth_client_id',

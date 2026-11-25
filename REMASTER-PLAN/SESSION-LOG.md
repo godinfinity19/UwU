@@ -11356,3 +11356,143 @@ entries:
     evidence: >-
       ISSUES CL-146 and INF-19; OWNER_TASKS d-57 marked done.
 ```
+
+## 2026-11-25 · claude/editor-room-gemini · the writer, the first chapter of full automation
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read the project's records before any code, when the owner asked to begin full automation with seven points.
+    why: >-
+      He said every point had been discussed before and that things had been forgotten; the records held a design
+      already settled with him, and building from memory would have contradicted it.
+    evidence: >-
+      ISSUES PRD-31 (seven answers of 2026-11-21, one of them changed by today's message), PRD-25, PRD-33, the plan's
+      thirteen items, MODEL-PROGRAM, ADR-099, ADR-115.
+  - kind: measurement
+    what: >-
+      Every clip is 60 to 90 seconds because the length is a constant in the media service and its choice is drawn Soon.
+    why: >-
+      The owner saw no clip past 1 minute 20 and remembered asking for a choice of length; the cause had to be read in
+      the code before anything was promised.
+    evidence: >-
+      addons/media/uwu_media/kinds/clips.py line 39 holds 60.0 and 90.0 and passes them to pick; options.ts marks
+      length as soon.
+  - kind: measurement
+    what: >-
+      A clip leaves at 1080 by 1920 with one light grade that is the same for every clip, and nothing above 1080.
+    why: >-
+      He expected an automatic grade, sharpening by need and a 2K or 4K picture; none of the three exists in the render.
+    evidence: >-
+      addons/media/uwu_media/clips/render.py, LOOK and the encode arguments (x264 faster, crf 19, 10 Mbit ceiling).
+  - kind: measurement
+    what: >-
+      The engine's server answers over its tunnel and refuses SSH, as on 2026-11-15.
+    why: >-
+      Whether the media service can be changed today decides the order of the whole work.
+    evidence: >-
+      ssh to the server timed out on port 22; n8n-zero's healthz answered 200.
+  - kind: decision
+    what: >-
+      Built the writer first, in the control plane, and left the media service untouched.
+    why: >-
+      Publishing by itself needs words for each platform before anything else, and the room needs no new version of the
+      service; a change to the service could be neither installed nor measured today.
+    evidence: >-
+      ADR-137; ISSUES PRD-44 to PRD-47 hold what waits for the server.
+  - kind: decision
+    what: >-
+      The model is called from the control plane behind one port, which replaces ADR-115 point 4 for a clip's words.
+    why: >-
+      The owner asked for the house his own model will live in, with Gemini seated in it for now; his model will be
+      reached only from our server, so its seat has to be there, and a key on an engine is a key on a server we do not
+      hold.
+    evidence: >-
+      app/src/lib/editor/port.ts and router.ts; MODEL-PROGRAM section 5.
+  - kind: rejected
+    what: >-
+      The model's calls as nodes of the n8n workflow with the key as an engine credential.
+    why: >-
+      The instructions would live outside the tests, and the product's own model would have to be reachable from every
+      customer's server.
+    evidence: >-
+      ADR-137, alternatives.
+  - kind: rejected
+    what: >-
+      Giving the model the video's public address with a start and an end instead of the clip.
+    why: >-
+      Google takes one only for public videos, as a preview whose price it says will change, and a run's report holds
+      no moment to cut by.
+    evidence: >-
+      Google's video understanding page, read 2026-11-25; ClipFacts in engine.ts has no start or end.
+  - kind: measurement
+    what: >-
+      Google's own pages contradict what this project wrote down in July about the Gemini API.
+    why: >-
+      A call built from memory would have been built on names and an API that are deprecated.
+    evidence: >-
+      The Interactions API is the default and generateContent is called legacy; gemini-2.5-flash is rerouted on
+      2026-12-01; a stored interaction is kept up to 55 days; maxLength in a schema is stripped and ignored.
+  - kind: decision
+    what: >-
+      The writer is the model Google says fabricates least, and the second reader a different and cheaper one.
+    why: >-
+      ADR-099 chose the cheapest tier when the bill was ours; here the customer's key pays, and a second reader that is
+      the same model shares the writer's blind spots.
+    evidence: >-
+      app/src/lib/editor/gemini/models.ts; Google's choosing-a-model page.
+  - kind: decision
+    what: >-
+      The list of words never published holds only words that are an insult wherever they stand.
+    why: >-
+      A word that is also an ordinary one would hold every title of a clip about dogs; those are left to the second
+      reader, who reads the sentence.
+    evidence: >-
+      lexicon.ts; lexicon.test.ts keeps a dog, a low voice, a curse of the pharaohs and a first name out of it.
+  - kind: decision
+    what: >-
+      A charged word about being wronged passes only when the clip says a form of the same meaning.
+    why: >-
+      It is the owner's own rule from today's message, and it turns a model's invention into something code can refuse.
+    evidence: >-
+      usesUnsaid in lexicon.ts, and the held reason unsaid.
+  - kind: rejected
+    what: >-
+      Cutting a title that is too long so that it fits.
+    why: >-
+      A title cut in its middle says something its writer did not; the editor is asked once more, and then the
+      platform's words are held for a person.
+    evidence: >-
+      guard.ts returns tooLong with a sentence to fix it by; guard.test.ts.
+  - kind: measurement
+    what: >-
+      One hundred tests pass for the room, and removing a guard makes its tests fail.
+    why: >-
+      Tests that passed on their first run had not yet shown that they could fail.
+    evidence: >-
+      Without the unsaid check and the hashtag trimming, 9 of guard.test.ts failed; without the role and with a refused
+      key stored, 3 of editor-actions.test.ts failed; all were restored and pass.
+  - kind: measurement
+    what: >-
+      The owner's PC ran out of memory, so the local preview died twice and the UI gate was not run.
+    why: >-
+      It decides what can honestly be said about the two new controls on a screen.
+    evidence: >-
+      2 GB free of 54 GB of commit, CapCut holding 8.1 GB and Brave 9.8; next dev ended with heap out of memory; the
+      SQL tests failed on WebAssembly memory in a parallel run and passed, 87 of them, one file at a time.
+  - kind: deviation
+    what: >-
+      The chapter is committed with one screenshot of the new card and no UI gate run.
+    why: >-
+      The gate cannot run on this machine today; the deploy runs it by itself, and the row says what was not checked.
+    evidence: >-
+      ISSUES INF-35; the preview page writer and the publish face are in scripts/ui-check.mjs for that run.
+  - kind: deviation
+    what: >-
+      The research the owner asked to be done in Chrome was done by fetching the owners' pages as text.
+    why: >-
+      The Chrome extension listed no connected browser, and the other browser is not used in its place without asking.
+    evidence: >-
+      list_connected_browsers answered an empty list; the pages are named in docs/research/full-automation-sources.md.
+```
