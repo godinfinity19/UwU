@@ -107,6 +107,10 @@ const TILE_WORDS = {
   snapchat: 'pub.tile.snapchat',
   pinterest: 'pub.tile.pinterest',
   threads: 'pub.tile.threads',
+  vimeo: 'pub.tile.vimeo',
+  dailymotion: 'pub.tile.dailymotion',
+  reddit: 'pub.tile.reddit',
+  rumble: 'pub.tile.rumble',
 } as const satisfies Record<SocialPlatformId, MessageKey>;
 
 export function PublishingView({ accounts, choice, outcome, signIn, availability, problem }: PublishingProps) {
@@ -268,7 +272,7 @@ function Hero({ available, connected }: { available: boolean; connected: boolean
             )}
           </div>
         </div>
-        <div aria-hidden className="hidden grid-cols-2 gap-3 lg:grid">
+        <div aria-hidden className="hidden grid-cols-3 gap-3 lg:grid">
           {PLATFORM_ORDER.map((id) => (
             <PlatformMark key={id} id={id} />
           ))}
