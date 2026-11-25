@@ -134,6 +134,32 @@ export const PINTEREST = {
   boardsMax: 10,
 } as const;
 
+/** A video on Vimeo: the Edit a video reference and the upload guide (read 2026-11-25, ADR-136). */
+export const VIMEO = {
+  /** `name`: 128 characters */
+  nameMax: 128,
+  /** `description`: 5,000 characters */
+  descriptionMax: 5000,
+  /** a file of up to 24 hours (and 300 GB, far beyond a clip) */
+  secondsMax: 24 * 3600,
+} as const;
+
+/**
+ * Who can watch a Vimeo video (`privacy.view`), of the values the window offers: public, anyone with the link, only the
+ * owner. Not offered: `password` (the password would travel through us and be kept with a scheduled publication),
+ * `disable` and `team` (an embed-only video and a team's own), and `contacts` and `users`, which Vimeo marks deprecated.
+ */
+export const VIMEO_PRIVACY = ['anybody', 'unlisted', 'nobody'] as const;
+export type VimeoPrivacy = (typeof VIMEO_PRIVACY)[number];
+
+/** Who can comment (`privacy.comments`): anyone, or no one; `contacts` (the people the owner follows) is not offered. */
+export const VIMEO_COMMENTS = ['anybody', 'nobody'] as const;
+export type VimeoComments = (typeof VIMEO_COMMENTS)[number];
+
+/** The Creative Commons licences a Vimeo video may be offered under (`license`); none is the default. */
+export const VIMEO_LICENSES = ['by', 'by-sa', 'by-nd', 'by-nc', 'by-nc-sa', 'by-nc-nd', 'cc0'] as const;
+export type VimeoLicense = (typeof VIMEO_LICENSES)[number];
+
 /** How a trial Reel graduates to everyone (`trial_params.graduation_strategy`), or no trial at all. */
 export const TRIAL_MODES = ['off', 'manual', 'performance'] as const;
 export type TrialMode = (typeof TRIAL_MODES)[number];

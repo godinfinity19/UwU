@@ -39,8 +39,8 @@ const NAMES = new Set([
   'UwUMat9', 'UwU', 'Technologies', 'LLC',
   'n8n', 'Make', 'Zapier', 'Albato',
   'Google', 'Microsoft', 'Meta', 'Facebook', 'Instagram', 'TikTok', 'YouTube',
-  // the other platforms clips are meant to be published to (`lib/publishing/platforms.ts`, ADR-114 #8)
-  'X', 'LinkedIn', 'Snapchat', 'Pinterest', 'Threads',
+  // the other platforms clips are meant to be published to (`lib/publishing/platforms.ts`, ADR-114 #8, ADR-135)
+  'X', 'LinkedIn', 'Snapchat', 'Pinterest', 'Threads', 'Vimeo', 'Dailymotion', 'Reddit', 'Rumble',
   // the company behind Snapchat, named where the privacy policy says who receives a published clip
   'Snap',
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
@@ -53,6 +53,8 @@ const NAMES = new Set([
   'AES-256-GCM', 'HTTPS', 'TLS',
   // the picture formats a cover may be (ADR-117): standards, named as every phone and camera names them
   'JPEG', 'PNG',
+  // the Creative Commons licences a Vimeo video may carry (ADR-136): standards, named by the codes every licence carries
+  'CC', 'BY', 'BY-SA', 'BY-ND', 'BY-NC', 'BY-NC-SA', 'BY-NC-ND', 'CC0',
   'Enter', 'Esc',
 ])
 

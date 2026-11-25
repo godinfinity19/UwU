@@ -1,11 +1,19 @@
 import type { MessageKey } from '@/lib/messages';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
-import { META_SCOPE_WORDS, PINTEREST_SCOPE_WORDS, SNAPCHAT_SCOPE_WORDS, TIKTOK_SCOPE_WORDS, X_SCOPE_WORDS, YOUTUBE_SCOPE_WORDS } from '@/lib/publishing/scopes';
+import {
+  META_SCOPE_WORDS,
+  PINTEREST_SCOPE_WORDS,
+  SNAPCHAT_SCOPE_WORDS,
+  TIKTOK_SCOPE_WORDS,
+  VIMEO_SCOPE_WORDS,
+  X_SCOPE_WORDS,
+  YOUTUBE_SCOPE_WORDS,
+} from '@/lib/publishing/scopes';
 import type { SignInPlatform } from '@/lib/publishing/sign-in/types';
 import type { PublishingPlatform } from '@/types/db';
 
 /**
- * ── Which sign-in each platform is connected through, and what its window says (ADR-108, ADR-118…ADR-120) ──
+ * ── Which sign-in each platform is connected through, and what its window says (ADR-108, ADR-118…ADR-121, ADR-136) ──
  *
  * Facebook and Instagram come through one Meta sign-in; every other platform through its own (YouTube through
  * Google's). Each app has its words for opening its dialog, for not being set up here, for what its sign-in may do,
@@ -27,6 +35,7 @@ const APP_OF: Readonly<Record<PublishingPlatform, ConnectApp>> = {
   snapchat: 'snapchat',
   x: 'x',
   pinterest: 'pinterest',
+  vimeo: 'vimeo',
 };
 
 /** Whether a platform is one an account can be connected on, so it can have publishing accounts. */
@@ -43,7 +52,15 @@ export function connectAppOf(platform: SocialPlatformId): ConnectApp | null {
 export const appOf = (platform: PublishingPlatform): ConnectApp => APP_OF[platform];
 
 /** The company each app signs in through, named where the window says whose sign-in it is. */
-export const SIGN_IN_COMPANY = { meta: 'Meta', youtube: 'Google', tiktok: 'TikTok', snapchat: 'Snapchat', x: 'X', pinterest: 'Pinterest' } as const satisfies Record<ConnectApp, string>;
+export const SIGN_IN_COMPANY = {
+  meta: 'Meta',
+  youtube: 'Google',
+  tiktok: 'TikTok',
+  snapchat: 'Snapchat',
+  x: 'X',
+  pinterest: 'Pinterest',
+  vimeo: 'Vimeo',
+} as const satisfies Record<ConnectApp, string>;
 
 /** What one sign-in connects, as the manage window says it under its title. */
 export const MANAGE_SUB = {
@@ -53,6 +70,7 @@ export const MANAGE_SUB = {
   snapchat: 'pub.manage.sub.snapchat',
   x: 'pub.manage.sub.x',
   pinterest: 'pub.manage.sub.pinterest',
+  vimeo: 'pub.manage.sub.vimeo',
 } as const satisfies Record<ConnectApp, MessageKey>;
 
 export const OPENING_WORDS = {
@@ -62,6 +80,7 @@ export const OPENING_WORDS = {
   snapchat: 'pub.snapchat.opening',
   x: 'pub.x.opening',
   pinterest: 'pub.pinterest.opening',
+  vimeo: 'pub.vimeo.opening',
 } as const satisfies Record<ConnectApp, MessageKey>;
 
 export const UNAVAILABLE_WORDS = {
@@ -71,6 +90,7 @@ export const UNAVAILABLE_WORDS = {
   snapchat: 'pub.snapchat.unavailable',
   x: 'pub.x.unavailable',
   pinterest: 'pub.pinterest.unavailable',
+  vimeo: 'pub.vimeo.unavailable',
 } as const satisfies Record<ConnectApp, MessageKey>;
 
 export const SCOPE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
@@ -80,6 +100,7 @@ export const SCOPE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = 
   snapchat: Object.values(SNAPCHAT_SCOPE_WORDS),
   x: Object.values(X_SCOPE_WORDS),
   pinterest: Object.values(PINTEREST_SCOPE_WORDS),
+  vimeo: Object.values(VIMEO_SCOPE_WORDS),
 };
 
 export const RULE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
@@ -89,6 +110,7 @@ export const RULE_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
   snapchat: ['pub.rules.once', 'pub.rules.snapchat', 'pub.rules.snapchatReview'],
   x: ['pub.rules.once', 'pub.rules.x', 'pub.rules.xWeight'],
   pinterest: ['pub.rules.once', 'pub.rules.pinterest', 'pub.rules.pinterestNow'],
+  vimeo: ['pub.rules.once', 'pub.rules.vimeo', 'pub.rules.vimeoReady'],
 };
 
 export const SECURITY_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>> = {
@@ -98,4 +120,5 @@ export const SECURITY_LINES: Readonly<Record<ConnectApp, readonly MessageKey[]>>
   snapchat: ['pub.security.snapchat.sealed', 'pub.security.passes', 'pub.security.snapchat.remove'],
   x: ['pub.security.x.sealed', 'pub.security.passes', 'pub.security.x.remove'],
   pinterest: ['pub.security.pinterest.sealed', 'pub.security.passes', 'pub.security.pinterest.remove'],
+  vimeo: ['pub.security.vimeo.sealed', 'pub.security.passes', 'pub.security.vimeo.idle', 'pub.security.vimeo.remove'],
 };

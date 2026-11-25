@@ -166,6 +166,26 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
   pinterest: [built('title'), built('caption'), built('hashtags'), built('board'), built('link'), built('cover'), built('aiLabel'), soon('schedule')],
   // the Threads publishing API
   threads: [soon('caption'), soon('topic'), soon('replies'), soon('location'), soon('aiLabel'), soon('schedule')],
+  // `POST /me/videos` with the video's fields (ADR-136): name, description, privacy.view, privacy.comments, license;
+  // Vimeo schedules nothing through the API, so the control plane publishes at the time; a thumbnail and a text track
+  // are calls of their own (its thumbnail and text track upload guides), to come
+  vimeo: [built('title'), built('caption'), built('privacy'), built('comments'), built('license'), built('schedule'), soon('cover'), soon('captions')],
+  // API v2's video fields: title, description, tags, hashtags, category, visibility, is_for_kids, is_ai_altered
+  dailymotion: [
+    soon('title'),
+    soon('caption'),
+    soon('tags'),
+    soon('hashtags'),
+    soon('category'),
+    soon('privacy'),
+    soon('madeForKids'),
+    soon('aiLabel'),
+    soon('schedule'),
+  ],
+  // /api/submit: a title, a text or a link, one community per post (never the same post across communities)
+  reddit: [soon('title'), soon('caption'), soon('link'), soon('schedule')],
+  // the Simple Upload API: title, description, licence type, an optional thumbnail and captions
+  rumble: [soon('title'), soon('caption'), soon('license'), soon('cover'), soon('captions'), soon('schedule')],
 };
 
 /** Whether the window offers a field on a platform now. */

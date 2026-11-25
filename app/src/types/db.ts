@@ -162,8 +162,8 @@ export type ManagedServerRow = {
 
 /* ── publishing (migration 0020, ADR-108) ─────────────────────────────────── */
 
-/** 0020's two, 0024's YouTube and TikTok (ADR-118), and 0025's Snapchat (ADR-119), X (ADR-120) and Pinterest (ADR-121) */
-export type PublishingPlatform = 'facebook' | 'instagram' | 'youtube' | 'tiktok' | 'snapchat' | 'x' | 'pinterest'
+/** 0020's two, 0024's YouTube and TikTok (ADR-118), 0025's Snapchat (ADR-119), X (ADR-120) and Pinterest (ADR-121), and 0027's Vimeo (ADR-136) */
+export type PublishingPlatform = 'facebook' | 'instagram' | 'youtube' | 'tiktok' | 'snapchat' | 'x' | 'pinterest' | 'vimeo'
 export type PublishingAccountStatus = 'connected' | 'error'
 
 export type PublishingAccountRow = {
@@ -178,7 +178,7 @@ export type PublishingAccountRow = {
   /** AES-256-GCM envelope — decrypted by server actions only */
   token_ciphertext: string
   token_expires_at: string | null
-  /** the refresh token a short access token is renewed from (Google, TikTok; 0024), sealed the same way; null for Meta */
+  /** the refresh token a short access token is renewed from (Google, TikTok; 0024), sealed the same way; null for Meta and Vimeo, whose tokens last */
   refresh_ciphertext: string | null
   /** when the refresh token ends: TikTok's 180 days; null for Google's, which has no fixed end */
   refresh_expires_at: string | null

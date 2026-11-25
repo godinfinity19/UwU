@@ -148,19 +148,23 @@ export type SignedInAccount = {
   readonly tokens: TokenSet;
 };
 
-/** A channel or an account kept with both its tokens sealed; connected again, it takes the new ones. */
+/**
+ * A channel or an account kept with its tokens sealed, the refresh token too where the platform hands one out (Vimeo's
+ * token lasts on its own and comes with none); connected again, it takes the new ones.
+ */
 export async function keepSignedInAccount(orgId: string, userId: string, account: SignedInAccount): Promise<{ readonly id: string; readonly name: string } | Failure> {
   const name = oneLine(account.name).slice(0, NAME_MAX) || account.externalId;
+  const { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } = account.tokens;
   const kept = await keepAccount(orgId, {
     platform: account.platform,
     external_id: account.externalId,
     name,
     handle: account.handle ? oneLine(account.handle).slice(0, HANDLE_MAX) : null,
     parent_id: null,
-    token_ciphertext: encryptSecret(account.tokens.accessToken),
-    token_expires_at: account.tokens.accessExpiresAt,
-    refresh_ciphertext: encryptSecret(account.tokens.refreshToken),
-    refresh_expires_at: account.tokens.refreshExpiresAt,
+    token_ciphertext: encryptSecret(accessToken),
+    token_expires_at: accessExpiresAt,
+    refresh_ciphertext: refreshToken === null ? null : encryptSecret(refreshToken),
+    refresh_expires_at: refreshToken === null ? null : refreshExpiresAt,
     connected_by: userId,
   });
   return 'ok' in kept ? kept : { id: kept.id, name };

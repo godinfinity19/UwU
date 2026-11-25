@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import type { MessageKey } from '@/lib/messages';
 import { SPRING } from '@/lib/motion';
+import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
 import { useT } from '@/lib/prefs';
 import type { PublishingPlatform } from '@/types/db';
 import { useReduce } from '@/components/motion/reduce';
@@ -20,6 +21,7 @@ import {
   pinterestProblem,
   snapchatProblem,
   tiktokProblem,
+  vimeoProblem,
   xProblem,
   youtubeProblem,
   type DraftAccount,
@@ -53,6 +55,8 @@ export type ReviewProps = {
   accounts: readonly DraftAccount[];
   chosen: readonly string[];
   drafts: PostDrafts;
+  /** the privacy views every Vimeo account turned on allows (Unlisted is for paid plans) */
+  vimeoViews: readonly VimeoPrivacy[];
   covers: Covers;
   /** whether the clip's run kept a small copy: a frame can still be drawn from it as the clip is sent */
   hasPreview: boolean;
@@ -123,6 +127,14 @@ const LINES: Record<PublishingPlatform, (props: ReviewProps, t: Translate) => Li
       scheduled: when.mode === 'schedule',
       hasCover: willHavePicture('pinterest', covers, hasPreview),
     }),
+  }),
+  vimeo: ({ drafts: { vimeo }, vimeoViews }, t) => ({
+    facts: [
+      t(`pub.vimeo.privacy.${vimeo.view}`),
+      ...(vimeo.comments === 'nobody' ? [t('pub.vimeo.commentsOff')] : []),
+      ...(vimeo.license ? [t('pub.f.license')] : []),
+    ],
+    problem: vimeoProblem(vimeo, vimeoViews),
   }),
 };
 

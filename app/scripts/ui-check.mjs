@@ -221,12 +221,12 @@ const publishAll = () => ({ css: '[role="dialog"] button[data-hold]', hold: true
 const tiktokDraft = (l) => [platformTab('TikTok'), publishHere(), { role: /** @type {const} */ ('switch'), name: label(l, 'pub.tiktok.draft'), exact: true }];
 /**
  * Each platform's panel in the publish window, which the window does not show first: Instagram's is on in the
- * fixture's choice; the others are turned on so their fields are measured (ADR-117…ADR-120), and TikTok's again as a
- * draft, the panel's other face (ADR-126).
+ * fixture's choice; the others are turned on so their fields are measured (ADR-117…ADR-121, ADR-136), and TikTok's
+ * again as a draft, the panel's other face (ADR-126).
  */
 const PANELS = [
   { platform: 'Instagram', inside: () => [platformTab('Instagram')] },
-  ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
+  ...['YouTube', 'TikTok', 'Snapchat', 'X', 'Pinterest', 'Vimeo'].map((platform) => ({ platform, inside: () => [platformTab(platform), publishHere()] })),
   { platform: 'TikTok, as a draft', inside: tiktokDraft },
 ];
 /**

@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 import type { ReachableAccount } from './accounts';
-import type { TikTokOptions, YouTubeOptions } from './options/types';
+import type { TikTokOptions, VimeoOptions, YouTubeOptions } from './options/types';
 import type { InFlight } from './publications';
 
 /**
- * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120) and Pinterest (ADR-121) through the publisher's own
+ * YouTube, TikTok (ADR-118), Snapchat (ADR-119), X (ADR-120), Pinterest (ADR-121) and Vimeo (ADR-136) through the publisher's own
  * interface: an in-memory Supabase records every row, and the engine's doors and the platforms' calls are stubbed
  * (each platform's own tests under `lib/<platform>/` test those against fake platforms). What each promise here
  * keeps: a clip goes up with what was chosen, on the account's own token, with no Meta app on the Worker; TikTok's
@@ -43,6 +43,7 @@ const state = vi.hoisted(() => ({
   snapchat: { uploadSnapMedia: vi.fn(), postSpotlight: vi.fn(), postStory: vi.fn(), spotlightState: vi.fn() },
   x: { uploadXMedia: vi.fn(), xMediaState: vi.fn(), createXPost: vi.fn() },
   pinterest: { uploadPinterestVideo: vi.fn(), awaitPinterestMedia: vi.fn(), createPin: vi.fn() },
+  vimeo: { readVimeoRoom: vi.fn(), createVimeoVideo: vi.fn(), sendVimeoBytes: vi.fn(), vimeoProgress: vi.fn() },
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -78,8 +79,13 @@ vi.mock('@/lib/pinterest/posting', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/pinterest/posting')>()),
   ...state.pinterest,
 }));
+vi.mock('@/lib/vimeo/videos', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vimeo/videos')>()),
+  ...state.vimeo,
+}));
 
 const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+const { viewsOf: vimeoViewsOf } = await import('./channels/vimeo');
 
 const youtubeAccount: ReachableAccount = {
   id: CHANNEL,
@@ -138,6 +144,24 @@ const xAccount: ReachableAccount = {
   token: X_ACCESS,
   parentId: null,
 };
+const VIMEO_ACCOUNT = 'a0000000-0000-4000-8000-000000000016';
+const VIMEO_ACCESS = 'vimeo-account-access';
+const VIMEO_VIDEO = '987654321';
+const VIMEO_UPLOAD = 'https://us-files.tus.vimeo.com/files/vimeo-prod-src-tus-us/5f1a2b3c';
+const vimeoAccount: ReachableAccount = {
+  id: VIMEO_ACCOUNT,
+  platform: 'vimeo',
+  externalId: '1234567',
+  name: 'Corner Shop',
+  handle: null,
+  token: VIMEO_ACCESS,
+  parentId: null,
+};
+/** An account on a paid plan with room for a clip of any size: no limit on its space, its week or its lifetime. */
+const ROOM = {
+  quota: { space: { free: null, unit: 'video_size' }, periodic: { free: null, unit: 'video_size' }, lifetime: { free: null, unit: null } },
+  views: ['anybody', 'unlisted', 'nobody'],
+};
 
 const accountRow = (account: ReachableAccount, overrides: Row = {}): Row => ({
   id: account.id,
@@ -182,6 +206,15 @@ const tiktokChoices = (overrides: Partial<TikTokOptions> = {}): TikTokOptions =>
   ...overrides,
 });
 
+const vimeoChoices = (overrides: Partial<VimeoOptions> = {}): VimeoOptions => ({
+  name: 'New in the shop',
+  description: 'Fresh bread every morning.',
+  view: 'anybody',
+  comments: 'anybody',
+  license: null,
+  ...overrides,
+});
+
 const clip = { door: { baseUrl: 'https://n8n.shop.example.com', runKey: RUN_KEY }, engineRunId: '16', n: 1, reportedBytes: 5, seconds: 61.5 };
 
 const delivery = (overrides: Record<string, unknown> = {}) => ({
@@ -194,6 +227,7 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
   snapchat: null,
   x: null,
   pinterest: null,
+  vimeo: null,
   covers: { main: null, versions: [], pinterest: null },
   ...overrides,
 });
@@ -249,9 +283,13 @@ beforeEach(() => {
     { id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', webhook_secret_ciphertext: SEALED_WEBHOOK, status: 'connected' },
   ];
   state.db.tables.workflow_runs = [{ id: RUN, org_id: ORG, connection_id: CONN, engine_run_id: '16', status: 'succeeded' }];
-  state.db.tables.publishing_accounts = [youtubeAccount, tiktokAccount, snapchatAccount, xAccount, pinterestAccount].map((account) => accountRow(account));
+  state.db.tables.publishing_accounts = [
+    ...[youtubeAccount, tiktokAccount, snapchatAccount, xAccount, pinterestAccount].map((account) => accountRow(account)),
+    // Vimeo's token lasts while it is used: no end and no refresh token
+    accountRow(vimeoAccount, { token_expires_at: null, refresh_ciphertext: null }),
+  ];
   state.db.tables.publications = [];
-  const stubs = [state.engine, state.youtube, state.tiktok, state.snapchat, state.x, state.pinterest].flatMap((platform) => Object.values(platform));
+  const stubs = [state.engine, state.youtube, state.tiktok, state.snapchat, state.x, state.pinterest, state.vimeo].flatMap((platform) => Object.values(platform));
   for (const fn of stubs) fn.mockReset();
   state.engine.askAboutRun.mockResolvedValue({
     ok: true,
@@ -273,6 +311,9 @@ beforeEach(() => {
   state.pinterest.uploadPinterestVideo.mockResolvedValue({ ok: true, value: { mediaId: PIN_MEDIA } });
   state.pinterest.awaitPinterestMedia.mockResolvedValue({ ok: true, value: 'ready' });
   state.pinterest.createPin.mockResolvedValue({ ok: true, value: { pinId: PIN_ID } });
+  state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: ROOM });
+  state.vimeo.createVimeoVideo.mockResolvedValue({ ok: true, value: { videoId: VIMEO_VIDEO, uploadLink: VIMEO_UPLOAD, link: `https://vimeo.com/${VIMEO_VIDEO}` } });
+  state.vimeo.sendVimeoBytes.mockResolvedValue({ ok: true, value: undefined });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -689,5 +730,115 @@ describe('a clip on Pinterest', () => {
     const outcome = await publishTo(who, pinterestAccount, clip, delivery({ pinterest: pinChoices(), covers: withCover }), NOW);
     expect(outcome).toEqual({ accountId: PIN_ACCOUNT, status: 'failed', key: 'pub.err.pinterestSlow' });
     expect(state.pinterest.createPin).not.toHaveBeenCalled();
+  });
+});
+
+describe('a clip on Vimeo', () => {
+  const vimeoDelivery = (overrides: Record<string, unknown> = {}) => delivery({ youtube: null, tiktok: null, vimeo: vimeoChoices(), ...overrides });
+  const vimeoPublication = (overrides: Row = {}) => publication({ account_id: VIMEO_ACCOUNT, external_id: VIMEO_VIDEO, permalink: `https://vimeo.com/${VIMEO_VIDEO}`, ...overrides });
+
+  it('goes up now with what was chosen, on the account’s lasting token, once its quota has room for the clip', async () => {
+    const outcome = await publishTo(who, vimeoAccount, clip, vimeoDelivery(), NOW);
+
+    expect(outcome).toEqual({ accountId: VIMEO_ACCOUNT, status: 'processing', key: null });
+    expect(state.vimeo.readVimeoRoom).toHaveBeenCalledWith(VIMEO_ACCESS);
+    expect(state.vimeo.createVimeoVideo).toHaveBeenCalledWith({
+      token: VIMEO_ACCESS,
+      size: 5,
+      fields: { name: 'New in the shop', description: 'Fresh bread every morning.', view: 'anybody', comments: 'anybody', license: null },
+    });
+    expect(state.vimeo.sendVimeoBytes.mock.calls[0]?.[0]).toMatchObject({ uploadLink: VIMEO_UPLOAD, first: { length: 5 } });
+    expect(rows()[0]).toMatchObject({
+      status: 'processing',
+      external_id: VIMEO_VIDEO,
+      permalink: `https://vimeo.com/${VIMEO_VIDEO}`,
+      caption: 'Fresh bread every morning.',
+      options: { vimeo: vimeoChoices() },
+    });
+  });
+
+  it('creates nothing on Vimeo when the account’s quota has no room for the clip', async () => {
+    state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: { ...ROOM, quota: { ...ROOM.quota, periodic: { free: 3, unit: 'video_size' } } } });
+
+    const outcome = await publishTo(who, vimeoAccount, clip, vimeoDelivery(), NOW);
+
+    expect(outcome).toEqual({ accountId: VIMEO_ACCOUNT, status: 'failed', key: 'pub.err.quota' });
+    expect(state.vimeo.createVimeoVideo).not.toHaveBeenCalled();
+    expect(state.vimeo.sendVimeoBytes).not.toHaveBeenCalled();
+  });
+
+  it('opens no clip and creates nothing when an unlisted video is asked of a free plan', async () => {
+    state.vimeo.readVimeoRoom.mockResolvedValue({ ok: true, value: { ...ROOM, views: ['anybody', 'nobody'] } });
+
+    const outcome = await publishTo(who, vimeoAccount, clip, vimeoDelivery({ vimeo: vimeoChoices({ view: 'unlisted' }) }), NOW);
+
+    expect(outcome).toEqual({ accountId: VIMEO_ACCOUNT, status: 'failed', key: 'pub.err.vimeoUnlisted' });
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
+    expect(state.vimeo.createVimeoVideo).not.toHaveBeenCalled();
+  });
+
+  it('waits with the control plane for its time, then goes up with what was chosen, read again', async () => {
+    const outcome = await publishTo(who, vimeoAccount, clip, vimeoDelivery({ when: { mode: 'schedule', at: IN_AN_HOUR }, vimeo: vimeoChoices({ view: 'unlisted' }) }), NOW);
+    expect(outcome).toEqual({ accountId: VIMEO_ACCOUNT, status: 'scheduled', key: null });
+    expect(state.vimeo.createVimeoVideo).not.toHaveBeenCalled();
+
+    const sent = await startScheduled(String(rows()[0]?.id), NOW + 61 * 60_000);
+
+    expect(sent).toMatchObject({ status: 'processing' });
+    expect(state.vimeo.createVimeoVideo.mock.calls[0]?.[0].fields).toMatchObject({ view: 'unlisted' });
+    expect(rows()[0]).toMatchObject({ status: 'processing', external_id: VIMEO_VIDEO });
+  });
+
+  it('writes Vimeo’s refusal on the row in our words, and marks an account whose token Vimeo no longer knows', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.vimeo.sendVimeoBytes.mockResolvedValue({ ok: false, error: { kind: 'expired', detail: 'You must provide a valid authenticated access token.' } });
+
+    const outcome = await publishTo(who, vimeoAccount, clip, vimeoDelivery(), NOW);
+
+    expect(outcome).toMatchObject({ status: 'failed', key: 'pub.err.expired' });
+    expect(state.db.tables.publishing_accounts?.find((row) => row.id === VIMEO_ACCOUNT)).toMatchObject({ status: 'error' });
+  });
+
+  it('tells the window which privacy views the account’s plan allows, and marks a sign-in Vimeo no longer takes', async () => {
+    state.vimeo.readVimeoRoom.mockResolvedValueOnce({ ok: true, value: { ...ROOM, views: ['anybody', 'nobody'] } });
+    expect(await vimeoViewsOf(ORG, vimeoAccount)).toEqual(['anybody', 'nobody']);
+
+    state.vimeo.readVimeoRoom.mockResolvedValueOnce({ ok: false, error: { kind: 'expired', detail: 'You must provide a valid authenticated access token.' } });
+    expect(await vimeoViewsOf(ORG, vimeoAccount)).toBe('pub.err.expired');
+    expect(state.db.tables.publishing_accounts?.find((row) => row.id === VIMEO_ACCOUNT)).toMatchObject({ status: 'error' });
+  });
+
+  it('writes a video up once Vimeo has it available, leaving one still on its way as it is, at most once a minute', async () => {
+    state.db.tables.publications = [vimeoPublication()];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'processing', link: `https://vimeo.com/${VIMEO_VIDEO}`, reason: null } });
+    await advancePublication(ORG, held(vimeoPublication()), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'processing' });
+
+    const fresh = { ...rows()[0], updated_at: minutesFromNow(-0.5) };
+    state.db.tables.publications = [fresh];
+    await advancePublication(ORG, held(fresh), NOW);
+    expect(state.vimeo.vimeoProgress).toHaveBeenCalledTimes(1);
+
+    const asked = { ...rows()[0], updated_at: minutesFromNow(-5) };
+    state.db.tables.publications = [asked];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'published', link: `https://vimeo.com/${VIMEO_VIDEO}`, reason: null } });
+    await advancePublication(ORG, held(asked), NOW + 2 * 60_000);
+
+    expect(state.vimeo.vimeoProgress).toHaveBeenLastCalledWith(VIMEO_ACCESS, VIMEO_VIDEO);
+    expect(rows()[0]).toMatchObject({ status: 'published', permalink: `https://vimeo.com/${VIMEO_VIDEO}` });
+  });
+
+  it('fails a video Vimeo could not take in our words, its quota apart, its status in the server’s log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.tables.publications = [vimeoPublication()];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'failed', link: null, reason: 'transcoding_error' } });
+    await advancePublication(ORG, held(vimeoPublication()), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.rejected' });
+    expect(logged.mock.calls.flat().join(' ')).toContain('transcoding_error');
+
+    state.db.tables.publications = [vimeoPublication()];
+    state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'quota', link: null, reason: 'quota_exceeded' } });
+    await advancePublication(ORG, held(vimeoPublication()), NOW);
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.quota' });
   });
 });

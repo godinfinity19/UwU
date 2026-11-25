@@ -1,5 +1,17 @@
 import type { CountryCode } from './countries';
-import type { AbGoal, SnapchatKind, SnapchatLocale, SnapchatStoryDays, TikTokPrivacy, TrialMode, XReplySetting, YouTubePrivacy } from './limits';
+import type {
+  AbGoal,
+  SnapchatKind,
+  SnapchatLocale,
+  SnapchatStoryDays,
+  TikTokPrivacy,
+  TrialMode,
+  VimeoComments,
+  VimeoLicense,
+  VimeoPrivacy,
+  XReplySetting,
+  YouTubePrivacy,
+} from './limits';
 
 /**
  * ── What the publish window sends, per platform ──────────────────────────────
@@ -125,6 +137,18 @@ export type PinterestOptions = {
 export type PinterestBoard = { readonly id: string; readonly name: string };
 
 /**
+ * A video on Vimeo (ADR-136): its title and its description, who can watch it and who can comment on it, and the
+ * Creative Commons licence it is offered under, or none.
+ */
+export type VimeoOptions = {
+  readonly name: string;
+  readonly description: string;
+  readonly view: VimeoPrivacy;
+  readonly comments: VimeoComments;
+  readonly license: VimeoLicense | null;
+};
+
+/**
  * A TikTok creator's settings as they are now, read when the publish window opens and again right before a post
  * (TikTok asks both): the account's name, the visibilities it offers, the interactions it turned off, and the longest
  * video it may post.
@@ -155,4 +179,5 @@ export type PublishRequest = {
   readonly snapchat: SnapchatOptions | null;
   readonly x: XOptions | null;
   readonly pinterest: PinterestOptions | null;
+  readonly vimeo: VimeoOptions | null;
 };

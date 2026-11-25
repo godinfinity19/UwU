@@ -28,12 +28,26 @@ import {
   TIKTOK,
   TIKTOK_PRIVACY_LEVELS,
   TRIAL_MODES,
+  VIMEO,
+  VIMEO_COMMENTS,
+  VIMEO_LICENSES,
+  VIMEO_PRIVACY,
   X_POST,
   X_REPLY_SETTINGS,
   YOUTUBE,
   YOUTUBE_PRIVACY,
 } from './limits';
-import type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions } from './types';
+import type {
+  FacebookOptions,
+  InstagramOptions,
+  PinterestOptions,
+  PublishRequest,
+  SnapchatOptions,
+  TikTokOptions,
+  VimeoOptions,
+  XOptions,
+  YouTubeOptions,
+} from './types';
 
 /**
  * ── What the publish window sends, checked before anything reaches a platform ──
@@ -181,6 +195,14 @@ const pinterestSchema = z
   })
   .refine((options) => withHashtags(options.description, options.hashtags).length <= PINTEREST.descriptionMax, 'too long with its hashtags');
 
+const vimeoSchema = z.object({
+  name: z.string().trim().min(1).max(VIMEO.nameMax),
+  description: z.string().max(VIMEO.descriptionMax),
+  view: z.enum(VIMEO_PRIVACY),
+  comments: z.enum(VIMEO_COMMENTS),
+  license: z.enum(VIMEO_LICENSES).nullable(),
+});
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -200,6 +222,7 @@ export const publishRequestSchema = z.object({
   snapchat: snapchatSchema.nullable().default(null),
   x: xSchema.nullable().default(null),
   pinterest: pinterestSchema.nullable().default(null),
+  vimeo: vimeoSchema.nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
 /** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
@@ -210,5 +233,6 @@ export const tiktokOptionsSchema = tiktokSchema satisfies z.ZodType<TikTokOption
 export const snapchatOptionsSchema = snapchatSchema satisfies z.ZodType<SnapchatOptions, unknown>;
 export const xOptionsSchema = xSchema satisfies z.ZodType<XOptions, unknown>;
 export const pinterestOptionsSchema = pinterestSchema satisfies z.ZodType<PinterestOptions, unknown>;
+export const vimeoOptionsSchema = vimeoSchema satisfies z.ZodType<VimeoOptions, unknown>;
 
-export type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, XOptions, YouTubeOptions };
+export type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, VimeoOptions, XOptions, YouTubeOptions };

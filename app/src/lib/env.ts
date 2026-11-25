@@ -5,6 +5,7 @@ import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } fr
 import { PINTEREST_REQUIRED_NAMES } from '@/lib/pinterest/names'
 import { SNAPCHAT_REQUIRED_NAMES } from '@/lib/snapchat/names'
 import { TIKTOK_REQUIRED_NAMES } from '@/lib/tiktok/names'
+import { VIMEO_REQUIRED_NAMES } from '@/lib/vimeo/names'
 import { X_REQUIRED_NAMES } from '@/lib/x/names'
 import { YOUTUBE_REQUIRED_NAMES } from '@/lib/youtube/names'
 
@@ -289,4 +290,9 @@ export function xSettings(): OAuthAppSettings {
 /** The Pinterest app a person connects a Pinterest account through (`lib/pinterest/names.ts`). Server-only. */
 export function pinterestSettings(): OAuthAppSettings {
   return oauthApp(PINTEREST_REQUIRED_NAMES)
+}
+
+/** The Vimeo app a person connects a Vimeo account through (`lib/vimeo/names.ts`). Server-only. */
+export function vimeoSettings(): OAuthAppSettings {
+  return oauthApp(VIMEO_REQUIRED_NAMES)
 }

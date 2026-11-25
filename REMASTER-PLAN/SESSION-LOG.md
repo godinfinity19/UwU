@@ -10996,3 +10996,228 @@ entries:
     evidence: >-
       The memory rule on GitHub Actions; production still runs afa8b58.
 ```
+
+## 2026-11-25 · claude/integrations-catalogue · Thirteen services, sorted by what their owners allow
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Read every service the owner named from its owner's own page before writing any code, and wrote each claim with
+      its page and date into docs/research/integrations-thirteen-services.md.
+    why: >-
+      Their terms moved within weeks. Dailymotion's API v2 changed its sign-in about three weeks earlier, Google set a
+      rule for AI agents in Gmail the day before, Medium refreshed its no-new-integrations page twelve days before,
+      and Reddit closed self-service access in 2025; a plan from memory would have built on doors that are shut.
+    evidence: >-
+      Dailymotion's migration guide (private keys required, authorization_code coming soon); Google Workspace Updates
+      of 2026-11-24 (MCP required for agents from 2027-02-01); Medium's API/Importing page updated 2026-11-13; Reddit's
+      Responsible Builder Policy (approval before any access).
+  - kind: decision
+    what: >-
+      Sorted the thirteen into four kinds and listed only the clip destinations with an official API (Vimeo,
+      Dailymotion, Reddit, Rumble) as Soon; Kick and the workspace tools wait for the features that use them; Medium,
+      Quora and Kwai are listed nowhere.
+    why: >-
+      A Soon tile is a promise the code will keep (ADR-058); a platform with no official way in can never keep it, Kick
+      takes no upload at all, and a Connect button with no feature behind it is the dead button the constitution forbids.
+    evidence: >-
+      ADR-135; lib/publishing/platforms.ts lists 13 platforms, seven built.
+  - kind: rejected
+    what: >-
+      Building the open channels (Vimeo, Dailymotion) in this change.
+    why: >-
+      Each channel is a chapter of its own, as ADR-119 to ADR-121 were, and a built platform must be named in the
+      privacy policy, which changes only at the owner's word; legal-pages.test.tsx fails a built platform it does not
+      find there.
+    evidence: >-
+      app/src/app/(site)/legal-pages.test.tsx reads PLATFORM_REGISTRY; PRD-38 and PRD-39 wait for that word.
+  - kind: rejected
+    what: >-
+      Reddit through its apps' undocumented media upload, Dailymotion through the legacy API's sign-in, and any
+      scraper or headless browser for Medium, Quora or Kwai.
+    why: >-
+      The owner asked for each connected the official way, completely; Reddit's policy asks for approval before any
+      access, the legacy Dailymotion API is the one being migrated away from, and scraping breaks the three services'
+      terms.
+    evidence: >-
+      ADR-135, alternatives considered.
+  - kind: measurement
+    what: >-
+      Measured each mark's colour on its owner's page instead of taking Simple Icons' hex, and three differed.
+    why: >-
+      A colour named after a brand is measured from its own pixels or page first (ME-56); a library's value can be
+      years old.
+    evidence: >-
+      Pinterest primary_red_logo.jpg most frequent reds E60024 and E60023 (Simple Icons BD081C); Vimeo's media kit
+      writes Vimeo Blue 17D5FF, Vimeo Black 141A20, Vimeo White FAFCFD and shows the icon white on black (Simple Icons
+      1AB7EA); dailymotion.com's brand mark fills 0D0D0D (Simple Icons 0A0A0A); rumble.com's brand-500 is 85C742,
+      the same as Simple Icons.
+  - kind: deviation
+    what: >-
+      Let a platform's inline mark run to 1,536 bytes of path data, where an engine's is held to 1,024.
+    why: >-
+      The kilobyte was the owner's word for engine marks; Pinterest's own path is 1,085 characters, Reddit's Snoo
+      1,123 and Dailymotion's mark 1,338, and cutting detail out of a logo would be redrawing it.
+    evidence: >-
+      MARK_BYTES in app/src/lib/platforms/marks.test.ts; engine-glyphs.test.ts keeps its own 1,024.
+  - kind: decision
+    what: >-
+      Drew the unthemed platforms inline from a record of marks rather than adding raster files beside the six.
+    why: >-
+      An inline path takes the page's own grey for a platform that is not built (currentColor) and costs no request,
+      and it is how engine marks are already drawn (ADR-124).
+    evidence: >-
+      PLATFORM_MARKS and PlatformLogo in this branch; marks.test.ts went red on the missing module first, then green.
+  - kind: measurement
+    what: >-
+      Thirteen marks in the Publishing page's hero made seven rows in two columns; three columns bring back the five
+      rows nine platforms made.
+    why: >-
+      The hero is one clear action beside a decorative grid, and the grid should not tower over the words.
+    evidence: >-
+      Seen at 1024 px on the gate's build, before and after the change of one class.
+  - kind: decision
+    what: >-
+      Split the publish window's Connect into two parts, the sign-ins to add and the platforms to come.
+    why: >-
+      With six locked platforms instead of two, a customer with few connections at 768 px would have had faces cut off
+      inside the one part, whose content keeps one line while it opens; as two parts, the second wraps to a line of
+      its own inside the same capsule.
+    evidence: >-
+      Before the change at 768 px the row was 454 px and the worst case needed about 575; a probe with seven offers
+      and six locked faces cut none, the capsule took two lines (442 by 82 px) and the page stayed 768 wide.
+  - kind: decision
+    what: >-
+      Offered the official MCP servers to the owner as connector cards (Slack, Gmail, Microsoft 365, Zoho Mail,
+      Fastmail), and left Vimeo's beta, which needs a paid plan, to him.
+    why: >-
+      He asked for each service as an MCP for his own Claude; the sign-in is his to do, and a paid plan is his decision.
+    evidence: >-
+      The MCP registry search; Claude's directory lists "Kick" as use.kick.co, an accounting product, not Kick.com.
+  - kind: decision
+    what: >-
+      Asked the owner to start now only the approvals that are slow or gated (Vimeo upload access, Reddit's commercial
+      request, one email to Rumble) and wrote the rest as steps for when their features are built.
+    why: >-
+      An app with nothing working behind it cannot pass review (Slack wants ten active workspaces, Google wants a
+      video of the feature), and his asks are scoped to the work in hand.
+    evidence: >-
+      OWNER_TASKS d-56; ISSUES INF-33.
+  - kind: measurement
+    what: >-
+      Gates on the change.
+    why: >-
+      A chapter closes on measured results, not on the edit.
+    evidence: >-
+      Targeted tests 107 passed; full suite 177 files and 1762 tests passed; tsc and the Worker's types; next lint
+      clean; no dead class on the gate's own build (--no-build, so ME-184 could not repeat); memory-check green; the
+      whole UI gate 958 checks with no finding (pages 584, contrast 292, motion 6, wide 6, dialogs 62, menus 4,
+      sheets 4).
+  - kind: decision
+    what: >-
+      Stacked the branch on claude/clip-player-controls and did not deploy.
+    why: >-
+      Pull request 63 holds ADR-134 and is not merged, so ADR-135 and the next ids follow it without colliding; every
+      Actions run waits for the owner's word.
+    evidence: >-
+      git switch -c claude/integrations-catalogue from c1b3ca8; production still runs afa8b58.
+```
+
+## 2026-11-25 · claude/integrations-catalogue · Vimeo, the eighth platform a clip can go to
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the Vimeo channel behind ADR-118's seam, its sign-in a provider, at the owner's word.
+    why: >-
+      He approved the privacy line and the channel in one sentence; the seam makes a platform a channel, its schema,
+      its sign-in, its panel and its review line, with no branch on the platform anywhere else.
+    evidence: >-
+      ADR-136; CHANNELS.vimeo and PROVIDERS.vimeo; commit e7fa424.
+  - kind: decision
+    what: >-
+      Gave a lasting token a type of its own (LastingTokens) beside RenewableTokens instead of making every token
+      field nullable.
+    why: >-
+      Widening the one token type made the Pinterest and TikTok renewals fail to type-check, because a renewal needs
+      an end and a refresh token; a union keeps them non-null wherever they exist.
+    evidence: >-
+      tsc errors at pinterest/oauth.ts line 93 and tiktok/oauth.ts line 113 before the split, none after.
+  - kind: decision
+    what: >-
+      Read the account's room, its quota and its plan, in one call to /me before the clip is opened.
+    why: >-
+      The owner's rule is that a send a platform will refuse never happens; one read answers both questions and
+      spends one of a free account's 25 requests a minute.
+    evidence: >-
+      readVimeoRoom; the publisher test that an unlisted video on a free plan opens no clip and creates nothing.
+  - kind: mistake
+    what: >-
+      Wrote into the register that a free Vimeo account can unlist a video, from a search engine's summary.
+    why: >-
+      The summary said the evidence pointed to yes; Vimeo's own help page says Unlisted is available with paid plans.
+      Opening the page before the commit turned the error into a plan check in the server and the window.
+    evidence: >-
+      ISSUES ME-186; help.vimeo.com article 12426199699985, read in the browser pane.
+  - kind: mistake
+    what: >-
+      Copied a value from ctx_read's output into a test, and the value was its redaction mark.
+    why: >-
+      ctx_read hides values that look like secrets, so an exact string meant for code or an edit has to be read with
+      Read first.
+    evidence: >-
+      ISSUES ME-185; vimeo.test.ts uses vimeo-app-words, and the edit to sign-in.test.ts was redone on the real text.
+  - kind: rejected
+    what: >-
+      A list of Vimeo's paid plans to decide who may unlist a video.
+    why: >-
+      Vimeo names twenty plans and adds more; its two free names, free and the legacy basic, are the stable fact, and
+      its rate-limit page gives both the same 25 requests a minute.
+    evidence: >-
+      developer.vimeo.com membership reference and the rate-limiting guide, tables 1 and 2.
+  - kind: rejected
+    what: >-
+      The delete scope, to clean a Vimeo placeholder whose file did not arrive.
+    why: >-
+      Publishing never needs to delete, and least privilege is what Google's review taught (ADR-129); the server's log
+      names the placeholder instead, and W-137 asks the first live upload to measure it.
+    evidence: >-
+      VIMEO_SCOPES are public, private, upload and edit.
+  - kind: rejected
+    what: >-
+      A password as one of Vimeo's privacy choices.
+    why: >-
+      The password would travel through the control plane and be kept with a scheduled publication; Vimeo also offers
+      it only on paid plans.
+    evidence: >-
+      VIMEO_PRIVACY in options/limits.ts and its comment; the help page's list of privacy settings.
+  - kind: decision
+    what: >-
+      Made the design preview's Vimeo account a free plan.
+    why: >-
+      The UI gate then measures the greyed Unlisted and its reason, the face a real free account sees, in both
+      languages.
+    evidence: >-
+      VIMEO_VIEWS in clips-preview.tsx; seen by hand at 800 by 600 in the preview pane; the dialogs group went from 62
+      to 64 checks.
+  - kind: measurement
+    what: >-
+      Gates on the change.
+    why: >-
+      A chapter closes on measured results, not on the edit.
+    evidence: >-
+      Full suite 180 files and 1804 tests; npm run typecheck exit 0; next lint clean; no dead class on the gate's own
+      build (--no-build); memory-check green; the whole UI gate 960 checks with no finding (pages 584, contrast 292,
+      motion 6, wide 6, dialogs 64, menus 4, sheets 4).
+  - kind: measurement
+    what: >-
+      The graph after the change shows only the edges that were meant.
+    why: >-
+      An unintended edge is coupling that leaked in; this graph holds no hyperedges, so the new nodes' neighbourhoods
+      were read instead.
+    evidence: >-
+      graphify explain shows lib/vimeo/videos.ts imported only by channels/vimeo.ts, lib/vimeo/oauth.ts only by
+      sign-in/vimeo.ts, and the client file vimeo-views.ts importing nothing server-only; every edge EXTRACTED.
+```

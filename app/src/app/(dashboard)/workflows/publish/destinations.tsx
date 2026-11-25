@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { SPRING } from '@/lib/motion';
@@ -62,6 +62,23 @@ function Tip({ children }: { children: string }) {
   );
 }
 
+/**
+ * One part of "Connect": it opens sideways with the button and downwards on a phone, its content keeping its one line
+ * while it opens (`.connect-tray`). The part beside the button sits flush with it; the platforms to come are a part of
+ * their own, so when the row is too narrow for both they move to a line of their own instead of being cut off.
+ */
+function Tray({ id, open, beside, children }: { id: string; open: boolean; beside: boolean; children: ReactNode }) {
+  return (
+    <div id={id} className="connect-tray w-full sm:w-auto" data-open={open}>
+      <div className="min-h-0 min-w-0 overflow-hidden" inert={!open}>
+        <ul className={cn('flex w-0 min-w-full flex-wrap items-center gap-2 pb-2 pe-3 ps-3 pt-1 sm:w-max sm:min-w-0 sm:flex-nowrap', beside ? 'sm:py-0 sm:ps-0' : 'sm:py-1.5')}>
+          {children}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export function Destinations({
   accounts,
   chosen,
@@ -84,6 +101,7 @@ export function Destinations({
   const views = viewsOf(accounts);
   const { refs, onKeyDown } = useTabKeys(views, onView);
   const offers = offersFor(accounts);
+  const trayIds = [offers.length > 0 ? `${trayId}-offers` : null, SOON.length > 0 ? `${trayId}-soon` : null].filter(Boolean).join(' ');
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1.5 pt-2">
@@ -165,68 +183,69 @@ export function Destinations({
         <button
           type="button"
           aria-expanded={open}
-          aria-controls={trayId}
+          aria-controls={trayIds || undefined}
           onClick={() => setOpen((now) => !now)}
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-ink-800 transition-colors duration-150 ease-brand hover:text-ink-900"
         >
           <Icon name="plus" size={14} strokeWidth={2} className={cn('transition-transform duration-300 ease-brand', open && 'rotate-45')} />
           {t('pub.window.connect')}
         </button>
-        <div id={trayId} className="connect-tray w-full sm:w-auto" data-open={open}>
-          <div className="min-h-0 min-w-0 overflow-hidden" inert={!open}>
-            <ul className="flex w-0 min-w-full flex-wrap items-center gap-2 pb-2 pe-3 ps-3 pt-1 sm:w-max sm:min-w-0 sm:flex-nowrap sm:py-0 sm:ps-0">
-              {offers.map((group) => {
-                const names = group.map((id) => PLATFORM_REGISTRY[id].name);
-                const words = names.length === 2 ? t('pub.connect.two', { first: names[0] ?? '', second: names[1] ?? '' }) : t('pub.connect.one', { platform: names[0] ?? '' });
-                return (
-                  <li key={group.join('+')}>
-                    <a
-                      href="/publishing"
-                      target="_blank"
-                      rel="noopener"
-                      className="group relative flex items-center -space-x-2 rounded-full p-1 transition-transform duration-150 ease-brand hover:-translate-y-0.5 rtl:space-x-reverse"
-                    >
-                      {group.map((id) => (
-                        <PlatformLogo key={id} id={id} box="size-7 rounded-full ring-2 ring-white" greys />
-                      ))}
-                      <span aria-hidden className="absolute -bottom-0.5 -end-0.5 grid size-4 place-items-center rounded-full bg-ink-900 text-white ring-2 ring-white">
-                        <Icon name="plus" size={9} strokeWidth={3} />
-                      </span>
-                      <span className="sr-only">
-                        {words} {t('clips.clip.newTab')}
-                      </span>
-                      <Tip>{words}</Tip>
-                    </a>
-                  </li>
-                );
-              })}
-              {offers.length > 0 && SOON.length > 0 ? <li aria-hidden className="h-5 w-px bg-ink-150" /> : null}
-              {SOON.map((id) => {
-                const target: View = `soon:${id}`;
-                const words = t('pub.window.lockedName', { platform: PLATFORM_REGISTRY[id].name });
-                return (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      onClick={() => onView(target)}
-                      aria-pressed={view === target}
-                      data-chosen={view === target}
-                      style={UNBRANDED_STYLE}
-                      className="dest-face group relative block size-7 focus-visible:outline-offset-4"
-                    >
-                      <PlatformLogo id={id} box="size-7 rounded-full text-xs" greys quiet />
-                      <span aria-hidden className="absolute -bottom-1 -end-1 grid size-4 place-items-center rounded-full bg-white text-ink-600 ring-1 ring-ink-150">
-                        <Icon name="lock" size={9} strokeWidth={2} />
-                      </span>
-                      <span className="sr-only">{words}</span>
-                      <Tip>{words}</Tip>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
+        {offers.length > 0 ? (
+          <Tray id={`${trayId}-offers`} open={open} beside>
+            {offers.map((group) => {
+              const names = group.map((id) => PLATFORM_REGISTRY[id].name);
+              const words = names.length === 2 ? t('pub.connect.two', { first: names[0] ?? '', second: names[1] ?? '' }) : t('pub.connect.one', { platform: names[0] ?? '' });
+              return (
+                <li key={group.join('+')}>
+                  <a
+                    href="/publishing"
+                    target="_blank"
+                    rel="noopener"
+                    className="group relative flex items-center -space-x-2 rounded-full p-1 transition-transform duration-150 ease-brand hover:-translate-y-0.5 rtl:space-x-reverse"
+                  >
+                    {group.map((id) => (
+                      <PlatformLogo key={id} id={id} box="size-7 rounded-full ring-2 ring-white" greys />
+                    ))}
+                    <span aria-hidden className="absolute -bottom-0.5 -end-0.5 grid size-4 place-items-center rounded-full bg-ink-900 text-white ring-2 ring-white">
+                      <Icon name="plus" size={9} strokeWidth={3} />
+                    </span>
+                    <span className="sr-only">
+                      {words} {t('clips.clip.newTab')}
+                    </span>
+                    <Tip>{words}</Tip>
+                  </a>
+                </li>
+              );
+            })}
+          </Tray>
+        ) : null}
+        {SOON.length > 0 ? (
+          <Tray id={`${trayId}-soon`} open={open} beside={offers.length === 0}>
+            {SOON.map((id) => {
+              const target: View = `soon:${id}`;
+              const words = t('pub.window.lockedName', { platform: PLATFORM_REGISTRY[id].name });
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    onClick={() => onView(target)}
+                    aria-pressed={view === target}
+                    data-chosen={view === target}
+                    style={UNBRANDED_STYLE}
+                    className="dest-face group relative block size-7 focus-visible:outline-offset-4"
+                  >
+                    <PlatformLogo id={id} box="size-7 rounded-full text-xs" greys quiet />
+                    <span aria-hidden className="absolute -bottom-1 -end-1 grid size-4 place-items-center rounded-full bg-white text-ink-600 ring-1 ring-ink-150">
+                      <Icon name="lock" size={9} strokeWidth={2} />
+                    </span>
+                    <span className="sr-only">{words}</span>
+                    <Tip>{words}</Tip>
+                  </button>
+                </li>
+              );
+            })}
+          </Tray>
+        ) : null}
       </motion.div>
       {open ? (
         <p className="w-full text-xs text-ink-600">

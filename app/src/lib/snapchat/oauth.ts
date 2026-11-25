@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
-import { after, type TokenRenewal, type TokenSet } from '@/lib/publishing/tokens';
+import { after, type RenewableTokens, type TokenRenewal } from '@/lib/publishing/tokens';
 import { oneLine } from '@/lib/text';
 
 import { bearer, SNAP_API, SNAP_PROFILE_ID, snapCall, snapErrorOf } from './api';
@@ -45,7 +45,7 @@ const tokenAnswer = z.object({
   scope: z.string().max(2000).optional(),
 });
 
-export type SnapSignIn = TokenSet & { readonly scopes: readonly string[] | null };
+export type SnapSignIn = RenewableTokens & { readonly scopes: readonly string[] | null };
 
 /** The code from Snap's dialog, exchanged for this person's tokens; a sign-in without a refresh token is refused. */
 export async function exchangeSnapCode(input: { readonly app: SnapApp; readonly redirectUri: string; readonly code: string; readonly nowMs: number }): Promise<PlatformResult<SnapSignIn>> {

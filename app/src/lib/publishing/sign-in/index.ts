@@ -10,6 +10,7 @@ import { pinterestSignIn } from './pinterest';
 import { snapchatSignIn } from './snapchat';
 import { tiktokSignIn } from './tiktok';
 import type { HeldTokens, SignInOutcome, SignInPlatform, SignInProvider, Who } from './types';
+import { vimeoSignIn } from './vimeo';
 import { xSignIn } from './x';
 import { youtubeSignIn } from './youtube';
 
@@ -33,15 +34,17 @@ const PROVIDERS: Readonly<Record<SignInPlatform, SignInProvider>> = {
   snapchat: snapchatSignIn,
   x: xSignIn,
   pinterest: pinterestSignIn,
+  vimeo: vimeoSignIn,
 };
 
-export const SIGN_IN_PLATFORMS = ['youtube', 'tiktok', 'snapchat', 'x', 'pinterest'] as const satisfies readonly SignInPlatform[];
+export const SIGN_IN_PLATFORMS = ['youtube', 'tiktok', 'snapchat', 'x', 'pinterest', 'vimeo'] as const satisfies readonly SignInPlatform[];
 export const SIGN_IN_COOKIE = {
   youtube: 'uwu_youtube_state',
   tiktok: 'uwu_tiktok_state',
   snapchat: 'uwu_snapchat_state',
   x: 'uwu_x_state',
   pinterest: 'uwu_pinterest_state',
+  vimeo: 'uwu_vimeo_state',
 } as const satisfies Record<SignInPlatform, string>;
 /** The path a state cookie is sent on: its callback's, and no other. */
 export const SIGN_IN_PATH = {
@@ -50,6 +53,7 @@ export const SIGN_IN_PATH = {
   snapchat: '/auth/snapchat',
   x: '/auth/x',
   pinterest: '/auth/pinterest',
+  vimeo: '/auth/vimeo',
 } as const satisfies Record<SignInPlatform, string>;
 
 const CODE_MAX = 4096;
@@ -57,7 +61,7 @@ const CODE_MAX = 4096;
 /** Whether each platform's app is set up on this installation, so its sign-in can open. */
 export function signInAvailability(): Readonly<Record<SignInPlatform, boolean>> {
   const ready = (platform: SignInPlatform): boolean => PROVIDERS[platform].settings().ok;
-  return { youtube: ready('youtube'), tiktok: ready('tiktok'), snapchat: ready('snapchat'), x: ready('x'), pinterest: ready('pinterest') };
+  return { youtube: ready('youtube'), tiktok: ready('tiktok'), snapchat: ready('snapchat'), x: ready('x'), pinterest: ready('pinterest'), vimeo: ready('vimeo') };
 }
 
 /** Whether a platform is signed in to through its own OAuth (every platform but Meta's). */

@@ -13,7 +13,7 @@ import {
   xWeight,
   youtubeTagsChars,
 } from '@/lib/publishing/options/compose';
-import { FACEBOOK, INSTAGRAM, PINTEREST, SNAPCHAT, TIKTOK, X_POST, YOUTUBE, type TikTokPrivacy } from '@/lib/publishing/options/limits';
+import { FACEBOOK, INSTAGRAM, PINTEREST, SNAPCHAT, TIKTOK, VIMEO, X_POST, YOUTUBE, type TikTokPrivacy, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type {
   FacebookOptions,
   InstagramOptions,
@@ -22,6 +22,7 @@ import type {
   PublishWhen,
   SnapchatOptions,
   TikTokOptions,
+  VimeoOptions,
   XOptions,
   YouTubeOptions,
 } from '@/lib/publishing/options/types';
@@ -71,6 +72,7 @@ export type Draft = {
   readonly snapchat: SnapchatOptions;
   readonly x: XOptions;
   readonly pinterest: PinterestOptions;
+  readonly vimeo: VimeoOptions;
 };
 
 export function defaultFacebook(): FacebookOptions {
@@ -88,6 +90,11 @@ export function defaultYouTube(): YouTubeOptions {
 /** A Pin with no words yet, no board chosen, and no AI mark. */
 export function defaultPinterest(): PinterestOptions {
   return { title: '', description: '', hashtags: [], link: '', altText: '', aiModified: false, boards: {} };
+}
+
+/** A Vimeo video with no words yet: public, open to comments, and under no licence, as Vimeo's own upload starts. */
+export function defaultVimeo(): VimeoOptions {
+  return { name: '', description: '', view: 'anybody', comments: 'anybody', license: null };
 }
 
 /** A post anyone may reply to, with neither disclosure. */
@@ -296,6 +303,16 @@ export function pinterestProblem(options: PinterestOptions, context: PinContext)
   return over ? overLimit('Pinterest') : null;
 }
 
+/**
+ * Why a Vimeo video cannot be sent as it is, or null when it can: Vimeo asks for a title and holds both its fields, and
+ * `views` are the privacy views every Vimeo account turned on allows (Unlisted is for paid plans, `vimeo-views.ts`).
+ */
+export function vimeoProblem(options: VimeoOptions, views: readonly VimeoPrivacy[]): Problem | null {
+  if (options.name.trim() === '') return { key: 'pub.window.vimeoTitle' };
+  if (!views.includes(options.view)) return { key: 'pub.err.vimeoUnlisted' };
+  return options.name.trim().length > VIMEO.nameMax || options.description.length > VIMEO.descriptionMax ? overLimit('Vimeo') : null;
+}
+
 /** The TikTok options a post sends: its visibility as chosen, and what the disclosure says only while it is on. */
 function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOptions {
   return {
@@ -376,6 +393,8 @@ export function buildRequest(
     readonly hasCover: boolean;
     /** whether the window made a cover for a Pin (a Pin is refused without one) */
     readonly hasPinterestCover: boolean;
+    /** the privacy views every Vimeo account turned on allows, as read when the window opened */
+    readonly vimeoViews: readonly VimeoPrivacy[];
   },
 ): Built {
   const usable = new Map(context.accounts.filter((account) => !account.blocked).map((account) => [account.id, account]));
@@ -394,7 +413,8 @@ export function buildRequest(
     (on.has('tiktok') ? tiktokProblem(draft.tiktok) : null) ??
     (on.has('snapchat') ? snapchatProblem(draft.snapchat) : null) ??
     (on.has('x') ? xProblem(draft.x) : null) ??
-    (on.has('pinterest') ? pinterestProblem(draft.pinterest, pinContext) : null);
+    (on.has('pinterest') ? pinterestProblem(draft.pinterest, pinContext) : null) ??
+    (on.has('vimeo') ? vimeoProblem(draft.vimeo, context.vimeoViews) : null);
   if (problem) return { ok: false, ...problem };
 
   const when = whenOf(draft.when, context.nowMs);
@@ -407,5 +427,7 @@ export function buildRequest(
   const x = on.has('x') ? draft.x : null;
   // only the boards of the Pinterest accounts turned on are sent
   const pinterest = on.has('pinterest') ? { ...draft.pinterest, boards: Object.fromEntries(pinterestIds.map((id) => [id, draft.pinterest.boards[id] ?? ''])) } : null;
-  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat, x, pinterest } };
+  // like YouTube's, a Vimeo video for later is uploaded at its time with what was chosen (ADR-136)
+  const vimeo = on.has('vimeo') ? { ...draft.vimeo, name: draft.vimeo.name.trim() } : null;
+  return { ok: true, request: { runId: context.runId, clip: context.clip, accountIds, when, facebook, instagram, youtube, tiktok, snapchat, x, pinterest, vimeo } };
 }

@@ -83,8 +83,9 @@ const PUB_PAGE = 'a0000000-0000-4000-8000-000000000001';
 /**
  * Publishing (ADR-108, ADR-118): a Page and its Instagram account connected, a second Page whose sign-in Meta no
  * longer accepts, a YouTube channel just connected, TikTok not connected yet, and a Meta sign-in that left three
- * Pages to choose from, one the person cannot publish on, and a Snapchat public profile. Empty: nothing connected and
- * nothing waiting, and TikTok's and Snapchat's apps not set up on this installation.
+ * Pages to choose from, one the person cannot publish on, a Snapchat public profile, and X, Pinterest and Vimeo
+ * accounts. Empty: nothing connected and nothing waiting, and the apps of every platform but Meta and Google not set up
+ * on this installation.
  */
 function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
   if (empty) {
@@ -94,7 +95,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
         choice={null}
         outcome={null}
         signIn={null}
-        availability={{ meta: true, youtube: true, tiktok: false, snapchat: false, x: false, pinterest: false }}
+        availability={{ meta: true, youtube: true, tiktok: false, snapchat: false, x: false, pinterest: false, vimeo: false }}
         problem={null}
       />
     );
@@ -109,6 +110,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
         { id: 'a0000000-0000-4000-8000-000000000005', platform: 'snapchat', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
         { id: 'a0000000-0000-4000-8000-000000000006', platform: 'x', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
         { id: 'a0000000-0000-4000-8000-000000000007', platform: 'pinterest', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { id: 'a0000000-0000-4000-8000-000000000008', platform: 'vimeo', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
       ]}
       choice={[
         { id: '1111', name: 'Corner Shop', instagram: 'cornershop', canPublish: true },
@@ -117,7 +119,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
       ]}
       outcome="choose"
       signIn={{ platform: 'youtube', outcome: 'connected' }}
-      availability={{ meta: true, youtube: true, tiktok: true, snapchat: true, x: true, pinterest: true }}
+      availability={{ meta: true, youtube: true, tiktok: true, snapchat: true, x: true, pinterest: true, vimeo: true }}
       problem={null}
     />
   );

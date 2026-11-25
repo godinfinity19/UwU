@@ -94,6 +94,24 @@ export async function release(clip: ClipBytes): Promise<void> {
   await clip.body.cancel().catch(() => undefined);
 }
 
+/**
+ * The clip from byte `offset` on, read again from its start and the bytes before `offset` let pass unsent: an upload
+ * resumed where the platform stopped (Vimeo's tus). The engine's door has no ranges, so the bytes already sent are
+ * read once more and dropped on the way.
+ */
+export function fromOffset(clip: ClipBytes, offset: number): ClipBytes {
+  let skipped = 0;
+  const drop = new TransformStream<Uint8Array, Uint8Array>({
+    transform(piece, controller) {
+      const left = offset - skipped;
+      if (left <= 0) return controller.enqueue(piece);
+      skipped += Math.min(left, piece.byteLength);
+      if (piece.byteLength > left) controller.enqueue(piece.subarray(left));
+    },
+  });
+  return { body: clip.body.pipeThrough(drop), length: clip.length - offset };
+}
+
 /** Exactly `size` bytes from the pieces read so far, and the pieces left over after them (an upload sent in parts). */
 export function takeBytes(held: readonly Uint8Array[], size: number): { readonly chunk: Uint8Array; readonly rest: Uint8Array[] } {
   const chunk = new Uint8Array(size);
