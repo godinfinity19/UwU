@@ -917,12 +917,23 @@ function focusNow(page) {
 const TAB_STOPS = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 /** The most presses one direction is walked for: past both ends of a small dialog, up to the end of a long one. */
 const TAB_WALK_MAX = 6;
+/** Where the page keeps the count of Tab presses it heard while a dialog is walked (`tabEscapes`). */
+const TABS_HEARD = '__uiCheckTabsHeard';
+
+/** How many Tab presses the page has heard since `tabEscapes` began to count. @param {import('playwright-core').Page} page */
+function tabsHeard(page) {
+  return page.evaluate((key) => Number(Reflect.get(window, key) ?? 0), TABS_HEARD);
+}
 
 /**
  * Tab and Shift+Tab stay in the dialog on top, past both of its ends. A part of it the keyboard cannot reach (what
  * lies under a state that covers the window is inert, a row of tabs keeps one stop) must not let focus out to the
  * page behind: the walk starts where the dialog put focus, goes backwards past its first stop, then forwards past
  * its last. A panel that is not modal (the activity panel) hands Tab back to its button by design, and is not walked.
+ *
+ * And the page hears every press, counted on the window before anything of the page's own can stop it: a part that
+ * keeps the keyboard to itself is one where Escape never reaches the dialog. The browser's own video controls are
+ * such a part — focus walked into them, and the clip's window stopped answering Escape (`BUG-41`).
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string | null>} what went wrong, or null
  */
@@ -934,10 +945,20 @@ async function tabEscapes(page) {
     return [...top.querySelectorAll(selector)].filter((el) => !el.closest('[inert]') && el.getClientRects().length > 0).length;
   }, TAB_STOPS);
   if (stops === null) return null;
+  await page.evaluate((key) => {
+    if (Reflect.has(window, key)) return;
+    Reflect.set(window, key, 0);
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') Reflect.set(window, key, Number(Reflect.get(window, key)) + 1);
+    }, { capture: true });
+  }, TABS_HEARD);
   const presses = Math.min(stops + 1, TAB_WALK_MAX);
   for (const key of ['Shift+Tab', 'Tab']) {
     for (let i = 0; i < presses; i += 1) {
+      const heard = await tabsHeard(page);
+      const from = await focusNow(page);
       await page.keyboard.press(key);
+      if ((await tabsHeard(page)) === heard) return `${key} on ${from} never reached the page: that part keeps the keyboard to itself, and Escape pressed there cannot close the dialog`;
       const inside = await page.evaluate(() => {
         const open = document.querySelectorAll('[role="dialog"]');
         return Boolean(open[open.length - 1]?.contains(document.activeElement));

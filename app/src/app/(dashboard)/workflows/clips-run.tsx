@@ -20,6 +20,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 
+import { ClipVideo } from './clip-video';
 import type { ClipsRunView } from './clips-actions';
 import { curedBySetUp, failureOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
 import { ClipWent, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
@@ -312,7 +313,7 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
         </div>
       </div>
 
-      {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} file={file} /> : null}
+      {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} seconds={clip.seconds} file={file} /> : null}
       {publish !== null ? (
         <PublishDialog
           runId={runId}
@@ -378,25 +379,25 @@ function DownloadLink({ file, n, words = false }: { file: ClipFiles; n: number; 
  * A clip played in a window over the details, from its small copy: a tenth of the clip's weight, so it starts at
  * once and can be dragged through on an ordinary line, where the clip itself (60 MB and more) stalled. The window
  * says what it is showing, and the clip itself is one step away. Closed, nothing of it stays: the window's
- * content leaves the page, and the video stops with it. It answers Escape alone (`lib/dialog-stack.ts`).
+ * content leaves the page, and the video stops with it. It answers Escape alone (`lib/dialog-stack.ts`), from any
+ * of its controls: they are the product's own (`ClipVideo`, `BUG-41`). It plays with its sound at once, since the
+ * person pressed play to open it.
  */
-function ClipPlayer({ open, onClose, n, file }: { open: boolean; onClose: () => void; n: number; file: ClipFiles }) {
+function ClipPlayer({ open, onClose, n, seconds, file }: { open: boolean; onClose: () => void; n: number; seconds: number | null; file: ClipFiles }) {
   const t = useT();
   const [refused, setRefused] = useState(false);
   return (
     <Modal open={open} onClose={onClose} title={t('clips.clip.title', { n })} width={420}>
       <div className="flex flex-col items-center gap-3">
-        {/* its captions are part of the picture; the height leads and the width follows the clip's shape, never past the window */}
-        <video
+        {/* the clip's height leads and its width follows its shape, never past the window: the window, its timeline and
+            what is under it stay on the screen whole (20rem), and on a short screen the clip keeps 16rem of height */}
+        <ClipVideo
           src={file.preview}
           poster={file.poster}
-          controls
+          seconds={seconds}
           autoPlay
-          playsInline
-          preload="auto"
-          onError={() => setRefused(true)}
-          onLoadedData={() => setRefused(false)}
-          className="aspect-[9/16] h-[min(70vh,604px)] w-auto max-w-full rounded-in bg-ink-900"
+          onRefused={setRefused}
+          className="w-[min(100%,calc(max(16rem,min(604px,100dvh_-_20rem))*0.5625))]"
         />
         {refused ? (
           <p role="alert" className="text-xs text-critical-ink">

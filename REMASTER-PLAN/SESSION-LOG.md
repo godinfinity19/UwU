@@ -10881,3 +10881,118 @@ entries:
       The memory rule on GitHub Actions. Of the thirteen Deploy runs before this one, eleven passed the UI checks;
       1fd3777 stopped there on the import of ME-177, and the reason 4edd26f stopped there was not read.
 ```
+
+## 2026-11-24 · claude/clip-player-controls · A clip plays through controls of our own
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the clip's controls ourselves, as one component (ClipVideo) for the clip's player and the publish
+      window's preview, at the owner's word to fix the player before deploying again.
+    why: >-
+      No key pressed inside the browser's own video controls reaches the page, so no listener of ours could answer
+      Escape there; the preview already drew controls of its own, and two copies of one behaviour over the same clip
+      would drift apart.
+    evidence: >-
+      clip-video.tsx and clip-video-model.ts in 1f2051b; clip-preview.tsx now composes ClipVideo; ADR-134.
+  - kind: measurement
+    what: >-
+      Taught the UI gate's dialog walk to fail a Tab press the page does not hear, and ran it on the old build first.
+    why: >-
+      The old symptom, Escape not closing the player, failed only when the walk happened to end inside the native
+      controls; whether the page hears each press is the rule behind it, and it can fail every time.
+    evidence: >-
+      Dialogs group on the build with native controls, 62 checked in 241 seconds, 4 findings, all on watch a clip in
+      English and Arabic (Shift+Tab on video never reached the page, then Escape did not close it); 60 dialogs green.
+  - kind: decision
+    what: >-
+      The timeline and its clock run left to right in both languages.
+    why: >-
+      Material Design's bidirectionality guidance says media playback controls and their progress are not mirrored,
+      since they follow the direction of the media; Apple's guidance flips progress controls in general and names no
+      media rule, so the explicit rule won.
+    evidence: >-
+      m2.material.io design-bidirectionality and developer.apple.com right-to-left, read 2026-11-24. In Arabic the
+      right arrow moved the place from 4 to 5 seconds.
+  - kind: decision
+    what: >-
+      The timeline is the page's own range input, one second a step, its place in words, the length left out while
+      the person moves through it.
+    why: >-
+      WAI-ARIA's media seek slider example says the value in words and leaves the maximum out while it changes; BBC
+      GEL's video controls call a native range robust; the preview's old step of a tenth of a second needed hundreds
+      of presses to cross a clip.
+    evidence: >-
+      The APG media seek slider page and bbc.github.io gel video-controls, read 2026-11-24; two left arrows moved 12
+      to 10 seconds and the value read 10 seconds.
+  - kind: rejected
+    what: >-
+      A bar of controls laid over the bottom of the picture that hides when idle.
+    why: >-
+      A clip's captions are burned into its lower part, and hiding on idle fails touch and keyboard users.
+    evidence: >-
+      The captions every clip of the media service carries; ADR-134.
+  - kind: rejected
+    what: >-
+      A slider of our own with role slider, like SmoothUI's Scrubber listed on DesignBookmark.
+    why: >-
+      The APG warns that touch screen readers may not drive a custom slider, while a native range carries its keys
+      and gestures.
+    evidence: >-
+      smoothui.dev docs components scrubber and the warning on the APG media seek slider page, read 2026-11-24.
+  - kind: rejected
+    what: >-
+      Kokonut UI's Now Playing card, DesignBookmark's Glass player, as the starting design.
+    why: >-
+      It is a music card with a spinning disc to scrub, not the controls of a video.
+    evidence: >-
+      kokonutui.com docs cards liquid-glass-card, read 2026-11-24.
+  - kind: rejected
+    what: >-
+      Giving the player's window the fit height that glides.
+    why: >-
+      Its content changes height only when the refusal line appears, and the gliding box clips what passes its edge;
+      I did not want that near the download link's focus ring without measuring it.
+    evidence: >-
+      FitHeight.tsx sets overflow clip on its outer box.
+  - kind: measurement
+    what: >-
+      The controls rest while the publish window draws the strip of a clip's moments.
+    why: >-
+      A play pressed while the strip is drawn would move the video under the frames being drawn.
+    evidence: >-
+      Choosing A moment of the clip removed the preview's two buttons and marked the timeline aria-disabled from 50 to
+      about 500 milliseconds while Reading the clip showed, then both came back.
+  - kind: measurement
+    what: >-
+      After the fix the whole UI gate found nothing, and the dialogs group passed three times in a row.
+    why: >-
+      A flake is gone only when its cause is gone and the check that saw it passes again and again.
+    evidence: >-
+      Pages 584 in 408 s, contrast 292 in 317 s, motion 6, wide 6, dialogs 62 in 198 s, menus 4, sheets 4, no finding;
+      dialogs again in 201 s and 202 s, no finding; 176 files and 1740 tests; tsc, lint and no dead class.
+  - kind: mistake
+    what: >-
+      Ran check-dead-classes without the no-build flag while the gate's server was serving app .next, a fourth time.
+    why: >-
+      The trap is written in ISSUES section 3 and I did not search it for the script's name before running it, so the
+      build under the server was replaced without the ui.yml variables.
+    evidence: >-
+      ME-184 and W-110. No measurement was harmed: the red run had ended, and the server was stopped, rebuilt with the
+      variables and started again before the hand checks and the gate.
+  - kind: decision
+    what: >-
+      Corrected the product spec and the overview where they still said YouTube holds a video for later.
+    why: >-
+      ADR-129 moved YouTube's schedule to the control plane on 2026-11-21, and the two documents kept the old words.
+    evidence: >-
+      channels youtube.ts holds control-plane; docs PRD.md and MASTER_OVERVIEW.md.
+  - kind: decision
+    what: >-
+      Did not run the deploy; it waits for the owner's word for that run.
+    why: >-
+      Every Actions run needs his word, and the next deploy carries 69a0dd8 and this player together.
+    evidence: >-
+      The memory rule on GitHub Actions; production still runs afa8b58.
+```

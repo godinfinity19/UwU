@@ -1,14 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 
-import { cn } from '@/lib/cn';
-import { duration } from '@/lib/format';
 import { useT } from '@/lib/prefs';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 
+import { ClipVideo } from '../clip-video';
 import { coverFromVideo, seekTo } from './image';
 
 /**
@@ -17,11 +16,13 @@ import { coverFromVideo, seekTo } from './image';
  * The window's standing column: the clip's small copy at its own shape, played and stopped by a press, its sound
  * off until it is turned on, and the words of the account shown now laid over it where short-video platforms lay
  * them, so what is typed is seen on the picture as it is typed. Each platform draws its own buttons around a post;
- * none of them is imitated here, and the note under the clip says so.
+ * none of them is imitated here, and the note under the clip says so. The clip and its controls are the clip
+ * player's own (`ClipVideo`): the same buttons, timeline and keys as the window that plays a clip.
  *
  * It is also where a cover is seen and drawn: the cover step holds the clip on a moment (`hold`), asks for that
  * frame as a picture (`frame`) and for small pictures along the clip (`strip`), all from this one video, so the clip
- * is loaded once. A picture of the person's lies over the clip while it is the cover.
+ * is loaded once. A picture of the person's lies over the clip while it is the cover, and the clip's controls rest
+ * while a picture lies over it or its frames are being drawn.
  */
 
 /**
@@ -90,12 +91,7 @@ export function ClipPreview({
   ref?: Ref<PreviewHandle>;
 }) {
   const t = useT();
-  const seekId = useId();
   const video = useRef<HTMLVideoElement | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
-  const [at, setAt] = useState(0);
-  const [length, setLength] = useState<number | null>(seconds);
   const [reading, setReading] = useState(false);
 
   // one asker at a time: each job starts when the one before it has ended, however it ended
@@ -168,79 +164,12 @@ export function ClipPreview({
     if (picture) video.current?.pause();
   }, [picture]);
 
-  const toggle = (): void => {
-    const element = video.current;
-    if (!element) return;
-    if (element.paused) void element.play().catch(() => undefined);
-    else element.pause();
-  };
-
-  const total = length ?? 0;
   return (
     <figure className="flex w-full flex-col gap-2">
-      <div className="relative aspect-[9/16] w-full overflow-clip rounded-in bg-ink-900">
-        {src ? (
-          <video
-            ref={video}
-            src={src}
-            poster={poster}
-            muted={muted}
-            loop
-            playsInline
-            preload="auto"
-            tabIndex={-1}
-            aria-hidden
-            onClick={toggle}
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-            onTimeUpdate={(event) => setAt(event.currentTarget.currentTime)}
-            onSeeked={(event) => setAt(event.currentTarget.currentTime)}
-            onLoadedMetadata={(event) => {
-              const known = event.currentTarget.duration;
-              if (Number.isFinite(known)) setLength(known);
-            }}
-            className="peer absolute inset-0 size-full cursor-pointer object-cover"
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- reason: a still served as it is by the clips route; `/_next/image` returns the original file on Workers
-          <img src={poster} alt="" className="absolute inset-0 size-full object-cover" />
-        )}
+      <ClipVideo src={src} poster={poster} seconds={seconds} startMuted loop held={picture !== null || reading} badge={badge} videoRef={video} className="w-full">
         {picture ? (
           // eslint-disable-next-line @next/next/no-img-element -- reason: a picture the person picked, read from memory by its object address
           <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
-        ) : null}
-
-        {/* over the clip: a dark veil keeps white words readable on any frame */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/45 to-transparent" />
-        <div className="absolute inset-x-2 top-2 flex items-center justify-between gap-2">
-          {badge ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-ink-900">{badge}</span> : <span />}
-          {src && !picture ? (
-            <button
-              type="button"
-              onClick={() => setMuted((now) => !now)}
-              aria-label={muted ? t('pub.preview.unmute') : t('pub.preview.mute')}
-              aria-pressed={!muted}
-              className="grid size-8 place-items-center rounded-full bg-ink-900/60 text-white transition-[background-color,transform] duration-150 ease-brand hover:bg-ink-900/80 active:scale-[0.94]"
-            >
-              <Icon name={muted ? 'volume-off' : 'volume'} size={15} />
-            </button>
-          ) : null}
-        </div>
-
-        {src && !picture ? (
-          // in the middle, never over the whole clip: a control that covered the sound button would take its presses
-          // (a press anywhere on the clip itself plays and stops it too, for a pointer)
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={playing ? t('pub.preview.pause') : t('pub.preview.play')}
-            className={cn(
-              'peer-hover:opacity-100 absolute left-1/2 top-1/2 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-ink-900/60 text-white transition-[opacity,background-color] duration-200 ease-brand hover:bg-ink-900/80 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-              playing ? 'opacity-0' : 'opacity-100',
-            )}
-          >
-            <Icon name={playing ? 'pause' : 'play'} size={24} />
-          </button>
         ) : null}
 
         {overlay ? (
@@ -270,36 +199,8 @@ export function ClipPreview({
             {t('pub.f.cover.reading')}
           </p>
         ) : null}
-      </div>
-
-      {src ? (
-        <div className="flex items-center gap-2">
-          <label htmlFor={seekId} className="sr-only">
-            {t('pub.preview.seek')}
-          </label>
-          <input
-            id={seekId}
-            type="range"
-            min={0}
-            max={total}
-            step={0.1}
-            value={Math.min(at, total)}
-            disabled={total === 0 || picture !== null || reading}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              setAt(next);
-              if (video.current) video.current.currentTime = next;
-            }}
-            aria-valuetext={duration(at)}
-            className="h-5 min-w-0 flex-1 cursor-pointer accent-ink-900"
-          />
-          <span className="ltr-num shrink-0 font-mono text-mono-sm tabular-nums text-ink-600">
-            {duration(at)} / {duration(total)}
-          </span>
-        </div>
-      ) : (
-        <p className="text-xs text-ink-600">{t('pub.preview.still')}</p>
-      )}
+      </ClipVideo>
+      {src ? null : <p className="text-xs text-ink-600">{t('pub.preview.still')}</p>}
       {overlay ? <figcaption className="text-xs leading-relaxed text-ink-600">{t('pub.preview.note')}</figcaption> : null}
     </figure>
   );
