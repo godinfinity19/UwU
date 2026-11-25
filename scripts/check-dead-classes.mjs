@@ -65,14 +65,14 @@ const BUILD_DIR = join(CSS_DIR, '..', '..');
 const SETTINGS = ['tailwind.config.ts', 'postcss.config.mjs', 'package-lock.json']
   .map((f) => join(PROJECT, f));
 
-/** Nothing was checked: say why and exit 2, so a refusal is never read as a pass or as dead classes. */
+/** Nothing was checked: say why, and exit 2 so no one reads it as a pass or as a finding. */
 const refuse = (...why) => {
   console.error(['', ...why, ''].join('\n'));
   process.exit(2);
 };
-const quoted = (path) => (/\s/.test(path) ? `"${path}"` : path);
+const quote = (path) => (/\s/.test(path) ? `"${path}"` : path);
 const BUILD_FIRST = ['', 'Build, then run this again:',
-  `    npm --prefix ${quoted(PROJECT)} run build`, '    node scripts/check-dead-classes.mjs'];
+  `    npm --prefix ${quote(PROJECT)} run build`, '    node scripts/check-dead-classes.mjs'];
 
 /* Only prefixes that read from a REPLACED scale can die. `flex`, `grid`,
    `items-center` and friends are core utilities and are never at risk, so
@@ -113,9 +113,10 @@ const escapeSelector = (cls) =>
     .replace(/^(\d)(.)/, (_, digit, next) => `\\3${digit}${/[0-9a-f]/i.test(next) ? ' ' : ''}${next}`);
 
 if (process.argv.length > 2) {
-  refuse(`✖ check-dead-classes takes no arguments (given: ${process.argv.slice(2).join(' ')})`,
-    '  It never builds (ISSUES W-110): it reads the last build and refuses one older than what it is',
-    '  made from, so `--no-build` has nothing left to turn off. Nothing was checked.', ...BUILD_FIRST);
+  const given = process.argv.slice(2).join(' ');
+  refuse(`✖ check-dead-classes takes no arguments (given: ${given}) — nothing was checked.`,
+    '  It never builds (ISSUES W-110): it reads the last build and refuses one older than',
+    '  what it is made from, so `--no-build` has nothing left to turn off.', ...BUILD_FIRST);
 }
 
 /* Sources first: from the wrong folder every path below is missing too, and "no build" would send
@@ -134,20 +135,20 @@ if (missing.length > 0) {
 
 if (!existsSync(join(BUILD_DIR, 'BUILD_ID'))) {
   refuse(`✖ no finished production build in ${BUILD_DIR} — nothing was checked.`,
-    '  This check reads a build and never makes one (ISSUES W-110): a build made here would change',
-    '  under any server running from that folder. `next dev` and a build that stopped leave no BUILD_ID.',
-    ...BUILD_FIRST);
+    '  This check reads a build and never makes one (ISSUES W-110): a build made here would',
+    '  change under any server running from that folder. `next dev` and a build that stopped',
+    '  leave no BUILD_ID.', ...BUILD_FIRST);
 }
 const cssFiles = walk(CSS_DIR).filter((f) => f.endsWith('.css'));
 if (cssFiles.length === 0) {
   refuse(`✖ no stylesheet under ${CSS_DIR} — nothing was checked.`, ...BUILD_FIRST);
 }
 
-const modified = (file) => ({ file, at: statSync(file).mtimeMs });
+const readTime = (file) => ({ file, at: statSync(file).mtimeMs });
 /* The build is as old as the oldest stylesheet it wrote. Whatever changed after that, it never saw,
    and a class it never saw can pass: the false green this check exists to prevent. */
-const built = cssFiles.map(modified).reduce((a, b) => (b.at < a.at ? b : a));
-const changed = [...sources, ...SETTINGS].map(modified).reduce((a, b) => (b.at > a.at ? b : a));
+const built = cssFiles.map(readTime).reduce((a, b) => (b.at < a.at ? b : a));
+const changed = [...sources, ...SETTINGS].map(readTime).reduce((a, b) => (b.at > a.at ? b : a));
 if (changed.at > built.at) {
   refuse(`✖ the build in ${BUILD_DIR} is older than what it is made from — nothing was checked.`,
     '  A stale build can pass a class it never saw (ISSUES W-110).',
