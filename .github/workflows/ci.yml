@@ -142,6 +142,12 @@ jobs:
       - name: Batch skill tests
         run: npm run batch:test
 
+      # Node-only as well: the dead-class gate's own rules (it never builds, and it
+      # refuses a build older than its sources, ADR-137), on fixtures it writes to
+      # the temporary folder. The gate itself runs in `verify`, after the build.
+      - name: Dead-class gate tests
+        run: npm run dead-classes:test
+
       # Node-only as well: the egress acceptance tool's rules, parsers, meter and decision
       # (ADR-097), against local servers and recorded answers. Nothing here touches the network.
       - name: Egress acceptance tests
@@ -292,8 +298,8 @@ jobs:
       # spacing/fontSize/colors/borderRadius scales, so a class outside a
       # replaced scale emits ZERO CSS while typecheck, lint and build all stay
       # green (ADR-036). This script is the only thing that catches it.
-      # `--no-build` reuses the build from the step above. Without it the script
-      # runs `next build` again, which would double the slowest part of CI to
-      # produce byte-identical output.
+      # It reads the build from the step above and never makes one (ADR-137): a
+      # build older than anything its stylesheet is made from is refused, never
+      # checked, so the step must stay right after the build.
       - name: Dead classes
-        run: node scripts/check-dead-classes.mjs --no-build
+        run: node scripts/check-dead-classes.mjs

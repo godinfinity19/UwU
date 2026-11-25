@@ -350,7 +350,7 @@ Node **22** (`.nvmrc`), npm. From the repo root:
 | Type check · lint · unit tests | `npm run typecheck` · `npm run lint` · `npm test` (600 tests on 2026-10-27, per ROADMAP). CI runs the unit tests, the typecheck, lint, the build and the dead-class gate on every push; green on `3535091` |
 | Production build | `npm run build`, or the Worker bundle: `cd app && npm run cf:build` |
 | **UI gate** (ADR-076) | `cd app && npm run cf:build && npm run ui:check:worker`. It is a bash script: run it from **Git Bash**. It uses the installed Google Chrome and takes 20 to 40 minutes. One group: `UI_CHECK_ONLY=contrast` (also `pages`, `dialogs`, `menus`, `sheets`, `motion`) |
-| Dead Tailwind classes | `node scripts/check-dead-classes.mjs` (the only gate for classes outside the replaced scales) |
+| Dead Tailwind classes | after a build, from the root: `node scripts/check-dead-classes.mjs` (the only gate for classes outside the replaced scales; it never builds, and refuses a build older than its sources, ADR-137) |
 | Memory files | `npm run memory:strict` · `npm run memory:test` (it also runs as `pre-push`). On 2026-11-06 09:25 UTC: 0 failures, 1 warning (no graph in the worktree) |
 | Secrets in a commit | the `pre-commit` hook runs `gitleaks` and **fails closed** without it (`GITLEAKS_BIN=…` to point at it) |
 | Semgrep | `npm run scan:code:diff`, or leave it to CI |

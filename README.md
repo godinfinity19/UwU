@@ -40,14 +40,16 @@ same five on every push and pull request.
 
 ```bash
 cd app && npm test && npm run typecheck && npm run lint && npm run build
-node scripts/check-dead-classes.mjs        # from the repo root
+node scripts/check-dead-classes.mjs        # from the repo root, on the build above
 ```
 
 **The fifth one is not optional and is easy to skip.** `app/tailwind.config.ts`
 *replaces* Tailwind's `spacing`, `fontSize`, `colors`, `borderRadius` and
 `letterSpacing` scales, so a class outside a replaced scale emits **zero CSS**
 while `tsc`, `eslint` and `next build` all report success and the element renders
-unstyled. `check-dead-classes.mjs` is the only thing that catches it.
+unstyled. `check-dead-classes.mjs` is the only thing that catches it. It reads the
+last build and never makes one, and it refuses a build older than the sources it
+would be checking (ADR-137), so build first.
 
 ---
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * ══════════════════════════════════════════════════════════════════════════════
- *  Dead-class detector  →  copy to  scripts/check-dead-classes.mjs
+ *  Dead-class detector
  * ══════════════════════════════════════════════════════════════════════════════
  *
  * Fails if any Tailwind class used in the source emits no CSS.
@@ -16,14 +16,23 @@
  *     next build      → succeeds
  *     the element     → renders unstyled
  *
- * The legacy project has ZERO tests. This script is the only automated gate that
- * can catch the migration's primary failure mode. Run it at every phase gate.
+ * Nothing else sees it: this script is the only automated gate that does. Run it
+ * after every UI change, on a build of that change.
  *
  * ── usage ───────────────────────────────────────────────────────────────────
- *     node scripts/check-dead-classes.mjs              # builds, then checks
- *     node scripts/check-dead-classes.mjs --no-build   # reuse the last build
+ *     npm --prefix app run build             # or cf:build, or the UI gate's build
+ *     node scripts/check-dead-classes.mjs    # from the repo root, no arguments
+ *
+ * It reads the last build and never makes one (ISSUES W-110, ADR-137). It used to
+ * run `next build` unless told `--no-build`, into the `app/.next` that `next start`
+ * serves for the owner's preview and the UI gate; four times a session ran it bare
+ * and the build changed under a running server (ME-93, ME-101, ME-137, ME-184),
+ * while CI and Deploy always passed `--no-build`. A build it is handed can be
+ * stale, so it refuses one older than anything the stylesheet is made from.
  *
  * Exit 0 = no dead classes. Exit 1 = dead classes, listed with their files.
+ * Exit 2 = nothing was checked: an argument, no sources, no finished build, or a
+ *          build older than its sources, settings or lockfile. It says which.
  *
  * ── what it CANNOT catch ────────────────────────────────────────────────────
  * State these limits out loud rather than trusting the green tick:
@@ -40,14 +49,30 @@
  *     utilities; they are checked by looking at the page.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, extname } from 'node:path';
-import { execSync } from 'node:child_process';
+import { join, extname, dirname } from 'node:path';
 
-/* Adjust these two only if the repo layout moves. Defaults match the legacy
-   monorepo: the Next project at <repo>/app, sources under <repo>/app/src. */
+/* Adjust these two only if the repo layout moves, or to check a build made in a copy
+   (ISSUES §3). Defaults: the Next project at <repo>/app, sources under <repo>/app/src. */
 const SRC = process.env.DC_SRC ?? 'app/src';
 const CSS_DIR = process.env.DC_CSS ?? 'app/.next/static/css';
-const BUILD_CMD = process.env.DC_BUILD ?? 'npm --prefix app run build';
+const PROJECT = dirname(SRC);
+/* Next writes the stylesheets to `<distDir>/static/css` and `BUILD_ID` to `<distDir>` last of all;
+   `next build` and `next dev` both empty `<distDir>` first, so a folder without a BUILD_ID holds a
+   dev server's output or a build that stopped. */
+const BUILD_DIR = join(CSS_DIR, '..', '..');
+/* What the stylesheet is made from besides the sources: Tailwind's settings, PostCSS's, and the
+   lockfile that pins Tailwind's version. */
+const SETTINGS = ['tailwind.config.ts', 'postcss.config.mjs', 'package-lock.json']
+  .map((f) => join(PROJECT, f));
+
+/** Nothing was checked: say why and exit 2, so a refusal is never read as a pass or as dead classes. */
+const refuse = (...why) => {
+  console.error(['', ...why, ''].join('\n'));
+  process.exit(2);
+};
+const quoted = (path) => (/\s/.test(path) ? `"${path}"` : path);
+const BUILD_FIRST = ['', 'Build, then run this again:',
+  `    npm --prefix ${quoted(PROJECT)} run build`, '    node scripts/check-dead-classes.mjs'];
 
 /* Only prefixes that read from a REPLACED scale can die. `flex`, `grid`,
    `items-center` and friends are core utilities and are never at risk, so
@@ -87,16 +112,50 @@ const escapeSelector = (cls) =>
     // space that ends an escape is kept only where the next character could be read as part of it
     .replace(/^(\d)(.)/, (_, digit, next) => `\\3${digit}${/[0-9a-f]/i.test(next) ? ' ' : ''}${next}`);
 
-if (!process.argv.includes('--no-build')) {
-  console.log(`building — ${BUILD_CMD}`);
-  execSync(BUILD_CMD, { stdio: 'inherit' });
+if (process.argv.length > 2) {
+  refuse(`✖ check-dead-classes takes no arguments (given: ${process.argv.slice(2).join(' ')})`,
+    '  It never builds (ISSUES W-110): it reads the last build and refuses one older than what it is',
+    '  made from, so `--no-build` has nothing left to turn off. Nothing was checked.', ...BUILD_FIRST);
 }
 
+/* Sources first: from the wrong folder every path below is missing too, and "no build" would send
+   whoever ran it to build for nothing. */
+const sources = walk(SRC);
+if (sources.length === 0) {
+  refuse(`✖ no source file under ${SRC} — nothing was checked.`,
+    '  Run this from the repository root, or point DC_SRC at the sources of the build in DC_CSS.');
+}
+const missing = SETTINGS.filter((f) => !existsSync(f));
+if (missing.length > 0) {
+  refuse(`✖ ${missing.join(', ')} not found — nothing was checked.`,
+    '  The stylesheet is made from it, so the build has to be newer than it.',
+    '  If it moved, update SETTINGS above.');
+}
+
+if (!existsSync(join(BUILD_DIR, 'BUILD_ID'))) {
+  refuse(`✖ no finished production build in ${BUILD_DIR} — nothing was checked.`,
+    '  This check reads a build and never makes one (ISSUES W-110): a build made here would change',
+    '  under any server running from that folder. `next dev` and a build that stopped leave no BUILD_ID.',
+    ...BUILD_FIRST);
+}
 const cssFiles = walk(CSS_DIR).filter((f) => f.endsWith('.css'));
 if (cssFiles.length === 0) {
-  console.error(`✖ no stylesheet found under ${CSS_DIR} — did the build run?`);
-  process.exit(1);
+  refuse(`✖ no stylesheet under ${CSS_DIR} — nothing was checked.`, ...BUILD_FIRST);
 }
+
+const modified = (file) => ({ file, at: statSync(file).mtimeMs });
+/* The build is as old as the oldest stylesheet it wrote. Whatever changed after that, it never saw,
+   and a class it never saw can pass: the false green this check exists to prevent. */
+const built = cssFiles.map(modified).reduce((a, b) => (b.at < a.at ? b : a));
+const changed = [...sources, ...SETTINGS].map(modified).reduce((a, b) => (b.at > a.at ? b : a));
+if (changed.at > built.at) {
+  refuse(`✖ the build in ${BUILD_DIR} is older than what it is made from — nothing was checked.`,
+    '  A stale build can pass a class it never saw (ISSUES W-110).',
+    `    built          ${new Date(built.at).toISOString()}  ${built.file}`,
+    `    changed since  ${new Date(changed.at).toISOString()}  ${changed.file}`,
+    ...BUILD_FIRST);
+}
+
 const css = cssFiles.map((f) => readFileSync(f, 'utf8')).join('');
 
 /**
@@ -118,7 +177,7 @@ const stripComments = (s) =>
 const isTestFile = (f) => /\.test\.tsx?$/.test(f);
 
 const found = new Map();
-for (const file of walk(SRC).filter((f) => ['.ts', '.tsx'].includes(extname(f)) && !isTestFile(f))) {
+for (const file of sources.filter((f) => ['.ts', '.tsx'].includes(extname(f)) && !isTestFile(f))) {
   const src = stripComments(readFileSync(file, 'utf8'));
   /* every string literal, not just `className="…"` — this is what catches cn(),
      clsx(), template literals, ternaries and module-level class constants */

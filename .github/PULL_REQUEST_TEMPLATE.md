@@ -17,10 +17,11 @@ verification; `npm run typecheck && npm run build` passing is.
 - [ ] `npm run typecheck`
 - [ ] `npm run lint`
 - [ ] `npm run build`
-- [ ] `node scripts/check-dead-classes.mjs` — **required for any UI change.**
+- [ ] `node scripts/check-dead-classes.mjs` on the build above — **required for any UI change.**
       `tailwind.config.ts` replaces Tailwind's scales, so a class outside a
       replaced scale emits zero CSS while typecheck, lint and build all stay
-      green (ADR-036). This script is the only gate that catches it.
+      green (ADR-036). This script is the only gate that catches it. It never
+      builds, and it refuses a build older than its sources (ADR-137).
 
 ## Secrets
 
