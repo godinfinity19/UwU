@@ -32,7 +32,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            it wears six platforms in turn (src/lib/platforms/brand.ts, src/components/platforms/,
                            ADR-116), its pictures Blender renders from app/scripts/lts-art/ with the logo laid
                            on a plate the render measured (lts-art.json);
-                           publishing/ is the platforms grid with a manage window per connected platform;
+                           publishing/ is the platforms grid with a manage window per connected platform, 13
+                           platforms, each drawn by PlatformLogo from its themed file (brand.ts), its owner's
+                           mark (src/lib/platforms/marks.ts, ADR-135) or its initial until its file comes;
                            the first-open tour of a workflow's page is one component, src/components/tour/
     api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105)
     api/clips/[run]/picture  the picture of the run's video, read by the control plane (ADR-114)
