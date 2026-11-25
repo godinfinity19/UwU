@@ -11123,3 +11123,101 @@ entries:
     evidence: >-
       git switch -c claude/integrations-catalogue from c1b3ca8; production still runs afa8b58.
 ```
+
+## 2026-11-25 · claude/integrations-catalogue · Vimeo, the eighth platform a clip can go to
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the Vimeo channel behind ADR-118's seam, its sign-in a provider, at the owner's word.
+    why: >-
+      He approved the privacy line and the channel in one sentence; the seam makes a platform a channel, its schema,
+      its sign-in, its panel and its review line, with no branch on the platform anywhere else.
+    evidence: >-
+      ADR-136; CHANNELS.vimeo and PROVIDERS.vimeo; commit e7fa424.
+  - kind: decision
+    what: >-
+      Gave a lasting token a type of its own (LastingTokens) beside RenewableTokens instead of making every token
+      field nullable.
+    why: >-
+      Widening the one token type made the Pinterest and TikTok renewals fail to type-check, because a renewal needs
+      an end and a refresh token; a union keeps them non-null wherever they exist.
+    evidence: >-
+      tsc errors at pinterest/oauth.ts line 93 and tiktok/oauth.ts line 113 before the split, none after.
+  - kind: decision
+    what: >-
+      Read the account's room, its quota and its plan, in one call to /me before the clip is opened.
+    why: >-
+      The owner's rule is that a send a platform will refuse never happens; one read answers both questions and
+      spends one of a free account's 25 requests a minute.
+    evidence: >-
+      readVimeoRoom; the publisher test that an unlisted video on a free plan opens no clip and creates nothing.
+  - kind: mistake
+    what: >-
+      Wrote into the register that a free Vimeo account can unlist a video, from a search engine's summary.
+    why: >-
+      The summary said the evidence pointed to yes; Vimeo's own help page says Unlisted is available with paid plans.
+      Opening the page before the commit turned the error into a plan check in the server and the window.
+    evidence: >-
+      ISSUES ME-186; help.vimeo.com article 12426199699985, read in the browser pane.
+  - kind: mistake
+    what: >-
+      Copied a value from ctx_read's output into a test, and the value was its redaction mark.
+    why: >-
+      ctx_read hides values that look like secrets, so an exact string meant for code or an edit has to be read with
+      Read first.
+    evidence: >-
+      ISSUES ME-185; vimeo.test.ts uses vimeo-app-words, and the edit to sign-in.test.ts was redone on the real text.
+  - kind: rejected
+    what: >-
+      A list of Vimeo's paid plans to decide who may unlist a video.
+    why: >-
+      Vimeo names twenty plans and adds more; its two free names, free and the legacy basic, are the stable fact, and
+      its rate-limit page gives both the same 25 requests a minute.
+    evidence: >-
+      developer.vimeo.com membership reference and the rate-limiting guide, tables 1 and 2.
+  - kind: rejected
+    what: >-
+      The delete scope, to clean a Vimeo placeholder whose file did not arrive.
+    why: >-
+      Publishing never needs to delete, and least privilege is what Google's review taught (ADR-129); the server's log
+      names the placeholder instead, and W-137 asks the first live upload to measure it.
+    evidence: >-
+      VIMEO_SCOPES are public, private, upload and edit.
+  - kind: rejected
+    what: >-
+      A password as one of Vimeo's privacy choices.
+    why: >-
+      The password would travel through the control plane and be kept with a scheduled publication; Vimeo also offers
+      it only on paid plans.
+    evidence: >-
+      VIMEO_PRIVACY in options/limits.ts and its comment; the help page's list of privacy settings.
+  - kind: decision
+    what: >-
+      Made the design preview's Vimeo account a free plan.
+    why: >-
+      The UI gate then measures the greyed Unlisted and its reason, the face a real free account sees, in both
+      languages.
+    evidence: >-
+      VIMEO_VIEWS in clips-preview.tsx; seen by hand at 800 by 600 in the preview pane; the dialogs group went from 62
+      to 64 checks.
+  - kind: measurement
+    what: >-
+      Gates on the change.
+    why: >-
+      A chapter closes on measured results, not on the edit.
+    evidence: >-
+      Full suite 180 files and 1804 tests; npm run typecheck exit 0; next lint clean; no dead class on the gate's own
+      build (--no-build); memory-check green; the whole UI gate 960 checks with no finding (pages 584, contrast 292,
+      motion 6, wide 6, dialogs 64, menus 4, sheets 4).
+  - kind: measurement
+    what: >-
+      The graph after the change shows only the edges that were meant.
+    why: >-
+      An unintended edge is coupling that leaked in; this graph holds no hyperedges, so the new nodes' neighbourhoods
+      were read instead.
+    evidence: >-
+      graphify explain shows lib/vimeo/videos.ts imported only by channels/vimeo.ts, lib/vimeo/oauth.ts only by
+      sign-in/vimeo.ts, and the client file vimeo-views.ts importing nothing server-only; every edge EXTRACTED.
+```
