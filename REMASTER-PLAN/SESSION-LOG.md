@@ -11221,3 +11221,59 @@ entries:
       graphify explain shows lib/vimeo/videos.ts imported only by channels/vimeo.ts, lib/vimeo/oauth.ts only by
       sign-in/vimeo.ts, and the client file vimeo-views.ts importing nothing server-only; every edge EXTRACTED.
 ```
+
+## 2026-11-25 · claude/records-2133306-deploy · merged, and a deploy GitHub would not start
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Merged pull request 63 into main, then pointed pull request 64 at main and merged it, both as merge commits.
+    why: >-
+      The owner said merge and deploy, in that order; the repository merges with merge commits, and with branches
+      kept after a merge GitHub does not retarget a stacked pull request by itself.
+    evidence: >-
+      7133a36 Merge pull request 63; 2133306 Merge pull request 64; pull request 64 showed its own four commits once
+      based on main, mergeable and clean.
+  - kind: measurement
+    what: >-
+      The Deploy run on 2133306 never started its job.
+    why: >-
+      GitHub refused it for the account's billing, so no gate ran and nothing shipped; production still runs afa8b58.
+    evidence: >-
+      Run 45603565266 failed in 3 seconds with the annotation that recent account payments have failed or the
+      spending limit needs to be increased; /api/health still answers commit afa8b58.
+  - kind: rejected
+    what: >-
+      Deploying from this machine instead.
+    why: >-
+      OpenNext bakes the local env files into the bundle (SEC-48), the wrangler gate refuses a production deploy off a
+      GitHub runner (ADR-101), and production publishes only through the Deploy workflow.
+    evidence: >-
+      CLAUDE.md, the hosting notes; app/scripts/wrangler-gate.mjs.
+  - kind: rejected
+    what: >-
+      Widening the gh token with the user scope to read the account's billing.
+    why: >-
+      The token and the billing are the owner's; reading would only tell a failed payment from a spent limit, and both
+      are fixed on his billing page.
+    evidence: >-
+      gh api for the user's Actions billing answered 404 and asked for the user scope.
+  - kind: decision
+    what: >-
+      Left migration 0027 off production and asked the owner for his word.
+    why: >-
+      Every migration so far reached production at his explicit word, and the deploy is safe without it, since no
+      Vimeo account can be connected before its two Worker secrets exist.
+    evidence: >-
+      CHANGELOG entries for 0023 to 0026; vimeoSettings() needs VIMEO_CLIENT_ID and VIMEO_CLIENT_SECRET.
+  - kind: decision
+    what: >-
+      Recorded the refused deploy on a records branch, as the stopped deploy of 69a0dd8 was.
+    why: >-
+      What blocks every deploy belongs in the register today (INF-34), with the owner's steps beside it (OWNER_TASKS
+      d-57), and records reach main through a pull request.
+    evidence: >-
+      Pull request 62 was the records of the 69a0dd8 deploy; GitHub's runner pricing page gives a Linux minute at
+      $0.006, used for the estimate in d-57.
+```
