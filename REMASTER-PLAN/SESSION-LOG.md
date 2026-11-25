@@ -11356,3 +11356,102 @@ entries:
     evidence: >-
       ISSUES CL-146 and INF-19; OWNER_TASKS d-57 marked done.
 ```
+
+## 2026-11-25 · UwU/objective-curran-f39d21 · the dead-class check never builds (W-110)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Took the task from the session's title and ISSUES W-110, because the message that started the session was lost to
+      an interruption.
+    why: >-
+      The transcript holds only the interruption, and the main session's transcript shows its tool calls without their
+      arguments; the title names W-110, and its row names a way out precise enough to build from.
+    evidence: >-
+      Session title naming W-110; the transcript's first user line is the interruption notice; ISSUES W-110.
+  - kind: measurement
+    what: >-
+      Read in Next 15.5's build code that next build and next dev empty the dist folder except its cache, and that next
+      build writes BUILD_ID near its end.
+    why: >-
+      The check needs a sign that a finished production build is there; a BUILD_ID that dev and a stopped build both
+      leave missing is that sign.
+    evidence: >-
+      next/dist/build/index.js, recursiveDelete of the dist folder under cleanDistDir and writeBuildId near the end;
+      server/dev/hot-reloader-webpack.js, the same delete when dev starts.
+  - kind: decision
+    what: >-
+      The script never builds and takes no arguments; an old --no-build is refused with the reason.
+    why: >-
+      CI and the deploy always passed --no-build, so the build only ever served hand runs, the one place it rewrote a
+      folder a server was serving; a flag left to do nothing would keep saying the script builds without it.
+    evidence: >-
+      ci.yml and deploy.yml before the change; ME-93, ME-101, ME-137, ME-184.
+  - kind: decision
+    what: >-
+      A build's age is its oldest stylesheet's time, compared with every file under app/src, the Tailwind and PostCSS
+      configs and the lockfile.
+    why: >-
+      BUILD_ID is written after the stylesheets, so a source saved mid-build would pass against it; PostCSS's chain and
+      the Tailwind version pinned in the lockfile change the stylesheet as surely as the Tailwind config, which the W-110
+      row had left out.
+    evidence: >-
+      scripts/check-dead-classes.mjs, SETTINGS and the built and changed comparison; ADR-137.
+  - kind: rejected
+    what: >-
+      Counting every file in app/ as an input of the build.
+    why: >-
+      The build itself writes there, so every check would refuse right after the build it was meant to read.
+    evidence: >-
+      Two real builds on the owner's PC, akhbar and fervent-haibt; in each build window the only files written outside
+      .next were tsconfig.tsbuildinfo and worker/worker-configuration.d.ts.
+  - kind: rejected
+    what: >-
+      Keeping the build and refusing it only while a server listens.
+    why: >-
+      A port says nothing about who reads the folder, and the owner's preview may be on any port.
+    evidence: >-
+      ADR-137, alternatives considered.
+  - kind: measurement
+    what: >-
+      Ten tests at the command's seam, each red before its code, then all ten green.
+    why: >-
+      The command is the interface CI, the deploy and a person use; before the fix a build older than the Tailwind config
+      came back with no dead class, the false green the row warned of.
+    evidence: >-
+      node --test scripts/check-dead-classes.test.mjs; the first red was exit 1 from the old script's own npm build in a
+      fixture, and the three settings tests exited 0 before the fix.
+  - kind: measurement
+    what: >-
+      Ran the new script read-only on three real builds on the owner's PC.
+    why: >-
+      Fixtures prove the rules; real minified stylesheets and real file times prove the rules fit what Next writes.
+    evidence: >-
+      akhbar passed with 469 classes and none dead; fervent-haibt was refused, its package-lock.json changed 16 minutes
+      after the build; the main checkout's build, newer than all its inputs, passed.
+  - kind: decision
+    what: >-
+      Checked the sources before the build, so a run from the wrong folder says so.
+    why: >-
+      From inside app/ every default path is missing, and a refusal for a missing build would send the person to build
+      for nothing.
+    evidence: >-
+      Running ../scripts/check-dead-classes.mjs from app/ prints that no source file is under app/src.
+  - kind: deviation
+    what: >-
+      Reverted the edit to app/src/components/vendor/README.md and filed the reason as W-138 instead of fixing the filter.
+    why: >-
+      The deploy runs its UI checks for any non-test file under app/, so one doc line would cost the next deploy about 35
+      Actions minutes; the filter is outside this task, so it is written down for a session of its own.
+    evidence: >-
+      deploy.yml, the changed-files grep that drops only tests; no .md file is imported under app/src or app/scripts.
+  - kind: mistake
+    what: >-
+      Broke the script with a line-wrapping edit after the tests were green, leaving an extra closing brace.
+    why: >-
+      The replaced range ended before the original closing line while the new text supplied its own; the next test run
+      caught it, all ten red, before any commit.
+    evidence: >-
+      ISSUES ME-187.
+```

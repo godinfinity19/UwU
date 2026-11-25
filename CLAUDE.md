@@ -500,7 +500,8 @@ Single-context: `GLOSSARY.md`, domain ADRs in `docs/adr/`, architectural ADRs in
   `fontSize`, so bridging the colour silently kills the size everywhere) and `ink` (old `--ink` was a
   hairline, new `ink` is text — that one renders **wrong**, not blank).
 - **⚠️ A class outside a replaced scale emits ZERO CSS while `tsc`, `lint` and `build` all stay green.**
-  `node scripts/check-dead-classes.mjs` is the ONLY gate that catches it. Run it on every UI change.
+  `node scripts/check-dead-classes.mjs` is the ONLY gate that catches it. Run it on every UI change, from the root,
+  after a build of that change: it never builds, and it refuses a build older than its sources (ADR-137).
 - **Materials:** `.card` (white, 1px `ink-150` hairline, `rounded-card`) · `.card-static` · `.eyebrow` ·
   `.rule-dotted` (row separator inside a card — a card is already a box; boxing rows inside it turns a
   dashboard into a filing cabinet) · `.on-ink` (white-on-ink subtree) · `.hatch` / `.hatch-lt` /
