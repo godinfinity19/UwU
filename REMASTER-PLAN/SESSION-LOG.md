@@ -11316,3 +11316,43 @@ entries:
       Three notices, each from before: leaked password protection (W-125, a Pro feature), the six helper functions left
       to authenticated by 0026 (CL-136), and server-only tables with no policy, by design.
 ```
+
+## 2026-11-25 · claude/records-caba498-deploy · production runs caba498
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Ran one deploy of main at caba498 after the owner said the billing was fixed and to deploy.
+    why: >-
+      His word covers that one run; main held the code of pull requests 63 and 64 and the records since.
+    evidence: >-
+      gh workflow run deploy.yml with confirm=deploy; run 45613161749 on caba498.
+  - kind: measurement
+    what: >-
+      The job started this time and every gate passed, then the deploy step ended red on the routes.
+    why: >-
+      The billing block was gone; the routes failure is the known one, a token without Workers Routes edit on the zone.
+    evidence: >-
+      Steps 1 to 23 succeeded, the UI checks on the Worker included; step 24 uploaded the Worker and its triggers, then
+      the routes call answered no access to the specified resource; the deploys of 72db9f4 and afa8b58 ended the same
+      way.
+  - kind: measurement
+    what: >-
+      Ran the skipped Smoke by hand with the workflow's own commands, and it passed.
+    why: >-
+      INF-19 asks for the Smoke by hand after every deploy, since a red routes step skips it and a broken deploy would
+      look the same as a sound one.
+    evidence: >-
+      /api/health on both hosts answers caba498; the site 200 without X-Robots-Tag; robots.txt names the sitemap; the
+      dashboard carries noindex; www redirects with 301; the clips route answers 401 to a stranger; Vimeo's callback
+      without its state goes back to /publishing with vimeo=failed.
+  - kind: decision
+    what: >-
+      Closed INF-34 as CL-146 and added the run to INF-19's list, without touching the token.
+    why: >-
+      The billing fix was the owner's and it worked; the routes permission stays his step (d-39), and a token is never
+      changed from here.
+    evidence: >-
+      ISSUES CL-146 and INF-19; OWNER_TASKS d-57 marked done.
+```
