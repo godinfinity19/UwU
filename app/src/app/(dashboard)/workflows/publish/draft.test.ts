@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { VIMEO_PRIVACY, type VimeoPrivacy } from '@/lib/publishing/options/limits';
+
 import {
   AB_DURATIONS,
   addTag,
@@ -9,6 +11,7 @@ import {
   defaultPinterest,
   defaultSnapchat,
   defaultTikTok,
+  defaultVimeo,
   defaultX,
   defaultYouTube,
   facebookCount,
@@ -55,11 +58,17 @@ const draft = (overrides: Partial<Draft> = {}): Draft => ({
   snapchat: { ...defaultSnapchat('en'), description: 'New in the shop' },
   x: { ...defaultX(), text: 'New in the shop' },
   pinterest: { ...defaultPinterest(), title: 'New in the shop' },
+  vimeo: { ...defaultVimeo(), name: 'New in the shop' },
   ...overrides,
 });
 
-const build = (value: Draft, accounts: readonly DraftAccount[] = [PAGE, INSTAGRAM], hasCover = false, hasPinterestCover = true) =>
-  buildRequest(value, { runId: RUN, clip: 2, accounts, nowMs: NOW, hasCover, hasPinterestCover });
+const build = (
+  value: Draft,
+  accounts: readonly DraftAccount[] = [PAGE, INSTAGRAM],
+  hasCover = false,
+  hasPinterestCover = true,
+  vimeoViews: readonly VimeoPrivacy[] = VIMEO_PRIVACY,
+) => buildRequest(value, { runId: RUN, clip: 2, accounts, nowMs: NOW, hasCover, hasPinterestCover, vimeoViews });
 
 describe('addTag', () => {
   it('adds a hashtag as typed, without its mark, once, whatever its case', () => {
@@ -342,5 +351,41 @@ describe('buildRequest for Pinterest', () => {
     expect(sent.ok && sent.request.pinterest?.boards).toEqual({ [PIN.id]: '1' });
     const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
     expect(pageOnly.ok && pageOnly.request.pinterest).toBeNull();
+  });
+});
+
+describe('buildRequest for Vimeo (ADR-136)', () => {
+  const VIDEO: DraftAccount = { id: 'a0000000-0000-4000-8000-000000000009', platform: 'vimeo', name: 'Corner Shop', blocked: null };
+  const all = [PAGE, INSTAGRAM, VIDEO];
+  const overLimit = { ok: false, key: 'pub.window.overLimit', params: { platform: 'Vimeo' } };
+
+  it('starts as a public video anyone may comment on, under no licence', () => {
+    expect(defaultVimeo()).toEqual({ name: '', description: '', view: 'anybody', comments: 'anybody', license: null });
+  });
+
+  it('asks for a title, and holds the title to 128 characters and the description to 5,000', () => {
+    expect(build(draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: '   ' } }), all)).toEqual({ ok: false, key: 'pub.window.vimeoTitle' });
+    expect(build(draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: 'a'.repeat(129) } }), all)).toEqual(overLimit);
+    expect(build(draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: 'Fresh', description: 'a'.repeat(5001) } }), all)).toEqual(overLimit);
+  });
+
+  it('sends Vimeo’s options, the title trimmed, only when a Vimeo account is turned on', () => {
+    const sent = build(draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: '  Fresh  ', view: 'unlisted', license: 'by-sa' } }), all);
+    expect(sent.ok && sent.request.vimeo).toEqual({ name: 'Fresh', description: '', view: 'unlisted', comments: 'anybody', license: 'by-sa' });
+    const pageOnly = build(draft({ chosen: [PAGE.id] }), all);
+    expect(pageOnly.ok && pageOnly.request.vimeo).toBeNull();
+  });
+
+  it('refuses an unlisted video when a Vimeo account turned on is on a free plan', () => {
+    const unlisted = draft({ chosen: [VIDEO.id], vimeo: { ...defaultVimeo(), name: 'Fresh', view: 'unlisted' } });
+    expect(build(unlisted, all, false, true, ['anybody', 'nobody'])).toEqual({ ok: false, key: 'pub.err.vimeoUnlisted' });
+    expect(build(unlisted, all).ok).toBe(true);
+  });
+
+  it('sends a video for later with what was chosen, for the control plane to upload at its time', () => {
+    const later = { mode: 'schedule' as const, local: asTyped(NOW + 60 * 60_000) };
+    const sent = build(draft({ chosen: [VIDEO.id], when: later, vimeo: { ...defaultVimeo(), name: 'Fresh', view: 'nobody' } }), all);
+    expect(sent.ok && sent.request.when.mode).toBe('schedule');
+    expect(sent.ok && sent.request.vimeo?.view).toBe('nobody');
   });
 });

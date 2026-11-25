@@ -70,7 +70,7 @@ export function pressGate(): PressGate {
   };
 }
 
-const NOBODY = { facebook: null, instagram: null, youtube: null, tiktok: null, snapchat: null, x: null, pinterest: null } as const;
+const NOBODY = { facebook: null, instagram: null, youtube: null, tiktok: null, snapchat: null, x: null, pinterest: null, vimeo: null } as const;
 
 /** Each platform's own part of a request, typed over every platform an account can be kept for. */
 const OWN: { readonly [P in PublishingPlatform]: (request: PublishRequest, accountId: string) => Partial<PublishRequest> } = {
@@ -85,6 +85,7 @@ const OWN: { readonly [P in PublishingPlatform]: (request: PublishRequest, accou
     const board = request.pinterest?.boards[accountId];
     return { pinterest: request.pinterest ? { ...request.pinterest, boards: board ? { [accountId]: board } : {} } : null };
   },
+  vimeo: (request) => ({ vimeo: request.vimeo }),
 };
 
 export type AccountRequest = { readonly accountId: string; readonly platform: PublishingPlatform; readonly request: PublishRequest };

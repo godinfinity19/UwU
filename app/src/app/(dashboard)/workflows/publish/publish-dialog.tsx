@@ -32,6 +32,7 @@ import {
   defaultPinterest,
   defaultSnapchat,
   defaultTikTok,
+  defaultVimeo,
   defaultX,
   defaultYouTube,
   finishedInApp,
@@ -53,6 +54,8 @@ import { STEPS, Stepper, type StepId } from './stepper';
 import { useCreators, withCreator } from './tiktok-creator';
 import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
 import { AccountHeader, LockedView, OffNote } from './views';
+import { VimeoAdvanced, VimeoWords } from './vimeo-panel';
+import { viewsAllowed, withVimeoViews } from './vimeo-views';
 import { XAdvanced, XWords } from './x-panel';
 import { YouTubeAdvanced, YouTubeWords } from './youtube-panel';
 
@@ -135,10 +138,13 @@ export function PublishDialog({
   const gate = useRef(pressGate());
   const creatorOf = useCreators(given, publishing.creator);
   const boardsOf = useAccountReads(given, 'pinterest', publishing.boards);
+  const vimeoViewsOf = useAccountReads(given, 'vimeo', publishing.vimeoViews);
   const mentions = useMentions(publishing.mentions);
-  // a TikTok account whose settings say the clip cannot go there, or a Pinterest account whose boards could not be
-  // read, is offered as blocked, with why
-  const accounts = given.map((account) => withBoards(withCreator(account, creatorOf(account.id), seconds), boardsOf(account.id)));
+  // a TikTok account whose settings say the clip cannot go there, or a Pinterest or Vimeo account whose boards or plan
+  // could not be read, is offered as blocked, with why
+  const accounts = given.map((account) =>
+    withVimeoViews(withBoards(withCreator(account, creatorOf(account.id), seconds), boardsOf(account.id)), vimeoViewsOf(account.id)),
+  );
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(
       given.filter((account) => !account.blocked).map((account) => account.id),
@@ -157,6 +163,7 @@ export function PublishDialog({
   const [snapchat, setSnapchat] = useState(() => defaultSnapchat(locale));
   const [x, setX] = useState(defaultX);
   const [pinterest, setPinterest] = useState(defaultPinterest);
+  const [vimeo, setVimeo] = useState(defaultVimeo);
   const [versionCovers, setVersionCovers] = useState<readonly (Blob | null)[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [sending, setSending] = useState<Sending | null>(null);
@@ -208,7 +215,9 @@ export function PublishDialog({
   const accountOn = account ? chosen.includes(account.id) && !account.blocked : false;
   const done: ReadonlySet<StepId> = new Set(STEPS.slice(0, at));
   const going = accounts.filter((candidate) => chosen.includes(candidate.id) && !candidate.blocked);
-  const drafts: PostDrafts = { facebook, instagram, youtube, tiktok, snapchat, x, pinterest };
+  const drafts: PostDrafts = { facebook, instagram, youtube, tiktok, snapchat, x, pinterest, vimeo };
+  // the privacy views every Vimeo account turned on allows: Unlisted is for paid plans
+  const vimeoViews = viewsAllowed(going.filter((candidate) => candidate.platform === 'vimeo').map((candidate) => vimeoViewsOf(candidate.id)));
 
   const go = (next: StepId): void => {
     const to = STEPS.indexOf(next);
@@ -256,8 +265,17 @@ export function PublishDialog({
       snapchat,
       x,
       pinterest,
+      vimeo,
     };
-    const built = buildRequest(draft, { runId, clip: n, accounts, nowMs: Date.now(), hasCover: pictures.facebook !== null, hasPinterestCover: pictures.pinterest !== null });
+    const built = buildRequest(draft, {
+      runId,
+      clip: n,
+      accounts,
+      nowMs: Date.now(),
+      hasCover: pictures.facebook !== null,
+      hasPinterestCover: pictures.pinterest !== null,
+      vimeoViews,
+    });
     if (!built.ok) {
       toast('bad', t(built.key, built.params));
       return;
@@ -349,6 +367,12 @@ export function PublishDialog({
         <>
           <PinterestWords options={pinterest} onChange={setPinterest} board={{ accountId: shown.id, boards: boardsOf(shown.id) }} />
           <PinterestAdvanced options={pinterest} onChange={setPinterest} />
+        </>
+      ),
+      vimeo: () => (
+        <>
+          <VimeoWords options={vimeo} onChange={setVimeo} scheduled={when.mode === 'schedule'} views={vimeoViews} />
+          <VimeoAdvanced options={vimeo} onChange={setVimeo} />
         </>
       ),
     };
@@ -461,6 +485,7 @@ export function PublishDialog({
                 accounts={accounts}
                 chosen={chosen}
                 drafts={drafts}
+                vimeoViews={vimeoViews}
                 covers={covers}
                 hasPreview={hasPreview}
                 when={when}

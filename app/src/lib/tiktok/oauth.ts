@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
-import { after, type TokenRenewal, type TokenSet } from '@/lib/publishing/tokens';
+import { after, type RenewableTokens, type TokenRenewal } from '@/lib/publishing/tokens';
 import { oneLine } from '@/lib/text';
 
 import { bearer, TIKTOK_API, tiktokCall, tiktokCodeError, tiktokErrorOf } from './api';
@@ -55,7 +55,7 @@ const tokenAnswer = z.union([
 
 type TokenAnswer = z.infer<typeof tokenAnswer>;
 
-export type TikTokSignIn = TokenSet & { readonly openId: string; readonly scopes: readonly string[] };
+export type TikTokSignIn = RenewableTokens & { readonly openId: string; readonly scopes: readonly string[] };
 
 /** A token answer as tokens, or TikTok's refusal (it can answer an error with HTTP 200). */
 function tokensOf(answer: TokenAnswer, nowMs: number): PlatformResult<TikTokSignIn> {

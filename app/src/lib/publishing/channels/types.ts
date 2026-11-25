@@ -10,6 +10,7 @@ import type {
   PublishWhen,
   SnapchatOptions,
   TikTokOptions,
+  VimeoOptions,
   XOptions,
   YouTubeOptions,
 } from '../options/types';
@@ -53,6 +54,7 @@ export type Delivery = {
   readonly snapchat: SnapchatOptions | null;
   readonly x: XOptions | null;
   readonly pinterest: PinterestOptions | null;
+  readonly vimeo: VimeoOptions | null;
   readonly covers: Covers;
 };
 

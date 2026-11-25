@@ -9,7 +9,8 @@ import { imageTypeOf } from '@/lib/publishing/images';
 import { listAccounts, reachAccount, type PublishingAccount } from '@/lib/publishing/accounts';
 import { boardsOf } from '@/lib/publishing/channels/pinterest';
 import { creatorSettings } from '@/lib/publishing/channels/tiktok';
-import { COVER_UPLOAD_MAX_BYTES, FACEBOOK } from '@/lib/publishing/options/limits';
+import { viewsOf } from '@/lib/publishing/channels/vimeo';
+import { COVER_UPLOAD_MAX_BYTES, FACEBOOK, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
 import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
 import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
@@ -130,6 +131,19 @@ export async function readBoards(accountId: string): Promise<ActionResult<readon
   if (account.platform !== 'pinterest') return fail('err.invalid');
   const boards = await boardsOf(s.orgId, account);
   return typeof boards === 'string' ? fail(boards) : ok(boards);
+}
+
+/** The privacy views a Vimeo account's plan lets a video have, for the publish window as it opens (ADR-136). */
+export async function readVimeoViews(accountId: string): Promise<ActionResult<readonly VimeoPrivacy[]>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  const id = z.guid().safeParse(accountId);
+  if (!id.success) return fail('err.invalid');
+  const account = await reachAccount(s.orgId, id.data);
+  if (isFailure(account)) return account;
+  if (account.platform !== 'vimeo') return fail('err.invalid');
+  const views = await viewsOf(s.orgId, account);
+  return typeof views === 'string' ? fail(views) : ok(views);
 }
 
 /** A publication waiting for its time, called off (ADR-117): the person who may publish may call it off. */

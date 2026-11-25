@@ -11,7 +11,8 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * deletion commitment is kept word for word. Section 2, disconnecting a
  * publishing account, came with publishing (ADR-108, ISSUES `PRD-24`,
  * 2026-11-14) and covers every platform since ADR-118…ADR-121 (2026-11-18, at
- * the owner's word); the publishing app registers this page as its deletion
+ * the owner's word) and Vimeo since ADR-136 (2026-11-25, at his word); the
+ * publishing app registers this page as its deletion
  * INSTRUCTIONS, with no callback, which is why section 2 asks for Disconnect
  * or an email. `legal-pages.test.tsx` holds its withdrawal sentence to the
  * platforms whose sign-in has a revoke.
@@ -39,7 +40,7 @@ const CONTENT_EN = `<h1>Data Deletion</h1>
   <li>the account's access token, and the token that renews it where the platform issued one, which we stored encrypted (disconnecting a Facebook Page also disconnects the Instagram account connected through it);</li>
   <li>the record of what was published to the accounts it removes.</li>
 </ul>
-<p>For YouTube, TikTok and X, <strong>Disconnect</strong> also asks the platform to withdraw our access. Posts already published stay on the platform until you delete them there. Removing UwUMat9 in a platform's own settings stops our access at once, but the platform does not tell us, so use <strong>Disconnect</strong> as well, or write to us.</p>
+<p>For YouTube, TikTok, X and Vimeo, <strong>Disconnect</strong> also asks the platform to withdraw our access. Posts already published stay on the platform until you delete them there. Removing UwUMat9 in a platform's own settings stops our access at once, but the platform does not tell us, so use <strong>Disconnect</strong> as well, or write to us.</p>
 
 <h2>3. Deleting everything, including your workspace</h2>
 <p>To erase your account and all of its data, email <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> from the address you signed up with, with the subject <strong>“Delete my account”</strong>. We complete the deletion within <span>30</span> days and confirm by email when it is done.</p>
@@ -73,7 +74,7 @@ const CONTENT_AR = `<h1>حذف البيانات</h1>
   <li>رمز الوصول الخاص بالحساب، ومعه رمز التجديد حين أصدرته المنصة، وكنا نخزّنهما مشفّرين (وفصل صفحة Facebook يفصل معها حساب Instagram المربوط عبرها)؛</li>
   <li>سجلّ ما نُشر على الحسابات التي يحذفها.</li>
 </ul>
-<p>وفي YouTube وTikTok وX يطلب <strong>افصل</strong> من المنصة أيضًا أن تسحب وصولنا. ما نُشر فعلًا يبقى على المنصة حتى تحذفه هناك. وإزالة UwUMat9 من إعدادات المنصة نفسها توقف وصولنا فورًا، لكن المنصة لا تُبلغنا بذلك، فاستخدم <strong>افصل</strong> أيضًا أو راسلنا.</p>
+<p>وفي YouTube وTikTok وX وVimeo يطلب <strong>افصل</strong> من المنصة أيضًا أن تسحب وصولنا. ما نُشر فعلًا يبقى على المنصة حتى تحذفه هناك. وإزالة UwUMat9 من إعدادات المنصة نفسها توقف وصولنا فورًا، لكن المنصة لا تُبلغنا بذلك، فاستخدم <strong>افصل</strong> أيضًا أو راسلنا.</p>
 
 <h2>3. حذف كل شيء، بما فيه مساحة العمل</h2>
 <p>لمحو حسابك وكل بياناته، أرسل بريدًا إلى <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> من العنوان الذي سجّلت به، بعنوان <strong>«Delete my account»</strong>. ننفّذ الحذف خلال <span>30</span> يومًا ونؤكّد لك بالبريد عند اكتماله.</p>

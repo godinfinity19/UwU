@@ -4,6 +4,7 @@ import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
+import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
 import {
   CLIPS_FAILED,
@@ -14,6 +15,7 @@ import {
   FIXTURE_PINTEREST_ACCOUNT,
   FIXTURE_SNAPCHAT_ACCOUNT,
   FIXTURE_TIKTOK_ACCOUNT,
+  FIXTURE_VIMEO_ACCOUNT,
   FIXTURE_X_ACCOUNT,
   FIXTURE_YOUTUBE_ACCOUNT,
   fixtureRunId,
@@ -88,7 +90,8 @@ const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
 
 /**
  * The fixture organisation publishes to a Page and the Instagram account linked to it, a YouTube channel, a TikTok
- * account, a Snapchat public profile and an X account: clip 1 is up on the Page and on its way to Instagram.
+ * account, a Snapchat public profile, an X account, a Pinterest account and a Vimeo account: clip 1 is up on the Page
+ * and on its way to Instagram.
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
@@ -147,6 +150,15 @@ const PUBLISHING: RunPublishing = {
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
     },
+    {
+      id: FIXTURE_VIMEO_ACCOUNT,
+      platform: 'vimeo',
+      name: 'Corner Shop',
+      handle: null,
+      parentId: null,
+      status: 'connected',
+      connectedAt: '2026-11-25T09:00:00.000Z',
+    },
   ],
   publications: [
     {
@@ -200,7 +212,6 @@ const CREATOR: TikTokCreator = {
 /** How long the fixture takes to answer for one account: long enough to see the sending, short enough to wait for. */
 const SEND_MS = 1_100;
 
-/** The fixture Pinterest account's boards, one in Arabic. */
 /** The accounts the preview's captions may mention: the workspace's own, then two mentioned before. */
 const MENTIONS: readonly MentionSuggestion[] = [
   { handle: 'cornershop', uses: 0, own: true },
@@ -208,10 +219,14 @@ const MENTIONS: readonly MentionSuggestion[] = [
   { handle: 'omar_said', uses: 2, own: false },
 ];
 
+/** The fixture Pinterest account's boards, one in Arabic. */
 const BOARDS: readonly PinterestBoard[] = [
   { id: '549755885175', name: 'New in the shop' },
   { id: '549755885176', name: 'وصفات المخبز' },
 ];
+
+/** The fixture Vimeo account is on a free plan: Unlisted is for paid plans, so the window shows it locked, with why. */
+const VIMEO_VIEWS: readonly VimeoPrivacy[] = ['anybody', 'nobody'];
 
 function previewSource(): ClipsSource {
   let reads = 0;
@@ -240,6 +255,7 @@ function previewSource(): ClipsSource {
       cancel: async () => ok({ publications: PUBLISHING.publications.filter((publication) => publication.status !== 'scheduled') }),
       creator: async () => ok(CREATOR),
       boards: async () => ok(BOARDS),
+      vimeoViews: async () => ok(VIMEO_VIEWS),
       mentions: async () => ok({ suggestions: MENTIONS }),
     },
     start: async () => ok({ runId: QUEUED }),

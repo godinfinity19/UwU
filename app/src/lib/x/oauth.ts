@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
-import { after, type TokenRenewal, type TokenSet } from '@/lib/publishing/tokens';
+import { after, type RenewableTokens, type TokenRenewal } from '@/lib/publishing/tokens';
 import { oneLine } from '@/lib/text';
 
 import { bearer, X_API, X_ID, xCall, xErrorOf } from './api';
@@ -53,7 +53,7 @@ const tokenAnswer = z.object({
   scope: z.string().max(2000).optional(),
 });
 
-export type XSignIn = TokenSet & { readonly scopes: readonly string[] | null };
+export type XSignIn = RenewableTokens & { readonly scopes: readonly string[] | null };
 
 /** The code from X's dialog, exchanged with the verifier for this person's tokens; a sign-in without a refresh token is refused. */
 export async function exchangeXCode(input: {

@@ -4,7 +4,7 @@ import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabas
 
 /**
  * Connecting a YouTube channel, a TikTok account (ADR-118), a Snapchat public profile (ADR-119), an X account
- * (ADR-120) or a Pinterest account (ADR-121), at `finishSignIn`:
+ * (ADR-120), a Pinterest account (ADR-121) or a Vimeo account (ADR-136), at `finishSignIn`:
  * the code is taken only with the state sealed for the same person in the same organisation; a refusal on the
  * platform's screen is a word, not an error; a grant without the posting scope or without a channel is revoked (where
  * the platform has a revoke) and not kept; a channel, an account or a profile is kept with both its tokens sealed.
@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   snapchat: { exchange: vi.fn(), profile: vi.fn() },
   x: { exchange: vi.fn(), revoke: vi.fn(), user: vi.fn() },
   pinterest: { exchange: vi.fn(), user: vi.fn() },
+  vimeo: { exchange: vi.fn(), revoke: vi.fn() },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -40,6 +41,7 @@ vi.mock('@/lib/env', async (importOriginal) => ({
   snapchatSettings: () => ({ ok: true, clientId: 'snap-client', clientSecret: 'snap-words' }),
   xSettings: () => ({ ok: true, clientId: 'x-client', clientSecret: 'x-words' }),
   pinterestSettings: () => ({ ok: true, clientId: '1234567', clientSecret: 'pin-words' }),
+  vimeoSettings: () => ({ ok: true, clientId: 'vimeo-client', clientSecret: 'vimeo-words' }),
 }));
 vi.mock('@/lib/youtube/google', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/youtube/google')>()),
@@ -70,6 +72,11 @@ vi.mock('@/lib/pinterest/oauth', async (importOriginal) => ({
   exchangePinterestCode: state.pinterest.exchange,
   readPinterestUser: state.pinterest.user,
 }));
+vi.mock('@/lib/vimeo/oauth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vimeo/oauth')>()),
+  exchangeVimeoCode: state.vimeo.exchange,
+  revokeVimeoToken: state.vimeo.revoke,
+}));
 vi.mock('./sealed', () => ({
   seal: (value: unknown) => JSON.stringify(value),
   unseal: (sealed: string | undefined, schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } }) => {
@@ -89,8 +96,9 @@ const grant = { accessToken: 'access-1', accessExpiresAt: '2026-11-18T10:00:00.0
 beforeEach(() => {
   state.db = fakeDatabase();
   state.db.tables.publishing_accounts = [];
-  for (const fn of [state.google, state.tiktok, state.snapchat, state.x, state.pinterest].flatMap((platform) => Object.values(platform))) fn.mockReset();
+  for (const fn of [state.google, state.tiktok, state.snapchat, state.x, state.pinterest, state.vimeo].flatMap((platform) => Object.values(platform))) fn.mockReset();
   state.google.revoke.mockResolvedValue({ ok: true, value: undefined });
+  state.vimeo.revoke.mockResolvedValue({ ok: true, value: undefined });
   state.tiktok.revoke.mockResolvedValue({ ok: true, value: undefined });
   state.x.revoke.mockResolvedValue({ ok: true, value: undefined });
 });
@@ -266,6 +274,31 @@ describe('finishSignIn', () => {
     state.pinterest.exchange.mockResolvedValue({ ok: true, value: pinGrant });
     state.pinterest.user.mockResolvedValue({ ok: false, error: { kind: 'permission', detail: 'PINNER_DATA_ACCESS_DENIED' } });
     expect(await finishSignIn('pinterest', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('nochannel');
+    expect(state.db.tables.publishing_accounts).toEqual([]);
+  });
+
+  const vimeoGrant = { token: 'vimeo-access', scopes: ['public', 'private', 'upload', 'edit'], user: { id: '1234567', name: 'Corner Shop' } };
+
+  it('keeps a Vimeo account by its id, with a token that lasts while it is used and no refresh token', async () => {
+    state.vimeo.exchange.mockResolvedValue({ ok: true, value: vimeoGrant });
+    expect(await finishSignIn('vimeo', { url: back(`code=c&state=${STATE}`), sealed: sealedFor({ verifier: undefined }), who, nowMs: NOW })).toBe('connected');
+    expect(state.vimeo.exchange).toHaveBeenCalledWith(expect.objectContaining({ code: 'c', app: { ok: true, clientId: 'vimeo-client', clientSecret: 'vimeo-words' } }));
+    expect(state.db.tables.publishing_accounts?.[0]).toMatchObject({
+      platform: 'vimeo',
+      external_id: '1234567',
+      name: 'Corner Shop',
+      handle: null,
+      token_ciphertext: 'sealed(vimeo-access)',
+      token_expires_at: null,
+      refresh_ciphertext: null,
+      refresh_expires_at: null,
+    });
+  });
+
+  it('revokes and keeps nothing when the person unticked the upload or edit scope on Vimeo’s screen', async () => {
+    state.vimeo.exchange.mockResolvedValue({ ok: true, value: { ...vimeoGrant, scopes: ['public', 'private', 'edit'] } });
+    expect(await finishSignIn('vimeo', { url: back(`code=c&state=${STATE}`), sealed: sealedFor(), who, nowMs: NOW })).toBe('scope');
+    expect(state.vimeo.revoke).toHaveBeenCalledWith('vimeo-access');
     expect(state.db.tables.publishing_accounts).toEqual([]);
   });
 });

@@ -15,7 +15,9 @@ export type PlatformRefusal =
   /** TikTok: the privacy chosen is not one the account offers now */
   | 'privacy-mismatch'
   /** the platform has stopped this account from posting */
-  | 'banned';
+  | 'banned'
+  /** the account has no upload room left on the platform for now (Vimeo's daily, weekly or total quota) */
+  | 'quota';
 
 export type PlatformError =
   | { readonly kind: 'unreachable'; readonly detail: string }
@@ -55,6 +57,7 @@ const REFUSAL_WORDS = {
   'private-only': 'pub.err.privateOnly',
   'privacy-mismatch': 'pub.err.privacyMismatch',
   banned: 'pub.err.banned',
+  quota: 'pub.err.quota',
 } as const satisfies Record<PlatformRefusal, MessageKey>;
 
 /** The words for each kind of refusal, also what a publication's row keeps as its error. */

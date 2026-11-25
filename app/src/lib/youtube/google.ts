@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { platformFail, platformOk, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
-import { after, type TokenRenewal, type TokenSet } from '@/lib/publishing/tokens';
+import { after, type RenewableTokens, type TokenRenewal } from '@/lib/publishing/tokens';
 import { oneLine } from '@/lib/text';
 
 /**
@@ -96,7 +96,7 @@ const tokenAnswer = z.object({
   scope: z.string().max(4000).optional(),
 });
 
-export type GoogleSignIn = TokenSet & { readonly scopes: readonly string[] };
+export type GoogleSignIn = RenewableTokens & { readonly scopes: readonly string[] };
 
 /** The code from Google's dialog, exchanged for this person's tokens; a sign-in without a refresh token is refused. */
 export async function exchangeGoogleCode(input: {

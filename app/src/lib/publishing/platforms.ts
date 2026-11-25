@@ -55,8 +55,9 @@ export const PLATFORM_REGISTRY = {
   linkedin: { id: 'linkedin', name: 'LinkedIn', state: 'soon', home: 'linkedin' },
   threads: { id: 'threads', name: 'Threads', state: 'soon', home: 'threads' },
   // listed by the owner's word of 2026-11-25 (ADR-135, docs/research/integrations-thirteen-services.md): Vimeo signs in
-  // with OAuth and uploads by tus; Dailymotion's API v2 takes a private key the customer makes in their own Studio
-  vimeo: { id: 'vimeo', name: 'Vimeo', state: 'soon', home: 'vimeo' },
+  // with OAuth and uploads by tus, built the same day at his word (ADR-136); Dailymotion's API v2 takes a private key
+  // the customer makes in their own Studio
+  vimeo: { id: 'vimeo', name: 'Vimeo', state: 'built', home: 'vimeo' },
   dailymotion: { id: 'dailymotion', name: 'Dailymotion', state: 'soon', home: 'dailymotion' },
   // each waits for its owner's approval first: Reddit's written approval for commercial use, a Rumble token from its
   // business development (ISSUES PRD-40, PRD-41)

@@ -53,6 +53,8 @@ const NAMES = new Set([
   'AES-256-GCM', 'HTTPS', 'TLS',
   // the picture formats a cover may be (ADR-117): standards, named as every phone and camera names them
   'JPEG', 'PNG',
+  // the Creative Commons licences a Vimeo video may carry (ADR-136): standards, named by the codes every licence carries
+  'CC', 'BY', 'BY-SA', 'BY-ND', 'BY-NC', 'BY-NC-SA', 'BY-NC-ND', 'CC0',
   'Enter', 'Esc',
 ])
 

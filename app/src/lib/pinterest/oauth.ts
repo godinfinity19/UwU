@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformCall } from '@/lib/publishing/platform-http';
-import { after, type TokenRenewal, type TokenSet } from '@/lib/publishing/tokens';
+import { after, type RenewableTokens, type TokenRenewal } from '@/lib/publishing/tokens';
 import { oneLine } from '@/lib/text';
 
 import { bearer, PINTEREST_API, PINTEREST_ID, pinterestCall, pinterestErrorOf } from './api';
@@ -51,7 +51,7 @@ const tokenAnswer = z.object({
 
 type TokenAnswer = z.infer<typeof tokenAnswer>;
 
-export type PinterestSignIn = TokenSet & { readonly scopes: readonly string[] | null };
+export type PinterestSignIn = RenewableTokens & { readonly scopes: readonly string[] | null };
 
 const tokensOf = (answer: TokenAnswer, nowMs: number): PinterestSignIn => ({
   accessToken: answer.access_token,

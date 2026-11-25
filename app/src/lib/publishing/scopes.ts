@@ -53,3 +53,11 @@ export const X_SCOPE_WORDS = {
   'media.write': 'pub.scope.x.media',
   'offline.access': 'pub.scope.x.offline',
 } as const satisfies Record<string, MessageKey>;
+
+/** Vimeo's four scopes (ADR-136), held to `VIMEO_SCOPES` (`lib/vimeo/oauth.ts`) by `scopes.test.ts`. */
+export const VIMEO_SCOPE_WORDS = {
+  public: 'pub.scope.vimeo.public',
+  private: 'pub.scope.vimeo.private',
+  upload: 'pub.scope.vimeo.upload',
+  edit: 'pub.scope.vimeo.edit',
+} as const satisfies Record<string, MessageKey>;

@@ -166,9 +166,10 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
   pinterest: [built('title'), built('caption'), built('hashtags'), built('board'), built('link'), built('cover'), built('aiLabel'), soon('schedule')],
   // the Threads publishing API
   threads: [soon('caption'), soon('topic'), soon('replies'), soon('location'), soon('aiLabel'), soon('schedule')],
-  // PATCH /videos/{video_id} (name, description, privacy.view, privacy.comments, license) and the text-track uploads;
-  // Vimeo schedules nothing through the API, so the control plane would publish at the time
-  vimeo: [soon('title'), soon('caption'), soon('privacy'), soon('comments'), soon('license'), soon('captions'), soon('schedule')],
+  // `POST /me/videos` with the video's fields (ADR-136): name, description, privacy.view, privacy.comments, license;
+  // Vimeo schedules nothing through the API, so the control plane publishes at the time; a thumbnail and a text track
+  // are calls of their own (its thumbnail and text track upload guides), to come
+  vimeo: [built('title'), built('caption'), built('privacy'), built('comments'), built('license'), built('schedule'), soon('cover'), soon('captions')],
   // API v2's video fields: title, description, tags, hashtags, category, visibility, is_for_kids, is_ai_altered
   dailymotion: [
     soon('title'),

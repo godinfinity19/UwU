@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PublishRequest } from '@/lib/publishing/options/types';
 
-import { defaultFacebook, defaultInstagram, defaultPinterest, type DraftAccount } from './draft';
+import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo, type DraftAccount } from './draft';
 import { groupedAccounts, overallOf, perAccount, pressGate, progressOf, verdictOf, type Sent } from './send-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';
@@ -26,6 +26,7 @@ const REQUEST: PublishRequest = {
   snapchat: null,
   x: null,
   pinterest: { ...defaultPinterest(), title: 'A Pin', boards: { [PINS]: '549755885175', [MORE_PINS]: '549755885176' } },
+  vimeo: null,
 };
 
 describe('one request for each account, so each answers on its own', () => {
@@ -45,6 +46,14 @@ describe('one request for each account, so each answers on its own', () => {
   it('sends a Pinterest account its own board alone', () => {
     const pins = perAccount(REQUEST, ACCOUNTS).find((part) => part.accountId === PINS);
     expect(pins?.request.pinterest?.boards).toEqual({ [PINS]: '549755885175' });
+  });
+
+  it('sends a Vimeo account its own video’s options, and nobody else Vimeo’s (ADR-136)', () => {
+    const VIDEO = '66666666-6666-4666-8666-666666666666';
+    const request = { ...REQUEST, accountIds: [PAGE, VIDEO], vimeo: { ...defaultVimeo(), name: 'A video' } };
+    const [page, video] = perAccount(request, [...ACCOUNTS, account(VIDEO, 'vimeo')]);
+    expect(page?.request.vimeo).toBeNull();
+    expect(video?.request).toMatchObject({ accountIds: [VIDEO], facebook: null, instagram: null, pinterest: null, vimeo: { name: 'A video' } });
   });
 
   it('leaves out an account the window does not know', () => {
