@@ -276,13 +276,15 @@ before/after in `## Findings`. If a dimension did not move, say so plainly.
 ## 4. The gates — run these before reporting any step that changed code
 
 ```bash
-cd app && npm run typecheck && npm run lint
+cd app && npm run typecheck && npm run lint && npm run build
 cd .. && node scripts/check-dead-classes.mjs
 ```
 
-All three must be green. `check-dead-classes.mjs` is the only gate that catches a
+All four must be green. `check-dead-classes.mjs` is the only gate that catches a
 Tailwind class emitting zero CSS — typecheck, lint and build all stay green while
-the element renders unstyled. See `CLAUDE.md`.
+the element renders unstyled. It reads the build the line above makes and never
+makes one (ADR-137); while a server runs from `app/.next` (the owner's preview, the
+UI gate), build in a copy under `build/` instead (ISSUES §3). See `CLAUDE.md`.
 
 Do **not** deploy. Deployment is the `Deploy` workflow on `main`, the main session's call with the owner's OK (ADR-059); a hand deploy bakes the local `.env*` files into the bundle (`SEC-48`).
 

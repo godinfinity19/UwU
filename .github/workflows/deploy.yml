@@ -154,6 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run memory:test
+          npm run dead-classes:test
           npm run batch:test
           npm run egress:test
           npm run media:test
@@ -214,8 +215,10 @@ jobs:
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
 
+      # Reads the bundle's `.next` from the step above and never builds (ADR-137);
+      # a build older than its sources is refused, never checked.
       - name: Dead classes
-        run: node scripts/check-dead-classes.mjs --no-build
+        run: node scripts/check-dead-classes.mjs
 
       # What the gates above cannot see, on the bundle just built (ADR-076):
       # workerd serves it on this runner with the design preview switched on for
