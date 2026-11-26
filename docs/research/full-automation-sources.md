@@ -149,3 +149,23 @@ Sources: `developers.tiktok.com/doc/content-sharing-guidelines` (the Direct Post
   picked, is not. In the timeline mode a TikTok clip can be prepared and given its slot, and it goes out at that slot
   once its holder has seen it, picked its privacy and agreed (which can be done days ahead); the inbox draft
   (`video.upload`, ADR-126) stays the other road. The holder's choice between them is open (ISSUES `PRD-31`).
+
+## 4. YouTube comments and live streams: scopes and quota (read 2026-11-26)
+
+Sources: `developers.google.com/youtube/v3/docs/comments/insert`, `…/docs/commentThreads/list`,
+`…/live/docs/liveBroadcasts/insert`, `…/determine_quota_cost`, `developers.google.com/identity/protocols/oauth2/scopes`,
+`…/youtube/v3/guides/quota_and_compliance_audits` (last updated 2026-11-23). For ideas the owner named on 2026-11-26.
+
+- **The scopes, as Google names them**: `youtube` "Manage your YouTube account"; `youtube.force-ssl` "See, edit, and
+  permanently delete your YouTube videos, ratings, comments and captions"; `youtube.readonly` "View your YouTube
+  account"; `youtube.upload` "Manage your YouTube videos". The app is verified for the last two (ISSUES `CL-149`).
+- **A reply to a comment**: `comments.insert`, 50 units, scope `youtube.force-ssl`. Replies to comments on posts (not
+  videos) are in a pilot for select partners, general availability planned for 2027; the same note sits on reading a
+  post's comment threads.
+- **Reading comments**: `commentThreads.list`, 1 unit, up to 100 threads a page; its `moderationStatus` filter needs
+  an authorized request. Moderating (`setModerationStatus`), updating or deleting a comment costs 50.
+- **Live**: `liveBroadcasts.insert` needs `youtube` or `youtube.force-ssl`; `liveBroadcasts` and `liveStreams`
+  calls cost 1 unit; `liveChatMessages.list` and `streamList` 5, `insert` 20, `liveChatModerators.insert` 200.
+- **More quota**: an audit first ("A member of YouTube's API Services team will contact you as soon as possible"); an
+  extension within 12 months of a completed audit is the same form again. A new scope needs a new OAuth
+  verification (Google's approval email of 2026-11-26).
