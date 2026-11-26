@@ -11653,3 +11653,77 @@ entries:
     evidence: >-
       ISSUES W-141.
 ```
+
+## 2026-11-26 · claude/records-3c89650-deploy · the writer deployed, and the next chapter's facts read
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Merged pull request 68 and dispatched one Deploy run, without the one more sentence of the privacy policy.
+    why: >-
+      Asked whether to add the sentence about what a clips run keeps before the merge, the owner answered «لأ، ادمج
+      وانشر»; that is his word for this run, and the sentence stays open for his word (PRD-48).
+    evidence: >-
+      Pull request 68 merged as 3c89650; the Deploy run 45829435880 at that commit.
+  - kind: measurement
+    what: >-
+      Before the dispatch, ran on the owner's machine the gates the deploy runs that had not run there yet.
+    why: >-
+      A gate that fails forty minutes into a deploy costs a run and the owner's wait; one that fails here costs a
+      minute.
+    evidence: >-
+      deploy:test 63, the memory, batch and egress suites 18, 12 and 66, the dead-class check 0; gitleaks and
+      semgrep are refused by the PC's shell policy and were left to the runner, which passed both.
+  - kind: measurement
+    what: >-
+      The media suite failed one test on the owner's machine, and it was the disk, not the code.
+    why: >-
+      A red suite before a deploy has to be explained before the deploy is asked for.
+    evidence: >-
+      test_check's real check answered low-space; drive C had 2.9 GB free and the check asks 5 GB; addons is
+      unchanged by pull request 68; the same suite passed on the runner, 373 tests.
+  - kind: measurement
+    what: >-
+      The deploy passed every gate, uploaded the Worker, and ended red on the routes as every deploy since INF-19.
+    why: >-
+      A red run is either the known routes step or a real failure, and only the step's own log says which.
+    evidence: >-
+      UI checks on the Worker that ships, pages 608, contrast 304, motion 6, wide 6, dialogs 66, menus 4, sheets 4,
+      no finding; the log shows Uploaded uwumat9-app and the triggers, then the routes request failed; health
+      reports 3c89650 on both hosts.
+  - kind: measurement
+    what: >-
+      The smoke by hand passed 7 of 14 before the upload and 14 of 14 after.
+    why: >-
+      Running the same script before the upload shows that each new check can fail, so its pass after means the new
+      version is the one answering.
+    evidence: >-
+      The seven checks of the writer's words in the privacy policy, the FAQ and the landing failed on caba498 and
+      passed on 3c89650; Sentry held no unresolved issue in the hour after.
+  - kind: mistake
+    what: >-
+      Typed node -e inside a compound command while reading a YouTube page, though the memory note says any line
+      holding it is refused whole.
+    why: >-
+      A compound command hides a refused piece; it cost one round trip and nothing else.
+    evidence: >-
+      ISSUES ME-188; the note shell-limits-on-this-pc has listed it since 2026-11-17.
+  - kind: decision
+    what: >-
+      Used the deploy's forty minutes to read YouTube's video resource, its quota page and the WebSub
+      recommendation before asking the owner the next chapter's questions.
+    why: >-
+      The owner's order is research before building anything new, and a question built on a guessed fact wastes
+      his answer (ME-167); the facts decide what can be asked and what is only a default.
+    evidence: >-
+      docs/research/full-automation-sources.md section 2, read 2026-11-26.
+  - kind: measurement
+    what: >-
+      A publication can be held for later on every platform built except Pinterest, and a run makes 1 to 5 clips.
+    why: >-
+      Whether clips can be spaced out without new code decides how the timing question is put to the owner.
+    evidence: >-
+      publishing/options/catalogue.ts marks schedule built for Facebook, Instagram, YouTube, TikTok, Snapchat, X
+      and Vimeo and soon for Pinterest; CLIPS_COUNT_MIN and CLIPS_COUNT_MAX in content-repost/options.ts.
+```

@@ -100,3 +100,29 @@ Sources: `developers.google.com/youtube/v3/guides/push_notifications`, the hub's
   callback address can post to it. So a notification only asks for a look; what a video is, is read from the
   YouTube Data API with the channel owner's own sign-in, and a video is worked on once because the database holds
   one row for it, not because a notification came once.
+
+**Read 2026-11-26, for the watch itself** (`developers.google.com/youtube/v3/docs/videos`, `…/docs/playlistItems/list`,
+`…/determine_quota_cost`, the W3C WebSub Recommendation at `w3.org/TR/websub`; the push guide was last updated
+2026-11-12):
+
+- **Live**: `snippet.liveBroadcastContent` is `live`, `upcoming` or `none`, "none if the video is not an
+  upcoming/active live broadcast"; a stream that has ended carries `liveStreamingDetails.actualEndTime`.
+- **Ready**: `status.uploadStatus` is one of `uploaded`, `processed`, `failed`, `rejected`, `deleted`; a video is
+  taken only once it is `processed`.
+- **Who may watch**: `status.privacyStatus` is `public`, `unlisted` or `private` (ISSUES `PRD-31` answer 3 takes
+  `public` only).
+- **Length**: `contentDetails.duration` is an ISO 8601 duration: `PT#M#S`, `PT#H#M#S`, and `P#DT#H#M#S` past a day.
+  The resource has no field that names a Short (the page names Shorts only under `viewCount`); the five-minute floor
+  of answer 3 leaves them out, since a Short is shorter.
+- **The uploads list**: `playlistItems.list` costs 1 unit and returns 0 to 50 items (5 by default); a channel's
+  uploads are the playlist `contentDetails.relatedPlaylists.uploads` that `channels.list` names.
+- **Quota**: a project has 10,000 units a day for these endpoints; `search.list` and `videos.insert` have buckets of
+  their own, 100 calls a day each. The fallback look every six hours costs about 8 units a channel a day (the list,
+  and one `videos.list` for what is new).
+- **WebSub**: the hub checks a subscription by sending `hub.challenge`, which is answered as
+  `application/octet-stream`, never as a page (the spec names the reflected-script risk), and it must state
+  `hub.lease_seconds`; the subscriber renews before the lease ends, and no hub grants one for ever (10 days is the
+  spec's suggestion). With `hub.secret`, every delivery is signed in `X-Hub-Signature: <method>=<hex HMAC>`, the
+  method `sha1`, `sha256`, `sha384` or `sha512`; a delivery whose signature does not match is ignored, and may still
+  be answered with a 2xx. Google's hub form does not say which method it signs with, so the method is read from the
+  header and only those four are accepted.
