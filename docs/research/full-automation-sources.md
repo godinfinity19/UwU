@@ -126,3 +126,26 @@ Sources: `developers.google.com/youtube/v3/guides/push_notifications`, the hub's
   method `sha1`, `sha256`, `sha384` or `sha512`; a delivery whose signature does not match is ignored, and may still
   be answered with a 2xx. Google's hub form does not say which method it signs with, so the method is read from the
   header and only those four are accepted.
+
+## 3. TikTok: what Direct Post allows, and what each post needs (read 2026-11-26)
+
+Sources: `developers.tiktok.com/doc/content-sharing-guidelines` (the Direct Post developer guidelines),
+`…/doc/content-posting-api-get-started` (last updated 2026-08-04), `…/doc/content-posting-api-reference-direct-post`.
+
+- **The audit lifts the private-only rule**: "you can use this API in an unverified status, but all content uploaded via
+  this endpoint will be restricted to private viewing mode. To lift this restriction, your API client must undergo an
+  audit". Unaudited clients reach at most 5 users a day, all private.
+- **Caps after the audit too**: a creator cap per client set from the audit form's estimates, and a posting cap per
+  creator account, "typically around 15 posts per day", shared by every client that uses Direct Post.
+- **Intended use**: "API Clients should facilitate authentic creators to post original content to TikTok"; not
+  acceptable: "An app that copies arbitrary contents from other platforms to TikTok", and "A utility tool to help
+  upload contents to the account(s) you or your team manages".
+- **What each post needs**: the creator's latest info read when the post page renders; "Users must manually select
+  the privacy status from a dropdown and there should be no default value"; interactions off until turned on; the
+  commercial disclosure; "API Clients should display a preview of the to-be-posted content"; preset text editable
+  before posting; "API Clients must only start sending content materials to TikTok after the user has expressly
+  consent to the upload".
+- **What follows**: public posting by itself is allowed after the audit; a post nobody saw, with a privacy nobody
+  picked, is not. In the timeline mode a TikTok clip can be prepared and given its slot, and it goes out at that slot
+  once its holder has seen it, picked its privacy and agreed (which can be done days ahead); the inbox draft
+  (`video.upload`, ADR-126) stays the other road. The holder's choice between them is open (ISSUES `PRD-31`).
