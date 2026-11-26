@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { GOOGLE_SIGN_IN_COOKIE } from '@/lib/auth/google-sign-in'
+import { EDITOR_PROVIDERS, type EditorProvider } from '@/lib/editor/port'
 import { LOCALE_COOKIE } from '@/lib/i18n'
 import { ORG_COOKIE } from '@/lib/org/active'
 import { META_PICK_COOKIE, META_STATE_COOKIE } from '@/lib/publishing/meta-flow'
@@ -19,7 +20,9 @@ import TermsPage from './terms/page'
  * where the platform's sign-in has a revoke; what YouTube's API Services policies ask of the privacy policy and the
  * terms is there (III.A.1 and III.A.2, read 2026-11-18); and every cookie the code sets has its row in the cookie
  * policy. A platform built, a revoke written or a cookie added without its words fails here, before a deploy can make
- * a page untrue.
+ * a page untrue. The same holds for the writer (ADR-137, ADR-138): whoever hears a clip in the editor's seat is named
+ * where the policy says what the writer sends, and where it says what leaves an engine (`ME-187`). That the clip is
+ * all that is sent is held at the action that sends it (`workflows/editor-actions.test.ts`).
  */
 
 type Prose = { readonly en: string; readonly ar: string }
@@ -55,6 +58,26 @@ const WITHDRAW_SAID: Record<Version, string> = { en: 'asks the platform to withd
 const KEPT_FOR_PUBLISHING: Record<Version, RegExp> = {
   en: /<li><strong>Publishing accounts:<\/strong>([\s\S]*?)<\/li>/,
   ar: /<li><strong>حسابات النشر:<\/strong>([\s\S]*?)<\/li>/,
+}
+
+/**
+ * Who a clip is sent to while each provider sits in the editor's seat: the company, and the name its service goes by.
+ * A provider seated without an entry here does not compile; one that sends a clip to nobody outside names nobody.
+ */
+type Hearer = { readonly company: string; readonly service: string }
+const HEARS_FOR: Record<EditorProvider, Hearer | null> = { gemini: { company: 'Google', service: 'Gemini' } }
+const HEARERS = EDITOR_PROVIDERS.map((provider) => HEARS_FOR[provider]).filter((hearer): hearer is Hearer => hearer !== null)
+
+/** The privacy policy's paragraph on the writer. */
+const WRITER_SAID: Record<Version, RegExp> = {
+  en: /<p><strong>The writer:<\/strong>([\s\S]*?)<\/p>/,
+  ar: /<p><strong>الكاتب:<\/strong>([\s\S]*?)<\/p>/,
+}
+
+/** The privacy policy's paragraph on what leaves an engine: the data of a run never, a clip when its owner asks. */
+const LEAVES_SAID: Record<Version, RegExp> = {
+  en: /<p>We do <strong>not<\/strong> request or store the data your workflows process\.([\s\S]*?)<\/p>/,
+  ar: /<p><strong>لا<\/strong> نطلب البيانات التي تعالجها مساراتك ولا نخزّنها\.([\s\S]*?)<\/p>/,
 }
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -99,6 +122,32 @@ describe('the privacy policy', () => {
       }
       expect(PRIVACY[version], version).toContain('href="mailto:Support@UwUMat9.com"')
     }
+  })
+})
+
+describe('the writer', () => {
+  it('has everyone who hears a clip named where the privacy policy says what the writer sends, in both languages', () => {
+    for (const version of VERSIONS) {
+      const said = PRIVACY[version].match(WRITER_SAID[version])?.[1] ?? ''
+      expect(said, version).not.toBe('')
+      expect(
+        HEARERS.flatMap((hearer) => [hearer.company, hearer.service]).filter((brand) => !names(said, brand)),
+        version,
+      ).toEqual([])
+    }
+  })
+
+  it('is named where the privacy policy says what leaves an engine, so publishing is no longer called the one way out', () => {
+    for (const version of VERSIONS) {
+      const leaves = PRIVACY[version].match(LEAVES_SAID[version])?.[1] ?? ''
+      expect(leaves, version).not.toBe('')
+      expect(
+        HEARERS.map((hearer) => hearer.company).filter((brand) => !names(leaves, brand)),
+        version,
+      ).toEqual([])
+    }
+    expect(PRIVACY.en).not.toContain('The one exception is a clip you choose to publish')
+    expect(PRIVACY.ar).not.toContain('والاستثناء الوحيد مقطع تختار نشره')
   })
 })
 

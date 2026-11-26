@@ -236,6 +236,9 @@ const PANELS = [
  */
 const PUBLISH_FACES = [
   { face: 'its Connect opened', inside: (/** @type {'en' | 'ar'} */ l) => [{ name: label(l, 'pub.window.connect'), exact: true }] },
+  // the writer asked for the clip's words (ADR-137): X is turned on first, since the fixture's writer holds X's words
+  // back, so the window is measured with a platform it could not write for named under the control
+  { face: 'its words asked of the writer', inside: (/** @type {'en' | 'ar'} */ l) => [platformTab('X'), publishHere(), { name: label(l, 'pub.write.button'), exact: true }] },
   { face: 'the cover step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l)] },
   {
     face: 'a moment as the cover, and a platform’s own',

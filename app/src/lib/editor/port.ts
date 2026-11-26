@@ -1,0 +1,88 @@
+/**
+ * ── The editor's seat: what any model that writes for the product must do (ADR-137) ──
+ *
+ * The editor is the model that reads or hears a clip and writes its words. The room it works in (its principles,
+ * each platform's rules, the checks on what it wrote: this folder) knows nothing of who sits in the seat. A provider
+ * is an adapter of this port: Gemini today, with the customer's own key (`gemini/`), the product's own model when it
+ * is served (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`). Putting another model in the seat is one adapter and one line of
+ * the router (`router.ts`); nothing in the room changes.
+ *
+ * The seat has one move: read what is put in front of it, follow the instructions, answer in the shape asked for.
+ * It never throws: an answer or a reason. Types only, no import: every side of the room reads it.
+ */
+
+/** Who can sit in the seat. `own` joins this list on the day the product's own model answers. */
+export const EDITOR_PROVIDERS = ['gemini'] as const;
+export type EditorProvider = (typeof EDITOR_PROVIDERS)[number];
+
+/**
+ * Which of a provider's models answers: the one that writes, or a second one that checks what was written. Two
+ * models, so the check does not share the writer's blind spots.
+ */
+export type EditorRole = 'write' | 'review';
+
+/** One thing put in front of the model: words, or a clip it watches and hears (an MP4, held whole). */
+export type EditorPart = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'clip'; readonly bytes: Uint8Array };
+
+/** The shape an answer must have, as JSON Schema. Lengths are never left to it: the room checks them itself. */
+export type JsonSchema = Readonly<Record<string, unknown>>;
+
+export type EditorAsk = {
+  readonly role: EditorRole;
+  /** the editor's principles and the task, the same whoever sits in the seat */
+  readonly instructions: string;
+  readonly parts: readonly EditorPart[];
+  readonly schema: JsonSchema;
+  readonly maxOutputTokens: number;
+};
+
+export type EditorUsage = { readonly input: number; readonly output: number };
+
+/** What came back: the answer as parsed JSON, not yet checked against the room's own schema, and what it cost. */
+export type EditorAnswer = { readonly json: unknown; readonly model: string; readonly usage: EditorUsage };
+
+/** Why a model did not answer, in the few kinds the room and the pages tell apart. `detail` is for the server's log. */
+export type EditorError =
+  /** the key is refused */
+  | { readonly kind: 'unauthorized'; readonly detail: string }
+  /** the key's account has no credit left, or its billing is not set up */
+  | { readonly kind: 'billing'; readonly detail: string }
+  /** the key may not use this model */
+  | { readonly kind: 'forbidden'; readonly detail: string }
+  /** too many requests, or the day's allowance is spent */
+  | { readonly kind: 'limit'; readonly detail: string }
+  /** the provider's own policy stopped the answer */
+  | { readonly kind: 'blocked'; readonly code: string; readonly detail: string }
+  /** unreachable, overloaded, or it took too long */
+  | { readonly kind: 'unavailable'; readonly detail: string }
+  /** an answer that is not JSON, or not the shape asked for */
+  | { readonly kind: 'malformed'; readonly detail: string }
+  | { readonly kind: 'rejected'; readonly status: number; readonly code: string | null; readonly detail: string };
+
+export type EditorResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: EditorError };
+
+export function editorOk<T>(value: T): EditorResult<T> {
+  return { ok: true, value };
+}
+
+export function editorFail<T>(error: EditorError): EditorResult<T> {
+  return { ok: false, error };
+}
+
+/** A model in the seat. */
+export interface EditorModel {
+  readonly provider: EditorProvider;
+  /** whether it takes a clip to watch and hear; one that does not is given the clip's words instead */
+  readonly hears: boolean;
+  ask(ask: EditorAsk): Promise<EditorResult<EditorAnswer>>;
+}
+
+/**
+ * A refusal as the server's log keeps it: the kind, the provider's code when it gave one, and its own line. Never a
+ * key and never a word of a clip: an adapter writes neither into `detail`.
+ */
+export function editorLogLine(error: EditorError): string {
+  if (error.kind === 'rejected') return `rejected (HTTP ${error.status}${error.code ? `, ${error.code}` : ''}): ${error.detail}`;
+  if (error.kind === 'blocked') return `blocked (${error.code}): ${error.detail}`;
+  return `${error.kind}: ${error.detail}`;
+}

@@ -1,0 +1,102 @@
+# Full automation of Long to Shorts: what the owners' pages say
+
+> Read on 2026-11-25 for ADR-137, from each owner's own page, fetched as text. A search summary was not used
+> for any line here (ISSUES `ME-186`). Prices and model names change: read the page again before relying on a number.
+
+## 1. Gemini API (Google)
+
+Sources: `ai.google.dev/gemini-api/docs/{models,pricing,structured-output,video-understanding,image-generation}.md.txt`,
+`aistudio.google.com/docs/{interactions-overview,api-errors,text-generation,choosing-a-model,terms}.md`,
+`aistudio.google.com/api-reference/interactions-api/create-interaction.md`, index `aistudio.google.com/llms.txt`.
+
+- **The API to build on is the Interactions API**, generally available since June 2026:
+  `POST https://generativelanguage.googleapis.com/v1beta/interactions`, header `x-goog-api-key`, optional
+  `Api-Revision: 2026-05-20`. `generateContent` is called legacy by its own index. The models and names in the
+  project's older notes (`gemini-2.5-flash`, `gemini-flash-latest` as used in July) are deprecated or rerouted.
+- **A request**: `{ model, input, system_instruction, generation_config: { thinking_level, max_output_tokens },
+  response_format, store }`. `input` is a string or a list of parts: `{ type: "text", text }`,
+  `{ type: "video", uri | data, mime_type, resolution, processing }`, `{ type: "image", mime_type, data }`.
+- **An answer**: `{ id, model, status: "completed", steps: [{ type: "model_output", content: [{ type: "text", text }] }],
+  usage: { total_input_tokens, total_output_tokens, total_thought_tokens, total_tokens } }`.
+- **Structured output**: `response_format: { type: "text", mime_type: "application/json", schema }`. The schema is a
+  subset of JSON Schema. `enum`, `required`, `minItems` and `maxItems` are enforced; **`minLength` and `maxLength`
+  are stripped and ignored**, so every length is checked in our own code.
+- **Sampling**: Gemini 4 and 3.6+ ignore `temperature`, `top_p` and `top_k`; none is sent.
+- **Storage**: an interaction is stored by default (`store: true`), 55 days on the paid tier and 1 day on the free
+  tier. **We send `store: false`.**
+- **Errors**: `{ error: { code, message } }`. Codes used here: `authentication` (401), `payment_required` (402),
+  `permission_denied` (403), `model_not_found` (404), `rate_limit_exceeded`, `quota_exceeded`, `too_many_requests`
+  (429), `api_error` (500), `service_unavailable` (503), `deadline_exceeded` (504), `invalid_request` (400). Output
+  blocked by policy answers with `safety`, `prohibited_content`, `blocklist`, `spii`, `recitation`, `content_blocked`.
+- **Models and prices** (per million tokens, standard tier):
+
+  | Model | Free tier | Input | Output | Note |
+  |---|---|---|---|---|
+  | `gemini-4-hydrogen` | yes | $1.50 | $7.50 | "cuts fabricated claims by more than 5x compared to Gemini 3.8 Flash by flagging missing context instead of guessing" |
+  | `gemini-3.5-flash-lite` | yes | $0.30 | $2.50 | fastest and lowest cost; 64K output |
+  | `gemini-3.1-flash-lite` | yes | $0.25 ($0.50 audio) | $1.50 | |
+  | `gemini-decision-1` | yes | $0.10 | none | yes/no, choice and score questions with zero output tokens (Decisions API) |
+  | `gemini-nano-banana-2.1` | no | $1.50 | $30 for images | $0.0336 a 1K image, $0.0504 a 2K image, $0.113 a 4K image; Batch halves |
+
+- **Video input**: a public YouTube address can be passed as a video part's `uri` (preview, no charge today, "pricing
+  and rate limits are likely to change"; free tier: 8 hours of YouTube video a day; **public videos only**, never
+  private or unlisted). Inline video is for a request under 20 MB; the Files API takes 2 GB on the free tier and
+  20 GB paid. About **100 tokens a second** of video at the default resolution (frames at 1 a second plus 32 tokens a
+  second of sound), about 300 at high. A part can be kept to a stretch (`processing.start_offset`, `end_offset`) and
+  to layers (`frames`, `audio`, `transcript`).
+- **Image output**: `response_format: { type: "image", mime_type, aspect_ratio, image_size }`; up to 14 reference
+  images, 4 to 5 of them a person to keep consistent. Every generated image carries an invisible SynthID watermark.
+- **Terms**: on the free tier Google uses what is sent and what comes back to improve its products, and human
+  reviewers may read it; on the paid tier it does not. Only paid services may be used for users in the EEA,
+  Switzerland or the UK. "You may not use the Services to develop models that compete with the Services": what Gemini
+  writes is never training text for our own model (ADR-104, `REMASTER-PLAN/MODEL-PROGRAM.ar.md` §3).
+- **Terms, read again for the privacy line (2026-11-26, ADR-138)**: the page lives at `aistudio.google.com/docs/terms`
+  (`ai.google.dev/gemini-api/terms` answers 301 to it; both checked 2026-11-26), effective 2026-03-23. Unpaid quota:
+  what is submitted and what is generated are used to improve and develop Google's products and machine learning
+  technologies, human reviewers may read them, and Google asks that nothing sensitive, confidential or personal be
+  submitted. Paid quota: prompts (files such as videos included) and responses are not used to improve its products,
+  and are logged for a limited period only to detect abuse. In the EEA, Switzerland and the UK the paid data-use
+  terms cover unpaid quota too, and an API client made available to users there may use paid services only (ISSUES
+  `W-140`). The Files page: an uploaded file is deleted by Google after 48 hours.
+
+## 1b. What the platforms themselves ask of a title, a description and hashtags
+
+Sources: YouTube Help `support.google.com/youtube/answer/12340300` (titles), `…/12948449` (descriptions),
+`…/6390658` (hashtags); TikTok Creator Academy `tiktok.com/creator-academy/article/Getting-discovered-with-Search`;
+Instagram `creators.instagram.com/blog/instagram-recommendations-eligibility-tips-creators`.
+
+- **YouTube, a title**: "Be accurate. Make sure your title accurately represents the video. If not, viewers may stop
+  watching, which can impact discoverability." "Be succinct. Viewers may only see part of your title. So aim to keep
+  it short and put the most important words near the beginning." A title is searchable (says what to expect) or
+  intriguing (sparks curiosity).
+- **YouTube, a description**: the first lines are what a viewer sees before "more"; each video has a description of
+  its own; one or two main words of the video appear in both the title and the description.
+- **YouTube, hashtags**: up to three of a description's hashtags show by the title; past 60 hashtags every one is
+  ignored; a hashtag that is unrelated, vulgar, hateful or harassing can take the video down or age-restrict it; and
+  "adding ordinary descriptive tags or repetitive sentences in the description is (still) prohibited".
+- **TikTok**: "adding unrelated text to your video in this way can get your video flagged for spam"; "only adding
+  text that's relevant to your video, rather than stuffing keywords"; "Overloading your caption with loosely related
+  keywords or hashtags can actually work against you."
+- **Instagram**: search matches text, and keywords and hashtags belong in the caption, not in a comment. Instagram
+  names no best number of hashtags: the few the editor aims for are the product's own choice.
+
+The editor's rules follow from these: a title is true to the clip first and clever second, the strongest words come
+first, a hashtag is added only when the clip is about it, and nothing is repeated to feed a search.
+
+## 2. YouTube: knowing a channel has a new video
+
+Sources: `developers.google.com/youtube/v3/guides/push_notifications`, the hub's own form at
+`pubsubhubbub.appspot.com/subscribe`.
+
+- YouTube pushes an Atom notification through Google's PubSubHubbub hub when a channel **uploads a video, updates a
+  video's title, or updates a video's description**. The topic is
+  `https://www.youtube.com/xml/feeds/videos.xml?channel_id=CHANNEL_ID`; an entry carries `yt:videoId`,
+  `yt:channelId`, `published` and `updated`.
+- The hub's subscribe form takes `hub.callback`, `hub.topic`, `hub.verify`, `hub.mode`, `hub.verify_token`,
+  `hub.secret` and a lease in seconds, and it has a page that says how a subscription stands
+  (`/subscription-details`).
+- **What follows for the design**: a notification is a hint, never a fact. It also arrives for an old video whose
+  title was edited, it says nothing of a video's length, privacy or whether it is live, and anyone who learns the
+  callback address can post to it. So a notification only asks for a look; what a video is, is read from the
+  YouTube Data API with the channel owner's own sign-in, and a video is worked on once because the database holds
+  one row for it, not because a notification came once.

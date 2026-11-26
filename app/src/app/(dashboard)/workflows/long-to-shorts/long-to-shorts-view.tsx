@@ -67,10 +67,13 @@ const tourPart = (name: string) => (): HTMLElement | null => document.querySelec
 export function LongToShortsView({
   openRun,
   autoTour = true,
+  startTab = 'add',
 }: {
   openRun: string | null;
   /** whether the tour opens by itself on a first visit; the design preview shows the page at rest */
   autoTour?: boolean;
+  /** the tab the page opens on when no run is asked for; the design preview shows each tab as a page of its own */
+  startTab?: Tab;
 }) {
   const t = useT();
   const { view } = useWorkspace();
@@ -79,7 +82,7 @@ export function LongToShortsView({
   const library = useMemo(() => clipsLibrary(view.data.runs, installIds), [view.data.runs, installIds]);
   const opened = openRun ? (library.find((run) => run.id === openRun) ?? null) : null;
 
-  const [tab, setTab] = useState<Tab>(openRun ? 'history' : 'add');
+  const [tab, setTab] = useState<Tab>(openRun ? 'history' : startTab);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>(() =>
     opened ? libraryTabOf(opened.status) : library.some((run) => libraryTabOf(run.status) === 'processed') ? 'processed' : 'queue',
   );

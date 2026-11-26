@@ -57,12 +57,11 @@ export function ActivityIsland() {
         type="button"
         onClick={() => setActivityOpen(!activityOpen)}
         aria-expanded={activityOpen}
-        className={cn(
-          'glass-tile flex h-[34px] items-center gap-2 rounded-full ps-2.5 pe-3 text-xs font-medium transition-[background-color,color] duration-150 ease-brand hover:bg-white/85',
-          attention > 0 ? 'text-critical-ink' : 'text-ink-700',
-        )}
+        // the words stay ink in every state: a bar turns thick over whatever scrolls under it, and over a dark picture
+        // that is a grey on which the critical red reads 4.3:1 (measured, ISSUES `CL-148`); the state's colour is the mark's
+        className="glass-tile flex h-[34px] items-center gap-2 rounded-full ps-2.5 pe-3 text-xs font-medium text-ink-700 transition-[background-color,color] duration-150 ease-brand hover:bg-white/85"
       >
-        {/* the activity bell (ADR-124): it rings when a new alert arrives; its dot keeps the state's colour */}
+        {/* the activity bell (ADR-124): it rings when a new alert arrives; it and its dot keep the state's colour */}
         <span className={cn('relative grid h-[16px] w-[16px] place-items-center', attention > 0 ? 'text-critical-ink' : running > 0 ? 'text-brand-600' : 'text-ink-600')}>
           <RingingBell rings={attention} />
           <span
