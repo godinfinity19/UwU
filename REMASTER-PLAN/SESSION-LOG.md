@@ -11789,3 +11789,62 @@ entries:
     evidence: >-
       memory trace-dependencies-and-severity.
 ```
+
+## 2026-11-26 · claude/records-google-verified · Google verified the YouTube scopes; what comments and live would need
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Google approved the OAuth verification of the app for youtube.readonly and youtube.upload.
+    why: >-
+      It ends the unverified-app warning and the 100-user cap, which stood in front of every customer since
+      2026-11-19.
+    evidence: >-
+      The owner's screenshot of Google's email to Support@, 2026-11-25 23:20 HST (2026-11-26 09:20 UTC), project
+      764680109079; ISSUES W-120 closed as CL-149.
+  - kind: measurement
+    what: >-
+      The reason approved for the read scope covers the channel's identity and an upload's status, not listing a
+      channel's videos.
+    why: >-
+      Full automation will use the same scope for a new purpose, and the privacy policy's Limited Use paragraph ties
+      every use to section 5; a use never declared is a risk to the verification just won.
+    evidence: >-
+      OWNER_TASKS d-45 and d-52 hold the text sent to Google; ISSUES W-142.
+  - kind: decision
+    what: >-
+      Advised against asking for the comment and live scopes, or their quota, before those features exist.
+    why: >-
+      Google's own email says a new scope needs a new verification, a verification is judged on a demo of the scope
+      in use, and the quota audit reviews what the client does; force-ssl also reads to a customer as permission to
+      delete their videos, so it is asked only of customers who turn the comments workflow on.
+    evidence: >-
+      Google's scopes page for force-ssl's wording; comments.insert's page for its scope and its 50 units; the quota
+      and compliance audits page, last updated 2026-11-23.
+  - kind: measurement
+    what: >-
+      Replying to comments would be the largest quota cost of any feature named so far.
+    why: >-
+      The owner asked how much quota to ask for with the coming features in mind, and remembered asking for about 2
+      million; what was asked on 2026-11-21 was 200,000 units and 3,000 uploads a day.
+    evidence: >-
+      comments.insert 50 units, commentThreads.list 1 unit for up to 100, liveChatMessages.list 5 and insert 20
+      (determine_quota_cost); 100 replies a day for 1,000 creators is about 5 million units a day; ISSUES W-127.
+  - kind: deviation
+    what: >-
+      Could not read the Support@ mailbox to see whether the quota team has answered.
+    why: >-
+      The Gmail connector used earlier in the session is not loaded now, and the mailbox is the owner's webmail; the
+      reply is his to forward.
+    evidence: >-
+      ToolSearch found no Gmail tool; OWNER_TASKS d-60.
+  - kind: mistake
+    what: >-
+      The closing message of the turn before was cut off in the middle of the privacy section, so the owner never saw
+      its end or its four questions.
+    why: >-
+      It was too long for one message; the missing part is sent again at the start of this answer, shorter.
+    evidence: >-
+      The previous closing message ends mid-sentence at the explanation of the writer paragraph.
+```
