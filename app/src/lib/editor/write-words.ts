@@ -25,6 +25,9 @@ import { SENSITIVE_TOPICS, type ClipWords, type HeldWords, type Holding, type Se
  * second time never leave the room: a second reader that cannot be reached fails the job. A model that does not hear
  * is given the clip's words instead (the product's own listener, when it is there), so the same job runs on a
  * text-only model with no change here.
+ *
+ * The clip is all of a customer's that a model is handed (ADR-138): nothing about the video it was cut from, and
+ * nothing read from a platform. What is said in the clip is the only source, so it is the only thing sent.
  */
 
 /** A clip to write for: its bytes for a model that hears, its words for one that does not. Either is enough. */
@@ -33,8 +36,6 @@ export type ClipToRead = { readonly bytes?: Uint8Array; readonly words?: string 
 export type WriteInput = {
   readonly platforms: readonly PublishingPlatform[];
   readonly clip: ClipToRead;
-  /** public facts about the long video the clip was cut from: context for the model, never a source */
-  readonly from?: { readonly title: string | null; readonly channel: string | null };
 };
 
 const WRITE_TOKENS = 8192;
@@ -134,12 +135,6 @@ function sourceOf(model: EditorModel, clip: ClipToRead): EditorPart | null {
   if (model.hears && clip.bytes && clip.bytes.byteLength > 0) return { kind: 'clip', bytes: clip.bytes };
   const words = clip.words?.trim();
   return words ? { kind: 'text', text: `WHAT IS SAID IN THE CLIP, word for word:\n${words}` } : null;
-}
-
-function contextOf(from: WriteInput['from']): EditorPart[] {
-  const lines = [from?.title ? `The long video's title: ${from.title}` : null, from?.channel ? `The channel: ${from.channel}` : null].filter((line) => line !== null);
-  if (lines.length === 0) return [];
-  return [{ kind: 'text', text: `CONTEXT ONLY (it may not describe this clip, and it is never a source for your words):\n${lines.join('\n')}` }];
 }
 
 type Standing = { readonly words: ClipWords; readonly held: HeldWords; readonly fixes: Partial<Record<PublishingPlatform, string>> };
@@ -266,7 +261,7 @@ export async function writeClipWords(model: EditorModel, input: WriteInput): Pro
   if (!source) return editorFail({ kind: 'malformed', detail: 'nothing to write from: no clip this model can hear, and no words of it' });
 
   const tally = new Tally();
-  const draft = await askFor(model, { role: 'write', instructions: writeInstructions(platforms), parts: [...contextOf(input.from), source], schema: draftShape(platforms), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
+  const draft = await askFor(model, { role: 'write', instructions: writeInstructions(platforms), parts: [source], schema: draftShape(platforms), maxOutputTokens: WRITE_TOKENS }, draftAnswer, tally);
   if (!draft.ok) return draft;
   const { heard, platforms: written } = draft.value.value;
 

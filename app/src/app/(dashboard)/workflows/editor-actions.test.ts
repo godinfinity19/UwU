@@ -22,6 +22,9 @@ const FOREIGN_RUN = '77777777-7777-4777-8777-000000000009';
 // made up, and built from pieces: the secret gate reads a longer, random-looking literal as a real key
 const TYPED = ['AIza', 'made', 'up', 'for', 'the', 'test', 'only', '0000'].join('-');
 const SECRET_NAME = 'editor_gemini_key';
+// what the run knows of the long video its clips were cut from: public facts, and still not the writer's to be sent
+const LONG_TITLE = 'حلقة طويلة عن الصبر';
+const CHANNEL = 'قناة سارة';
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
@@ -79,7 +82,7 @@ function seed(secrets: Row[] = []): void {
     engine_connections: [{ id: CONN, org_id: ORG, engine: 'n8n', base_url: 'https://n8n.shop.example.com', api_key_ciphertext: 'sealed(k)', webhook_secret_ciphertext: 'sealed(w)', status: 'connected' }],
     workflow_installs: [{ id: INSTALL, org_id: ORG, connection_id: CONN, template_id: 'content-repost', status: 'active' }],
     workflow_runs: [
-      { id: RUN, org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '42', status: 'succeeded', progress: stages, request: { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'حلقة طويلة', channel: 'قناة', quality: 'max', count: 3, destinations: [] } },
+      { id: RUN, org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '42', status: 'succeeded', progress: stages, request: { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: LONG_TITLE, channel: CHANNEL, quality: 'max', count: 3, destinations: [] } },
       { id: FOREIGN_RUN, org_id: OTHER_ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '43', status: 'succeeded', progress: stages, request: null },
     ],
   };
@@ -231,9 +234,18 @@ describe('asking the writer for a clip\'s words', () => {
     expect(state.engine.askForClip.mock.calls[0]?.slice(1)).toEqual(['42', 'clip-2-preview.mp4']);
     const heard = state.asks[0]?.parts.find((part) => part.kind === 'clip');
     expect(heard && heard.kind === 'clip' ? [...heard.bytes] : null).toEqual([1, 2, 3, 4]);
-    // the long video's public title goes as context, never as a source
-    expect(JSON.stringify(state.asks[0]?.parts)).toContain('CONTEXT ONLY');
     expect(JSON.stringify(result)).not.toContain(TYPED);
+  });
+
+  it('sends the writer the clip and nothing else the organisation holds: neither the long video\'s title nor its channel', async () => {
+    seed([secret(ORG, TYPED)]);
+    state.answers.push(draft, passed);
+    expect(await writeWords(RUN, 2, ['tiktok'])).toMatchObject({ ok: true });
+    // the writer is handed the clip alone; the second reader, what the writer itself heard and wrote
+    expect(state.asks[0]?.parts.map((part) => part.kind)).toEqual(['clip']);
+    const sent = JSON.stringify(state.asks.map((ask) => [ask.instructions, ask.parts.filter((part) => part.kind === 'text')]));
+    expect(sent).not.toContain(LONG_TITLE);
+    expect(sent).not.toContain(CHANNEL);
   });
 
   it('says in the person\'s words why Google did not answer', async () => {

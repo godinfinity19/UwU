@@ -349,8 +349,8 @@ const EN: SiteCopy = {
     items: {
       payloads: {
         ref: { kind: 'fact' },
-        title: 'Only what you publish leaves your engine',
-        body: 'We read whether a run worked, when, and what it was called. The orders, messages and records it carried stay where they are. A clip leaves only when you publish it, and we keep no copy.',
+        title: 'Only what you ask for leaves your engine',
+        body: 'We read whether a run worked, when, and what it was called. The orders, messages and records it carried stay where they are. A clip leaves only when you play it, publish it or ask for its words, and we keep no copy.',
       },
       sealed: { ref: { kind: 'fact' }, title: 'Sealed keys', body: 'Engine keys are encrypted with AES-256-GCM before they are stored, and the key that seals them rotates without downtime.' },
       honesty: { ref: { kind: 'fact' }, title: 'Honest status', body: 'Anything not built is shown, locked and labelled Soon, on this site and inside the product.' },
@@ -592,8 +592,8 @@ const AR: SiteCopy = {
     items: {
       payloads: {
         ref: { kind: 'fact' },
-        title: 'لا يغادر محرّكك إلا ما تنشره',
-        body: 'نقرأ هل نجح التشغيل، ومتى، وما اسمه. أما الطلبات والرسائل والسجلات التي حملها فتبقى مكانها. والمقطع لا يغادر إلا حين تنشره، ولا نحتفظ بنسخة منه.',
+        title: 'لا يغادر محرّكك إلا ما تطلبه',
+        body: 'نقرأ هل نجح التشغيل، ومتى، وما اسمه. أما الطلبات والرسائل والسجلات التي حملها فتبقى مكانها. والمقطع لا يغادر إلا حين تشغّله أو تنشره أو تطلب كلماته، ولا نحتفظ بنسخة منه.',
       },
       sealed: { ref: { kind: 'fact' }, title: 'مفاتيح مختومة', body: 'مفاتيح المحرّكات تُشفَّر بـ AES-256-GCM قبل حفظها، ومفتاح الختم نفسه يُدوَّر بلا توقّف.' },
       honesty: { ref: { kind: 'fact' }, title: 'حالة صادقة', body: 'كل ما لم يُبنَ يُعرض مقفلًا بشارة «قريبًا»، في هذا الموقع وداخل المنتج.' },

@@ -11496,3 +11496,160 @@ entries:
     evidence: >-
       list_connected_browsers answered an empty list; the pages are named in docs/research/full-automation-sources.md.
 ```
+
+## 2026-11-26 · claude/editor-room-gemini · the writer's privacy line, written from the code
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Before writing the approved Gemini line into the privacy policy, read the code path that sends, and the saved
+      copy of Google's terms page, and matched the line to them word by word.
+    why: >-
+      A legal page follows the code, and the owner's yes was to a sentence drafted the day before from the design
+      rather than from the code; a sentence that is untrue on the day it ships is worse than no sentence.
+    evidence: >-
+      workflows/editor-actions.ts writeWords, lib/editor/write-words.ts, lib/editor/gemini/model.ts and files.ts; the
+      terms page fetched on 2026-11-25, effective 2026-03-23.
+  - kind: mistake
+    what: >-
+      The line put to the owner, and the settings card written with the feature, said less than the code did and
+      promised more than we can keep.
+    why: >-
+      They were written from the picture of the feature in mind. The code also sent the long video's public title and
+      its channel's name; "heard once and deleted there" is true of our upload only, since Google's terms keep and
+      use what a free key sends and log what a paid key sends; and the hint under the button said nothing is sent on
+      a press that sends the clip. Three public places that say when a clip leaves an engine had not been looked at.
+    evidence: >-
+      ISSUES ME-187; contextOf in write-words.ts before this commit; the messages lts.settings.editor.sent.clip and
+      pub.write.hint before it; the privacy policy section 2, faq.ts and content.ts.
+  - kind: decision
+    what: >-
+      Made the code smaller instead of the legal text longer, so the writer is handed the clip and nothing else.
+    why: >-
+      The owner approved "a small copy of each clip"; changing the code to match keeps his rule that legal text
+      changes only at his word, keeps what is said in the clip as the only source, and puts nothing read from YouTube
+      beside the Limited Use paragraph while Google reviews the app.
+    evidence: >-
+      ADR-138; editor-actions.test.ts fails when anything but the clip leaves for the model, and was seen failing on
+      the old code with a text part ahead of the clip.
+  - kind: rejected
+    what: >-
+      Keeping the title and the channel as context and saying so in the policy.
+    why: >-
+      It widens a legal text past what was approved, reads badly beside the promise that nothing from Google's APIs
+      trains a model, and a long video's title pulls a clip's words toward what the clip does not say.
+    evidence: >-
+      ADR-138, alternatives.
+  - kind: rejected
+    what: >-
+      Writing the approved sentence word for word, with "deleted there".
+    why: >-
+      Google's own terms say it uses what a free key sends to improve and develop its products and that its
+      reviewers may read it, and that it logs what a paid key sends for a limited period; a policy can promise what
+      we delete, and must say whose terms govern the rest.
+    evidence: >-
+      The terms page under Unpaid Services and Paid Services; the paragraph now says our upload is deleted once heard
+      and that Google removes one we could not delete after 48 hours, which its Files page states.
+  - kind: measurement
+    what: >-
+      Google's terms page moved, and its Files page confirms the 48 hours.
+    why: >-
+      A link in a legal page has to be the address that answers, and a number about another company has to be its own.
+    evidence: >-
+      ai.google.dev/gemini-api/terms answered 301 to aistudio.google.com/docs/terms, which answered 200, on
+      2026-11-26; the saved Files page says uploaded files are deleted after 48 hours.
+  - kind: deviation
+    what: >-
+      Changed one sentence of the privacy policy that the owner's yes did not name, and the page's date.
+    why: >-
+      Section 2 called publishing the one exception to "nothing leaves your engine"; with the writer beside it the
+      page would contradict itself, and it had been untrue since clips could be played from the dashboard. The
+      sentence now names the three ways a clip passes through our server. It is on the branch only, shown to him word
+      for word, and nothing ships without his word to merge.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx, section 2 in both languages; ISSUES CL-147; legal-pages.test.tsx.
+  - kind: decision
+    what: >-
+      Left the policy's "Workflows and runs" item as it is, and asked the owner instead.
+    why: >-
+      It does not list what a clips run keeps of its request, which is a gap of its own and no part of the writer;
+      his word covered the Gemini line.
+    evidence: >-
+      ISSUES PRD-48; OWNER_TASKS task 59 holds the proposed sentence in both languages.
+  - kind: decision
+    what: >-
+      Fixed the same promise in the FAQ and on the landing's card in the same commit.
+    why: >-
+      Both said a clip leaves an engine only when it is published; the day the writer ships they would contradict the
+      policy. The site names no vendor, so it says the writing service the customer connected with their own key.
+    evidence: >-
+      app/src/app/_site/faq.ts and content.ts, both languages; copy-rules.test.ts and the site's tests pass.
+  - kind: measurement
+    what: >-
+      Two of Google's conditions on a free key are said nowhere in the product.
+    why: >-
+      They decide whether a customer may use a free key at all, and the code cannot tell a free key from a paid one.
+    evidence: >-
+      The terms page asks that nothing sensitive, confidential or personal go to the unpaid service, and allows paid
+      services only for clients made available to users in the EEA, Switzerland and the UK; ISSUES W-140.
+  - kind: decision
+    what: >-
+      Worked inline, with no subagent and no workflow, though the session reported ultracode as on.
+    why: >-
+      The owner's standing order in this session forbids subagents unless he grants them, and the change is a small
+      one that one reader can hold whole.
+    evidence: >-
+      His message of 2026-11-25 and the memory note on subagents; the whole diff is 19 files.
+  - kind: measurement
+    what: >-
+      The whole suite passes one file at a time, and each new test was seen failing first.
+    why: >-
+      A test that has never failed has not shown that it can.
+    evidence: >-
+      185 files and 1,908 tests in 107 seconds; the three legal tests failed before the text existed, and the action
+      test failed with a text part ahead of the clip before the code changed.
+  - kind: measurement
+    what: >-
+      The UI gate ran on the writer's pages for the first time and failed one line of contrast, in the top bar.
+    why: >-
+      The gate had been skipped the day before for want of memory; with 6.5 GB of commit free the build and the gate
+      ran, and a deploy asked for without it would have stopped on this line forty minutes in, or passed by luck.
+    evidence: >-
+      pages 608, motion 6, wide 6, dialogs 66, menus 4 and sheets 4 with no finding; contrast 304 with one, the
+      capsule's "3 need your attention" at 4.39 to 1 on the writer's preview in Arabic as a viewer.
+  - kind: measurement
+    what: >-
+      The red label fails wherever a workflow page's dark picture passes under the top bar.
+    why: >-
+      A finding on a page that only changed its words had to be explained before anything was changed for it.
+    evidence: >-
+      104 looks across scroll positions and platforms; scrolled 140 to 205 pixels the bar's thick fill over the
+      TikTok and X pictures is a grey near dcdcdc, and the critical red reads 4.30 to 4.46 on it; the gate's
+      contrast group steps a whole window at a time, so only a page a little taller than the window shows it.
+  - kind: decision
+    what: >-
+      The capsule's words are ink in every state, and the state's colour stays on the bell and its dot.
+    why: >-
+      It is the design contract's own rule since the glass went clear, text is ink and a mark carries the colour; it
+      passes over the darkest ground a bar can have, and it adds no colour.
+    evidence: >-
+      components/shell/ActivityIsland.tsx; after it every run of words in the top bar reads 5.5 to 1 or more over
+      the darkest picture, 77 looks, and the gate's contrast group passes on the new build.
+  - kind: rejected
+    what: >-
+      A deeper critical red, a whiter capsule, or a thicker fill for every bar.
+    why: >-
+      A new red is a colour decision for the owner and changes every error in the product; a white capsule makes a
+      quiet header loud; the thick fill is shared by sheets, menus and dialogs.
+    evidence: >-
+      ISSUES CL-148 and the trap on clear glass over words, which now holds the measured ground.
+  - kind: rejected
+    what: >-
+      Teaching the gate a new rule in this change.
+    why: >-
+      The rule is known, every run of words that stands on a bar measured against the bar's worst ground, but it
+      can find more than this one line, and that work is a change of its own; it is written down with its reason.
+    evidence: >-
+      ISSUES W-141.
+```

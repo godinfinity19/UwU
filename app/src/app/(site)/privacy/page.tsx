@@ -19,11 +19,17 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * pending the lawyer's review like the rest).
  * `legal-pages.test.tsx` holds it to the code: every platform the product
  * publishes to is named, and what YouTube's API Services policies ask is here.
+ *
+ * The writer's paragraph in section 8, and the sentence of section 2 that says
+ * when a clip passes through our server, came with ADR-137 and ADR-138: written
+ * at the owner's word on 2026-11-26, from what the code sends and from Google's
+ * own terms as its page gave them on 2026-11-25 (ISSUES `ME-187`). The same
+ * test holds them to whoever sits in the editor's seat.
  */
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = `<h1>Privacy Policy</h1>
-<p>Last updated: November 22, 2026 · Effective date: October 23, 2026</p>
+<p>Last updated: November 26, 2026 · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
 <p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, shows you the status of the runs and, when you connect accounts to publish to (a Facebook Page and the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), publishes the clips you choose to them. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
@@ -39,7 +45,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
   <li><strong>Server requests:</strong> what you tell us when you ask for a managed server.</li>
   <li><strong>Usage data:</strong> basic technical logs (timestamps, feature usage, error reports) used to keep the service reliable and secure.</li>
 </ul>
-<p>We do <strong>not</strong> request or store the data your workflows process. When we read your runs, we ask your engine for their status and timing only — never for the execution data (the orders, messages and records that passed through a run), so it never leaves your engine. The one exception is a clip you choose to publish: when you press <strong>Publish</strong>, it passes through our server from your engine to the platform you chose, and we keep no copy.</p>
+<p>We do <strong>not</strong> request or store the data your workflows process. When we read your runs, we ask your engine for their status and timing only — never for the execution data (the orders, messages and records that passed through a run), so it never leaves your engine. The one exception is a clip, and only when you ask: it passes through our server from your engine to your own browser when you play or download it, to the platform you chose when you press <strong>Publish</strong>, and, as a small copy, to Google when you ask the writer for its words (section 8). We keep no copy.</p>
 <p><strong>Cookies &amp; similar technologies:</strong> the app uses strictly necessary cookies only — your sign-in session, the workspace you have open, your language choice and, while you connect an account to publish to, short-lived ones that last at most ten minutes. The <a href="/cookies">Cookie Policy</a> lists each one. There are no advertising or cross-site tracking cookies. Fonts are served from our own domain.</p>
 
 <h2>3. How We Use Your Information</h2>
@@ -90,6 +96,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p><strong>Error reports and server logs:</strong> to find and fix faults, the technical details of an error that happens in the product (the page, the time, the error message and where it happened in our code) go to <strong>Sentry</strong>, and our servers' technical logs (which requests arrived, when, and how they ended) go to <strong>ClickHouse</strong>, which keeps them for a limited period. Neither receives your name, your email address, your cookies or the parameters of a web address.</p>
 <p>UwUMat9's use and transfer to any other app of information received from Google APIs, including YouTube API Services, adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. We use that information only to sign you in and to provide the YouTube features described in section 5. We do not sell it, use it for advertising, or use it to develop, improve or train generalized artificial intelligence or machine learning models, and we do not transfer it to anyone for those purposes.</p>
 <p><strong>Platforms you publish to:</strong> when you publish, the clip and its words go to the platform you chose: Meta (Facebook and Instagram), Google (YouTube), TikTok, Snap (Snapchat), X, Pinterest or Vimeo. Each platform's terms and privacy policy apply to what is published there (section 5).</p>
+<p><strong>The writer:</strong> if an owner or admin of your workspace saves a Gemini API key in a workflow's settings, the writer can write a clip's words for you. Only when you or a member of your workspace with permission asks it to, a small copy of that clip goes from your engine, through our server, to <strong>Google</strong> (the Gemini API) under your key. The clip is all of yours that is sent: nothing we received from a platform's API goes with it. We ask Google not to store the request, and we delete the copy we uploaded as soon as it has been heard; a copy we could not delete is removed by Google after 48 hours. We keep no copy of the clip. What the writer wrote goes back to your screen for you to read, change and publish, and we keep it only as the words of a clip you publish (section 2). What Google does with what it receives is governed by the terms of your own Google account (the <a href="https://aistudio.google.com/docs/terms" rel="noopener">Gemini API Additional Terms of Service</a>). At the time of writing, those terms say that with a free key Google may use what is sent, and what it writes back, to improve and develop its products and machine learning technologies, and that its reviewers may read it; and that with a paid key it does not use them to improve its products, and keeps a record of them for a limited time to detect abuse. Your key is encrypted before it is stored (section 6), is sent only to Google, is never shown back to you, and is deleted at once when you remove it.</p>
 <p><strong>Earlier social connections:</strong> until October 23, 2026, UwUMat9 offered connections to TikTok, YouTube and Meta platforms for an earlier video-clip service, which has been retired. If you connected one of them before that date, you can revoke that access from the platform's own settings, and write to us to have any credential we still hold deleted.</p>
 <p><strong>International transfers:</strong> our infrastructure providers may process data on servers located outside your country. Where that happens, we rely on the providers' standard data-protection safeguards and contractual commitments.</p>
 
@@ -106,7 +113,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: 22 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+<p>آخر تحديث: 26 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
@@ -123,7 +130,7 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
   <li><strong>طلبات الخوادم:</strong> ما تخبرنا به حين تطلب خادمًا مُدارًا.</li>
   <li><strong>بيانات الاستخدام:</strong> سجلّات تقنية أساسية (أوقات، استخدام المزايا، تقارير الأخطاء) لضمان موثوقية الخدمة وأمانها.</li>
 </ul>
-<p><strong>لا</strong> نطلب البيانات التي تعالجها مساراتك ولا نخزّنها. حين نقرأ تشغيلاتك نطلب من محرّكك حالتها وتوقيتها فقط — لا بيانات التنفيذ أبدًا (الطلبات والرسائل والسجلات التي مرّت في التشغيل)، فلا تغادر محرّكك. والاستثناء الوحيد مقطع تختار نشره: حين تضغط <strong>«انشر»</strong> يمرّ عبر خادمنا من محرّكك إلى المنصة التي اخترتها، ولا نحتفظ بنسخة منه.</p>
+<p><strong>لا</strong> نطلب البيانات التي تعالجها مساراتك ولا نخزّنها. حين نقرأ تشغيلاتك نطلب من محرّكك حالتها وتوقيتها فقط — لا بيانات التنفيذ أبدًا (الطلبات والرسائل والسجلات التي مرّت في التشغيل)، فلا تغادر محرّكك. والاستثناء الوحيد هو المقطع، وبطلبك أنت فقط: يمرّ عبر خادمنا من محرّكك إلى متصفّحك حين تشغّله أو تنزّله، وإلى المنصة التي اخترتها حين تضغط <strong>«انشر»</strong>، وتمرّ نسخة صغيرة منه إلى Google حين تطلب من الكاتب كلماته (البند 8). ولا نحتفظ بنسخة منه.</p>
 <p><strong>ملفات تعريف الارتباط:</strong> نستخدم ملفات ضرورية فقط — جلسة تسجيل الدخول، ومساحة العمل المفتوحة، واختيار اللغة، وأثناء ربط حساب للنشر عليه ملفات قصيرة العمر تبقى عشر دقائق على الأكثر. و<a href="/cookies">سياسة ملفات تعريف الارتباط</a> تسرد كلًّا منها. لا كوكيز إعلانية ولا تتبّع بين المواقع. والخطوط تُقدَّم من نطاقنا نحن.</p>
 
 <h2>3. كيف نستخدم بياناتك</h2>
@@ -174,6 +181,7 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
 <p><strong>تقارير الأخطاء وسجلات الخوادم:</strong> لنجد الأعطال ونصلحها، تذهب التفاصيل التقنية لأي خطأ يقع في المنتج (الصفحة والوقت ورسالة الخطأ وموضعه في شيفرتنا) إلى <strong>Sentry</strong>، وتذهب السجلات التقنية لخوادمنا (أي الطلبات وصلت ومتى وكيف انتهت) إلى <strong>ClickHouse</strong> الذي يحتفظ بها مدة محدودة. ولا يتلقى أيٌّ منهما اسمك ولا بريدك الإلكتروني ولا ملفات تعريف الارتباط ولا معاملات عناوين الويب.</p>
 <p>استخدام UwUMat9 للمعلومات الواردة من واجهات Google، ومنها «YouTube API Services»، ونقلها إلى أي تطبيق آخر، يلتزم بـ <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">سياسة بيانات مستخدمي خدمات Google API</a>، بما في ذلك متطلبات الاستخدام المحدود. ولا نستخدم هذه المعلومات إلا لتسجيل دخولك ولتقديم مزايا YouTube الموضّحة في البند 5. ولا نبيعها، ولا نستخدمها في الإعلانات، ولا في تطوير نماذج ذكاء اصطناعي أو تعلّم آلي عامة أو تحسينها أو تدريبها، ولا ننقلها إلى أي جهة لهذه الأغراض.</p>
 <p><strong>المنصات التي تنشر عليها:</strong> حين تنشر يذهب المقطع ونصه إلى المنصة التي اخترتها: Meta (Facebook وInstagram)، أو Google (YouTube)، أو TikTok، أو Snap (Snapchat)، أو X، أو Pinterest، أو Vimeo، وتنطبق شروط كل منصة وسياسة خصوصيتها على ما يُنشر هناك (البند 5).</p>
+<p><strong>الكاتب:</strong> إن حفظ مالك مساحة عملك أو مديرها مفتاح Gemini API في إعدادات أحد مسارات العمل، استطاع الكاتب أن يكتب لك كلمات المقطع. وحين تطلب ذلك أنت أو عضو في مساحة عملك لديه الصلاحية، وحينها فقط، تذهب نسخة صغيرة من ذلك المقطع من محرّكك عبر خادمنا إلى <strong>Google</strong> (واجهة Gemini API) بمفتاحك. والمقطع هو كل ما يُرسَل مما يخصّك: لا يذهب معه شيء تلقّيناه من واجهة أي منصة. ونطلب من Google ألّا تخزّن الطلب، ونحذف النسخة التي رفعناها فور سماعها، وما تعذّر علينا حذفه تزيله Google بعد 48 ساعة. ولا نحتفظ بنسخة من المقطع. وما كتبه الكاتب يعود إلى شاشتك لتقرأه وتعدّله وتنشره، ولا نحفظه إلا نصًّا لمقطع تنشره (البند 2). أما ما تفعله Google بما يصلها فتحكمه شروط حسابك أنت لديها (<a href="https://aistudio.google.com/docs/terms" rel="noopener">الشروط الإضافية لخدمة Gemini API</a>). وتقول تلك الشروط وقت كتابة هذه السياسة إن Google بالمفتاح المجاني قد تستعمل ما يُرسَل وما تكتبه ردًّا عليه في تحسين منتجاتها وتقنيات تعلّم الآلة لديها وتطويرها، وإن مراجعيها قد يقرؤونه؛ وإنها بالمفتاح المدفوع لا تستعمله في تحسين منتجاتها، وتحتفظ بسجلّ له مدة محدودة لكشف إساءة الاستعمال. ومفتاحك يُشفَّر قبل حفظه (البند 6)، ولا يُرسَل إلا إلى Google، ولا يُعرض لك مرة أخرى، ويُحذف فور إزالتك له.</p>
 <p><strong>الاتصالات الاجتماعية السابقة:</strong> حتى 23 أكتوبر 2026 كان UwUMat9 يتيح ربط TikTok وYouTube ومنصّات Meta لخدمة مقاطع فيديو سابقة، وقد أُوقفت تلك الخدمة. إن كنت ربطت إحداها قبل ذلك التاريخ، يمكنك إلغاء ذلك الوصول من إعدادات المنصّة نفسها، ومراسلتنا لحذف أي اعتماد ما زلنا نحتفظ به.</p>
 <p><strong>نقل البيانات دوليًّا:</strong> قد يعالج مزوّدو البنية التحتية البيانات على خوادم خارج بلدك، وحينها نعتمد على ضماناتهم والتزاماتهم التعاقدية المعتادة لحماية البيانات.</p>
 

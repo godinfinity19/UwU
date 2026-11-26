@@ -8,7 +8,6 @@ import { writeClipWords } from '@/lib/editor/write-words';
 import type { MessageKey } from '@/lib/messages';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { askAboutRun, askForClip } from '@/lib/templates/content-repost/engine';
-import { readRunRequest } from '@/lib/templates/content-repost/request';
 import type { PublishingPlatform } from '@/types/db';
 
 import { paced, session } from '../engines/access';
@@ -21,7 +20,8 @@ import { doorFailure, findClipsRun, openDoor } from './clips-access';
  * The workflow's settings keep an organisation's Gemini key, and the publish window asks the editor for a clip's
  * words. A key is saved only once Google has taken it, kept sealed, and never read back to a page. A clip's words
  * are asked for one clip at a time: its small copy is fetched from the organisation's own engine, heard once, and
- * kept nowhere; what the editor wrote goes back to the window for the person to read, change and send.
+ * kept nowhere; what the editor wrote goes back to the window for the person to read, change and send. The clip is
+ * all that leaves for the model (ADR-138), which is what the privacy policy and the settings card say.
  *
  * Saving and removing a key change what the organisation spends and sends: `settings.write`. Asking for words is
  * part of publishing: `publishing.post`. Anyone in the organisation may see whether an editor is there.
@@ -147,8 +147,8 @@ export async function writeWords(runId: unknown, clip: unknown, named: unknown):
   const bytes = await readCappedBytes({ headers: new Headers(), body: file.value.body }, HEARD_MAX_BYTES);
   if (bytes === null || bytes.byteLength === 0) return fail('editor.err.tooLong');
 
-  const request = readRunRequest(run.request);
-  const written = await writeClipWords(model, { platforms, clip: { bytes }, from: { title: request?.title ?? null, channel: request?.channel ?? null } });
+  // the clip alone goes: what the run knows of the long video (its title, its channel) stays here (ADR-138)
+  const written = await writeClipWords(model, { platforms, clip: { bytes } });
   if (!written.ok) return editorFailure('writing a clip\'s words', written.error);
   const { words, held, sensitive, language } = written.value;
   return ok({ words, held, sensitive, language });

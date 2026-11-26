@@ -35,7 +35,7 @@ const textOf = (ask: EditorAsk | undefined): string => (ask?.parts ?? []).map((p
 describe('writeClipWords', () => {
   it('hands back words that fit and that a second model read, with who wrote them and what it cost', async () => {
     const model = scripted([{ heard: heard(), platforms: { youtube: youtube(), tiktok: tiktok() } }, { sensitive: [], platforms: { youtube: pass, tiktok: pass } }]);
-    const result = await writeClipWords(model, { platforms: ['youtube', 'tiktok'], clip: CLIP, from: { title: 'حلقة طويلة', channel: 'قناة' } });
+    const result = await writeClipWords(model, { platforms: ['youtube', 'tiktok'], clip: CLIP });
     if (!result.ok) throw new Error(result.error.kind);
     expect(result.value.words.youtube?.title).toBe('اللي خانك مايستاهلش دمعة');
     expect(result.value.words.tiktok?.tags).toEqual(['تعافي']);
@@ -47,10 +47,10 @@ describe('writeClipWords', () => {
 
   it('lets the writer hear the clip and gives the second reader only what was said', async () => {
     const model = scripted([{ heard: heard(), platforms: { tiktok: tiktok() } }, { sensitive: [], platforms: { tiktok: pass } }]);
-    await writeClipWords(model, { platforms: ['tiktok'], clip: CLIP, from: { title: 'حلقة طويلة', channel: null } });
+    await writeClipWords(model, { platforms: ['tiktok'], clip: CLIP });
     expect(model.asks.map((ask) => ask.role)).toEqual(['write', 'review']);
-    expect(model.asks[0]?.parts.some((part) => part.kind === 'clip')).toBe(true);
-    expect(textOf(model.asks[0])).toContain('CONTEXT ONLY');
+    // the clip is all the writer is handed: nothing about the video it was cut from goes with it (ADR-138)
+    expect(model.asks[0]?.parts).toEqual([{ kind: 'clip', bytes: CLIP.bytes }]);
     expect(model.asks[1]?.parts.every((part) => part.kind === 'text')).toBe(true);
     expect(textOf(model.asks[1])).toContain(SAID);
   });

@@ -50,6 +50,14 @@ Sources: `ai.google.dev/gemini-api/docs/{models,pricing,structured-output,video-
   reviewers may read it; on the paid tier it does not. Only paid services may be used for users in the EEA,
   Switzerland or the UK. "You may not use the Services to develop models that compete with the Services": what Gemini
   writes is never training text for our own model (ADR-104, `REMASTER-PLAN/MODEL-PROGRAM.ar.md` §3).
+- **Terms, read again for the privacy line (2026-11-26, ADR-138)**: the page lives at `aistudio.google.com/docs/terms`
+  (`ai.google.dev/gemini-api/terms` answers 301 to it; both checked 2026-11-26), effective 2026-03-23. Unpaid quota:
+  what is submitted and what is generated are used to improve and develop Google's products and machine learning
+  technologies, human reviewers may read them, and Google asks that nothing sensitive, confidential or personal be
+  submitted. Paid quota: prompts (files such as videos included) and responses are not used to improve its products,
+  and are logged for a limited period only to detect abuse. In the EEA, Switzerland and the UK the paid data-use
+  terms cover unpaid quota too, and an API client made available to users there may use paid services only (ISSUES
+  `W-140`). The Files page: an uploaded file is deleted by Google after 48 hours.
 
 ## 1b. What the platforms themselves ask of a title, a description and hashtags
 
