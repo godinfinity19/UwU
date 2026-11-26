@@ -11727,3 +11727,65 @@ entries:
       publishing/options/catalogue.ts marks schedule built for Facebook, Instagram, YouTube, TikTok, Snapchat, X
       and Vimeo and soon for Pinterest; CLIPS_COUNT_MIN and CLIPS_COUNT_MAX in content-repost/options.ts.
 ```
+
+## 2026-11-26 · claude/automation-decisions · the owner's answers for the second chapter, and TikTok read again
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Recorded the owner's answers as ADR-139: a timeline or drafts, Pinterest in a mode of its own with a suggestion
+      window, nothing held over what a clip says, and the writer never a lock.
+    why: >-
+      They reshape the chapter before any of it is built, and a decision left only in the chat is lost at the next
+      summary of the conversation.
+    evidence: >-
+      DECISIONS.md ADR-139; ISSUES PRD-31's entry of 2026-11-26.
+  - kind: mistake
+    what: >-
+      Told the owner the day before that TikTok cannot be published to automatically, more broadly than TikTok's page
+      says.
+    why: >-
+      The sentence came from the panel built on 2026-11-18, not from the page read again; the page says public Direct
+      Post is allowed after the audit, and what it forbids is a post sent without the holder's express consent, a
+      preview and a privacy picked by hand.
+    evidence: >-
+      developers.tiktok.com content-sharing-guidelines, read 2026-11-26; the owner's challenge in his reply; the
+      memory note claims-are-not-confirmations already holds the lesson.
+  - kind: measurement
+    what: >-
+      Google's YouTube quota page gives 100 videos.insert calls a day for the whole project, and describes quota only,
+      with no price.
+    why: >-
+      The owner asked whether Google charges for listing a channel's videos, and the upload bucket is what limits
+      automatic publishing to YouTube across all customers.
+    evidence: >-
+      determine_quota_cost and getting-started, read 2026-11-26: channels.list, playlistItems.list and videos.list cost
+      1 unit; insert has 100 a day; a quota extension form for more.
+  - kind: decision
+    what: >-
+      Proposed, not decided, that heavy media work stays on each customer's server and only small summaries go to the
+      central model, behind a fair queue per customer, with old videos below new ones and a second seat if the model
+      is down.
+    why: >-
+      The owner asked whether his two choices, customers' servers carrying the load and our own central model,
+      contradict each other; they divide by kind of work, bytes on one side and decisions on the other.
+    evidence: >-
+      ISSUES PRD-31 open point (c); the closing message of the turn.
+  - kind: rejected
+    what: >-
+      A daily cap on a customer's videos.
+    why: >-
+      The owner's reasoning places the load on each customer's own server, and the cost today on his own key; a cap
+      would limit the customer for neither.
+    evidence: >-
+      ADR-139 consequences.
+  - kind: decision
+    what: >-
+      Saved a feedback memory on tracing what follows from each behaviour and classifying failures as risk or
+      critical.
+    why: >-
+      The owner said plainly that this is where I am weak, and gave three corrections in one reply.
+    evidence: >-
+      memory trace-dependencies-and-severity.
+```
