@@ -12006,3 +12006,45 @@ entries:
     evidence: >-
       The closing message of the turn.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX, the server side
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built StoryX's two styles in the media service's picker: highlights of exactly thirty seconds that end inside a
+      pause, and a passage whose parts end at their last pause past twenty seconds and never past thirty.
+    why: >-
+      The owner asked for both styles and for no word ever cut; consecutive parts at exactly thirty seconds would fix
+      their boundaries and cut words, so only highlights keep the exact length, and a passage keeps continuity instead.
+    evidence: >-
+      addons/media/uwu_media/clips/pick.py; addons/media/tests/test_clips_stories.py, 15 tests.
+  - kind: measurement
+    what: >-
+      Meta's API takes a Page video story of 3 to 60 seconds and an Instagram story of 3 to 60, schedules neither, takes
+      no sticker on an Instagram story, and has no field that shares a story as a Reel.
+    why: >-
+      The owner wanted the story itself shared as a Reel with linked statistics; the platform's own pages decide what an
+      app can do, and a search summary does not (ME-186).
+    evidence: >-
+      developers.facebook.com, the Facebook Stories API guide (updated 2026-07-30), the Page Video Stories reference v27.0,
+      the Reels Publishing guide and the IG User Media reference, read in the built-in browser on 2026-11-27.
+  - kind: decision
+    what: >-
+      Published a story through channels of its own chosen by what its row keeps, rather than adding a format column
+      and a migration.
+    why: >-
+      A stories run's clips are published only as stories, so the unique key of one publication per clip per account
+      never meets a story and a Reel of the same clip; the kept options already travel with every row the publisher reads.
+    evidence: >-
+      app/src/lib/publishing/channels/stories.ts and index.ts; publisher-stories.test.ts, 7 tests.
+  - kind: decision
+    what: >-
+      Wrote the records before pushing when the pre-push memory gate refused five code commits, instead of skipping the
+      hook.
+    why: >-
+      The gate exists so the memory files describe the code at every push; skipping hooks is forbidden in this project.
+    evidence: >-
+      npm run memory:strict on 2026-11-27, ISSUES.md and CHANGELOG.md five commits behind.
+```
