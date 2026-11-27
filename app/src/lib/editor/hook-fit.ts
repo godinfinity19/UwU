@@ -37,8 +37,8 @@ const WRAPPING_QUOTES = /^["'«»“”‘’]+|["'«»“”‘’]+$/gu;
  * punctuation a line needs. An emoji, a symbol or a sign the font has no glyph for would burn in as an empty box.
  */
 const UNDRAWABLE = /[^\p{L}\p{N}\sؐ-ًؚ-ٰٟۖ-ۜ۟-۪ۨ-ۭ̀-ͯ.,،؛;:!?؟…'"«»“”‘’()%٪\-–]/gu;
-const ARABIC = /\p{Script=Arabic}/u;
-const LATIN = /\p{Script=Latin}/u;
+const ARABIC_LETTER = /\p{Script=Arabic}/u;
+const LATIN_LETTER = /\p{Script=Latin}/u;
 
 /** Words that promise what a story here does not have, or ask the viewer to act: the room's line already asks. */
 const PROMISES = wordList(
@@ -74,7 +74,7 @@ function drawn(raw: string): string {
 
 /** Whether the line is in the letters of the language it must be in: Arabic holds Arabic letters, English none. */
 function writtenIn(line: string, language: HookLanguage): boolean {
-  return language === 'ar' ? ARABIC.test(line) : !ARABIC.test(line) && LATIN.test(line);
+  return language === 'ar' ? ARABIC_LETTER.test(line) : !ARABIC_LETTER.test(line) && LATIN_LETTER.test(line);
 }
 
 /**
