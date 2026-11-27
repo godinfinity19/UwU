@@ -11848,3 +11848,59 @@ entries:
     evidence: >-
       The previous closing message ends mid-sentence at the explanation of the writer paragraph.
 ```
+
+## 2026-11-27 · claude/automation-decisions-2 · the four points answered: retries, the fallback seat, the source list; TikTok still open
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Answered the owner's re-sent message with a short repeat, the four open questions one line each, no example and
+      no options.
+    why: >-
+      His earlier full answer had not reached him, and the shortening read to him as not wanting to work with him; he
+      asked whether I had read his message at all. The memory note on explaining every topic in place already asked
+      for an example under every question.
+    evidence: >-
+      His message of 2026-11-27; memory explain-every-topic-in-place, updated the same day.
+  - kind: decision
+    what: >-
+      Recorded his answers as an amendment to ADR-139 instead of a new ADR.
+    why: >-
+      They refine the same decision, and a new id would collide with the banner line of the open pull request 73,
+      which takes the next closed id.
+    evidence: >-
+      DECISIONS.md ADR-139 amendment; ISSUES PRD-31's entry of 2026-11-27.
+  - kind: decision
+    what: >-
+      Read his answer to the first point as a platform-wide retry policy, and wrote down what has to follow from it.
+    why: >-
+      A retry that repeats a publication that may already have gone out posts twice, a retry of a refusal that will not
+      change wastes quota, and a burst of retries after an outage hits the platform again; those rules are what make
+      his policy safe.
+    evidence: >-
+      Cloudflare Queues' retries and dead-letter queue, and Workflows' step retries, read on Cloudflare's pages.
+  - kind: rejected
+    what: >-
+      Any way around TikTok's per-post requirements that TikTok has not approved.
+    why: >-
+      A breach found in an audit can take the app's access away from every customer at once; the owner's own rule is
+      never to risk a platform's standing.
+    evidence: >-
+      TikTok's content sharing guidelines, read 2026-11-26; memory hawser122-protected-wait-for-verification.
+  - kind: measurement
+    what: >-
+      TikTok's own help page lists an Accounts API for brands' content publishing and community interaction.
+    why: >-
+      It may be the road to automatic TikTok publishing and to the comments workflow the owner wants later, but its
+      portal could not be read from here, so nothing is promised on it yet.
+    evidence: >-
+      ads.tiktok.com help article About API for Business, read 2026-11-27.
+  - kind: measurement
+    what: >-
+      YouTube charges at least one unit for every request, including one that returns nothing new.
+    why: >-
+      It decides how the source list's cache saves quota: by not asking, not by asking conditionally.
+    evidence: >-
+      YouTube Data API getting-started page, quota usage.
+```

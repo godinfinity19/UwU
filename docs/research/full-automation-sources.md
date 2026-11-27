@@ -169,3 +169,24 @@ Sources: `developers.google.com/youtube/v3/docs/comments/insert`, `…/docs/comm
 - **More quota**: an audit first ("A member of YouTube's API Services team will contact you as soon as possible"); an
   extension within 12 months of a completed audit is the same form again. A new scope needs a new OAuth
   verification (Google's approval email of 2026-11-26).
+
+## 5. Retries on Cloudflare, TikTok's Organic API, and what a YouTube request costs (read 2026-11-27)
+
+Sources: `developers.cloudflare.com/queues/configuration/batching-retries`, `…/queues/configuration/dead-letter-queues`,
+`…/workflows/build/sleeping-and-retrying`; TikTok's help page "About API for Business"
+(`ads.tiktok.com/help/article/marketing-api`); YouTube's getting-started page.
+
+- **Cloudflare Queues**: a message that fails is retried, 3 times by default (`max_retries`); `msg.retry({ delaySeconds })`
+  or a consumer's `retry_delay` delays it, by up to 24 hours; a message that reaches the limit is deleted, or written to a
+  dead-letter queue when one is configured ("where messages are sent when a delivery failure occurs with a consumer after
+  `max_retries` is reached"). When one message of a batch fails, the whole batch is retried unless the others were
+  acknowledged.
+- **Cloudflare Workflows** (durable execution): each step takes `retries` (a limit up to 10,000, a delay, a backoff of
+  `constant`, `linear` or `exponential`) and a per-attempt `timeout`; `step.sleepUntil` waits for a fixed date, which
+  fits a clip that waits for its slot.
+- **TikTok's Organic API** (TikTok API for Business): "comprises the Accounts, Mentions, TikTok One (TTO), Discovery, and
+  Spark Ads Recommendation APIs", for "Content publishing, community interaction, and account insights". Its developer
+  portal (`business-api.tiktok.com`) renders in a browser and was not read; whether its publishing asks for a review of
+  each post is still to be read there.
+- **YouTube**: "All API requests, including invalid requests, incur at least a one-point quota cost." A request that
+  brings back nothing new still costs, so a cache saves quota only by not asking.
