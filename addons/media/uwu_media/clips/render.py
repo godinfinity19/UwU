@@ -101,7 +101,7 @@ OPTION_SPECIAL = re.compile(r"[\\':=]")
 GRAPH_SPECIAL = re.compile(r"[\\'\[\],;]")
 
 
-def _filter_path(path: PurePath) -> str:
+def filter_path(path: PurePath) -> str:
     """A file named inside a filter graph, escaped for ffmpeg's two levels: the filter's options, then the graph.
 
     A run's folder on the server needs none of it, so the graph is the prototype's there; a path with a drive
@@ -222,7 +222,7 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
           tight: Sequence[Interval], small: bool = False) -> str:
     """The picture's filter graph as text. `captions` is left out for a clean (no-text) render. With `small`, the
     finished picture also leaves as `[small]`, at the small copy's size."""
-    burn = f',ass={_filter_path(captions)}' if captions else ''
+    burn = f',ass={filter_path(captions)}' if captions else ''
     # The clip is 30 frames a second. A 50 or 60 frame source is brought down to that before the crop, the scale
     # and the look, not after them by the encoder: half of that work was done on frames nobody sees.
     kept = f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,fps={OUT_FPS},"
@@ -256,7 +256,7 @@ def still(media: Path, out: Path, layout: str, framing: Mapping[str, Any], sourc
           captions: Path | None, tight: Sequence[Interval] = (), *, log: Path | None = None) -> None:
     """One finished frame without rendering the clip: the picture at `source_time`, captioned as at `output_time`.
     A look at the edit in seconds, where a full render would take minutes."""
-    burn = f',setpts={output_time:.3f}/TB,ass={_filter_path(captions)}' if captions else ''
+    burn = f',setpts={output_time:.3f}/TB,ass={filter_path(captions)}' if captions else ''
     if layout == 'dynamic':
         shown = 'tight' if any(shot.start <= output_time < shot.end for shot in tight) else 'follow'
         layout, framing = 'follow', {'follow': framing[shown]}

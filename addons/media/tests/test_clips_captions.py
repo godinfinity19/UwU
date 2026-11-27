@@ -154,11 +154,14 @@ class BuildAssTest(unittest.TestCase):
         arabic = dialogues(captions.build_ass([{'start': 0.0, 'end': 1.0, 'ar': 'نص {\\pos(0,0)\\fs200} تاني', 'en': ''}]), 'AR')
         for row in arabic:
             self.assertEqual(row.count('{'), 1, 'only the block the file writes itself')
-        self.assertEqual(texts(arabic), ['نص (\\pos(0,0)\\fs200) تاني'] * 2)
+        # a backslash starts a command even outside a block (`\N` breaks the row), so it is drawn as a space
+        self.assertEqual(texts(arabic), ['نص ( pos(0,0) fs200) تاني'] * 2)
 
     def test_a_line_break_in_the_text_stays_inside_its_dialogue(self) -> None:
         ass = captions.build_ass([{'start': 0.0, 'end': 1.0, 'ar': 'سطر\nتاني', 'en': ''}])
         self.assertEqual(texts(dialogues(ass, 'AR')), ['سطر تاني'] * 2)
+        written = captions.build_ass([{'start': 0.0, 'end': 1.0, 'ar': 'سطر\\Nتاني', 'en': ''}])
+        self.assertEqual(texts(dialogues(written, 'AR')), ['سطر Nتاني'] * 2, 'and so does one written as the file writes it')
 
     def test_times_are_written_in_hundredths(self) -> None:
         ass = captions.build_ass([{'start': 3725.456, 'end': 3726.0, 'ar': 'آخر', 'en': ''}])
