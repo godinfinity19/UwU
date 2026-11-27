@@ -55,6 +55,11 @@ const DESTINATIONS: { readonly [L in HookLanguage]: { readonly next: string; rea
 
 const goesToNext = (place: StoryPlace): boolean => place.kind === 'part' && place.n < place.of;
 
+/** Whether a run could give a story this place: a part's number counted from one, within its passage. */
+function isPlace(place: StoryPlace): boolean {
+  return place.kind === 'highlight' || (Number.isInteger(place.n) && Number.isInteger(place.of) && place.n >= 1 && place.n <= place.of);
+}
+
 /** Where a story sends its viewer, in the room's own words. */
 export function destinationOf(place: StoryPlace, language: HookLanguage): string {
   const words = DESTINATIONS[language];
@@ -210,6 +215,8 @@ async function rewrite(model: EditorModel, again: Again, tally: Tally): Promise<
 
 /** A story's hook, passed by the room and a second reader, or the plain line with why the writer's was held. */
 export async function writeStoryHook(model: EditorModel, input: HookInput): Promise<EditorResult<StoryHook>> {
+  // the writer is told the place, so a place no run can give would be told to it as a fact
+  if (!isPlace(input.place)) return editorFail({ kind: 'malformed', detail: 'a story place no run can give' });
   const source = sourceOf(model, input.clip);
   if (!source) return editorFail({ kind: 'malformed', detail: 'nothing to write from: no story this model can hear, and no words of it' });
 

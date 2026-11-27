@@ -179,6 +179,15 @@ describe('writeStoryHook', () => {
     expect(model.asks).toHaveLength(1);
   });
 
+  it('asks nothing for a place no run can give a story', async () => {
+    for (const place of [{ kind: 'part', n: 0, of: 8 }, { kind: 'part', n: 9, of: 8 }, { kind: 'part', n: 1.5, of: 8 }, { kind: 'part', n: 1, of: 0 }] as const) {
+      const model = scripted([]);
+      const result = await writeStoryHook(model, { clip: STORY, place });
+      expect(result.ok ? null : result.error.kind).toBe('malformed');
+      expect(model.asks).toHaveLength(0);
+    }
+  });
+
   it('asks nothing for a story it cannot hear and has no words of', async () => {
     const deaf = scripted([], false);
     const result = await writeStoryHook(deaf, { clip: { bytes: STORY.bytes }, place: PART });
