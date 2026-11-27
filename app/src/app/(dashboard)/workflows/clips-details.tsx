@@ -88,7 +88,8 @@ export function ClipsDetails({
               value={tab}
               onChange={setTab}
               items={[
-                { key: 'clips', label: t('clips.detail.tab.clips') },
+                // a stories run's gallery holds stories (StoryX)
+                { key: 'clips', label: t(run?.request?.format === 'stories' ? 'clips.detail.tab.stories' : 'clips.detail.tab.clips') },
                 { key: 'details', label: t('clips.detail.tab.details') },
               ]}
               label={t('clips.detail.tabs')}

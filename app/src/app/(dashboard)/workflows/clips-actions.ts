@@ -26,8 +26,8 @@ import {
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
-import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle } from '@/lib/templates/content-repost/stories';
-import { buildRunRequest, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
+import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle, type RunFormat } from '@/lib/templates/content-repost/stories';
+import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
 import { oneLine } from '@/lib/text';
@@ -79,6 +79,10 @@ export type ClipsRunView = {
   /** `preview`: the run kept a small copy of the clip, the one the page plays */
   clips: { n: number; seconds: number | null; bytes: number; checks: string[]; preview: boolean }[];
   dropped: { n: number; stage: string | null; why: string | null }[];
+  /** what the run was asked to make (StoryX): its clips are published as Reels and posts, or as stories alone */
+  format: RunFormat;
+  /** false only for a stories run whose server, older than stories, made clips: those are not published as stories */
+  madeAsAsked: boolean;
 };
 
 type InstallRef = Pick<WorkflowInstallRow, 'id' | 'connection_id'>;
@@ -364,12 +368,17 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
   const progress = s.mayKeep
     ? await keepRunView(s.orgId, run, view.value)
     : foldedProgress(run, view.value, new Date().toISOString()).progress;
+  const asked = readRunRequest(run.request);
+  const format = asked ? formatOf(asked) : 'clips';
   return ok({
     status: view.value.status,
     progress: progressViewOf(view.value.status) ? progress : null,
     error: view.value.error === null ? null : oneLine(view.value.error),
     clips: view.value.clips.map(({ n, seconds, bytes, checks, preview }) => ({ n, seconds, bytes, checks: [...checks], preview: preview === true })),
     dropped: view.value.dropped.map(({ n, stage, why }) => ({ n, stage, why })),
+    format,
+    // a server older than stories says nothing of what it made, and makes clips
+    madeAsAsked: (view.value.format ?? 'clips') === format,
   });
 }
 

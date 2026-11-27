@@ -678,6 +678,22 @@ describe('readClips', () => {
     expectEveryQueryScoped();
   });
 
+  it('says what a run was asked to make, and whether its server made it: one older than stories makes clips (StoryX)', async () => {
+    const stories = { v: 1, source: 'youtube', videoId: 'aBcDeFgHiJ3', title: null, channel: null, quality: 'max', format: 'stories', style: 'passage', count: 8, destinations: [] };
+    state.db.tables.workflow_runs = [run({ request: stories })];
+    const ended = { status: 'succeeded', finishedAt: '2026-11-13T10:02:00.000Z', progress: report(9, 'done') };
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ ...ended, format: 'stories' })));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'stories', madeAsAsked: true } });
+    state.engine.askAboutRun.mockResolvedValue(answer(view(ended)));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'stories', madeAsAsked: false } });
+  });
+
+  it('reads a run that kept no request as a clips run, made as asked', async () => {
+    state.db.tables.workflow_runs = [run()];
+    state.engine.askAboutRun.mockResolvedValue(answer(view()));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'clips', madeAsAsked: true } });
+  });
+
   it('opens no server check: it goes through the same engine workflow, so it is linked to the same install', async () => {
     const check = {
       seq: 4,
@@ -750,6 +766,9 @@ describe('readClips', () => {
           { n: 3, seconds: 61, bytes: 20_000_000, checks: [], preview: false },
         ],
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
+        // a run that kept no request made clips, as it was asked to
+        format: 'clips',
+        madeAsAsked: true,
       },
     });
     expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');

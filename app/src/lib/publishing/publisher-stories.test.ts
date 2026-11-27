@@ -210,9 +210,9 @@ describe('a stories run’s clip, published (StoryX)', () => {
     expect(state.reels.deleteReel).not.toHaveBeenCalled();
   });
 
-  it('is not sent when it runs longer than a story takes, or its length is unknown', async () => {
+  it('is not sent when it runs longer than a story takes, or its length is unknown, and says so in a story’s words', async () => {
     for (const seconds of [61, 2, null]) {
-      expect(await publishTo(who, pageAccount, clip(seconds), delivery(), NOW)).toEqual({ accountId: PAGE, status: 'failed', key: 'pub.err.length' });
+      expect(await publishTo(who, pageAccount, clip(seconds), delivery(), NOW)).toEqual({ accountId: PAGE, status: 'failed', key: 'pub.err.storyLength' });
     }
     expect(publications()).toEqual([]);
     expect(state.stories.publishPageStory).not.toHaveBeenCalled();

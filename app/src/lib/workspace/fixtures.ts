@@ -201,6 +201,23 @@ export const ACTIVE_FIXTURE: WorkspaceData = {
       null,
       asked('aBcDeFgHiJ3', 'Three pricing mistakes small shops make', 'Corner Shop', [FIXTURE_PAGE_ACCOUNT, FIXTURE_INSTAGRAM_ACCOUNT]),
     ),
+    // stories from a podcast's episode (StoryX, ADR-141): eight parts of one passage, meant for the Page and Instagram
+    run(
+      16,
+      '57',
+      'Content repost',
+      'succeeded',
+      '2026-10-23T07:02:00.000Z',
+      '2026-10-23T07:18:30.000Z',
+      INSTALL_CLIPS,
+      null,
+      null,
+      asked('aBcDeFgHiJ4', 'A year of podcasting, honestly', 'Corner Shop', [FIXTURE_PAGE_ACCOUNT, FIXTURE_INSTAGRAM_ACCOUNT], {
+        format: 'stories',
+        style: 'passage',
+        count: 8,
+      }),
+    ),
     // the two below are older runs: they kept no request, and are named by when they were sent
     run(14, '57', 'Content repost', 'failed', '2026-10-23T07:20:00.000Z', '2026-10-23T07:20:24.000Z', INSTALL_CLIPS, 'fetch-info: video-unavailable', CLIPS_FAILED),
     run(15, '57', 'Content repost', 'succeeded', '2026-10-22T16:00:00.000Z', '2026-10-22T16:29:40.000Z', INSTALL_CLIPS),

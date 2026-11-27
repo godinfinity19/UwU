@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 
+import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import { Icon } from '@/components/ui/Icon';
@@ -38,7 +39,39 @@ export type PreviewHandle = {
   readonly strip: (count: number) => Promise<readonly string[]>;
 };
 
-export type PreviewOverlay = { readonly platform: SocialPlatformId; readonly name: string; readonly words: string; readonly tags: readonly string[] };
+/**
+ * The account shown over the clip and its words; or, for a story (StoryX), the account at the top under the bars of the
+ * run's stories, this one's playing, where a story shows them, and no words, since a story takes none.
+ */
+export type PreviewOverlay = {
+  readonly platform: SocialPlatformId;
+  readonly name: string;
+  readonly words: string;
+  readonly tags: readonly string[];
+  readonly story?: { readonly at: number; readonly of: number };
+};
+
+/** A story's top: one bar for each of the run's stories, those before it full, its own half way, and the account. */
+function StoryTop({ overlay, story }: { overlay: PreviewOverlay; story: { readonly at: number; readonly of: number } }) {
+  const t = useT();
+  return (
+    // above the clip's own top row: the bars over its sound button, the account clear of it
+    <div className="pointer-events-none absolute inset-x-0 top-0 px-1.5 pt-1 text-white">
+      <div aria-hidden className="flex gap-0.5">
+        {Array.from({ length: story.of }, (_, index) => (
+          <span key={index} className="h-0.5 flex-1 overflow-hidden rounded-full bg-white/40">
+            <span className={cn('block h-full rounded-full bg-white', index + 1 < story.at ? 'w-full' : index + 1 === story.at ? 'w-1/2' : 'w-0')} />
+          </span>
+        ))}
+      </div>
+      <p className="mt-2.5 flex items-center gap-1.5 pe-10 ps-1">
+        <PlatformLogo id={overlay.platform} box="size-6 shrink-0 rounded-full ring-1 ring-white/70" />
+        <bdi className="min-w-0 truncate text-xs font-semibold">{overlay.name}</bdi>
+        <span className="sr-only">{t('pub.story.of', { n: story.at, total: story.of })}</span>
+      </p>
+    </div>
+  );
+}
 
 /** A strip's pictures, kept by the clip they were drawn from: opening the window again costs nothing. */
 const STRIPS = new Map<string, readonly string[]>();
@@ -172,7 +205,9 @@ export function ClipPreview({
           <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
         ) : null}
 
-        {overlay ? (
+        {overlay?.story ? (
+          <StoryTop overlay={overlay} story={overlay.story} />
+        ) : overlay ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-3 pb-3 pt-10 text-white">
             <p className="flex items-center gap-1.5">
               <PlatformLogo id={overlay.platform} box="size-5 shrink-0 rounded-full" />
@@ -201,7 +236,7 @@ export function ClipPreview({
         ) : null}
       </ClipVideo>
       {src ? null : <p className="text-xs text-ink-600">{t('pub.preview.still')}</p>}
-      {overlay ? <figcaption className="text-xs leading-relaxed text-ink-600">{t('pub.preview.note')}</figcaption> : null}
+      {overlay ? <figcaption className="text-xs leading-relaxed text-ink-600">{t(overlay.story ? 'pub.story.preview.note' : 'pub.preview.note')}</figcaption> : null}
     </figure>
   );
 }

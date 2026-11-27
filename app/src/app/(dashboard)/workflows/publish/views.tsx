@@ -50,13 +50,13 @@ export function AccountHeader({ account, on, onToggle }: { account: DraftAccount
   );
 }
 
-/** An account switched off: only the way to switch it on is asked. */
-export function OffNote() {
+/** An account switched off: only the way to switch it on is asked, in a clip's words unless the window has its own. */
+export function OffNote({ hint }: { hint?: string }) {
   const t = useT();
   return (
     <p className="sheet-note flex items-center gap-2 px-3.5 py-3 text-body text-ink-700">
       <Icon name="info" size={14} className="shrink-0 text-ink-500" />
-      {t('pub.window.offHint')}
+      {hint ?? t('pub.window.offHint')}
     </p>
   );
 }

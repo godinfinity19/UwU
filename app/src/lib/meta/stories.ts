@@ -19,14 +19,9 @@ import { startInstagramContainer, throughPageDoor, type InstagramStart } from '.
  *   · an Instagram story: a container with `media_type=STORIES` for a resumable upload, the bytes to
  *     `rupload.facebook.com/ig-api-upload`, then `media_publish` once its `status_code` is `FINISHED`, as a Reel's.
  *     Stickers (a link among them), collaborators and alt text are not taken on a story.
- * The bytes come from the engine as a stream and go on as one; nothing here hands out a URL.
+ * The bytes come from the engine as a stream and go on as one; nothing here hands out a URL. How long a story may run
+ * is written once, with every platform's limits (`publishing/options/limits.ts` `STORY`).
  */
-
-/**
- * A story video's length on both, in seconds: three to sixty (the Stories guide's table says up to 90, and its own
- * limits, beside the IG reference, sixty: the stricter is kept).
- */
-export const STORY_VIDEO_SECONDS = { min: 3, max: 60 } as const;
 
 const finishAnswer = z.object({
   success: z.literal(true),

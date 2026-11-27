@@ -217,6 +217,20 @@ const nextStep = (l) => ({ name: label(l, 'pub.step.next'), exact: true });
 const coverWay = (l, key) => ({ css: `[role="dialog"] label:has-text("${label(l, key)}")` });
 /** The publish window's one held control (ADR-124): the press that sends the clip, kept down until it fills. */
 const publishAll = () => ({ css: '[role="dialog"] button[data-hold]', hold: true });
+/** The fixture's one stories run (StoryX), opened by its own "View stories". @param {'en' | 'ar'} l */
+const storiesRun = (l) => ({ name: label(l, 'clips.lib.viewStories') });
+/** Its gallery's "Publish the stories", which puts every story on one timeline. @param {'en' | 'ar'} l */
+const publishStories = (l) => ({ name: label(l, 'clips.story.publishAll'), exact: true });
+/**
+ * The story window's faces (ADR-141): its first step, its timeline, the gap picked in days (the window's own list), and
+ * the sending of eight stories to two accounts each.
+ */
+const STORY_FACES = [
+  { face: 'its first step', inside: () => [] },
+  { face: 'the timeline', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l)] },
+  { face: 'the gap in days', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), { name: label(l, 'pub.story.gap.inDays'), exact: true }] },
+  { face: 'the sending', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), publishAll()] },
+];
 /** TikTok's account turned on and its post turned into a draft for the creator's inbox (ADR-126). @param {'en' | 'ar'} l */
 const tiktokDraft = (l) => [platformTab('TikTok'), publishHere(), { role: /** @type {const} */ ('switch'), name: label(l, 'pub.tiktok.draft'), exact: true }];
 /**
@@ -301,6 +315,25 @@ const DIALOGS = [
   })),
   // a clip's "Cover" opens the same window on its cover step
   { name: 'publish a clip, opened on its cover', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: (l) => ({ name: label(l, 'clips.card.cover') }) },
+  // a stories run's gallery, its stories on one timeline, and one story's own window (StoryX, ADR-141)
+  { name: 'a stories run’s details', page: 'clips', tab: historyTab, trigger: storiesRun },
+  ...STORY_FACES.map(({ face, inside }) => ({
+    name: `publish the stories, ${face}`,
+    page: 'clips',
+    tab: historyTab,
+    over: true,
+    before: storiesRun,
+    trigger: publishStories,
+    inside,
+  })),
+  {
+    name: 'publish one story',
+    page: 'clips',
+    tab: historyTab,
+    over: true,
+    before: storiesRun,
+    trigger: (l) => ({ name: `${label(l, 'clips.publish.open')} ${label(l, 'clips.story.which').replace('{n}', '1')}`, exact: true }),
+  },
   { name: 'manage a connected platform', page: 'publishing', trigger: (l) => ({ name: label(l, 'pub.tile.manage') }) },
   { name: 'command palette', page: 'overview', trigger: (l) => ({ name: label(l, 'action.search') }) },
   { name: 'activity panel', page: 'overview', trigger: (l) => ({ name: label(l, 'a11y.activity') }) },

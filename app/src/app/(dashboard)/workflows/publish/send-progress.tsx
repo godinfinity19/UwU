@@ -35,7 +35,10 @@ import { overallOf, progressOf, verdictOf, type Overall, type Sent, type Verdict
 /** The shared element the publish button and this mark are, so one becomes the other. */
 export const SEND_MARK_ID = 'publish-send-mark';
 
-export type SendRow = { readonly account: DraftAccount; readonly sent: Sent | null };
+/** One account's line; a window of several stories has one for each story and account, the story named on it (StoryX). */
+export type SendRow = { readonly account: DraftAccount; readonly sent: Sent | null; readonly story?: number };
+
+const rowKey = (row: SendRow): string => `${row.story ?? ''}:${row.account.id}`;
 
 export type Sending = {
   readonly rows: readonly SendRow[];
@@ -64,21 +67,24 @@ const VERDICT_TONE: Record<Verdict, Tone> = { done: 'ok', moving: 'info', failed
 /** A row as it stands now: what was answered, moved on by what the page has read of its publication since. */
 function standing(row: SendRow, publications: readonly Publication[]): Sent | null {
   if (row.sent?.kind !== 'answered') return row.sent;
-  const live = publications.find((publication) => publication.accountId === row.account.id);
+  const live = publications.find((publication) => publication.accountId === row.account.id && (row.story === undefined || publication.clipNumber === row.story));
   if (!live || live.status === row.sent.status) return row.sent;
   return { kind: 'answered', status: live.status, key: live.status === 'failed' ? failureWords(live.error) : row.sent.key };
 }
 
 export function SendOverlay({
   n,
+  title,
   sending,
   publications,
   onClose,
   onBack,
 }: {
   n: number;
+  /** what is being sent, while it is: the clip's number unless the window names it otherwise */
+  title?: string;
   sending: Sending;
-  /** the clip's publications as the page last read them */
+  /** the clip's publications as the page last read them; a window of stories hands in the run's */
   publications: readonly Publication[];
   onClose: () => void;
   /** back to what was typed, to mend it and send again */
@@ -108,7 +114,7 @@ export function SendOverlay({
           it, each in a row as tall as the other while there is room, and the whole scrolling once there is not */}
       <div className="relative grid size-full grid-rows-[minmax(min-content,1fr)_auto_minmax(min-content,1fr)] justify-items-center gap-y-5 overflow-y-auto px-5 py-6">
         <div role="status" className="flex flex-col items-center gap-1 self-end text-center">
-          <h3 className="text-tile font-semibold text-ink-900">{head ? t(head.title) : t('pub.send.sending', { n })}</h3>
+          <h3 className="text-tile font-semibold text-ink-900">{head ? t(head.title) : (title ?? t('pub.send.sending', { n }))}</h3>
           <p className="max-w-[44ch] text-body text-ink-600">
             {head ? t(head.sub) : now ? `${t('pub.send.to', { name: now.name })} · ${t('pub.send.count', { done: answered, total: rows.length })}` : t('pub.send.count', { done: answered, total: rows.length })}
           </p>
@@ -174,7 +180,7 @@ export function SendOverlay({
         <div className="flex w-full flex-col items-center gap-4 self-start">
           <ul className="sheet-tile flex w-full max-w-[34rem] flex-col px-3.5">
             {rows.map((row, index) => (
-              <Row key={row.account.id} row={row} going={!done && index === sending.at} />
+              <Row key={rowKey(row)} row={row} going={!done && index === sending.at} />
             ))}
           </ul>
 
@@ -230,6 +236,7 @@ function Row({ row, going }: { row: SendRow; going: boolean }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            {row.story === undefined ? null : <span className="text-xs font-semibold text-ink-900">{t('clips.story.title', { n: row.story })}</span>}
             <bdi className="truncate text-body font-semibold text-ink-900">{account.name}</bdi>
             <span className="text-xs text-ink-600">{platformNameOf(account.platform)}</span>
           </p>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 
 import { defaultFacebook, defaultInstagram, defaultPinterest, defaultVimeo, type DraftAccount } from './draft';
-import { groupedAccounts, overallOf, perAccount, pressGate, progressOf, verdictOf, type Sent } from './send-model';
+import { groupedAccounts, overallOf, perAccount, pressGate, progressOf, sentOf, verdictOf, type Sent } from './send-model';
 
 const PAGE = '11111111-1111-4111-8111-111111111111';
 const INSTAGRAM = '22222222-2222-4222-8222-222222222222';
@@ -59,6 +59,34 @@ describe('one request for each account, so each answers on its own', () => {
   it('leaves out an account the window does not know', () => {
     const parts = perAccount({ ...REQUEST, accountIds: [PAGE, '55555555-5555-4555-8555-555555555555'] }, ACCOUNTS);
     expect(parts.map((part) => part.accountId)).toEqual([PAGE]);
+  });
+
+  it('sends a story’s account its own platform’s story choices alone (StoryX)', () => {
+    const stories = { facebook: { aiLabel: true }, instagram: { aiLabel: false } };
+    const request = { ...REQUEST, accountIds: [PAGE, INSTAGRAM], facebook: null, instagram: null, pinterest: null, stories };
+    const [page, instagram] = perAccount(request, ACCOUNTS);
+    expect(page?.request.stories).toEqual({ facebook: { aiLabel: true }, instagram: null });
+    expect(instagram?.request.stories).toEqual({ facebook: null, instagram: { aiLabel: false } });
+  });
+
+  it('adds no story choices to a clip’s request', () => {
+    for (const part of perAccount(REQUEST, ACCOUNTS)) expect(part.request.stories ?? null).toBeNull();
+  });
+});
+
+describe('how one account’s request ended, read from the action’s answer', () => {
+  it('is its platform’s word when the answer names the account', () => {
+    const answer = { ok: true as const, value: { outcomes: [{ accountId: PAGE, status: 'processing' as const, key: null }] } };
+    expect(sentOf(answer, PAGE)).toEqual({ kind: 'answered', status: 'processing', key: null });
+  });
+
+  it('is a refusal, with its words, when the request itself was refused', () => {
+    expect(sentOf({ ok: false, key: 'pub.err.noOptions' }, PAGE)).toEqual({ kind: 'refused', key: 'pub.err.noOptions', params: undefined });
+  });
+
+  it('is silent when no answer came, or one came that does not name the account', () => {
+    expect(sentOf(null, PAGE)).toEqual({ kind: 'silent' });
+    expect(sentOf({ ok: true, value: { outcomes: [] } }, PAGE)).toEqual({ kind: 'silent' });
   });
 });
 

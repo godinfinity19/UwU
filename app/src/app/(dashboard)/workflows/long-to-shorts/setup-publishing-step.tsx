@@ -10,6 +10,8 @@ import { Icon } from '@/components/ui/Icon';
 import { PlatformMark } from '@/components/ui/PlatformMark';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 
+import { StoryReelNote } from '../publish/story-panel';
+
 import { takesFormat, type SetupDraft } from './setup-model';
 import { ROW, TileIcon, type Account, type AccountsState, type Change } from './setup-parts';
 
@@ -48,16 +50,7 @@ export function PublishingStep({ draft, onChange, accounts }: { draft: SetupDraf
           <PlatformRow key={id} id={id} accounts={accounts.state === 'read' ? accounts.accounts : null} chosen={chosen} onToggle={toggle} />
         ))}
       </ul>
-      {stories ? (
-        // Meta's own switch, which its API does not offer: said plainly, never drawn as a control that does nothing
-        <p className="flex items-start gap-2 rounded-in border border-dashed border-ink-200 px-3.5 py-3 text-xs leading-relaxed text-ink-600">
-          <Icon name="lock" size={12} className="mt-[2px] shrink-0" />
-          <span>
-            <span className="font-semibold text-ink-700">{t('runsetup.story.reel')}: </span>
-            {t('runsetup.story.reel.why')}
-          </span>
-        </p>
-      ) : null}
+      {stories ? <StoryReelNote /> : null}
       <div className="glass-tile flex items-start gap-3 rounded-in p-3.5">
         <TileIcon name="shield" />
         <div className="min-w-0">

@@ -1,7 +1,8 @@
 import 'server-only';
 
-import { publishPageStory, startInstagramStory, STORY_VIDEO_SECONDS } from '@/lib/meta/stories';
+import { publishPageStory, startInstagramStory } from '@/lib/meta/stories';
 
+import { fitsStory } from '../options/compose';
 import { storyOptionsSchema } from '../options/schema';
 import type { StoryDelivery, StoryOptions } from '../options/types';
 
@@ -23,10 +24,6 @@ import type { Prepared, PublishingChannel, PublishOutcome, SendStep } from './ty
 /** The name a story's options are kept under on its publication. */
 export const STORY_KEPT = 'story';
 
-/** Whether a clip's length is one a story takes on both platforms; a clip whose length the run did not report is not sent. */
-const fitsStory = (seconds: number | null): boolean =>
-  seconds !== null && seconds >= STORY_VIDEO_SECONDS.min && seconds <= STORY_VIDEO_SECONDS.max;
-
 type Send = (step: SendStep, options: StoryOptions) => Promise<PublishOutcome>;
 
 /** A platform's story channel: its own send, and the asking of the platform's Reel channel. */
@@ -41,7 +38,8 @@ function storyChannel(
     prepare: (delivery, clip) => {
       const options = delivery.stories ? chosen(delivery.stories) : null;
       if (!options) return 'pub.err.noOptions';
-      if (!fitsStory(clip.seconds)) return 'pub.err.length';
+      // a clip whose length its run did not report is not sent either
+      if (!fitsStory(clip.seconds)) return 'pub.err.storyLength';
       return prepared(options);
     },
     restore: (kept) => {

@@ -25,7 +25,10 @@ function firstTime(nowMs: number): string {
   return toLocalInput(Math.ceil((nowMs + 3600_000) / step) * step);
 }
 
-export function WhenSection({ value, onChange, nowMs }: { value: WhenDraft; onChange: (next: WhenDraft) => void; nowMs: number }) {
+/** A window's own words for the two ways and the window: a clip's unless told, a timeline of stories its own (StoryX). */
+export type WhenWords = { readonly legend?: string; readonly nowHint?: string; readonly laterHint?: string; readonly hint?: string };
+
+export function WhenSection({ value, onChange, nowMs, words = {} }: { value: WhenDraft; onChange: (next: WhenDraft) => void; nowMs: number; words?: WhenWords }) {
   const t = useT();
   const { locale } = usePrefs();
   const id = useId();
@@ -38,11 +41,11 @@ export function WhenSection({ value, onChange, nowMs }: { value: WhenDraft; onCh
   return (
     <section className="flex flex-col gap-3">
       <ChoiceCards
-        legend={t('pub.when.title')}
+        legend={words.legend ?? t('pub.when.title')}
         value={value.mode}
         options={[
-          { value: 'now', icon: 'zap', title: t('pub.when.now'), hint: t('pub.when.now.hint') },
-          { value: 'schedule', icon: 'calendar', title: t('pub.when.later'), hint: t('pub.when.later.hint') },
+          { value: 'now', icon: 'zap', title: t('pub.when.now'), hint: words.nowHint ?? t('pub.when.now.hint') },
+          { value: 'schedule', icon: 'calendar', title: t('pub.when.later'), hint: words.laterHint ?? t('pub.when.later.hint') },
         ]}
         onChange={(mode) => onChange(mode === 'now' ? { mode } : { mode, local: value.mode === 'schedule' ? value.local : firstTime(nowMs) })}
       />
@@ -64,7 +67,7 @@ export function WhenSection({ value, onChange, nowMs }: { value: WhenDraft; onCh
             {problem ? t(problem) : Number.isFinite(at) ? t('pub.when.goes', { time: inOwnClock(new Date(at).toISOString(), locale) }) : ''}
           </p>
           <p id={hintId} className="text-xs leading-relaxed text-ink-600">
-            {t('pub.when.hint')}
+            {words.hint ?? t('pub.when.hint')}
           </p>
         </div>
       ) : null}

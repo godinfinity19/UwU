@@ -20,14 +20,28 @@ import { useReduce } from '@/components/motion/reduce';
 export const STEPS = ['details', 'cover', 'publish'] as const;
 export type StepId = (typeof STEPS)[number];
 
-export function Stepper({ current, done, onGo }: { current: StepId; done: ReadonlySet<StepId>; onGo: (step: StepId) => void }) {
+/** A story's window has no cover step: a story takes no cover on either platform (StoryX). */
+export const STORY_STEPS = ['details', 'publish'] as const satisfies readonly StepId[];
+
+export function Stepper({
+  current,
+  done,
+  onGo,
+  steps = STEPS,
+}: {
+  current: StepId;
+  done: ReadonlySet<StepId>;
+  onGo: (step: StepId) => void;
+  /** the window's own steps, in order; a clip's three unless told */
+  steps?: readonly StepId[];
+}) {
   const t = useT();
   const reduce = useReduce();
-  const at = STEPS.indexOf(current);
+  const at = steps.indexOf(current);
   return (
     <nav aria-label={t('pub.steps')}>
       <ol className="flex items-center gap-2">
-        {STEPS.map((id, index) => {
+        {steps.map((id, index) => {
           const state = id === current ? 'current' : done.has(id) ? 'done' : 'ahead';
           return (
             <li key={id} className="flex min-w-0 flex-1 items-center gap-2 last:flex-none">
@@ -56,7 +70,7 @@ export function Stepper({ current, done, onGo }: { current: StepId; done: Readon
                   {t(`pub.step.${id}`)}
                 </span>
               </button>
-              {index < STEPS.length - 1 ? (
+              {index < steps.length - 1 ? (
                 <span aria-hidden className="relative h-0.5 min-w-3 flex-1 overflow-hidden rounded-full bg-ink-150">
                   <motion.span
                     initial={false}

@@ -282,6 +282,18 @@ export function inOwnClock(iso: string, locale: Locale = DEFAULT_LOCALE): string
   return ownClockFmt(locale).format(new Date(iso));
 }
 
+const ownDayTimeFmt = memo(
+  (l) => new Intl.DateTimeFormat(tagOf(l), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, numberingSystem: NUMERALS }),
+);
+
+/**
+ * An instant in the reader's own clock as its day and time ("Fri 18:30"): for a list of times beside one that names the
+ * clock in full (`inOwnClock`), as a timeline of stories is. Client-only, as `inOwnClock` is.
+ */
+export function inOwnDayTime(iso: string, locale: Locale = DEFAULT_LOCALE): string {
+  return ownDayTimeFmt(locale).format(new Date(iso));
+}
+
 /** wall-clock hour 0–23 in the owner's timezone, for bucketing */
 export function hourIn(iso: string): number {
   const parts = new Intl.DateTimeFormat('en-US', { hour: '2-digit', hour12: false, timeZone: TZ }).formatToParts(

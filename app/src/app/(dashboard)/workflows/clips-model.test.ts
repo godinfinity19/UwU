@@ -409,6 +409,8 @@ const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<C
   error: null,
   clips: [],
   dropped: [],
+  format: 'clips',
+  madeAsAsked: true,
   ...rest,
 });
 const HEARD = '2026-11-13T12:00:05.000Z';

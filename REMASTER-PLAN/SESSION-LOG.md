@@ -12082,3 +12082,77 @@ entries:
     evidence: >-
       node scripts/check-dead-classes.mjs --no-build, one dead class, then none.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX's publish window
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the story window as a sibling of the clip window, sharing its parts (the row of faces, the held press, the
+      sending in front of the person), rather than a mode inside the clip window.
+    why: >-
+      A story takes no words and no cover and several stories go out on one timeline, so the steps differ; a mode would
+      have grown a window of 575 lines further and touched behaviour the UI gate had already measured. The parts both
+      use were taken out once (the preview column, reading again on return, an account joining, how a request ended).
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publish/story-dialog.tsx, preview-column.tsx, window-hooks.ts, send-model.ts
+      (sentOf), destinations.tsx (firstView).
+  - kind: decision
+    what: >-
+      Put a timeline's stories at least fifteen minutes apart, an hour unless changed, and the ones after a first sent
+      now on whole minutes.
+    why: >-
+      The server refuses a time under ten minutes ahead, and a story is up within minutes, so fifteen keeps each story
+      up before the next leaves and a passage's parts in their order; whole minutes make the time shown the time sent.
+    evidence: >-
+      story-model.ts (STORY_GAP, timelineOf) and its tests.
+  - kind: decision
+    what: >-
+      Rejected sending every story at once, and a gap under fifteen minutes.
+    why: >-
+      Stories held for the same minute are started by the Worker in no set order, so a passage's parts could land out of
+      order; with a shorter gap a story could still be processing when the next one leaves.
+    evidence: >-
+      ADR-141, the amendment of 2026-11-27.
+  - kind: mistake
+    what: >-
+      Put node -p at the head of a compound read command, which the shell policy refuses whole.
+    why: >-
+      The same slip as ME-188, written in the shell-limits memory since 2026-11-17; one round trip was lost and the row
+      ME-188 carries the repeat.
+    evidence: >-
+      The refusal of ctx_shell for the inline interpreter, then the same read without it.
+  - kind: mistake
+    what: >-
+      Wrote Facebook and Instagram in Arabic letters in four Arabic strings of the StoryX tabs.
+    why: >-
+      The house names a platform in an Arabic sentence as its owner writes it, and the copy test only caught stray Latin;
+      the strings were written again and the test now refuses a name spelled out in Arabic letters (ME-189).
+    evidence: >-
+      app/src/lib/messages.ts, app/src/test/copy-rules.test.ts (SPELLED_OUT, SPELLED_OUT_DEBT).
+  - kind: measurement
+    what: >-
+      At 375 px the held button's label "Publish 8 stories" wrapped inside its capsule and was cut.
+    why: >-
+      The capsule had no rule against wrapping; it keeps one line now, and the sentence beside it takes its own line on a
+      phone, in both publish windows.
+    evidence: >-
+      HoldButton.tsx; the design preview at 375 px, the button 167 px wide on one line under the hint.
+  - kind: measurement
+    what: >-
+      The dead-class check with --no-build named four new classes dead until the design preview rebuilt the stylesheet,
+      then none.
+    why: >-
+      With --no-build it reads the last build's stylesheet, which had none of the classes this work added.
+    evidence: >-
+      node scripts/check-dead-classes.mjs --no-build, four dead classes, then zero after next dev compiled the page.
+  - kind: measurement
+    what: >-
+      The app's whole suite passed, 189 files and 1969 tests, once it was run from app/.
+    why: >-
+      Its first run started from the repository's root, where vitest read the root's configuration and failed every
+      alias; those were not failures of this work.
+    evidence: >-
+      npx vitest run in app/, 189 files and 1969 tests passed in 42 seconds.
+```

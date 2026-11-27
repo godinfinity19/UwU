@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClipBytes } from '@/lib/publishing/clip-bytes'
 
 import { GRAPH_VERSION } from './graph'
-import { publishPageStory, startInstagramStory, STORY_VIDEO_SECONDS } from './stories'
+import { publishPageStory, startInstagramStory } from './stories'
 
 /**
  * A fake `fetch` plays Meta (StoryX). What is pinned: a Page story's three steps on `video_stories` and an Instagram
@@ -132,11 +132,5 @@ describe('startInstagramStory', () => {
     respond((url) => (url.hostname === 'rupload.facebook.com' ? json({ success: true }) : json({ id: '777' })))
     await startInstagramStory({ instagramId: '1789', auth, clip: clipOf([4]), reopen: async () => null, aiLabel: true })
     expect(formOf(calls[0]).get('is_ai_generated')).toBe('true')
-  })
-})
-
-describe('a story’s length', () => {
-  it('is three to sixty seconds on both, as Meta’s Stories guide and the IG User Media reference say', () => {
-    expect(STORY_VIDEO_SECONDS).toEqual({ min: 3, max: 60 })
   })
 })
