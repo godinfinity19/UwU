@@ -12180,3 +12180,139 @@ entries:
     evidence: >-
       send-progress.tsx (focus with preventScroll), the Playwright picture of the sending at 1280 by 860 before and after.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX merged and deployed, and the two halves of its hook line
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Merged pull request 77 (StoryX) into main and dispatched the Deploy workflow on it, at the owner's word.
+    why: >-
+      The owner asked to save, push and deploy so he can use the feature; the branch was eleven commits ahead of main
+      and none behind, no migration was needed (the two JSON checks read only shape and size), and the media tests
+      and the app's suite had passed on it.
+    evidence: >-
+      gh pr merge 77 --merge as aee0d24; gh workflow run deploy.yml on main, run 46070300179; 0021 and 0023 read;
+      the media suite 398 passed with 4 skipped before the merge.
+  - kind: measurement
+    what: >-
+      Customer zero's server could not be reached over SSH, so media 0.4.0 is not on it.
+    why: >-
+      The Contabo firewall admits SSH from the owner's home address alone (OWNER_TASKS د-٤١); n8n answered its
+      health check, so the server is up and the door is closed.
+    evidence: >-
+      ssh to the server timed out on port 22; https://n8n-zero.uwumat9.com/healthz answered 200.
+  - kind: decision
+    what: >-
+      The writer writes a story's hook from the story alone, and the room adds its own words for where the viewer goes.
+    why: >-
+      ADR-141 #3 says the destination's words are ours. A model that may name the destination may also promise a link
+      the story does not have, and no code can hold that back once the words are its own.
+    evidence: >-
+      app/src/lib/editor/story-hook.ts (destinationOf, plainHook); hook-fit.ts refuses a line that names where to
+      watch next.
+  - kind: decision
+    what: >-
+      A story spoken in English gets its hook and the room's words in English; every other story gets Arabic.
+    why: >-
+      ADR-141 #3 names an Arabic line for the owner's channel and the constitution never translates; an English story
+      with an Arabic line would be a translation, and any third language keeps the decision's Arabic.
+    evidence: >-
+      story-hook.ts (hookLanguageOf, languageRule), hook-fit.ts (writtenIn), the English test in story-hook.test.ts.
+  - kind: decision
+    what: >-
+      Moved the parts both editor jobs ask with into ask.ts, and the word-list matcher into lexicon.ts.
+    why: >-
+      The hook needs the same asking, the same reading of what was heard and the same cost tally as a clip's words,
+      and two copies would drift in how they read a model.
+    evidence: >-
+      app/src/lib/editor/ask.ts, lexicon.ts (wordList, findListed); the write-words, lexicon and guard tests, 54 passed
+      before and after the move.
+  - kind: measurement
+    what: >-
+      Seven mutants of the hook's rules were each caught by a test.
+    why: >-
+      Every hook test passed on its first green run, and a test proves its rule only once breaking that rule makes it
+      fail.
+    evidence: >-
+      The promise, destination, language, unsaid and length checks and both rewrite rules disabled one at a time; each
+      run failed one or two of the 18 hook tests, and all 18 passed with the files restored.
+  - kind: rejected
+    what: >-
+      The hook's box under the platforms' top bar, where the clips' context tag sat.
+    why: >-
+      On a frame of the owner's own clip it covered the speaker's eyes, since a vertical frame puts the face in its
+      upper part. The box sits under the captions instead, over the chest or the table; a placement that reads the
+      face is W-144.
+    evidence: >-
+      A burn of a few seconds of one of the owner's clips, the frame at 1.5 seconds before and after the move;
+      addons/media/uwu_media/clips/hook.py.
+  - kind: mistake
+    what: >-
+      Placed the hook's box by analogy with the context tag, without looking at where a story's speaker is framed.
+    why: >-
+      A number borrowed from another layer carried that layer's assumption; the render on a real frame caught it
+      before the commit (ME-190).
+    evidence: >-
+      The first render's frame with the box over the eyes, and the second with it under the captions.
+  - kind: deviation
+    what: >-
+      A backslash in a caption's words is now drawn as a space.
+    why: >-
+      In a subtitle file a backslash starts a command even outside a block, so a word holding \N broke its row; the
+      clean text the captions and the hook share drops it, and the captions test pins the change.
+    evidence: >-
+      addons/media/uwu_media/clips/captions.py (clean_text), tests/test_clips_captions.py.
+  - kind: measurement
+    what: >-
+      The burn copies the story's sound packet for packet and changes the picture only where the box is.
+    why: >-
+      A second pass must not touch what the first one made beyond its line; the test compares the sound's digest and
+      the gray levels of two bands of one frame.
+    evidence: >-
+      tests/test_clips_hook.py (RealBurnTest); the media suite, 409 passed with 4 skipped.
+  - kind: mistake
+    what: >-
+      Keyed an English instruction under an object key named ar, which the copy test reads as an Arabic version.
+    why: >-
+      The copy rules judge any string under an ar key as Arabic copy; the language rule became a function with no ar
+      key, and the copy test passed again (ME-191).
+    evidence: >-
+      src/test/copy-rules.test.ts failing on story-hook.ts, then passing; story-hook.ts (languageRule).
+  - kind: measurement
+    what: >-
+      Production runs aee0d24 after the Deploy run 46070300179; the run ended red at the routes step, as it does.
+    why: >-
+      The token cannot update the Worker's routes (INF-19), so wrangler uploaded the Worker and its triggers and then
+      failed, and the Smoke step never ran; it was run by hand instead, and Sentry was read for the hour after.
+    evidence: >-
+      gh run view 46070300179, Uploaded uwumat9-app then the routes call refused; /api/health on both hosts reporting
+      aee0d24; twelve smoke checks passed by hand; no new Sentry issue in the last hour. The Room class warning in the
+      same log was in the previous deploy's log too.
+  - kind: rejected
+    what: >-
+      Running the smoke checks as a script file, and through a shell function.
+    why: >-
+      The shell's allowlist refuses bash as a command and split the function's definition as a command name; the same
+      curl checks ran written out one by one.
+    evidence: >-
+      The two refusals of ctx_shell, then twelve curl lines.
+  - kind: mistake
+    what: >-
+      Ran graphify update after renaming the hook's letter tests and before committing the rename.
+    why: >-
+      I ran it to see the false edge gone, and graphify writes nothing when the topology has not changed, so after the
+      commit its stamp stayed one commit behind and the push stopped; the third time this trap caught me (ME-129).
+    evidence: >-
+      GRAPH_REPORT.md built from 6ae72740 with HEAD at 89e7f74; memory-check FAIL; then the place check committed
+      (78e83f44) and graphify after it.
+  - kind: decision
+    what: >-
+      Refuse a story place no run can give before the writer is asked.
+    why: >-
+      The writer is told the place as a fact (part 3 of 8), so part 0 or part 9 of 8 would be told to it as one; a
+      boundary is validated, and the commit that carries it is a real change to the code the graph reads.
+    evidence: >-
+      story-hook.ts (isPlace), story-hook.test.ts, red first and then green; the editor's tests, 104 passed.
+```
