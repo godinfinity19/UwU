@@ -13,12 +13,14 @@ import { PLATFORM_IDS, PLATFORMS } from '@/lib/platforms/brand';
 import { useT } from '@/lib/prefs';
 import { isolate } from '@/lib/text';
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
+import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
 import { PlatformMark, usePlatformCycle } from '@/components/platforms/PlatformTheme';
 import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { tallInputClass } from '@/components/ui/Modal';
+import { Segmented } from '@/components/ui/Segmented';
 import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
@@ -26,6 +28,7 @@ import { Empty } from '@/components/ui/States';
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { ScreenArt, StackArt } from './art';
+import { ModeSwap, StoryBars } from './storyx-bands';
 
 /**
  * ── Add content (ADR-114 #3 and #4; the owner's frame-14 design, 2026-11-16) ──
@@ -35,8 +38,20 @@ import { ScreenArt, StackArt } from './art';
  * the page's one ink control; and how a video goes, with the way to the tour.
  */
 
-/** What a video was asked to be processed with: the install it goes through and the connection that holds it. */
-export type ProcessRequest = { readonly installId: string; readonly connectionId: string; readonly label: string; readonly link: string };
+/**
+ * What a video was asked to be processed with: the install it goes through, the connection that holds it, and what
+ * it becomes, clips or StoryX's stories, as the tab its link was typed in (ADR-141).
+ */
+export type ProcessRequest = {
+  readonly installId: string;
+  readonly connectionId: string;
+  readonly label: string;
+  readonly link: string;
+  readonly format: RunFormat;
+};
+
+/** A band's two tabs, clips or StoryX: the same workflow, the band's words and choices for each. */
+type BandTab = { readonly key: RunFormat; readonly label: MessageKey; readonly icon: IconName };
 
 /**
  * What full automation does, in the order a video goes: picked up from YouTube (its own icon), cut, voiced and
@@ -51,6 +66,54 @@ const AUTO_FEATURES = [
   { title: 'lts.auto.f.publish', detail: 'lts.auto.d.publish', tile: { kind: 'platform' } },
   { title: 'lts.auto.f.insights', detail: 'lts.auto.d.insights', tile: { kind: 'icon', icon: 'trending-up' } },
 ] as const satisfies readonly { title: MessageKey; detail: MessageKey; tile: FeatureTile }[];
+
+/** What Full StoryX will do, in the order a video goes: noticed, its moments chosen, a hook for each, out as stories. */
+const STORYX_FEATURES = [
+  { title: 'lts.fullstoryx.f.import', detail: 'lts.fullstoryx.d.import', tile: { kind: 'source' } },
+  { title: 'lts.fullstoryx.f.pick', detail: 'lts.fullstoryx.d.pick', tile: { kind: 'icon', icon: 'scissors' } },
+  { title: 'lts.fullstoryx.f.hook', detail: 'lts.fullstoryx.d.hook', tile: { kind: 'icon', icon: 'wand' } },
+  { title: 'lts.fullstoryx.f.publish', detail: 'lts.fullstoryx.d.publish', tile: { kind: 'icon', icon: 'film' } },
+] as const satisfies readonly { title: MessageKey; detail: MessageKey; tile: FeatureTile }[];
+
+const AUTO_TABS: readonly BandTab[] = [
+  { key: 'clips', label: 'lts.auto.mode.clips', icon: 'zap' },
+  { key: 'stories', label: 'lts.auto.mode.storyx', icon: 'film' },
+];
+
+const MANUAL_TABS: readonly BandTab[] = [
+  { key: 'clips', label: 'lts.mode.clips', icon: 'layers' },
+  { key: 'stories', label: 'lts.mode.storyx', icon: 'film' },
+];
+
+/** A band's tabs, at its top: each names its panel, which names itself by the tab that is open (the ARIA tabs pattern). */
+function BandTabs({
+  tabs,
+  value,
+  onChange,
+  label,
+  panelId,
+}: {
+  tabs: readonly BandTab[];
+  value: RunFormat;
+  onChange: (next: RunFormat) => void;
+  label: MessageKey;
+  panelId: string;
+}) {
+  const t = useT();
+  return (
+    <Segmented
+      look="page"
+      size="sm"
+      grow={false}
+      label={t(label)}
+      value={value}
+      onChange={onChange}
+      items={tabs.map((tab) => ({ key: tab.key, label: t(tab.label), icon: tab.icon }))}
+      panel={{ id: panelId, tabId: (key) => `${panelId}-${key}` }}
+      className="mb-5 w-fit"
+    />
+  );
+}
 
 const HOW_STEPS = [
   { title: 'lts.how.1', icon: 'link' },
@@ -155,6 +218,11 @@ export function AddContent({
 function FullAutomation() {
   const t = useT();
   const titleId = useId();
+  const panelId = useId();
+  // Full StoryX stands beside full automation, drawn and locked like it until the owner opens it (ADR-141)
+  const [mode, setMode] = useState<RunFormat>('clips');
+  const stories = mode === 'stories';
+  const features = stories ? STORYX_FEATURES : AUTO_FEATURES;
   return (
     <section
       aria-labelledby={titleId}
@@ -164,8 +232,10 @@ function FullAutomation() {
         'border-[color:var(--platform-line)] bg-[linear-gradient(100deg,var(--platform-wash)_0%,rgba(255,255,255,0)_62%)] rtl:bg-[linear-gradient(260deg,var(--platform-wash)_0%,rgba(255,255,255,0)_62%)]',
       )}
     >
-      {/* wide: the picture down the start, the name and the two controls side by side, the five steps across under
-          both. Narrower: the picture beside one column of the name, the steps and the controls, in that order */}
+      <BandTabs tabs={AUTO_TABS} value={mode} onChange={setMode} label="lts.auto.tabs" panelId={panelId} />
+      {/* wide: the picture down the start, the name and the two controls side by side, the steps across under both.
+          Narrower: the picture beside one column of the name, the steps and the controls, in that order */}
+      <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${mode}`}>
       <div
         role="group"
         aria-labelledby={titleId}
@@ -174,36 +244,42 @@ function FullAutomation() {
       >
         <StackArt className="hidden w-full lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:block min-[1400px]:row-span-2 min-[1400px]:row-start-1" />
         <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-          <div className="flex items-center gap-4">
-            <TitleTile icon="zap" />
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-              <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
-                {t('lts.auto.title')}
-              </h2>
-              <TemplateSoonBadge id="content-repost" />
+          <ModeSwap mode={mode}>
+            <div className="flex items-center gap-4">
+              <TitleTile icon={stories ? 'film' : 'zap'} />
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
+                  {t(stories ? 'lts.fullstoryx.title' : 'lts.auto.title')}
+                </h2>
+                <TemplateSoonBadge id="content-repost" />
+              </div>
             </div>
-          </div>
-          <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t('lts.auto.body')}</p>
+            <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t(stories ? 'lts.fullstoryx.body' : 'lts.auto.body')}</p>
+          </ModeSwap>
         </div>
         <ol
-          aria-label={t('lts.auto.features')}
-          className="hidden grid-cols-3 gap-x-4 gap-y-5 sm:grid lg:col-start-2 lg:row-start-2 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-span-2 min-[1400px]:col-start-2 min-[1400px]:grid-cols-5"
+          aria-label={t(stories ? 'lts.fullstoryx.features' : 'lts.auto.features')}
+          className={cn(
+            'hidden grid-cols-3 gap-x-4 gap-y-5 sm:grid lg:col-start-2 lg:row-start-2 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-span-2 min-[1400px]:col-start-2',
+            stories ? 'min-[1400px]:grid-cols-4' : 'min-[1400px]:grid-cols-5',
+          )}
         >
-          {AUTO_FEATURES.map((feature, i) => (
+          {features.map((feature, i) => (
             <li
               key={feature.title}
               className={cn(
                 'relative flex flex-col items-center gap-2.5 text-center',
                 // the way a video goes: a hairline in the platform's grade from each step's tile to the next, when the
-                // five sit in a row
-                i < AUTO_FEATURES.length - 1 &&
+                // steps sit in a row
+                i < features.length - 1 &&
                   'min-[1400px]:after:absolute min-[1400px]:after:top-6 min-[1400px]:after:start-[calc(50%+32px)] min-[1400px]:after:end-[calc(-50%+16px)] min-[1400px]:after:h-px min-[1400px]:after:bg-[linear-gradient(90deg,var(--platform-1),var(--platform-4))] min-[1400px]:after:opacity-50',
               )}
             >
               <StepTile tile={feature.tile} />
               <span className="min-w-0 text-sm font-semibold leading-snug text-ink-900">{t(feature.title)}</span>
               <span className="min-w-0 text-xs leading-snug text-ink-600">
-                <PlatformLine words={feature.detail} />
+                {/* a story goes to two platforms, named as they are; a clip's step names the platform shown */}
+                {stories ? t(feature.detail) : <PlatformLine words={feature.detail} />}
               </span>
             </li>
           ))}
@@ -226,9 +302,10 @@ function FullAutomation() {
           </div>
           <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-600">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            {t('lts.auto.note')}
+            {t(stories ? 'lts.fullstoryx.note' : 'lts.auto.note')}
           </p>
         </div>
+      </div>
       </div>
     </section>
   );
@@ -251,8 +328,12 @@ function OneVideo({
   const t = useT();
   const titleId = useId();
   const engineId = useId();
+  const panelId = useId();
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [justSetUp, setJustSetUp] = useState(false);
+  // what the link becomes: clips, or StoryX's stories (ADR-141); the same field and the same workflow
+  const [mode, setMode] = useState<RunFormat>('clips');
+  const stories = mode === 'stories';
   const connection = connections.find((c) => c.id === chosen) ?? connections[0];
 
   // just set up: the field the person came for takes the focus the vanished button had
@@ -272,13 +353,18 @@ function OneVideo({
       <div className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)]">
         <ScreenArt className="hidden w-full lg:block" />
         <div className="min-w-0">
-          <div className="flex items-center gap-4">
-            <TitleTile icon="link" />
-            <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
-              {t('lts.manual.title')}
-            </h2>
-          </div>
-          <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t('lts.manual.body')}</p>
+          <BandTabs tabs={MANUAL_TABS} value={mode} onChange={setMode} label="lts.mode.tabs" panelId={panelId} />
+          <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${mode}`}>
+          <ModeSwap mode={mode}>
+            <div className="flex items-center gap-4">
+              <TitleTile icon={stories ? 'film' : 'link'} />
+              <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
+                {t(stories ? 'lts.storyx.title' : 'lts.manual.title')}
+              </h2>
+            </div>
+            <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t(stories ? 'lts.storyx.body' : 'lts.manual.body')}</p>
+            {stories ? <StoryBars className="mt-4" /> : null}
+          </ModeSwap>
           <div className="mt-5">
             {!connection ? (
               <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
@@ -300,9 +386,10 @@ function OneVideo({
                     />
                   </div>
                 ) : null}
-                <OnConnection connection={connection} linkField={linkField} onSetUp={() => setJustSetUp(true)} onProcess={onProcess} />
+                <OnConnection connection={connection} format={mode} linkField={linkField} onSetUp={() => setJustSetUp(true)} onProcess={onProcess} />
               </div>
             )}
+          </div>
           </div>
         </div>
       </div>
@@ -313,11 +400,14 @@ function OneVideo({
 /** What one connection offers: the link form where clips are set up on it, the control that sets them up where they are not. */
 function OnConnection({
   connection,
+  format,
   linkField,
   onSetUp,
   onProcess,
 }: {
   connection: EngineConnection;
+  /** what the link becomes: the band's open tab */
+  format: RunFormat;
   linkField: RefObject<HTMLInputElement | null>;
   onSetUp: () => void;
   onProcess: (request: ProcessRequest) => void;
@@ -328,7 +418,7 @@ function OnConnection({
   return (
     <ClipsTarget connectionId={connection.id} label={label}>
       {isSetUp(install) ? (
-        <LinkForm linkField={linkField} onProcess={(link) => onProcess({ installId: install.id, connectionId: connection.id, label, link })} />
+        <LinkForm linkField={linkField} onProcess={(link) => onProcess({ installId: install.id, connectionId: connection.id, label, link, format })} />
       ) : (
         <ClipsSetUp again={install !== null} onSetUp={onSetUp} />
       )}

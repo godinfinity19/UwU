@@ -37,6 +37,8 @@ const RETIRED_NAME = [/\bbroker(?:s|ed|age)?\b/i, /سمسار|سمسرة/]
 /** Latin with no Arabic form: brands, companies, products, standards and keyboard keys. */
 const NAMES = new Set([
   'UwUMat9', 'UwU', 'Technologies', 'LLC',
+  // the owner's name for stories made by the Long to Shorts workflow (ADR-141)
+  'StoryX',
   'n8n', 'Make', 'Zapier', 'Albato',
   'Google', 'Microsoft', 'Meta', 'Facebook', 'Instagram', 'TikTok', 'YouTube',
   // Google's model, whose key a customer saves for the writer (ADR-137)
