@@ -192,3 +192,5 @@ Dormant (untyped, unread, not dropped): the clip-era tables — OWNER_TASKS د-�
 ## 6. What is not here
 
 Zapier/Albato adapters, any template builder, capability slots, a workflow that reports its runs (the signed route `api/hooks/runs/[connectionId]` exists — ADR-091 — and nothing installed calls it yet), periodic run sync, server provisioning (the hosting port and the Contabo adapter exist — ADR-081 — but no flow orders a server), billing, a file store for workflows (the clip-era `lib/storage` left in `86a9bdc`; the `storage` surface is `soon`). Each is `soon` in a registry and shown locked. The Reels Factory (clipper + publisher) is on `archive/reels-factory` — `docs/LEGACY_REELS_FACTORY.md`.
+
+Most resilience protections (ADR-140): reading a platform's `Retry-After`, circuit breakers, a lane per platform and per customer, a shared-quota ledger, load shedding, a dead-letter queue (`W-143`), an id that follows a job, and the writer's fallback layers.

@@ -209,3 +209,41 @@ Sources: `developers.cloudflare.com/queues/reference/delivery-guarantees`, the W
   `/portal/docs` redirect to `/portal/docs/about-the-guide/v1.3`), home of the Marketing, Organic (Accounts, Mentions,
   TikTok One, Discovery, Spark Ads Recommendation) and Business Messaging APIs. The second renders in a browser only; its
   pages fetched as text hold no content.
+
+## 7. TikTok API for Business: the Accounts API (read 2026-11-27, in the built-in browser)
+
+Sources, all under `business-api.tiktok.com/portal/docs`: the Organic API and Accounts API overviews and their FAQs,
+"Publish a public video post to an owned account" (`?id=1762228496095234`), the Accounts API's authorization page
+(`?id=1738083939371009`), "Manage URL properties" (`/manage-url-properties/v1.3`), the TikTok Social MCP Server page and
+"Skill and MCP management". The portal renders in a browser only (§6).
+
+- **What it is**: the Organic API's Accounts API serves accounts that brands and creators own: insights, comment
+  management and video publishing. Since 2026-03-20 its use needs TikTok's approval through an access application form;
+  its listed uses are publishing, moderating comments, insights and ad authorization, and its listed refusals include
+  extracting affiliate data and downloading or migrating TikTok content.
+- **Publishing**: `POST /open_api/v1.3/business/video/publish/` publishes a public video to an owned account, with the
+  account's token (`/tt_user/oauth2/token/`) and its id as `business_id`. `post_info` carries the caption (up to 2,200
+  characters), the two disclosure flags `is_brand_organic` and `is_branded_content` (both required), switches for
+  comments, duets and stitches, an AI-generated label, `upload_to_draft` and the cover. Six a minute and 15 a day per
+  account; the outcome is read from `/business/publish/status/` or a webhook. The page names no per-post consent screen,
+  unlike the Content Posting API's guidelines (§3); whether our use is approved is TikTok's review of the form.
+- **The video is pulled from a link**: `video_url` must sit on a URL property verified as owned (unverified links are
+  refused since 2023-11-16; TikTok gives one test link). A domain is verified with a DNS TXT record and covers its
+  subdomains (verifying `video.example.com` covers `public.video.example.com`, not `example.com`); a URL prefix
+  (`https://` + host + path + `/`) is verified with a signature file under it. Properties are added to an ad account
+  (`/business/property/add/`) and checked with `/business/property/verify/`; a redirect is not followed, so a link that
+  answers 3xx is invalid.
+- **Authorization**: the account holder opens TikTok's authorization link once; the redirect address is HTTPS, ends with
+  `/` and carries no query; the code lasts ten minutes and serves once; `state` guards against forgery; the holder can
+  revoke in TikTok, and `/tt_user/oauth2/revoke/` revokes from our side.
+- **Comments**: endpoints list, reply to, post, like, hide and delete comments on owned videos, the ground of the comments
+  workflow among the ROADMAP's ideas.
+- **TikTok Social MCP Server** (`https://business-api.tiktok.com/open_mcp/tt-ads-mcp-organic-social`): more than 30 organic
+  tools for AI agents; its publishing tools are not offered through the standard MCP authorization yet; six calls a second
+  per tool per user; an authorization lasts a year.
+- **Skill and MCP management**: TikTok's "My Agentic Hub" lists skills in the SKILL.md format, uploaded as a ZIP and
+  reviewed in 5 to 7 business days.
+- **What follows for the product** (the owner's call, ADR-139 amendment point 4): TikTok fetches the clip, so it needs a
+  link it can open: a signed, short-lived link to one clip on the dashboard's host, through which every clip already
+  streams (`/api/clips/{run}/{name}`), on a domain verified once. ADR-108 says a clip never goes through a public URL; this
+  would be its one exception, and the owner decides it.
