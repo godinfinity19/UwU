@@ -6,7 +6,7 @@ import type { MessageKey } from '@/lib/messages';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
-import { CHANNELS, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
+import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
 import { engineLine, settler } from './channels/shared';
 import { scheduleProblem } from './options/compose';
 import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, type InFlight, type Scheduled } from './publications';
@@ -35,7 +35,9 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
   const failed = (key: MessageKey): PublishOutcome => ({ accountId: account.id, status: 'failed', key });
   const at = delivery.when.mode === 'schedule' ? Date.parse(delivery.when.at) : null;
   if (at !== null && scheduleProblem(at, nowMs)) return failed('pub.err.when');
-  const channel = CHANNELS[account.platform];
+  // a stories run's clip goes through its platform's story channel, where there is one (StoryX)
+  const channel = channelFor(account.platform, Boolean(delivery.stories));
+  if (!channel) return failed('pub.err.noStories');
   const prepared = channel.prepare(delivery, clip);
   if (typeof prepared === 'string') return failed(prepared);
 
@@ -67,8 +69,8 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
 export async function advancePublication(orgId: string, item: InFlight, now: number): Promise<void> {
   const account = await reachAccount(orgId, item.account_id, now);
   if (isFailure(account)) return;
-  const channel = CHANNELS[account.platform];
-  if (!channel.readyToAsk(item, now)) return;
+  const channel = channelFor(account.platform, keptAsStory(item.options));
+  if (!channel || !channel.readyToAsk(item, now)) return;
   if (!(await askingNow(orgId, item, now))) return;
   await channel.advance({ orgId, account, item, now });
 }
@@ -102,8 +104,8 @@ async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcom
   const settle = settler(row.org_id, row.id, row.account_id);
   const account = await reachAccount(row.org_id, row.account_id, nowMs);
   if (isFailure(account)) return settle('failed', account.key);
-  const channel = CHANNELS[account.platform];
-  const prepared = channel.holds === 'control-plane' ? channel.restore(row.options, row.caption) : null;
+  const channel = channelFor(account.platform, keptAsStory(row.options));
+  const prepared = channel?.holds === 'control-plane' ? channel.restore(row.options, row.caption) : null;
   if (!prepared) return settle('failed', 'pub.err.noOptions');
   const clip = await scheduledClip(row);
   if (!clip) return settle('failed', 'pub.err.clip');
@@ -140,9 +142,9 @@ export async function cancelPublication(orgId: string, id: string, nowMs: number
   if (row.external_id !== null) {
     const account = await reachAccount(orgId, row.account_id, nowMs);
     if (isFailure(account)) return account.key;
-    const channel = CHANNELS[account.platform];
+    const channel = channelFor(account.platform, keptAsStory(row.options));
     // only a platform that holds clips for a time keeps one waiting under its own id
-    if (channel.holds !== 'platform') return 'pub.err.notWaiting';
+    if (channel?.holds !== 'platform') return 'pub.err.notWaiting';
     const refusal = await channel.takeDown(account, row.external_id);
     if (refusal) return refusal;
   }

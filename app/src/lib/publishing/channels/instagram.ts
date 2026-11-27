@@ -20,8 +20,11 @@ import type { AdvanceStep, Prepared, PublishingChannel, PublishOutcome, SendStep
  * asks for a container's status at most once a minute.
  */
 
-/** Meta's refusals of an Instagram container's file, for the server's log; the container stays and its own status decides (BUG-32). */
-function logRefusals({ containerId, refused: refusals, delivered }: InstagramStart): void {
+/**
+ * Meta's refusals of an Instagram container's file, for the server's log; the container stays and its own status
+ * decides (BUG-32). A Reel's container and a story's (`stories.ts`) alike.
+ */
+export function logRefusals({ containerId, refused: refusals, delivered }: InstagramStart): void {
   for (const error of refusals) console.error(`[publishing] Instagram container ${containerId} refused a send of its file: ${platformLogLine(error)}`);
   if (!delivered) console.error(`[publishing] Instagram container ${containerId} took no file; its own status decides`);
 }

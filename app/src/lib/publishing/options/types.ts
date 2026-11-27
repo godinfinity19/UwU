@@ -163,6 +163,15 @@ export type TikTokCreator = {
   readonly maxSeconds: number | null;
 };
 
+/**
+ * A story's own choice (StoryX): whether it says it was made with AI. A story carries no words, and no field shares
+ * it as a Reel: that switch is in Meta's own apps alone (`lib/meta/stories.ts`).
+ */
+export type StoryOptions = { readonly aiLabel: boolean };
+
+/** A stories run's clip, as the stories it goes out as on each platform that publishes stories: null where none is asked. */
+export type StoryDelivery = { readonly facebook: StoryOptions | null; readonly instagram: StoryOptions | null };
+
 /** Now, or at a time (an ISO instant with its offset) in the schedule window. */
 export type PublishWhen = { readonly mode: 'now' } | { readonly mode: 'schedule'; readonly at: string };
 
@@ -180,4 +189,6 @@ export type PublishRequest = {
   readonly x: XOptions | null;
   readonly pinterest: PinterestOptions | null;
   readonly vimeo: VimeoOptions | null;
+  /** a stories run's clip, as stories (StoryX); none for a clips run */
+  readonly stories?: StoryDelivery | null;
 };
