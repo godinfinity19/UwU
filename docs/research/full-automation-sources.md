@@ -190,3 +190,22 @@ Sources: `developers.cloudflare.com/queues/configuration/batching-retries`, `…
   each post is still to be read there.
 - **YouTube**: "All API requests, including invalid requests, incur at least a one-point quota cost." A request that
   brings back nothing new still costs, so a cache saves quota only by not asking.
+
+## 6. Delivery guarantees, and TikTok's two developer portals (read 2026-11-27)
+
+Sources: `developers.cloudflare.com/queues/reference/delivery-guarantees`, the W3C WebSub Recommendation,
+`developers.cloudflare.com/workers/runtime-apis/handlers/scheduled`, and the two TikTok portals themselves.
+
+- **Cloudflare Queues deliver at least once**: "messages are guaranteed to be delivered at least once, and in rare
+  occasions, may be delivered more than once"; the page's advice is a unique id written with the message and used as a
+  primary key or an idempotency key. Every consumer is written to receive the same message twice.
+- **WebSub**: the hub counts any answer but a 2xx as a failure ("The hub MUST consider all other subscriber response
+  codes as failures"), so a callback that is slow or errs may receive the same notification again; with the push guide's
+  title and description edits, a notification is a hint and may repeat.
+- **Cron**: Cloudflare's scheduled-handler page states no rule against two invocations running at once; the code assumes
+  they can overlap and claims its work in the database.
+- **TikTok has two developer portals**: TikTok for Developers (`developers.tiktok.com`: Login Kit, the Content Posting
+  API this product uses), and TikTok API for Business (`business-api.tiktok.com/portal`, answering 200; its docs at
+  `/portal/docs` redirect to `/portal/docs/about-the-guide/v1.3`), home of the Marketing, Organic (Accounts, Mentions,
+  TikTok One, Discovery, Spark Ads Recommendation) and Business Messaging APIs. The second renders in a browser only; its
+  pages fetched as text hold no content.
