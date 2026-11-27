@@ -12048,3 +12048,37 @@ entries:
     evidence: >-
       npm run memory:strict on 2026-11-27, ISSUES.md and CHANGELOG.md five commits behind.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX's tabs and setup window
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Drew StoryX as a tab inside each of the page's two boxes, the setup window opening for the tab's format, the two
+      styles as radio cards that draw their own shape on a video's line, and "Tips" as a disclosure under them.
+    why: >-
+      The owner asked for StoryX as a tab in the same boxes and for a tip that says the difference; a card that shows
+      three moments apart or three parts joined says the difference before any word is read.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/long-to-shorts/add-content.tsx, storyx-steps.tsx, storyx-bands.tsx; the design
+      preview at 1440 and 390 in Arabic and English.
+  - kind: mistake
+    what: >-
+      Ran Prettier over four existing files of the setup window, which are written with semicolons and long lines, and
+      reformatted them whole.
+    why: >-
+      The repository's Prettier settings (no semicolons, 100 columns) are not what these files were written in, so
+      formatting them hid four small edits in a diff of nearly eight hundred lines; the files were restored from git and
+      the edits applied again by a script.
+    evidence: >-
+      git diff --stat before and after: 785 insertions and 400 deletions, then 230 and 38.
+  - kind: measurement
+    what: >-
+      The dead-class gate read a style value, transformBox fill-box, as a class with no CSS.
+    why: >-
+      Framer Motion sets an SVG element's own box for its transforms, so the value was not needed; originX took its place
+      and the gate passes.
+    evidence: >-
+      node scripts/check-dead-classes.mjs --no-build, one dead class, then none.
+```
