@@ -1,5 +1,6 @@
+import type { ActionResult } from '@/lib/action-result';
 import type { MessageKey, Params } from '@/lib/messages';
-import type { PublishRequest } from '@/lib/publishing/options/types';
+import type { PublishRequest, StoryDelivery } from '@/lib/publishing/options/types';
 import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
 import type { DraftAccount } from './draft';
@@ -21,6 +22,17 @@ export type Sent =
   | { readonly kind: 'refused'; readonly key: MessageKey; readonly params?: Params }
   /** the network, or a deploy in between: nothing was said, and the clip may or may not have gone */
   | { readonly kind: 'silent' };
+
+/** What the publish action answered for one request: each account's outcome, or a refusal of the request itself. */
+export type PublishAnswer = ActionResult<{ readonly outcomes: readonly { readonly accountId: string; readonly status: PublicationStatus; readonly key: MessageKey | null }[] }>;
+
+/** How one account's request ended, from the action's answer: none at all (null), a refusal, or its platform's word. */
+export function sentOf(answer: PublishAnswer | null, accountId: string): Sent {
+  if (answer === null) return { kind: 'silent' };
+  if (!answer.ok) return { kind: 'refused', key: answer.key, params: answer.params };
+  const outcome = answer.value.outcomes.find((candidate) => candidate.accountId === accountId);
+  return outcome ? { kind: 'answered', status: outcome.status, key: outcome.key } : { kind: 'silent' };
+}
 
 /** Up or kept as asked; still held by its platform; not taken; or taken with something to look at. */
 export type Verdict = 'done' | 'moving' | 'failed' | 'attention';
@@ -90,12 +102,18 @@ const OWN: { readonly [P in PublishingPlatform]: (request: PublishRequest, accou
 
 export type AccountRequest = { readonly accountId: string; readonly platform: PublishingPlatform; readonly request: PublishRequest };
 
+/** A story's choices as one account is sent them (StoryX): its own platform's, and null for the other. */
+function ownStory(stories: StoryDelivery, platform: PublishingPlatform): StoryDelivery {
+  return { facebook: platform === 'facebook' ? stories.facebook : null, instagram: platform === 'instagram' ? stories.instagram : null };
+}
+
 /** One request for each account of `request`, in its order; an account the window does not know is left out. */
 export function perAccount(request: PublishRequest, accounts: readonly DraftAccount[]): AccountRequest[] {
   return request.accountIds.flatMap((accountId) => {
     const account = accounts.find((candidate) => candidate.id === accountId);
     if (!account) return [];
-    return [{ accountId, platform: account.platform, request: { ...request, ...NOBODY, ...OWN[account.platform](request, accountId), accountIds: [accountId] } }];
+    const story = request.stories ? { stories: ownStory(request.stories, account.platform) } : {};
+    return [{ accountId, platform: account.platform, request: { ...request, ...NOBODY, ...OWN[account.platform](request, accountId), ...story, accountIds: [accountId] } }];
   });
 }
 

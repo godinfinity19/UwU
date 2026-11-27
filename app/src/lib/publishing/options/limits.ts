@@ -47,6 +47,13 @@ export const INSTAGRAM = {
   coverAtMsMax: 15 * 60_000,
 } as const;
 
+/**
+ * A story on a Facebook Page or on Instagram (StoryX, ADR-141): the Stories guide and the IG User Media reference
+ * (read 2026-11-27). Three to sixty seconds on both: the guide's table says ninety, its own limits sixty, and the
+ * stricter is kept.
+ */
+export const STORY = { secondsMin: 3, secondsMax: 60 } as const;
+
 /** A video on YouTube: the videos resource reference (read 2026-11-18, ADR-118). */
 export const YOUTUBE = {
   /** `snippet.title`: 100 characters, with no `<` or `>` */

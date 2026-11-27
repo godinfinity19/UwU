@@ -9,6 +9,7 @@ import type {
   PinterestOptions,
   PublishWhen,
   SnapchatOptions,
+  StoryDelivery,
   TikTokOptions,
   VimeoOptions,
   XOptions,
@@ -56,6 +57,8 @@ export type Delivery = {
   readonly pinterest: PinterestOptions | null;
   readonly vimeo: VimeoOptions | null;
   readonly covers: Covers;
+  /** a stories run's clip goes out as stories through the story channels (StoryX); none for a clips run */
+  readonly stories?: StoryDelivery | null;
 };
 
 /**

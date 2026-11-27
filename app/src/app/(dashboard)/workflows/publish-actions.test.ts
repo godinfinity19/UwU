@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
   },
   covers: { setReelCover: vi.fn() },
   tests: { createAbTest: vi.fn(), readAbTest: vi.fn() },
+  stories: { publishPageStory: vi.fn(), startInstagramStory: vi.fn() },
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
@@ -75,6 +76,10 @@ vi.mock('@/lib/meta/covers', async (importOriginal) => ({
 vi.mock('@/lib/meta/ab-tests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/meta/ab-tests')>()),
   ...state.tests,
+}));
+vi.mock('@/lib/meta/stories', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meta/stories')>()),
+  ...state.stories,
 }));
 
 const { advancePublications, cancelPublication, publishClip, readDestinations, readPublishing } = await import('./publish-actions');
@@ -217,7 +222,9 @@ beforeEach(() => {
   state.db.unique = { publications: ['account_id', 'run_id', 'clip_number'] };
   state.role = 'owner';
   state.live.mockReset();
-  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.covers), ...Object.values(state.tests)]) fn.mockReset();
+  for (const fn of [...Object.values(state.engine), ...Object.values(state.meta), ...Object.values(state.covers), ...Object.values(state.tests), ...Object.values(state.stories)]) {
+    fn.mockReset();
+  }
   state.covers.setReelCover.mockResolvedValue({ ok: true, value: undefined });
   state.tests.createAbTest.mockResolvedValue({ ok: true, value: { id: '777' } });
   state.meta.deleteReel.mockResolvedValue({ ok: true, value: undefined });
@@ -241,6 +248,60 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('publishClip, for a stories run (StoryX)', () => {
+  /** The run as `startClips` kept a stories run, and the engine's answer: a thirty-second story, said to be one or not. */
+  const storiesRun = (made: 'stories' | null = 'stories') => {
+    const [run] = rowsOf('workflow_runs');
+    state.db.tables.workflow_runs = [
+      { ...run, request: { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: null, channel: null, quality: 'max', format: 'stories', style: 'highlights', count: 8, destinations: [] } },
+    ];
+    state.engine.askAboutRun.mockResolvedValue({
+      ok: true,
+      value: { status: 'succeeded', finishedAt: '2026-11-27T10:15:00.000Z', error: null, progress: null, clips: [{ n: 1, seconds: 30, bytes: 5, checks: [] }], dropped: [], ...(made ? { format: made } : {}) },
+    });
+  };
+  const storyRequest = (stories: unknown) => ({ ...request({ clip: 1, accountIds: [PAGE, INSTAGRAM], caption: 'hello' }), stories });
+
+  beforeEach(() => {
+    state.stories.publishPageStory.mockResolvedValue({ ok: true, value: { videoId: '555', postId: '9876' } });
+    state.stories.startInstagramStory.mockResolvedValue({ ok: true, value: { containerId: '9001', refused: [], delivered: true } });
+  });
+
+  it('sends its clip as a story to each account chosen, never as a Reel', async () => {
+    storiesRun();
+    const res = await publishClip(storyRequest({ facebook: { aiLabel: true }, instagram: { aiLabel: false } }));
+    expect(res).toEqual({
+      ok: true,
+      value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }, { accountId: INSTAGRAM, status: 'processing', key: null }] },
+    });
+    expect(state.stories.publishPageStory).toHaveBeenCalledWith(expect.objectContaining({ pageId: '1234', aiLabel: true }));
+    expect(state.stories.startInstagramStory).toHaveBeenCalledWith(expect.objectContaining({ instagramId: '17841', aiLabel: false }));
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+    expectEveryQueryScoped();
+  });
+
+  it('sends nothing when the window sent no story for it', async () => {
+    storiesRun();
+    expect(await publishClip(storyRequest(null))).toMatchObject({ ok: false, key: 'pub.err.noOptions' });
+    expect(rowsOf('publications')).toEqual([]);
+  });
+
+  it('sends nothing when its server made clips and not stories', async () => {
+    storiesRun(null);
+    expect(await publishClip(storyRequest({ facebook: { aiLabel: false }, instagram: null }))).toMatchObject({ ok: false, key: 'clips.why.bad-format' });
+    expect(state.stories.publishPageStory).not.toHaveBeenCalled();
+    expect(state.meta.publishPageReel).not.toHaveBeenCalled();
+  });
+
+  it('sends a clips run’s clip as a Reel even when a story came with it', async () => {
+    const res = await publishClip({ ...request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), stories: { facebook: { aiLabel: true }, instagram: null } });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: PAGE, status: 'processing', key: null }] } });
+    expect(state.meta.publishPageReel).toHaveBeenCalled();
+    expect(state.stories.publishPageStory).not.toHaveBeenCalled();
+  });
 });
 
 describe('publishClip', () => {

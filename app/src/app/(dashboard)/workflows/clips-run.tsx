@@ -11,6 +11,7 @@ import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
 import { drawProgress, progressViewOf, type RunProgress, type StageState } from '@/lib/progress/model';
 import { stoppedWords } from '@/lib/progress/words';
+import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { RunStatus } from '@/lib/workspace/types';
 import { useReduce } from '@/components/motion/reduce';
@@ -26,10 +27,13 @@ import { curedBySetUp, failureOf, isClipNumber, plainWords, stageNamed, type Cli
 import { ClipWent, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
+import { PublishStories, storyClipOf } from './clips-stories';
 import { useObjectUrl } from './publish/cover';
 import { useClipCovers } from './publish/cover-shelf';
 import { PublishDialog } from './publish/publish-dialog';
 import type { StepId } from './publish/stepper';
+import { StoryDialog } from './publish/story-dialog';
+import { storyAccountsOf } from './publish/story-model';
 
 /**
  * ── What one run of clips made, and how it went ──────────────────────────────
@@ -83,7 +87,7 @@ export function RunOutcome({
     <div className="flex flex-col gap-4">
       {view.status === 'succeeded' ? (
         // a clip left out keeps its place in the gallery, so it is not listed again under it
-        <ClipsMade runId={runId} clips={view.clips} dropped={view.dropped} />
+        <ClipsMade runId={runId} clips={view.clips} dropped={view.dropped} format={view.format} madeAsAsked={view.madeAsAsked} />
       ) : view.status === 'failed' ? (
         <ClipsStopped view={view} progress={progress} />
       ) : progress ? (
@@ -138,10 +142,28 @@ function ClipsStopped({ view, progress }: { view: ClipsRunView; progress: RunPro
 /** A clip the run made, or one it left out, in the order the run numbered them. */
 type Slot = { readonly n: number; readonly clip: Clip | null; readonly dropped: DroppedClip | null };
 
-function ClipsMade({ runId, clips, dropped }: { runId: string; clips: readonly Clip[]; dropped: readonly DroppedClip[] }) {
+/**
+ * What a run made, as a gallery. A stories run's (StoryX) are stories: named so, published as stories alone, and all
+ * of them on one timeline from the button above them; a stories run whose server, older than stories, made clips says
+ * so, and offers none of them to publish.
+ */
+function ClipsMade({
+  runId,
+  clips,
+  dropped,
+  format,
+  madeAsAsked,
+}: {
+  runId: string;
+  clips: readonly Clip[];
+  dropped: readonly DroppedClip[];
+  format: RunFormat;
+  madeAsAsked: boolean;
+}) {
   const t = useT();
   const countId = useId();
   const publishing = useRunPublishing(runId);
+  const stories = format === 'stories';
   // the clips route serves clip-1 to clip-9; a number outside them has no file to show
   const shown = clips.filter((clip) => isClipNumber(clip.n));
   if (shown.length === 0 && dropped.length === 0) return <p className="text-body text-ink-600">{t('clips.run.none')}</p>;
@@ -150,13 +172,22 @@ function ClipsMade({ runId, clips, dropped }: { runId: string; clips: readonly C
   );
   return (
     <div>
-      <p id={countId} className="eyebrow">
-        {shown.length === 0 ? t('clips.run.none') : t('clips.run.count', { n: shown.length })}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p id={countId} className="eyebrow">
+          {shown.length === 0 ? t('clips.run.none') : t(stories ? 'clips.run.storyCount' : 'clips.run.count', { n: shown.length })}
+        </p>
+        {stories && madeAsAsked && shown.length > 0 ? <PublishStories runId={runId} clips={shown} publishing={publishing} /> : null}
+      </div>
+      {stories && !madeAsAsked ? (
+        <p className="sheet-note mt-2 flex items-start gap-2 px-3.5 py-3 text-body text-ink-700">
+          <Icon name="info" size={14} className="mt-[3px] shrink-0 text-ink-500" />
+          {t('clips.story.asClips')}
+        </p>
+      ) : null}
       <ul aria-labelledby={countId} className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-3">
         {slots.map((slot) =>
           slot.clip ? (
-            <ClipCard key={`clip-${slot.n}`} runId={runId} clip={slot.clip} publishing={publishing} />
+            <ClipCard key={`clip-${slot.n}`} runId={runId} clip={slot.clip} publishing={publishing} story={stories} publishable={!stories || madeAsAsked} total={shown.length} />
           ) : slot.dropped ? (
             <LeftOut key={`left-${slot.n}`} clip={slot.dropped} />
           ) : null,
@@ -174,9 +205,26 @@ const ON_MEDIA = 'rounded-full bg-ink-900/65 text-white';
  * a pointer its small copy plays in place, without sound, and the round button opens it with sound in a window over
  * this one (`ClipPlayer`); a clip of a run that kept no small copy opens the clip itself in a new tab. "Cover" opens
  * the publish window on its cover step: the cover is the clip's, for every platform that takes one, and it stays
- * with the clip while the page is open, whatever is closed in between (`useClipCovers`, ADR-122).
+ * with the clip while the page is open, whatever is closed in between (`useClipCovers`, ADR-122). A story's card
+ * (StoryX) is named a story, has no cover, and opens the story window for itself alone; a card of a stories run whose
+ * server made clips offers no publishing at all (`publishable`).
  */
-function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publishing: RunPublishingState }) {
+function ClipCard({
+  runId,
+  clip,
+  publishing,
+  story = false,
+  publishable = true,
+  total,
+}: {
+  runId: string;
+  clip: Clip;
+  publishing: RunPublishingState;
+  story?: boolean;
+  publishable?: boolean;
+  /** how many the run made: a story's window shows where this one stands among them */
+  total: number;
+}) {
   const t = useT();
   const [covers, onCovers] = useClipCovers(runId, clip.n);
   const locale = useLocale();
@@ -184,7 +232,7 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
   const notesId = useId();
   const { files } = useClipsSource();
   const { view } = useWorkspace();
-  const mayPost = can(useRole(), 'publishing.post');
+  const mayPost = can(useRole(), 'publishing.post') && publishable;
   const [playing, setPlaying] = useState(false);
   const [looking, setLooking] = useState(false);
   const [notes, setNotes] = useState(false);
@@ -192,12 +240,13 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
   const [publish, setPublish] = useState<StepId | null>(null);
   const file = files(runId, clip.n);
   const { state } = publishing;
-  const accounts = state ? draftAccountsOf(state, clip.seconds) : [];
+  const accounts = state ? (story ? storyAccountsOf(draftAccountsOf(state, clip.seconds), clip.seconds) : draftAccountsOf(state, clip.seconds)) : [];
   // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
   const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
   const mine = state?.publications.filter((publication) => publication.clipNumber === clip.n) ?? [];
-  const cover = useObjectUrl(covers.shared.mode === 'auto' ? null : covers.shared.image);
-  const which = t('clips.clip.which', { n: clip.n });
+  const cover = useObjectUrl(covers.shared.mode === 'auto' || story ? null : covers.shared.image);
+  const which = t(story ? 'clips.story.which' : 'clips.clip.which', { n: clip.n });
+  const title = t(story ? 'clips.story.title' : 'clips.clip.title', { n: clip.n });
   const playLabel = t('clips.card.play', { which });
   const play = 'absolute left-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center opacity-0 transition-[opacity,background-color] duration-200 ease-brand hover:bg-ink-900/85 focus-visible:opacity-100 group-hover/media:opacity-100 [@media(hover:none)]:opacity-100';
 
@@ -209,7 +258,7 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
         onMouseLeave={() => setLooking(false)}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- reason: a still served as it is by the clips route; `/_next/image` returns the original file on Workers */}
-        <img src={file.poster} alt={t('clips.clip.still', { n: clip.n })} width={540} height={960} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+        <img src={file.poster} alt={t(story ? 'clips.story.still' : 'clips.clip.still', { n: clip.n })} width={540} height={960} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- reason: the cover chosen for this clip, read from memory by its object address
           <img src={cover} alt="" className="absolute inset-0 size-full object-cover" />
@@ -220,8 +269,9 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/45 to-transparent" />
         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/55 to-transparent" />
 
-        <span className="absolute start-2 top-2 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-ink-900">{t('clips.clip.title', { n: clip.n })}</span>
-        {mayPost && accounts.length > 0 ? (
+        <span className="absolute start-2 top-2 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-ink-900">{title}</span>
+        {/* a story takes no cover on either platform */}
+        {mayPost && !story && accounts.length > 0 ? (
           // the window is the busy state: the button that opens it never disables itself
           <button
             type="button"
@@ -309,12 +359,23 @@ function ClipCard({ runId, clip, publishing }: { runId: string; clip: Clip; publ
           ) : (
             <span className="flex-1" />
           )}
-          <DownloadLink file={file} n={clip.n} />
+          <DownloadLink file={file} n={clip.n} which={which} />
         </div>
       </div>
 
-      {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} seconds={clip.seconds} file={file} /> : null}
-      {publish !== null ? (
+      {clip.preview ? <ClipPlayer open={playing} onClose={() => setPlaying(false)} n={clip.n} title={title} which={which} seconds={clip.seconds} file={file} /> : null}
+      {publish !== null && story ? (
+        <StoryDialog
+          runId={runId}
+          stories={[storyClipOf(clip, file)]}
+          total={total}
+          accounts={accounts}
+          meant={meant}
+          publications={mine}
+          onClose={() => setPublish(null)}
+          onSent={publishing.reload}
+        />
+      ) : publish !== null ? (
         <PublishDialog
           runId={runId}
           n={clip.n}
@@ -354,8 +415,8 @@ function LeftOut({ clip }: { clip: DroppedClip }) {
   );
 }
 
-/** The clip itself, saved as a file: the full-quality one, which is also the one that is published. */
-function DownloadLink({ file, n, words = false }: { file: ClipFiles; n: number; words?: boolean }) {
+/** The clip itself, saved as a file: the full-quality one, which is also the one that is published. `which` names it ("clip 2", "story 2"). */
+function DownloadLink({ file, n, which, words = false }: { file: ClipFiles; n: number; which: string; words?: boolean }) {
   const t = useT();
   return (
     <a
@@ -369,7 +430,7 @@ function DownloadLink({ file, n, words = false }: { file: ClipFiles; n: number; 
       <Icon name="download" size={13} />
       <span className={words ? undefined : 'sr-only'}>
         {t('clips.clip.download')}
-        <span className="sr-only"> {t('clips.clip.which', { n })}</span>
+        <span className="sr-only"> {which}</span>
       </span>
     </a>
   );
@@ -383,11 +444,28 @@ function DownloadLink({ file, n, words = false }: { file: ClipFiles; n: number; 
  * of its controls: they are the product's own (`ClipVideo`, `BUG-41`). It plays with its sound at once, since the
  * person pressed play to open it.
  */
-function ClipPlayer({ open, onClose, n, seconds, file }: { open: boolean; onClose: () => void; n: number; seconds: number | null; file: ClipFiles }) {
+function ClipPlayer({
+  open,
+  onClose,
+  n,
+  title,
+  which,
+  seconds,
+  file,
+}: {
+  open: boolean;
+  onClose: () => void;
+  n: number;
+  /** "Clip 2", or "Story 2" for a stories run's */
+  title: string;
+  which: string;
+  seconds: number | null;
+  file: ClipFiles;
+}) {
   const t = useT();
   const [refused, setRefused] = useState(false);
   return (
-    <Modal open={open} onClose={onClose} title={t('clips.clip.title', { n })} width={420}>
+    <Modal open={open} onClose={onClose} title={title} width={420}>
       <div className="flex flex-col items-center gap-3">
         {/* the clip's height leads and its width follows its shape, never past the window: the window, its timeline and
             what is under it stay on the screen whole (20rem), and on a short screen the clip keeps 16rem of height */}
@@ -405,7 +483,7 @@ function ClipPlayer({ open, onClose, n, seconds, file }: { open: boolean; onClos
           </p>
         ) : null}
         <p className="text-center text-xs text-ink-600">{t('clips.player.note')}</p>
-        <DownloadLink file={file} n={n} words />
+        <DownloadLink file={file} n={n} which={which} words />
       </div>
     </Modal>
   );

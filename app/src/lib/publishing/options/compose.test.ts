@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
+import { fitsStory, hashtagsIn, mentionsIn, normalizeHandle, normalizeHashtag, scheduleProblem, withHashtags, xWeight } from './compose';
+
+describe('a clip’s length as a story takes it (StoryX)', () => {
+  it('takes three to sixty seconds, as Meta’s Stories guide and the IG User Media reference say', () => {
+    for (const seconds of [3, 30, 60]) expect(fitsStory(seconds)).toBe(true);
+  });
+
+  it('takes nothing shorter, longer, or of a length nobody reported', () => {
+    for (const seconds of [2.9, 60.1, null]) expect(fitsStory(seconds)).toBe(false);
+  });
+});
 
 describe('words as X weighs them (twitter-text’s rules, ADR-120)', () => {
   it('weighs Latin and Arabic letters one each, and CJK letters two', () => {

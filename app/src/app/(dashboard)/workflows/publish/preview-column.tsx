@@ -1,0 +1,39 @@
+'use client';
+
+import { useId, useState, type ReactNode } from 'react';
+
+import { cn } from '@/lib/cn';
+import { useT } from '@/lib/prefs';
+import { Icon } from '@/components/ui/Icon';
+
+/**
+ * The publish windows' standing column (ADR-122): the clip beside every step on a wide window; on a phone it folds away
+ * under its own name, and the step comes first.
+ */
+export function PreviewColumn({ children }: { children: ReactNode }) {
+  const t = useT();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="md:sticky md:top-0 md:self-start">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((shown) => !shown)}
+        className="sheet-tile flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-semibold text-ink-900 md:hidden"
+      >
+        <Icon name="play" size={13} className="shrink-0" />
+        <span className="min-w-0 flex-1">{t('pub.preview.title')}</span>
+        <Icon name="chevron-down" size={15} className={cn('shrink-0 text-ink-600 transition-transform duration-300 ease-brand', open && 'rotate-180')} />
+      </button>
+      <div id={id} className="collapse-rows md:!grid-rows-[1fr]" data-open={open}>
+        {/* shown on a wide window whatever the fold says, so only a phone's fold may hide it from the keyboard */}
+        <div className={cn('min-h-0 overflow-hidden', !open && 'max-md:invisible')}>
+          <p className="eyebrow mb-2 hidden md:block">{t('pub.preview.title')}</p>
+          <div className="mx-auto w-40 pt-3 md:w-full md:pt-0">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -47,7 +47,7 @@ import { YouTubeAgreement } from './youtube-panel';
 
 const COVER_WORDS: Record<CoverPick['mode'], MessageKey> = { auto: 'pub.f.cover.auto', frame: 'pub.f.cover.frame', upload: 'pub.f.cover.upload' };
 
-function Fact({ children }: { children: ReactNode }) {
+export function Fact({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center gap-1 rounded-full border border-ink-150 bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-700">{children}</span>;
 }
 
@@ -148,7 +148,7 @@ function coverFact(platform: PublishingPlatform, covers: Covers, hasPreview: boo
 }
 
 /** A line's badge, which arrives as the step does, one after another, and again when what it says changes. */
-function Standing({ ready, index }: { ready: boolean; index: number }) {
+export function Standing({ ready, index }: { ready: boolean; index: number }) {
   const t = useT();
   const reduce = useReduce();
   return (

@@ -194,6 +194,7 @@ export function LongToShortsView({
             connectionId={setup.connectionId}
             label={setup.label}
             link={setup.link}
+            format={setup.format}
             onStarted={() => {
               started.current = true;
             }}

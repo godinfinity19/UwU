@@ -1,4 +1,4 @@
-import { SCHEDULE_WINDOW } from './limits';
+import { SCHEDULE_WINDOW, STORY } from './limits';
 
 /**
  * ── The words a clip is published with, as a person types them ──────────────
@@ -140,4 +140,9 @@ export function scheduleProblem(atMs: number, nowMs: number): 'invalid' | 'tooSo
   if (ahead < SCHEDULE_WINDOW.minAheadMs) return 'tooSoon';
   if (ahead > SCHEDULE_WINDOW.maxAheadMs) return 'tooFar';
   return null;
+}
+
+/** Whether a clip's length is one a story takes on both platforms (`STORY`); a length its run did not report is not. */
+export function fitsStory(seconds: number | null): boolean {
+  return seconds !== null && seconds >= STORY.secondsMin && seconds <= STORY.secondsMax;
 }

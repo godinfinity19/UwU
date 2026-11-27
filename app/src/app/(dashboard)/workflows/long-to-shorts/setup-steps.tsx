@@ -18,6 +18,7 @@ import { OptionSoonBadge, SourceSoonBadge, TemplateSoonBadge } from '@/component
 
 import type { SetupDraft, StepProblem } from './setup-model';
 import { CHOSEN, ROW, TILE, TileIcon, type Change } from './setup-parts';
+import { StoryProcessing } from './storyx-steps';
 
 /**
  * ── The setup window's first three steps, as it draws them (ADR-114 #5 to #7) ─
@@ -209,11 +210,16 @@ const OPTION_WORDS = {
 
 const isLocked = (id: ProcessingOptionId): id is LockedOption => id !== 'picture' && id !== 'count';
 
+/** How the run is made: a stories run's own choices (StoryX, `storyx-steps.tsx`), or a clips run's. */
+export function ProcessingStep({ draft, onChange }: { draft: SetupDraft; onChange: Change }) {
+  return draft.format === 'stories' ? <StoryProcessing draft={draft} onChange={onChange} /> : <ClipProcessing draft={draft} onChange={onChange} />;
+}
+
 /**
  * How the clips are made: the two choices the installed engine takes (which picture, how many clips), then
  * every other choice with what a run does today and what waits to be built.
  */
-export function ProcessingStep({ draft, onChange }: { draft: SetupDraft; onChange: Change }) {
+function ClipProcessing({ draft, onChange }: { draft: SetupDraft; onChange: Change }) {
   const t = useT();
   const base = useId();
   const waiting = PROCESSING_OPTION_ORDER.filter(isLocked).filter((id) => processingOptionState(id) === 'soon');

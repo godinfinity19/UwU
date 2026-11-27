@@ -14,6 +14,7 @@ import { oneLine } from '@/lib/text';
 import { youtubeVideoId } from './link';
 import type { ClipsQuality } from './quality';
 import { mintRunToken } from './run-key';
+import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
 
 /**
  * ── What the control plane asks the engine for this template ────────────────
@@ -111,6 +112,8 @@ export type RunView = {
   readonly progress: ProgressReport | null;
   readonly clips: readonly ClipFacts[];
   readonly dropped: readonly DroppedClip[];
+  /** what a finished run says it made (`kinds/clips.py` `_result`): absent while it works, and from a service older than stories */
+  readonly format?: RunFormat;
 };
 
 /** A clip's bytes as the engine streams them, and their length when it said it. */
@@ -161,7 +164,12 @@ const runView = z
     error: z.string().max(ERROR_MAX).nullish(),
     progress: progressReportSchema.nullish().catch(null),
     result: z
-      .object({ clips: z.array(clipFacts).max(MAX_LIST_ITEMS).optional(), dropped: z.array(droppedClip).max(MAX_LIST_ITEMS).optional() })
+      .object({
+        // a word this build does not know is no word: the run's clips still read
+        format: z.enum(RUN_FORMATS).optional().catch(undefined),
+        clips: z.array(clipFacts).max(MAX_LIST_ITEMS).optional(),
+        dropped: z.array(droppedClip).max(MAX_LIST_ITEMS).optional(),
+      })
       .nullish(),
   })
   .transform(
@@ -172,6 +180,7 @@ const runView = z
       progress: view.progress ?? null,
       clips: (view.result?.clips ?? []).map(({ preview, ...clip }) => ({ ...clip, preview: preview === previewName(clip.n) })),
       dropped: view.result?.dropped ?? [],
+      ...(view.result?.format ? { format: view.result.format } : {}),
     }),
   );
 
@@ -239,21 +248,29 @@ export async function hasRunWorkflow(creds: EngineCredentials): Promise<EngineRe
   return res.error.kind === 'rejected' && res.error.status === NOT_FOUND ? engineOk(false) : res;
 }
 
-/** What a run is told beside its video: which picture to fetch (`quality.ts`) and how many clips to make (`options.ts`). */
-export type StartChoices = { readonly quality: ClipsQuality; readonly count: number };
+/**
+ * What a run is told beside its video: which picture to fetch (`quality.ts`) and how many clips to make
+ * (`options.ts`), or for a stories run (`stories.ts`) how many stories and in which style.
+ */
+export type StartChoices =
+  | { readonly quality: ClipsQuality; readonly count: number; readonly format?: 'clips' }
+  | { readonly quality: ClipsQuality; readonly count: number; readonly format: 'stories'; readonly style: StoryStyle };
 
 /**
- * Start a clips run of one YouTube video. The engine is sent the video's own address, never what was pasted,
- * and the choices in the media service's own words; its workflow hands the whole `input` on, and a service
- * that does not know a word works as it always did.
+ * Start a run of one YouTube video. The engine is sent the video's own address, never what was pasted, and the
+ * choices in the media service's own words; its workflow hands the whole `input` on, and a service that does
+ * not know a word works as it always did. So a clips run is told only what it was told before stories existed,
+ * and a stories run that reaches an older service comes back saying it made clips (`RunView.format`).
  */
-export async function askToStart(door: Door, videoId: string, { quality, count }: StartChoices): Promise<EngineResult<{ runId: string }>> {
+export async function askToStart(door: Door, videoId: string, choices: StartChoices): Promise<EngineResult<{ runId: string }>> {
   const link = `${WATCH_LINK}${videoId}`;
   // the id read back out of the address it makes: an id that is not one cannot be sent
   if (youtubeVideoId(link) !== videoId) return engineFail({ kind: 'malformed', detail: 'Not a YouTube video id.' });
   const url = engineUrl(door.baseUrl, START_PATH);
   if (!url) return engineFail(NOT_HTTP);
-  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input: { link, quality, count } } }, startAnswer);
+  const { quality, count } = choices;
+  const input = choices.format === 'stories' ? { link, quality, count, format: 'stories', style: choices.style } : { link, quality, count };
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input } }, startAnswer);
 }
 
 /** Where a run is now, and once it has ended, its clips. */

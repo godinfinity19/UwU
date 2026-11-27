@@ -43,6 +43,7 @@ import type {
   PinterestOptions,
   PublishRequest,
   SnapchatOptions,
+  StoryOptions,
   TikTokOptions,
   VimeoOptions,
   XOptions,
@@ -203,6 +204,8 @@ const vimeoSchema = z.object({
   license: z.enum(VIMEO_LICENSES).nullable(),
 });
 
+const storySchema = z.object({ aiLabel: z.boolean() });
+
 const whenSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('now') }),
   z.object({ mode: z.literal('schedule'), at: z.iso.datetime({ offset: true }) }),
@@ -223,6 +226,8 @@ export const publishRequestSchema = z.object({
   x: xSchema.nullable().default(null),
   pinterest: pinterestSchema.nullable().default(null),
   vimeo: vimeoSchema.nullable().default(null),
+  // a clips run's window sends none: its clip goes out as Reels and posts
+  stories: z.object({ facebook: storySchema.nullable(), instagram: storySchema.nullable() }).nullable().default(null),
 }) satisfies z.ZodType<PublishRequest, unknown>;
 
 /** Each platform's options as a publication keeps them, read again before the scheduler sends a held one. */
@@ -234,5 +239,6 @@ export const snapchatOptionsSchema = snapchatSchema satisfies z.ZodType<Snapchat
 export const xOptionsSchema = xSchema satisfies z.ZodType<XOptions, unknown>;
 export const pinterestOptionsSchema = pinterestSchema satisfies z.ZodType<PinterestOptions, unknown>;
 export const vimeoOptionsSchema = vimeoSchema satisfies z.ZodType<VimeoOptions, unknown>;
+export const storyOptionsSchema = storySchema satisfies z.ZodType<StoryOptions, unknown>;
 
 export type { FacebookOptions, InstagramOptions, PinterestOptions, PublishRequest, SnapchatOptions, TikTokOptions, VimeoOptions, XOptions, YouTubeOptions };

@@ -12006,3 +12006,177 @@ entries:
     evidence: >-
       The closing message of the turn.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX, the server side
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built StoryX's two styles in the media service's picker: highlights of exactly thirty seconds that end inside a
+      pause, and a passage whose parts end at their last pause past twenty seconds and never past thirty.
+    why: >-
+      The owner asked for both styles and for no word ever cut; consecutive parts at exactly thirty seconds would fix
+      their boundaries and cut words, so only highlights keep the exact length, and a passage keeps continuity instead.
+    evidence: >-
+      addons/media/uwu_media/clips/pick.py; addons/media/tests/test_clips_stories.py, 15 tests.
+  - kind: measurement
+    what: >-
+      Meta's API takes a Page video story of 3 to 60 seconds and an Instagram story of 3 to 60, schedules neither, takes
+      no sticker on an Instagram story, and has no field that shares a story as a Reel.
+    why: >-
+      The owner wanted the story itself shared as a Reel with linked statistics; the platform's own pages decide what an
+      app can do, and a search summary does not (ME-186).
+    evidence: >-
+      developers.facebook.com, the Facebook Stories API guide (updated 2026-07-30), the Page Video Stories reference v27.0,
+      the Reels Publishing guide and the IG User Media reference, read in the built-in browser on 2026-11-27.
+  - kind: decision
+    what: >-
+      Published a story through channels of its own chosen by what its row keeps, rather than adding a format column
+      and a migration.
+    why: >-
+      A stories run's clips are published only as stories, so the unique key of one publication per clip per account
+      never meets a story and a Reel of the same clip; the kept options already travel with every row the publisher reads.
+    evidence: >-
+      app/src/lib/publishing/channels/stories.ts and index.ts; publisher-stories.test.ts, 7 tests.
+  - kind: decision
+    what: >-
+      Wrote the records before pushing when the pre-push memory gate refused five code commits, instead of skipping the
+      hook.
+    why: >-
+      The gate exists so the memory files describe the code at every push; skipping hooks is forbidden in this project.
+    evidence: >-
+      npm run memory:strict on 2026-11-27, ISSUES.md and CHANGELOG.md five commits behind.
+```
+
+## 2026-11-27 · claude/storyx · StoryX's tabs and setup window
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Drew StoryX as a tab inside each of the page's two boxes, the setup window opening for the tab's format, the two
+      styles as radio cards that draw their own shape on a video's line, and "Tips" as a disclosure under them.
+    why: >-
+      The owner asked for StoryX as a tab in the same boxes and for a tip that says the difference; a card that shows
+      three moments apart or three parts joined says the difference before any word is read.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/long-to-shorts/add-content.tsx, storyx-steps.tsx, storyx-bands.tsx; the design
+      preview at 1440 and 390 in Arabic and English.
+  - kind: mistake
+    what: >-
+      Ran Prettier over four existing files of the setup window, which are written with semicolons and long lines, and
+      reformatted them whole.
+    why: >-
+      The repository's Prettier settings (no semicolons, 100 columns) are not what these files were written in, so
+      formatting them hid four small edits in a diff of nearly eight hundred lines; the files were restored from git and
+      the edits applied again by a script.
+    evidence: >-
+      git diff --stat before and after: 785 insertions and 400 deletions, then 230 and 38.
+  - kind: measurement
+    what: >-
+      The dead-class gate read a style value, transformBox fill-box, as a class with no CSS.
+    why: >-
+      Framer Motion sets an SVG element's own box for its transforms, so the value was not needed; originX took its place
+      and the gate passes.
+    evidence: >-
+      node scripts/check-dead-classes.mjs --no-build, one dead class, then none.
+```
+
+## 2026-11-27 · claude/storyx · StoryX's publish window
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built the story window as a sibling of the clip window, sharing its parts (the row of faces, the held press, the
+      sending in front of the person), rather than a mode inside the clip window.
+    why: >-
+      A story takes no words and no cover and several stories go out on one timeline, so the steps differ; a mode would
+      have grown a window of 575 lines further and touched behaviour the UI gate had already measured. The parts both
+      use were taken out once (the preview column, reading again on return, an account joining, how a request ended).
+    evidence: >-
+      app/src/app/(dashboard)/workflows/publish/story-dialog.tsx, preview-column.tsx, window-hooks.ts, send-model.ts
+      (sentOf), destinations.tsx (firstView).
+  - kind: decision
+    what: >-
+      Put a timeline's stories at least fifteen minutes apart, an hour unless changed, and the ones after a first sent
+      now on whole minutes.
+    why: >-
+      The server refuses a time under ten minutes ahead, and a story is up within minutes, so fifteen keeps each story
+      up before the next leaves and a passage's parts in their order; whole minutes make the time shown the time sent.
+    evidence: >-
+      story-model.ts (STORY_GAP, timelineOf) and its tests.
+  - kind: decision
+    what: >-
+      Rejected sending every story at once, and a gap under fifteen minutes.
+    why: >-
+      Stories held for the same minute are started by the Worker in no set order, so a passage's parts could land out of
+      order; with a shorter gap a story could still be processing when the next one leaves.
+    evidence: >-
+      ADR-141, the amendment of 2026-11-27.
+  - kind: mistake
+    what: >-
+      Put node -p at the head of a compound read command, which the shell policy refuses whole.
+    why: >-
+      The same slip as ME-188, written in the shell-limits memory since 2026-11-17; one round trip was lost and the row
+      ME-188 carries the repeat.
+    evidence: >-
+      The refusal of ctx_shell for the inline interpreter, then the same read without it.
+  - kind: mistake
+    what: >-
+      Wrote Facebook and Instagram in Arabic letters in four Arabic strings of the StoryX tabs.
+    why: >-
+      The house names a platform in an Arabic sentence as its owner writes it, and the copy test only caught stray Latin;
+      the strings were written again and the test now refuses a name spelled out in Arabic letters (ME-189).
+    evidence: >-
+      app/src/lib/messages.ts, app/src/test/copy-rules.test.ts (SPELLED_OUT, SPELLED_OUT_DEBT).
+  - kind: measurement
+    what: >-
+      At 375 px the held button's label "Publish 8 stories" wrapped inside its capsule and was cut.
+    why: >-
+      The capsule had no rule against wrapping; it keeps one line now, and the sentence beside it takes its own line on a
+      phone, in both publish windows.
+    evidence: >-
+      HoldButton.tsx; the design preview at 375 px, the button 167 px wide on one line under the hint.
+  - kind: measurement
+    what: >-
+      The dead-class check with --no-build named four new classes dead until the design preview rebuilt the stylesheet,
+      then none.
+    why: >-
+      With --no-build it reads the last build's stylesheet, which had none of the classes this work added.
+    evidence: >-
+      node scripts/check-dead-classes.mjs --no-build, four dead classes, then zero after next dev compiled the page.
+  - kind: measurement
+    what: >-
+      The app's whole suite passed, 189 files and 1969 tests, once it was run from app/.
+    why: >-
+      Its first run started from the repository's root, where vitest read the root's configuration and failed every
+      alias; those were not failures of this work.
+    evidence: >-
+      npx vitest run in app/, 189 files and 1969 tests passed in 42 seconds.
+```
+
+## 2026-11-27 · claude/storyx · StoryX's publish window, the gate and the sending's view
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The whole UI gate passed on the story windows' commit, every group with no finding.
+    why: >-
+      The windows, the gallery and the fixture's stories run are new faces of pages the gate walks, so its answer is the
+      one that counts, not the design preview's look alone.
+    evidence: >-
+      npm run ui:check on next start with the two placeholders, pages 608, contrast 304, motion 6, wide 6, dialogs 78,
+      menus 4 and sheets 4, all with zero findings.
+  - kind: decision
+    what: >-
+      Gave the sending's close button the focus without moving the view down to it.
+    why: >-
+      A full-size picture of eight stories sent to two accounts showed sixteen lines, and the focus on the close button
+      under them had scrolled the mark and its words out of sight, the moment the sending is about; with few lines
+      nothing moves either way, so the clip window is unchanged.
+    evidence: >-
+      send-progress.tsx (focus with preventScroll), the Playwright picture of the sending at 1280 by 860 before and after.
+```

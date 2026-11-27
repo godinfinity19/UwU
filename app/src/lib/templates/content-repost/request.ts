@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN } from './options';
 import { CLIPS_QUALITIES, type ClipsQuality } from './quality';
+import { RUN_FORMATS, STORY_COUNT_MAX, STORY_STYLES, type RunFormat, type StoryStyle } from './stories';
 
 /**
  * ── What a clips run was asked to do, kept with the run (ADR-114 #10) ───────
@@ -16,6 +17,10 @@ import { CLIPS_QUALITIES, type ClipsQuality } from './quality';
  * Written by `startClips` from checked values and read back through the
  * schema, so a stored value of any other shape is no request, never a failed
  * page.
+ *
+ * A stories run (StoryX, `stories.ts`) also keeps its format and its style; a
+ * request with no format is a clips run, as every one kept before stories
+ * existed, and the count's ceiling is the format's own.
  */
 
 export const RUN_REQUEST_VERSION = 1;
@@ -34,10 +39,22 @@ export const runRequestSchema = z.object({
   title: z.string().max(MAX_TITLE_CHARS * 2).nullable(),
   channel: z.string().max(MAX_CHANNEL_CHARS * 2).nullable(),
   quality: z.enum(CLIPS_QUALITIES),
-  count: z.number().int().min(CLIPS_COUNT_MIN).max(CLIPS_COUNT_MAX),
+  format: z.enum(RUN_FORMATS).optional(),
+  style: z.enum(STORY_STYLES).optional(),
+  count: z.number().int().min(CLIPS_COUNT_MIN).max(STORY_COUNT_MAX),
   destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
+}).superRefine((request, ctx) => {
+  const stories = request.format === 'stories';
+  if (request.count > (stories ? STORY_COUNT_MAX : CLIPS_COUNT_MAX)) ctx.addIssue({ code: 'custom', path: ['count'], message: 'count' });
+  // a style says how stories are chosen: a stories run names one, a clips run none
+  if (stories !== (request.style !== undefined)) ctx.addIssue({ code: 'custom', path: ['style'], message: 'style' });
 });
 export type RunRequest = z.infer<typeof runRequestSchema>;
+
+/** What a run was asked to make: a request with no format is a clips run. */
+export function formatOf(request: RunRequest): RunFormat {
+  return request.format ?? 'clips';
+}
 
 /** A stored request, or null for a run that kept none and for anything that is not one. */
 export function readRunRequest(stored: unknown): RunRequest | null {
@@ -51,13 +68,18 @@ function cut(text: string, max: number): string {
   return characters.length <= max ? text : characters.slice(0, max).join('');
 }
 
-/** A request from what the start checked: a video's id, what its listing said of it (or nothing), and the choices. */
+/**
+ * A request from what the start checked: a video's id, what its listing said of it (or nothing), and the
+ * choices. A clips request names no format, so it reads as every request kept before stories existed.
+ */
 export function buildRunRequest(input: {
   readonly videoId: string;
   readonly facts: { readonly title: string; readonly channel: string | null } | null;
   readonly quality: ClipsQuality;
   readonly count: number;
   readonly destinations: readonly string[];
+  readonly format?: RunFormat;
+  readonly style?: StoryStyle;
 }): RunRequest {
   return {
     v: RUN_REQUEST_VERSION,
@@ -66,6 +88,7 @@ export function buildRunRequest(input: {
     title: input.facts ? cut(input.facts.title, MAX_TITLE_CHARS) : null,
     channel: input.facts?.channel ? cut(input.facts.channel, MAX_CHANNEL_CHARS) : null,
     quality: input.quality,
+    ...(input.format === 'stories' ? { format: 'stories' as const, style: input.style } : {}),
     count: input.count,
     destinations: [...input.destinations],
   };

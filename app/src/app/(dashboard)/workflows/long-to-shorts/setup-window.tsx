@@ -6,6 +6,7 @@ import type { Failure } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useT } from '@/lib/prefs';
+import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -18,6 +19,7 @@ import {
   canVisit,
   EMPTY_DRAFT,
   FIRST_STEP,
+  openedAs,
   openingDestinations,
   readDraft,
   SETUP_STEPS,
@@ -63,6 +65,12 @@ const STEP_TITLE = {
   review: 'runsetup.review.title',
 } as const satisfies Record<SetupStepId, MessageKey>;
 
+/** A stories run's own words for the steps that speak of what it makes (StoryX, ADR-141). */
+const STORY_STEP_TITLE: Partial<Record<SetupStepId, MessageKey>> = {
+  processing: 'runsetup.proc.title.storyx',
+  publishing: 'runsetup.pub.title.storyx',
+};
+
 /** The tab's storage, which a browser may refuse: nothing kept is then nothing lost. */
 function kept(): string | null {
   try {
@@ -86,6 +94,7 @@ export function SetupWindow({
   connectionId,
   label,
   link,
+  format,
   onStarted,
   onClose,
   onAnother,
@@ -96,6 +105,8 @@ export function SetupWindow({
   label: string;
   /** the link typed on the page */
   link: string;
+  /** what the run makes: the tab the link was typed in, clips or StoryX (ADR-141) */
+  format: RunFormat;
   /** a run has started: the page shows it in its queue once the window closes */
   onStarted: () => void;
   onClose: () => void;
@@ -106,7 +117,7 @@ export function SetupWindow({
   const source = useClipsSource();
   const { retry } = useWorkspace();
   const [atOpen] = useState(kept);
-  const [draft, setDraft] = useState<SetupDraft>(() => ({ ...(readDraft(atOpen, new Set()) ?? EMPTY_DRAFT), link }));
+  const [draft, setDraft] = useState<SetupDraft>(() => openedAs(format, { ...(readDraft(atOpen, new Set()) ?? EMPTY_DRAFT), link }));
   const [step, setStep] = useState<SetupStepId>(FIRST_STEP);
   const [tried, setTried] = useState(false);
   const [accounts, setAccounts] = useState<AccountsState>({ state: 'reading' });
@@ -129,12 +140,12 @@ export function SetupWindow({
         return;
       }
       setAccounts({ state: 'read', accounts: res.value.accounts });
-      if (!choseDestinations.current) setDraft((now) => ({ ...now, destinations: openingDestinations(atOpen, res.value.accounts) }));
+      if (!choseDestinations.current) setDraft((now) => ({ ...now, destinations: openingDestinations(atOpen, res.value.accounts, format) }));
     });
     return () => {
       wanted = false;
     };
-  }, [source, atOpen]);
+  }, [source, atOpen, format]);
 
   // kept for the tab while the window is filled in; a started run needs it no more
   useEffect(() => {
@@ -205,7 +216,7 @@ export function SetupWindow({
       <Modal
         open
         onClose={onClose}
-        title={t('runsetup.title')}
+        title={t(format === 'stories' ? 'runsetup.title.storyx' : 'runsetup.title')}
         width={720}
         tall
         footer={
@@ -235,7 +246,7 @@ export function SetupWindow({
     <Modal
       open
       onClose={onClose}
-      title={t('runsetup.title')}
+      title={t(format === 'stories' ? 'runsetup.title.storyx' : 'runsetup.title')}
       width={980}
       tall
       footer={
@@ -304,7 +315,7 @@ export function SetupWindow({
           <div className="min-w-0 md:min-h-[430px]">
             <p className="eyebrow mb-1 md:hidden">{t('runsetup.stepOf', { n: at, total: SETUP_STEPS.length })}</p>
             <h3 ref={heading} tabIndex={-1} className="text-lead font-semibold text-ink-900 outline-none">
-              {t(STEP_TITLE[step])}
+              {t((format === 'stories' ? STORY_STEP_TITLE[step] : undefined) ?? STEP_TITLE[step])}
             </h3>
             <div className="mt-4">
               {step === 'mode' ? <ModeStep /> : null}

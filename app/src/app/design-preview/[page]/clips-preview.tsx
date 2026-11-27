@@ -31,9 +31,9 @@ import type { PublishingPlatform } from '@/types/db';
 /**
  * Long to Shorts, the workflow's page (ADR-114), on the fixture's content-repost install
  * (`lib/workspace/fixtures.ts`), each run answered here instead of by its server: one waiting its turn and one
- * rendering in the queue; in the processed videos, one finished with two clips and one left out, one stopped
- * while reading its video, and one whose engine no longer takes the run key, with the control that sets clips
- * up again. Three of the videos kept their title and picture, one of them titled in Arabic; the two older ones
+ * rendering in the queue; in the processed videos, one finished with two clips and one left out, one that made
+ * eight stories (StoryX, the first up on the Page and the second waiting for its hour), one stopped while reading
+ * its video, and one whose engine no longer takes the run key, with the control that sets clips up again. Three of the videos kept their title and picture, one of them titled in Arabic; the two older ones
  * kept neither. Both n8n connections answer that their engines hold the workflow; the other one is not set up.
  * The fixture's two server checks are linked to the same install, as they would be, and are not listed.
  * `?role=viewer` shows what a viewer gets; `?state=empty` is an organization with no engine clips can be made
@@ -45,6 +45,10 @@ const RENDERING = fixtureRunId(11);
 const MADE = fixtureRunId(13);
 const STOPPED = fixtureRunId(14);
 const KEY_CHANGED = fixtureRunId(15);
+const STORIES = fixtureRunId(16);
+
+/** A passage's eight parts (StoryX): each ends at its last pause past its twentieth second, never past its thirtieth. */
+const PASSAGE_SECONDS = [27.4, 29.1, 24.8, 30, 26.2, 28.7, 22.9, 29.6];
 
 /** Every clip's still is the hero's picture, cropped to the clip's shape: the files themselves live on a server. */
 const STILL = '/brand/eco-hero-640.webp';
@@ -57,6 +61,8 @@ const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<C
   error: null,
   clips: [],
   dropped: [],
+  format: 'clips',
+  madeAsAsked: true,
   ...rest,
 });
 
@@ -76,6 +82,13 @@ function answerFor(runId: string, read: number): ClipsAnswer {
             { n: 3, seconds: 71.2, bytes: 15_120_000, checks: ['loudness-off', 'voice-not-cleaned'], preview: false },
           ],
           dropped: [{ n: 2, stage: 'frame', why: 'no-presenter' }],
+        }),
+      );
+    case STORIES:
+      return ok(
+        view('succeeded', { seq: 512, stages: clipsStages(null) }, {
+          clips: PASSAGE_SECONDS.map((seconds, index) => ({ n: index + 1, seconds, bytes: Math.round(seconds * 210_000), checks: [], preview: true })),
+          format: 'stories',
         }),
       );
     case STOPPED:
@@ -196,6 +209,29 @@ const PUBLISHING: RunPublishing = {
       error: null,
       scheduledFor: '2026-11-20T18:30:00.000Z',
       updatedAt: '2026-11-13T10:06:00.000Z',
+    },
+    {
+      // the stories run's first part is up on the Page as a story, and its second waits for its hour there
+      id: 'b0000000-0000-4000-8000-000000000004',
+      accountId: PAGE_ACCOUNT,
+      runId: STORIES,
+      clipNumber: 1,
+      status: 'published',
+      permalink: 'https://www.facebook.com/stories/1',
+      error: null,
+      scheduledFor: null,
+      updatedAt: '2026-11-13T11:00:00.000Z',
+    },
+    {
+      id: 'b0000000-0000-4000-8000-000000000005',
+      accountId: PAGE_ACCOUNT,
+      runId: STORIES,
+      clipNumber: 2,
+      status: 'scheduled',
+      permalink: null,
+      error: null,
+      scheduledFor: '2026-11-20T19:30:00.000Z',
+      updatedAt: '2026-11-13T11:00:00.000Z',
     },
   ],
 };

@@ -528,6 +528,34 @@ describe('startClips', () => {
     }
   });
 
+  it('starts stories in the style and number chosen, eight highlights unless told, and keeps the run as stories', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const asked = async (choices: Row): Promise<unknown> => {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, { ...MINE, format: 'stories', ...choices })).ok).toBe(true);
+      return state.engine.askToStart.mock.calls[0]?.[2];
+    };
+    expect(await asked({ style: 'passage', count: 9 })).toEqual({ format: 'stories', style: 'passage', quality: 'max', count: 9 });
+    expect(await asked({})).toEqual({ format: 'stories', style: 'highlights', quality: 'max', count: 8 });
+    for (const other of [0, 10, 2.5, '8', null]) expect(await asked({ count: other })).toMatchObject({ count: 8 });
+    for (const other of ['random', 'HIGHLIGHTS', null, 3]) expect(await asked({ style: other })).toMatchObject({ style: 'highlights' });
+
+    await asked({ style: 'passage', count: 4 });
+    const inserts = writes().filter((write) => write.table === 'workflow_runs' && write.op === 'insert');
+    expect((inserts.at(-1)?.values as Row).request).toMatchObject({ format: 'stories', style: 'passage', count: 4 });
+  });
+
+  it('starts clips, as before stories existed, for any format but stories', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    for (const other of ['clips', 'reels', '', null, 7]) {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, { ...MINE, format: other, style: 'passage' })).ok).toBe(true);
+      expect(state.engine.askToStart.mock.calls[0]?.[2]).toEqual({ quality: 'max', count: 3 });
+    }
+  });
+
   it('keeps what the run was asked to do: the video by its id, its public title, the choices, and this organization’s accounts alone', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     state.lookUp.mockResolvedValue({ title: 'A long talk about shops', channel: 'Corner Shop' });
@@ -650,6 +678,22 @@ describe('readClips', () => {
     expectEveryQueryScoped();
   });
 
+  it('says what a run was asked to make, and whether its server made it: one older than stories makes clips (StoryX)', async () => {
+    const stories = { v: 1, source: 'youtube', videoId: 'aBcDeFgHiJ3', title: null, channel: null, quality: 'max', format: 'stories', style: 'passage', count: 8, destinations: [] };
+    state.db.tables.workflow_runs = [run({ request: stories })];
+    const ended = { status: 'succeeded', finishedAt: '2026-11-13T10:02:00.000Z', progress: report(9, 'done') };
+    state.engine.askAboutRun.mockResolvedValue(answer(view({ ...ended, format: 'stories' })));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'stories', madeAsAsked: true } });
+    state.engine.askAboutRun.mockResolvedValue(answer(view(ended)));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'stories', madeAsAsked: false } });
+  });
+
+  it('reads a run that kept no request as a clips run, made as asked', async () => {
+    state.db.tables.workflow_runs = [run()];
+    state.engine.askAboutRun.mockResolvedValue(answer(view()));
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'clips', madeAsAsked: true } });
+  });
+
   it('opens no server check: it goes through the same engine workflow, so it is linked to the same install', async () => {
     const check = {
       seq: 4,
@@ -722,6 +766,9 @@ describe('readClips', () => {
           { n: 3, seconds: 61, bytes: 20_000_000, checks: [], preview: false },
         ],
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
+        // a run that kept no request made clips, as it was asked to
+        format: 'clips',
+        madeAsAsked: true,
       },
     });
     expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');

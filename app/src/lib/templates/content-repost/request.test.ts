@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildRunRequest, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from './request';
+import { buildRunRequest, formatOf, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from './request';
 
 const PAGE = 'a0000000-0000-4000-8000-000000000001';
 const INSTAGRAM = 'a0000000-0000-4000-8000-000000000002';
@@ -52,5 +52,29 @@ describe('a run’s request, as it is kept with the run', () => {
     expect(Array.from(long.title ?? '')).toHaveLength(200);
     expect(long.channel).toHaveLength(100);
     expect(readRunRequest(long)).toEqual(long);
+  });
+});
+
+describe('a stories run’s request (StoryX)', () => {
+  const stories = buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 8, destinations: [], format: 'stories', style: 'passage' });
+
+  it('keeps its format and its style beside the choices, and comes back as it was stored', () => {
+    expect(stories).toMatchObject({ format: 'stories', style: 'passage', count: 8 });
+    expect(readRunRequest(JSON.parse(JSON.stringify(stories)))).toEqual(stories);
+    expect(formatOf(stories)).toBe('stories');
+  });
+
+  it('takes up to nine stories where a clips run takes five, and a style the service makes', () => {
+    expect(readRunRequest({ ...stories, count: 9 })).not.toBeNull();
+    expect(readRunRequest({ ...stories, count: 10 })).toBeNull();
+    expect(readRunRequest({ ...stories, style: 'random' })).toBeNull();
+    expect(readRunRequest({ ...stories, style: undefined })).toBeNull();
+    expect(readRunRequest({ ...request(), count: 6 })).toBeNull();
+    expect(readRunRequest({ ...request(), style: 'passage' })).toBeNull();
+  });
+
+  it('reads a request kept before stories existed as a clips run, and builds a clips request without a format', () => {
+    expect(formatOf(request())).toBe('clips');
+    expect(Object.keys(buildRunRequest({ videoId: 'dQw4w9WgXcQ', facts: null, quality: 'max', count: 3, destinations: [] }))).not.toContain('format');
   });
 });

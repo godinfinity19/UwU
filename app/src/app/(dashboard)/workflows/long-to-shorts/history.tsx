@@ -116,6 +116,8 @@ function VideoRow({ run, heard, onOpen }: { run: WorkflowRun; heard: ClipsRead |
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-ink-600">
           <Tag caps={false}>{t('runs.source.youtube')}</Tag>
+          {/* a stories run (StoryX) says so where its video is named: its gallery holds stories */}
+          {run.request?.format === 'stories' ? <Tag caps={false}>{t('lts.mode.storyx')}</Tag> : null}
           {channel ? (
             <bdi dir="auto" className="max-w-[16rem] truncate text-ink-700">
               {channel}
@@ -139,7 +141,7 @@ function VideoRow({ run, heard, onOpen }: { run: WorkflowRun; heard: ClipsRead |
       <div className="ms-auto flex shrink-0 items-center gap-3">
         <StatusPill tone={RUN_TONE[status]}>{t(`runs.status.${status}`)}</StatusPill>
         <Button size="sm" icon={status === 'succeeded' ? 'play' : 'info'} onClick={onOpen}>
-          {status === 'succeeded' ? t('clips.lib.view') : t('clips.lib.details')}
+          {status === 'succeeded' ? t(run.request?.format === 'stories' ? 'clips.lib.viewStories' : 'clips.lib.view') : t('clips.lib.details')}
           <span className="sr-only">
             {' — '}
             <bdi>{name}</bdi>

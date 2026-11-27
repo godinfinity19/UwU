@@ -104,8 +104,16 @@ def _source_range(facts: dict, words: list[dict], edit: dict) -> tuple[int, floa
     """The clip's first word and its range in the section: a little picture before its first word and
     after its last. A clip that would open before the section's first frame opens on the first word
     starting PICTURE_MARGIN after that frame; Failed('no-picture') when that leaves no word or under
-    SHORTEST_CLIP seconds."""
+    SHORTEST_CLIP seconds.
+
+    A story's edit names its range (`span`), chosen to end inside a pause and to last exactly what it must:
+    it is kept as it is, and one that would open before the section's first frame is refused, never moved."""
     first_word, last_word = edit['start_word'], edit['end_word']
+    if 'span' in edit:
+        start, end = edit['span']
+        if start < facts['picture_start']:
+            raise Failed('no-picture')
+        return first_word, max(0.0, start), min(facts['duration'], end)
     start = max(0.0, words[first_word]['t0'] - LEAD_SECONDS)
     end = min(facts['duration'], words[last_word]['t1'] + TAIL_SECONDS)
     first_frame = facts['picture_start']

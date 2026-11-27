@@ -8,6 +8,7 @@ import {
   canVisit,
   EMPTY_DRAFT,
   FIRST_STEP,
+  openedAs,
   openingDestinations,
   queueAhead,
   readDraft,
@@ -17,6 +18,7 @@ import {
   stepAfter,
   stepBefore,
   stepProblem,
+  takesFormat,
   writeDraft,
   type SetupDraft,
 } from './setup-model';
@@ -114,6 +116,49 @@ describe('the draft kept for the tab, across a sign-in at a platform', () => {
 
   it('is nothing for what is not a draft: no text, text that is not JSON, or JSON of another shape', () => {
     for (const stored of [null, '', 'not json', '[]', '"a link"', 'null', '42']) expect(readDraft(stored, known)).toBeNull();
+  });
+});
+
+describe('a StoryX window (ADR-141)', () => {
+  const CHANNEL = 'a0000000-0000-4000-8000-000000000003';
+
+  it('opens for stories with eight in highlights, unless the draft kept chose for stories', () => {
+    expect(openedAs('stories', EMPTY_DRAFT)).toEqual(draft({ format: 'stories', count: 8 }));
+    expect(openedAs('stories', draft({ format: 'stories', count: 5, style: 'passage' }))).toMatchObject({ count: 5, style: 'passage' });
+    // a count kept from clips is not a story count, and a story count clips do not take is theirs
+    expect(openedAs('stories', draft({ count: 3 }))).toMatchObject({ format: 'stories', count: 8 });
+    expect(openedAs('clips', draft({ format: 'stories', count: 9 }))).toMatchObject({ format: 'clips', count: 3 });
+  });
+
+  it('sends its format and its style with the choices, and a clips start sends neither', () => {
+    expect(startRequestOf(draft({ link: VIDEO, rights: true, format: 'stories', style: 'passage', count: 9, destinations: [PAGE] }))).toEqual({
+      link: VIDEO,
+      quality: 'max',
+      count: 9,
+      destinations: [PAGE],
+      rights: true,
+      format: 'stories',
+      style: 'passage',
+    });
+    expect(Object.keys(startRequestOf(ready) ?? {})).not.toContain('format');
+  });
+
+  it('keeps its format and style for the tab, and a count that fits its format', () => {
+    const known = new Set([PAGE]);
+    const written = writeDraft(draft({ link: VIDEO, format: 'stories', style: 'passage', count: 9, destinations: [PAGE] }));
+    expect(readDraft(written, known)).toEqual(draft({ link: VIDEO, format: 'stories', style: 'passage', count: 9, destinations: [PAGE] }));
+    expect(readDraft(JSON.stringify({ link: VIDEO, format: 'stories', style: 'random', count: 12 }), known)).toEqual(draft({ link: VIDEO, format: 'stories', count: 8 }));
+  });
+
+  it('ticks only the accounts whose platform publishes stories', () => {
+    const accounts = [
+      { id: PAGE, status: 'connected', platform: 'facebook' },
+      { id: INSTAGRAM, status: 'connected', platform: 'instagram' },
+      { id: CHANNEL, status: 'connected', platform: 'youtube' },
+    ];
+    expect(openingDestinations(null, accounts, 'stories')).toEqual([PAGE, INSTAGRAM]);
+    expect(openingDestinations(null, accounts)).toEqual([PAGE, INSTAGRAM, CHANNEL]);
+    expect([takesFormat('stories', 'youtube'), takesFormat('stories', 'instagram'), takesFormat('clips', 'youtube')]).toEqual([false, true, true]);
   });
 });
 

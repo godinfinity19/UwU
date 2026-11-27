@@ -39,13 +39,21 @@ export function viewsOf(accounts: readonly DraftAccount[]): View[] {
 
 export const tabIdOf = (panelId: string, view: View): string => `${panelId}-${view.replace(':', '-')}`;
 
+/** The view a window opens on: the first account the clip goes to, else the first account, else nothing. */
+export function firstView(accounts: readonly DraftAccount[], chosen: readonly string[]): View {
+  const order = viewsOf(accounts);
+  const going = order.find((view) => accounts.some((account) => view === `account:${account.id}` && chosen.includes(account.id) && !account.blocked));
+  // no tab at all (no account): the panel shows nothing
+  return going ?? order[0] ?? 'account:';
+}
+
 /** The sign-ins a built platform is connected through, in the page's order: Facebook and Instagram are one. */
 const SIGN_INS: readonly (readonly SocialPlatformId[])[] = [['facebook', 'instagram'], ['tiktok'], ['youtube'], ['x'], ['snapchat'], ['pinterest']];
 
-/** The sign-ins that would add an account the row does not have yet. */
-function offersFor(accounts: readonly DraftAccount[]): readonly (readonly SocialPlatformId[])[] {
+/** The sign-ins that would add an account the row does not have yet, on a platform the window publishes to. */
+function offersFor(accounts: readonly DraftAccount[], takes: ReadonlySet<SocialPlatformId>): readonly (readonly SocialPlatformId[])[] {
   const has = new Set<SocialPlatformId>(accounts.map((account) => account.platform));
-  return SIGN_INS.filter((group) => group.every((id) => platformState(id) === 'built') && group.some((id) => !has.has(id)));
+  return SIGN_INS.filter((group) => group.every((id) => platformState(id) === 'built') && group.some((id) => takes.has(id) && !has.has(id)));
 }
 
 const SOON: readonly SocialPlatformId[] = PLATFORM_ORDER.filter((id) => platformState(id) === 'soon');
@@ -85,6 +93,7 @@ export function Destinations({
   view,
   onView,
   panelId,
+  platforms = PLATFORM_ORDER,
 }: {
   accounts: readonly DraftAccount[];
   chosen: readonly string[];
@@ -92,6 +101,8 @@ export function Destinations({
   onView: (next: View) => void;
   /** the panel the tabs show */
   panelId: string;
+  /** the platforms this window publishes to: "Connect" offers only theirs (a story's window, Facebook and Instagram) */
+  platforms?: readonly SocialPlatformId[];
 }) {
   const t = useT();
   const reduce = useReduce();
@@ -100,8 +111,10 @@ export function Destinations({
   const groups = groupedAccounts(accounts);
   const views = viewsOf(accounts);
   const { refs, onKeyDown } = useTabKeys(views, onView);
-  const offers = offersFor(accounts);
-  const trayIds = [offers.length > 0 ? `${trayId}-offers` : null, SOON.length > 0 ? `${trayId}-soon` : null].filter(Boolean).join(' ');
+  const takes = new Set(platforms);
+  const offers = offersFor(accounts, takes);
+  const soon = SOON.filter((id) => takes.has(id));
+  const trayIds = [offers.length > 0 ? `${trayId}-offers` : null, soon.length > 0 ? `${trayId}-soon` : null].filter(Boolean).join(' ');
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1.5 pt-2">
@@ -219,9 +232,9 @@ export function Destinations({
             })}
           </Tray>
         ) : null}
-        {SOON.length > 0 ? (
+        {soon.length > 0 ? (
           <Tray id={`${trayId}-soon`} open={open} beside={offers.length === 0}>
-            {SOON.map((id) => {
+            {soon.map((id) => {
               const target: View = `soon:${id}`;
               const words = t('pub.window.lockedName', { platform: PLATFORM_REGISTRY[id].name });
               return (

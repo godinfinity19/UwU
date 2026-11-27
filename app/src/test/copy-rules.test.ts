@@ -34,9 +34,17 @@ const CUSTOMER_DATA = ['app/design-preview/']
 
 const RETIRED_NAME = [/\bbroker(?:s|ed|age)?\b/i, /سمسار|سمسرة/]
 
+/** A platform or a company spelled out in Arabic letters: in an Arabic sentence it is written as its owner writes it. */
+const SPELLED_OUT = /فيسبوك|فيس بوك|[إا]نستجرام|[إا]نستغرام|يوتيوب|تيك ?توك|سناب ?شات|بنترست|فيميو|جوجل/
+
+/** A legal page still spells platforms out: legal text changes only at the owner's word (ISSUES `ME-189`). It can only shrink. */
+const SPELLED_OUT_DEBT = new Set(['app/(site)/data-deletion/page.tsx'])
+
 /** Latin with no Arabic form: brands, companies, products, standards and keyboard keys. */
 const NAMES = new Set([
   'UwUMat9', 'UwU', 'Technologies', 'LLC',
+  // the owner's name for stories made by the Long to Shorts workflow (ADR-141)
+  'StoryX',
   'n8n', 'Make', 'Zapier', 'Albato',
   'Google', 'Microsoft', 'Meta', 'Facebook', 'Instagram', 'TikTok', 'YouTube',
   // Google's model, whose key a customer saves for the writer (ADR-137)
@@ -213,5 +221,17 @@ describe('one version, one language', () => {
   it('lists no debt that has already been paid', () => {
     const used = new Set(VERSIONS.ar.flatMap(({ text }) => latinWordsIn(text)))
     expect([...ARABIC_DEBT].filter((word) => !used.has(word))).toEqual([])
+  })
+
+  it('names a platform in an Arabic version as its owner writes it, never spelled out in Arabic letters', () => {
+    const spelled = VERSIONS.ar
+      .filter(({ file, text }) => SPELLED_OUT.test(text) && !SPELLED_OUT_DEBT.has(file))
+      .map(({ file, text }) => `${file}: ${text.slice(0, 60)}`)
+    expect(spelled).toEqual([])
+  })
+
+  it('lists no spelled-out page that has already been written again', () => {
+    const owing = new Set(VERSIONS.ar.filter(({ text }) => SPELLED_OUT.test(text)).map(({ file }) => file))
+    expect([...SPELLED_OUT_DEBT].filter((file) => !owing.has(file))).toEqual([])
   })
 })

@@ -149,8 +149,9 @@ export function HoldButton({
       style={{ scale, x: shake }}
       className={cn(
         // the ink capsule (`Button` `ink`), white words on it; the fill is the one accent, with ink words, so the words
-        // turn over exactly where it has reached, as the reference's do
-        'relative inline-flex h-[38px] touch-none select-none items-center overflow-hidden rounded-full border border-transparent bg-ink-900 px-5 text-body font-semibold text-white shadow-card',
+        // turn over exactly where it has reached, as the reference's do. Its words keep one line: a row too narrow
+        // for them takes the room from the words beside it, never from the capsule's own
+        'relative inline-flex h-[38px] shrink-0 touch-none select-none items-center overflow-hidden whitespace-nowrap rounded-full border border-transparent bg-ink-900 px-5 text-body font-semibold text-white shadow-card',
         disabled && 'cursor-not-allowed opacity-45',
       )}
     >

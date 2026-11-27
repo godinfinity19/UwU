@@ -4,6 +4,7 @@ Every step is replaced by a fake here: the steps have their own tests, and what 
 they are called in and what the run says and keeps.
 """
 import json
+import math
 import tempfile
 import threading
 import time
@@ -22,6 +23,10 @@ WORDS = [{'t0': i * 0.5, 't1': i * 0.5 + 0.4, 'w': 'كلمة'} for i in range(40
 
 def moments(count: int) -> list[SimpleNamespace]:
     return [SimpleNamespace(start=30.0 + 100 * i, end=100.0 + 100 * i, score=1.0) for i in range(count)]
+
+
+def stories(count: int) -> list[SimpleNamespace]:
+    return [SimpleNamespace(start=29.85 + 60 * i, end=59.85 + 60 * i, score=1.0) for i in range(count)]
 
 
 LEAD = 7.3
@@ -519,6 +524,72 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(three['pick'], one['pick'])
         for odd in (0, 6, '3', True, None):
             self.assertEqual({s.id: s.expected for s in clips.plan({'count': odd}, {})}, three)
+
+    def test_a_stories_run_chooses_its_moments_in_the_style_and_number_it_was_given(self):
+        asked = []
+
+        def passage(words, heatmap, duration, *, count):
+            asked.append(count)
+            return stories(count)
+        clips, run, folder, work = self.start(Steps(count=4), given={'link': LINK, 'format': 'stories', 'style': 'passage', 'count': 4})
+        with mock.patch.object(kind.pick, 'pick', lambda *a, **k: self.fail('a stories run picks no clip')), \
+                mock.patch.object(kind.pick, 'pick_highlights', lambda *a, **k: self.fail('the passage was asked for')), \
+                mock.patch.object(kind.pick, 'pick_passage', passage):
+            result = clips.do(work)
+        self.assertEqual(asked, [4])
+        self.assertEqual((result['format'], len(result['clips'])), ('stories', 4))
+
+    def test_a_story_count_outside_one_to_nine_makes_eight_in_highlights_unless_told(self):
+        asked = []
+        clips, run, folder, work = self.start(Steps(count=8), given={'link': LINK, 'format': 'stories', 'count': 12})
+        with mock.patch.object(kind.pick, 'pick_highlights', lambda *a, count, **k: asked.append(count) or stories(count)):
+            clips.do(work)
+        self.assertEqual(asked, [8])
+
+    def test_a_story_keeps_its_span_to_the_frame_and_every_pause(self):
+        edits = []
+
+        def plan_timeline(facts, words, silences, edit):
+            edits.append(edit)
+            return SimpleNamespace(start=6.0, end=36.0, intervals=[], ass='[Script Info]', output_length=30.0, tightened_seconds=0.0)
+        clips, run, folder, work = self.start(Steps(count=2), given={'link': LINK, 'format': 'stories', 'count': 2})
+        with mock.patch.object(kind.pick, 'pick_highlights', lambda *a, count, **k: stories(count)), \
+                mock.patch.object(kind.timeline, 'plan_timeline', plan_timeline):
+            clips.do(work)
+        self.assertEqual(len(edits), 2)
+        for edit in edits:
+            start, end = edit['span']
+            self.assertAlmostEqual(end - start, 30.0, places=3)
+            self.assertEqual(edit['longest_pause'], math.inf)
+
+    def test_a_clips_run_keeps_its_edit_and_says_it_made_clips(self):
+        edits = []
+        clips, run, folder, work = self.start(Steps(count=1))
+        with mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: edits.append(edit) or SimpleNamespace(
+                start=6.0, end=76.0, intervals=[], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6)):
+            result = clips.do(work)
+        self.assertEqual(edits, [{}])
+        self.assertEqual(result['format'], 'clips')
+
+    def test_a_format_this_server_does_not_make_fails_at_the_first_stage(self):
+        clips, run, folder, work = self.start(Steps(), given={'link': LINK, 'format': 'reels'})
+        with self.assertRaises(Failed) as failed:
+            clips.do(work)
+        self.assertEqual(failed.exception.code, 'bad-format')
+        self.assertEqual(run.plan.stopped_in(), 'fetch-info')
+
+    def test_a_story_style_this_server_does_not_make_fails_too(self):
+        clips, run, folder, work = self.start(Steps(), given={'link': LINK, 'format': 'stories', 'style': 'random'})
+        with self.assertRaises(Failed) as failed:
+            clips.do(work)
+        self.assertEqual(failed.exception.code, 'bad-format')
+
+    def test_a_stories_plan_expects_eight_stories_each_shorter_than_a_clip(self):
+        clips = kind.Clips('http://203.0.113.7:12323')
+        eight = {s.id: s.expected for s in clips.plan({'link': LINK, 'format': 'stories'}, {})}
+        three = {s.id: s.expected for s in clips.plan({'link': LINK}, {})}
+        self.assertGreater(eight['render'], three['render'])
+        self.assertLess(eight['render'], 8 / 3 * three['render'])
 
 
 if __name__ == '__main__':

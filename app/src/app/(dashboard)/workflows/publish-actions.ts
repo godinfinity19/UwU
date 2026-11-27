@@ -18,6 +18,7 @@ import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-ha
 import { publishedTexts } from '@/lib/publishing/mentions';
 import { listPublications, publicationsInFlight, type Publication } from '@/lib/publishing/publications';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
+import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 
 import { engineFailure, session } from '../engines/access';
 
@@ -86,9 +87,15 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
   if (!view.ok) return engineFailure(view.error);
   const facts = view.value.clips.find((made) => made.n === n);
   if (!facts) return fail('clips.err.notFound');
+  // what the run was asked to make decides how its clip goes out: a stories run's as stories alone, a clips run's never
+  const asked = readRunRequest(run.request);
+  const stories = asked !== null && formatOf(asked) === 'stories';
+  // a server older than stories makes clips for a stories run, and says nothing of what it made
+  if (stories && view.value.format !== 'stories') return fail('clips.why.bad-format');
+  if (stories && !platforms.stories) return fail('pub.err.noOptions');
 
   const clip: Clip = { door: opened.door, engineRunId: run.engine_run_id, n, reportedBytes: facts.bytes, seconds: facts.seconds };
-  const delivery: Delivery = { runId, when, ...platforms, covers: images };
+  const delivery: Delivery = { runId, when, ...platforms, stories: stories ? platforms.stories : null, covers: images };
   const now = Date.now();
   const outcomes: PublishOutcome[] = [];
   for (const accountId of accountIds) {

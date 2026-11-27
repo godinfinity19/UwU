@@ -10,7 +10,9 @@ import { Icon } from '@/components/ui/Icon';
 import { PlatformMark } from '@/components/ui/PlatformMark';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 
-import type { SetupDraft } from './setup-model';
+import { StoryReelNote } from '../publish/story-panel';
+
+import { takesFormat, type SetupDraft } from './setup-model';
 import { ROW, TileIcon, type Account, type AccountsState, type Change } from './setup-parts';
 
 /* ── The setup window's fourth step: the publishing (ADR-114 #8 and #9) ────── */
@@ -30,9 +32,13 @@ export function PublishingStep({ draft, onChange, accounts }: { draft: SetupDraf
     onChange({ destinations: [...next] });
   };
 
+  // a stories run goes only where stories are published (StoryX, ADR-141)
+  const stories = draft.format === 'stories';
+  const platforms = PLATFORM_ORDER.filter((id) => takesFormat(draft.format, id));
+
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-body text-ink-700">{t('runsetup.pub.body')}</p>
+      <p className="text-body text-ink-700">{t(stories ? 'runsetup.pub.body.storyx' : 'runsetup.pub.body')}</p>
       {accounts.state === 'read' ? null : (
         <p role="status" className="flex items-start gap-1.5 text-xs text-ink-600">
           <Icon name={accounts.state === 'reading' ? 'spinner' : 'info'} size={12} className="mt-[2px] shrink-0" />
@@ -40,10 +46,11 @@ export function PublishingStep({ draft, onChange, accounts }: { draft: SetupDraf
         </p>
       )}
       <ul className="flex flex-col">
-        {PLATFORM_ORDER.map((id) => (
+        {platforms.map((id) => (
           <PlatformRow key={id} id={id} accounts={accounts.state === 'read' ? accounts.accounts : null} chosen={chosen} onToggle={toggle} />
         ))}
       </ul>
+      {stories ? <StoryReelNote /> : null}
       <div className="glass-tile flex items-start gap-3 rounded-in p-3.5">
         <TileIcon name="shield" />
         <div className="min-w-0">
