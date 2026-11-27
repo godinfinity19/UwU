@@ -26,7 +26,9 @@
  *   contrast every page again at the first and last width, in both languages: each
  *            text run's colour against the real pixels behind the middle of its
  *            line box, where the glyphs stand — glass included, where axe can only
- *            say "incomplete" — reaches 4.5:1 (3:1 for large text).
+ *            say "incomplete" — reaches 4.5:1 (3:1 for large text). The words that
+ *            stand on a bar reach it a second way, with no photograph: against the
+ *            darkest ground the bar can have, its thick fill laid over black.
  *   motion   the landing with motion allowed, at the first width: what a
  *            visitor without the reduced-motion setting gets (the live hero,
  *            the blocks moving with the scroll) loads with no error and no axe
@@ -134,6 +136,27 @@ const CONTRAST_SECOND_LOOK_MS = 450;
  * navigation). A narrower layer down there is not one, so the lines beside it are still measured.
  */
 const DOCK_MIN_WIDTH_SHARE = 0.6;
+/**
+ * The bar rule (ISSUES `W-141` → `CL-150`). A bar is glass the page scrolls under: clear over the sky, and thick
+ * (`.over-words`) once anything has passed under it (ADR-083). Thick is not opaque. Under a workflow page's dark
+ * picture the dashboard's bar was a grey near #dcdcdc, and the capsule's red "3 need attention" read 4.3:1 on it
+ * (`CL-148`). The photograph sees that only when a look lands while the picture is under the bar: the looks are a
+ * window apart, the picture is under the bar for 65 px of scroll, and its platform changes every four seconds, so
+ * the finding showed on one short page by luck and would have come and gone.
+ *
+ * So the words that stand on a bar are also judged with no photograph: their own colour against the darkest ground
+ * the bar can give them, which is its thick fill laid over black, with whatever translucent fills stand between
+ * the bar and the words laid on top. A colour that cannot hold there fails on every run, on every page that shows
+ * it. Words that have a ground of their own on the bar (an opaque fill or a painted one: a chip on ink, the filled
+ * button) are not the bar's: nothing of the bar shows behind them, so the photograph reads them the same wherever
+ * the page is.
+ *
+ * A bar is whatever carries the chrome material or has taken the thick fill. The site's bar takes it once its page
+ * has scrolled, so it is judged from that page's second look on.
+ */
+const BAR_SELECTOR = '.surface-chrome, .over-words';
+/** The class a bar takes over words. What it paints on a bare element is the thick fill (`--glass-thick`, `globals.css`), read from the page's own stylesheet and never written here. */
+const BAR_THICK_CLASS = 'over-words';
 const NO_TEXT_CLASS = 'ui-check-no-text';
 /**
  * Words painted by a background clipped to their letters (`background-clip: text`, the living colour's word, ADR-090)
@@ -979,12 +1002,14 @@ async function tabEscapes(page) {
  * `sr-only` box hides are not measured where nobody sees them. A run another
  * layer covers — a heading scrolled under the sticky bar — is left out where it
  * is covered: the reader cannot see it there either. A brand mark
- * (`data-contrast="logo"`) has no contrast requirement (WCAG 1.4.3).
+ * (`data-contrast="logo"`) has no contrast requirement (WCAG 1.4.3). A run that
+ * stands on a bar also carries what is painted between the bar and its words
+ * (`onBar`), which the bar rule judges it by (`BAR_SELECTOR`).
  *
  * @param {import('playwright-core').Page} page
  */
 function textRuns(page) {
-  return page.evaluate(({ clipped, dockShare }) => {
+  return page.evaluate(({ clipped, dockShare, bars }) => {
     const clipOf = (el) => {
       let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -1050,6 +1075,19 @@ function textRuns(page) {
       }
       return bottom - top > 2 ? { ...r, top, bottom } : null;
     };
+    // What the words' own ancestors paint between a bar and the words that stand on it, outermost first: each
+    // one's fill, whether it paints an image, and its opacity. Null when the words are on no bar. Read here as the
+    // page has it, and judged in `contrastOf` (the bar rule).
+    const layersOnBar = (el) => {
+      const bar = el.closest(bars);
+      if (!bar) return null;
+      const layers = [];
+      for (let n = el; n !== bar; n = n.parentElement) {
+        const style = getComputedStyle(n);
+        layers.unshift({ fill: style.backgroundColor, painted: style.backgroundImage !== 'none', opacity: Number(style.opacity) });
+      }
+      return layers;
+    };
     const describe = (el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ').filter(Boolean).slice(0, 2).join('.')}`;
     const runs = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -1076,22 +1114,24 @@ function textRuns(page) {
           break;
         }
       }
-      runs.push({ text: text.slice(0, 40), where: describe(el), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight) || 400, opacity: opacityOf(el), rects });
+      runs.push({ text: text.slice(0, 40), where: describe(el), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight) || 400, opacity: opacityOf(el), rects, onBar: layersOnBar(el) });
     }
     return runs;
-  }, { clipped: CLIPPED_TEXT_ATTR, dockShare: DOCK_MIN_WIDTH_SHARE });
+  }, { clipped: CLIPPED_TEXT_ATTR, dockShare: DOCK_MIN_WIDTH_SHARE, bars: BAR_SELECTOR });
 }
 
 /**
  * Each run's colour against the photograph of what is behind it (taken with the
  * words transparent), measured in the page — it decodes its own screenshot, so
- * the check needs no image library.
+ * the check needs no image library. A run that stands on a bar is judged a
+ * second way, with no photograph: against the bar at its darkest (the bar rule,
+ * `BAR_SELECTOR`), which is its thick fill (`thickFill`) laid over black.
  *
- * @param {import('playwright-core').Page} page @param {Awaited<ReturnType<typeof textRuns>>} runs @param {Buffer} photo
+ * @param {import('playwright-core').Page} page @param {Awaited<ReturnType<typeof textRuns>>} runs @param {Buffer} photo @param {string} thickFill
  */
-function contrastOf(page, runs, photo) {
+function contrastOf(page, runs, photo, thickFill) {
   return page.evaluate(
-    async ({ runs: list, png, percentile, inset, normal, large }) => {
+    async ({ runs: list, png, percentile, inset, normal, large, thickFill, thickClass }) => {
       const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -1104,13 +1144,51 @@ function contrastOf(page, runs, photo) {
         return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
       };
       const luminance = (r, g, b) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-      const found = [];
-      for (const run of list) {
-        const m = run.color.match(/rgba?\(([^)]+)\)/);
-        if (!m) continue;
+      const contrast = (x, y) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      const rgbaOf = (value) => {
+        const m = value.match(/rgba?\(([^)]+)\)/);
+        if (!m) return null;
         const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+        return [r, g, b, a];
+      };
+      // one colour laid over another: `[r, g, b, a]` over `[r, g, b]`
+      const over = ([r, g, b, a], under) => [r, g, b].map((c, i) => c * a + under[i] * (1 - a));
+      const hexOf = (rgb) => `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`;
+      // a bar at its darkest: its thick fill over black
+      const thick = rgbaOf(thickFill);
+      const darkest = thick && thick[3] > 0 ? over(thick, [0, 0, 0]) : null;
+      // The ground a bar at its darkest gives the words that stand on it: the fills between the two laid over it, each
+      // at the opacity its group ends with, and the opacity the words end with. Null when one of them is a ground of
+      // the words' own, opaque or painted with an image: nothing of the bar shows behind those words.
+      const worstGround = (layers) => {
+        let ground = darkest;
+        let opacity = 1;
+        for (const layer of layers) {
+          opacity *= layer.opacity;
+          const fill = rgbaOf(layer.fill);
+          if (layer.painted || !fill || fill[3] * opacity >= 1) return null;
+          ground = over([fill[0], fill[1], fill[2], fill[3] * opacity], ground);
+        }
+        return { ground, opacity };
+      };
+      const found = [];
+      const onBars = list.filter((run) => run.onBar).length;
+      if (!darkest && onBars > 0) found.push({ key: 'bar|thick', message: `a bar's thick fill could not be read from the page (\`.${thickClass}\` paints "${thickFill}" on a bare element): ${onBars} run(s) on a bar were not judged against it` });
+      for (const run of list) {
+        const colour = rgbaOf(run.color);
+        if (!colour) continue;
+        const [r, g, b, a] = colour;
         const alpha = a * run.opacity;
         if (alpha < 0.05) continue;
+        const need = run.size >= 24 || (run.size >= 18.66 && run.weight >= 700) ? large : normal;
+        const named = `"${run.text}" (${run.where}, ${run.size}px, ${run.color})`;
+        const worst = run.onBar && darkest ? worstGround(run.onBar) : null;
+        if (worst) {
+          // the bar rule: the words' own colour over the bar at its darkest, no photograph
+          const words = over([r, g, b, a * worst.opacity], worst.ground);
+          const atDarkest = contrast(luminance(...words), luminance(...worst.ground));
+          if (atDarkest < need) found.push({ key: `bar|${run.text}|${run.where}|${run.size}`, message: `${named} is ${atDarkest.toFixed(2)}:1 on its bar when the bar is at its darkest (${hexOf(worst.ground)}: the thick fill over black, and the fills between the bar and the words), needs ${need}:1` });
+        }
         const ratios = [];
         for (const box of run.rects) {
           // the band the glyphs stand in, on whole pixels inside it
@@ -1124,21 +1202,36 @@ function contrastOf(page, runs, photo) {
             const [br, bg, bb] = [data[i], data[i + 1], data[i + 2]];
             const text = luminance(r * alpha + br * (1 - alpha), g * alpha + bg * (1 - alpha), b * alpha + bb * (1 - alpha));
             const back = luminance(br, bg, bb);
-            ratios.push({ ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05), behind: [br, bg, bb] });
+            ratios.push({ ratio: contrast(text, back), behind: [br, bg, bb] });
           }
         }
         if (ratios.length === 0) continue;
         ratios.sort((x, y) => x.ratio - y.ratio);
         const { ratio, behind } = ratios[Math.floor(ratios.length * percentile)];
-        const need = run.size >= 24 || (run.size >= 18.66 && run.weight >= 700) ? large : normal;
         // the colour measured behind the words is named: a finding then says whether it is the pane, the sky or something laid over them
-        const hex = `#${behind.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-        if (ratio < need) found.push({ key: `${run.text}|${run.where}|${run.size}`, message: `"${run.text}" (${run.where}, ${run.size}px, ${run.color}) is ${ratio.toFixed(2)}:1 over what is behind it (${hex}), needs ${need}:1` });
+        if (ratio < need) found.push({ key: `${run.text}|${run.where}|${run.size}`, message: `${named} is ${ratio.toFixed(2)}:1 over what is behind it (${hexOf(behind)}), needs ${need}:1` });
       }
       return found;
     },
-    { runs, png: photo.toString('base64'), percentile: CONTRAST_PERCENTILE, inset: CONTRAST_GLYPH_BAND_INSET, normal: CONTRAST_NORMAL, large: CONTRAST_LARGE },
+    { runs, png: photo.toString('base64'), percentile: CONTRAST_PERCENTILE, inset: CONTRAST_GLYPH_BAND_INSET, normal: CONTRAST_NORMAL, large: CONTRAST_LARGE, thickFill, thickClass: BAR_THICK_CLASS },
   );
+}
+
+/**
+ * A bar's thick fill as this page's stylesheet has it: what `.over-words` paints on a bare element (the bar rule,
+ * `BAR_SELECTOR`). Read once a page and handed to every look of it: an element added to the body makes the page
+ * work out its styles again (3 to 11 ms a time, measured), which is nothing once and seconds over every look.
+ *
+ * @param {import('playwright-core').Page} page
+ */
+function thickFillOf(page) {
+  return page.evaluate((thickClass) => {
+    const probe = document.body.appendChild(document.createElement('div'));
+    probe.className = thickClass;
+    const fill = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return fill;
+  }, BAR_THICK_CLASS);
 }
 
 /** The viewport's text runs once it has stopped moving (`CONTRAST_SETTLE_*`). @param {import('playwright-core').Page} page */
@@ -1153,19 +1246,20 @@ async function settledRuns(page) {
   return runs;
 }
 
-/** The viewport's words, then a photograph of it without them, measured. @param {import('playwright-core').Page} page */
-async function lookOnce(page) {
+/** The viewport's words, then a photograph of it without them, measured. @param {import('playwright-core').Page} page @param {string} thickFill */
+async function lookOnce(page, thickFill) {
   const runs = await settledRuns(page);
   if (runs.length === 0) return [];
   await page.evaluate((name) => document.documentElement.classList.add(name), NO_TEXT_CLASS);
   const photo = await page.screenshot({ type: 'png' });
   await page.evaluate((name) => document.documentElement.classList.remove(name), NO_TEXT_CLASS);
-  return contrastOf(page, runs, photo);
+  return contrastOf(page, runs, photo, thickFill);
 }
 
 /** Every viewport of the page, top to bottom; a run is reported only when two looks agree (`CONTRAST_SECOND_LOOK_MS`). @param {import('playwright-core').Page} page */
 async function pixelContrast(page) {
   await page.addStyleTag({ content: CONTRAST_STYLE });
+  const thickFill = await thickFillOf(page);
   const height = page.viewportSize()?.height ?? HEIGHT;
   const total = await page.evaluate(() => document.documentElement.scrollHeight);
   /** @type {string[]} */
@@ -1173,10 +1267,10 @@ async function pixelContrast(page) {
   for (let top = 0; top < total; top += height) {
     await page.evaluate((y) => window.scrollTo(0, y), top);
     await page.waitForTimeout(CONTRAST_SCROLL_REST_MS);
-    const first = await lookOnce(page);
+    const first = await lookOnce(page, thickFill);
     if (first.length === 0) continue;
     await page.waitForTimeout(CONTRAST_SECOND_LOOK_MS);
-    const second = new Map((await lookOnce(page)).map((finding) => [finding.key, finding.message]));
+    const second = new Map((await lookOnce(page, thickFill)).map((finding) => [finding.key, finding.message]));
     for (const { key } of first) {
       const message = second.get(key);
       if (message !== undefined && !found.includes(message)) found.push(message);

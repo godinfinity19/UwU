@@ -12006,3 +12006,154 @@ entries:
     evidence: >-
       The closing message of the turn.
 ```
+
+## 2026-11-26 · claude/ui-gate-bar-rule · the gate judges a bar's words against the bar at its darkest
+
+```yaml
+entries:
+  - kind: deviation
+    what: >-
+      The worktree stood on main's tip of that hour, 99bfc0e, and not on 5ac0813 as the brief said; it was
+      fast-forwarded to 5ac0813 before anything was read.
+    why: >-
+      The rows this task closes, W-141 and CL-148, existed only on pull request 68's branch then. 99bfc0e is an
+      ancestor of 5ac0813 and the branch had no commit of its own, so a fast-forward lost nothing.
+    evidence: >-
+      git merge-base --is-ancestor 99bfc0e 5ac0813, then git merge --ff-only 5ac0813; gh pr view 68 said OPEN.
+  - kind: decision
+    what: >-
+      The rule rides on the two readings of the page the contrast group already makes, the walk of the text runs
+      and the judge, and adds no photograph of its own.
+    why: >-
+      The brief asked for a rule with no screenshot whose cost is seconds at most. The walk already knows which
+      words a reader sees, so the rule inherits what the group leaves out, a line under a dialog's scrim or a
+      label only a screen reader hears, without saying it twice.
+    evidence: >-
+      app/scripts/ui-check.mjs, layersOnBar in textRuns and worstGround in contrastOf; the preview page that opens
+      a dialog over itself is the one active page of seventeen with no finding in the red run.
+  - kind: decision
+    what: >-
+      A bar is found by the classes the stylesheet already gives it, the chrome material or the thick fill once
+      taken, and not by a new marker attribute.
+    why: >-
+      The classes are the contract, the register's trap says any new bar takes the thick fill, so a marker would
+      be a second thing to remember and a bar without it would be missed in silence. The price is that the site's
+      bar is seen from a page's second look on, which had to be proven and was.
+    evidence: >-
+      A probe over every page the gate loads at both widths showed every public page taller than the window with
+      its bar carrying the class at the second look; then the planted control below.
+  - kind: rejected
+    what: >-
+      A data attribute on the two bars, and one more look at 180 pixels on every page.
+    why: >-
+      The attribute is the second contract above. The extra look costs about half the group again, by the
+      register's own estimate, and still only sees what happens to be under the bar that day.
+    evidence: >-
+      ISSUES W-141 as it was written; ADR-083 and the trap on clear glass over words.
+  - kind: decision
+    what: >-
+      Only an opaque fill or a painted image between a bar and its words is a ground of the words' own; a
+      translucent fill is laid over the bar's darkest ground and judged with it.
+    why: >-
+      The capsule the rule was written for stands on a tile that is fourteen percent white. Had any fill counted
+      as a ground of its own, the rule would have passed the one label that started this.
+    evidence: >-
+      The capsule's red reads 3.94 to 1 on d3d3d3, the bar's cccccc under that tile; white on the ink chip of the
+      language switch is left to the photograph and raised no finding.
+  - kind: decision
+    what: >-
+      The thick fill is read from the page, from what the over-words class paints on a bare element, and a fill
+      that cannot be read is a finding.
+    why: >-
+      A number written into the gate would go stale the day the token moves, and a rule that cannot find its own
+      ground must say so, not pass. Reading the class and not the custom property follows the fallbacks too,
+      where the same class paints white.
+    evidence: >-
+      thickFillOf and the bar|thick finding in app/scripts/ui-check.mjs; globals.css, the over-words rule and
+      its two fallbacks.
+  - kind: measurement
+    what: >-
+      Red first. With the capsule's old colour back, the rule failed on all 64 pages that show the capsule with
+      alerts, and the photograph found one of them.
+    why: >-
+      A rule that has never failed has not shown that it can, and the count had to be every page, not some.
+    evidence: >-
+      16 preview pages, active and as a viewer, both languages, at 1440; 3.94 to 1 on d3d3d3. At 390 the label
+      is for screen readers only and is not judged. The photograph found the writer's page in Arabic as a viewer,
+      4.39 to 1, the same line as CL-148.
+  - kind: measurement
+    what: >-
+      A second control, a lighter tagline planted in the site's bar, failed on all 21 public pages in both
+      languages, where the photograph found 12 of the 42.
+    why: >-
+      The site's bar is found by another condition than the dashboard's, the class it takes after a scroll. No
+      finding on the public pages could have meant the rule never saw that bar, and a zero from an unproven path
+      is not a zero.
+    evidence: >-
+      ink-500 on the bare bar, 3.36 to 1 on cccccc, 42 of 42 from the second look of each page. Over the site's
+      ink footer the photograph read the bar's real ground as d1d1d2, so the rule's cccccc is near what a real
+      page reaches.
+  - kind: measurement
+    what: >-
+      Nothing else in the tree fails the rule; the lightest words on either bar are ink-600, which read 4.71 to
+      1 at the bar's darkest.
+    why: >-
+      The brief asked for every other run the rule finds to be fixed, and there was none, so no page and no
+      token changed. The design contract's floor for a bar, ink-600 or darker or brand-700, is the rule's floor
+      to within a fifth of a point.
+    evidence: >-
+      Both control runs covered every page and named only the planted words; worked by hand on cccccc, brand-700
+      reads 4.84, ink-500 3.36, brand-600 3.39 and the critical red 3.67.
+  - kind: mistake
+    what: >-
+      The first shape of the rule read the thick fill on every look, by adding an element to the page each time.
+    why: >-
+      Adding an element to the body makes the page work out its styles again. I had taken that for a fraction
+      of a millisecond without measuring it, in a change whose brief was about not costing time.
+    evidence: >-
+      A probe in the page, 2.8 to 11.2 ms a look on four pages against 0.08 to 0.14 ms for the walk; the fill is
+      now read once a page and handed to every look, and the red and green runs were made again on that shape.
+  - kind: decision
+    what: >-
+      The diff was reviewed inline on both axes, and the walk now only reads what the page has while the judge
+      does every sum.
+    why: >-
+      The first shape parsed colours in two in-page functions that cannot share code. The owner's standing
+      order forbids reviewer agents, and the change is one file a single reader can hold.
+    evidence: >-
+      One colour parser, rgbaOf in contrastOf; the red run was repeated on each later shape and gave the same
+      106 findings, 64 on the dashboard's bar and 42 on the site's.
+  - kind: measurement
+    what: >-
+      The whole gate passes on the final build with the rule in its final shape, and the contrast group takes
+      the same time with the rule as without.
+    why: >-
+      The brief's bar was a group that grows by a few seconds at most. One run against another proves nothing
+      on this machine, whose own drift between two identical runs was ten seconds, so the two were run by turns.
+    evidence: >-
+      pages 608, contrast 304, motion 6, wide 6, dialogs 66, menus 4 and sheets 4 with no finding; by turns on
+      one build the group took 340 and 350 seconds with the gate of 5ac0813 and 340 and 346 with the rule; 185
+      files and 1,908 tests, typecheck and lint pass.
+  - kind: mistake
+    what: >-
+      The closure was first written as CL-149, from a banner read at the start of the session, three hours
+      before the row was written.
+    why: >-
+      Pull request 68 was merged and deployed in those hours and main gave CL-149 to another row. Nothing had
+      been pushed, so the two commits were made again on main and the closure is CL-150. A number is read from
+      the banner after a fetch, at the moment the row is written, not when the work begins.
+    evidence: >-
+      The graph built in the other session's worktree held nodes this tree had never had, a decision record 139
+      and an owner task naming CL-149; git fetch then showed main three merges ahead. Between 5ac0813 and main
+      no file under app differs, so every run above stands; the first two commits stay on a local backup branch.
+  - kind: rejected
+    what: >-
+      Writing the rule into CLAUDE.md, the overview and the register's trap from this branch, or taking ME rows
+      for the two mistakes above.
+    why: >-
+      The brief keeps this session to the rows it names, one writer for each memory file, and two sessions
+      numbering at once is how CL-149 came to be taken twice.
+    evidence: >-
+      The clauses and the two lessons are handed over in the sessions' shared notes, with what was seen in
+      passing, for the session that holds the register to place and number.
+```
