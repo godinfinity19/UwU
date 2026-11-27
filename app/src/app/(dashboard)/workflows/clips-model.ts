@@ -288,6 +288,7 @@ export function hear(known: ClipsRead, answer: ClipsAnswer, heardAt: string): Cl
  */
 const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>([
   ['bad-link', 'clips.why.bad-link'],
+  ['bad-format', 'clips.why.bad-format'],
   ['video-unavailable', 'clips.why.video-unavailable'],
   ['live-video', 'clips.why.live-video'],
   ['too-short', 'clips.why.too-short'],

@@ -1,6 +1,8 @@
-"""A clip's timeline: its words, the stretches that stay, its captions, and a section whose picture starts late."""
+"""A clip's timeline: its words, the stretches that stay, its captions, and a section whose picture starts late;
+and a story's, which keeps the span it was chosen with."""
 from __future__ import annotations
 
+import math
 import unittest
 
 from uwu_media.clips import captions, edl, timeline
@@ -189,6 +191,34 @@ class LatePictureTest(unittest.TestCase):
     def test_a_picture_that_starts_after_the_last_word_is_refused(self) -> None:
         with self.assertRaises(Failed) as refused:
             timeline.plan_timeline(facts(45.0, picture_from=41.0), self.words, self.silences, self.edit)
+        self.assertEqual(refused.exception.code, 'no-picture')
+
+
+class StorySpanTest(unittest.TestCase):
+    """A story's edit names the span it was chosen with and asks for no pause to be tightened (`kinds.clips`)."""
+
+    def setUp(self) -> None:
+        # forty words with two seconds of silence after the tenth: a clip would tighten it, a story keeps it
+        self.words, self.silences = speech(40, start=2.0, pauses={10: 2.0})
+        self.edit = timeline.auto_edit(self.words, 0, 39) | {'span': (1.85, 31.85), 'longest_pause': math.inf}
+
+    def plan(self, *, picture_from: float = 0.0) -> timeline.Timeline:
+        return timeline.plan_timeline(facts(60.0, picture_from=picture_from), self.words, self.silences, self.edit)
+
+    def test_the_story_runs_its_span_to_the_frame(self) -> None:
+        plan = self.plan()
+        self.assertAlmostEqual(plan.start, 1.85, delta=FRAME)
+        self.assertAlmostEqual(plan.end, 31.85, delta=FRAME)
+        self.assertAlmostEqual(plan.output_length, 30.0, delta=FRAME)
+
+    def test_no_pause_inside_it_is_tightened(self) -> None:
+        plan = self.plan()
+        self.assertEqual(len(plan.intervals), 1)
+        self.assertEqual(plan.tightened_seconds, 0.0)
+
+    def test_a_span_that_would_open_before_the_picture_is_refused_and_never_moved(self) -> None:
+        with self.assertRaises(Failed) as refused:
+            self.plan(picture_from=2.5)
         self.assertEqual(refused.exception.code, 'no-picture')
 
 

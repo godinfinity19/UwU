@@ -18,10 +18,15 @@ section instead of the 4K one. Each section's voice is cleaned in the cleaner's 
 sound is then mastered on a thread of its own, while the stages before its render work: the encode is given
 the sound ready. The same encode writes the clip's small copy, the one a page plays, and the clip's check
 looks at the picture there.
+
+A run can make stories instead (the owner's order of 2026-11-27): the same stages, with the moments chosen in
+the style the run names (`pick.pick_highlights`, `pick.pick_passage`), and each story kept to the span it was
+chosen with, every pause in it, so a highlight lasts STORY_SECONDS to the frame.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -37,6 +42,13 @@ from ..runs import OUT, WORK, Failed, Work
 
 DEFAULT_COUNT, MOST_CLIPS = 3, 5
 SHORTEST_SECONDS, LONGEST_SECONDS = 60.0, 90.0
+FORMATS = ('clips', 'stories')
+STORY_STYLES = ('highlights', 'passage')
+"""How a run's stories are chosen, the first unless the run names another: moments of their own, or one passage
+in parts that follow one another."""
+DEFAULT_STORIES, MOST_STORIES = 8, 9
+"""How many stories a run makes: the owner's eight unless told, nine at most, the ceiling of a publication's
+clip number."""
 LONGEST_LINK = 300
 SECTION_LEAD_SECONDS = 6.0  # a section's picture can start a few seconds after its sound (the prototype's lesson 5)
 SECTION_TAIL_SECONDS = 2.0
@@ -73,6 +85,8 @@ EXPECTED_PER_CLIP = {'fetch': 15.0, 'words': 5.0, 'frame': 10.0, 'render': 135.0
 2026-11-15: 44 s to fetch them all together, 13 s for their words and 28 s for their presenters side by side,
 139 s to render each in turn, 17 s to check them side by side. A run of one clip takes longer a clip than
 that in the stages that work side by side; the bar only needs each stage's share of the whole."""
+MEASURED_CLIP_SECONDS = 65.0
+"""How long the clips EXPECTED_PER_CLIP was measured on ran: a story's stages are expected to take its share."""
 STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store')
 
 Progress = Callable[[float], None]
@@ -84,6 +98,8 @@ class Clip:
     n: int
     moment: pick.Moment
     folder: Path
+    story: bool = False
+    """Whether it is a story: it keeps the span it was chosen with, to the frame, and every pause inside it."""
     failure: str | None = None
     stage: str | None = None
     file_start: float = 0.0
@@ -109,6 +125,34 @@ class Clip:
 def _count(given: Mapping[str, object]) -> int:
     value = given.get('count', DEFAULT_COUNT)
     return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MOST_CLIPS else DEFAULT_COUNT
+
+
+def _story_style(given: Mapping[str, object]) -> str | None:
+    """The style a run's stories are chosen in, or None when it makes clips. A format or a style this service does
+    not make is Failed('bad-format'): a run is never made as something it did not ask for."""
+    made = given.get('format', FORMATS[0])
+    if made not in FORMATS:
+        raise Failed('bad-format')
+    if made == 'clips':
+        return None
+    style = given.get('style', STORY_STYLES[0])
+    if style not in STORY_STYLES:
+        raise Failed('bad-format')
+    return str(style)
+
+
+def _story_count(given: Mapping[str, object]) -> int:
+    value = given.get('count', DEFAULT_STORIES)
+    return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MOST_STORIES else DEFAULT_STORIES
+
+
+def _moments(given: Mapping[str, object], facts: youtube.Facts, style: str | None) -> list[pick.Moment]:
+    """The moments a run makes: its clips, or its stories in the style it named."""
+    if style is None:
+        return pick.pick(facts.words, facts.heatmap, facts.duration, count=_count(given),
+                         shortest=SHORTEST_SECONDS, longest=LONGEST_SECONDS)
+    choose = pick.pick_passage if style == 'passage' else pick.pick_highlights
+    return choose(facts.words, facts.heatmap, facts.duration, count=_story_count(given))
 
 
 def _quality(given: Mapping[str, object]) -> str:
@@ -172,8 +216,11 @@ class Clips:
         self._jobs = jobs if jobs is not None else voice.Jobs()
 
     def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]:
-        count = _count(given)
-        return [Stage(id=name, expected=EXPECTED_ONCE.get(name, EXPECTED_PER_CLIP.get(name, 0.0) * count)) for name in STAGES]
+        stories = given.get('format') == 'stories'
+        count = _story_count(given) if stories else _count(given)
+        share = pick.STORY_SECONDS / MEASURED_CLIP_SECONDS if stories else 1.0
+        return [Stage(id=name, expected=EXPECTED_ONCE.get(name, EXPECTED_PER_CLIP.get(name, 0.0) * count * share))
+                for name in STAGES]
 
     def do(self, work: Work) -> dict[str, object]:
         scratch, out, log = work.folder / WORK, work.folder / OUT, work.folder / 'tools.log'
@@ -186,11 +233,12 @@ class Clips:
         try:
             with work.stage('fetch-info'):
                 video = youtube.video_id(_link(work.given))
+                style = _story_style(work.given)
                 facts = youtube.fetch_facts(video, scratch, self._proxy)
             with work.stage('pick'):
-                moments = pick.pick(facts.words, facts.heatmap, facts.duration, count=_count(work.given),
-                                    shortest=SHORTEST_SECONDS, longest=LONGEST_SECONDS)
-            clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}') for i, m in enumerate(moments))
+                moments = _moments(work.given, facts, style)
+            clips.extend(Clip(n=i + 1, moment=m, folder=scratch / f'clip-{i + 1}', story=style is not None)
+                         for i, m in enumerate(moments))
             self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality])
             _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id), LIGHT_AT_ONCE)
             # From here each clip's sound is mastered, one after another, beside the stages that do not need it
@@ -203,7 +251,7 @@ class Clips:
             _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n]))
             _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log), LIGHT_AT_ONCE)
             with work.stage('store'):
-                return _result(clips)
+                return _result(clips, FORMATS[0] if style is None else 'stories')
         finally:
             ended.set()  # a voice still waited for is given up, and no sound is mastered for a run that has ended
             sounds.shutdown(wait=True, cancel_futures=True)
@@ -302,7 +350,11 @@ def _words(clip: Clip, words: list[dict], log: Path, jobs: voice.Jobs, run_id: s
     # The section's words are rounded to the millisecond; the moment's ends are rounded the same way, or a
     # subtraction's last digit could leave the first word a hair before the moment and drop it.
     first, last = timeline.words_for(round(clip.moment.start - clip.origin, 3), round(clip.moment.end - clip.origin, 3), local)
-    clip.plan = timeline.plan_timeline(clip.facts, local, silences, timeline.auto_edit(local, first, last))
+    edit = timeline.auto_edit(local, first, last)
+    if clip.story:
+        edit |= {'span': (round(clip.moment.start - clip.origin, 3), round(clip.moment.end - clip.origin, 3)),
+                 'longest_pause': math.inf}
+    clip.plan = timeline.plan_timeline(clip.facts, local, silences, edit)
     (clip.folder / 'captions.ass').write_text(clip.plan.ass, encoding='utf-8')
 
 
@@ -410,10 +462,13 @@ def _inspect(clip: Clip, out: Path, log: Path) -> None:
     clip.file = out / clip.file.name
 
 
-def _result(clips: list[Clip]) -> dict[str, object]:
-    """What the workflow is woken with: the clips by number and name, never a path or a word of the video."""
+def _result(clips: list[Clip], made: str) -> dict[str, object]:
+    """What the workflow is woken with: what the run made (`clips` or `stories`, so a caller can tell a server that
+    does not make stories yet by the word missing) and the clips by number and name, never a path or a word of
+    the video."""
     kept = [clip for clip in clips if clip.failure is None and clip.file is not None]
     return {
+        'format': made,
         'clips': [{
             'n': clip.n,
             'file': clip.file.name,
