@@ -528,6 +528,34 @@ describe('startClips', () => {
     }
   });
 
+  it('starts stories in the style and number chosen, eight highlights unless told, and keeps the run as stories', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const asked = async (choices: Row): Promise<unknown> => {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, { ...MINE, format: 'stories', ...choices })).ok).toBe(true);
+      return state.engine.askToStart.mock.calls[0]?.[2];
+    };
+    expect(await asked({ style: 'passage', count: 9 })).toEqual({ format: 'stories', style: 'passage', quality: 'max', count: 9 });
+    expect(await asked({})).toEqual({ format: 'stories', style: 'highlights', quality: 'max', count: 8 });
+    for (const other of [0, 10, 2.5, '8', null]) expect(await asked({ count: other })).toMatchObject({ count: 8 });
+    for (const other of ['random', 'HIGHLIGHTS', null, 3]) expect(await asked({ style: other })).toMatchObject({ style: 'highlights' });
+
+    await asked({ style: 'passage', count: 4 });
+    const inserts = writes().filter((write) => write.table === 'workflow_runs' && write.op === 'insert');
+    expect((inserts.at(-1)?.values as Row).request).toMatchObject({ format: 'stories', style: 'passage', count: 4 });
+  });
+
+  it('starts clips, as before stories existed, for any format but stories', async () => {
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    for (const other of ['clips', 'reels', '', null, 7]) {
+      state.engine.askToStart.mockClear();
+      state.db.tables.workflow_runs = [];
+      expect((await startClips(INSTALL, LINK, { ...MINE, format: other, style: 'passage' })).ok).toBe(true);
+      expect(state.engine.askToStart.mock.calls[0]?.[2]).toEqual({ quality: 'max', count: 3 });
+    }
+  });
+
   it('keeps what the run was asked to do: the video by its id, its public title, the choices, and this organization’s accounts alone', async () => {
     state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
     state.lookUp.mockResolvedValue({ title: 'A long talk about shops', channel: 'Corner Shop' });

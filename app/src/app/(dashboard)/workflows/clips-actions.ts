@@ -21,10 +21,12 @@ import {
   type ClipsStatus,
   type Door,
   type RunView,
+  type StartChoices as EngineStartChoices,
 } from '@/lib/templates/content-repost/engine';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
-import { DEFAULT_CLIPS_QUALITY, isClipsQuality } from '@/lib/templates/content-repost/quality';
+import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
+import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, isStoryCount, isStoryStyle } from '@/lib/templates/content-repost/stories';
 import { buildRunRequest, MAX_REQUEST_DESTINATIONS, readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
 import { lookUpVideo } from '@/lib/templates/content-repost/video-facts';
@@ -158,8 +160,12 @@ async function keepInstall(s: Session, connectionId: string): Promise<Pick<Workf
 export type StartChoices = {
   /** which picture the run fetches (`quality.ts`): anything but one of its two words is the sharpest */
   readonly quality?: unknown;
-  /** how many clips the run makes (`options.ts`): anything but a count it takes is three */
+  /** how many clips the run makes (`options.ts`): anything but a count it takes is three; for stories, eight */
   readonly count?: unknown;
+  /** what the run makes (`stories.ts`): `stories`, or clips for anything else */
+  readonly format?: unknown;
+  /** how a stories run chooses its stories: anything but a style it takes is highlights */
+  readonly style?: unknown;
   /** the publishing accounts the clips are meant for, by id */
   readonly destinations?: unknown;
   /** the person's word that the video is theirs to reuse: a start without it is refused */
@@ -200,13 +206,12 @@ export async function startClips(installId: string, link: string, choices: Start
   const destinations = await meantAccounts(s.orgId, asked.destinations);
   if (isFailure(destinations)) return destinations;
 
-  const quality = isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY;
-  const count = isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT;
+  const told = chosen(asked, isClipsQuality(asked.quality) ? asked.quality : DEFAULT_CLIPS_QUALITY);
   // the video's public title is asked for beside the start: a listing that is slow or gone costs the run only its name
-  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, { quality, count }), lookUpVideo(videoId)]);
+  const [started, facts] = await Promise.all([askToStart(opened.door, videoId, told), lookUpVideo(videoId)]);
   if (!started.ok) return doorFailure(started.error, 'start');
 
-  const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, quality, count, destinations }));
+  const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, ...told }));
   if (isFailure(kept)) return kept;
   await publishLive(s.orgId, 'runs');
 
@@ -260,6 +265,20 @@ async function videoInQueue(s: Session, door: Door, connectionId: string, videoI
     if (isInQueue(asked.value.status)) return fail('clips.err.alreadyRunning');
   }
   return null;
+}
+
+/**
+ * A start's choices read again: a stories run (StoryX) takes its own count and style, each falling back to its
+ * default; anything but `stories` is a clips run, told exactly what a run was told before stories existed.
+ */
+function chosen(asked: StartChoices, quality: ClipsQuality): EngineStartChoices {
+  if (asked.format !== 'stories') return { quality, count: isClipsCount(asked.count) ? asked.count : DEFAULT_CLIPS_COUNT };
+  return {
+    format: 'stories',
+    style: isStoryStyle(asked.style) ? asked.style : DEFAULT_STORY_STYLE,
+    quality,
+    count: isStoryCount(asked.count) ? asked.count : DEFAULT_STORY_COUNT,
+  };
 }
 
 /**

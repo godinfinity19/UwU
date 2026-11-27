@@ -243,6 +243,18 @@ describe('askToStart', () => {
     expect(CLIPS_QUALITIES).toEqual(['max', 'fast']);
   });
 
+  it('names a stories run’s format and style in the media service’s own words, and a clips run neither', async () => {
+    respond(() => json({ runId: '42' }, 202));
+    await askToStart(door, VIDEO, { format: 'stories', style: 'passage', quality: 'max', count: 8 });
+    expect(bodyOf(calls[0])).toEqual({
+      kind: 'clips',
+      input: { link: `https://www.youtube.com/watch?v=${VIDEO}`, quality: 'max', count: 8, format: 'stories', style: 'passage' },
+    });
+    // a clips run is told what it was told before stories existed, so an older service reads it as it always did
+    await askToStart(door, VIDEO, MAX);
+    expect(Object.keys((bodyOf(calls[1]) as { input: object }).input)).toEqual(['link', 'quality', 'count']);
+  });
+
   it('reads the engine’s execution id as text, and refuses one the media service would not take', async () => {
     respond(() => json({ runId: 1234 }, 202));
     expect(await askToStart(door, VIDEO, MAX)).toEqual({ ok: true, value: { runId: '1234' } });
@@ -300,6 +312,16 @@ describe('askAboutRun', () => {
         dropped: [{ n: 2, stage: 'inspect', why: 'black-picture' }],
       },
     });
+  });
+
+  it('says what a finished run made, and nothing when its service does not say or says a word this build does not know', async () => {
+    respond(() => json({ ...succeededView, result: { ...succeededView.result, format: 'stories' } }));
+    expect(await askAboutRun(door, '42')).toMatchObject({ ok: true, value: { format: 'stories' } });
+    for (const result of [succeededView.result, { ...succeededView.result, format: 'reels' }]) {
+      respond(() => json({ ...succeededView, result }));
+      const view = await askAboutRun(door, '42');
+      expect(view.ok && 'format' in view.value).toBe(false);
+    }
   });
 
   it('says a clip has a small copy to watch only when the run names that clip’s own', async () => {
