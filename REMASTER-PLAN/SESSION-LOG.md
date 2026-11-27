@@ -11904,3 +11904,105 @@ entries:
     evidence: >-
       YouTube Data API getting-started page, quota usage.
 ```
+
+## 2026-11-27 · claude/automation-decisions-3 · the error's page, no silent error, and a design for resilience and races
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Recorded the owner's approval of the five retry rules, the notification's "view the error" button and the rule
+      that no error is silent, inside ADR-139's amendment.
+    why: >-
+      They complete the retry policy he set; a new ADR id would collide again with the banner of the open pull
+      request 73.
+    evidence: >-
+      DECISIONS.md ADR-139, amendment point 5; ISSUES PRD-31.
+  - kind: measurement
+    what: >-
+      The production code holds 151 catch sites, 27 of them of the form catch returning undefined, null, an empty
+      object or false.
+    why: >-
+      The owner's rule that no error is silent needs a count before it can be held; a parse that returns null on bad
+      input is typed, a swallowed I/O error is not, and only reading each site tells them apart.
+    evidence: >-
+      A grep over app/src and app/worker, tests excluded, 2026-11-27.
+  - kind: measurement
+    what: >-
+      Cloudflare Queues deliver at least once, and a WebSub hub treats any answer but a 2xx as a failure.
+    why: >-
+      Both mean the same message can arrive twice, which is the ground of every race-condition rule proposed.
+    evidence: >-
+      developers.cloudflare.com queues delivery-guarantees; w3.org TR websub, section 7.
+  - kind: measurement
+    what: >-
+      TikTok has two developer portals, and the business one renders in a browser only.
+    why: >-
+      The owner asked for the link and whether there are two; the Accounts API's rules can be read only in a browser,
+      and the Chrome extension is not connected.
+    evidence: >-
+      business-api.tiktok.com/portal answers 200 and its docs redirect to about-the-guide/v1.3; the text fetched holds
+      no content; list_connected_browsers answered an empty list.
+  - kind: decision
+    what: >-
+      Proposed a resilience and race-condition design shaped by the business model, and left it for the owner's word
+      before recording it as an ADR.
+    why: >-
+      Failures fall in domains that the model makes different: a customer's own server, a platform shared by all, the
+      shared writer, the shared quotas; each pattern is chosen for the domain it protects, and his approval decides the
+      record.
+    evidence: >-
+      The closing message of the turn.
+```
+
+## 2026-11-27 · claude/resilience-adr-140 · the protections recorded, races answered, TikTok's Accounts API read
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Recorded the eleven protections the owner approved as ADR-140, each with its plain name, the place it guards, its
+      example and what the tree held that day.
+    why: >-
+      He asked for the table to be kept in the project's memory and in its own section; marking each protection built or
+      not keeps the record from claiming code that does not exist.
+    evidence: >-
+      DECISIONS.md ADR-140; CLAUDE.md, the resilience section; MASTER_OVERVIEW section 6.
+  - kind: measurement
+    what: >-
+      Eighteen modules that call platforms, engines and the writer set a time limit; nothing reads Retry-After; no circuit
+      breaker, job id or dead-letter queue exists; the Worker's one queue retries a message twice.
+    why: >-
+      The table's place column was a plan until checked against the tree, and a place written in a plan is a claim (ME-10).
+    evidence: >-
+      A grep of app/src and app/worker for timeouts, retry-after, circuit, breaker, correlation and traceId on 2026-11-27;
+      app/wrangler.production.jsonc line 61.
+  - kind: decision
+    what: >-
+      Registered the queue's missing dead-letter queue as W-143 rather than adding one in a records change.
+    why: >-
+      Adding it changes production and belongs with the retry policy that decides what a dead letter does; the owner's rule
+      that no error is silent makes the gap worth a row now.
+    evidence: >-
+      ISSUES W-143.
+  - kind: measurement
+    what: >-
+      TikTok's Accounts API publishes a public video to an account whose holder authorized it once, six a minute and 15 a
+      day per account, pulling the file from a link on a URL property verified by a DNS record or a signature file.
+    why: >-
+      The owner opened the business portal for it; it is a route to unattended posting inside TikTok's rules, and its link
+      requirement collides with ADR-108's rule that a clip never goes through a public URL.
+    evidence: >-
+      business-api.tiktok.com/portal/docs/manage-url-properties/v1.3 and docs?id=1762228496095234, read in the built-in
+      browser; docs/research/full-automation-sources.md section 7.
+  - kind: decision
+    what: >-
+      Answered that races do not cross two customers' own rows but do happen inside one organisation, inside one person's
+      devices and automations, on quotas the customers share, and inside the system with no person at all; the race rules
+      were not recorded.
+    why: >-
+      Isolation by organisation keeps rows apart, not the shared quotas or a queue that delivers a message twice; the rules
+      wait for his word as the protections did.
+    evidence: >-
+      The closing message of the turn.
+```
