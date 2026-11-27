@@ -12156,3 +12156,27 @@ entries:
     evidence: >-
       npx vitest run in app/, 189 files and 1969 tests passed in 42 seconds.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX's publish window, the gate and the sending's view
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The whole UI gate passed on the story windows' commit, every group with no finding.
+    why: >-
+      The windows, the gallery and the fixture's stories run are new faces of pages the gate walks, so its answer is the
+      one that counts, not the design preview's look alone.
+    evidence: >-
+      npm run ui:check on next start with the two placeholders, pages 608, contrast 304, motion 6, wide 6, dialogs 78,
+      menus 4 and sheets 4, all with zero findings.
+  - kind: decision
+    what: >-
+      Gave the sending's close button the focus without moving the view down to it.
+    why: >-
+      A full-size picture of eight stories sent to two accounts showed sixteen lines, and the focus on the close button
+      under them had scrolled the mark and its words out of sight, the moment the sending is about; with few lines
+      nothing moves either way, so the clip window is unchanged.
+    evidence: >-
+      send-progress.tsx (focus with preventScroll), the Playwright picture of the sending at 1280 by 860 before and after.
+```

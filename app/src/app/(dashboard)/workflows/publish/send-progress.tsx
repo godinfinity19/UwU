@@ -100,9 +100,10 @@ export function SendOverlay({
   const now = rows[sending.at]?.account ?? null;
   const share = progressOf(answered, rows.length);
 
-  // the button that was pressed has left: focus goes to the one control that is always here
+  // the button that was pressed has left: focus goes to the one control that is always here, without taking the view
+  // with it, since a long list (a timeline of stories, two rows for each) would scroll the mark and its words away
   useEffect(() => {
-    close.current?.focus();
+    close.current?.focus({ preventScroll: true });
   }, []);
 
   const head = overall ? (sending.scheduled && overall === 'ok' ? { title: 'pub.send.scheduled', sub: 'pub.send.scheduled.sub' } as const : HEAD[overall]) : null;
