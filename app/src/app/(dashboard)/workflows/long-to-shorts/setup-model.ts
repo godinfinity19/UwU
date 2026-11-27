@@ -1,6 +1,15 @@
 import { MAX_LINK_LENGTH, youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { DEFAULT_CLIPS_COUNT, isClipsCount } from '@/lib/templates/content-repost/options';
 import { DEFAULT_CLIPS_QUALITY, isClipsQuality, type ClipsQuality } from '@/lib/templates/content-repost/quality';
+import {
+  DEFAULT_STORY_COUNT,
+  DEFAULT_STORY_STYLE,
+  isStoryCount,
+  isStoryStyle,
+  STORY_PLATFORMS,
+  type RunFormat,
+  type StoryStyle,
+} from '@/lib/templates/content-repost/stories';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
 import type { StartRequest } from '../clips-model';
@@ -31,13 +40,42 @@ export type SetupDraft = {
   readonly link: string;
   /** the person's word that the video is theirs to reuse; given again for each start */
   readonly rights: boolean;
+  /** what the run makes: clips, or stories (StoryX, ADR-141), as the tab the window was opened from */
+  readonly format: RunFormat;
+  /** how a stories run chooses its stories; a clips run sends none */
+  readonly style: StoryStyle;
   readonly quality: ClipsQuality;
+  /** how many clips, or stories, the run makes: its format's own range */
   readonly count: number;
   /** the publishing accounts the clips are meant for, by id */
   readonly destinations: readonly string[];
 };
 
-export const EMPTY_DRAFT: SetupDraft = { link: '', rights: false, quality: DEFAULT_CLIPS_QUALITY, count: DEFAULT_CLIPS_COUNT, destinations: [] };
+export const EMPTY_DRAFT: SetupDraft = {
+  link: '',
+  rights: false,
+  format: 'clips',
+  style: DEFAULT_STORY_STYLE,
+  quality: DEFAULT_CLIPS_QUALITY,
+  count: DEFAULT_CLIPS_COUNT,
+  destinations: [],
+};
+
+const fitsCount = (format: RunFormat, count: unknown): count is number => (format === 'stories' ? isStoryCount(count) : isClipsCount(count));
+const defaultCount = (format: RunFormat): number => (format === 'stories' ? DEFAULT_STORY_COUNT : DEFAULT_CLIPS_COUNT);
+
+/**
+ * A draft opened for the tab the window was opened from: a count kept for the other format, or one this format
+ * does not take, is this format's default (eight stories, three clips).
+ */
+export function openedAs(format: RunFormat, draft: SetupDraft): SetupDraft {
+  return { ...draft, format, count: draft.format === format && fitsCount(format, draft.count) ? draft.count : defaultCount(format) };
+}
+
+/** Whether an account on this platform may take the run's clips: any for clips, a story platform's for stories. */
+export function takesFormat(format: RunFormat, platform: string | undefined): boolean {
+  return format === 'clips' || (platform !== undefined && (STORY_PLATFORMS as readonly string[]).includes(platform));
+}
 
 /** What holds the person at a step: the link is not a video's, or they have not said the video is theirs. */
 export type StepProblem = 'link' | 'rights';
@@ -80,17 +118,21 @@ export function standingOf(step: SetupStepId, current: SetupStepId, draft: Setup
   return indexOf(step) < indexOf(current) ? 'done' : 'todo';
 }
 
-/** What a start sends, from a draft nothing holds back: the link as pasted, the choices, and each destination once. */
+/**
+ * What a start sends, from a draft nothing holds back: the link as pasted, the choices, and each destination once;
+ * a stories run its format and style too, a clips run neither.
+ */
 export function startRequestOf(draft: SetupDraft): StartRequest | null {
   if (blockedStep(draft) !== null) return null;
-  return { link: draft.link, quality: draft.quality, count: draft.count, destinations: [...new Set(draft.destinations)], rights: true };
+  const request: StartRequest = { link: draft.link, quality: draft.quality, count: draft.count, destinations: [...new Set(draft.destinations)], rights: true };
+  return draft.format === 'stories' ? { ...request, format: 'stories', style: draft.style } : request;
 }
 
 /* ── the draft, kept for the tab ───────────────────────────────────────────── */
 
 /** The draft as text. The person's word on the video is not written: it is given again for each start. */
 export function writeDraft(draft: SetupDraft): string {
-  return JSON.stringify({ link: draft.link, quality: draft.quality, count: draft.count, destinations: draft.destinations });
+  return JSON.stringify({ link: draft.link, format: draft.format, style: draft.style, quality: draft.quality, count: draft.count, destinations: draft.destinations });
 }
 
 /**
@@ -108,14 +150,18 @@ export function readDraft(stored: string | null, knownAccounts: ReadonlySet<stri
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const link: unknown = Reflect.get(value, 'link');
+  const style: unknown = Reflect.get(value, 'style');
   const quality: unknown = Reflect.get(value, 'quality');
   const count: unknown = Reflect.get(value, 'count');
   const destinations: unknown = Reflect.get(value, 'destinations');
+  const format: RunFormat = Reflect.get(value, 'format') === 'stories' ? 'stories' : 'clips';
   return {
     link: typeof link === 'string' && Array.from(link).length <= MAX_LINK_LENGTH ? link : '',
     rights: false,
+    format,
+    style: isStoryStyle(style) ? style : DEFAULT_STORY_STYLE,
     quality: isClipsQuality(quality) ? quality : DEFAULT_CLIPS_QUALITY,
-    count: isClipsCount(count) ? count : DEFAULT_CLIPS_COUNT,
+    count: fitsCount(format, count) ? count : defaultCount(format),
     destinations: Array.isArray(destinations) ? destinations.filter((id): id is string => typeof id === 'string' && knownAccounts.has(id)) : [],
   };
 }
@@ -123,10 +169,14 @@ export function readDraft(stored: string | null, knownAccounts: ReadonlySet<stri
 /**
  * The accounts ticked when the window opens: the ones kept from before that can still be published to, or
  * every connected account for a person who has not chosen yet. An account that needs a new sign-in is never
- * ticked: a clip could not be sent to it.
+ * ticked: a clip could not be sent to it; nor, for stories, one whose platform publishes none.
  */
-export function openingDestinations(stored: string | null, accounts: readonly { readonly id: string; readonly status: string }[]): string[] {
-  const connected = accounts.filter((account) => account.status === 'connected').map((account) => account.id);
+export function openingDestinations(
+  stored: string | null,
+  accounts: readonly { readonly id: string; readonly status: string; readonly platform?: string }[],
+  format: RunFormat = 'clips',
+): string[] {
+  const connected = accounts.filter((account) => account.status === 'connected' && takesFormat(format, account.platform)).map((account) => account.id);
   const kept = readDraft(stored, new Set(connected));
   return kept ? [...kept.destinations] : connected;
 }

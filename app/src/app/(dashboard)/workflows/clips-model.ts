@@ -6,6 +6,7 @@ import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
 import type { ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
+import type { StoryStyle } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
@@ -40,7 +41,7 @@ export type DroppedClip = ClipsRunView['dropped'][number];
 /**
  * What a start sends (`startClips`, through `ClipsSource.start`): the link as pasted, which the server reads
  * again; the picture and the count; each account the clips are meant for, once; and the person's word that the
- * video is theirs to reuse, which only a true can carry.
+ * video is theirs to reuse, which only a true can carry. A stories run (StoryX) also names its format and style.
  */
 export type StartRequest = {
   readonly link: string;
@@ -48,6 +49,8 @@ export type StartRequest = {
   readonly count: number;
   readonly destinations: string[];
   readonly rights: true;
+  readonly format?: 'stories';
+  readonly style?: StoryStyle;
 };
 
 /** A run that has ended says nothing new: reading it again would show the same clips. */

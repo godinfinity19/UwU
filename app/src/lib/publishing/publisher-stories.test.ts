@@ -68,6 +68,8 @@ vi.mock('@/lib/meta/reels', async (importOriginal) => ({
 }));
 
 const { advancePublication, cancelPublication, publishTo, startScheduled } = await import('./publisher');
+const { STORY_CHANNELS } = await import('./channels');
+const { STORY_PLATFORMS } = await import('@/lib/templates/content-repost/stories');
 
 const who = { orgId: ORG, userId: 'u-1' };
 const reachable = (id: string, platform: ReachableAccount['platform'], externalId: string): ReachableAccount => ({
@@ -219,6 +221,10 @@ describe('a stories run’s clip, published (StoryX)', () => {
   it('is refused for a platform that publishes no story, before anything is claimed', async () => {
     expect(await publishTo(who, youtubeAccount, clip(), delivery(), NOW)).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.noStories' });
     expect(publications()).toEqual([]);
+  });
+
+  it('goes to the platforms the setup window offers stories on, and those alone', () => {
+    expect(Object.keys(STORY_CHANNELS).sort()).toEqual([...STORY_PLATFORMS].sort());
   });
 
   it('is refused for a platform whose story nobody chose', async () => {

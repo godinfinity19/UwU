@@ -26,6 +26,9 @@ export const STORY_COUNTS: readonly number[] = Array.from({ length: STORY_COUNT_
 /** A highlight's length exactly, and the most a passage's part runs, in seconds. */
 export const STORY_SECONDS = 30;
 
+/** The platforms a stories run's clips are published on, as stories: the story channels' (`lib/publishing/channels/stories.ts`). */
+export const STORY_PLATFORMS = ['facebook', 'instagram'] as const;
+
 export function isStoryStyle(value: unknown): value is StoryStyle {
   return typeof value === 'string' && (STORY_STYLES as readonly string[]).includes(value);
 }
