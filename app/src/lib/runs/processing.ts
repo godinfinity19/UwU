@@ -36,8 +36,11 @@ export type ProcessingCounts = {
   readonly active: number;
 };
 
-/** What a run is, as the page draws it: the clips template's run, the media service's server check, or anything else. */
-export type RunKind = 'clips' | 'check' | 'other';
+/**
+ * What a run is, as the page draws it: the clips template's run, the burn of a stories run's hook lines, the media
+ * service's server check, or anything else.
+ */
+export type RunKind = 'clips' | 'hooks' | 'check' | 'other';
 
 /** A moment as a number, or NaN when there is none or it cannot be read. */
 const timeOf = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : Number.NaN);
@@ -106,5 +109,6 @@ export function elapsedSeconds(run: WorkflowRun, nowMs: number): number | null {
 /** What a run is: one of the clips template's own (`clipsInstalls`), the server check that shares its workflow, or another. */
 export function runKind(run: WorkflowRun, clipsInstalls: ReadonlySet<string>): RunKind {
   if (!run.installId || !clipsInstalls.has(run.installId)) return 'other';
+  if (run.hooksOf) return 'hooks';
   return isClipsProgress(run.progress) ? 'clips' : 'check';
 }

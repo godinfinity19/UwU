@@ -41,6 +41,21 @@ describe('fakeClient', () => {
     expect(await countOf(runs().from('runs').insert([{ id: 'c' }, { id: 'd' }], ASKED))).toBe(2)
   })
 
+  it('reads a JSON column\'s member as text with ->>, as PostgREST hands it over, and refuses ->> before a last step', async () => {
+    const db = fakeDatabase()
+    db.tables.runs = [
+      { id: 'a', request: { hooksOf: 'r1', written: 2 } },
+      { id: 'b', request: { hooksOf: 'r2' } },
+      { id: 'c', request: null },
+    ]
+    const client = fakeClient(db, 'admin')
+    const idsOf = async (query: FakeQuery): Promise<unknown> => ((await query) as { data: { id: string }[] }).data.map((row) => row.id)
+    expect(await idsOf(client.from('runs').select('id').eq('request->>hooksOf', 'r1'))).toEqual(['a'])
+    expect(await idsOf(client.from('runs').select('id').eq('request->>written', '2'))).toEqual(['a'])
+    expect(await idsOf(client.from('runs').select('id').eq('request->>hooksOf', 'none'))).toEqual([])
+    await expect(idsOf(client.from('runs').select('id').eq('request->>hooksOf->x', 'r1'))).rejects.toThrow('last step')
+  })
+
   it('counts the rows an upsert wrote, which leaves out the duplicates it was told to ignore', async () => {
     const both = [{ id: 'a', status: 'running' }, { id: 'c', status: 'queued' }]
 

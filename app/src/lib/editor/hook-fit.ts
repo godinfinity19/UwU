@@ -78,6 +78,19 @@ function writtenIn(line: string, language: HookLanguage): boolean {
 }
 
 /**
+ * A line as it is about to be burned, or null for one the room never burns: no words left once what the picture
+ * cannot draw is gone, an address, a word of the room's never list, or longer than a hook may be. A burn takes the
+ * line a page hands back, so what the writer's job already checked is checked again here, where a person's
+ * client cannot skip it; the checks that need the story's words (`fitHook`) stayed with the writer.
+ */
+export function burnableHook(raw: unknown): string | null {
+  const text = asText(raw);
+  if (LINK.test(text)) return null;
+  const line = drawn(text);
+  return line !== '' && line.length <= HOOK.max && !neverWord(line) ? line : null;
+}
+
+/**
  * The writer's line, fit or refused. `said` is everything said in the story: a charged word is fit only when the
  * story says it too.
  */

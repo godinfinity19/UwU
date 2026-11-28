@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { editorFail, editorOk, type EditorAsk, type EditorError, type EditorModel } from './port';
-import { HOOK, HOOK_RULES_VERSION, plainHook, writeStoryHook, type StoryPlace } from './story-hook';
+import { burnableHook, HOOK, HOOK_RULES_VERSION, plainHook, writeStoryHook, type StoryPlace } from './story-hook';
 
 type Scripted = EditorModel & { readonly asks: EditorAsk[] };
 
@@ -193,6 +193,15 @@ describe('writeStoryHook', () => {
     const result = await writeStoryHook(deaf, { clip: { bytes: STORY.bytes }, place: PART });
     expect(result.ok ? null : result.error.kind).toBe('malformed');
     expect(deaf.asks).toHaveLength(0);
+  });
+});
+
+describe('burnableHook', () => {
+  it('takes a line as the picture will draw it, and refuses one the room would never burn', () => {
+    expect(burnableHook(' «ساب شغله 😢 في يوم واحد» ')).toBe('ساب شغله في يوم واحد');
+    for (const refused of ['', '   ', 'سبت الشغل '.repeat(8), 'this is bullshit', 'شوف www.example.com', 7, null]) {
+      expect(burnableHook(refused)).toBeNull();
+    }
   });
 });
 

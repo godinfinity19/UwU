@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { decodeEngineError } from '@/lib/engines/error-codec';
 import { progressViewOf } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
+import { readHooksRequest } from '@/lib/templates/content-repost/hooks';
 import { readRunRequest } from '@/lib/templates/content-repost/request';
 import {
   engineConnectionSchema,
@@ -152,6 +153,8 @@ export const mapRun = mapWith(
     progress: progressViewOf(r.status) ? readRunProgress(r.progress) : null,
     // a request that cannot be read never costs the page its run: the run is then named by when it was sent
     request: readRunRequest(r.request),
+    // a burn of a stories run's hook lines says which run it burns: it is that run's, never a video of its own
+    hooksOf: readHooksRequest(r.request)?.hooksOf ?? null,
   }),
   workflowRunSchema satisfies z.ZodType<WorkflowRun>,
 );

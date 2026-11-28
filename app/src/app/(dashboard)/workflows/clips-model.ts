@@ -132,11 +132,12 @@ export function clipsInstallIds(installs: readonly WorkflowInstall[]): ReadonlyS
 /**
  * The module's videos: the clips runs of its installs, newest first, a run not yet started placed by when it was
  * written, fifty at most. A server check goes through the same engine workflow and is linked to the same
- * install; its stages tell it apart (`isClipsProgress`), and it is left out.
+ * install; its stages tell it apart (`isClipsProgress`), and it is left out. So is a burn of a stories run's hook
+ * lines, by its request from the moment it is kept, before its first report could tell it apart.
  */
 export function clipsLibrary(runs: readonly WorkflowRun[], installIds: ReadonlySet<string>): WorkflowRun[] {
   return runs
-    .filter((run) => run.installId !== null && installIds.has(run.installId) && isClipsProgress(run.progress))
+    .filter((run) => run.installId !== null && installIds.has(run.installId) && !run.hooksOf && isClipsProgress(run.progress))
     .sort((a, b) => startOf(b) - startOf(a))
     .slice(0, LIBRARY_MAX);
 }
@@ -321,6 +322,10 @@ const PLAIN_WORDS: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['voice-off', 'clips.why.voice-off'],
   ['interrupted', 'clips.why.interrupted'],
   ['no-clips', 'clips.why.no-clips'],
+  // a burn of a stories run's hook lines (`kinds/hooks.py`, ADR-141 #3)
+  ['not-stories', 'clips.why.not-stories'],
+  ['source-gone', 'clips.why.source-gone'],
+  ['bad-lines', 'clips.why.bad-lines'],
   ['unexpected', 'clips.why.unexpected'],
   ['unknown-layout', 'clips.why.unexpected'],
 ]);
@@ -376,10 +381,16 @@ export type ClipFiles = { readonly poster: string; readonly watch: string; reado
 /**
  * A finished clip's poster, the clip itself, the clip as a download, and its small copy, the one the page plays
  * (`app/api/clips/[run]/[name]`). Only a clip whose run kept a small copy has one to ask for (`Clip.preview`).
+ * `version` names the burn of hook lines whose stories the route now serves under the same names (ADR-141 #3): it
+ * changes every address, so a browser never shows a copy it kept from before; the route reads nothing of it.
  */
-export function clipFiles(runId: string, n: number): ClipFiles {
+export function clipFiles(runId: string, n: number, version: string | null = null): ClipFiles {
   const base = `/api/clips/${encodeURIComponent(runId)}/clip-${n}`;
-  return { poster: `${base}.jpg`, watch: `${base}.mp4`, download: `${base}.mp4?download=1`, preview: `${base}-preview.mp4` };
+  const at = (suffix: string, ...more: string[]): string => {
+    const query = [version ? `v=${encodeURIComponent(version)}` : '', ...more].filter(Boolean).join('&');
+    return `${base}${suffix}${query ? `?${query}` : ''}`;
+  };
+  return { poster: at('.jpg'), watch: at('.mp4'), download: at('.mp4', 'download=1'), preview: at('-preview.mp4') };
 }
 
 /**

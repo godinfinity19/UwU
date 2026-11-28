@@ -6,7 +6,7 @@ import { fitHook, HOOK, type HookHolding, type HookLanguage } from './hook-fit';
 import { editorFail, editorOk, type EditorModel, type EditorResult, type EditorUsage, type JsonSchema } from './port';
 import type { WrittenBy } from './words';
 
-export { HOOK, HOOK_LANGUAGES, type HookHolding, type HookLanguage } from './hook-fit';
+export { burnableHook, HOOK, HOOK_LANGUAGES, type HookHolding, type HookLanguage } from './hook-fit';
 
 /**
  * ── A story's hook line, written by the editor (ADR-141 #3) ──────────────────

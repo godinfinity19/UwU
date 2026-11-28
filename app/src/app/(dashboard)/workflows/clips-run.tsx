@@ -22,7 +22,8 @@ import { Modal } from '@/components/ui/Modal';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
 
 import { ClipVideo } from './clip-video';
-import type { ClipsRunView } from './clips-actions';
+import type { ClipsRunView, HooksView } from './clips-actions';
+import { HookStories } from './clips-hooks';
 import { curedBySetUp, failureOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
 import { ClipWent, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
@@ -87,7 +88,7 @@ export function RunOutcome({
     <div className="flex flex-col gap-4">
       {view.status === 'succeeded' ? (
         // a clip left out keeps its place in the gallery, so it is not listed again under it
-        <ClipsMade runId={runId} clips={view.clips} dropped={view.dropped} format={view.format} madeAsAsked={view.madeAsAsked} />
+        <ClipsMade runId={runId} clips={view.clips} dropped={view.dropped} format={view.format} madeAsAsked={view.madeAsAsked} hooks={view.hooks} reload={onAgain} />
       ) : view.status === 'failed' ? (
         <ClipsStopped view={view} progress={progress} />
       ) : progress ? (
@@ -153,17 +154,24 @@ function ClipsMade({
   dropped,
   format,
   madeAsAsked,
+  hooks,
+  reload,
 }: {
   runId: string;
   clips: readonly Clip[];
   dropped: readonly DroppedClip[];
   format: RunFormat;
   madeAsAsked: boolean;
+  /** a stories run's newest burn of its hook lines (ADR-141 #3): its stories are the ones shown once it succeeded */
+  hooks: HooksView | null;
+  /** read the run again: a burn at work is followed this way */
+  reload: () => void;
 }) {
   const t = useT();
   const countId = useId();
   const publishing = useRunPublishing(runId);
   const stories = format === 'stories';
+  const version = hooks?.shown ?? null;
   // the clips route serves clip-1 to clip-9; a number outside them has no file to show
   const shown = clips.filter((clip) => isClipNumber(clip.n));
   if (shown.length === 0 && dropped.length === 0) return <p className="text-body text-ink-600">{t('clips.run.none')}</p>;
@@ -176,7 +184,12 @@ function ClipsMade({
         <p id={countId} className="eyebrow">
           {shown.length === 0 ? t('clips.run.none') : t(stories ? 'clips.run.storyCount' : 'clips.run.count', { n: shown.length })}
         </p>
-        {stories && madeAsAsked && shown.length > 0 ? <PublishStories runId={runId} clips={shown} publishing={publishing} /> : null}
+        {stories && madeAsAsked && shown.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <HookStories runId={runId} stories={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
+            <PublishStories runId={runId} clips={shown} publishing={publishing} version={version} />
+          </div>
+        ) : null}
       </div>
       {stories && !madeAsAsked ? (
         <p className="sheet-note mt-2 flex items-start gap-2 px-3.5 py-3 text-body text-ink-700">
@@ -187,7 +200,16 @@ function ClipsMade({
       <ul aria-labelledby={countId} className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-3">
         {slots.map((slot) =>
           slot.clip ? (
-            <ClipCard key={`clip-${slot.n}`} runId={runId} clip={slot.clip} publishing={publishing} story={stories} publishable={!stories || madeAsAsked} total={shown.length} />
+            <ClipCard
+              key={`clip-${slot.n}`}
+              runId={runId}
+              clip={slot.clip}
+              publishing={publishing}
+              story={stories}
+              publishable={!stories || madeAsAsked}
+              total={shown.length}
+              version={version}
+            />
           ) : slot.dropped ? (
             <LeftOut key={`left-${slot.n}`} clip={slot.dropped} />
           ) : null,
@@ -216,6 +238,7 @@ function ClipCard({
   story = false,
   publishable = true,
   total,
+  version = null,
 }: {
   runId: string;
   clip: Clip;
@@ -224,6 +247,8 @@ function ClipCard({
   publishable?: boolean;
   /** how many the run made: a story's window shows where this one stands among them */
   total: number;
+  /** the burn of hook lines whose stories are shown, so a browser never plays the copy it kept from before (ADR-141 #3) */
+  version?: string | null;
 }) {
   const t = useT();
   const [covers, onCovers] = useClipCovers(runId, clip.n);
@@ -238,7 +263,7 @@ function ClipCard({
   const [notes, setNotes] = useState(false);
   /** the step the publish window is open on; null while it is closed */
   const [publish, setPublish] = useState<StepId | null>(null);
-  const file = files(runId, clip.n);
+  const file = files(runId, clip.n, version);
   const { state } = publishing;
   const accounts = state ? (story ? storyAccountsOf(draftAccountsOf(state, clip.seconds), clip.seconds) : draftAccountsOf(state, clip.seconds)) : [];
   // the accounts chosen in the setup window, kept with the run (ADR-114 #9)

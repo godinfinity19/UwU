@@ -63,6 +63,7 @@ const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<C
   dropped: [],
   format: 'clips',
   madeAsAsked: true,
+  hooks: null,
   ...rest,
 });
 
@@ -299,16 +300,38 @@ function previewEditor(connected: boolean): NonNullable<ClipsSource['editor']> {
   };
 }
 
+/**
+ * The stories run's hook lines (ADR-141 #3): each story's line is written after a moment, the even ones left to the
+ * plain line, and the burn is started after another; the run then reads as burned, so the gallery's line and its
+ * "Write the hooks again" can be seen.
+ */
+function previewHooks(onBurn: () => void): NonNullable<ClipsSource['hooks']> {
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
+  return {
+    write: async (_runId, story) => soon(ok({ n: story, hook: story % 2 === 1 ? 'سنة كاملة في البودكاست، وده اللي اتعلمته' : null, language: 'ar' as const, held: null, writer: true })),
+    burn: async () => {
+      onBurn();
+      return soon(ok({ hooksRunId: 'b0000000-0000-4000-8000-000000000016' }));
+    },
+  };
+}
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
+  let burned = false;
   return {
     editor: previewEditor(writerReady),
+    hooks: previewHooks(() => {
+      burned = true;
+    }),
     ready: async () => true,
     read: async (runId) => {
       reads += 1;
-      return answerFor(runId, reads);
+      const answer = answerFor(runId, reads);
+      if (runId !== STORIES || !burned || !answer.ok) return answer;
+      return ok({ ...answer.value, hooks: { status: 'succeeded' as const, progress: null, error: null, shown: 'b0000000-0000-4000-8000-000000000016' } });
     },
-    files: (runId, n) => ({ ...clipFiles(runId, n), poster: STILL, preview: MOVING }),
+    files: (runId, n, version) => ({ ...clipFiles(runId, n, version), poster: STILL, preview: MOVING }),
     publishing: {
       read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
       // each account answers after a moment, as a platform does, so the window's sending is seen as it goes; the

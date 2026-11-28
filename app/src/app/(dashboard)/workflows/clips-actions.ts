@@ -9,14 +9,13 @@ import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/m
 import { readRunProgress } from '@/lib/progress/schema';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import { TEMPLATE_REGISTRY } from '@/lib/templates/catalog';
 import {
   askAboutRun,
   askToStart,
+  CLIPS_STATUSES,
   hasRunWorkflow,
   RUN_WORKFLOW_ID,
-  RUN_WORKFLOW_NAME,
   setRunKey,
   type ClipsStatus,
   type Door,
@@ -35,7 +34,8 @@ import type { WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
 import { engineFailure, reachConnection, session, type Session } from '../engines/access';
 
-import { CLIPS_TEMPLATE, doorFailure, findClipsRun, openDoor, readerSession, requireRunWorkflow } from './clips-access';
+import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, openDoor, readerSession, requireRunWorkflow, type Reader } from './clips-access';
+import { keepRun, type InstallRef } from './keep-run';
 
 /**
  * ── Clips by hand: the content-repost template tried from the dashboard ────
@@ -83,9 +83,19 @@ export type ClipsRunView = {
   format: RunFormat;
   /** false only for a stories run whose server, older than stories, made clips: those are not published as stories */
   madeAsAsked: boolean;
+  /** a stories run's newest burn of its hook lines (ADR-141 #3); null for any other run and one never burned */
+  hooks: HooksView | null;
 };
 
-type InstallRef = Pick<WorkflowInstallRow, 'id' | 'connection_id'>;
+/** Where a stories run's newest burn of its hook lines is, as the gallery draws it. */
+export type HooksView = {
+  status: ClipsStatus;
+  /** the burn's kept progress while it waits or runs; null once it ended */
+  progress: unknown | null;
+  error: string | null;
+  /** the burn whose stories are shown and published, by its row: the page adds it to a story's address, so a browser never plays the one it kept before */
+  shown: string | null;
+};
 
 /**
  * Whether clips can be made on one connection: an n8n engine that holds the run workflow the media add-on
@@ -304,47 +314,6 @@ async function meantAccounts(orgId: string, named: unknown): Promise<string[] | 
 }
 
 /**
- * The run the engine started, kept for this organization with what it was asked to do. Its own first report
- * can reach us before the engine's answer does (the media service reports the moment it accepts a run): then
- * that report's row is this run, its id is the answer, and it is given its request. A request that cannot be
- * written there is logged and costs the run nothing but its name.
- */
-async function keepRun(s: Session, install: InstallRef, engineRunId: string, request: RunRequest): Promise<Pick<WorkflowRunRow, 'id'> | Failure> {
-  const now = new Date().toISOString();
-  const id = crypto.randomUUID();
-  const db = createSupabaseAdminClient();
-  const { error } = await db.from('workflow_runs').insert({
-    id,
-    org_id: s.orgId,
-    connection_id: install.connection_id,
-    install_id: install.id,
-    engine_run_id: engineRunId,
-    engine_workflow_id: RUN_WORKFLOW_ID,
-    workflow_name: RUN_WORKFLOW_NAME,
-    status: 'running',
-    started_at: now,
-    synced_at: now,
-    request,
-  });
-  if (!error) return { id };
-  if (error.code !== UNIQUE_VIOLATION) return saveFailed(error);
-
-  const { data: stored, error: storedError } = await s.supabase
-    .from('workflow_runs')
-    .select('id')
-    .eq('org_id', s.orgId)
-    .eq('connection_id', install.connection_id)
-    .eq('engine_run_id', engineRunId)
-    .maybeSingle();
-  if (storedError) return readFailed('clips start', 'workflow_runs', storedError);
-  if (!stored) return saveFailed(error);
-
-  const { error: requestError } = await db.from('workflow_runs').update({ request }).eq('org_id', s.orgId).eq('id', stored.id);
-  if (requestError) console.error('[clips] keeping what a run was asked to do failed:', requestError.code ?? '', requestError.message);
-  return stored;
-}
-
-/**
  * Where a run of this template is now, and once it has ended, its clips: asked of the engine, and kept on the
  * run when its status, error or end changed. Any member may look; only a role that may sync runs keeps what
  * the engine said (`runs.sync`, as a sync asks), and a viewer reads it without a write.
@@ -379,7 +348,36 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
     format,
     // a server older than stories says nothing of what it made, and makes clips
     madeAsAsked: (view.value.format ?? 'clips') === format,
+    hooks: format === 'stories' ? await hooksView(s, run, opened.door) : null,
   });
+}
+
+/** A status a burn's row keeps, as the page reads a run's: one it has no word for ended. */
+function burnStatus(status: string): ClipsStatus {
+  return (CLIPS_STATUSES as readonly string[]).includes(status) ? (status as ClipsStatus) : 'failed';
+}
+
+/**
+ * A stories run's newest burn of its hook lines (ADR-141 #3), or null for a run never burned and for burns that
+ * cannot be read (the stories are then shown as they were made). A burn still in the queue is asked of the engine
+ * and kept like any run; an ended one is read from its row. `shown` is the burn whose stories the page shows.
+ */
+async function hooksView(s: Reader, run: WorkflowRunRow, door: Door): Promise<HooksView | null> {
+  const burns = await findBurns(s, run);
+  if (isFailure(burns) || !burns.latest) return null;
+  const { latest, done } = burns;
+  if (!isInQueue(latest.status)) {
+    return { status: burnStatus(latest.status), progress: null, error: latest.error ? oneLine(latest.error) : null, shown: done?.id ?? null };
+  }
+  const asked = await askAboutRun(door, latest.engine_run_id);
+  if (!asked.ok) return { status: burnStatus(latest.status), progress: readRunProgress(latest.progress), error: null, shown: done?.id ?? null };
+  const progress = s.mayKeep ? await keepRunView(s.orgId, latest, asked.value) : foldedProgress(latest, asked.value, new Date().toISOString()).progress;
+  return {
+    status: asked.value.status,
+    progress: progressViewOf(asked.value.status) ? progress : null,
+    error: asked.value.error === null ? null : oneLine(asked.value.error),
+    shown: asked.value.status === 'succeeded' ? latest.id : (done?.id ?? null),
+  };
 }
 
 /** Two moments as the same instant: Postgres writes `+00:00` where the engine writes `Z`. */

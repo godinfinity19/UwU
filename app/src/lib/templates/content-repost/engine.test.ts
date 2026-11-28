@@ -9,6 +9,7 @@ import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
 import {
   askAboutRun,
   askForClip,
+  askToBurn,
   askToStart,
   clipTypeOf,
   hasRunWorkflow,
@@ -279,6 +280,32 @@ describe('askToStart', () => {
 
     respond(() => json({ message: 'The requested webhook "POST uwu/content-repost" is not registered.' }, 404));
     expect(await askToStart(door, VIDEO, MAX)).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
+  });
+});
+
+describe('askToBurn', () => {
+  const LINES = [
+    { n: 1, hook: 'ساب شغله في يوم واحد', destination: 'التكملة في الستوري الجاية' },
+    { n: 2, hook: '', destination: 'الحلقة كاملة على القناة' },
+  ];
+
+  it('knocks on the start door for a hooks run of a stories run, with a token for a run and no key', async () => {
+    respond(() => json({ runId: '43' }, 202));
+    expect(await askToBurn(door, '42', LINES)).toEqual({ ok: true, value: { runId: '43' } });
+    expect(calls[0]?.url).toBe(doorUrl('Run requested'));
+    expect(bodyOf(calls[0])).toEqual({ kind: 'hooks', input: { of: '42', lines: LINES } });
+    expect(tokenOf(calls[0]).sub).toBe('run');
+    expectNoKey(calls[0]);
+    // the run workflow hands a request's kind and input on as they came: no step of it changes for a new kind
+    const start = runDocument.nodes.find((node) => node.name === 'Start the run');
+    expect(JSON.stringify(start?.parameters)).toContain('kind: $json.body.kind');
+  });
+
+  it('sends nothing for a run id the media service would not take, nor for no line at all', async () => {
+    respond(() => json({ runId: '43' }, 202));
+    expect((await askToBurn(door, '../42', LINES)).ok).toBe(false);
+    expect((await askToBurn(door, '42', [])).ok).toBe(false);
+    expect(calls).toHaveLength(0);
   });
 });
 

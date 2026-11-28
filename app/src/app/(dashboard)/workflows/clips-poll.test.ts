@@ -6,7 +6,7 @@ import type { ClipsRunView } from './clips-actions';
 import type { ClipsAnswer } from './clips-model';
 import { followClipsRun, type ClipsPollDeps } from './clips-poll';
 
-const view = (status: ClipsRunView['status']): ClipsRunView => ({ status, progress: null, error: null, clips: [], dropped: [], format: 'clips', madeAsAsked: true });
+const view = (status: ClipsRunView['status']): ClipsRunView => ({ status, progress: null, error: null, clips: [], dropped: [], format: 'clips', madeAsAsked: true, hooks: null });
 const RUNNING = ok(view('running'));
 const SUCCEEDED = ok(view('succeeded'));
 const FAILED = ok(view('failed'));

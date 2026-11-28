@@ -7,6 +7,7 @@ import { decryptSecret } from '@/lib/crypto/encryption';
 import type { EngineError } from '@/lib/engines';
 import { readRunProgress } from '@/lib/progress/schema';
 import { hasRunWorkflow, type Door } from '@/lib/templates/content-repost/engine';
+import { burnsOf, type Burns } from '@/lib/templates/content-repost/hooks';
 import { readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request';
 import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
 import { oneLine } from '@/lib/text';
@@ -73,6 +74,36 @@ export async function findClipsRun(s: Session, runId: unknown): Promise<Workflow
     .maybeSingle();
   if (installError) return readFailed('clips', 'workflow_installs', installError);
   return install ? run : fail('clips.err.notFound');
+}
+
+/** The most burns of one stories run read: one a time, each started by a person's press. */
+const BURNS_READ = 50;
+
+/**
+ * The burns of a stories run's hook lines (ADR-141 #3): the newest, and the newest whose stories are there to be
+ * shown and published (`hooks.ts`). One read through the person's own client, by the run each burn names in its
+ * request, on the run's own connection.
+ */
+export async function findBurns(s: Session, run: Pick<WorkflowRunRow, 'id' | 'connection_id'>): Promise<Burns<WorkflowRunRow> | Failure> {
+  const { data, error } = await s.supabase
+    .from('workflow_runs')
+    .select('*')
+    .eq('org_id', s.orgId)
+    .eq('connection_id', run.connection_id)
+    .eq('request->>hooksOf', run.id)
+    .limit(BURNS_READ);
+  if (error) return readFailed('clips', 'workflow_runs', error);
+  return burnsOf(data ?? [], run.id);
+}
+
+/**
+ * The engine's id for the run whose files a run's stories are: its newest burn that succeeded, or the run itself.
+ * A burn that cannot be read leaves the stories as they were made, and the server's log says why.
+ */
+export async function filesRunOf(s: Session, run: WorkflowRunRow): Promise<string> {
+  const burns = await findBurns(s, run);
+  if (isFailure(burns)) return run.engine_run_id;
+  return burns.done?.engine_run_id ?? run.engine_run_id;
 }
 
 /**

@@ -134,14 +134,24 @@ function likePattern(pattern: string): RegExp {
   return new RegExp(`^${source}$`, 'i')
 }
 
+/** A JSON value as PostgREST's `->>` hands it over: text as it is, a number or a boolean as its text, an object as its JSON. */
+function asText(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
 /**
- * A column, or a path into a JSON column (`progress->seq`) read as PostgREST reads `->`: a step into a value that
- * is not an object is null. `->>` (the value as text) is not modelled, so it fails loudly instead of matching nothing.
+ * A column, or a path into a JSON column read as PostgREST reads it: `progress->seq` a JSON value, and a last step
+ * written `->>` (`request->>hooksOf`) that value as text. A step into a value that is not an object is null. `->>`
+ * anywhere but the last step is not modelled, so it fails loudly instead of matching nothing.
  */
 function cellOf(row: Row, column: string): unknown {
-  if (column.includes('->>')) throw new Error(`fake-supabase reads JSON paths with -> only: ${column}`)
-  const [name = '', ...keys] = column.split('->')
-  return keys.reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Row)[key] : undefined), row[name])
+  const [path = '', last] = column.split('->>')
+  if (column.split('->>').length > 2 || (last !== undefined && last.includes('->'))) throw new Error(`fake-supabase reads ->> as a JSON path's last step only: ${column}`)
+  const [name = '', ...keys] = path.split('->')
+  const value = keys.reduce<unknown>((cell, key) => (typeof cell === 'object' && cell !== null ? (cell as Row)[key] : undefined), row[name])
+  if (last === undefined) return value
+  return asText(typeof value === 'object' && value !== null ? (value as Row)[last] : undefined)
 }
 
 function matches(row: Row, filters: RecordedQuery['filters']): boolean {
