@@ -24,7 +24,7 @@ import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { ClipVideo } from './clip-video';
 import type { ClipsRunView, HooksView } from './clips-actions';
 import { HookStories } from './clips-hooks';
-import { curedBySetUp, failureOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
+import { curedBySetUp, failureOf, galleryOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
 import { ClipWent, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
@@ -170,7 +170,8 @@ function ClipsMade({
   const t = useT();
   const countId = useId();
   const publishing = useRunPublishing(runId);
-  const stories = format === 'stories';
+  // named by what the server made: a server older than stories makes clips of a stories run (BUG-43)
+  const { stories, publishable, cameAsClips } = galleryOf(format, madeAsAsked);
   const version = hooks?.shown ?? null;
   // the clips route serves clip-1 to clip-9; a number outside them has no file to show
   const shown = clips.filter((clip) => isClipNumber(clip.n));
@@ -184,14 +185,14 @@ function ClipsMade({
         <p id={countId} className="eyebrow">
           {shown.length === 0 ? t('clips.run.none') : t(stories ? 'clips.run.storyCount' : 'clips.run.count', { n: shown.length })}
         </p>
-        {stories && madeAsAsked && shown.length > 0 ? (
+        {stories && shown.length > 0 ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <HookStories runId={runId} stories={shown.map((clip) => clip.n)} hooks={hooks} reload={reload} />
             <PublishStories runId={runId} clips={shown} publishing={publishing} version={version} />
           </div>
         ) : null}
       </div>
-      {stories && !madeAsAsked ? (
+      {cameAsClips ? (
         <p className="sheet-note mt-2 flex items-start gap-2 px-3.5 py-3 text-body text-ink-700">
           <Icon name="info" size={14} className="mt-[3px] shrink-0 text-ink-500" />
           {t('clips.story.asClips')}
@@ -206,7 +207,7 @@ function ClipsMade({
               clip={slot.clip}
               publishing={publishing}
               story={stories}
-              publishable={!stories || madeAsAsked}
+              publishable={publishable}
               total={shown.length}
               version={version}
             />

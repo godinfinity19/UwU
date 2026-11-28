@@ -23,6 +23,7 @@ import {
   clipsLibrary,
   curedBySetUp,
   failureOf,
+  galleryOf,
   hear,
   isClipNumber,
   isSetUp,
@@ -512,6 +513,21 @@ describe('a failed run’s error', () => {
     expect(failureOf(': ')).toEqual({ stage: null, word: null });
     expect(failureOf('  ')).toEqual({ stage: null, word: null });
     expect(failureOf(null)).toEqual({ stage: null, word: null });
+  });
+});
+
+describe('what a run’s gallery calls what it made', () => {
+  it('names a stories run’s stories stories, and publishes them as stories', () => {
+    expect(galleryOf('stories', true)).toEqual({ stories: true, publishable: true, cameAsClips: false });
+  });
+
+  it('names what a server older than stories made clips, as they are, and offers none of them to publish', () => {
+    // asked for eight stories in a passage, a server on media 0.3.1 made two clips of 60 and 77 seconds (BUG-43)
+    expect(galleryOf('stories', false)).toEqual({ stories: false, publishable: false, cameAsClips: true });
+  });
+
+  it('names a clips run’s clips clips', () => {
+    expect(galleryOf('clips', true)).toEqual({ stories: false, publishable: true, cameAsClips: false });
   });
 });
 

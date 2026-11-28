@@ -12409,3 +12409,50 @@ entries:
       The status line through "Writing the hook for story 2 of 8" and "Each story carries its hook now", the button
       then "Write the hooks again", the page 375 wide at 375, no console error.
 ```
+
+## 2026-11-28 · claude/storyx · A stories run's gallery names what the server made, then production
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Read the owner's stories run on production, read only, before touching anything.
+    why: >-
+      He asked for eight stories in a row and got two of 60 and 77 seconds; the run's own record says which server
+      made it and how, so the cause is read there instead of guessed.
+    evidence: >-
+      workflow_runs 4caa0412-6b42-4ce6-91d6-6e9d40e73709 asked format stories, style passage, count 8; its stages
+      expected fetch 45, three clips of fifteen, the old plan; two clips came back, each the length of a clip.
+  - kind: decision
+    what: >-
+      Placed the cause in two parts, the server's version and our gallery's words, and fixed only ours here.
+    why: >-
+      Customer zero's server runs media 0.3.1, which reads a stories request as clips and puts a count over five back
+      to three; installing 0.5.0 there needs the server door, which only the owner can open. The gallery naming those
+      clips stories was our code and made the result look like the opposite of what was agreed.
+    evidence: >-
+      kinds/clips.py in 0.3.1 (count over MOST_CLIPS falls back to DEFAULT_COUNT); OWNER_TASKS d-41; ISSUES BUG-43.
+  - kind: decision
+    what: >-
+      Decided what the gallery calls its clips in one function, galleryOf, read by its heading, its cards and its tools.
+    why: >-
+      The heading, the cards, publishing and the hooks each tested the asked format on their own, and one of them was
+      left on the asked format; one decision read everywhere cannot drift that way.
+    evidence: >-
+      clips-model.ts (galleryOf), clips-run.tsx (ClipsMade), three tests written red first in clips-model.test.ts.
+  - kind: mistake
+    what: >-
+      Had named the gallery by what was asked rather than by what was made, with madeAsAsked in the same component.
+    why: >-
+      The old-server case was written and given its note and a closed publish button, but the count and the cards kept
+      reading the request, so the owner saw two minute-long clips called stories (ME-193).
+    evidence: >-
+      clips-run.tsx before this change (stories derived from format alone); the owner's report of 2026-11-28.
+  - kind: measurement
+    what: >-
+      The app's suite passed with 2024 tests in 194 files; typecheck and lint passed.
+    why: >-
+      A change to what the gallery shows is held by the model's tests and must not break any other page's.
+    evidence: >-
+      npx vitest run, npm run typecheck and npm run lint in app/.
+```

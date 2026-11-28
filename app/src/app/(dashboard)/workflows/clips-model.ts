@@ -6,7 +6,7 @@ import { stageName } from '@/lib/progress/words';
 import type { TemplateId } from '@/lib/templates/catalog';
 import type { ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { CLIPS_STAGES, isClipsProgress } from '@/lib/templates/content-repost/stages';
-import type { StoryStyle } from '@/lib/templates/content-repost/stories';
+import type { RunFormat, StoryStyle } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
@@ -377,6 +377,17 @@ export function isClipNumber(n: number): boolean {
 }
 
 export type ClipFiles = { readonly poster: string; readonly watch: string; readonly download: string; readonly preview: string };
+
+/**
+ * What a run's gallery calls what it made, by what the server made and not only by what was asked: a stories run's
+ * stories are stories, published as stories; what a server older than stories made of a stories run is clips, named
+ * so, with a note that says why, and none of them is offered to publish, since a stories run publishes stories alone
+ * (ADR-141, `BUG-43`: eight stories asked, two clips of a minute and more made, and both were named stories).
+ */
+export function galleryOf(format: RunFormat, madeAsAsked: boolean): { readonly stories: boolean; readonly publishable: boolean; readonly cameAsClips: boolean } {
+  const asked = format === 'stories';
+  return { stories: asked && madeAsAsked, publishable: !asked || madeAsAsked, cameAsClips: asked && !madeAsAsked };
+}
 
 /**
  * A finished clip's poster, the clip itself, the clip as a download, and its small copy, the one the page plays
