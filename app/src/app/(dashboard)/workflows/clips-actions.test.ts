@@ -489,7 +489,8 @@ describe('startClips', () => {
 
     // told nothing else: the sharpest picture and three clips, as before the choices existed
     expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 });
-    const [insert, ...more] = writes();
+    // the run is kept once; the source lists' mark has its own test
+    const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos');
     expect(more).toEqual([]);
     expect(insert).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'insert' });
     const values = insert?.values as Row;
@@ -581,9 +582,9 @@ describe('startClips', () => {
       destinations: [INSTAGRAM, PAGE],
     });
     expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
-    // the accounts were read for this organization, and no other table was written
+    // the accounts were read for this organization, and nothing but the run and the source lists' mark was written
     expect(state.db.queries.find((q) => q.table === 'publishing_accounts')?.filters).toContainEqual(['org_id', 'eq', ORG]);
-    expect(writes().map((q) => q.table)).toEqual(['workflow_runs']);
+    expect(writes().map((q) => q.table)).toEqual(['workflow_runs', 'channel_videos']);
     expectEveryQueryScoped();
   });
 
@@ -596,6 +597,19 @@ describe('startClips', () => {
       expect(state.db.queries.some((q) => q.table === 'publishing_accounts')).toBe(false);
       expect(((writes()[0]?.values as Row).request as Row).destinations).toEqual([]);
     }
+  });
+
+  it('marks the video worked on in this organisation’s source lists, where no run claimed it yet (ADR-139 amendment #3)', async () => {
+    const row = (overrides: Row): Row => ({ id: crypto.randomUUID(), org_id: ORG, video_id: VIDEO, run_id: null, worked_at: null, ...overrides });
+    state.db.tables.channel_videos = [row({}), row({ org_id: OTHER_ORG }), row({ video_id: 'other111111' })];
+    state.engine.askToStart.mockResolvedValue(answer({ runId: '42' }));
+    const started = await startClips(INSTALL, LINK, MINE);
+    expect(started.ok).toBe(true);
+    const [ours, theirs, otherVideo] = state.db.tables.channel_videos;
+    expect(ours).toMatchObject({ run_id: started.ok ? started.value.runId : 'none', worked_at: expect.any(String) });
+    expect(theirs).toMatchObject({ run_id: null });
+    expect(otherVideo).toMatchObject({ run_id: null });
+    expectEveryQueryScoped();
   });
 
   it('starts the run though the video’s public listing cannot be read, and keeps it without a title', async () => {

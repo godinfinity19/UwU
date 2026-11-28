@@ -28,7 +28,7 @@
 export type Row = Record<string, unknown>
 export type ClientKind = 'user' | 'admin'
 /** `not.is` is supabase-js's `not(column, 'is', null)`: the one negation the server code uses */
-const FILTER_TESTS = ['eq', 'neq', 'in', 'is', 'not.is', 'gt', 'lte', 'ilike'] as const
+const FILTER_TESTS = ['eq', 'neq', 'in', 'is', 'not.is', 'gt', 'lt', 'lte', 'ilike'] as const
 export type FilterTest = (typeof FILTER_TESTS)[number]
 const isFilterTest = (operator: string): operator is FilterTest => (FILTER_TESTS as readonly string[]).includes(operator)
 export type Operation = 'select' | 'insert' | 'update' | 'upsert' | 'delete'
@@ -86,6 +86,8 @@ export type FakeQuery = PromiseLike<unknown> & {
   /** only `not(column, 'is', null)`; any other negation fails loudly instead of matching nothing */
   not(column: string, operator: string, value: unknown): FakeQuery
   gt(column: string, value: unknown): FakeQuery
+  /** compared as text, which orders ISO instants written the same way (`toISOString`) */
+  lt(column: string, value: unknown): FakeQuery
   /** compared as text, which orders ISO instants written the same way (`toISOString`) */
   lte(column: string, value: unknown): FakeQuery
   ilike(column: string, pattern: string): FakeQuery
@@ -170,6 +172,8 @@ function matches(row: Row, filters: RecordedQuery['filters']): boolean {
         return cell !== null && cell !== undefined
       case 'gt':
         return cell !== null && cell !== undefined && String(cell) > String(value)
+      case 'lt':
+        return cell !== null && cell !== undefined && String(cell) < String(value)
       case 'lte':
         return cell !== null && cell !== undefined && String(cell) <= String(value)
       case 'ilike':
@@ -297,6 +301,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
           return filter(column, 'not.is', null)
         },
         gt: (column, value) => filter(column, 'gt', value),
+        lt: (column, value) => filter(column, 'lt', value),
         lte: (column, value) => filter(column, 'lte', value),
         ilike: (column, pattern) => filter(column, 'ilike', pattern),
         filter: (column, operator, value) => {
