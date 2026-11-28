@@ -12536,3 +12536,44 @@ entries:
     evidence: >-
       ci.yml and package.json unchanged.
 ```
+
+## 2026-11-28 · claude/storyx · The second deploy stopped on a name quoted in ISSUES.md
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Deploy run 46089755791 on d7ea92d skipped the two test files as meant and stopped on a third Lob match.
+    why: >-
+      The skip's log line printed and neither file was reported; the match was ISSUES.md line 602 in f5ae0c5.
+    evidence: >-
+      gh run view 46089755791 --log-failed (skipping line, detector Lob, file ISSUES.md, commit f5ae0c5).
+  - kind: mistake
+    what: >-
+      Quoted the forty-character test name letter for letter in ISSUES.md while recording that it had recurred.
+    why: >-
+      The guard read Python files only, so it could not see the record; TruffleHog reads every file (ME-194).
+    evidence: >-
+      ISSUES.md ME-192 row as committed in f5ae0c5; the guard, widened, red on ISSUES.md line 602 and green after.
+  - kind: decision
+    what: >-
+      Widened the name guard to every file git tracks or would add, and reworded the line to describe the name.
+    why: >-
+      A guard that reads less than the scanner it stands for lets through exactly what the scanner then stops.
+    evidence: >-
+      tests/test_names.py (repository_files); git grep for the shape over the tracked tree, one line before, none after.
+  - kind: measurement
+    what: >-
+      Searched every line added from aee0d24 to main for the shape before asking the owner anything.
+    why: >-
+      The owner should decide once, on the whole list, not on one match per deploy.
+    evidence: >-
+      git log -p aee0d24..origin/main through an awk match; three places, the two skipped files and f5ae0c5 ISSUES.md.
+  - kind: decision
+    what: >-
+      Asked the owner before adding ISSUES.md to the skip, and dispatched no third deploy.
+    why: >-
+      He chose to skip the two files only; a third file, and a file of records at that, is a new choice that is his.
+    evidence: >-
+      His reply of 2026-11-28; ISSUES INF-15.
+```
