@@ -8,7 +8,9 @@ import { Icon } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
 
 import { SelectField } from './fields';
-import { DEFAULT_GAP, gapMinutesOf, STORY_GAP, type GapDraft } from './story-model';
+import { STORY_GAP } from '@/lib/templates/content-repost/stories';
+
+import { DEFAULT_GAP, gapMinutesOf, type GapDraft } from './story-model';
 
 /**
  * ── The gap between two stories (ADR-141 #5, as ADR-139 #1 draws it) ─────────

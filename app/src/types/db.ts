@@ -218,6 +218,94 @@ export type PublicationRow = {
   published_at: string | null
 }
 
+/** A YouTube channel chosen as full automation's source (0028, PRD-31). */
+export type SourceChannelRow = {
+  id: string
+  org_id: string
+  /** the YouTube publishing account it is read through */
+  account_id: string
+  channel_id: string
+  uploads_playlist: string
+  /** where reading the uploads list stopped; null before the second page and once it is complete */
+  next_page_token: string | null
+  list_complete: boolean
+  first_page_at: string | null
+  /** until when one request holds the right to ask YouTube for the next page */
+  reading_until: string | null
+  websub_secret_ciphertext: string | null
+  websub_lease_until: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ChannelVideoState = 'listed' | 'removed'
+
+/** One video of a source channel, once (0028): what decides whether it is worked on, and the run made of it. */
+export type ChannelVideoRow = {
+  id: string
+  org_id: string
+  source_id: string
+  video_id: string
+  title: string
+  published_at: string
+  /** the publication instant as `toISOString` writes it, `|`, and the id: the list's order as one text */
+  list_key: string
+  seconds: number | null
+  privacy: string | null
+  upload_status: string | null
+  live: string | null
+  eligibility: string | null
+  facts_at: string | null
+  state: ChannelVideoState
+  run_id: string | null
+  worked_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** What full automation does with a source, per install and kind of run (0028, ADR-139). */
+export type AutomationRow = {
+  id: string
+  org_id: string
+  install_id: string
+  source_id: string | null
+  format: 'clips' | 'stories'
+  /** the choices and destinations; untrusted until a schema has read it */
+  settings: unknown
+  enabled: boolean
+  rights_by: string | null
+  rights_at: string | null
+  rights_version: string | null
+  /** when it was last turned on: the videos it works on by itself are the ones published from then */
+  enabled_at: string | null
+  /** the latest time one of its publications was set for, so one timeline runs across videos */
+  last_slot_at: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type AutomationStep = 'start' | 'make' | 'write' | 'burn' | 'schedule' | 'done' | 'failed'
+
+/** One video worked on by one automation, once (0028): its step, its runs, its attempts, and when it moves next. */
+export type AutomationJobRow = {
+  id: string
+  org_id: string
+  automation_id: string
+  video_row_id: string
+  step: AutomationStep
+  run_id: string | null
+  burn_run_id: string | null
+  attempts: number
+  next_at: string
+  /** until when one delivery of the minute holds it */
+  claimed_until: string | null
+  /** our word for why it stopped or waits: a message key, never a platform's or a writer's words */
+  last_error: string | null
+  created_at: string
+  updated_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -241,6 +329,10 @@ export type Database = {
       managed_servers: Table<ManagedServerRow>
       publishing_accounts: Table<PublishingAccountRow>
       publications: Table<PublicationRow>
+      source_channels: Table<SourceChannelRow>
+      channel_videos: Table<ChannelVideoRow>
+      automations: Table<AutomationRow>
+      automation_jobs: Table<AutomationJobRow>
     }
     Views: Record<string, never>
     Functions: {

@@ -28,6 +28,7 @@ import { Empty } from '@/components/ui/States';
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { ScreenArt, StackArt } from './art';
+import { FullStoryXControls } from './full-storyx';
 import { ModeSwap, StoryBars } from './storyx-bands';
 
 /**
@@ -200,9 +201,12 @@ export function AddContent({
   onProcess: (request: ProcessRequest) => void;
   onTour: () => void;
 }) {
+  const { view } = useWorkspace();
+  // the install full automation runs on: the first connection where the workflow is set up
+  const installId = connections.map((connection) => clipsInstallOf(view.data.installs, connection.id)).find((install) => isSetUp(install))?.id ?? null;
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
-      <FullAutomation />
+      <FullAutomation installId={installId} />
       <OneVideo connections={connections} linkField={linkField} onProcess={onProcess} />
       <HowItWorks onTour={onTour} />
     </div>
@@ -210,16 +214,15 @@ export function AddContent({
 }
 
 /**
- * Full automation, in its place and locked: what it will do, and the two controls it will have, drawn as they
- * will stand and offered to nobody. Nothing here takes the focus or a click: it is a picture with its words.
- * On a phone only its name and its sentence are kept, so the link field under it, the one thing that works,
- * is not a screen away.
+ * Full automation and Full StoryX in their place. Full automation of clips is still drawn and locked: its two
+ * controls stand as they will and are offered to nobody. Full StoryX works (ADR-139, ADR-141): its switch, its
+ * channel, its last videos and its settings are the real controls (`full-storyx.tsx`). On a phone only the name and
+ * the sentence of the locked one are kept, so the link field under it is not a screen away.
  */
-function FullAutomation() {
+function FullAutomation({ installId }: { installId: string | null }) {
   const t = useT();
   const titleId = useId();
   const panelId = useId();
-  // Full StoryX stands beside full automation, drawn and locked like it until the owner opens it (ADR-141)
   const [mode, setMode] = useState<RunFormat>('clips');
   const stories = mode === 'stories';
   const features = stories ? STORYX_FEATURES : AUTO_FEATURES;
@@ -239,7 +242,7 @@ function FullAutomation() {
       <div
         role="group"
         aria-labelledby={titleId}
-        aria-disabled="true"
+        aria-disabled={stories ? undefined : 'true'}
         className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-x-7 min-[1400px]:grid-cols-[210px_minmax(0,1fr)_minmax(0,310px)]"
       >
         <StackArt className="hidden w-full lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:block min-[1400px]:row-span-2 min-[1400px]:row-start-1" />
@@ -251,7 +254,7 @@ function FullAutomation() {
                 <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
                   {t(stories ? 'lts.fullstoryx.title' : 'lts.auto.title')}
                 </h2>
-                <TemplateSoonBadge id="content-repost" />
+                {stories ? null : <TemplateSoonBadge id="content-repost" />}
               </div>
             </div>
             <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t(stories ? 'lts.fullstoryx.body' : 'lts.auto.body')}</p>
@@ -284,6 +287,11 @@ function FullAutomation() {
             </li>
           ))}
         </ol>
+        {stories ? (
+          <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
+            <FullStoryXControls installId={installId} />
+          </div>
+        ) : (
         <div className="hidden flex-col gap-4 sm:flex lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sub font-semibold text-ink-900">{t('lts.auto.enable')}</span>
@@ -302,9 +310,10 @@ function FullAutomation() {
           </div>
           <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-600">
             <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            {t(stories ? 'lts.fullstoryx.note' : 'lts.auto.note')}
+            {t('lts.auto.note')}
           </p>
         </div>
+        )}
       </div>
       </div>
     </section>

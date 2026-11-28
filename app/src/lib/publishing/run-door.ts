@@ -31,11 +31,22 @@ export async function openRunDoor(orgId: string, runId: string): Promise<RunDoor
   if (runError) return readFailed('publishing', 'workflow_runs', runError);
   if (!run?.connection_id || !run.engine_run_id) return fail('clips.err.notFound');
 
+  const door = await openConnectionDoor(orgId, run.connection_id);
+  if ('key' in door) return door;
+  return { door, engineRunId: await filesRunOf(orgId, runId, run.connection_id, run.engine_run_id) };
+}
+
+/**
+ * An engine connection's run door, opened with no person present: an n8n engine of this organisation, a webhook
+ * secret to derive the run key from, and its host re-vetted. Full automation starts runs through it (ADR-139).
+ */
+export async function openConnectionDoor(orgId: string, connectionId: string): Promise<Door | Failure> {
+  const admin = createSupabaseAdminClient();
   const { data: connection, error: connectionError } = await admin
     .from('engine_connections')
     .select('engine, base_url, webhook_secret_ciphertext')
     .eq('org_id', orgId)
-    .eq('id', run.connection_id)
+    .eq('id', connectionId)
     .maybeSingle();
   if (connectionError) return readFailed('publishing', 'engine_connections', connectionError);
   if (!connection) return fail('err.notFound');
@@ -46,7 +57,7 @@ export async function openRunDoor(orgId: string, runId: string): Promise<RunDoor
   if (!target.ok) return fail(urlRefusalKey(target.reason));
 
   const runKey = await deriveRunKey(decryptSecret(connection.webhook_secret_ciphertext));
-  return { door: { baseUrl: connection.base_url, runKey }, engineRunId: await filesRunOf(orgId, runId, run.connection_id, run.engine_run_id) };
+  return { baseUrl: connection.base_url, runKey };
 }
 
 /** The most burns of one stories run read, as the clips route reads them (`clips-access.ts`). */

@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
+
+vi.mock('server-only', () => ({}));
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
+const SOURCE = '44444444-4444-4444-8444-444444444444';
+const AUTOMATION = '33333333-3333-4333-8333-333333333333';
+const NOW = Date.parse('2026-11-28T12:00:00.000Z');
+const HOUR = 3600_000;
+
+const state = vi.hoisted(() => ({ list: vi.fn() }));
+const db: { current: FakeDatabase } = { current: fakeDatabase() };
+
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
+vi.mock('./sources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sources')>()), listSource: state.list }));
+
+const { planAutomation, DUE_PER_MINUTE, LOOKS_PER_MINUTE } = await import('./watch');
+
+/**
+ * Full automation's watch at its seam (PRD-31, ADR-139): each minute, the sources of turned-on automations are looked
+ * at when their look is older than six hours; each turned-on automation gets one job per video it should work on (the
+ * channel's newest video it takes, and every one published since it was turned on), never twice; and the due jobs are
+ * named for the queue.
+ */
+
+const video = (id: string, publishedAt: string, overrides: Row = {}): Row => ({
+  id,
+  org_id: ORG,
+  source_id: SOURCE,
+  video_id: id.slice(0, 11).padEnd(11, 'a'),
+  published_at: publishedAt,
+  list_key: `${publishedAt}|${id.slice(0, 11).padEnd(11, 'a')}`,
+  eligibility: 'eligible',
+  state: 'listed',
+  run_id: null,
+  ...overrides,
+});
+
+beforeEach(() => {
+  db.current = fakeDatabase();
+  db.current.unique = { automation_jobs: ['automation_id', 'video_row_id'] };
+  db.current.tables.automations = [{ id: AUTOMATION, org_id: ORG, source_id: SOURCE, enabled: true, enabled_at: '2026-11-28T00:00:00.000Z' }];
+  db.current.tables.source_channels = [{ id: SOURCE, org_id: ORG, first_page_at: new Date(NOW - HOUR).toISOString() }];
+  db.current.tables.channel_videos = [];
+  db.current.tables.automation_jobs = [];
+  state.list.mockReset();
+  state.list.mockResolvedValue({ videos: [], cursor: null, more: false });
+});
+
+const jobsFor = () => (db.current.tables.automation_jobs ?? []).map((row) => row.video_row_id).sort();
+
+describe('planAutomation', () => {
+  it('gives the channel’s newest video a job when the automation is turned on, and every video published since', async () => {
+    db.current.tables.channel_videos = [
+      video('new2', '2026-11-28T10:00:00.000Z'),
+      video('new1', '2026-11-28T06:00:00.000Z'),
+      video('old2', '2026-11-27T10:00:00.000Z'),
+      video('old1', '2026-11-26T10:00:00.000Z'),
+    ];
+    const plan = await planAutomation(NOW);
+    expect(jobsFor()).toEqual(['new1', 'new2']);
+    expect(plan).toMatchObject({ queued: 2 });
+  });
+
+  it('gives the newest video a job though it was published before the automation was turned on, and no older one', async () => {
+    db.current.tables.channel_videos = [video('old2', '2026-11-27T10:00:00.000Z'), video('old1', '2026-11-26T10:00:00.000Z')];
+    await planAutomation(NOW);
+    expect(jobsFor()).toEqual(['old2']);
+  });
+
+  it('never walks back through the channel: once the newest is worked on, older videos get no job', async () => {
+    db.current.tables.channel_videos = [video('old2', '2026-11-27T10:00:00.000Z', { run_id: 'run' }), video('old1', '2026-11-26T10:00:00.000Z')];
+    await planAutomation(NOW);
+    expect(jobsFor()).toEqual([]);
+  });
+
+  it('gives no job to a video it does not take, one removed, or one worked on, and never a second job to a video', async () => {
+    db.current.tables.channel_videos = [
+      video('short', '2026-11-28T11:00:00.000Z', { eligibility: 'short' }),
+      video('gone', '2026-11-28T10:00:00.000Z', { state: 'removed' }),
+      video('worked', '2026-11-28T09:00:00.000Z', { run_id: 'run' }),
+      video('fresh', '2026-11-28T08:00:00.000Z'),
+    ];
+    db.current.tables.automation_jobs = [{ id: 'j', org_id: ORG, automation_id: AUTOMATION, video_row_id: 'fresh', step: 'make', next_at: new Date(NOW + HOUR).toISOString() }];
+    const plan = await planAutomation(NOW);
+    expect(jobsFor()).toEqual(['fresh']);
+    expect(plan).toMatchObject({ queued: 0 });
+  });
+
+  it('looks at a source whose look is older than six hours, a few a minute, the oldest first, and leaves fresh ones', async () => {
+    db.current.tables.automations = Array.from({ length: LOOKS_PER_MINUTE + 2 }, (_, i) => ({
+      id: `a${i}`,
+      org_id: ORG,
+      source_id: `s${i}`,
+      enabled: true,
+      enabled_at: '2026-11-28T00:00:00.000Z',
+    }));
+    db.current.tables.source_channels = Array.from({ length: LOOKS_PER_MINUTE + 2 }, (_, i) => ({
+      id: `s${i}`,
+      org_id: ORG,
+      first_page_at: i === 0 ? new Date(NOW - HOUR).toISOString() : new Date(NOW - 7 * HOUR - i * 1000).toISOString(),
+    }));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const plan = await planAutomation(NOW);
+    expect(plan).toMatchObject({ looked: LOOKS_PER_MINUTE });
+    const looked = state.list.mock.calls.map((call) => call[1]);
+    expect(looked).not.toContain('s0');
+    expect(looked[0]).toBe(`s${LOOKS_PER_MINUTE + 1}`);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('asks YouTube nothing for a source looked at within six hours', async () => {
+    const plan = await planAutomation(NOW);
+    expect(state.list).not.toHaveBeenCalled();
+    expect(plan).toMatchObject({ looked: 0 });
+  });
+
+  it('names the due jobs of every organisation, the oldest first, and none that is done, failed or not due', async () => {
+    db.current.tables.automations = [];
+    db.current.tables.automation_jobs = [
+      { id: 'late', org_id: OTHER_ORG, step: 'make', next_at: new Date(NOW - 2 * HOUR).toISOString() },
+      { id: 'due', org_id: ORG, step: 'start', next_at: new Date(NOW - HOUR).toISOString() },
+      { id: 'later', org_id: ORG, step: 'start', next_at: new Date(NOW + HOUR).toISOString() },
+      { id: 'done', org_id: ORG, step: 'done', next_at: new Date(NOW - HOUR).toISOString() },
+      { id: 'failed', org_id: ORG, step: 'failed', next_at: new Date(NOW - HOUR).toISOString() },
+    ];
+    const plan = await planAutomation(NOW);
+    expect(plan).toMatchObject({ due: [{ org: OTHER_ORG, id: 'late' }, { org: ORG, id: 'due' }] });
+    expect(DUE_PER_MINUTE).toBeGreaterThan(0);
+  });
+
+  it('reads the videos of each automation within its own organisation', async () => {
+    db.current.tables.channel_videos = [video('theirs', '2026-11-28T10:00:00.000Z', { org_id: OTHER_ORG })];
+    await planAutomation(NOW);
+    expect(jobsFor()).toEqual([]);
+    const read = db.current.queries.find((query) => query.table === 'channel_videos');
+    expect(read?.filters).toContainEqual(['org_id', 'eq', ORG]);
+  });
+});

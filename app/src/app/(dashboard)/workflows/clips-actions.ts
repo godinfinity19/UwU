@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { fail, isFailure, ok, readFailed, saveFailed, type ActionResult, type Failure } from '@/lib/action-result';
+import { markWorked } from '@/lib/automation/sources';
 import { publishLive } from '@/lib/live/publish';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
@@ -227,6 +228,8 @@ export async function startClips(installId: string, link: string, choices: Start
 
   const kept = await keepRun(s, install, started.value.runId, buildRunRequest({ videoId, facts, destinations, ...told }));
   if (isFailure(kept)) return kept;
+  // the source list and the automation read "already worked on" from one table (ADR-139 amendment #3)
+  await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());
   await publishLive(s.orgId, 'runs');
 
   revalidatePath('/runs');

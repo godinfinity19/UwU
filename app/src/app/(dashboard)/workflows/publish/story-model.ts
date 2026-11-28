@@ -1,7 +1,7 @@
 import type { MessageKey, Params } from '@/lib/messages';
 import { fitsStory, scheduleProblem } from '@/lib/publishing/options/compose';
 import type { PublishRequest, PublishWhen, StoryDelivery, StoryOptions } from '@/lib/publishing/options/types';
-import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
+import { STORY_GAP, STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { PublishingPlatform } from '@/types/db';
 
 import { whenOf, type DraftAccount, type WhenDraft } from './draft';
@@ -17,8 +17,6 @@ import { whenOf, type DraftAccount, type WhenDraft } from './draft';
  * land in their order. One story alone is the second way, its time chosen by hand.
  */
 
-/** The gap between two stories unless changed (the owner's hour), the least it may be, and the days its list offers. */
-export const STORY_GAP = { defaultMinutes: 60, minMinutes: 15, daysMax: 31 } as const;
 
 /** The gap as the person sets it: hours and minutes as the fields hold them, or a number of days picked (ADR-139 #1). */
 export type GapDraft = { readonly mode: 'time'; readonly hours: string; readonly minutes: string } | { readonly mode: 'days'; readonly days: number };

@@ -25,11 +25,17 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * at the owner's word on 2026-11-26, from what the code sends and from Google's
  * own terms as its page gave them on 2026-11-25 (ISSUES `ME-187`). The same
  * test holds them to whoever sits in the editor's seat.
+ *
+ * Full automation's three sentences came with ADR-142 at the owner's word on
+ * 2026-11-28 (ISSUES `PRD-50`): section 2 keeps a source channel's videos and
+ * says a clip may pass to its platform when an automation publishes it,
+ * section 3 publishes by itself on what was chosen when an automation was
+ * turned on, and section 5 lists a source channel's videos.
  */
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = `<h1>Privacy Policy</h1>
-<p>Last updated: November 26, 2026 · Effective date: October 23, 2026</p>
+<p>Last updated: November 28, 2026 · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
 <p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, shows you the status of the runs and, when you connect accounts to publish to (a Facebook Page and the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), publishes the clips you choose to them. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
@@ -42,16 +48,17 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
   <li><strong>Workflows and runs:</strong> which workflows we installed for you, and for each run on a connected engine its workflow name, status, start and end times, and the error message the engine reported, if any.</li>
   <li><strong>Publishing accounts:</strong> when you connect an account to publish to (a Facebook Page, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), its id and its name or username on that platform, who connected it and when, and the access token the platform issued for it, with the token that renews it where the platform issues one. For a Facebook Page, this includes the id and username of the Instagram professional account linked to it. Tokens are encrypted before they are stored (section 6) and are sent only to the platform that issued them. We never store your own Facebook sign-in: if you manage several Pages, it is kept encrypted in your browser for at most ten minutes while you choose one.</li>
   <li><strong>Publications:</strong> for each clip you publish, which clip went to which account, its status, the post's id and link on that platform, the words and the platform's own options you sent with it (such as a title, who may watch it, or a board), the time it is scheduled for, and who published it and when. We do not keep the video.</li>
+  <li><strong>Source channel:</strong> when you choose a YouTube channel as the source of an automation, the id, title and publication time of each of its videos, whether it is one the automation works on, and which of them were worked on. We do not keep the videos.</li>
   <li><strong>Server requests:</strong> what you tell us when you ask for a managed server.</li>
   <li><strong>Usage data:</strong> basic technical logs (timestamps, feature usage, error reports) used to keep the service reliable and secure.</li>
 </ul>
-<p>We do <strong>not</strong> request or store the data your workflows process. When we read your runs, we ask your engine for their status and timing only — never for the execution data (the orders, messages and records that passed through a run), so it never leaves your engine. The one exception is a clip, and only when you ask: it passes through our server from your engine to your own browser when you play or download it, to the platform you chose when you press <strong>Publish</strong>, and, as a small copy, to Google when you ask the writer for its words (section 8). We keep no copy.</p>
+<p>We do <strong>not</strong> request or store the data your workflows process. When we read your runs, we ask your engine for their status and timing only — never for the execution data (the orders, messages and records that passed through a run), so it never leaves your engine. The one exception is a clip, and only when you ask: it passes through our server from your engine to your own browser when you play or download it, to the platform you chose when you press <strong>Publish</strong> or when an automation you turned on publishes it, and, as a small copy, to Google when you ask the writer for its words (section 8). We keep no copy.</p>
 <p><strong>Cookies &amp; similar technologies:</strong> the app uses strictly necessary cookies only — your sign-in session, the workspace you have open, your language choice and, while you connect an account to publish to, short-lived ones that last at most ten minutes. The <a href="/cookies">Cookie Policy</a> lists each one. There are no advertising or cross-site tracking cookies. Fonts are served from our own domain.</p>
 
 <h2>3. How We Use Your Information</h2>
 <ul>
   <li>To provide the service: test and use the engine connections you created, read run status from them, and install, activate or remove workflows <strong>only when you or a member of your workspace with permission asks for it</strong>.</li>
-  <li>To publish a clip to the accounts you choose, <strong>only when you or a member of your workspace with permission presses Publish</strong>, and to show where each clip was published.</li>
+  <li>To publish a clip to the accounts you choose, <strong>only when you or a member of your workspace with permission presses Publish, or by itself on the accounts and timeline chosen when you or such a member turned on an automation</strong>, and to show where each clip was published.</li>
   <li>To show you and your workspace the status of your engines, workflows and runs.</li>
   <li>To answer your requests, including managed-server and custom-workflow requests.</li>
   <li>To secure, debug and improve the service.</li>
@@ -67,7 +74,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 
 <h2>5. Publishing to Your Accounts</h2>
 <ul>
-  <li>An owner or admin connects an account on the <em>Publishing</em> page: a Facebook Page with the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account. Each platform shows you what UwUMat9 asks for before you agree. We use it only to identify the account you connected, to publish the clips you choose, and to read back each post's status and link; on TikTok, also to read the posting choices your account allows each time you publish; on Pinterest, also to list your boards so you can choose one; on Vimeo, also to read the room left in the account's upload quota before each upload. We do not read your other posts, your followers or your messages.</li>
+  <li>An owner or admin connects an account on the <em>Publishing</em> page: a Facebook Page with the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account. Each platform shows you what UwUMat9 asks for before you agree. We use it only to identify the account you connected, to publish the clips you choose, and to read back each post's status and link; on TikTok, also to read the posting choices your account allows each time you publish; on Pinterest, also to list your boards so you can choose one; on Vimeo, also to read the room left in the account's upload quota before each upload; on YouTube, also to list the videos of the channel you chose as an automation's source, to find the new ones. We do not read your followers or your messages, nor the videos of a channel you did not choose as a source.</li>
   <li>When you publish, the video and the words you wrote go from your engine, through our server, to that platform. The platform's own terms and privacy policy apply to what is published there.</li>
   <li><strong>YouTube:</strong> UwUMat9 uses YouTube API Services to upload the videos you choose to your channel. Publishing to YouTube is subject to the <a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a>, and Google's use of the data is described in the <a href="https://www.google.com/policies/privacy" rel="noopener">Google Privacy Policy</a>.</li>
   <li>An account's tokens are sent only to the platform that issued them, and only from our server. They never reach your browser.</li>
@@ -113,7 +120,7 @@ const CONTENT_EN = `<h1>Privacy Policy</h1>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: 26 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+<p>آخر تحديث: 28 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
@@ -127,16 +134,17 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
   <li><strong>المسارات والتشغيلات:</strong> المسارات التي ثبّتناها لك، ولكل تشغيل على محرّك متصل: اسم المسار وحالته ووقت بدايته ونهايته ورسالة الخطأ التي أبلغ عنها المحرّك إن وُجدت.</li>
   <li><strong>حسابات النشر:</strong> حين تربط حسابًا للنشر عليه (صفحة Facebook، أو قناة YouTube، أو حساب TikTok أو Snapchat أو X أو Pinterest أو Vimeo) نحفظ رقمه واسمه أو اسم المستخدم فيه على تلك المنصة، ومن ربطه ومتى، ورمز الوصول الذي أصدرته المنصة له، ومعه رمز التجديد حين تصدره المنصة. وفي صفحة Facebook يشمل ذلك رقم حساب Instagram الاحترافي المرتبط بها واسم المستخدم فيه. الرموز تُشفَّر قبل حفظها (البند 6) ولا تُرسَل إلا إلى المنصة التي أصدرتها. ولا نحفظ تسجيل دخولك أنت إلى Facebook أبدًا: إن كنت تدير أكثر من صفحة، يبقى مشفّرًا في متصفّحك عشر دقائق على الأكثر حتى تختار واحدة.</li>
   <li><strong>المنشورات:</strong> لكل مقطع تنشره: أيّ مقطع ذهب إلى أيّ حساب، وحالته، ورقم المنشور ورابطه على تلك المنصة، والنص وخيارات المنصة التي أرسلتها معه (مثل العنوان، ومن يمكنه المشاهدة، أو اللوحة)، والموعد المجدول له، ومن نشره ومتى. ولا نحتفظ بالفيديو.</li>
+  <li><strong>القناة المصدر:</strong> حين تختار قناة YouTube مصدرًا لأتمتة، نحفظ رقم كل فيديو فيها وعنوانه ووقت نشره، وهل هو من الفيديوهات التي تعمل عليها الأتمتة، وأيّها عُمل عليه. ولا نحتفظ بالفيديوهات.</li>
   <li><strong>طلبات الخوادم:</strong> ما تخبرنا به حين تطلب خادمًا مُدارًا.</li>
   <li><strong>بيانات الاستخدام:</strong> سجلّات تقنية أساسية (أوقات، استخدام المزايا، تقارير الأخطاء) لضمان موثوقية الخدمة وأمانها.</li>
 </ul>
-<p><strong>لا</strong> نطلب البيانات التي تعالجها مساراتك ولا نخزّنها. حين نقرأ تشغيلاتك نطلب من محرّكك حالتها وتوقيتها فقط — لا بيانات التنفيذ أبدًا (الطلبات والرسائل والسجلات التي مرّت في التشغيل)، فلا تغادر محرّكك. والاستثناء الوحيد هو المقطع، وبطلبك أنت فقط: يمرّ عبر خادمنا من محرّكك إلى متصفّحك حين تشغّله أو تنزّله، وإلى المنصة التي اخترتها حين تضغط <strong>«انشر»</strong>، وتمرّ نسخة صغيرة منه إلى Google حين تطلب من الكاتب كلماته (البند 8). ولا نحتفظ بنسخة منه.</p>
+<p><strong>لا</strong> نطلب البيانات التي تعالجها مساراتك ولا نخزّنها. حين نقرأ تشغيلاتك نطلب من محرّكك حالتها وتوقيتها فقط — لا بيانات التنفيذ أبدًا (الطلبات والرسائل والسجلات التي مرّت في التشغيل)، فلا تغادر محرّكك. والاستثناء الوحيد هو المقطع، وبطلبك أنت فقط: يمرّ عبر خادمنا من محرّكك إلى متصفّحك حين تشغّله أو تنزّله، وإلى المنصة التي اخترتها حين تضغط <strong>«انشر»</strong> أو حين تنشره أتمتة شغّلتها، وتمرّ نسخة صغيرة منه إلى Google حين تطلب من الكاتب كلماته (البند 8). ولا نحتفظ بنسخة منه.</p>
 <p><strong>ملفات تعريف الارتباط:</strong> نستخدم ملفات ضرورية فقط — جلسة تسجيل الدخول، ومساحة العمل المفتوحة، واختيار اللغة، وأثناء ربط حساب للنشر عليه ملفات قصيرة العمر تبقى عشر دقائق على الأكثر. و<a href="/cookies">سياسة ملفات تعريف الارتباط</a> تسرد كلًّا منها. لا كوكيز إعلانية ولا تتبّع بين المواقع. والخطوط تُقدَّم من نطاقنا نحن.</p>
 
 <h2>3. كيف نستخدم بياناتك</h2>
 <ul>
   <li>لتشغيل الخدمة: اختبار اتصالات المحرّكات التي أنشأتها واستخدامها، وقراءة حالة التشغيلات منها، وتثبيت المسارات أو تفعيلها أو إزالتها <strong>فقط حين تطلب ذلك أنت أو عضو في مساحة عملك لديه الصلاحية</strong>.</li>
-  <li>لنشر مقطع على الحسابات التي تختارها، <strong>فقط حين تضغط «انشر» أنت أو عضو في مساحة عملك لديه الصلاحية</strong>، ولعرض أين نُشر كل مقطع.</li>
+  <li>لنشر مقطع على الحسابات التي تختارها، <strong>فقط حين تضغط «انشر» أنت أو عضو في مساحة عملك لديه الصلاحية، أو وحده على الحسابات والجدول اللذين اختيرا حين شغّلت أنت أو هذا العضو أتمتة</strong>، ولعرض أين نُشر كل مقطع.</li>
   <li>لعرض حالة محرّكاتك ومساراتك وتشغيلاتك لك ولمساحة عملك.</li>
   <li>للرد على طلباتك، ومنها طلبات الخوادم المُدارة والمسارات المخصّصة.</li>
   <li>لتأمين الخدمة وإصلاحها وتحسينها.</li>
@@ -152,7 +160,7 @@ const CONTENT_AR = `<h1>سياسة الخصوصية</h1>
 
 <h2>5. النشر على حساباتك</h2>
 <ul>
-  <li>يربط المالك أو المدير حسابًا من صفحة <em>النشر</em>: صفحة Facebook ومعها حساب Instagram المرتبط بها، أو قناة YouTube، أو حساب TikTok أو Snapchat أو X أو Pinterest أو Vimeo. وتعرض لك كل منصة ما يطلبه UwUMat9 قبل أن توافق. ونستخدم ذلك فقط لمعرفة الحساب الذي ربطته، ونشر المقاطع التي تختارها، وقراءة حالة كل منشور ورابطه؛ وفي TikTok أيضًا لقراءة خيارات النشر التي يسمح بها حسابك في كل مرة تنشر، وفي Pinterest لعرض لوحاتك كي تختار إحداها، وفي Vimeo لقراءة المساحة الباقية في حصة الرفع بالحساب قبل كل رفع. لا نقرأ منشوراتك الأخرى ولا متابعيك ولا رسائلك.</li>
+  <li>يربط المالك أو المدير حسابًا من صفحة <em>النشر</em>: صفحة Facebook ومعها حساب Instagram المرتبط بها، أو قناة YouTube، أو حساب TikTok أو Snapchat أو X أو Pinterest أو Vimeo. وتعرض لك كل منصة ما يطلبه UwUMat9 قبل أن توافق. ونستخدم ذلك فقط لمعرفة الحساب الذي ربطته، ونشر المقاطع التي تختارها، وقراءة حالة كل منشور ورابطه؛ وفي TikTok أيضًا لقراءة خيارات النشر التي يسمح بها حسابك في كل مرة تنشر، وفي Pinterest لعرض لوحاتك كي تختار إحداها، وفي Vimeo لقراءة المساحة الباقية في حصة الرفع بالحساب قبل كل رفع، وفي YouTube أيضًا لعرض فيديوهات القناة التي اخترتها مصدرًا لأتمتة لمعرفة الجديد منها. لا نقرأ متابعيك ولا رسائلك، ولا فيديوهات قناة لم تخترها مصدرًا.</li>
   <li>حين تنشر، يذهب الفيديو والنص الذي كتبته من محرّكك عبر خادمنا إلى تلك المنصة، وتنطبق شروطها وسياسة خصوصيتها على ما يُنشر هناك.</li>
   <li><strong>YouTube:</strong> يستخدم UwUMat9 «YouTube API Services» لرفع الفيديوهات التي تختارها إلى قناتك. ويخضع النشر على YouTube لـ<a href="https://www.youtube.com/t/terms" rel="noopener">شروط خدمة YouTube</a>، وتشرح <a href="https://www.google.com/policies/privacy" rel="noopener">سياسة خصوصية Google</a> كيف تستخدم Google البيانات.</li>
   <li>رموز الحساب لا تُرسَل إلا إلى المنصة التي أصدرتها، ومن خادمنا فقط، ولا تصل إلى متصفّحك أبدًا.</li>

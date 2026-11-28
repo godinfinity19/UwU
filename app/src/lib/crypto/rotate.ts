@@ -41,7 +41,7 @@ import type { Database } from '@/types/db'
  */
 
 type Tables = Database['public']['Tables']
-type RotatableTable = 'org_secrets' | 'engine_connections' | 'publishing_accounts'
+type RotatableTable = 'org_secrets' | 'engine_connections' | 'publishing_accounts' | 'source_channels'
 
 /** a column of `T` whose NAME says it holds ciphertext — so a typo here is a type error */
 type CiphertextColumn<T extends RotatableTable> = Extract<keyof Tables[T]['Row'], `${string}_ciphertext`>
@@ -74,6 +74,8 @@ export const ROTATION_TARGETS: readonly RotationTarget[] = [
   { table: 'engine_connections', columns: ['api_key_ciphertext', 'webhook_secret_ciphertext'] },
   // the refresh token Google and TikTok renew from (0024, ADR-118); null on a Meta row, which the loop skips
   { table: 'publishing_accounts', columns: ['token_ciphertext', 'refresh_ciphertext'] },
+  // the secret YouTube's hub signs a source channel's notifications with (0028); null until the watch subscribes
+  { table: 'source_channels', columns: ['websub_secret_ciphertext'] },
 ]
 
 export type RotationFailure = {
@@ -216,6 +218,10 @@ async function writeResealed(
     }
     case 'publishing_accounts': {
       const { error } = await db.from('publishing_accounts').update(pickColumns(target.columns, resealed)).eq('id', id)
+      return error?.message ?? null
+    }
+    case 'source_channels': {
+      const { error } = await db.from('source_channels').update(pickColumns(target.columns, resealed)).eq('id', id)
       return error?.message ?? null
     }
   }
