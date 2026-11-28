@@ -12577,3 +12577,25 @@ entries:
     evidence: >-
       His reply of 2026-11-28; ISSUES INF-15.
 ```
+
+## 2026-11-28 · claude/storyx · ISSUES.md joins the deploy's skip, at the owner's word
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Added ISSUES.md to the deploy scan's skip list and moved its condition to f5ae0c5, the last of the three commits.
+    why: >-
+      The owner said to add it and to stop asking about small things; the condition keeps the skip to the one deploy
+      that carries those commits.
+    evidence: >-
+      .github/trufflehog-exclude-paths.txt, deploy.yml; tried on aee0d24 (skips), main and no base (do not).
+  - kind: decision
+    what: >-
+      Took the owner's words as an order to finish without further small questions, deploy, then make stories work.
+    why: >-
+      He wrote that he wants to publish stories the right way now; real stories need media 0.5.0 on customer zero's
+      server, so that is the next work after the deploy, done here as far as the machine reaches.
+    evidence: >-
+      His message of 2026-11-28; ISSUES PRD-49; OWNER_TASKS d-41.
+```
