@@ -12497,3 +12497,42 @@ entries:
     evidence: >-
       ISSUES INF-15 (its three options and the earlier refusal); deploy.yml (the scan from the production commit).
 ```
+
+## 2026-11-28 · claude/storyx · The deploy's scan skips the two test files, at the owner's choice
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Took the owner's choice from INF-15, skipping the two test files by name in the deploy's scan only.
+    why: >-
+      He chose it over excluding the Lob detector everywhere and over rewriting main; it is the narrowest of the three
+      and leaves CI and scan:live as they were.
+    evidence: >-
+      His reply of 2026-11-28 to the question in the next-step box; ISSUES INF-15.
+  - kind: measurement
+    what: >-
+      Read how TruffleHog 3.96.0 skips files in its own code before writing the file it reads.
+    why: >-
+      A platform's behaviour is read on its own source, and a skip written in the wrong form would either stop
+      nothing or skip more than the two files.
+    evidence: >-
+      pkg/common/filter.go (one regular expression per line, MatchString, lines starting with # are comments);
+      main.go (git's --exclude-paths); pkg/sources/git/git.go (Filter.Pass on each diff's PathB).
+  - kind: decision
+    what: >-
+      Made the skip apply only while 6bf4ea0 is not behind the commit production runs.
+    why: >-
+      The two commits leave every later deploy's range once one deploy carries them, so a skip that outlives that
+      deploy would guard nothing and could hide a real key added to those files later.
+    evidence: >-
+      deploy.yml (git merge-base --is-ancestor on the base); tried on three bases, aee0d24 skips, a base holding
+      6bf4ea0 does not, no base does not; the patterns matched the two paths and none of three near misses.
+  - kind: rejected
+    what: >-
+      Did not put the skip in ci.yml or in scan:live.
+    why: >-
+      The owner named the deploy's scan only, and CI runs only when asked, from a pull request's own base.
+    evidence: >-
+      ci.yml and package.json unchanged.
+```

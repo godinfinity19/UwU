@@ -1,0 +1,10 @@
+# Files the deploy's TruffleHog scan skips, one regular expression per line, matched against a file's path in
+# the repository (TruffleHog 3.96.0, pkg/common/filter.go; `git` passes each diff's b/ path).
+#
+# The owner's choice of 2026-11-28 (ISSUES INF-15): two test names of exactly forty characters starting with
+# test_, committed in 1795541 and 6bf4ea0 and renamed since, read as working Lob keys (a service this project
+# never uses, whose API accepts any string of that shape). deploy.yml passes this file only while 6bf4ea0 is
+# not behind the commit production runs, so it stops applying once one deploy has carried those commits.
+# gitleaks still reads both files in every deploy, and tests/test_names.py keeps the shape out of them.
+^addons/media/tests/test_clips_hook\.py$
+^addons/media/tests/test_hooks_kind\.py$
