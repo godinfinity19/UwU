@@ -146,11 +146,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${BASE}" ]; then RANGE="--since-commit ${BASE}"; echo "scanning ${BASE}..HEAD"; else RANGE="--max-depth 1"; echo "no base: scanning HEAD only"; fi
-          # Two test names, in 1795541 and 6bf4ea0, read as Lob keys (ISSUES
-          # INF-15); their two files are skipped only while 6bf4ea0, the later,
-          # is inside the range, so this ends by itself after one deploy.
+          # Three lines read as Lob keys (ISSUES INF-15): two test names, in
+          # 1795541 and 6bf4ea0, and one quoted in ISSUES.md by f5ae0c5. Their
+          # files are skipped only while f5ae0c5, the last, is inside the range,
+          # so this ends by itself after one deploy.
           SKIP=""
-          if [ -n "${BASE}" ] && ! git merge-base --is-ancestor 6bf4ea0766fd26cd5837eca3d2f9728bf4e0ee52 "${BASE}"; then
+          if [ -n "${BASE}" ] && ! git merge-base --is-ancestor f5ae0c5276073666f1d07500bc17d930bfad7ecd "${BASE}"; then
             SKIP="--exclude-paths .github/trufflehog-exclude-paths.txt"
             echo "skipping the files in .github/trufflehog-exclude-paths.txt (ISSUES INF-15)"
           fi
