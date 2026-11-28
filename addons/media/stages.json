@@ -1,4 +1,5 @@
 {
   "check": ["tools", "space", "encode", "decode", "save"],
-  "clips": ["fetch-info", "pick", "fetch", "words", "frame", "render", "inspect", "store"]
+  "clips": ["fetch-info", "pick", "fetch", "words", "frame", "render", "inspect", "store"],
+  "hooks": ["burn"]
 }

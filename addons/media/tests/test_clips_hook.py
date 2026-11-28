@@ -153,7 +153,7 @@ class RealBurnTest(unittest.TestCase):
         self.assertGreater(apart(gray(self.story, 1.0, top + 10, 60), gray(out, 1.0, top + 10, 60)), 20, 'the box and its words are burned in')
         self.assertLess(apart(gray(self.story, 1.0, 300, 120), gray(out, 1.0, 300, 120)), 4, 'the rest of the picture is as it was')
 
-    def test_the_same_burn_writes_the_small_copy(self) -> None:
+    def test_the_same_burn_writes_the_burned_storys_small_copy(self) -> None:
         out, small = self.folder / 'clip-1-hook-full.mp4', self.folder / 'clip-1-hook-preview.mp4'
         hook.burn(self.story, out, '', 'الحلقة كاملة على القناة', 3.0, folder=self.folder, preview=small, progress=lambda fraction: None,
                   log=self.folder / 'ffmpeg.log')
