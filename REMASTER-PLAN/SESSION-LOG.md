@@ -12316,3 +12316,96 @@ entries:
     evidence: >-
       story-hook.ts (isPlace), story-hook.test.ts, red first and then green; the editor's tests, 104 passed.
 ```
+
+## 2026-11-28 · claude/storyx · StoryX's hook lines wired, from the gallery to the burn
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Answered the owner that Gemini needs no new media service to read a story.
+    why: >-
+      The writer hears a clip's small copy, which the service already keeps on version 0.3.1; what needs a new version
+      on the server is making stories at all and burning the line, both done there.
+    evidence: >-
+      editor-actions.ts (writeWords and writeHook fetch clip-N-preview.mp4 through the engine's clip door).
+  - kind: decision
+    what: >-
+      Made the burn a run kind of its own in the media service, started through the same start door.
+    why: >-
+      The run workflow in n8n hands a request's kind and input on as they came, so a new kind needs no change in n8n,
+      and a run of its own keeps its own folder, progress and failure as every other run does.
+    evidence: >-
+      n8n-workflow.json (Start the run, kind from the body), kinds/hooks.py, stages.json, media 0.5.0.
+  - kind: rejected
+    what: >-
+      Keeping the hook lines in the workspace beside the burn.
+    why: >-
+      The privacy policy keeps the writer's words only as a publication's (ADR-138); the burn's row says which run it
+      burns and how many lines the writer wrote, and the words live in the pictures alone.
+    evidence: >-
+      hooks.ts (buildHooksRequest), hooks-actions.test.ts (no write holds a word of a line).
+  - kind: rejected
+    what: >-
+      Writing the burned stories into the stories run's own folder.
+    why: >-
+      A run's folder is its own and the service hands out only its own run's files; a hooks run keeps every story
+      under the same names in its own folder, and the control plane serves the newest that succeeded.
+    evidence: >-
+      kinds/hooks.py, clips-access.ts (filesRunOf), run-door.ts (filesRunOf).
+  - kind: rejected
+    what: >-
+      Writing and burning the hooks by themselves when a stories gallery opens.
+    why: >-
+      It would spend the customer's key on a look; the gallery asks with one press, and Full StoryX, still locked, is
+      where the hooks come by themselves.
+    evidence: >-
+      clips-hooks.tsx (Add the hooks).
+  - kind: decision
+    what: >-
+      Checked every line again in the burn's action and made the destination's words there.
+    why: >-
+      The lines come from a page, which a person's client can change; the burn takes what the room would burn and
+      builds where the viewer goes from each story's place, as the publish window checks what a person types.
+    evidence: >-
+      hook-fit.ts (burnableHook), hooks-actions.ts (linesToBurn), four of its guards broken in turn, each caught.
+  - kind: decision
+    what: >-
+      Taught the test fake to read a JSON member as text, as PostgREST reads request->>hooksOf.
+    why: >-
+      The burns of a run are found by the run they name, and a scan of the newest rows would lose a burn once enough
+      runs were started after it; the fake had refused ->> on purpose so a query would fail loudly.
+    evidence: >-
+      src/test/fake-supabase.ts (cellOf), fake-supabase.test.ts.
+  - kind: mistake
+    what: >-
+      Put an inline python -c into a compound command while testing mutants, and the whole command was refused.
+    why: >-
+      The interpreter's inline flag is refused on this machine; a mutation script file replaced it (ME-188, its third
+      time).
+    evidence: >-
+      The refusal of ctx_shell, then tools/mutate.mjs in the scratchpad.
+  - kind: mistake
+    what: >-
+      Committed a test name of exactly forty characters starting with test_, which secret scanners read as a Lob key.
+    why: >-
+      The name guard reads tracked files only, so the new file passed it until it was committed (ME-192).
+    evidence: >-
+      tests/test_names.py failing on test_clips_hook.py line 156 after commit 1795541; the test renamed.
+  - kind: measurement
+    what: >-
+      The app's suite passed with 2021 tests in 194 files and the media suite with 419, 4 skipped.
+    why: >-
+      Every seam the wiring touched has its own tests, and the contract tests that read the service's sources caught
+      the new stage name and the new failure words until each had its words.
+    evidence: >-
+      npx vitest run in app/; python -m unittest discover in addons/media; n8n-workflow.test.ts and clips-model.test.ts.
+  - kind: measurement
+    what: >-
+      In the design preview the gallery's button wrote eight lines, asked for the burn and read the run as burned.
+    why: >-
+      A button that drives a loop is seen working end to end, in both languages and at a phone's width.
+    evidence: >-
+      The status line through "Writing the hook for story 2 of 8" and "Each story carries its hook now", the button
+      then "Write the hooks again", the page 375 wide at 375, no console error.
+```
