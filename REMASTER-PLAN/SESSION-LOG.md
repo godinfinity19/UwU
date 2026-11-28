@@ -12599,3 +12599,38 @@ entries:
     evidence: >-
       His message of 2026-11-28; ISSUES PRD-49; OWNER_TASKS d-41.
 ```
+
+## 2026-11-28 · claude/storyx · Production on 0622fcb and media 0.5.0 on customer zero's server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Deploy run 46090348419 on 0622fcb passed every gate and uploaded the Worker; the routes step failed as known.
+    why: >-
+      The scan skipped the three files for this one deploy; production now carries the three commits.
+    evidence: >-
+      The run's steps; /api/health 0622fcb on both hosts; smoke 12 of 12; Sentry issues in the hour after, none.
+  - kind: decision
+    what: >-
+      Removed the skip and its file in the next commit instead of leaving a condition that can no longer be true.
+    why: >-
+      Dead code in a security gate reads as a live exception to the next reader; deploy.yml is back as at aee0d24.
+    evidence: >-
+      git diff aee0d24 on deploy.yml, empty after the change.
+  - kind: measurement
+    what: >-
+      Installed media 0.5.0 on customer zero's server once the owner reopened the firewall rule, and checked it.
+    why: >-
+      Real stories need the version that knows them; an install and its check go together (INF-20).
+    evidence: >-
+      One combined digest equal on both sides; systemd-run 3 min 13 s, exit 0; both containers on uwu-media 0.5.0;
+      the service reports 0.5.0 with the hooks kind; the cleaner heartbeat 1 s old; the three doors answer 401.
+  - kind: mistake
+    what: >-
+      Called StoryX's output «قصص» in chat, and the owner did not recognise the word.
+    why: >-
+      It is the dictionary word, not his; he says «ستوريز». Kept as a memory for the chat, not as an ISSUES row.
+    evidence: >-
+      His reply «قصص ايه ؟؟؟؟»; the memory say-stories-as-he-does.
+```

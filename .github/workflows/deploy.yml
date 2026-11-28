@@ -146,16 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${BASE}" ]; then RANGE="--since-commit ${BASE}"; echo "scanning ${BASE}..HEAD"; else RANGE="--max-depth 1"; echo "no base: scanning HEAD only"; fi
-          # Three lines read as Lob keys (ISSUES INF-15): two test names, in
-          # 1795541 and 6bf4ea0, and one quoted in ISSUES.md by f5ae0c5. Their
-          # files are skipped only while f5ae0c5, the last, is inside the range,
-          # so this ends by itself after one deploy.
-          SKIP=""
-          if [ -n "${BASE}" ] && ! git merge-base --is-ancestor f5ae0c5276073666f1d07500bc17d930bfad7ecd "${BASE}"; then
-            SKIP="--exclude-paths .github/trufflehog-exclude-paths.txt"
-            echo "skipping the files in .github/trufflehog-exclude-paths.txt (ISSUES INF-15)"
-          fi
-          trufflehog git "file://$(pwd)" ${RANGE} ${SKIP} --only-verified --fail --no-update
+          trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
 
       # ci.yml's `memory` job: node and Python's standard library only, no
       # install. WARNs stay advisory (the graph is gitignored, ISSUES ME-3).
