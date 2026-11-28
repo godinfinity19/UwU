@@ -12634,3 +12634,77 @@ entries:
     evidence: >-
       His reply «قصص ايه ؟؟؟؟»; the memory say-stories-as-he-does.
 ```
+
+## 2026-11-28 · claude/storyx · Full StoryX works by itself, built and not deployed
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Built full automation for StoryX first, at the owner's order, and left full automation of clips locked.
+    why: >-
+      He named StoryX as the one he wants most; a stories run needs no words per platform at its schedule step, which
+      clips do, and TikTok's place on a timeline is still open for clips.
+    evidence: >-
+      His message of 2026-11-28; ADR-139 amendment 4; ISSUES PRD-51.
+  - kind: measurement
+    what: >-
+      Read Google's own page on changes to an approved app before using the read scope for a new feature.
+    why: >-
+      The owner's rule never to risk the verification; the page asks for a new verification only for a new scope or a
+      change to the consent screen, and listing uploads uses youtube.readonly, already verified.
+    evidence: >-
+      support.google.com/cloud/answer/13464018, read in the built-in browser; ISSUES W-142 and CL-149.
+  - kind: decision
+    what: >-
+      Kept the source channel and its videos in the database with one text key for the list's order.
+    why: >-
+      ADR-139 amendment 3 settles that a refresh asks YouTube nothing; one key makes a cursor one value and keeps a
+      video published meanwhile from shifting a page.
+    evidence: >-
+      Migration 0028 (channel_videos.list_key); lib/automation/sources.ts; seventeen tests, thirteen guards broken.
+  - kind: rejected
+    what: >-
+      Did not name the video table source_videos.
+    why: >-
+      The clip era's source_videos table still exists, and the migration failed on its columns the first time.
+    evidence: >-
+      The SQL harness error on 0028; supabase/migrations/0001_schema.sql line 124.
+  - kind: decision
+    what: >-
+      Moved a job one step per call from the Worker's minute, taken by one delivery at a time with its row's version.
+    why: >-
+      A queue may deliver a message twice and a step starts things on a customer's server; the scheduler's claim on
+      updated_at is the codebase's own pattern for the same problem.
+    evidence: >-
+      lib/automation/conductor.ts (claim); its test where another delivery takes the job between the read and the claim.
+  - kind: decision
+    what: >-
+      Decided ADR-139's open question of one timeline across videos by default, recorded in ADR-142.
+    why: >-
+      Two videos found in one minute would otherwise publish their stories on top of each other.
+    evidence: >-
+      lib/automation/settings.ts (slotsFor); automations.last_slot_at moved with the automation's own version.
+  - kind: rejected
+    what: >-
+      Did not keep the hook lines on the job to write them across several minutes.
+    why: >-
+      ADR-138 keeps a writer's words only as a publication's; one step writes them all within a budget instead.
+    evidence: >-
+      lib/automation/hooks.ts (WRITE_BUDGET_MS); conductor.test.ts finds no line anywhere in the database.
+  - kind: decision
+    what: >-
+      Did not change the privacy policy, and wrote the three changes for the owner to approve instead.
+    why: >-
+      Its sections 3 and 5 say publishing happens only on a press and that no other post is read, both untrue once the
+      automation runs; legal text changes only at his word.
+    evidence: >-
+      app/(site)/privacy/page.tsx sections 3 and 5; ISSUES PRD-50.
+  - kind: measurement
+    what: >-
+      The app's suite passed with 2129 tests in 204 files; typecheck and lint passed; the preview showed the controls.
+    why: >-
+      Every seam has its tests, and the controls were turned on in the design preview at the pane's width and at 375.
+    evidence: >-
+      npx vitest run, npm run typecheck and npm run lint in app/; the design preview clips page in Arabic.
+```
