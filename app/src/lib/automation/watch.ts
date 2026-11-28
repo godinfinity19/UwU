@@ -105,6 +105,7 @@ async function queueNewVideos(automation: Enabled): Promise<number> {
   const chosen = videos.filter((video, index) => video.run_id === null && (index === 0 || Date.parse(video.published_at) >= since));
   if (chosen.length === 0) return 0;
   const rows = chosen.map((video) => ({ org_id: automation.org_id, automation_id: automation.id, video_row_id: video.id }));
+  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this automation's org_id
   const { error: writeError, count } = await admin
     .from('automation_jobs')
     .upsert(rows, { onConflict: 'automation_id,video_row_id', ignoreDuplicates: true, count: 'exact' });

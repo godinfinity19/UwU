@@ -250,6 +250,7 @@ async function keepVideos(orgId: string, sourceId: string, token: string, videos
   const factsAt = new Date().toISOString();
   const rows = fresh.map((video) => rowOf(orgId, sourceId, video, factsById.get(video.videoId) ?? null, runs.get(video.videoId) ?? null, factsAt));
   const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — an upsert has no rows to filter; every row carries this org's org_id
   const { error } = await admin.from('channel_videos').upsert(rows, { onConflict: 'source_id,video_id', ignoreDuplicates: true });
   return error ? saveFailed(error) : true;
 }
