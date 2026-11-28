@@ -25,21 +25,28 @@
 --                   person's statement that the channel's videos are theirs to
 --                   reuse (who, when, which version of the text, ADR-114 #7,
 --                   PRD-31 answer 6). An automation is on only with a source
---                   and that statement.
+--                   and that statement. `last_slot_at` is the latest time one
+--                   of its publications was set for, so one timeline runs
+--                   across videos.
+--  automation_jobs  one video worked on by one automation, once (unique on the
+--                   two): the step it is at, the run that makes it and the
+--                   burn of its hook lines, its attempts, when it moves next,
+--                   who holds it, and our word for why it stopped. Never a word
+--                   a writer wrote (ADR-138).
 --
 --  No client role reads or writes any of them: every read and write is a
 --  server action that checks the capability first and filters by organisation,
 --  or the Worker's minute, which scopes every step by the row's own
 --  organisation (ADR-066, ADR-068, ADR-117). Row-level security is on with no
 --  policy, so a grant added by mistake still opens nothing. The service role
---  reads and writes all three under either default privilege Supabase has
+--  reads and writes all four under either default privilege Supabase has
 --  (app/src/test/sql/default-privileges.test.ts).
 --
 --  Each JSON check wraps its test in coalesce: a missing member makes the
 --  comparison NULL, and a CHECK lets a NULL through as if it were true
 --  (ISSUES CL-113).
 --
---  Undo: drop table public.automations; drop table public.channel_videos;
+--  Undo: drop table public.automation_jobs; drop table public.automations; drop table public.channel_videos;
 --        drop table public.source_channels;
 -- ════════════════════════════════════════════════════════════════════════════
 
@@ -139,6 +146,8 @@ create table if not exists public.automations (
   rights_by       uuid references auth.users(id) on delete set null,
   rights_at       timestamptz,
   rights_version  text,
+  enabled_at      timestamptz,
+  last_slot_at    timestamptz,
   created_by      uuid references auth.users(id) on delete set null,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
@@ -164,20 +173,57 @@ create trigger trg_set_updated_at
 
 comment on table public.automations is
   'Full automation set on a source, per install and per kind of run: its choices and destinations, whether it is on, and the statement that the channel''s videos are the organisation''s to reuse.';
+comment on column public.automations.last_slot_at is
+  'The latest time a publication of this automation was set for: the next video''s first one comes a gap after it, so one timeline runs across videos.';
+
+-- ── automation_jobs ──────────────────────────────────────────────────────────
+
+create table if not exists public.automation_jobs (
+  id             uuid primary key default gen_random_uuid(),
+  org_id         uuid not null references public.organizations(id) on delete cascade,
+  automation_id  uuid not null references public.automations(id) on delete cascade,
+  video_row_id   uuid not null references public.channel_videos(id) on delete cascade,
+  step           text not null default 'start'
+                   check (step in ('start', 'make', 'write', 'burn', 'schedule', 'done', 'failed')),
+  run_id         uuid references public.workflow_runs(id) on delete set null,
+  burn_run_id    uuid references public.workflow_runs(id) on delete set null,
+  attempts       smallint not null default 0 check (attempts between 0 and 100),
+  next_at        timestamptz not null default now(),
+  claimed_until  timestamptz,
+  last_error     text,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  constraint automation_jobs_error_len check (last_error is null or char_length(last_error) <= 400),
+  constraint automation_jobs_once unique (automation_id, video_row_id)
+);
+
+create index if not exists idx_automation_jobs_due on public.automation_jobs (next_at) where step not in ('done', 'failed');
+create index if not exists idx_automation_jobs_org on public.automation_jobs (org_id, automation_id);
+
+drop trigger if exists trg_set_updated_at on public.automation_jobs;
+create trigger trg_set_updated_at
+  before update on public.automation_jobs
+  for each row execute function public.set_updated_at();
+
+comment on table public.automation_jobs is
+  'One video worked on by one automation, once: the step it is at, its runs, its attempts, when it moves next, and our word for why it stopped. Never a word a writer wrote.';
 
 -- ── the server's only ────────────────────────────────────────────────────────
 
 alter table public.source_channels enable row level security;
 alter table public.channel_videos enable row level security;
 alter table public.automations enable row level security;
+alter table public.automation_jobs enable row level security;
 
 revoke all on public.source_channels from anon, authenticated;
 revoke all on public.channel_videos from anon, authenticated;
 revoke all on public.automations from anon, authenticated;
+revoke all on public.automation_jobs from anon, authenticated;
 
 grant select, insert, update, delete on public.source_channels to service_role;
 grant select, insert, update, delete on public.channel_videos to service_role;
 grant select, insert, update, delete on public.automations to service_role;
+grant select, insert, update, delete on public.automation_jobs to service_role;
 
 commit;
 
@@ -186,11 +232,11 @@ commit;
 --
 --    select table_name, grantee, string_agg(privilege_type, ', ' order by privilege_type)
 --      from information_schema.role_table_grants
---     where table_schema = 'public' and table_name in ('source_channels', 'channel_videos', 'automations')
+--     where table_schema = 'public' and table_name in ('source_channels', 'channel_videos', 'automations', 'automation_jobs')
 --     group by 1, 2 order by 1, 2;
 --    -- expect: service_role with DELETE, INSERT, SELECT, UPDATE (and nothing for anon or authenticated)
 --
 --    select relname, relrowsecurity from pg_class
---     where relname in ('source_channels', 'channel_videos', 'automations');
+--     where relname in ('source_channels', 'channel_videos', 'automations', 'automation_jobs');
 --    -- expect: all true
 -- ════════════════════════════════════════════════════════════════════════════

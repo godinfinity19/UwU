@@ -72,8 +72,8 @@ describe('full automation’s source (0028)', () => {
     await s.db.close()
   })
 
-  it('no client role reads any of the three tables, the owner of the organisation included', async () => {
-    for (const table of ['source_channels', 'channel_videos', 'automations']) {
+  it('no client role reads any of the four tables, the owner of the organisation included', async () => {
+    for (const table of ['source_channels', 'channel_videos', 'automations', 'automation_jobs']) {
       const asOwner = await asUser(s.db, s.owner, () => attempt(s.db, `select * from public.${table}`))
       const asAnyone = await asAnon(s.db, () => attempt(s.db, `select * from public.${table}`))
       expect(asOwner).toMatchObject({ ok: false, code: '42501' })
@@ -178,11 +178,26 @@ describe('full automation’s source (0028)', () => {
     expect(huge).toMatchObject({ ok: false, code: '23514' })
   })
 
-  it('removing the YouTube account removes its source, its videos and the automations set on it', async () => {
+  it('works a video once per automation, at one of its steps, and no client role writes a job', async () => {
+    const automationId = await asServiceRole(s.db, async () => (await s.db.query<{ id: string }>(`select id from public.automations where format = 'stories'`)).rows[0]?.id)
+    const videoRowId = await asServiceRole(s.db, async () => (await s.db.query<{ id: string }>(`select id from public.channel_videos where video_id = 'v1aaaaaaaaa'`)).rows[0]?.id)
+    const JOB = `insert into public.automation_jobs (org_id, automation_id, video_row_id) values ($1, $2, $3) returning id`
+    const byOwner = await asUser(s.db, s.owner, () => attempt(s.db, JOB, [s.orgId, automationId, videoRowId]))
+    expect(byOwner).toMatchObject({ ok: false, code: '42501' })
+    const first = await asServiceRole(s.db, () => attempt(s.db, JOB, [s.orgId, automationId, videoRowId]))
+    expect(first).toMatchObject({ ok: true })
+    const twice = await asServiceRole(s.db, () => attempt(s.db, JOB, [s.orgId, automationId, videoRowId]))
+    expect(twice).toMatchObject({ ok: false, code: '23505' })
+    const otherStep = await asServiceRole(s.db, () => attempt(s.db, `update public.automation_jobs set step = 'publish' where automation_id = $1`, [automationId]))
+    expect(otherStep).toMatchObject({ ok: false, code: '23514' })
+  })
+
+  it('removing the YouTube account removes its source, its videos, the automations set on it and their jobs', async () => {
     await asServiceRole(s.db, () => s.db.query(`delete from public.publishing_accounts where id = $1`, [s.accountId]))
     const left = await asServiceRole(s.db, () =>
       s.db.query<{ n: number }>(
-        `select (select count(*) from public.source_channels) + (select count(*) from public.channel_videos) + (select count(*) from public.automations) as n`,
+        `select (select count(*) from public.source_channels) + (select count(*) from public.channel_videos)
+              + (select count(*) from public.automations) + (select count(*) from public.automation_jobs) as n`,
       ),
     )
     expect(Number(left.rows[0]?.n)).toBe(0)

@@ -276,7 +276,32 @@ export type AutomationRow = {
   rights_by: string | null
   rights_at: string | null
   rights_version: string | null
+  /** when it was last turned on: the videos it works on by itself are the ones published from then */
+  enabled_at: string | null
+  /** the latest time one of its publications was set for, so one timeline runs across videos */
+  last_slot_at: string | null
   created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type AutomationStep = 'start' | 'make' | 'write' | 'burn' | 'schedule' | 'done' | 'failed'
+
+/** One video worked on by one automation, once (0028): its step, its runs, its attempts, and when it moves next. */
+export type AutomationJobRow = {
+  id: string
+  org_id: string
+  automation_id: string
+  video_row_id: string
+  step: AutomationStep
+  run_id: string | null
+  burn_run_id: string | null
+  attempts: number
+  next_at: string
+  /** until when one delivery of the minute holds it */
+  claimed_until: string | null
+  /** our word for why it stopped or waits: a message key, never a platform's or a writer's words */
+  last_error: string | null
   created_at: string
   updated_at: string
 }
@@ -307,6 +332,7 @@ export type Database = {
       source_channels: Table<SourceChannelRow>
       channel_videos: Table<ChannelVideoRow>
       automations: Table<AutomationRow>
+      automation_jobs: Table<AutomationJobRow>
     }
     Views: Record<string, never>
     Functions: {

@@ -29,6 +29,14 @@ export const STORY_SECONDS = 30;
 /** The platforms a stories run's clips are published on, as stories: the story channels' (`lib/publishing/channels/stories.ts`). */
 export const STORY_PLATFORMS = ['facebook', 'instagram'] as const;
 
+/**
+ * The gap between two stories of a timeline unless changed (the owner's hour), the least it may be, and the days a
+ * gap's list offers (ADR-141 #5, ADR-139 #1). The least is fifteen minutes: the server takes a time ten minutes ahead
+ * at the soonest, and a story is up within minutes, so each is up before the next leaves and a passage's parts land
+ * in their order. The story window and full automation read the same numbers.
+ */
+export const STORY_GAP = { defaultMinutes: 60, minMinutes: 15, daysMax: 31 } as const;
+
 export function isStoryStyle(value: unknown): value is StoryStyle {
   return typeof value === 'string' && (STORY_STYLES as readonly string[]).includes(value);
 }
