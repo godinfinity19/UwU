@@ -19,9 +19,13 @@ KEY_SHAPE = re.compile(r'\b(?:test|live)_[A-Za-z0-9_]{35}\b')
 
 
 def tracked_python_files() -> list[Path] | None:
-    """Every Python file git tracks, or None where git or the repository is not there (inside an image)."""
+    """Every Python file git tracks or would add, or None where git or the repository is not there (an image).
+
+    A new file counts before its first commit: reading tracked files alone let two such names through to a
+    commit and on to the deploy's scan (ISSUES ME-192, twice).
+    """
     try:
-        listed = subprocess.run(['git', 'ls-files', '*.py'], cwd=REPOSITORY, capture_output=True, text=True, timeout=30, check=False)
+        listed = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '*.py'], cwd=REPOSITORY, capture_output=True, text=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     if listed.returncode != 0:

@@ -12456,3 +12456,44 @@ entries:
     evidence: >-
       npx vitest run, npm run typecheck and npm run lint in app/.
 ```
+
+## 2026-11-28 · claude/storyx · The deploy of pull request 78 stopped at its secret scan
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Pull request 78 merged as 69c9950 and Deploy run 46088649565 dispatched at the owner's word; it stopped at its
+      first gate, the live-credential scan, before any build, and production kept running aee0d24.
+    why: >-
+      TruffleHog scans every commit from the one production runs to the head and reported two verified Lob keys.
+    evidence: >-
+      gh run view 46088649565 --log-failed; detector Lob at test_clips_hook.py line 156 in 1795541 and
+      test_hooks_kind.py line 129 in 6bf4ea0, raw values not printed.
+  - kind: mistake
+    what: >-
+      Committed a second forty-character test name starting with test_ the day the first was written down (ME-192).
+    why: >-
+      The media suite ran before the commit and not after it, so the name guard, which read tracked files only,
+      never saw the new file; the lesson was written and not applied.
+    evidence: >-
+      test_hooks_kind.py line 129 in 6bf4ea0; tests/test_names.py red at the head before the rename.
+  - kind: decision
+    what: >-
+      Turned the lesson into code: the name guard lists the files git would add as well as the tracked ones.
+    why: >-
+      A rule that depends on remembering to run a suite after a commit failed twice in one day; a guard that sees a
+      new file before its commit does not depend on the order.
+    evidence: >-
+      tests/test_names.py (git ls-files --cached --others --exclude-standard); a temporary untracked file with such a
+      name turned it red, and it was green again once the file was removed; the media suite passed with 419.
+  - kind: decision
+    what: >-
+      Left the way past the two commits to the owner and dispatched no second deploy.
+    why: >-
+      The commits stay in every deploy's scan range until one passes; the ways past them are excluding the Lob
+      detector, rewriting main or excluding two files, each a change to a security gate or to history that INF-15
+      already leaves to him, and the permission tool refused the first before as a weakening.
+    evidence: >-
+      ISSUES INF-15 (its three options and the earlier refusal); deploy.yml (the scan from the production commit).
+```
