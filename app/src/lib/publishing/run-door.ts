@@ -5,6 +5,7 @@ import { decryptSecret } from '@/lib/crypto/encryption';
 import { assertPublicHttpUrl, urlRefusalKey } from '@/lib/net/safe-url';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Door } from '@/lib/templates/content-repost/engine';
+import { burnsOf } from '@/lib/templates/content-repost/hooks';
 import { deriveRunKey } from '@/lib/templates/content-repost/run-key';
 
 /**
@@ -45,5 +46,29 @@ export async function openRunDoor(orgId: string, runId: string): Promise<RunDoor
   if (!target.ok) return fail(urlRefusalKey(target.reason));
 
   const runKey = await deriveRunKey(decryptSecret(connection.webhook_secret_ciphertext));
-  return { door: { baseUrl: connection.base_url, runKey }, engineRunId: run.engine_run_id };
+  return { door: { baseUrl: connection.base_url, runKey }, engineRunId: await filesRunOf(orgId, runId, run.connection_id, run.engine_run_id) };
+}
+
+/** The most burns of one stories run read, as the clips route reads them (`clips-access.ts`). */
+const BURNS_READ = 50;
+
+/**
+ * The engine's id for the run whose files are published: a stories run's newest burn of its hook lines that
+ * succeeded (ADR-141 #3, `hooks.ts`), or the run itself. A burn that cannot be read publishes the stories as they
+ * were made, and the server's log says why.
+ */
+async function filesRunOf(orgId: string, runId: string, connectionId: string, own: string): Promise<string> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('workflow_runs')
+    .select('status, started_at, request, engine_run_id')
+    .eq('org_id', orgId)
+    .eq('connection_id', connectionId)
+    .eq('request->>hooksOf', runId)
+    .limit(BURNS_READ);
+  if (error) {
+    console.error('[publishing] reading a run’s burns failed:', error.code ?? '', error.message);
+    return own;
+  }
+  return burnsOf(data ?? [], runId).done?.engine_run_id ?? own;
 }

@@ -27,7 +27,18 @@ export function storyClipOf(clip: Clip, file: ClipFiles): StoryClip {
   return { n: clip.n, seconds: clip.seconds, preview: clip.preview ? file.preview : null, poster: file.poster };
 }
 
-export function PublishStories({ runId, clips, publishing }: { runId: string; clips: readonly Clip[]; publishing: RunPublishingState }) {
+export function PublishStories({
+  runId,
+  clips,
+  publishing,
+  version = null,
+}: {
+  runId: string;
+  clips: readonly Clip[];
+  publishing: RunPublishingState;
+  /** the burn of hook lines whose stories are shown (ADR-141 #3), so the window plays them and never a copy kept from before */
+  version?: string | null;
+}) {
   const t = useT();
   const { files } = useClipsSource();
   const { view } = useWorkspace();
@@ -39,7 +50,7 @@ export function PublishStories({ runId, clips, publishing }: { runId: string; cl
   const { going, left } = storiesToSend(clips);
   const stories = going.flatMap((n) => {
     const clip = clips.find((candidate) => candidate.n === n);
-    return clip ? [storyClipOf(clip, files(runId, n))] : [];
+    return clip ? [storyClipOf(clip, files(runId, n, version))] : [];
   });
   // every story sent fits, so the accounts are held only by a length none of them has
   const longest = stories.reduce<number | null>((most, story) => Math.max(most ?? 0, story.seconds ?? 0), null);

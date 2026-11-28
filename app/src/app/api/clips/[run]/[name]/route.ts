@@ -2,7 +2,7 @@ import { isFailure, type Failure } from '@/lib/action-result'
 import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
 
 import { session } from '@/app/(dashboard)/engines/access'
-import { findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
+import { filesRunOf, findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
 
 /**
  * One clip of a content-repost run, its poster, or its small copy, for a member of the run's organisation:
@@ -200,7 +200,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ run:
   const opened = await openDoor(s, found.connection_id)
   if (isFailure(opened)) return answer(refusedWith(opened))
 
-  const clip = await askForClip(opened.door, found.engine_run_id, name)
+  // a stories run whose hook lines were burned hands out its burned stories, under the same names (ADR-141 #3)
+  const clip = await askForClip(opened.door, await filesRunOf(s, found), name)
   if (!clip.ok) return answer(clip.error.kind === 'rejected' && clip.error.status === 404 ? 404 : 502)
 
   const headers = new Headers({ 'Content-Type': type, 'Cache-Control': NO_STORE })

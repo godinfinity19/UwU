@@ -12180,3 +12180,279 @@ entries:
     evidence: >-
       send-progress.tsx (focus with preventScroll), the Playwright picture of the sending at 1280 by 860 before and after.
 ```
+
+## 2026-11-27 · claude/storyx · StoryX merged and deployed, and the two halves of its hook line
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Merged pull request 77 (StoryX) into main and dispatched the Deploy workflow on it, at the owner's word.
+    why: >-
+      The owner asked to save, push and deploy so he can use the feature; the branch was eleven commits ahead of main
+      and none behind, no migration was needed (the two JSON checks read only shape and size), and the media tests
+      and the app's suite had passed on it.
+    evidence: >-
+      gh pr merge 77 --merge as aee0d24; gh workflow run deploy.yml on main, run 46070300179; 0021 and 0023 read;
+      the media suite 398 passed with 4 skipped before the merge.
+  - kind: measurement
+    what: >-
+      Customer zero's server could not be reached over SSH, so media 0.4.0 is not on it.
+    why: >-
+      The Contabo firewall admits SSH from the owner's home address alone (OWNER_TASKS د-٤١); n8n answered its
+      health check, so the server is up and the door is closed.
+    evidence: >-
+      ssh to the server timed out on port 22; https://n8n-zero.uwumat9.com/healthz answered 200.
+  - kind: decision
+    what: >-
+      The writer writes a story's hook from the story alone, and the room adds its own words for where the viewer goes.
+    why: >-
+      ADR-141 #3 says the destination's words are ours. A model that may name the destination may also promise a link
+      the story does not have, and no code can hold that back once the words are its own.
+    evidence: >-
+      app/src/lib/editor/story-hook.ts (destinationOf, plainHook); hook-fit.ts refuses a line that names where to
+      watch next.
+  - kind: decision
+    what: >-
+      A story spoken in English gets its hook and the room's words in English; every other story gets Arabic.
+    why: >-
+      ADR-141 #3 names an Arabic line for the owner's channel and the constitution never translates; an English story
+      with an Arabic line would be a translation, and any third language keeps the decision's Arabic.
+    evidence: >-
+      story-hook.ts (hookLanguageOf, languageRule), hook-fit.ts (writtenIn), the English test in story-hook.test.ts.
+  - kind: decision
+    what: >-
+      Moved the parts both editor jobs ask with into ask.ts, and the word-list matcher into lexicon.ts.
+    why: >-
+      The hook needs the same asking, the same reading of what was heard and the same cost tally as a clip's words,
+      and two copies would drift in how they read a model.
+    evidence: >-
+      app/src/lib/editor/ask.ts, lexicon.ts (wordList, findListed); the write-words, lexicon and guard tests, 54 passed
+      before and after the move.
+  - kind: measurement
+    what: >-
+      Seven mutants of the hook's rules were each caught by a test.
+    why: >-
+      Every hook test passed on its first green run, and a test proves its rule only once breaking that rule makes it
+      fail.
+    evidence: >-
+      The promise, destination, language, unsaid and length checks and both rewrite rules disabled one at a time; each
+      run failed one or two of the 18 hook tests, and all 18 passed with the files restored.
+  - kind: rejected
+    what: >-
+      The hook's box under the platforms' top bar, where the clips' context tag sat.
+    why: >-
+      On a frame of the owner's own clip it covered the speaker's eyes, since a vertical frame puts the face in its
+      upper part. The box sits under the captions instead, over the chest or the table; a placement that reads the
+      face is W-144.
+    evidence: >-
+      A burn of a few seconds of one of the owner's clips, the frame at 1.5 seconds before and after the move;
+      addons/media/uwu_media/clips/hook.py.
+  - kind: mistake
+    what: >-
+      Placed the hook's box by analogy with the context tag, without looking at where a story's speaker is framed.
+    why: >-
+      A number borrowed from another layer carried that layer's assumption; the render on a real frame caught it
+      before the commit (ME-190).
+    evidence: >-
+      The first render's frame with the box over the eyes, and the second with it under the captions.
+  - kind: deviation
+    what: >-
+      A backslash in a caption's words is now drawn as a space.
+    why: >-
+      In a subtitle file a backslash starts a command even outside a block, so a word holding \N broke its row; the
+      clean text the captions and the hook share drops it, and the captions test pins the change.
+    evidence: >-
+      addons/media/uwu_media/clips/captions.py (clean_text), tests/test_clips_captions.py.
+  - kind: measurement
+    what: >-
+      The burn copies the story's sound packet for packet and changes the picture only where the box is.
+    why: >-
+      A second pass must not touch what the first one made beyond its line; the test compares the sound's digest and
+      the gray levels of two bands of one frame.
+    evidence: >-
+      tests/test_clips_hook.py (RealBurnTest); the media suite, 409 passed with 4 skipped.
+  - kind: mistake
+    what: >-
+      Keyed an English instruction under an object key named ar, which the copy test reads as an Arabic version.
+    why: >-
+      The copy rules judge any string under an ar key as Arabic copy; the language rule became a function with no ar
+      key, and the copy test passed again (ME-191).
+    evidence: >-
+      src/test/copy-rules.test.ts failing on story-hook.ts, then passing; story-hook.ts (languageRule).
+  - kind: measurement
+    what: >-
+      Production runs aee0d24 after the Deploy run 46070300179; the run ended red at the routes step, as it does.
+    why: >-
+      The token cannot update the Worker's routes (INF-19), so wrangler uploaded the Worker and its triggers and then
+      failed, and the Smoke step never ran; it was run by hand instead, and Sentry was read for the hour after.
+    evidence: >-
+      gh run view 46070300179, Uploaded uwumat9-app then the routes call refused; /api/health on both hosts reporting
+      aee0d24; twelve smoke checks passed by hand; no new Sentry issue in the last hour. The Room class warning in the
+      same log was in the previous deploy's log too.
+  - kind: rejected
+    what: >-
+      Running the smoke checks as a script file, and through a shell function.
+    why: >-
+      The shell's allowlist refuses bash as a command and split the function's definition as a command name; the same
+      curl checks ran written out one by one.
+    evidence: >-
+      The two refusals of ctx_shell, then twelve curl lines.
+  - kind: mistake
+    what: >-
+      Ran graphify update after renaming the hook's letter tests and before committing the rename.
+    why: >-
+      I ran it to see the false edge gone, and graphify writes nothing when the topology has not changed, so after the
+      commit its stamp stayed one commit behind and the push stopped; the third time this trap caught me (ME-129).
+    evidence: >-
+      GRAPH_REPORT.md built from 6ae72740 with HEAD at 89e7f74; memory-check FAIL; then the place check committed
+      (78e83f44) and graphify after it.
+  - kind: decision
+    what: >-
+      Refuse a story place no run can give before the writer is asked.
+    why: >-
+      The writer is told the place as a fact (part 3 of 8), so part 0 or part 9 of 8 would be told to it as one; a
+      boundary is validated, and the commit that carries it is a real change to the code the graph reads.
+    evidence: >-
+      story-hook.ts (isPlace), story-hook.test.ts, red first and then green; the editor's tests, 104 passed.
+```
+
+## 2026-11-28 · claude/storyx · StoryX's hook lines wired, from the gallery to the burn
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Answered the owner that Gemini needs no new media service to read a story.
+    why: >-
+      The writer hears a clip's small copy, which the service already keeps on version 0.3.1; what needs a new version
+      on the server is making stories at all and burning the line, both done there.
+    evidence: >-
+      editor-actions.ts (writeWords and writeHook fetch clip-N-preview.mp4 through the engine's clip door).
+  - kind: decision
+    what: >-
+      Made the burn a run kind of its own in the media service, started through the same start door.
+    why: >-
+      The run workflow in n8n hands a request's kind and input on as they came, so a new kind needs no change in n8n,
+      and a run of its own keeps its own folder, progress and failure as every other run does.
+    evidence: >-
+      n8n-workflow.json (Start the run, kind from the body), kinds/hooks.py, stages.json, media 0.5.0.
+  - kind: rejected
+    what: >-
+      Keeping the hook lines in the workspace beside the burn.
+    why: >-
+      The privacy policy keeps the writer's words only as a publication's (ADR-138); the burn's row says which run it
+      burns and how many lines the writer wrote, and the words live in the pictures alone.
+    evidence: >-
+      hooks.ts (buildHooksRequest), hooks-actions.test.ts (no write holds a word of a line).
+  - kind: rejected
+    what: >-
+      Writing the burned stories into the stories run's own folder.
+    why: >-
+      A run's folder is its own and the service hands out only its own run's files; a hooks run keeps every story
+      under the same names in its own folder, and the control plane serves the newest that succeeded.
+    evidence: >-
+      kinds/hooks.py, clips-access.ts (filesRunOf), run-door.ts (filesRunOf).
+  - kind: rejected
+    what: >-
+      Writing and burning the hooks by themselves when a stories gallery opens.
+    why: >-
+      It would spend the customer's key on a look; the gallery asks with one press, and Full StoryX, still locked, is
+      where the hooks come by themselves.
+    evidence: >-
+      clips-hooks.tsx (Add the hooks).
+  - kind: decision
+    what: >-
+      Checked every line again in the burn's action and made the destination's words there.
+    why: >-
+      The lines come from a page, which a person's client can change; the burn takes what the room would burn and
+      builds where the viewer goes from each story's place, as the publish window checks what a person types.
+    evidence: >-
+      hook-fit.ts (burnableHook), hooks-actions.ts (linesToBurn), four of its guards broken in turn, each caught.
+  - kind: decision
+    what: >-
+      Taught the test fake to read a JSON member as text, as PostgREST reads request->>hooksOf.
+    why: >-
+      The burns of a run are found by the run they name, and a scan of the newest rows would lose a burn once enough
+      runs were started after it; the fake had refused ->> on purpose so a query would fail loudly.
+    evidence: >-
+      src/test/fake-supabase.ts (cellOf), fake-supabase.test.ts.
+  - kind: mistake
+    what: >-
+      Put an inline python -c into a compound command while testing mutants, and the whole command was refused.
+    why: >-
+      The interpreter's inline flag is refused on this machine; a mutation script file replaced it (ME-188, its third
+      time).
+    evidence: >-
+      The refusal of ctx_shell, then tools/mutate.mjs in the scratchpad.
+  - kind: mistake
+    what: >-
+      Committed a test name of exactly forty characters starting with test_, which secret scanners read as a Lob key.
+    why: >-
+      The name guard reads tracked files only, so the new file passed it until it was committed (ME-192).
+    evidence: >-
+      tests/test_names.py failing on test_clips_hook.py line 156 after commit 1795541; the test renamed.
+  - kind: measurement
+    what: >-
+      The app's suite passed with 2021 tests in 194 files and the media suite with 419, 4 skipped.
+    why: >-
+      Every seam the wiring touched has its own tests, and the contract tests that read the service's sources caught
+      the new stage name and the new failure words until each had its words.
+    evidence: >-
+      npx vitest run in app/; python -m unittest discover in addons/media; n8n-workflow.test.ts and clips-model.test.ts.
+  - kind: measurement
+    what: >-
+      In the design preview the gallery's button wrote eight lines, asked for the burn and read the run as burned.
+    why: >-
+      A button that drives a loop is seen working end to end, in both languages and at a phone's width.
+    evidence: >-
+      The status line through "Writing the hook for story 2 of 8" and "Each story carries its hook now", the button
+      then "Write the hooks again", the page 375 wide at 375, no console error.
+```
+
+## 2026-11-28 · claude/storyx · A stories run's gallery names what the server made, then production
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Read the owner's stories run on production, read only, before touching anything.
+    why: >-
+      He asked for eight stories in a row and got two of 60 and 77 seconds; the run's own record says which server
+      made it and how, so the cause is read there instead of guessed.
+    evidence: >-
+      workflow_runs 4caa0412-6b42-4ce6-91d6-6e9d40e73709 asked format stories, style passage, count 8; its stages
+      expected fetch 45, three clips of fifteen, the old plan; two clips came back, each the length of a clip.
+  - kind: decision
+    what: >-
+      Placed the cause in two parts, the server's version and our gallery's words, and fixed only ours here.
+    why: >-
+      Customer zero's server runs media 0.3.1, which reads a stories request as clips and puts a count over five back
+      to three; installing 0.5.0 there needs the server door, which only the owner can open. The gallery naming those
+      clips stories was our code and made the result look like the opposite of what was agreed.
+    evidence: >-
+      kinds/clips.py in 0.3.1 (count over MOST_CLIPS falls back to DEFAULT_COUNT); OWNER_TASKS d-41; ISSUES BUG-43.
+  - kind: decision
+    what: >-
+      Decided what the gallery calls its clips in one function, galleryOf, read by its heading, its cards and its tools.
+    why: >-
+      The heading, the cards, publishing and the hooks each tested the asked format on their own, and one of them was
+      left on the asked format; one decision read everywhere cannot drift that way.
+    evidence: >-
+      clips-model.ts (galleryOf), clips-run.tsx (ClipsMade), three tests written red first in clips-model.test.ts.
+  - kind: mistake
+    what: >-
+      Had named the gallery by what was asked rather than by what was made, with madeAsAsked in the same component.
+    why: >-
+      The old-server case was written and given its note and a closed publish button, but the count and the cards kept
+      reading the request, so the owner saw two minute-long clips called stories (ME-193).
+    evidence: >-
+      clips-run.tsx before this change (stories derived from format alone); the owner's report of 2026-11-28.
+  - kind: measurement
+    what: >-
+      The app's suite passed with 2024 tests in 194 files; typecheck and lint passed.
+    why: >-
+      A change to what the gallery shows is held by the model's tests and must not break any other page's.
+    evidence: >-
+      npx vitest run, npm run typecheck and npm run lint in app/.
+```

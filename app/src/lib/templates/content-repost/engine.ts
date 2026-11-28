@@ -273,6 +273,23 @@ export async function askToStart(door: Door, videoId: string, choices: StartChoi
   return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'clips', input } }, startAnswer);
 }
 
+/** One story's line as the media service's hooks run takes it (`kinds/hooks.py`): an empty `hook` is the plain line. */
+export type BurnLine = { readonly n: number; readonly hook: string; readonly destination: string };
+
+/**
+ * Start a hooks run (ADR-141 #3): the stories of the run `ofRunId` again, each with its line burned in. Sent
+ * through the start door as a stories run is: the run workflow hands a request's kind and input on as they came,
+ * so no step of it changes for this kind. Its answer is the new run's own id; its stories are asked about and
+ * fetched by that id, under the names a stories run hands out.
+ */
+export async function askToBurn(door: Door, ofRunId: string, lines: readonly BurnLine[]): Promise<EngineResult<{ runId: string }>> {
+  if (!isRunId(ofRunId) || lines.length === 0) return engineFail({ kind: 'malformed', detail: 'Not a run and its lines to burn.' });
+  const url = engineUrl(door.baseUrl, START_PATH);
+  if (!url) return engineFail(NOT_HTTP);
+  const input = { of: ofRunId, lines: lines.map(({ n, hook, destination }) => ({ n, hook, destination })) };
+  return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.start), body: { kind: 'hooks', input } }, startAnswer);
+}
+
 /** Where a run is now, and once it has ended, its clips. */
 export async function askAboutRun(door: Door, runId: string): Promise<EngineResult<RunView>> {
   if (!isRunId(runId)) return engineFail({ kind: 'malformed', detail: 'Not a run id the engine gives.' });

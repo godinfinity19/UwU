@@ -688,6 +688,34 @@ describe('readClips', () => {
     expect(await readClips(RUN)).toMatchObject({ ok: true, value: { format: 'stories', madeAsAsked: false } });
   });
 
+  it('says where a stories run’s newest burn of its hook lines is, and which burn’s stories are shown (ADR-141 #3)', async () => {
+    const stories = { v: 1, source: 'youtube', videoId: 'aBcDeFgHiJ3', title: null, channel: null, quality: 'max', format: 'stories', style: 'passage', count: 8, destinations: [] };
+    const ended = { status: 'succeeded', finishedAt: '2026-11-13T10:02:00.000Z', progress: report(9, 'done'), format: 'stories' };
+    const burnRow = (id: string, engineRunId: string, status: string, startedAt: string): Row =>
+      run({ id, engine_run_id: engineRunId, status, started_at: startedAt, finished_at: status === 'running' ? null : startedAt, request: { v: 1, hooksOf: RUN, written: 8, plain: 0 } });
+    const DONE = '77777777-7777-4777-8777-0000000000d1';
+    const WORKING = '77777777-7777-4777-8777-0000000000d2';
+    state.db.tables.workflow_runs = [run({ request: stories, status: 'succeeded' })];
+    state.engine.askAboutRun.mockResolvedValue(answer(view(ended)));
+    // never burned: nothing to say
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { hooks: null } });
+
+    state.db.tables.workflow_runs.push(burnRow(DONE, '50', 'succeeded', '2026-11-13T11:00:00+00:00'), burnRow(WORKING, '51', 'running', '2026-11-13T12:00:00+00:00'));
+    state.engine.askAboutRun.mockImplementation(async (_door: unknown, runId: string) =>
+      runId === '51' ? answer(view({ status: 'running', progress: { seq: 2, stages: [{ id: 'burn', expected: 160, state: 'running', fraction: 0.5, elapsed: 80 }] } })) : answer(view(ended)),
+    );
+    // a burn at work is asked of the engine, and the stories shown stay the last burn that succeeded
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { hooks: { status: 'running', shown: DONE } } });
+
+    state.engine.askAboutRun.mockImplementation(async (_door: unknown, runId: string) =>
+      runId === '51' ? answer(view({ status: 'succeeded', finishedAt: '2026-11-13T12:03:00.000Z', progress: null })) : answer(view(ended)),
+    );
+    // once it ended its stories are the ones shown, and what the engine said is kept on its row
+    expect(await readClips(RUN)).toMatchObject({ ok: true, value: { hooks: { status: 'succeeded', shown: WORKING, progress: null } } });
+    expect(state.db.tables.workflow_runs.find((row) => row.id === WORKING)?.status).toBe('succeeded');
+    expectEveryQueryScoped();
+  });
+
   it('reads a run that kept no request as a clips run, made as asked', async () => {
     state.db.tables.workflow_runs = [run()];
     state.engine.askAboutRun.mockResolvedValue(answer(view()));
@@ -769,6 +797,8 @@ describe('readClips', () => {
         // a run that kept no request made clips, as it was asked to
         format: 'clips',
         madeAsAsked: true,
+        // and has no hook lines to burn
+        hooks: null,
       },
     });
     expect(state.engine.askAboutRun).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, '42');

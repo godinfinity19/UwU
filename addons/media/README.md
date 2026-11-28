@@ -11,9 +11,11 @@ Dockerfile's checksums), the Cairo font the owner approved for the captions (`fo
 the voice cleaner's tool (`deep-filter`, by checksum), which runs in a second container of the same image that
 has no network at all (ADR-111).
 
-Two kinds of run (ADR-105): `check`, the server check, and `clips`, one YouTube link in and up to three
-vertical captioned clips out (`uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`, ported from the
-content-repost prototype).
+Three kinds of run: `check`, the server check, and `clips`, one YouTube link in and up to three
+vertical captioned clips out, or stories (ADR-105, ADR-141; `uwu_media/kinds/clips.py`, its steps in `uwu_media/clips/`,
+ported from the content-repost prototype); and since 0.5.0 `hooks`, a stories run's stories again with each story's hook
+line burned in under the captions (`uwu_media/kinds/hooks.py`, the burn in `clips/hook.py`, ADR-141 #3), kept in its own
+run's folder under the names a stories run hands out.
 
 ## What is here
 
@@ -24,7 +26,7 @@ content-repost prototype).
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
 | `uwu_media/engine.py` · `token.py` | Waking the waiting workflow, on the engine's own address only, with a token that expires |
 | `uwu_media/api.py` | The four addresses the engine may call |
-| `uwu_media/kinds/` | The kinds of run: `check` (the server check) and `clips` (a link in, clips out) |
+| `uwu_media/kinds/` | The kinds of run: `check` (the server check), `clips` (a link in, clips or stories out) and `hooks` (a stories run's stories with their lines burned in) |
 | `uwu_media/clips/` | A clips run's steps: YouTube through the bought address (`youtube.py`), the moments (`pick.py`), where a section's file begins in the video's clock (`clock.py`), the edit and its captions (`timeline.py`, `captions.py`, `edl.py`), the frame (`framing.py`), the voice handed to the cleaner and taken back (`voice.py`), the sound's mastering and the render (`render.py`) and the clip's check (`inspect.py`) |
 | `uwu_media/cleaner.py` | The voice cleaner: the other container's whole program, standard library alone. It takes a sound left in the folder the two share and leaves the cleaned one there |
 | `stages.json` | The names a stage may have, per kind: the list this service and the control plane both read |
@@ -38,6 +40,7 @@ content-repost prototype).
 ```
 POST /v1/runs   { "kind": "check", "run": { "id", "workflowId", "workflowName", "resumeUrl" }, "input": {} }
                 { "kind": "clips", ..., "input": { "link": "<a YouTube link>", "count": 1-5, "quality": "max" | "fast" } }
+                { "kind": "hooks", ..., "input": { "of": "<an ended stories run's id>", "lines": [{ "n": 1-9, "hook": "…", "destination": "…" }] } }
   202  { "runId", "status", "stages": ["tools", ...] }      the same run id again answers 200 and starts nothing
 GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too)
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,

@@ -46,7 +46,7 @@ import { PublishingList } from './publishing-list';
 /** The page that shows a clips run's clips, opened on that run: the workflow's own page (ADR-114). */
 const CLIPS_MODULE = LONG_TO_SHORTS_PATH;
 
-const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', check: 'gauge', other: 'branch' };
+const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scissors', check: 'gauge', other: 'branch' };
 
 /**
  * Processing (ADR-113, the owner's Miro board, frame 02): every run of the organisation as one list, the ones
@@ -336,6 +336,7 @@ function RunRow({
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {kind === 'clips' ? <Tag caps={false}>{t('runs.source.youtube')}</Tag> : null}
             {kind === 'check' ? <Tag>{t('runs.kind.check')}</Tag> : null}
+            {kind === 'hooks' ? <Tag>{t('runs.kind.hooks')}</Tag> : null}
             {connection ? <Tag caps={false}>{connection.label || ENGINE_REGISTRY[connection.engine].name}</Tag> : null}
             {run.installId ? <Tag>{t('runs.ours')}</Tag> : null}
           </div>
@@ -366,10 +367,10 @@ function RunRow({
   );
 }
 
-/** Why a run failed: a clips run's in plain words, any other's as its engine said it. */
+/** Why a run failed: a clips run's, or a burn's of its hook lines, in plain words; any other's as its engine said it. */
 function RunError({ error, kind }: { error: string; kind: RunKind }) {
   const t = useT();
-  if (kind === 'clips') {
+  if (kind === 'clips' || kind === 'hooks') {
     const { word } = failureOf(error);
     return <p className="mt-1 text-xs text-critical-ink">{word ? plainWords(t, word) : t('clips.why.unexpected')}</p>;
   }

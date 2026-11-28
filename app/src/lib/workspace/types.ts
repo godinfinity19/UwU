@@ -91,6 +91,8 @@ export const workflowRunSchema = z.object({
   progress: runProgressSchema.nullable(),
   /** what the run was asked to do, when it was started from a workflow's own page (ADR-114); absent or null for every other run */
   request: runRequestSchema.nullish(),
+  /** the stories run a burn of hook lines was asked for (ADR-141 #3, `hooks.ts`); absent or null for every other run */
+  hooksOf: pgUuid.nullish(),
 });
 export type WorkflowRun = z.infer<typeof workflowRunSchema>;
 

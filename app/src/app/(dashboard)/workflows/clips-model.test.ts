@@ -23,6 +23,7 @@ import {
   clipsLibrary,
   curedBySetUp,
   failureOf,
+  galleryOf,
   hear,
   isClipNumber,
   isSetUp,
@@ -411,6 +412,7 @@ const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<C
   dropped: [],
   format: 'clips',
   madeAsAsked: true,
+  hooks: null,
   ...rest,
 });
 const HEARD = '2026-11-13T12:00:05.000Z';
@@ -449,7 +451,7 @@ const read = (path: string): string => readFileSync(join(MEDIA, path), 'utf8');
 
 /** Every plain word a clips run can end with or carry: each `Failed('…')` of its sources, the checks, and the words `runs.py` adds. */
 function mediaWords(): string[] {
-  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'ffmpeg.py'];
+  const sources = [...readdirSync(join(MEDIA, 'clips')).filter((name) => name.endsWith('.py')).map((name) => `clips/${name}`), 'kinds/clips.py', 'kinds/hooks.py', 'ffmpeg.py'];
   const failed = sources.flatMap((path) => [...read(path).matchAll(/Failed\('([a-z0-9-]+)'\)/g)].map((match) => match[1] ?? ''));
   const verdict = read('clips/inspect.py').split('def verdict')[1]?.split('return [word')[0] ?? '';
   const checks = [...verdict.matchAll(/\('([a-z][a-z-]*)', /g)].map((match) => match[1] ?? '');
@@ -514,6 +516,21 @@ describe('a failed run’s error', () => {
   });
 });
 
+describe('what a run’s gallery calls what it made', () => {
+  it('names a stories run’s stories stories, and publishes them as stories', () => {
+    expect(galleryOf('stories', true)).toEqual({ stories: true, publishable: true, cameAsClips: false });
+  });
+
+  it('names what a server older than stories made clips, as they are, and offers none of them to publish', () => {
+    // asked for eight stories in a passage, a server on media 0.3.1 made two clips of 60 and 77 seconds (BUG-43)
+    expect(galleryOf('stories', false)).toEqual({ stories: false, publishable: false, cameAsClips: true });
+  });
+
+  it('names a clips run’s clips clips', () => {
+    expect(galleryOf('clips', true)).toEqual({ stories: false, publishable: true, cameAsClips: false });
+  });
+});
+
 describe('a finished clip’s files', () => {
   it('are the clips route’s, by the run and the clip’s number', () => {
     expect(clipFiles('44444444-4444-4444-8444-000000000013', 2)).toEqual({
@@ -523,6 +540,18 @@ describe('a finished clip’s files', () => {
       preview: '/api/clips/44444444-4444-4444-8444-000000000013/clip-2-preview.mp4',
     });
     expect(clipFiles('a/../b', 1).poster).toBe('/api/clips/a%2F..%2Fb/clip-1.jpg');
+  });
+
+  it('change every address once a burn of hook lines is shown, so a browser never plays a copy kept from before', () => {
+    const burned = clipFiles('r', 2, 'b1');
+    expect(burned).toEqual({
+      poster: '/api/clips/r/clip-2.jpg?v=b1',
+      watch: '/api/clips/r/clip-2.mp4?v=b1',
+      download: '/api/clips/r/clip-2.mp4?v=b1&download=1',
+      preview: '/api/clips/r/clip-2-preview.mp4?v=b1',
+    });
+    // the route reads a download from its own parameter, whatever stands beside it
+    expect(new URL(burned.download, 'https://dashboard.example.com').searchParams.get('download')).toBe('1');
   });
 
   it('name the small copy as the media service keeps it and the route serves it', () => {

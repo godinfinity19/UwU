@@ -76,8 +76,30 @@ const NEVER_WORDS = [
 
 const NEVER_PHRASES = ['ابن الكلب', 'بنت الكلب', 'ابن الوسخه', 'ابن المتناكه', 'ابن الشرموطه', 'ابن العاهره', 'يلعن ابو', 'كس ام', 'son of a bitch', 'piece of shit'] as const;
 
-const NEVER = new Set(NEVER_WORDS.map(fold));
-const NEVER_SPOKEN = NEVER_PHRASES.map(fold);
+/** A list the room checks words against: single words by their folded forms, and phrases as they are folded. */
+export type WordList = { readonly words: ReadonlySet<string>; readonly phrases: readonly string[] };
+
+/** A list from words and phrases as a person writes them. */
+export function wordList(words: readonly string[], phrases: readonly string[] = []): WordList {
+  return { words: new Set(words.map(fold)), phrases: phrases.map(fold) };
+}
+
+/**
+ * A word or a phrase of the list in the text, as it is folded, or null. A word is found under one attached particle
+ * or ending (والرابط is رابط); a phrase only whole, between spaces.
+ */
+export function findListed(text: string, list: WordList): string | null {
+  const folded = fold(text);
+  if (folded === '') return null;
+  const padded = ` ${folded} `;
+  for (const phrase of list.phrases) if (padded.includes(` ${phrase} `)) return phrase;
+  for (const token of folded.split(' ')) {
+    for (const form of forms(token)) if (list.words.has(form)) return form;
+  }
+  return null;
+}
+
+const NEVER = wordList(NEVER_WORDS, NEVER_PHRASES);
 
 /** A meaning the clip must hold before a title may use it: the stems its forms begin with, and the phrases that say it. */
 type Charged = { readonly stems: readonly string[]; readonly phrases: readonly string[] };
@@ -103,14 +125,7 @@ const CHARGED: readonly Charged[] = SAID_ONLY.map((group) => ({ stems: group.ste
 
 /** A word or a phrase of `NEVER` in the text, as it is folded, or null. */
 export function neverWord(text: string): string | null {
-  const folded = fold(text);
-  if (folded === '') return null;
-  const padded = ` ${folded} `;
-  for (const phrase of NEVER_SPOKEN) if (padded.includes(` ${phrase} `)) return phrase;
-  for (const token of folded.split(' ')) {
-    for (const form of forms(token)) if (NEVER.has(form)) return form;
-  }
-  return null;
+  return findListed(text, NEVER);
 }
 
 /** Whether folded text holds one of a charged meaning's forms: a token that begins with a stem, or one of its phrases. */

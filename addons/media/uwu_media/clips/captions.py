@@ -141,12 +141,14 @@ def ends_sentence(event: dict) -> bool:
     return text.endswith(SENTENCE_STOP)
 
 
-def _ass_time(seconds: float) -> str:
+def ass_time(seconds: float) -> str:
+    """A time as a subtitle file writes it: hours, minutes, seconds and hundredths."""
     centis = max(0, round(seconds * 100))
     return f'{centis // 360000}:{centis // 6000 % 60:02d}:{centis // 100 % 60:02d}.{centis % 100:02d}'
 
 
-def _bgr(rgb: tuple[int, int, int]) -> str:
+def bgr(rgb: tuple[int, int, int]) -> str:
+    """A colour as a subtitle file writes it: blue, green, red."""
     return f'&H00{rgb[2]:02X}{rgb[1]:02X}{rgb[0]:02X}'
 
 
@@ -154,23 +156,24 @@ def _mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[in
     return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def _clean(text: str) -> str:
-    """Text that cannot open an override block or break a dialogue line: braces become parentheses."""
-    return text.replace('{', '(').replace('}', ')').replace('\n', ' ').strip()
+def clean_text(text: str) -> str:
+    """Text that cannot open an override block, start a command or break a dialogue line: braces become
+    parentheses, and a backslash, which would start one (a line break is two characters, `\\N`), a space."""
+    return text.replace('{', '(').replace('}', ')').replace('\\', ' ').replace('\n', ' ').strip()
 
 
-def _fitted(text: str, size: int, char_width: float, floor: int) -> int:
-    """The font size at which a row fits the safe width, from an estimate of its width."""
-    width = len(text) * size * char_width
-    return size if width <= SAFE_WIDTH else max(floor, int(size * SAFE_WIDTH / width))
+def fitted(text: str, size: int, char_width: float, floor: int, width: int = SAFE_WIDTH) -> int:
+    """The font size at which a row fits `width`, from an estimate of its width."""
+    drawn = len(text) * size * char_width
+    return size if drawn <= width else max(floor, int(size * width / drawn))
 
 
-def _rows(text: str, size: int, char_width: float) -> list[str]:
-    """A line as one row, or as two rows of near-equal length when one row would pass the safe width:
+def rows(text: str, size: int, char_width: float, width: int = SAFE_WIDTH) -> list[str]:
+    """A line as one row, or as two rows of near-equal length when one row would pass `width`:
     shrinking such a line instead leaves the sizes uneven. It is rare. At `LOOK`'s size none of the
     example clips' lines needs it; one size up, the longest English lines do."""
     words = text.split()
-    if len(text) * size * char_width <= SAFE_WIDTH or len(words) < 2:
+    if len(text) * size * char_width <= width or len(words) < 2:
         return [text]
     first = min(range(1, len(words)), key=lambda i: abs(len(' '.join(words[:i])) - len(' '.join(words[i:]))))
     return [' '.join(words[:first]), ' '.join(words[first:])]
@@ -187,7 +190,7 @@ def _pill(centre_x: int, centre_y: int, width: int, height: int) -> str:
 
 def _tag_rows(tag: str, length: float) -> list[str]:
     """The context tag for the whole clip: white text on a translucent dark pill."""
-    start, end = _ass_time(0), _ass_time(length)
+    start, end = ass_time(0), ass_time(length)
     centre_x, centre_y = FRAME_W // 2, round(FRAME_H * TAG_CENTRE_FROM_TOP)
     width = round(len(tag) * TAG_SIZE * ARABIC_CHAR_WIDTH) + 2 * TAG_PAD_X
     shape = _pill(centre_x, centre_y, width, TAG_HEIGHT)
@@ -206,7 +209,7 @@ def head(look: Look) -> str:
         'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, '
         'Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
         f'Style: AR,Cairo,{look.arabic_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,{look.arabic_stroke},0,2,30,30,0,{DIRECTION_FROM_TEXT}',
-        f'Style: EN,Montserrat,{look.english_size},{_bgr(_mix(GRADIENT_TOP, GRADIENT_BOTTOM, 0.5))},&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,{look.english_stroke},0,2,30,30,0,1',
+        f'Style: EN,Montserrat,{look.english_size},{bgr(_mix(GRADIENT_TOP, GRADIENT_BOTTOM, 0.5))},&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,{look.english_stroke},0,2,30,30,0,1',
         f'Style: TAG,Cairo,{TAG_SIZE},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,30,30,0,{DIRECTION_FROM_TEXT}',
         '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ])
@@ -215,52 +218,52 @@ def head(look: Look) -> str:
 def _stacked(text: str, size: int, char_width: float, floor: int, pitch: float, bottom: int) -> tuple[int, list[tuple[str, int]]]:
     """A line's rows, each with the height of its own lower edge (the last row sits on `bottom`), and
     the one font size they share. Every row is its own event, so the distance between rows is ours to set."""
-    rows = _rows(text, size, char_width)
-    fitted = min(_fitted(row, size, char_width, floor) for row in rows)
-    return fitted, [(row, round(bottom - (len(rows) - 1 - index) * fitted * pitch)) for index, row in enumerate(rows)]
+    split = rows(text, size, char_width)
+    shared = min(fitted(row, size, char_width, floor) for row in split)
+    return shared, [(row, round(bottom - (len(split) - 1 - index) * shared * pitch)) for index, row in enumerate(split)]
 
 
 def _english_rows(text: str, start: str, end: str, bottom: int, look: Look) -> tuple[list[str], int]:
     """An English line's events: each row haloed, stroked, and filled yellow to orange in slices. Answers
     them with the height of the line's top, taken by the style's size so a shrunk line does not move the Arabic."""
     size, placed = _stacked(text, look.english_size, ENGLISH_CHAR_WIDTH, look.english_floor, ENGLISH_ROW_PITCH, bottom)
-    rows = []
+    events = []
     for row, row_bottom in placed:
         place = rf'\an2\pos({FRAME_W // 2},{row_bottom})\fs{size}'
-        rows.append(f'Dialogue: 0,{start},{end},EN,,0,0,0,,{{{place}{look.halo}}}{row}')
-        rows.append(f'Dialogue: 2,{start},{end},EN,,0,0,0,,{{{place}}}{row}')
+        events.append(f'Dialogue: 0,{start},{end},EN,,0,0,0,,{{{place}{look.halo}}}{row}')
+        events.append(f'Dialogue: 2,{start},{end},EN,,0,0,0,,{{{place}}}{row}')
         for k in range(GRADIENT_SLICES):  # each row carries the whole yellow-to-orange run
             y0 = row_bottom - size + round(size * k / GRADIENT_SLICES)
             y1 = row_bottom - size + round(size * (k + 1) / GRADIENT_SLICES) + 1
-            colour = _bgr(_mix(GRADIENT_TOP, GRADIENT_BOTTOM, k / (GRADIENT_SLICES - 1)))
-            rows.append(f'Dialogue: 3,{start},{end},EN,,0,0,0,,{{{place}\\bord0\\shad0\\1c{colour}&\\clip(0,{y0},{FRAME_W},{y1})}}{row}')
-    return rows, placed[0][1] - look.english_size
+            colour = bgr(_mix(GRADIENT_TOP, GRADIENT_BOTTOM, k / (GRADIENT_SLICES - 1)))
+            events.append(f'Dialogue: 3,{start},{end},EN,,0,0,0,,{{{place}\\bord0\\shad0\\1c{colour}&\\clip(0,{y0},{FRAME_W},{y1})}}{row}')
+    return events, placed[0][1] - look.english_size
 
 
 def _arabic_rows(text: str, start: str, end: str, bottom: int, look: Look) -> list[str]:
     """An Arabic line's events: each row haloed, then drawn white with its stroke."""
     size, placed = _stacked(text, look.arabic_size, ARABIC_CHAR_WIDTH, look.arabic_floor, ARABIC_ROW_PITCH, bottom)
-    rows = []
+    events = []
     for row, row_bottom in placed:
         place = rf'\an2\pos({FRAME_W // 2},{row_bottom})\fs{size}'
-        rows.append(f'Dialogue: 0,{start},{end},AR,,0,0,0,,{{{place}{look.halo}}}{row}')
-        rows.append(f'Dialogue: 2,{start},{end},AR,,0,0,0,,{{{place}}}{row}')
-    return rows
+        events.append(f'Dialogue: 0,{start},{end},AR,,0,0,0,,{{{place}{look.halo}}}{row}')
+        events.append(f'Dialogue: 2,{start},{end},AR,,0,0,0,,{{{place}}}{row}')
+    return events
 
 
 def build_ass(events: list[dict], *, tag: str = '', length: float = 0.0, look: Look = LOOK) -> str:
     """The subtitle file. Each event: {'start', 'end', 'ar', 'en'} in OUTPUT time. `tag` is a short
     context line shown at the top for the clip's whole `length`."""
     block_bottom = round(FRAME_H * (1 - BLOCK_BOTTOM_FROM_BOTTOM))
-    rows = _tag_rows(_clean(tag), length) if tag and length > 0 else []
+    drawn = _tag_rows(clean_text(tag), length) if tag and length > 0 else []
     for event in events:
-        start, end = _ass_time(event['start']), _ass_time(event['end'])
-        arabic, english = _clean(event.get('ar', '')), _clean(event.get('en', ''))
+        start, end = ass_time(event['start']), ass_time(event['end'])
+        arabic, english = clean_text(event.get('ar', '')), clean_text(event.get('en', ''))
         arabic_bottom = block_bottom  # with no English the Arabic sits on the block's bottom
         if english:
             english_rows, english_top = _english_rows(english, start, end, block_bottom, look)
-            rows += english_rows
+            drawn += english_rows
             arabic_bottom = english_top - look.line_gap
         if arabic:
-            rows += _arabic_rows(arabic, start, end, arabic_bottom, look)
-    return head(look) + '\n' + '\n'.join(rows) + '\n'
+            drawn += _arabic_rows(arabic, start, end, arabic_bottom, look)
+    return head(look) + '\n' + '\n'.join(drawn) + '\n'

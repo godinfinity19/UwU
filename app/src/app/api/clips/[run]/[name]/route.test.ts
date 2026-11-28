@@ -136,6 +136,21 @@ describe('GET /api/clips/[run]/[name]', () => {
     expect(signature).toBe(createHmac('sha256', RUN_KEY).update(`${header}.${claims}`).digest('base64url'))
   })
 
+  it('hands out a stories run’s burned stories once a burn of its hook lines succeeded, under the same names', async () => {
+    const burn = (id: string, engineRunId: string, status: string, startedAt: string, overrides: Row = {}): Row =>
+      run({ id, engine_run_id: engineRunId, status, started_at: startedAt, request: { v: 1, hooksOf: RUN, written: 1, plain: 0 }, ...overrides })
+    state.db.tables.workflow_runs?.push(
+      burn('a1a1a1a1-0000-4000-8000-000000000001', '50', 'succeeded', '2026-11-28T10:00:00Z'),
+      // a newer burn that failed, one still working, and another organisation's are not this run's stories
+      burn('a1a1a1a1-0000-4000-8000-000000000002', '51', 'failed', '2026-11-28T11:00:00Z'),
+      burn('a1a1a1a1-0000-4000-8000-000000000003', '52', 'running', '2026-11-28T12:00:00Z'),
+      burn('a1a1a1a1-0000-4000-8000-000000000004', '53', 'succeeded', '2026-11-28T13:00:00Z', { org_id: OTHER_ORG }),
+    )
+    engineAnswers(() => video())
+    await ask(RUN, 'clip-2.mp4')
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ runId: '50', name: 'clip-2.mp4' })
+  })
+
   it('hands the clip over as a file to save when asked to', async () => {
     engineAnswers(() => video())
     const res = await ask(RUN, 'clip-3.mp4', '?download=1')

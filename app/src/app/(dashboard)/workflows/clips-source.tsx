@@ -12,7 +12,9 @@ import type { PublishingPlatform } from '@/types/db';
 
 import { checkClipsReady, readClips, startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
-import { readEditor, removeKey, saveKey, writeWords, type EditorView, type WordsView } from './editor-actions';
+import { readEditor, removeKey, saveKey, writeHook, writeWords, type EditorView, type HookView, type WordsView } from './editor-actions';
+import { burnHooks } from './hooks-actions';
+import type { HookLine } from './hooks-model';
 import {
   advancePublications,
   cancelPublication,
@@ -68,7 +70,8 @@ export type ClipsSource = {
   /** whether clips can be made on a connection: a yes, a no, or null when it could not be asked. It never fails */
   readonly ready: (connectionId: string) => Promise<boolean | null>;
   readonly read: (runId: string) => Promise<ClipsAnswer>;
-  readonly files: (runId: string, n: number) => ClipFiles;
+  /** a clip's files; `version` names the burn of hook lines whose stories are shown (ADR-141 #3) */
+  readonly files: (runId: string, n: number, version?: string | null) => ClipFiles;
   readonly publishing: PublishingSource;
   /** starts a run for one video through an install, with what the setup window chose (`startClips`) */
   readonly start: (installId: string, request: StartRequest) => Promise<ActionResult<{ runId: string }>>;
@@ -78,6 +81,14 @@ export type ClipsSource = {
   readonly picture: (runId: string) => string;
   /** the writer of a clip's words; a page shows nothing of it where this is left out */
   readonly editor?: EditorSource;
+  /** a stories run's hook lines, written and burned (ADR-141 #3); a page shows nothing of them where this is left out */
+  readonly hooks?: HooksSource;
+};
+
+/** Where a page asks the writer for a story's hook line (`writeHook`) and asks the server to burn the lines (`burnHooks`). */
+export type HooksSource = {
+  readonly write: (runId: string, story: number) => Promise<ActionResult<HookView>>;
+  readonly burn: (runId: string, lines: readonly HookLine[]) => Promise<ActionResult<{ hooksRunId: string }>>;
 };
 
 /** What an engine says of a connection, as the card takes it: its yes or its no, and null for what could not be asked. */
@@ -108,6 +119,7 @@ const LIVE: ClipsSource = {
   destinations: readDestinations,
   picture: videoPicture,
   editor: { read: readEditor, save: saveKey, remove: removeKey, write: (runId, clip, platforms) => writeWords(runId, clip, platforms) },
+  hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);

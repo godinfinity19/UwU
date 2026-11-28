@@ -28,6 +28,8 @@ const STAGE_NAMES: ReadonlyMap<string, MessageKey> = new Map<string, MessageKey>
   ['render', 'stage.render'],
   ['inspect', 'stage.inspect'],
   ['store', 'stage.store'],
+  // a burn of a stories run's hook lines (`kinds/hooks.py`, ADR-141 #3)
+  ['burn', 'stage.burn'],
 ]);
 
 /** Whether a stage has a name here: what the contract test asks of every stage a producer may report. */

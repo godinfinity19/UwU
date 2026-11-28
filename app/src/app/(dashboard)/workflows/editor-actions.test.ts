@@ -70,7 +70,7 @@ vi.mock('@/lib/editor/gemini/model', async (importOriginal) => ({
   },
 }));
 
-const { readEditor, removeKey, saveKey, writeWords } = await import('./editor-actions');
+const { readEditor, removeKey, saveKey, writeHook, writeWords } = await import('./editor-actions');
 
 const secret = (orgId: string, value: string): Row => ({ org_id: orgId, key: SECRET_NAME, value_ciphertext: `sealed(${value})`, meta: { savedAt: '2026-11-25T10:00:00.000Z' }, updated_at: '2026-11-25T10:00:00.000Z' });
 const stages = { seq: 3, stages: [{ id: 'fetch-info', expected: 10, state: 'done', elapsed: 4 }, { id: 'store', expected: 3, state: 'done', elapsed: 1 }] };
@@ -254,5 +254,53 @@ describe('asking the writer for a clip\'s words', () => {
     expect(keyOf(await writeWords(RUN, 2, ['tiktok']))).toBe('editor.err.key');
     state.answers.push({ kind: 'billing', detail: 'no credit' });
     expect(keyOf(await writeWords(RUN, 2, ['tiktok']))).toBe('editor.err.billing');
+  });
+});
+
+describe('asking the writer for a story\'s hook line', () => {
+  const STORY_SAID = 'أنا سبت الشغل في يوم واحد، ومحدش صدق اللي حصل بعدها.';
+  const storiesRun = (style: 'passage' | 'highlights' = 'passage'): Row => ({
+    id: RUN, org_id: ORG, connection_id: CONN, install_id: INSTALL, engine_run_id: '42', status: 'succeeded', progress: stages,
+    request: { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: LONG_TITLE, channel: CHANNEL, quality: 'max', count: 2, destinations: [], format: 'stories', style },
+  });
+
+  beforeEach(() => {
+    seed([secret(ORG, TYPED)]);
+    state.db.tables.workflow_runs = [storiesRun()];
+  });
+
+  it('hears the story as the run made it, told its place, and hands the line back', async () => {
+    state.answers.push({ heard: { language: 'ar-EG', said: STORY_SAID, about: 'ساب شغله' }, hook: 'ساب شغله في يوم واحد' }, { faithful: true, safe: true, why: 'ok' });
+    const result = await writeHook(RUN, 2);
+    expect(result).toEqual({ ok: true, value: { n: 2, hook: 'ساب شغله في يوم واحد', language: 'ar', held: null, writer: true } });
+    expect(state.engine.askForClip.mock.calls[0]?.slice(1)).toEqual(['42', 'clip-2-preview.mp4']);
+    expect(state.asks[0]?.parts.map((part) => part.kind)).toEqual(['clip']);
+    expect(state.asks[0]?.instructions).toContain('the last part, part 2 of 2');
+    const sent = JSON.stringify(state.asks.map((ask) => [ask.instructions, ask.parts.filter((part) => part.kind === 'text')]));
+    expect(sent).not.toContain(LONG_TITLE);
+    expect(sent).not.toContain(CHANNEL);
+  });
+
+  it('gives the plain line to an organisation with no writer, fetching nothing: the writer is never a condition', async () => {
+    seed([secret(OTHER_ORG, TYPED)]);
+    state.db.tables.workflow_runs = [storiesRun()];
+    expect(await writeHook(RUN, 2)).toEqual({ ok: true, value: { n: 2, hook: null, language: 'ar', held: null, writer: false } });
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
+    expect(state.usedKeys).toEqual([]);
+  });
+
+  it('answers a writer that cannot answer with its reason, so the page can wait and ask again', async () => {
+    state.answers.push({ kind: 'unavailable', detail: 'overloaded' });
+    expect(keyOf(await writeHook(RUN, 2))).toBe('editor.err.unavailable');
+  });
+
+  it('writes no line for a run that is not stories, a story it did not make, or a viewer', async () => {
+    state.db.tables.workflow_runs = [{ ...storiesRun(), request: { ...storiesRun().request as Row, format: 'clips' } }];
+    expect(keyOf(await writeHook(RUN, 2))).toBe('hooks.err.notStories');
+    state.db.tables.workflow_runs = [storiesRun()];
+    expect(keyOf(await writeHook(RUN, 7))).toBe('clips.err.notFound');
+    state.role = 'viewer';
+    expect(keyOf(await writeHook(RUN, 2))).toBe('err.forbidden');
+    expect(state.engine.askForClip).not.toHaveBeenCalled();
   });
 });

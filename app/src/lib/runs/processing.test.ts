@@ -152,4 +152,9 @@ describe('a run, as one row', () => {
     expect(runKind(run(4, { installId: ORDERS }), clipsInstalls)).toBe('other');
     expect(runKind(run(5, { installId: null }), clipsInstalls)).toBe('other');
   });
+
+  it('is a burn of hook lines when its request names the stories run it burns, before its first report too', () => {
+    const clipsInstalls = new Set([CLIPS]);
+    expect(runKind(run(6, { installId: CLIPS, hooksOf: '7d3c3a3e-41a9-4a3b-9c1e-2f7c9b0a1d55' }), clipsInstalls)).toBe('hooks');
+  });
 });

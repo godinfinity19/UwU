@@ -3,11 +3,15 @@
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
 import { editorLogLine, type EditorError } from '@/lib/editor/port';
 import { editorFor, editorSeat, removeEditorKey, saveEditorKey } from '@/lib/editor/router';
+import { writeStoryHook, type HookHolding, type HookLanguage } from '@/lib/editor/story-hook';
 import type { ClipWords, HeldWords, SensitiveTopic } from '@/lib/editor/words';
 import { writeClipWords } from '@/lib/editor/write-words';
 import type { MessageKey } from '@/lib/messages';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { askAboutRun, askForClip } from '@/lib/templates/content-repost/engine';
+import { placeOf } from '@/lib/templates/content-repost/hooks';
+import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
+import { DEFAULT_STORY_STYLE } from '@/lib/templates/content-repost/stories';
 import type { PublishingPlatform } from '@/types/db';
 
 import { paced, session } from '../engines/access';
@@ -152,4 +156,57 @@ export async function writeWords(runId: unknown, clip: unknown, named: unknown):
   if (!written.ok) return editorFailure('writing a clip\'s words', written.error);
   const { words, held, sensitive, language } = written.value;
   return ok({ words, held, sensitive, language });
+}
+
+/** A story's hook line as the page takes it to the burn (`hooks-actions.ts`): the writer's words, or none for the plain line. */
+export type HookView = {
+  readonly n: number;
+  readonly hook: string | null;
+  readonly language: HookLanguage;
+  /** why the writer's line was not used, when it wrote one and it was held */
+  readonly held: HookHolding | null;
+  /** whether the organisation has an editor at all: without one every story takes the plain line, and the page says so */
+  readonly writer: boolean;
+};
+
+/**
+ * One story's hook line (ADR-141 #3), written by this organisation's editor from the story's own small copy, as the
+ * run made it and never one a line was burned into. Without an editor the story takes the plain line: the writer is
+ * part of the service, never a condition a customer must meet (ADR-139 #4). A writer that cannot answer is answered
+ * with its reason, so the page can wait and ask again before it gives the plain line. Nothing is kept.
+ * `workflows.manage`, as the burn it serves asks.
+ */
+export async function writeHook(runId: unknown, story: unknown): Promise<ActionResult<HookView>> {
+  const s = await session('workflows.manage');
+  if (isFailure(s)) return s;
+  if (typeof story !== 'number' || !Number.isInteger(story) || story < 1 || story > 9) return fail('clips.err.notFound');
+
+  const run = await findClipsRun(s, runId);
+  if (isFailure(run)) return run;
+  const asked = readRunRequest(run.request);
+  if (!asked || formatOf(asked) !== 'stories') return fail('hooks.err.notStories');
+
+  const opened = await openDoor(s, run.connection_id);
+  if (isFailure(opened)) return opened;
+  const view = await askAboutRun(opened.door, run.engine_run_id);
+  if (!view.ok) return doorFailure(view.error, 'view');
+  const made = view.value.clips.find((candidate) => candidate.n === story);
+  if (!made) return fail('clips.err.notFound');
+  const place = placeOf(asked.style ?? DEFAULT_STORY_STYLE, story, view.value.clips.map((candidate) => candidate.n));
+
+  const model = await fromVault('reading the editor', () => editorFor(s.orgId));
+  if (model === null) return ok({ n: story, hook: null, language: 'ar', held: null, writer: false });
+  if (isFailure(model)) return model;
+  if (!made.preview) return fail('editor.err.noSmallCopy');
+
+  const file = await askForClip(opened.door, run.engine_run_id, smallCopyOf(story));
+  if (!file.ok) return doorFailure(file.error, 'view');
+  const bytes = await readCappedBytes({ headers: new Headers(), body: file.value.body }, HEARD_MAX_BYTES);
+  if (bytes === null || bytes.byteLength === 0) return fail('editor.err.tooLong');
+
+  // the story alone goes, and its place among the run's stories (ADR-138)
+  const written = await writeStoryHook(model, { clip: { bytes }, place });
+  if (!written.ok) return editorFailure('writing a story\'s hook', written.error);
+  const { hook, language, held } = written.value;
+  return ok({ n: story, hook, language, held, writer: true });
 }
