@@ -126,7 +126,7 @@ class HooksRunTest(unittest.TestCase):
         self.assertNotIn(LINE['hook'], kept)
         self.assertNotIn(LINE['destination'], kept)
 
-    def test_a_run_that_made_clips_is_not_burned(self) -> None:
+    def test_a_run_that_made_clips_is_never_burned(self) -> None:
         self.stories_run(made='clips')
         run, _runs = self.run_hooks({'of': 's1', 'lines': [LINE]})
         self.assertEqual((run.status, run.error), ('failed', 'burn: not-stories'))
