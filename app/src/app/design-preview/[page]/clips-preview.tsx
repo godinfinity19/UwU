@@ -3,6 +3,8 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
+import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -316,10 +318,46 @@ function previewHooks(onBurn: () => void): NonNullable<ClipsSource['hooks']> {
   };
 }
 
+/**
+ * Full StoryX's automation (ADR-139, ADR-141): one YouTube channel to choose, the fixture's Pages and Instagram
+ * accounts to send to, off until it is saved on, and then two videos at two of their steps, so the switch, the window
+ * and the list of videos can each be seen.
+ */
+function previewAutomation(): ClipsSource['automation'] {
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
+  const accounts = PUBLISHING.accounts.flatMap((account) =>
+    account.platform === 'facebook' || account.platform === 'instagram' ? [{ id: account.id, platform: account.platform, name: account.name }] : [],
+  );
+  let view: StoryAutomationView = {
+    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    accounts,
+    automation: null,
+    recent: [],
+  };
+  return {
+    read: async () => soon(ok(view)),
+    save: async (input) => {
+      const asked = input as { accountId: string; settings: StoriesSettings; enabled: boolean };
+      view = {
+        ...view,
+        automation: { enabled: asked.enabled, sourceAccountId: asked.accountId, settings: asked.settings, rightsAt: '2026-11-28T12:00:00.000Z' },
+        recent: asked.enabled
+          ? [
+              { title: 'سنة كاملة في البودكاست، وده اللي اتعلمته', step: 'write', why: null, at: '2026-11-28T12:05:00.000Z' },
+              { title: 'A whole year of the podcast', step: 'done', why: null, at: '2026-11-28T11:00:00.000Z' },
+            ]
+          : view.recent,
+      };
+      return soon(ok(view));
+    },
+  };
+}
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   let burned = false;
   return {
+    automation: previewAutomation(),
     editor: previewEditor(writerReady),
     hooks: previewHooks(() => {
       burned = true;

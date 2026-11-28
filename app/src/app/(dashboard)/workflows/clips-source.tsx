@@ -3,6 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
+import type { StoryAutomationView } from '@/lib/automation/automations';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
@@ -15,6 +16,7 @@ import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer,
 import { readEditor, removeKey, saveKey, writeHook, writeWords, type EditorView, type HookView, type WordsView } from './editor-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
+import { readFullStoryX, saveFullStoryX } from './long-to-shorts/automation-actions';
 import {
   advancePublications,
   cancelPublication,
@@ -83,6 +85,14 @@ export type ClipsSource = {
   readonly editor?: EditorSource;
   /** a stories run's hook lines, written and burned (ADR-141 #3); a page shows nothing of them where this is left out */
   readonly hooks?: HooksSource;
+  /** Full StoryX's automation, read and saved (ADR-139, ADR-141) */
+  readonly automation: AutomationSource;
+};
+
+/** Where Full StoryX's controls read the automation of an install and save it (`automation-actions.ts`). */
+export type AutomationSource = {
+  readonly read: (installId: string) => Promise<ActionResult<StoryAutomationView>>;
+  readonly save: (input: unknown) => Promise<ActionResult<StoryAutomationView>>;
 };
 
 /** Where a page asks the writer for a story's hook line (`writeHook`) and asks the server to burn the lines (`burnHooks`). */
@@ -120,6 +130,7 @@ const LIVE: ClipsSource = {
   picture: videoPicture,
   editor: { read: readEditor, save: saveKey, remove: removeKey, write: (runId, clip, platforms) => writeWords(runId, clip, platforms) },
   hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
+  automation: { read: readFullStoryX, save: saveFullStoryX },
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);
