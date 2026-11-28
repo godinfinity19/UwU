@@ -12708,3 +12708,47 @@ entries:
     evidence: >-
       npx vitest run, npm run typecheck and npm run lint in app/; the design preview clips page in Arabic.
 ```
+
+## 2026-11-28 · claude/storyx · Full StoryX on production, after a Semgrep exception and a gate flake
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Changed the privacy policy's sections 2, 3 and 5 in both languages with the three sentences the owner approved.
+    why: >-
+      He answered yes to the wording put to him; the code now publishes by itself and lists a source channel's videos.
+    evidence: >-
+      app/(site)/privacy/page.tsx; his reply «أيوه، عدّل وانشر»; ISSUES PRD-50.
+  - kind: measurement
+    what: >-
+      Applied migration 0028 to production before the deploy that reads it, and checked its grants and RLS after.
+    why: >-
+      A migration is applied before the code that reads it, at the owner's word, and checked as its own file asks.
+    evidence: >-
+      list_migrations up to 0027 before; apply_migration success; only service_role and postgres hold privileges and
+      RLS is on for the four tables.
+  - kind: mistake
+    what: >-
+      Wrote two upserts with the service role and no exception comment, so the deploy's Semgrep gate stopped them.
+    why: >-
+      The rule only sees an org filter, not an org_id carried by every row; the codebase marks such upserts with the
+      exception comment, which CLAUDE.md names, and Semgrep is not installed on this machine to catch it before a push.
+    evidence: >-
+      Run 46148138405, sources.ts line 253 and watch.ts line 108; pull request 85.
+  - kind: measurement
+    what: >-
+      Reproduced the UI gate's two findings locally on the same commit, and both passed.
+    why: >-
+      The account panel and the privacy page had not changed since the morning's deploy passed them; a finding is
+      measured before it is called a flake.
+    evidence: >-
+      Local build, menus 0 findings, contrast at 390 152 checks with 0 findings; run 46152496422 then passed; ISSUES W-148.
+  - kind: measurement
+    what: >-
+      Production runs 7e57b2b on both hosts; the smoke passed 12 of 12; Sentry showed nothing in the hour after.
+    why: >-
+      A deploy is confirmed from the health answer and the smoke, never from the run alone, whose routes step always fails.
+    evidence: >-
+      /api/health; the curls; Sentry issues for the last hour, none.
+```
