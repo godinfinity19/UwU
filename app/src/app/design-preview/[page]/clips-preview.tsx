@@ -3,9 +3,9 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
-import type { StoriesSettings } from '@/lib/automation/settings';
+import type { ClipsSettings, StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -238,6 +238,30 @@ const PUBLISHING: RunPublishing = {
       updatedAt: '2026-11-13T11:00:00.000Z',
     },
   ],
+  // clip 3 waits as a draft the pipeline prepared (ADR-143): the writer wrote no words for it, so it took our plain ones
+  drafts: [
+    {
+      id: 'd0000000-0000-4000-8000-000000000003',
+      clip: 3,
+      written: false,
+      sensitive: [],
+      request: {
+        runId: MADE,
+        clip: 3,
+        accountIds: [PAGE_ACCOUNT, INSTAGRAM_ACCOUNT],
+        when: { mode: 'now' },
+        facebook: { title: 'A year of the podcast', description: 'A year of the podcast', hashtags: [], countries: [], minAge: null, aiLabel: false, draft: false, cover: false, abTest: null },
+        instagram: { caption: 'A year of the podcast', hashtags: [], shareToFeed: true, collaborators: [], peopleTags: [], coverAtMs: null, audioName: '', trial: 'off', aiLabel: false },
+        youtube: null,
+        tiktok: null,
+        snapchat: null,
+        x: null,
+        pinterest: null,
+        vimeo: null,
+        stories: null,
+      },
+    },
+  ],
 };
 
 /** The fixture TikTok account's settings: every visibility, and Duet turned off in TikTok, so the window shows a greyed one. */
@@ -403,11 +427,34 @@ function previewChannel(): ClipsSource['channel'] {
   };
 }
 
+/**
+ * Full automation of clips (ADR-143): the fixture's YouTube channel to choose, every connected account to send to,
+ * off until it is saved on, so the switch and its window can be seen.
+ */
+function previewClipsAutomation(): ClipsSource['clipsAutomation'] {
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
+  let view: ClipsAutomationView = {
+    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    accounts: PUBLISHING.accounts.map((account) => ({ id: account.id, platform: account.platform, name: account.name })),
+    automation: null,
+    recent: [],
+  };
+  return {
+    read: async () => soon(ok(view)),
+    save: async (input) => {
+      const asked = input as { accountId: string; settings: ClipsSettings; enabled: boolean };
+      view = { ...view, automation: { enabled: asked.enabled, sourceAccountId: asked.accountId, settings: asked.settings, rightsAt: '2026-11-29T12:00:00.000Z' } };
+      return soon(ok(view));
+    },
+  };
+}
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   let burned = false;
   return {
     automation: previewAutomation(),
+    clipsAutomation: previewClipsAutomation(),
     channel: previewChannel(),
     editor: previewEditor(writerReady),
     hooks: previewHooks(() => {
@@ -422,7 +469,13 @@ function previewSource(writerReady = true): ClipsSource {
     },
     files: (runId, n, version) => ({ ...clipFiles(runId, n, version), poster: STILL, preview: MOVING }),
     publishing: {
-      read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
+      read: async (runId) =>
+        ok({
+          ...PUBLISHING,
+          publications: PUBLISHING.publications.filter((publication) => publication.runId === runId),
+          drafts: runId === MADE ? PUBLISHING.drafts : [],
+        }),
+      setAside: async () => ok({ setAside: true }),
       // each account answers after a moment, as a platform does, so the window's sending is seen as it goes; the
       // fixture's X account refuses the clip, so a line that did not go and its reason can be seen too
       publish: async (request) => {

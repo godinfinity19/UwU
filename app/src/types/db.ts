@@ -287,12 +287,20 @@ export type AutomationRow = {
 
 export type AutomationStep = 'start' | 'make' | 'write' | 'burn' | 'schedule' | 'done' | 'failed'
 
-/** One video worked on by one automation, once (0028): its step, its runs, its attempts, and when it moves next. */
+/**
+ * One video through the pipeline (0028, 0029): started by an automation's loop (it belongs to the automation and the
+ * listed video) or by a person's pasted link (it carries its install, its run and its own plan); its step, its runs,
+ * its attempts, and when it moves next.
+ */
 export type AutomationJobRow = {
   id: string
   org_id: string
-  automation_id: string
-  video_row_id: string
+  trigger: 'loop' | 'manual'
+  automation_id: string | null
+  video_row_id: string | null
+  install_id: string | null
+  /** a pasted link's plan (`lib/automation/settings.ts` jobPlanSchema); null for a job of the loop */
+  settings: unknown
   step: AutomationStep
   run_id: string | null
   burn_run_id: string | null
@@ -302,6 +310,27 @@ export type AutomationJobRow = {
   claimed_until: string | null
   /** our word for why it stopped or waits: a message key, never a platform's or a writer's words */
   last_error: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ClipDraftStatus = 'ready' | 'sent' | 'discarded'
+
+/** One clip's publish request prepared by the pipeline, once per clip of a run, waiting for a person's go (0029). */
+export type ClipDraftRow = {
+  id: string
+  org_id: string
+  run_id: string
+  job_id: string | null
+  clip: number
+  /** the request as the publish window sends it, read again with the server's schema before anything is sent */
+  request: unknown
+  /** whether the writer wrote its words; our plain words stood in otherwise */
+  written: boolean
+  /** what the writer's second reader found the clip touches, which is why it waits for a person */
+  sensitive: string[]
+  status: ClipDraftStatus
+  sent_at: string | null
   created_at: string
   updated_at: string
 }
@@ -333,6 +362,7 @@ export type Database = {
       channel_videos: Table<ChannelVideoRow>
       automations: Table<AutomationRow>
       automation_jobs: Table<AutomationJobRow>
+      clip_drafts: Table<ClipDraftRow>
     }
     Views: Record<string, never>
     Functions: {

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 
 import { isFailure } from '@/lib/action-result';
-import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { ActionResult } from '@/lib/action-result';
+import type { RecentVideo, StoryAutomationView } from '@/lib/automation/automations';
 import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
@@ -50,7 +51,22 @@ const STEP_TONE: Record<AutomationStep, 'neutral' | 'ok' | 'bad' | 'info'> = {
 };
 const DAY_MINUTES = 24 * 60;
 
-function gapDraftOf(minutes: number): GapDraft {
+/** What the Automation tab reads of either automation: whether there is one, and its last videos. */
+type ActivityView = { readonly automation: { readonly enabled: boolean } | null; readonly recent: readonly RecentVideo[] };
+
+/** A job's step in words: a stories run's, and a clips run's where the two differ (its clips made, its words written). */
+const STORY_STEP: Record<AutomationStep, MessageKey> = {
+  start: 'auto.step.start',
+  make: 'auto.step.make',
+  write: 'auto.step.write',
+  burn: 'auto.step.burn',
+  schedule: 'auto.step.schedule',
+  done: 'auto.step.done',
+  failed: 'auto.step.failed',
+};
+const CLIPS_STEP: Record<AutomationStep, MessageKey> = { ...STORY_STEP, make: 'auto.clipsStep.make', write: 'auto.clipsStep.write' };
+
+export function gapDraftOf(minutes: number): GapDraft {
   if (minutes % DAY_MINUTES === 0 && minutes / DAY_MINUTES <= STORY_GAP.daysMax) return { mode: 'days', days: minutes / DAY_MINUTES };
   return { mode: 'time', hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) };
 }
@@ -175,7 +191,7 @@ export function FullStoryXControls({ installId, onChannel }: { installId: string
   );
 }
 
-function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' | 'bad' }) {
+export function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' | 'bad' }) {
   return (
     <p role={tone === 'bad' ? 'alert' : undefined} className={tone === 'bad' ? 'text-xs leading-relaxed text-critical-ink' : 'flex items-start gap-2 text-xs leading-relaxed text-ink-600'}>
       {tone === 'quiet' ? <Icon name="info" size={13} className="mt-[2px] shrink-0" /> : null}
@@ -188,11 +204,13 @@ function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' | 'bad'
  * What Full StoryX worked on, for the Automation tab: each video it picked up, when, the step it is at, and our word
  * for why one stopped. Read with the automation (`readFullStoryX`); the card around it carries the title.
  */
-export function AutomationActivity({ installId }: { installId: string | null }) {
+export function AutomationActivity({ installId, kind = 'stories' }: { installId: string | null; kind?: 'stories' | 'clips' }) {
   const t = useT();
   const locale = useLocale();
-  const { automation: source } = useClipsSource();
-  const [view, setView] = useState<StoryAutomationView | null>(null);
+  const sources = useClipsSource();
+  // both automations answer with this much: whether there is one, and its last videos
+  const source: { read: (id: string) => Promise<ActionResult<ActivityView>> } = kind === 'clips' ? sources.clipsAutomation : sources.automation;
+  const [view, setView] = useState<ActivityView | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
 
   useEffect(() => {
@@ -221,7 +239,7 @@ export function AutomationActivity({ installId }: { installId: string | null }) 
             </span>
             <span className="text-xs text-ink-600">{fullDate(video.at, locale)}</span>
           </span>
-          <StatusPill tone={STEP_TONE[video.step]}>{t(`auto.step.${video.step}`)}</StatusPill>
+          <StatusPill tone={STEP_TONE[video.step]}>{t(kind === 'clips' ? CLIPS_STEP[video.step] : STORY_STEP[video.step])}</StatusPill>
           {video.why && video.step === 'failed' ? <span className="w-full text-xs text-critical-ink">{t(video.why)}</span> : null}
         </li>
       ))}
@@ -403,7 +421,7 @@ function SettingsWindow({
   );
 }
 
-function Field({ title, children }: { title: string; children: React.ReactNode }) {
+export function Field({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
       <span className="mb-2 block text-sm font-semibold text-ink-900">{title}</span>

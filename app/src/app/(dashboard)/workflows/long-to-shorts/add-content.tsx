@@ -28,6 +28,7 @@ import { Empty } from '@/components/ui/States';
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { ScreenArt, StackArt } from './art';
+import { FullClipsControls } from './full-clips';
 import { FullStoryXControls } from './full-storyx';
 import { ModeSwap, StoryBars } from './storyx-bands';
 
@@ -245,7 +246,6 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
       <div
         role="group"
         aria-labelledby={titleId}
-        aria-disabled={stories ? undefined : 'true'}
         className="grid items-center gap-6 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-x-7 min-[1400px]:grid-cols-[210px_minmax(0,1fr)_minmax(0,310px)]"
       >
         <StackArt className="hidden w-full lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:block min-[1400px]:row-span-2 min-[1400px]:row-start-1" />
@@ -257,7 +257,6 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
                 <h2 id={titleId} className="text-tile font-bold tracking-tight text-ink-900 sm:text-hero">
                   {t(stories ? 'lts.fullstoryx.title' : 'lts.auto.title')}
                 </h2>
-                {stories ? null : <TemplateSoonBadge id="content-repost" />}
               </div>
             </div>
             <p className="mt-3 max-w-prose text-sub leading-relaxed text-ink-600">{t(stories ? 'lts.fullstoryx.body' : 'lts.auto.body')}</p>
@@ -290,33 +289,10 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
             </li>
           ))}
         </ol>
-        {stories ? (
-          <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
-            <FullStoryXControls installId={installId} onChannel={onChannel} />
-          </div>
-        ) : (
-        <div className="hidden flex-col gap-4 sm:flex lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sub font-semibold text-ink-900">{t('lts.auto.enable')}</span>
-            {/* a switch as it will stand, off: drawn, never a control */}
-            <span aria-hidden className="relative h-[30px] w-[52px] shrink-0 rounded-full bg-ink-150 ring-1 ring-ink-200">
-              <span className="absolute start-[3px] top-[3px] h-6 w-6 rounded-full bg-white ring-1 ring-ink-200" />
-            </span>
-          </div>
-          <div>
-            <span className="mb-2 block text-card font-semibold text-ink-900">{t('lts.auto.channel')}</span>
-            <span className="flex h-12 items-center gap-3 rounded-in bg-white px-3.5 text-body text-ink-700 ring-1 ring-ink-150">
-              <YouTubeIcon width={24} />
-              <span className="min-w-0 flex-1 truncate">{t('lts.auto.channel.pick')}</span>
-              <Icon name="chevron-down" size={15} className="shrink-0 text-ink-500" />
-            </span>
-          </div>
-          <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-600">
-            <Icon name="info" size={13} className="mt-[2px] shrink-0" />
-            {t('lts.auto.note')}
-          </p>
+        {/* the two automations' own controls, real since ADR-142 and ADR-143 */}
+        <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
+          {stories ? <FullStoryXControls installId={installId} onChannel={onChannel} /> : <FullClipsControls installId={installId} onChannel={onChannel} />}
         </div>
-        )}
       </div>
       </div>
     </section>

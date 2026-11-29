@@ -5,9 +5,9 @@ import type { MessageKey } from '@/lib/messages';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
-import type { AutomationJobRow, AutomationRow, AutomationStep } from '@/types/db';
+import type { AutomationJobRow, AutomationRow, AutomationStep, PublishingPlatform } from '@/types/db';
 
-import { readStoriesSettings, type StoriesSettings } from './settings';
+import { readClipsSettings, readStoriesSettings, type ClipsSettings, type StoriesSettings } from './settings';
 import { chooseSource } from './sources';
 
 /**
@@ -117,6 +117,84 @@ export async function saveStoryAutomation(orgId: string, userId: string, input: 
   return error ? saveFailed(error) : true;
 }
 
+// ── full automation of clips (ADR-143) ───────────────────────────────────────
+
+/** An account a clip can go to, as the settings window lists it. */
+export type ClipAccount = { readonly id: string; readonly platform: PublishingPlatform; readonly name: string };
+
+export type ClipsAutomationView = {
+  readonly sources: readonly SourceChoice[];
+  readonly accounts: readonly ClipAccount[];
+  readonly automation: {
+    readonly enabled: boolean;
+    readonly sourceAccountId: string | null;
+    readonly settings: ClipsSettings | null;
+    readonly rightsAt: string | null;
+  } | null;
+  readonly recent: readonly RecentVideo[];
+};
+
+export type ClipsSaveInput = Omit<SaveInput, 'settings'> & { readonly settings: ClipsSettings };
+
+/** What the clips settings window reads for an install of the clips template. */
+export async function readClipsAutomation(orgId: string, installId: string): Promise<ClipsAutomationView | Failure> {
+  const accounts = await listAccounts(orgId);
+  if (isFailure(accounts)) return accounts;
+  const connected = accounts.filter((account) => account.status === 'connected');
+  const sources = connected.filter((account) => account.platform === 'youtube').map((account) => ({ id: account.id, name: account.name, handle: account.handle }));
+  const clipAccounts = connected.map((account) => ({ id: account.id, platform: account.platform, name: account.name }));
+  const row = await automationOf(orgId, installId, 'clips');
+  if (row !== null && isFailure(row)) return row;
+  if (row === null) return { sources, accounts: clipAccounts, automation: null, recent: [] };
+  const [sourceAccountId, recent] = await Promise.all([sourceAccountOf(orgId, row.source_id), recentVideos(orgId, row.id)]);
+  return {
+    sources,
+    accounts: clipAccounts,
+    automation: { enabled: row.enabled, sourceAccountId, settings: readClipsSettings(row.settings), rightsAt: row.rights_at },
+    recent,
+  };
+}
+
+/**
+ * Save the clips automation of an install, as the stories one is saved: its source, its settings (the destinations
+ * kept to the organisation's own connected accounts, each Pin's board to a Pinterest account among them), whether it
+ * is on, and the statement when it is turned on from off.
+ */
+export async function saveClipsAutomation(orgId: string, userId: string, input: ClipsSaveInput): Promise<true | Failure> {
+  const install = await activeInstall(orgId, input.installId);
+  if (isFailure(install)) return install;
+  const accounts = await listAccounts(orgId);
+  if (isFailure(accounts)) return accounts;
+  const own = new Map(accounts.filter((account) => account.status === 'connected').map((account) => [account.id, account.platform]));
+  const destinations = input.settings.destinations.filter((id) => own.has(id));
+  if (input.enabled && destinations.length === 0) return fail('auto.err.noClipDestinations');
+  const pinterestBoards = Object.fromEntries(
+    Object.entries(input.settings.pinterestBoards).filter(([id]) => destinations.includes(id) && own.get(id) === 'pinterest'),
+  );
+
+  const source = await chooseSource(orgId, input.accountId);
+  if (isFailure(source)) return source;
+  const existing = await automationOf(orgId, install.id, 'clips');
+  if (existing !== null && isFailure(existing)) return existing;
+  const turningOn = input.enabled && !existing?.enabled;
+  if (turningOn && input.rights !== true) return fail('auto.err.rights');
+
+  const now = new Date().toISOString();
+  const values = {
+    source_id: source.sourceId,
+    settings: { ...input.settings, destinations, pinterestBoards },
+    enabled: input.enabled,
+    ...(turningOn ? { rights_by: userId, rights_at: now, rights_version: AUTOMATION_RIGHTS_VERSION, enabled_at: now } : {}),
+  };
+  const admin = createSupabaseAdminClient();
+  if (existing) {
+    const { error } = await admin.from('automations').update(values).eq('org_id', orgId).eq('id', existing.id);
+    return error ? saveFailed(error) : true;
+  }
+  const { error } = await admin.from('automations').insert({ id: crypto.randomUUID(), org_id: orgId, install_id: install.id, format: 'clips', created_by: userId, ...values });
+  return error ? saveFailed(error) : true;
+}
+
 async function activeInstall(orgId: string, installId: string): Promise<{ id: string } | Failure> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
@@ -131,9 +209,9 @@ async function activeInstall(orgId: string, installId: string): Promise<{ id: st
   return data ? { id: data.id as string } : fail('clips.err.notSetUp');
 }
 
-async function automationOf(orgId: string, installId: string): Promise<AutomationRow | null | Failure> {
+async function automationOf(orgId: string, installId: string, format: AutomationRow['format'] = 'stories'): Promise<AutomationRow | null | Failure> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('automations').select('*').eq('org_id', orgId).eq('install_id', installId).eq('format', 'stories').maybeSingle();
+  const { data, error } = await admin.from('automations').select('*').eq('org_id', orgId).eq('install_id', installId).eq('format', format).maybeSingle();
   if (error) return readFailed('the automation', 'automations', error);
   return (data as AutomationRow | null) ?? null;
 }
@@ -160,7 +238,10 @@ async function recentVideos(orgId: string, automationId: string): Promise<Recent
     console.error(`[automation] the jobs of automation ${automationId} could not be read: ${error.code ?? ''} ${error.message}`);
     return [];
   }
-  const jobs = (data ?? []) as Pick<AutomationJobRow, 'video_row_id' | 'step' | 'last_error' | 'updated_at'>[];
+  // an automation's jobs are its loop's, each with its listed video (a pasted link's job belongs to no automation)
+  const jobs = ((data ?? []) as Pick<AutomationJobRow, 'video_row_id' | 'step' | 'last_error' | 'updated_at'>[]).flatMap((job) =>
+    job.video_row_id === null ? [] : [{ ...job, video_row_id: job.video_row_id }],
+  );
   if (jobs.length === 0) return [];
   const { data: videos } = await admin
     .from('channel_videos')

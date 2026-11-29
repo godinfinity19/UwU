@@ -1,18 +1,18 @@
 'use client';
 
-import { useId } from 'react';
+
 
 import { ENGINE_REGISTRY } from '@/lib/engines/registry';
-import type { MessageKey } from '@/lib/messages';
+
 import { useT } from '@/lib/prefs';
 import { CLIPS_STAGES } from '@/lib/templates/content-repost/stages';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection } from '@/lib/workspace/types';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHead } from '@/components/ui/Card';
-import { Icon, type IconName } from '@/components/ui/Icon';
+import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
-import { TemplateSoonBadge } from '@/components/ui/SoonBadge';
+
 import { Empty } from '@/components/ui/States';
 
 import { useWorkflowViewer } from '../../engines/use-workflow-viewer';
@@ -25,24 +25,23 @@ import { AutomationActivity } from './full-storyx';
 /**
  * ── The workflow's two quieter tabs (ADR-114 #3) ─────────────────────────────
  *
- * Automation: what Full StoryX worked on, each video with the step it is at (it lived in the band until the owner read
- * it as the channel's list, 2026-11-29), and the rules that will run clips by themselves, drawn and locked until full
- * automation of clips is built. Settings: what is true of the workflow today, which is where it runs (each engine that
+ * Automation: what full automation of clips and Full StoryX worked on, each video with the step it is at (it lived in
+ * the band until the owner read it as the channel's list, 2026-11-29; clips run by themselves since ADR-143). Settings: what is true of the workflow today, which is where it runs (each engine that
  * holds it, and the control that sets it up) and what a run does, stage by stage, with the way to see the workflow's
  * own steps as the engine holds them.
  */
-
-const RULES = [
-  { icon: 'platforms', words: 'lts.auto.f.import' },
-  { icon: 'sliders', words: 'lts.auto.f.process' },
-  { icon: 'calendar', words: 'lts.auto.f.publish' },
-  { icon: 'gauge', words: 'lts.auto.f.insights' },
-] as const satisfies readonly { icon: IconName; words: MessageKey }[];
 
 export function AutomationTab({ installId }: { installId: string | null }) {
   const t = useT();
   return (
     <div className="flex flex-col gap-5">
+      <Card>
+        <CardHead title={t('auto.clips.recent')} />
+        <p className="max-w-prose text-body text-ink-700">{t('lts.activity.body')}</p>
+        <div className="mt-3">
+          <AutomationActivity installId={installId} kind="clips" />
+        </div>
+      </Card>
       <Card>
         <CardHead title={t('auto.fsx.recent')} />
         <p className="max-w-prose text-body text-ink-700">{t('lts.activity.body')}</p>
@@ -50,37 +49,7 @@ export function AutomationTab({ installId }: { installId: string | null }) {
           <AutomationActivity installId={installId} />
         </div>
       </Card>
-      <ClipsRules />
     </div>
-  );
-}
-
-/** The rules that will run clips by themselves: drawn and locked until full automation of clips is built (ADR-058). */
-function ClipsRules() {
-  const t = useT();
-  const titleId = useId();
-  return (
-    <Card>
-      <div role="group" aria-labelledby={titleId} aria-disabled="true">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 id={titleId} className="text-card font-semibold text-ink-900">
-            {t('lts.automation.title')}
-          </h2>
-          <TemplateSoonBadge id="content-repost" />
-        </div>
-        <p className="mt-1 max-w-prose text-body text-ink-700">{t('lts.automation.body')}</p>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-          {RULES.map((rule) => (
-            <li key={rule.words} className="glass-tile flex items-center gap-3 rounded-in p-3.5 text-body text-ink-700">
-              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-600">
-                <Icon name={rule.icon} size={16} />
-              </span>
-              {t(rule.words)}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Card>
   );
 }
 

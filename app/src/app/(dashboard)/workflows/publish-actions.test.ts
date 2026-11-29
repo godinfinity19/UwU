@@ -82,7 +82,7 @@ vi.mock('@/lib/meta/stories', async (importOriginal) => ({
   ...state.stories,
 }));
 
-const { advancePublications, cancelPublication, publishClip, readDestinations, readPublishing } = await import('./publish-actions');
+const { advancePublications, cancelPublication, publishClip, readDestinations, readPublishing, setAsideDraft } = await import('./publish-actions');
 
 /** What a person chose for a Page Reel, all left as it was but the words. */
 const facebookOptions = (description: string) => ({
@@ -767,6 +767,46 @@ describe('readPublishing', () => {
     expect(shown).not.toContain('sealed(');
     expect(shown).not.toContain('their-token');
     expect(res.ok && res.value.accounts.map((shownAccount) => shownAccount.id)).toEqual([PAGE, INSTAGRAM]);
+  });
+
+  it('hands any member the run’s drafts still waiting, each read again with the server’s schema (ADR-143)', async () => {
+    state.role = 'viewer';
+    const draft = (id: string, clip: number, overrides: Record<string, unknown> = {}) => ({
+      id, org_id: ORG, run_id: RUN, job_id: null, clip, request: request({ clip, accountIds: [PAGE], caption: `words ${clip}` }), written: true, sensitive: [], status: 'ready', sent_at: null, ...overrides,
+    });
+    state.db.tables.clip_drafts = [
+      draft('d2000000-0000-4000-8000-000000000002', 2),
+      draft('d3000000-0000-4000-8000-000000000003', 3, { status: 'sent' }),
+      draft('d4000000-0000-4000-8000-000000000004', 4, { request: { not: 'a request' } }),
+      draft('d5000000-0000-4000-8000-000000000005', 5, { org_id: '99999999-9999-4999-8999-999999999999' }),
+    ];
+    const res = await readPublishing(RUN);
+    if (!res.ok) throw new Error(res.key);
+    expect(res.value.drafts.map((shown) => shown.clip)).toEqual([2]);
+    expect(res.value.drafts[0]?.request.facebook?.description).toBe('words 2');
+  });
+});
+
+describe('a clip’s draft, sent or set aside (ADR-143)', () => {
+  const DRAFT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const waiting = () => ({ id: DRAFT, org_id: ORG, run_id: RUN, job_id: null, clip: 1, request: request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), written: true, sensitive: [], status: 'ready', sent_at: null });
+
+  it('is sent once an account took the clip the window sent from it', async () => {
+    state.db.tables.clip_drafts = [waiting()];
+    const res = await publishClip(request({ clip: 1, accountIds: [PAGE], caption: 'hello' }), undefined, DRAFT);
+    expect(res.ok).toBe(true);
+    expect(rowsOf('clip_drafts')[0]).toMatchObject({ status: 'sent' });
+  });
+
+  it('is set aside by a role that may publish, its words dropped, and never by a viewer', async () => {
+    state.db.tables.clip_drafts = [waiting()];
+    state.role = 'viewer';
+    expect(await setAsideDraft(DRAFT)).toMatchObject({ ok: false, key: 'err.forbidden' });
+    expect(rowsOf('clip_drafts')[0]).toMatchObject({ status: 'ready' });
+    state.role = 'member';
+    expect(await setAsideDraft(DRAFT)).toEqual({ ok: true, value: { setAside: true } });
+    expect(rowsOf('clip_drafts')[0]).toMatchObject({ status: 'discarded', request: {} });
+    expectEveryQueryScoped();
   });
 });
 

@@ -12861,3 +12861,59 @@ entries:
     evidence: >-
       The log of run 46152496422 carries it once; ISSUES W-85 and W-119 hold it.
 ```
+
+## 2026-11-29 · claude/storyx · Phase 2: one pipeline for a pasted link and full automation (ADR-143)
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Made a clip draft one clip's publish request, kept in a table of its own and sent through the publish window,
+      which opens filled from it.
+    why: >-
+      The request is what the window already sends and the server already reads with its schema, so no second sending
+      path can drift from the first, and every platform's guidelines stay where they are kept today.
+    evidence: >-
+      ADR-143; lib/automation/clip-drafts.ts; publish-dialog.tsx's draft prop.
+  - kind: rejected
+    what: >-
+      A publication status for drafts, the platforms' own drafts, and a second machine for pasted links.
+    why: >-
+      A status would teach every reader of a publication a state no account has; Instagram has no drafts and the person
+      would finish each clip in up to eight apps; the owner made the loop the only difference between the two paths.
+    evidence: >-
+      ADR-143, alternatives considered.
+  - kind: decision
+    what: >-
+      Let full automation send by itself only the drafts whose every platform's words are the writer's, passed by its
+      second reader, on a clip it found nothing sensitive in; everything else waits for the person.
+    why: >-
+      The room already asks that a sensitive clip be held for a person, and a clip our plain words stand in for should
+      not go out unread; the worst outcome is then a clip that waits, never one published wrong.
+    evidence: >-
+      compose-clip.ts mayGoAlone; clips-steps.ts scheduleClips; the conductor-clips test.
+  - kind: measurement
+    what: >-
+      PGlite refused to delete a run that had a pasted link's job under the first form of the constraint.
+    why: >-
+      The run reference is on delete set null for loop jobs too, which a constraint asking for the run contradicts; a
+      cascade would let a loop job's video be worked on twice, so the constraint stopped asking for the run.
+    evidence: >-
+      app/src/test/sql/pipeline-drafts.test.ts, the deleted run's job kept as a record with no run.
+  - kind: mistake
+    what: >-
+      Handed isFailure a value that is not an object again, twice in this phase.
+    why: >-
+      A string crashes the test but true passes it and only tsc catches it; a green test run is not enough in a file
+      whose function returns a primitive or a Failure.
+    evidence: >-
+      ISSUES ME-197; the picture route and clips-actions.ts.
+  - kind: measurement
+    what: >-
+      Broke each guard of the new modules once and watched its test fail.
+    why: >-
+      A test that cannot fail proves nothing; each guard is the line a later change is most likely to drop.
+    evidence: >-
+      The composer's sensitive, held and schema guards; the drafts' waiting and once rules; the writer's TikTok rule;
+      the schedule's may-go-alone and pasted-link rules; the actions' role and sent rules; each caught.
+```

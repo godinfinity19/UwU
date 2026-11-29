@@ -13,6 +13,7 @@ import {
   xWeight,
   youtubeTagsChars,
 } from '@/lib/publishing/options/compose';
+import { defaultTikTokOptions, TIKTOK_INBOX_DRAFT } from '@/lib/publishing/options/defaults';
 import { FACEBOOK, INSTAGRAM, PINTEREST, SNAPCHAT, TIKTOK, VIMEO, X_POST, YOUTUBE, type TikTokPrivacy, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type {
   FacebookOptions,
@@ -75,53 +76,11 @@ export type Draft = {
   readonly vimeo: VimeoOptions;
 };
 
-export function defaultFacebook(): FacebookOptions {
-  return { title: '', description: '', hashtags: [], countries: [], minAge: null, aiLabel: false, draft: false, cover: false, abTest: null };
-}
-
-export function defaultInstagram(): InstagramOptions {
-  return { caption: '', hashtags: [], shareToFeed: true, collaborators: [], peopleTags: [], coverAtMs: null, audioName: '', trial: 'off', aiLabel: false };
-}
-
-export function defaultYouTube(): YouTubeOptions {
-  return { title: '', description: '', tags: [], privacy: 'public', madeForKids: false, syntheticMedia: false };
-}
-
-/** A Pin with no words yet, no board chosen, and no AI mark. */
-export function defaultPinterest(): PinterestOptions {
-  return { title: '', description: '', hashtags: [], link: '', altText: '', aiModified: false, boards: {} };
-}
-
-/** A Vimeo video with no words yet: public, open to comments, and under no licence, as Vimeo's own upload starts. */
-export function defaultVimeo(): VimeoOptions {
-  return { name: '', description: '', view: 'anybody', comments: 'anybody', license: null };
-}
-
-/** A post anyone may reply to, with neither disclosure. */
-export function defaultX(): XOptions {
-  return { text: '', hashtags: [], replySettings: 'everyone', aiLabel: false, partnership: false };
-}
-
-/** A Spotlight in the person's own language, a Story's day if they switch to one, and no link. */
-export function defaultSnapchat(locale: 'en' | 'ar'): SnapchatOptions {
-  return { kind: 'spotlight', description: '', hashtags: [], locale: locale === 'ar' ? 'ar_AE' : 'en_US', storyDays: 1, link: '' };
-}
+// each platform's options before anything is chosen live with the pipeline's, so the two start a post alike
+export { defaultFacebook, defaultInstagram, defaultPinterest, defaultSnapchat, defaultVimeo, defaultX, defaultYouTube } from '@/lib/publishing/options/defaults';
 
 export function defaultTikTok(): TikTokDraft {
-  return {
-    caption: '',
-    hashtags: [],
-    privacy: null,
-    allowComments: false,
-    allowDuet: false,
-    allowStitch: false,
-    coverAtMs: null,
-    disclose: false,
-    brandContent: false,
-    brandOrganic: false,
-    aiLabel: false,
-    draft: false,
-  };
+  return { ...defaultTikTokOptions(), disclose: false };
 }
 
 /**
@@ -329,21 +288,6 @@ function tiktokOptionsOf(draft: TikTokDraft, privacy: TikTokPrivacy): TikTokOpti
     draft: false,
   };
 }
-
-/** A draft for the creator's inbox as it is sent: the file alone, nothing typed for a post going with it. */
-const TIKTOK_INBOX_DRAFT: TikTokOptions = {
-  caption: '',
-  hashtags: [],
-  privacy: null,
-  allowComments: false,
-  allowDuet: false,
-  allowStitch: false,
-  coverAtMs: null,
-  brandContent: false,
-  brandOrganic: false,
-  aiLabel: false,
-  draft: true,
-};
 
 /** What TikTok is sent: a draft as the file alone, a post once the person has chosen who can watch it. */
 function tiktokRequestOf(draft: TikTokDraft): TikTokOptions | null {

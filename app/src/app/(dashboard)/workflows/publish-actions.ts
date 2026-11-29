@@ -3,6 +3,8 @@
 import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
+import { listDrafts, settleDraft } from '@/lib/automation/clip-drafts';
+import type { SensitiveTopic } from '@/lib/editor/words';
 import { publishLive } from '@/lib/live/publish';
 import type { MessageKey } from '@/lib/messages';
 import { imageTypeOf } from '@/lib/publishing/images';
@@ -12,7 +14,7 @@ import { creatorSettings } from '@/lib/publishing/channels/tiktok';
 import { viewsOf } from '@/lib/publishing/channels/vimeo';
 import { COVER_UPLOAD_MAX_BYTES, FACEBOOK, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 import { publishRequestSchema } from '@/lib/publishing/options/schema';
-import type { PinterestBoard, TikTokCreator } from '@/lib/publishing/options/types';
+import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
 import { advancePublication, cancelPublication as cancelHeld, publishTo, type Clip, type Covers, type Delivery, type PublishOutcome } from '@/lib/publishing/publisher';
 import { rankHandles, type MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { publishedTexts } from '@/lib/publishing/mentions';
@@ -66,9 +68,10 @@ async function coversOf(form: FormData | undefined, versions: number): Promise<C
 
 /**
  * One clip of a run, to each account chosen, with each platform's own fields (ADR-117) and one time for all. The
- * covers come as image files in the second argument (`cover`, `cover-1`…), never in the request itself.
+ * covers come as image files in the second argument (`cover`, `cover-1`…), never in the request itself. A request the
+ * window opened from a clip's draft names it (`draftId`, ADR-143): once any account takes the clip, the draft is sent.
  */
-export async function publishClip(request: unknown, covers?: FormData): Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>> {
+export async function publishClip(request: unknown, covers?: FormData, draftId?: unknown): Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>> {
   const s = await session('publishing.post');
   if (isFailure(s)) return s;
   const parsed = publishRequestSchema.safeParse(request);
@@ -105,6 +108,12 @@ export async function publishClip(request: unknown, covers?: FormData): Promise<
         ? { accountId, status: 'failed', key: account.key }
         : await publishTo({ orgId: s.orgId, userId: s.userId }, account, clip, delivery, now),
     );
+  }
+  // the draft it came from leaves the card once the clip went somewhere: a draft no account took still waits
+  const fromDraft = z.guid().safeParse(draftId);
+  if (fromDraft.success && outcomes.some((outcome) => outcome.status !== 'failed')) {
+    const settled = await settleDraft(s.orgId, fromDraft.data, 'sent', new Date(now).toISOString());
+    if (settled !== true && settled !== false) console.error(`[publishing] draft ${fromDraft.data} could not be marked sent: ${settled.key}`);
   }
   // the rows now stand differently: the pages that show them read again
   await publishLive(s.orgId, 'runs');
@@ -185,9 +194,26 @@ export async function advancePublications(runId: string): Promise<ActionResult<{
   return isFailure(publications) ? publications : ok({ publications });
 }
 
-export type RunPublishing = { readonly accounts: readonly PublishingAccount[]; readonly publications: readonly Publication[] };
+/**
+ * A clip's draft as a page shows it (ADR-143): the request the pipeline prepared, whether the writer wrote all its
+ * words, and what its second reader found sensitive, which is why it waits for a person.
+ */
+export type DraftView = {
+  readonly id: string;
+  readonly clip: number;
+  readonly request: PublishRequest;
+  readonly written: boolean;
+  readonly sensitive: readonly SensitiveTopic[];
+};
 
-/** The organisation's accounts and the run's publications, for anyone in it to read. */
+export type RunPublishing = {
+  readonly accounts: readonly PublishingAccount[];
+  readonly publications: readonly Publication[];
+  /** the clips' drafts still waiting for a person's go */
+  readonly drafts: readonly DraftView[];
+};
+
+/** The organisation's accounts, the run's publications and its drafts still waiting, for anyone in it to read. */
 export async function readPublishing(runId: string): Promise<ActionResult<RunPublishing>> {
   const s = await session();
   if (isFailure(s)) return s;
@@ -195,10 +221,29 @@ export async function readPublishing(runId: string): Promise<ActionResult<RunPub
   if (!id.success) return fail('err.invalid');
   const run = await findClipsRun(s, id.data);
   if (isFailure(run)) return run;
-  const [accounts, publications] = await Promise.all([listAccounts(s.orgId), listPublications(s.orgId, run.id)]);
+  const [accounts, publications, drafts] = await Promise.all([listAccounts(s.orgId), listPublications(s.orgId, run.id), listDrafts(s.orgId, run.id)]);
   if (isFailure(accounts)) return accounts;
   if (isFailure(publications)) return publications;
-  return ok({ accounts, publications });
+  if (isFailure(drafts)) return drafts;
+  const waiting = drafts.flatMap((draft) =>
+    draft.status === 'ready' && draft.request ? [{ id: draft.id, clip: draft.clip, request: draft.request, written: draft.written, sensitive: draft.sensitive }] : [],
+  );
+  return ok({ accounts, publications, drafts: waiting });
+}
+
+/**
+ * A clip's draft set aside (ADR-143): it leaves the clip's card, its words dropped with it. A draft already sent or set
+ * aside stays as it is. `publishing.post`, as sending it would ask.
+ */
+export async function setAsideDraft(draftId: unknown): Promise<ActionResult<{ readonly setAside: boolean }>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  const id = z.guid().safeParse(draftId);
+  if (!id.success) return fail('err.invalid');
+  const moved = await settleDraft(s.orgId, id.data, 'discarded', new Date().toISOString());
+  if (moved !== true && moved !== false) return moved;
+  await publishLive(s.orgId, 'runs');
+  return ok({ setAside: moved });
 }
 
 /**

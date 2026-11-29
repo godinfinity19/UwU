@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
-import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -17,7 +17,7 @@ import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer,
 import { readEditor, removeKey, saveKey, writeHook, writeWords, type EditorView, type HookView, type WordsView } from './editor-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
-import { readChannelVideos, readFullStoryX, saveFullStoryX } from './long-to-shorts/automation-actions';
+import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
 import {
   advancePublications,
   cancelPublication,
@@ -27,6 +27,7 @@ import {
   readDestinations,
   readMentions,
   readPublishing,
+  setAsideDraft,
   readVimeoViews,
   type PublishOutcome,
   type RunPublishing,
@@ -40,7 +41,10 @@ import {
  */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
-  readonly publish: (request: PublishRequest, covers?: FormData) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
+  /** a request the window opened from a clip's draft names it, and the draft is sent once an account takes the clip */
+  readonly publish: (request: PublishRequest, covers?: FormData, draftId?: string) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
+  /** a clip's draft set aside, its words dropped with it (ADR-143) */
+  readonly setAside: (draftId: string) => Promise<ActionResult<{ readonly setAside: boolean }>>;
   readonly advance: (runId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
@@ -90,6 +94,14 @@ export type ClipsSource = {
   readonly automation: AutomationSource;
   /** a channel's videos for their tab, and where each one's picture is read */
   readonly channel: ChannelSource;
+  /** full automation of clips, read and saved (ADR-143) */
+  readonly clipsAutomation: ClipsAutomationSource;
+};
+
+/** Where full automation of clips is read and saved for an install (`readFullClips`, `saveFullClips`). */
+export type ClipsAutomationSource = {
+  readonly read: (installId: string) => Promise<ActionResult<ClipsAutomationView>>;
+  readonly save: (input: unknown) => Promise<ActionResult<ClipsAutomationView>>;
 };
 
 /**
@@ -130,6 +142,7 @@ const LIVE: ClipsSource = {
   publishing: {
     read: readPublishing,
     publish: publishClip,
+    setAside: setAsideDraft,
     advance: advancePublications,
     cancel: cancelPublication,
     creator: readCreator,
@@ -143,6 +156,7 @@ const LIVE: ClipsSource = {
   editor: { read: readEditor, save: saveKey, remove: removeKey, write: (runId, clip, platforms) => writeWords(runId, clip, platforms) },
   hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
+  clipsAutomation: { read: readFullClips, save: saveFullClips },
   channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 

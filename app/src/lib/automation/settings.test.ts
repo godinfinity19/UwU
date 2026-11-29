@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultStoriesSettings, readStoriesSettings, slotsFor, SLOT_LEAD_MS } from './settings';
+import { defaultClipsSettings, defaultStoriesSettings, readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, SLOT_LEAD_MS } from './settings';
 
 /**
  * Full StoryX's settings at their seam (ADR-139 #1, ADR-141): what an automation of stories keeps, read again by its
@@ -74,5 +74,27 @@ describe('slotsFor', () => {
 
   it('answers no times for no stories', () => {
     expect(slotsFor(0, timeline('2026-11-29T09:00:00.000Z'), null, NOW)).toEqual([]);
+  });
+});
+
+describe('the settings of clips, and what a pasted link carries (ADR-143)', () => {
+  it('reads its own defaults: three clips at the best picture, public on YouTube, drafts', () => {
+    const settings = readClipsSettings(defaultClipsSettings());
+    expect(settings).toMatchObject({ count: 3, quality: 'max', youtubePrivacy: 'public', publish: { mode: 'drafts' } });
+  });
+
+  it('refuses more clips than a run makes, a visibility YouTube does not have, a board id that is not one, and anything unknown', () => {
+    expect(readClipsSettings({ ...defaultClipsSettings(), count: 6 })).toBeNull();
+    expect(readClipsSettings({ ...defaultClipsSettings(), youtubePrivacy: 'friends' })).toBeNull();
+    expect(readClipsSettings({ ...defaultClipsSettings(), pinterestBoards: { [ACCOUNT]: 'my board' } })).toBeNull();
+    expect(readClipsSettings({ ...defaultClipsSettings(), extra: true })).toBeNull();
+    expect(readClipsSettings({ ...defaultClipsSettings(), pinterestBoards: { [ACCOUNT]: '549755885175' } })?.pinterestBoards).toEqual({ [ACCOUNT]: '549755885175' });
+  });
+
+  it('reads a pasted link’s plan for clips or for stories, and refuses one whose body is not its format’s', () => {
+    expect(readJobPlan({ v: 1, format: 'clips', clips: defaultClipsSettings() })?.format).toBe('clips');
+    expect(readJobPlan({ v: 1, format: 'stories', stories: defaultStoriesSettings() })?.format).toBe('stories');
+    expect(readJobPlan({ v: 1, format: 'stories', clips: defaultClipsSettings() })).toBeNull();
+    expect(readJobPlan({ v: 1, format: 'reels', clips: defaultClipsSettings() })).toBeNull();
   });
 });
