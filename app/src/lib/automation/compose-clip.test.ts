@@ -61,6 +61,7 @@ describe('a clip’s request, composed', () => {
   it('gives a platform the writer held our plain words, and the clip then waits for a person', () => {
     const composed = composeClip(base({ written: { ...base().written!, held: { youtube: 'unfaithful' } } }));
     expect(composed.request.youtube?.title).toBe('The whole episode live');
+    expect(composed.written).toBe(false);
     expect(composed.mayGoAlone).toBe(false);
     expect(publishRequestSchema.safeParse(composed.request).success).toBe(true);
   });
@@ -68,6 +69,7 @@ describe('a clip’s request, composed', () => {
   it('makes a clip the writer found sensitive wait for a person, its words kept', () => {
     const composed = composeClip(base({ written: { ...base().written!, sensitive: ['health-claim'] } }));
     expect(composed.request.facebook?.title).toBe('A year of the podcast');
+    expect(composed.written).toBe(true);
     expect(composed.mayGoAlone).toBe(false);
   });
 

@@ -287,12 +287,20 @@ export type AutomationRow = {
 
 export type AutomationStep = 'start' | 'make' | 'write' | 'burn' | 'schedule' | 'done' | 'failed'
 
-/** One video worked on by one automation, once (0028): its step, its runs, its attempts, and when it moves next. */
+/**
+ * One video through the pipeline (0028, 0029): started by an automation's loop (it belongs to the automation and the
+ * listed video) or by a person's pasted link (it carries its install, its run and its own plan); its step, its runs,
+ * its attempts, and when it moves next.
+ */
 export type AutomationJobRow = {
   id: string
   org_id: string
-  automation_id: string
-  video_row_id: string
+  trigger: 'loop' | 'manual'
+  automation_id: string | null
+  video_row_id: string | null
+  install_id: string | null
+  /** a pasted link's plan (`lib/automation/settings.ts` jobPlanSchema); null for a job of the loop */
+  settings: unknown
   step: AutomationStep
   run_id: string | null
   burn_run_id: string | null

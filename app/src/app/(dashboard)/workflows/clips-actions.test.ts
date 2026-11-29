@@ -76,6 +76,7 @@ vi.mock('@/lib/templates/content-repost/engine', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/templates/content-repost/video-facts', () => ({ lookUpVideo: state.lookUp }));
+vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
 const { checkClipsReady, readClips, setUpClips, startClips } = await import('./clips-actions');
 
@@ -489,8 +490,8 @@ describe('startClips', () => {
 
     // told nothing else: the sharpest picture and three clips, as before the choices existed
     expect(state.engine.askToStart).toHaveBeenCalledWith({ baseUrl: STORED_HOST, runKey: RUN_KEY }, VIDEO, { quality: 'max', count: 3 });
-    // the run is kept once; the source lists' mark has its own test
-    const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos');
+    // the run is kept once; the source lists' mark and the pipeline's job have their own tests
+    const [insert, ...more] = writes().filter((q) => q.table !== 'channel_videos' && q.table !== 'automation_jobs');
     expect(more).toEqual([]);
     expect(insert).toMatchObject({ client: 'admin', table: 'workflow_runs', op: 'insert' });
     const values = insert?.values as Row;
@@ -506,6 +507,17 @@ describe('startClips', () => {
     expect(values.started_at).toBe(values.synced_at);
     expect(res).toEqual({ ok: true, value: { runId: values.id } });
     expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
+    // a pasted link runs every step full automation runs (ADR-143): its job waits for this run, its clips as drafts
+    const job = writes().find((q) => q.table === 'automation_jobs');
+    expect(job).toMatchObject({ client: 'admin', op: 'insert' });
+    expect(job?.values).toMatchObject({
+      org_id: ORG,
+      trigger: 'manual',
+      install_id: INSTALL,
+      run_id: values.id,
+      step: 'make',
+      settings: { v: 1, format: 'clips', clips: { count: 3, quality: 'max', locale: 'en', publish: { mode: 'drafts' } } },
+    });
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }]);
     expect(state.revalidated).toEqual(['/runs', '/overview', '/workflows']);
     expectEveryQueryScoped();
@@ -584,7 +596,8 @@ describe('startClips', () => {
     expect(JSON.stringify(state.db.queries)).not.toContain('share-tracker-123');
     // the accounts were read for this organization, and nothing but the run and the source lists' mark was written
     expect(state.db.queries.find((q) => q.table === 'publishing_accounts')?.filters).toContainEqual(['org_id', 'eq', ORG]);
-    expect(writes().map((q) => q.table)).toEqual(['workflow_runs', 'channel_videos']);
+    // the run, the source list's mark, and the pipeline's job for it (ADR-143)
+    expect(writes().map((q) => q.table)).toEqual(['workflow_runs', 'channel_videos', 'automation_jobs']);
     expectEveryQueryScoped();
   });
 

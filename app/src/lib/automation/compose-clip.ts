@@ -69,7 +69,9 @@ export type SkipWhy = 'noBoard' | 'refused';
 export type Composed = {
   readonly request: PublishRequest;
   readonly skipped: readonly { readonly accountId: string; readonly why: SkipWhy }[];
-  /** whether every platform's words are the writer's, passed by its second reader, on a clip it found nothing in */
+  /** whether every platform's words are the writer's, passed by its second reader (a TikTok draft carries none) */
+  readonly written: boolean;
+  /** written, on a clip the second reader found nothing sensitive in, going somewhere: it may go out by itself */
   readonly mayGoAlone: boolean;
 };
 
@@ -132,7 +134,7 @@ export function composeClip(input: ComposeInput): Composed {
   const skipped: { accountId: string; why: SkipWhy }[] = [];
   const options: Partial<Record<PublishingPlatform, unknown>> = {};
   const going: string[] = [];
-  let allWritten = input.written !== null && input.written.sensitive.length === 0;
+  let allWritten = input.written !== null;
 
   for (const platform of new Set(accounts.map((account) => account.platform))) {
     const ofPlatform = accounts.filter((account) => account.platform === platform);
@@ -172,5 +174,6 @@ export function composeClip(input: ComposeInput): Composed {
     vimeo: options.vimeo ?? null,
     stories: null,
   } as PublishRequest;
-  return { request, skipped, mayGoAlone: allWritten && going.length > 0 };
+  const sensitive = (input.written?.sensitive.length ?? 0) > 0;
+  return { request, skipped, written: allWritten, mayGoAlone: allWritten && !sensitive && going.length > 0 };
 }

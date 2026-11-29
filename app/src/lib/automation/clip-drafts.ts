@@ -47,7 +47,9 @@ export async function keepDrafts(orgId: string, runId: string, jobId: string | n
   const kept = new Set((data ?? []).map((row) => row.clip as number));
   const fresh = drafts.filter((draft) => !kept.has(draft.clip));
   if (fresh.length === 0) return { kept: 0 };
+  // each row's id is ours, as every insert here gives one: what is settled later is named by it
   const rows = fresh.map((draft) => ({
+    id: crypto.randomUUID(),
     org_id: orgId,
     run_id: runId,
     job_id: jobId,
@@ -55,6 +57,7 @@ export async function keepDrafts(orgId: string, runId: string, jobId: string | n
     request: draft.request,
     written: draft.written,
     sensitive: [...draft.sensitive],
+    status: 'ready' as const,
   }));
   const { error: insertError } = await admin.from('clip_drafts').insert(rows);
   // another delivery kept them first: they are the same clips of the same run
@@ -81,12 +84,16 @@ export async function listDrafts(orgId: string, runId: string): Promise<ClipDraf
   });
 }
 
-/** A draft sent or set aside, in its own organisation, only while it still waits; whether it moved. */
+/**
+ * A draft sent or set aside, in its own organisation, only while it still waits; whether it moved. Set aside, its
+ * request is emptied: the writer's words are kept only as a publication's (ADR-138, ADR-143), and the row stays so
+ * the clip is never prepared again.
+ */
 export async function settleDraft(orgId: string, draftId: string, status: Exclude<ClipDraftStatus, 'ready'>, atIso: string): Promise<boolean | Failure> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from('clip_drafts')
-    .update({ status, sent_at: status === 'sent' ? atIso : null })
+    .update(status === 'sent' ? { status, sent_at: atIso } : { status, sent_at: null, request: {} })
     .eq('org_id', orgId)
     .eq('id', draftId)
     .eq('status', 'ready')

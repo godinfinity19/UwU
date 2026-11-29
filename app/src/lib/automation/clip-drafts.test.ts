@@ -86,4 +86,12 @@ describe('the drafts of a run', () => {
     expect(rows.find((row) => row.id === 'd1')).toMatchObject({ status: 'sent', sent_at: '2026-11-29T12:00:00.000Z' });
     expect(rows.find((row) => row.id === 'dx')).toMatchObject({ status: 'ready' });
   });
+
+  it('drops a draft’s words when it is set aside, so they are kept only as a publication’s', async () => {
+    state.db.tables.clip_drafts = [
+      { id: 'd2', org_id: ORG, run_id: RUN, job_id: JOB, clip: 2, request: request(2), written: true, sensitive: [], status: 'ready', sent_at: null },
+    ];
+    expect(await settleDraft(ORG, 'd2', 'discarded', '2026-11-29T12:02:00.000Z')).toBe(true);
+    expect(state.db.tables.clip_drafts![0]).toMatchObject({ status: 'discarded', request: {}, sent_at: null });
+  });
 });

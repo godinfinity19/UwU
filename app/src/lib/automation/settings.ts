@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { SCHEDULE_WINDOW } from '@/lib/publishing/options/limits';
+import { SCHEDULE_WINDOW, YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
+import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, DEFAULT_CLIPS_COUNT } from '@/lib/templates/content-repost/options';
 import { CLIPS_QUALITIES, DEFAULT_CLIPS_QUALITY } from '@/lib/templates/content-repost/quality';
 import { MAX_REQUEST_DESTINATIONS } from '@/lib/templates/content-repost/request';
 import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, STORY_COUNT_MAX, STORY_COUNT_MIN, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
@@ -68,6 +69,64 @@ export function defaultStoriesSettings(): StoriesSettings {
 /** Stored settings read again; null for anything this version does not take. */
 export function readStoriesSettings(stored: unknown): StoriesSettings | null {
   const parsed = storiesSettingsSchema.safeParse(stored);
+  return parsed.success ? parsed.data : null;
+}
+
+// ── clips (ADR-143) ──────────────────────────────────────────────────────────
+
+export const CLIPS_SETTINGS_VERSION = 1;
+
+/**
+ * What an automation of clips keeps, and what a pasted link's job carries: the choices a clips run takes (how many,
+ * the picture), the accounts its clips go to, the choices the pipeline cannot read from the writer (a YouTube video's
+ * visibility, the board each Pin goes on, a Spotlight's language), and how they go out. A Pin's board is a Pinterest
+ * board id, as Pinterest's API names one.
+ */
+export const clipsSettingsSchema = z.strictObject({
+  v: z.literal(CLIPS_SETTINGS_VERSION),
+  count: z.number().int().min(CLIPS_COUNT_MIN).max(CLIPS_COUNT_MAX),
+  quality: z.enum(CLIPS_QUALITIES),
+  destinations: z.array(z.guid()).max(MAX_REQUEST_DESTINATIONS),
+  youtubePrivacy: z.enum(YOUTUBE_PRIVACY),
+  pinterestBoards: z.record(z.guid(), z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)),
+  locale: z.enum(['en', 'ar']),
+  publish: publishSchema,
+});
+
+export type ClipsSettings = z.infer<typeof clipsSettingsSchema>;
+
+/** A new automation of clips: the setup window's own count and picture, public on YouTube, drafts until a timeline is set. */
+export function defaultClipsSettings(): ClipsSettings {
+  return {
+    v: CLIPS_SETTINGS_VERSION,
+    count: DEFAULT_CLIPS_COUNT,
+    quality: DEFAULT_CLIPS_QUALITY,
+    destinations: [],
+    youtubePrivacy: 'public',
+    pinterestBoards: {},
+    locale: 'ar',
+    publish: { mode: 'drafts' },
+  };
+}
+
+export function readClipsSettings(stored: unknown): ClipsSettings | null {
+  const parsed = clipsSettingsSchema.safeParse(stored);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * What a job started by a pasted link carries (`automation_jobs.settings`, migration 0029): what its run makes and
+ * the choices for it, clips or stories. A pasted link's clips and stories wait as drafts for a person's go.
+ */
+export const jobPlanSchema = z.discriminatedUnion('format', [
+  z.strictObject({ v: z.literal(1), format: z.literal('clips'), clips: clipsSettingsSchema }),
+  z.strictObject({ v: z.literal(1), format: z.literal('stories'), stories: storiesSettingsSchema }),
+]);
+
+export type JobPlan = z.infer<typeof jobPlanSchema>;
+
+export function readJobPlan(stored: unknown): JobPlan | null {
+  const parsed = jobPlanSchema.safeParse(stored);
   return parsed.success ? parsed.data : null;
 }
 

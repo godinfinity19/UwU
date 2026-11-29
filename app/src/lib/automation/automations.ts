@@ -160,7 +160,10 @@ async function recentVideos(orgId: string, automationId: string): Promise<Recent
     console.error(`[automation] the jobs of automation ${automationId} could not be read: ${error.code ?? ''} ${error.message}`);
     return [];
   }
-  const jobs = (data ?? []) as Pick<AutomationJobRow, 'video_row_id' | 'step' | 'last_error' | 'updated_at'>[];
+  // an automation's jobs are its loop's, each with its listed video (a pasted link's job belongs to no automation)
+  const jobs = ((data ?? []) as Pick<AutomationJobRow, 'video_row_id' | 'step' | 'last_error' | 'updated_at'>[]).flatMap((job) =>
+    job.video_row_id === null ? [] : [{ ...job, video_row_id: job.video_row_id }],
+  );
   if (jobs.length === 0) return [];
   const { data: videos } = await admin
     .from('channel_videos')

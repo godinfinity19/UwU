@@ -4,8 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { fail, isFailure, ok, readFailed, saveFailed, type ActionResult, type Failure } from '@/lib/action-result';
+import { planForLink, queueManualJob } from '@/lib/automation/jobs';
 import { markWorked } from '@/lib/automation/sources';
 import { publishLive } from '@/lib/live/publish';
+import { readLocale } from '@/lib/locale-server';
 import { keepProgress, progressViewOf, type RunProgress } from '@/lib/progress/model';
 import { readRunProgress } from '@/lib/progress/schema';
 import { listAccounts } from '@/lib/publishing/accounts';
@@ -230,6 +232,10 @@ export async function startClips(installId: string, link: string, choices: Start
   if (isFailure(kept)) return kept;
   // the source list and the automation read "already worked on" from one table (ADR-139 amendment #3)
   await markWorked(s.orgId, videoId, kept.id, new Date().toISOString());
+  // a pasted link runs every step full automation runs (ADR-143): its job writes the words and keeps the drafts; a
+  // job that could not be queued costs the run nothing, and the log says why
+  const queuedJob = await queueManualJob(s.orgId, install.id, kept.id, planForLink(told, destinations, await readLocale()), Date.now());
+  if (queuedJob !== true) console.error(`[clips] the pipeline's job for run ${kept.id} could not be queued: ${queuedJob.key}`);
   await publishLive(s.orgId, 'runs');
 
   revalidatePath('/runs');

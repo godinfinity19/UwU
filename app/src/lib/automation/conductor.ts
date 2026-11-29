@@ -17,8 +17,9 @@ import { buildRunRequest } from '@/lib/templates/content-repost/request';
 import { STORY_PLATFORMS } from '@/lib/templates/content-repost/stories';
 import type { AutomationJobRow, AutomationRow, AutomationStep, ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
+import { scheduleClips, writeClips, type ClipsJob, type StepKit } from './clips-steps';
 import { writeLinesFor } from './hooks';
-import { readStoriesSettings, slotsFor, type StoriesSettings } from './settings';
+import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, type JobPlan, type StoriesSettings } from './settings';
 import { markWorked } from './sources';
 
 /**
@@ -49,11 +50,16 @@ const TIMELINE_BUSY_MS = 60_000;
 
 type Values = Partial<Pick<AutomationJobRow, 'step' | 'run_id' | 'burn_run_id' | 'attempts' | 'next_at' | 'last_error'>>;
 
+/**
+ * A job as a step reads it: its automation and listed video for a job of the loop (none for a pasted link's), its
+ * install, and its plan, read again with its schema every time (the automation's settings, or the job's own).
+ */
 type Loaded = {
   readonly job: AutomationJobRow;
-  readonly automation: AutomationRow;
-  readonly video: ChannelVideoRow;
+  readonly automation: AutomationRow | null;
+  readonly video: ChannelVideoRow | null;
   readonly install: Pick<WorkflowInstallRow, 'id' | 'connection_id'>;
+  readonly plan: JobPlan | null;
 };
 
 /**
@@ -93,9 +99,12 @@ async function load(orgId: string, jobId: string): Promise<Loaded | Failure | nu
   const { data: job, error } = await admin.from('automation_jobs').select('*').eq('org_id', orgId).eq('id', jobId).maybeSingle();
   if (error) return readFailed('the automation', 'automation_jobs', error);
   if (!job) return null;
+  const row = job as AutomationJobRow;
+  if (row.trigger === 'manual') return loadManual(orgId, row);
+  if (!row.automation_id || !row.video_row_id) return null;
   const [automation, video] = await Promise.all([
-    admin.from('automations').select('*').eq('org_id', orgId).eq('id', job.automation_id).maybeSingle(),
-    admin.from('channel_videos').select('*').eq('org_id', orgId).eq('id', job.video_row_id).maybeSingle(),
+    admin.from('automations').select('*').eq('org_id', orgId).eq('id', row.automation_id).maybeSingle(),
+    admin.from('channel_videos').select('*').eq('org_id', orgId).eq('id', row.video_row_id).maybeSingle(),
   ]);
   if (automation.error) return readFailed('the automation', 'automations', automation.error);
   if (video.error) return readFailed('the automation', 'channel_videos', video.error);
@@ -108,7 +117,28 @@ async function load(orgId: string, jobId: string): Promise<Loaded | Failure | nu
     .maybeSingle();
   if (installError) return readFailed('the automation', 'workflow_installs', installError);
   if (!install) return null;
-  return { job: job as AutomationJobRow, automation: automation.data as AutomationRow, video: video.data as ChannelVideoRow, install };
+  const found = automation.data as AutomationRow;
+  return { job: row, automation: found, video: video.data as ChannelVideoRow, install, plan: planOf(found) };
+}
+
+/** A pasted link's job: its own install and plan, no automation and no listed video. */
+async function loadManual(orgId: string, job: AutomationJobRow): Promise<Loaded | Failure | null> {
+  if (!job.install_id) return null;
+  const admin = createSupabaseAdminClient();
+  const { data: install, error } = await admin.from('workflow_installs').select('id, connection_id').eq('org_id', orgId).eq('id', job.install_id).maybeSingle();
+  if (error) return readFailed('the automation', 'workflow_installs', error);
+  if (!install) return null;
+  return { job, automation: null, video: null, install, plan: readJobPlan(job.settings) };
+}
+
+/** An automation's plan, from its kind and its settings read again; null for settings this version does not take. */
+function planOf(automation: AutomationRow): JobPlan | null {
+  if (automation.format === 'stories') {
+    const stories = readStoriesSettings(automation.settings);
+    return stories ? { v: 1, format: 'stories', stories } : null;
+  }
+  const clips = readClipsSettings(automation.settings);
+  return clips ? { v: 1, format: 'clips', clips } : null;
 }
 
 /** Take the job for this delivery: nobody holds it, and its row is still the one read. */
@@ -153,20 +183,33 @@ function passes(error: EngineError): boolean {
   return error.kind === 'rejected' && error.status >= 500;
 }
 
-function settingsOf(automation: AutomationRow): StoriesSettings | null {
-  return automation.format === 'stories' ? readStoriesSettings(automation.settings) : null;
+/** A stories plan's settings; null for a clips plan or none. */
+function storiesOf(loaded: Loaded): StoriesSettings | null {
+  return loaded.plan?.format === 'stories' ? loaded.plan.stories : null;
+}
+
+/** A clips plan, as the clips branch takes it; null for a stories plan or none. */
+function clipsOf(loaded: Loaded): ClipsJob | null {
+  return loaded.plan?.format === 'clips' ? { job: loaded.job, automation: loaded.automation, settings: loaded.plan.clips } : null;
 }
 
 async function doorOf(orgId: string, install: Loaded['install']): Promise<Door | Failure> {
   return openConnectionDoor(orgId, install.connection_id);
 }
 
-async function runRow(orgId: string, runId: string | null): Promise<Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status'> | null> {
+type RunRow = Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status' | 'request'>;
+
+async function runRow(orgId: string, runId: string | null): Promise<RunRow | null> {
   if (runId === null) return null;
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('workflow_runs').select('id, engine_run_id, status').eq('org_id', orgId).eq('id', runId).maybeSingle();
+  const { data, error } = await admin.from('workflow_runs').select('id, engine_run_id, status, request').eq('org_id', orgId).eq('id', runId).maybeSingle();
   if (error) console.error(`[automation] run ${runId} could not be read: ${error.code ?? ''} ${error.message}`);
-  return (data as Pick<WorkflowRunRow, 'id' | 'engine_run_id' | 'status'> | null) ?? null;
+  return (data as RunRow | null) ?? null;
+}
+
+/** What the clips branch shares with the stories branch: the same rules for stopping, trying again and the timeline. */
+function kitOf(loaded: Loaded): StepKit {
+  return { stop, retryOrStop, passes, runRow, door: () => doorOf(loaded.job.org_id, loaded.install), holdTimeline };
 }
 
 /** A run's status and end kept on its row when the engine says they changed, so the Processing page shows them. */
@@ -184,21 +227,26 @@ async function keepStatus(orgId: string, run: Pick<WorkflowRunRow, 'id' | 'statu
 
 // ── the steps ───────────────────────────────────────────────────────────────
 
-/** Start the stories run of the video on the customer's server, once. */
-async function startStep({ job, automation, video, install }: Loaded, nowMs: number): Promise<Values> {
+/** Start the run of the video on the customer's server, once: its stories or its clips, as the automation makes. */
+async function startStep({ job, automation, video, install, plan }: Loaded, nowMs: number): Promise<Values> {
+  // a pasted link's run was started by the person: its job begins where the run is waited on, never here
+  if (!automation || !video) return stop('auto.why.settings');
   if (!automation.enabled) return stop('auto.why.off');
   // a person started it by hand meanwhile: it is not made twice
   if (video.run_id !== null) return { step: 'done', last_error: 'auto.why.byHand' };
   if (video.eligibility !== 'eligible') return stop('auto.why.notEligible');
-  const settings = settingsOf(automation);
-  if (!settings) return stop('auto.why.settings');
+  if (!plan) return stop('auto.why.settings');
   const door = await doorOf(job.org_id, install);
   if (isFailure(door)) return stop(door.key);
 
-  const choices = { format: 'stories' as const, style: settings.style, quality: settings.quality, count: settings.count };
+  const choices =
+    plan.format === 'stories'
+      ? { format: 'stories' as const, style: plan.stories.style, quality: plan.stories.quality, count: plan.stories.count }
+      : { format: 'clips' as const, quality: plan.clips.quality, count: plan.clips.count };
+  const destinations = plan.format === 'stories' ? plan.stories.destinations : plan.clips.destinations;
   const started = await askToStart(door, video.video_id, choices);
   if (!started.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(started.error));
-  const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations: settings.destinations, ...choices });
+  const request = buildRunRequest({ videoId: video.video_id, facts: { title: video.title, channel: null }, destinations, ...choices });
   const kept = await keepRunFor(job.org_id, install, started.value.runId, request);
   if (isFailure(kept)) return stop('auto.why.keep');
   await markWorked(job.org_id, video.video_id, kept.id, at(nowMs));
@@ -206,8 +254,9 @@ async function startStep({ job, automation, video, install }: Loaded, nowMs: num
   return { step: 'make', run_id: kept.id, attempts: 0, next_at: at(nowMs + WAIT_RUN_MS), last_error: null };
 }
 
-/** Wait for the run's stories. */
-async function makeStep({ job, automation, install }: Loaded, nowMs: number): Promise<Values> {
+/** Wait for the run's stories or clips. */
+async function makeStep({ job, install, plan }: Loaded, nowMs: number): Promise<Values> {
+  if (!plan) return stop('auto.why.settings');
   const run = await runRow(job.org_id, job.run_id);
   if (!run) return stop('auto.why.runGone');
   const door = await doorOf(job.org_id, install);
@@ -218,14 +267,20 @@ async function makeStep({ job, automation, install }: Loaded, nowMs: number): Pr
   if (view.value.status === 'queued' || view.value.status === 'running') return { next_at: at(nowMs + WAIT_RUN_MS) };
   if (view.value.status === 'failed') return stop('auto.why.runFailed');
   // a server older than stories makes clips of a stories run: they are never published as stories
-  if (view.value.format !== 'stories') return stop('clips.why.bad-format');
+  if (plan.format === 'stories' && view.value.format !== 'stories') return stop('clips.why.bad-format');
+  if (plan.format === 'clips' && view.value.format === 'stories') return stop('clips.why.bad-format');
   if (view.value.clips.length === 0) return stop('auto.why.nothingMade');
-  return { step: settingsOf(automation)?.hooks ? 'write' : 'schedule', attempts: 0, next_at: at(nowMs), last_error: null };
+  // a clips run's words are always written: a stories run's hook lines only when asked for
+  const writes = plan.format === 'clips' || plan.stories.hooks;
+  return { step: writes ? 'write' : 'schedule', attempts: 0, next_at: at(nowMs), last_error: null };
 }
 
-/** Write each story's line and start the burn. */
-async function writeStep({ job, automation, install }: Loaded, nowMs: number): Promise<Values> {
-  const settings = settingsOf(automation);
+/** Write each story's line and start the burn; a clips run's words and drafts go to the clips branch. */
+async function writeStep(loaded: Loaded, nowMs: number): Promise<Values> {
+  const clips = clipsOf(loaded);
+  if (clips) return writeClips(clips, kitOf(loaded), nowMs);
+  const { job, install } = loaded;
+  const settings = storiesOf(loaded);
   if (!settings) return stop('auto.why.settings');
   const run = await runRow(job.org_id, job.run_id);
   if (!run) return stop('auto.why.runGone');
@@ -257,11 +312,15 @@ async function burnStep({ job, install }: Loaded, nowMs: number): Promise<Values
   return { step: 'schedule', attempts: 0, next_at: at(nowMs), last_error: view.value.status === 'failed' ? 'auto.why.burnFailed' : null };
 }
 
-/** Set the stories on the automation's timeline, or leave them as drafts. */
-async function scheduleStep({ job, automation, install }: Loaded, nowMs: number): Promise<Values> {
-  const settings = settingsOf(automation);
+/** Set the stories on the automation's timeline, or leave them as drafts; a clips run's drafts go to the clips branch. */
+async function scheduleStep(loaded: Loaded, nowMs: number): Promise<Values> {
+  const clips = clipsOf(loaded);
+  if (clips) return scheduleClips(clips, kitOf(loaded), nowMs);
+  const { job, automation, install } = loaded;
+  const settings = storiesOf(loaded);
   if (!settings) return stop('auto.why.settings');
-  if (settings.publish.mode === 'drafts') return { step: 'done', last_error: job.last_error };
+  // a pasted link's stories, and an automation's on drafts, wait for a person in their gallery
+  if (settings.publish.mode === 'drafts' || !automation) return { step: 'done', last_error: job.last_error };
   const who = automation.rights_by ?? automation.created_by;
   if (!who) return stop('auto.why.noOwner');
 
