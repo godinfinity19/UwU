@@ -12834,3 +12834,30 @@ entries:
     evidence: >-
       npm run ui:check: pages 632, contrast 316, motion 6, wide 6, dialogs 78, menus 4, sheets 4, each with 0 findings.
 ```
+
+## 2026-11-29 · main · Production runs d6fde16, the channel's videos tab
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Merged pull request 87 and dispatched the Deploy workflow on main.
+    why: >-
+      The owner pressed "merge and deploy" on the question put to him; a deploy runs only at his word for that run.
+    evidence: >-
+      His reply «ادمج وانشر»; main at d6fde16; run 46261566917.
+  - kind: measurement
+    what: >-
+      Production runs d6fde16 on both hosts; the smoke passed 12 of 12; Sentry showed nothing in the hour after.
+    why: >-
+      A deploy is confirmed from the health answer and the smoke, never from the run alone, whose routes step always fails.
+    evidence: >-
+      /api/health on both hosts; the new picture route answers 401 to a stranger; Sentry issues for the last hour, none.
+  - kind: measurement
+    what: >-
+      Checked that the Room warning in the deploy log was there before this change.
+    why: >-
+      A warning met during a deploy is placed before it is blamed on the change that met it.
+    evidence: >-
+      The log of run 46152496422 carries it once; ISSUES W-85 and W-119 hold it.
+```
