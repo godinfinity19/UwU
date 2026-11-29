@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
+import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 import { useT } from '@/lib/prefs';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -16,6 +17,7 @@ import { clipsInstallIds, clipsInstallOf, clipsLibrary, isSetUp, libraryTabOf, t
 import { useClipsConnections } from '../use-clips-connections';
 import { AddContent, TOUR_PARTS, type ProcessRequest } from './add-content';
 import { HeroArt } from './art';
+import { ChannelVideos, type ProcessTarget } from './channel-videos';
 import { History } from './history';
 import { AutomationTab, SettingsTab } from './other-tabs';
 import { SetupWindow } from './setup-window';
@@ -25,10 +27,11 @@ import { SetupWindow } from './setup-window';
  *
  * Reached from Workflows. The page wears the platforms its clips go to: every few seconds the next one's logo
  * takes the header's tile and the pictures' plates, and the page's colours glide to its own (`PlatformTheme`;
- * the tile pauses it). A band says what the workflow is, with its picture rendered in Blender; four tabs hold
- * the rest: Add content (full automation in its place and locked, one video by its link, how a video goes),
- * Automation, History (every video, the processed ones and the queue, each opening onto its clips), and
- * Settings (where it runs, what a run does).
+ * the tile pauses it). A band says what the workflow is, with its picture rendered in Blender; five tabs hold
+ * the rest: Add content (full automation in its place, one video by its link, how a video goes), Channel videos
+ * (every video of the channel full automation watches, fifty at a time, each made into clips or stories from its
+ * row), Automation (what full automation worked on), History (every video, the processed ones and the queue,
+ * each opening onto its clips), and Settings (where it runs, what a run does).
  *
  * "Process video" opens the setup window over the page; a run that starts
  * there is waiting in History's queue when the window closes. The first time
@@ -37,7 +40,7 @@ import { SetupWindow } from './setup-window';
  * links here.
  */
 
-type Tab = 'add' | 'automation' | 'history' | 'settings';
+type Tab = 'add' | 'channel' | 'automation' | 'history' | 'settings';
 
 /** Where the browser remembers that this page's tour was shown. */
 const TOUR_SEEN_KEY = 'uwu.long-to-shorts.tour.v1';
@@ -98,6 +101,16 @@ export function LongToShortsView({
   const tabsId = useId();
 
   const setUp = connections.some((c) => isSetUp(clipsInstallOf(view.data.installs, c.id)));
+  // where a video from the channel's list is processed, and full automation runs: the first connection set up
+  const target = useMemo<ProcessTarget | null>(() => {
+    for (const connection of connections) {
+      const install = clipsInstallOf(view.data.installs, connection.id);
+      if (install && isSetUp(install)) {
+        return { installId: install.id, connectionId: connection.id, label: connection.label || ENGINE_REGISTRY[connection.engine].name };
+      }
+    }
+    return null;
+  }, [connections, view.data.installs]);
   const shownRun = details ? (library.find((run) => run.id === details) ?? null) : null;
   const connectionOf = (run: WorkflowRun | null): EngineConnection | null =>
     run ? (view.data.connections.find((c) => c.id === run.connectionId) ?? null) : (connections[0] ?? null);
@@ -167,6 +180,7 @@ export function LongToShortsView({
               onChange={setTab}
               items={[
                 { key: 'add', label: t('lts.tab.add'), icon: 'layers' },
+                { key: 'channel', label: t('lts.tab.channel'), icon: 'play' },
                 { key: 'automation', label: t('lts.tab.automation'), icon: 'zap' },
                 { key: 'history', label: t('lts.tab.history'), icon: 'clock' },
                 { key: 'settings', label: t('lts.tab.settings'), icon: 'settings' },
@@ -180,8 +194,11 @@ export function LongToShortsView({
 
         <RevealItem>
           <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
-            {tab === 'add' ? <AddContent key={formTurn} connections={connections} linkField={linkField} onProcess={setSetup} onTour={takeTour} /> : null}
-            {tab === 'automation' ? <AutomationTab /> : null}
+            {tab === 'add' ? (
+              <AddContent key={formTurn} connections={connections} linkField={linkField} onProcess={setSetup} onTour={takeTour} onChannel={() => setTab('channel')} />
+            ) : null}
+            {tab === 'channel' ? <ChannelVideos target={target} onProcess={setSetup} onOpen={setDetails} /> : null}
+            {tab === 'automation' ? <AutomationTab installId={target?.installId ?? null} /> : null}
             {tab === 'history' ? <History library={library} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
             {tab === 'settings' ? <SettingsTab connections={connections} /> : null}
           </div>

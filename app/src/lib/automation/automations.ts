@@ -23,8 +23,8 @@ import { chooseSource } from './sources';
 
 /** The version of the statement a person reads before turning an automation on; a new wording is a new version. */
 export const AUTOMATION_RIGHTS_VERSION = '2026-11-28';
-/** The most recent videos the window shows with the step each is at. */
-const RECENT_JOBS = 6;
+/** The most recent videos the Automation tab shows with the step each is at. */
+const RECENT_JOBS = 20;
 
 const CLIPS_TEMPLATE = 'content-repost';
 

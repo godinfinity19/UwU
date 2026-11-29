@@ -12752,3 +12752,85 @@ entries:
     evidence: >-
       /api/health; the curls; Sentry issues for the last hour, none.
 ```
+
+## 2026-11-29 · claude/storyx · The owner's critique, phase 1: the channel's videos tab and Full StoryX's controls
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Read production's rows before answering the critique: the source channel holds 50 videos, 37 eligible and 5 worked,
+      and Full StoryX published 18 stories, one an hour.
+    why: >-
+      The owner said the automation did not bring the channel's latest 50 videos; a claim about the system is checked
+      against its rows before it is answered.
+    evidence: >-
+      Read-only queries on source_channels, channel_videos, automation_jobs and publications, 2026-11-29.
+  - kind: mistake
+    what: >-
+      Built Full StoryX without the channel's list its own plan named, and did not say in the report that the step was
+      left.
+    why: >-
+      Code with no screen that shows it does not exist for the person who asked for it; the owner concluded the list was
+      never fetched.
+    evidence: >-
+      ISSUES ME-195; the owner's message of 2026-11-29.
+  - kind: mistake
+    what: >-
+      Titled the automation's jobs "Latest videos" inside the band, and left the switch reading "Turn on full automation"
+      on the Full StoryX tab.
+    why: >-
+      A list is named by what its rows are and a control by the tab it sits in; the owner read the jobs as the channel's
+      list.
+    evidence: >-
+      ISSUES ME-196; full-storyx.tsx before this commit.
+  - kind: decision
+    what: >-
+      One pipeline for clips and stories, manual and automatic alike, the only difference being the loop at its start; a
+      pasted link runs every step and leaves drafts for the person's go.
+    why: >-
+      The owner's own words make the loop trigger the only difference; the conductor is already a table of steps, so
+      clips are a branch of it, not a second machine, and a fix in one path reaches the other.
+    evidence: >-
+      The owner's message of 2026-11-29; app/src/lib/automation/conductor.ts.
+  - kind: decision
+    what: >-
+      Gave the channel's videos a tab of their own, drawn as History draws a video, with one control per row whose words
+      follow a "Make" toggle above the list.
+    why: >-
+      The same role looks the same everywhere and History's rows are its canon; one target per row keeps fifty rows
+      scannable, and the toggle's choice is written on every row's button.
+    evidence: >-
+      channel-videos.tsx beside history.tsx.
+  - kind: rejected
+    what: >-
+      Two buttons per row, one for clips and one for stories, and a menu per row.
+    why: >-
+      Two targets on fifty rows double the noise; a menu per row adds a keyboard surface the UI gate must walk for little
+      gain over one toggle.
+    evidence: >-
+      The inline design review of 2026-11-29.
+  - kind: measurement
+    what: >-
+      Five page tabs wrapped to two rows at 1024; dropping their icons and some padding under 1280 px keeps one row.
+    why: >-
+      A tab bar in two rows reads as broken; the widths were measured, not judged by eye.
+    evidence: >-
+      Before, 715 px needed in 627; after, 540 px in Arabic and 608 px in English, all five tabs on one top.
+  - kind: measurement
+    what: >-
+      The focus fell to the page when "Show 50 more" left after the last page; it now moves to the first video that page
+      brought.
+    why: >-
+      A control that leaves under the focus drops a keyboard user to the top of the page, as CL-71 taught.
+    evidence: >-
+      document.activeElement was BODY before and the new row's LI after, in the design preview.
+  - kind: measurement
+    what: >-
+      The UI gate passed every group on a local build of this branch with the two Supabase placeholders.
+    why: >-
+      A new tab, a shared tab component and a reworked control change what the gate measures on every page; zero findings
+      is the bar.
+    evidence: >-
+      npm run ui:check: pages 632, contrast 316, motion 6, wide 6, dialogs 78, menus 4, sheets 4, each with 0 findings.
+```

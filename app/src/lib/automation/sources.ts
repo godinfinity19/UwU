@@ -80,6 +80,12 @@ export async function chooseSource(orgId: string, accountId: string): Promise<{ 
   return error ? saveFailed(error) : { sourceId: id };
 }
 
+/** The source an account is, chosen now when it is not one yet: once chosen, opening it asks YouTube nothing. */
+export async function openSource(orgId: string, accountId: string): Promise<{ readonly sourceId: string } | Failure> {
+  const existing = await sourceOfAccount(orgId, accountId);
+  return existing ?? chooseSource(orgId, accountId);
+}
+
 /** The source an account already is, or null. */
 async function sourceOfAccount(orgId: string, accountId: string): Promise<{ readonly sourceId: string } | null | Failure> {
   const admin = createSupabaseAdminClient();

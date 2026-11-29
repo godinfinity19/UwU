@@ -22,7 +22,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 
 import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
 
-import { ClipsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview } from './clips-preview';
+import { ChannelVideosPreview, ClipsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview } from './clips-preview';
 import type { ClientPreviewPage } from './pages';
 import { ProgressPreview } from './progress-preview';
 import { WorkflowPreview } from './workflow-preview';
@@ -183,6 +183,7 @@ const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Elemen
   progress: ProgressPreview,
   clips: ClipsPreview,
   writer: WriterPreview,
+  'channel-videos': ChannelVideosPreview,
 };
 
 export function PreviewPageBody({ page, empty }: { page: ClientPreviewPage; empty: boolean }) {
