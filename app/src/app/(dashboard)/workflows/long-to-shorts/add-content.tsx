@@ -194,19 +194,22 @@ export function AddContent({
   linkField,
   onProcess,
   onTour,
+  onChannel,
 }: {
   connections: readonly EngineConnection[];
   /** the link field, so the page can hand it back to the person after a run starts */
   linkField: RefObject<HTMLInputElement | null>;
   onProcess: (request: ProcessRequest) => void;
   onTour: () => void;
+  /** opens the channel's videos tab */
+  onChannel: () => void;
 }) {
   const { view } = useWorkspace();
   // the install full automation runs on: the first connection where the workflow is set up
   const installId = connections.map((connection) => clipsInstallOf(view.data.installs, connection.id)).find((install) => isSetUp(install))?.id ?? null;
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
-      <FullAutomation installId={installId} />
+      <FullAutomation installId={installId} onChannel={onChannel} />
       <OneVideo connections={connections} linkField={linkField} onProcess={onProcess} />
       <HowItWorks onTour={onTour} />
     </div>
@@ -219,7 +222,7 @@ export function AddContent({
  * channel, its last videos and its settings are the real controls (`full-storyx.tsx`). On a phone only the name and
  * the sentence of the locked one are kept, so the link field under it is not a screen away.
  */
-function FullAutomation({ installId }: { installId: string | null }) {
+function FullAutomation({ installId, onChannel }: { installId: string | null; onChannel: () => void }) {
   const t = useT();
   const titleId = useId();
   const panelId = useId();
@@ -289,7 +292,7 @@ function FullAutomation({ installId }: { installId: string | null }) {
         </ol>
         {stories ? (
           <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
-            <FullStoryXControls installId={installId} />
+            <FullStoryXControls installId={installId} onChannel={onChannel} />
           </div>
         ) : (
         <div className="hidden flex-col gap-4 sm:flex lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">

@@ -20,15 +20,16 @@ import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSteps } from '../clips-run';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { EditorKeyCard } from '../editor-key';
+import { AutomationActivity } from './full-storyx';
 
 /**
  * ── The workflow's two quieter tabs (ADR-114 #3) ─────────────────────────────
  *
- * Automation: the rules that will run the workflow by themselves, drawn and
- * locked with full automation. Settings: what is true of the workflow today,
- * which is where it runs (each engine that holds it, and the control that sets
- * it up) and what a run does, stage by stage, with the way to see the
- * workflow's own steps as the engine holds them.
+ * Automation: what Full StoryX worked on, each video with the step it is at (it lived in the band until the owner read
+ * it as the channel's list, 2026-11-29), and the rules that will run clips by themselves, drawn and locked until full
+ * automation of clips is built. Settings: what is true of the workflow today, which is where it runs (each engine that
+ * holds it, and the control that sets it up) and what a run does, stage by stage, with the way to see the workflow's
+ * own steps as the engine holds them.
  */
 
 const RULES = [
@@ -38,7 +39,24 @@ const RULES = [
   { icon: 'gauge', words: 'lts.auto.f.insights' },
 ] as const satisfies readonly { icon: IconName; words: MessageKey }[];
 
-export function AutomationTab() {
+export function AutomationTab({ installId }: { installId: string | null }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-5">
+      <Card>
+        <CardHead title={t('auto.fsx.recent')} />
+        <p className="max-w-prose text-body text-ink-700">{t('lts.activity.body')}</p>
+        <div className="mt-3">
+          <AutomationActivity installId={installId} />
+        </div>
+      </Card>
+      <ClipsRules />
+    </div>
+  );
+}
+
+/** The rules that will run clips by themselves: drawn and locked until full automation of clips is built (ADR-058). */
+function ClipsRules() {
   const t = useT();
   const titleId = useId();
   return (

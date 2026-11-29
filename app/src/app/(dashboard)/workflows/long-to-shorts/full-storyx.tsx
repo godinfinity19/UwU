@@ -6,13 +6,16 @@ import { isFailure } from '@/lib/action-result';
 import type { StoryAutomationView } from '@/lib/automation/automations';
 import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
-import { useT } from '@/lib/prefs';
+import { fullDate } from '@/lib/format';
+import { useLocale, useT } from '@/lib/prefs';
 import { STORY_COUNTS, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
+import { isolate } from '@/lib/text';
 import type { AutomationStep } from '@/types/db';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
+import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
@@ -28,9 +31,11 @@ import { useClipsSource } from '../clips-source';
 /**
  * ── Full StoryX, working (ADR-139, ADR-141) ──────────────────────────────────
  *
- * The controls the band drew locked, now real: the switch that turns the automation on, the channel it watches, its
- * last videos with the step each is at, and the window of its settings. Turning it on from off opens the window when
- * it needs the person's statement or somewhere for the stories to go; turning it off saves at once. Every word the
+ * The controls the band drew locked, now real: the switch that turns the automation on, the channel it watches (a
+ * control that opens the window where it is chosen, with the way to the channel's videos tab), and the window of its
+ * settings. Turning it on from off opens the window when it needs the person's statement or somewhere for the stories
+ * to go; turning it off saves at once. What it worked on lives in the Automation tab (`AutomationActivity`), not in
+ * the band: the owner read a list of jobs titled "Latest videos" as the channel's list (2026-11-29). Every word the
  * server says comes back as it said it; nothing here pretends a save happened.
  */
 
@@ -52,7 +57,7 @@ function gapDraftOf(minutes: number): GapDraft {
 
 type Draft = { readonly accountId: string; readonly settings: StoriesSettings; readonly rights: boolean };
 
-export function FullStoryXControls({ installId }: { installId: string | null }) {
+export function FullStoryXControls({ installId, onChannel }: { installId: string | null; onChannel?: () => void }) {
   const t = useT();
   const { automation: source } = useClipsSource();
   const [view, setView] = useState<StoryAutomationView | null>(null);
@@ -112,26 +117,49 @@ export function FullStoryXControls({ installId }: { installId: string | null }) 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sub font-semibold text-ink-900">{t('lts.auto.enable')}</span>
+        <span className="text-sub font-semibold text-ink-900">{t('auto.fsx.enable')}</span>
         <div className="flex items-center gap-2.5">
           <StatusPill tone={on ? 'ok' : 'muted'}>{t(on ? 'auto.fsx.on' : 'auto.fsx.off')}</StatusPill>
-          <Switch checked={on} onCheckedChange={toggle} disabled={busy || view.sources.length === 0} aria-label={t('lts.auto.enable')} />
+          <Switch checked={on} onCheckedChange={toggle} disabled={busy || view.sources.length === 0} aria-label={t('auto.fsx.enable')} />
         </div>
       </div>
       <div>
         <span className="mb-2 block text-card font-semibold text-ink-900">{t('auto.fsx.source')}</span>
-        <div className="flex items-center gap-2">
-          <span dir="auto" className="align-page flex h-12 min-w-0 flex-1 items-center truncate rounded-in bg-white px-3.5 text-body text-ink-700 ring-1 ring-ink-150">
-            {channel ? channel.name : view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}
-          </span>
-          <Button variant="outline" icon="settings" onClick={() => setWindowFor('edit')} disabled={view.sources.length === 0}>
-            {t('auto.fsx.settings')}
+        {/* the channel as the band drew it, now a control: it opens the window where the channel is chosen */}
+        <button
+          type="button"
+          onClick={() => setWindowFor('edit')}
+          disabled={view.sources.length === 0}
+          className="flex h-12 w-full items-center gap-3 rounded-in bg-white px-3.5 text-start ring-1 ring-ink-150 transition-[box-shadow] duration-150 ease-brand hover:ring-ink-200 disabled:cursor-not-allowed"
+        >
+          <PlatformLogo id="youtube" box="size-7 shrink-0 rounded-md" />
+          {channel ? (
+            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+              <bdi dir="auto" className="truncate text-body font-semibold text-ink-900">
+                {channel.name}
+              </bdi>
+              {channel.handle ? (
+                <bdi dir="auto" className="truncate text-xs text-ink-600">
+                  {channel.handle}
+                </bdi>
+              ) : null}
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-body text-ink-600">
+              {view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}
+            </span>
+          )}
+          <Icon name="settings" size={15} className="shrink-0 text-ink-500" />
+          <span className="sr-only">{t('auto.fsx.settings')}</span>
+        </button>
+        {channel && onChannel ? (
+          <Button variant="ghost" size="sm" icon="play" className="mt-2" onClick={onChannel}>
+            {t('auto.fsx.channelVideos')}
           </Button>
-        </div>
+        ) : null}
       </div>
       {problem ? <Note words={t(problem)} tone="bad" /> : null}
-      {on && channel ? <Note words={t('auto.fsx.watching', { channel: channel.name })} /> : null}
-      <Recent view={view} />
+      {on && channel ? <Note words={t('auto.fsx.watching', { channel: isolate(channel.name) })} /> : null}
       <SettingsWindow
         open={windowFor !== null}
         turningOn={windowFor === 'turn-on' || (windowFor === 'edit' && !on)}
@@ -156,31 +184,48 @@ function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' | 'bad'
   );
 }
 
-function Recent({ view }: { view: StoryAutomationView }) {
+/**
+ * What Full StoryX worked on, for the Automation tab: each video it picked up, when, the step it is at, and our word
+ * for why one stopped. Read with the automation (`readFullStoryX`); the card around it carries the title.
+ */
+export function AutomationActivity({ installId }: { installId: string | null }) {
   const t = useT();
-  const titleId = useId();
-  if (!view.automation) return null;
+  const locale = useLocale();
+  const { automation: source } = useClipsSource();
+  const [view, setView] = useState<StoryAutomationView | null>(null);
+  const [problem, setProblem] = useState<MessageKey | null>(null);
+
+  useEffect(() => {
+    if (!installId) return;
+    let live = true;
+    void source.read(installId).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setView(answer.value);
+      else setProblem(answer.key);
+    });
+    return () => {
+      live = false;
+    };
+  }, [installId, source]);
+
+  if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
+  if (!view) return problem ? <Note words={t(problem)} tone="bad" /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
+  if (!view.automation || view.recent.length === 0) return <p className="text-body text-ink-600">{t('auto.fsx.recent.none')}</p>;
   return (
-    <section aria-labelledby={titleId}>
-      <h3 id={titleId} className="mb-2 text-sm font-semibold text-ink-900">
-        {t('auto.fsx.recent')}
-      </h3>
-      {view.recent.length === 0 ? (
-        <p className="text-xs text-ink-600">{t('auto.fsx.recent.none')}</p>
-      ) : (
-        <ul className="flex flex-col">
-          {view.recent.map((video) => (
-            <li key={`${video.title}-${video.at}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink-900/[0.06] py-2 first:border-t-0">
-              <span dir="auto" className="align-page min-w-0 flex-1 truncate text-sm text-ink-900">
-                {video.title}
-              </span>
-              <StatusPill tone={STEP_TONE[video.step]}>{t(`auto.step.${video.step}`)}</StatusPill>
-              {video.why && video.step === 'failed' ? <span className="w-full text-xs text-critical-ink">{t(video.why)}</span> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <ul className="flex flex-col">
+      {view.recent.map((video) => (
+        <li key={`${video.title}-${video.at}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink-900/[0.06] py-3 first:border-t-0">
+          <span className="min-w-[min(100%,14rem)] flex-1">
+            <span dir="auto" className="align-page block truncate text-body font-semibold text-ink-900">
+              {video.title}
+            </span>
+            <span className="text-xs text-ink-600">{fullDate(video.at, locale)}</span>
+          </span>
+          <StatusPill tone={STEP_TONE[video.step]}>{t(`auto.step.${video.step}`)}</StatusPill>
+          {video.why && video.step === 'failed' ? <span className="w-full text-xs text-critical-ink">{t(video.why)}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -243,7 +288,7 @@ function SettingsWindow({
           <SpringSelect
             aria-label={t('auto.fsx.source')}
             value={draft.accountId}
-            options={view.sources.map((source) => ({ value: source.id, label: source.handle ? `${source.name} (${source.handle})` : source.name }))}
+            options={view.sources.map((source) => ({ value: source.id, label: source.handle ? `${isolate(source.name)} (${isolate(source.handle)})` : isolate(source.name) }))}
             onChange={(accountId) => setDraft((before) => ({ ...before, accountId }))}
           />
         </Field>
@@ -280,8 +325,8 @@ function SettingsWindow({
             <ul className="flex flex-col">
               {view.accounts.map((account) => (
                 <li key={account.id} className="flex items-center justify-between gap-3 border-t border-ink-900/[0.06] py-2 first:border-t-0">
-                  <span dir="auto" className="align-page min-w-0 flex-1 truncate text-body text-ink-900">
-                    {account.name}
+                  <span className="min-w-0 flex-1 truncate text-body text-ink-900">
+                    <bdi dir="auto">{account.name}</bdi>
                     <span className="ms-2 text-xs text-ink-600">{account.platform === 'facebook' ? 'Facebook' : 'Instagram'}</span>
                   </span>
                   <Switch checked={settings.destinations.includes(account.id)} onCheckedChange={(on) => toggleAccount(account.id, on)} aria-label={account.name} />

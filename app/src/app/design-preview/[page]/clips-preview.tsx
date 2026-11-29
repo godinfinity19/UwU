@@ -4,6 +4,7 @@ import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
 import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { SourceVideo } from '@/lib/automation/sources';
 import type { StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
@@ -353,11 +354,61 @@ function previewAutomation(): ClipsSource['automation'] {
   };
 }
 
+/**
+ * The channel's videos tab: two YouTube channels to choose between, the first page of eight videos (two out since
+ * full automation was turned on, one made already, a Short and a live stream that cannot be made) with more to load,
+ * and a second page of three that ends the list, so every row's state, the filters and "Show 50 more" can be seen.
+ */
+function previewChannel(): ClipsSource['channel'] {
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
+  const channels = [
+    { id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' },
+    { id: 'a0000000-0000-4000-8000-0000000000y2', name: 'قناة الحكايات', handle: '@hekayat' },
+  ];
+  const row = (n: number, title: string, publishedAt: string, more: Partial<SourceVideo> = {}): SourceVideo => ({
+    id: `c0000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
+    videoId: `vid${String(n).padStart(8, '0')}`,
+    title,
+    publishedAt,
+    seconds: 1500 + n * 97,
+    eligibility: 'eligible',
+    state: 'listed',
+    runId: null,
+    workedAt: null,
+    ...more,
+  });
+  const first = [
+    row(1, 'سنة كاملة في البودكاست، وده اللي اتعلمته', '2026-11-29T09:00:00.000Z'),
+    row(2, 'A whole year of the podcast: what changed', '2026-11-28T20:00:00.000Z', { runId: STORIES, workedAt: '2026-11-28T20:05:00.000Z' }),
+    row(3, 'Reading the cards live with you', '2026-11-27T19:00:00.000Z', { eligibility: 'live' }),
+    row(4, 'ثلاث دقائق عن الحظ', '2026-11-26T10:00:00.000Z', { seconds: 58, eligibility: 'short' }),
+    row(5, 'The tower card, explained slowly', '2026-11-24T10:00:00.000Z'),
+    row(6, 'أسئلة المتابعين: الحلقة الأولى', '2026-11-22T10:00:00.000Z'),
+    row(7, 'What the moon card asks of you', '2026-11-20T10:00:00.000Z'),
+    row(8, 'حكاية الكارت الأخير', '2026-11-18T10:00:00.000Z', { eligibility: null }),
+  ];
+  const second = [
+    row(9, 'The first episode, recorded again', '2026-11-15T10:00:00.000Z'),
+    row(10, 'لقاء مع ضيف من بعيد', '2026-11-12T10:00:00.000Z'),
+    row(11, 'An old video that left the channel', '2026-11-10T10:00:00.000Z', { state: 'removed' }),
+  ];
+  return {
+    read: async (ask) => {
+      const accountId = ask.accountId ?? channels[0]!.id;
+      if (accountId !== channels[0]!.id) return soon(ok({ channels, accountId, videos: [], cursor: null, more: false, watchedSince: null }));
+      const page = ask.after === null ? { videos: first, cursor: 'next', more: true } : { videos: second, cursor: null, more: false };
+      return soon(ok({ channels, accountId, ...page, watchedSince: '2026-11-28T17:00:00.000Z' }));
+    },
+    picture: () => STILL,
+  };
+}
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   let burned = false;
   return {
     automation: previewAutomation(),
+    channel: previewChannel(),
     editor: previewEditor(writerReady),
     hooks: previewHooks(() => {
       burned = true;
@@ -414,6 +465,15 @@ export function WriterPreview({ empty }: { empty: boolean }): JSX.Element {
   return (
     <ClipsSourceProvider source={empty ? NO_KEY_SOURCE : PREVIEW_CLIPS_SOURCE}>
       <LongToShortsView openRun={null} autoTour={false} startTab="settings" />
+    </ClipsSourceProvider>
+  );
+}
+
+/** The channel's videos tab, as the page opens on it: the first page of the fixture's channel, with more to load. */
+export function ChannelVideosPreview(): JSX.Element {
+  return (
+    <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="channel" />
     </ClipsSourceProvider>
   );
 }

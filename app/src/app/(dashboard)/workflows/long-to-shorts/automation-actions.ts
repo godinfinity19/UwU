@@ -5,19 +5,37 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult } from '@/lib/action-result';
 import { readStoryAutomation, saveStoryAutomation, type StoryAutomationView } from '@/lib/automation/automations';
+import { readChannelPage, type ChannelPage } from '@/lib/automation/channel-page';
 import { readStoriesSettings } from '@/lib/automation/settings';
 
 import { session } from '../../engines/access';
 
 /**
- * ── Full StoryX from the page (ADR-139, ADR-141) ─────────────────────────────
+ * ── Full StoryX and the channel's videos from the page (ADR-139, ADR-141) ────
  *
  * The settings window's two doors: any member reads how the automation stands; a role that may manage workflows saves
  * it, and turning it on takes the person's statement that the channel's videos are theirs to reuse. What a page sends
- * is read again here with the automation's own schema (`lib/automation/settings.ts`), never trusted.
+ * is read again here with the automation's own schema (`lib/automation/settings.ts`), never trusted. Any member also
+ * reads a page of a channel's videos for its tab (`readChannelPage`).
  */
 
 const installId = z.guid();
+
+const channelSchema = z.strictObject({
+  accountId: z.guid().nullable(),
+  // a list key: the instant as toISOString writes it and the video's id; `listSource` checks its shape again
+  after: z.string().max(64).nullable(),
+});
+
+/** A page of a channel's videos, newest first: the channel asked for, or the one full automation watches. */
+export async function readChannelVideos(input: unknown): Promise<ActionResult<ChannelPage>> {
+  const s = await session();
+  if (isFailure(s)) return s;
+  const parsed = channelSchema.safeParse(input);
+  if (!parsed.success) return fail('err.invalid');
+  const page = await readChannelPage(s.orgId, parsed.data, Date.now());
+  return isFailure(page) ? page : ok(page);
+}
 
 const saveSchema = z.strictObject({
   installId: z.guid(),

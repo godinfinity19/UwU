@@ -4,6 +4,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
 import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
 import type { PinterestBoard, PublishRequest, TikTokCreator } from '@/lib/publishing/options/types';
@@ -16,7 +17,7 @@ import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer,
 import { readEditor, removeKey, saveKey, writeHook, writeWords, type EditorView, type HookView, type WordsView } from './editor-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
-import { readFullStoryX, saveFullStoryX } from './long-to-shorts/automation-actions';
+import { readChannelVideos, readFullStoryX, saveFullStoryX } from './long-to-shorts/automation-actions';
 import {
   advancePublications,
   cancelPublication,
@@ -87,6 +88,17 @@ export type ClipsSource = {
   readonly hooks?: HooksSource;
   /** Full StoryX's automation, read and saved (ADR-139, ADR-141) */
   readonly automation: AutomationSource;
+  /** a channel's videos for their tab, and where each one's picture is read */
+  readonly channel: ChannelSource;
+};
+
+/**
+ * Where the channel's videos tab reads a page of a channel's list (`readChannelVideos`) and finds a video's picture:
+ * through the control plane by the video's row, so the browser never talks to the video's platform.
+ */
+export type ChannelSource = {
+  readonly read: (ask: ChannelAsk) => Promise<ActionResult<ChannelPage>>;
+  readonly picture: (videoRowId: string) => string;
 };
 
 /** Where Full StoryX's controls read the automation of an install and save it (`automation-actions.ts`). */
@@ -131,6 +143,7 @@ const LIVE: ClipsSource = {
   editor: { read: readEditor, save: saveKey, remove: removeKey, write: (runId, clip, platforms) => writeWords(runId, clip, platforms) },
   hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
+  channel: { read: readChannelVideos, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };
 
 const SourceCtx = createContext<ClipsSource>(LIVE);

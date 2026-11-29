@@ -27,8 +27,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            the pages follow the owner's Miro board (ADR-113, ADR-114): runs/ is Processing
                            (counts, filters, rows with a stage over one thin track); workflows/ is the list of
                            workflows, one row each; workflows/long-to-shorts/ is that workflow's own page (a
-                           band, four tabs, the setup window in five steps, the started state, History with a
-                           window per video; workflows/clips/ redirects to it), its rules in setup-model.ts;
+                           band, five tabs, the setup window in five steps, the started state, History with a
+                           window per video, the channel's videos fifty at a time in channel-videos.tsx over
+                           lib/automation/channel-page.ts and /api/channel-videos/[video]/picture;
+                           workflows/clips/ redirects to it), its rules in setup-model.ts;
                            it wears six platforms in turn (src/lib/platforms/brand.ts, src/components/platforms/,
                            ADR-116), its pictures Blender renders from app/scripts/lts-art/ with the logo laid
                            on a plate the render measured (lts-art.json);

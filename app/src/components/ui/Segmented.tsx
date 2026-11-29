@@ -31,7 +31,8 @@ type Look = 'filter' | 'page';
  */
 const PAGE = {
   bar: 'gap-1 rounded-card bg-white/90 p-1.5 shadow-hair ring-1 ring-[color:var(--paper-line)]',
-  item: 'flex items-center gap-2.5 rounded-lg px-4 py-3 text-sub font-medium sm:px-6',
+  /** its side padding is set where it is drawn: `cn` resolves no conflict, so a narrower one cannot be laid over it */
+  item: 'flex items-center gap-2.5 rounded-lg px-4 py-3 text-sub font-medium',
   on: 'text-white',
   off: 'text-ink-700 hover:bg-ink-50 hover:text-ink-900',
   pill: 'rounded-lg bg-ink-900 shadow-card',
@@ -125,6 +126,8 @@ export function Segmented<T extends string>({
   );
 
   const page = look === 'page';
+  // five page tabs and more do not fit one row under 1280 px with their icons: the words stay, the icons wait for room
+  const crowded = page && items.length > 4;
   return (
     <div
       role="tablist"
@@ -141,7 +144,7 @@ export function Segmented<T extends string>({
       {items.map((item, i) => {
         const active = item.key === value;
         const itemLook = page
-          ? cn(PAGE.item, active ? PAGE.on : PAGE.off)
+          ? cn(PAGE.item, crowded ? 'sm:px-5 xl:px-6' : 'sm:px-6', active ? PAGE.on : PAGE.off)
           : cn(
               'flex items-center justify-center gap-1.5 rounded-full',
               caps ? 'font-mono uppercase tracking-wider' : 'font-medium',
@@ -177,7 +180,7 @@ export function Segmented<T extends string>({
                 className={cn('absolute inset-0 -z-10', page ? PAGE.pill : cn('rounded-full', tone === 'ink' ? 'bg-white' : 'bg-white shadow-hair'))}
               />
             ) : null}
-            {page && item.icon ? <Icon name={item.icon} size={17} className="shrink-0" /> : null}
+            {page && item.icon ? <Icon name={item.icon} size={17} className={cn('shrink-0', crowded && 'hidden xl:block')} /> : null}
             {item.mark ? (
               <span aria-hidden className="grid shrink-0 place-items-center">
                 {item.mark}
