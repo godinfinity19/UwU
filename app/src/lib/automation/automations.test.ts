@@ -21,8 +21,8 @@ const db: { current: FakeDatabase } = { current: fakeDatabase() };
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
 vi.mock('./sources', () => ({ chooseSource: state.choose }));
 
-const { readStoryAutomation, saveStoryAutomation, AUTOMATION_RIGHTS_VERSION } = await import('./automations');
-const { defaultStoriesSettings } = await import('./settings');
+const { readClipsAutomation, readStoryAutomation, saveClipsAutomation, saveStoryAutomation, AUTOMATION_RIGHTS_VERSION } = await import('./automations');
+const { defaultClipsSettings, defaultStoriesSettings } = await import('./settings');
 
 /**
  * Full StoryX's settings at their seam (ADR-139, ADR-141): what the window reads, and the one way it is saved. Turning
@@ -145,5 +145,46 @@ describe('readStoryAutomation', () => {
         { title: 'First talk', step: 'done', why: null },
       ],
     });
+  });
+});
+
+describe('full automation of clips (ADR-143)', () => {
+  const PIN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const clipsInput = (overrides: Partial<Parameters<typeof saveClipsAutomation>[2]> = {}) => ({
+    installId: INSTALL,
+    accountId: YOUTUBE,
+    settings: { ...defaultClipsSettings(), destinations: [PAGE, TIKTOK, PIN, FOREIGN_PAGE], pinterestBoards: { [PIN]: '549755885175', [PAGE]: '1', [FOREIGN_PAGE]: '2' } },
+    enabled: true,
+    rights: true,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    db.current.tables.publishing_accounts = [...(db.current.tables.publishing_accounts ?? []), account(PIN, 'pinterest')];
+  });
+
+  it('turns it on as an automation of clips, its destinations this organisation’s own, each board a Pin’s', async () => {
+    expect(await saveClipsAutomation(ORG, USER, clipsInput())).toBe(true);
+    const [row] = db.current.tables.automations ?? [];
+    expect(row).toMatchObject({ org_id: ORG, install_id: INSTALL, format: 'clips', enabled: true, rights_by: USER, rights_version: AUTOMATION_RIGHTS_VERSION });
+    expect((row?.settings as { destinations: string[] }).destinations).toEqual([PAGE, TIKTOK, PIN]);
+    expect((row?.settings as { pinterestBoards: Record<string, string> }).pinterestBoards).toEqual({ [PIN]: '549755885175' });
+  });
+
+  it('refuses to turn on with nowhere to send its clips, or without the statement', async () => {
+    expect(await saveClipsAutomation(ORG, USER, clipsInput({ settings: { ...defaultClipsSettings(), destinations: [FOREIGN_PAGE] } }))).toEqual({ ok: false, key: 'auto.err.noClipDestinations' });
+    expect(await saveClipsAutomation(ORG, USER, clipsInput({ rights: false }))).toEqual({ ok: false, key: 'auto.err.rights' });
+    expect(db.current.tables.automations).toEqual([]);
+  });
+
+  it('reads every connected account of the organisation as a destination, and the clips automation apart from the stories one', async () => {
+    await saveStoryAutomation(ORG, USER, input());
+    await saveClipsAutomation(ORG, USER, clipsInput({ enabled: false }));
+    const view = await readClipsAutomation(ORG, INSTALL);
+    if ('key' in view) throw new Error(view.key);
+    // in the order the Publishing page lists them; what matters is that each connected one is there
+    expect(view.accounts.map((shown) => shown.id).sort()).toEqual([YOUTUBE, PAGE, INSTAGRAM, TIKTOK, PIN].sort());
+    expect(view.automation).toMatchObject({ enabled: false, sourceAccountId: null });
+    expect(view.automation?.settings?.destinations).toEqual([PAGE, TIKTOK, PIN]);
   });
 });

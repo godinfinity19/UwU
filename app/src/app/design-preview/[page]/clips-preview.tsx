@@ -3,9 +3,9 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import type { StoryAutomationView } from '@/lib/automation/automations';
+import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
-import type { StoriesSettings } from '@/lib/automation/settings';
+import type { ClipsSettings, StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -427,11 +427,34 @@ function previewChannel(): ClipsSource['channel'] {
   };
 }
 
+/**
+ * Full automation of clips (ADR-143): the fixture's YouTube channel to choose, every connected account to send to,
+ * off until it is saved on, so the switch and its window can be seen.
+ */
+function previewClipsAutomation(): ClipsSource['clipsAutomation'] {
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
+  let view: ClipsAutomationView = {
+    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    accounts: PUBLISHING.accounts.map((account) => ({ id: account.id, platform: account.platform, name: account.name })),
+    automation: null,
+    recent: [],
+  };
+  return {
+    read: async () => soon(ok(view)),
+    save: async (input) => {
+      const asked = input as { accountId: string; settings: ClipsSettings; enabled: boolean };
+      view = { ...view, automation: { enabled: asked.enabled, sourceAccountId: asked.accountId, settings: asked.settings, rightsAt: '2026-11-29T12:00:00.000Z' } };
+      return soon(ok(view));
+    },
+  };
+}
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   let burned = false;
   return {
     automation: previewAutomation(),
+    clipsAutomation: previewClipsAutomation(),
     channel: previewChannel(),
     editor: previewEditor(writerReady),
     hooks: previewHooks(() => {
