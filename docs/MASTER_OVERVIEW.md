@@ -30,6 +30,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            band, five tabs, the setup window in five steps, the started state, History with a
                            window per video, the channel's videos fifty at a time in channel-videos.tsx over
                            lib/automation/channel-page.ts and /api/channel-videos/[video]/picture;
+                           one pipeline for a pasted link and full automation (ADR-143): a job of the loop or
+                           of a pasted link (migration 0029), the clips branch in lib/automation/clips-steps.ts
+                           (words by clip-words.ts, requests by compose-clip.ts, drafts in clip-drafts.ts),
+                           the drafts on a clip's card and full automation of clips in full-clips.tsx;
                            workflows/clips/ redirects to it), its rules in setup-model.ts;
                            it wears six platforms in turn (src/lib/platforms/brand.ts, src/components/platforms/,
                            ADR-116), its pictures Blender renders from app/scripts/lts-art/ with the logo laid
