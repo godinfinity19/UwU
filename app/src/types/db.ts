@@ -306,6 +306,27 @@ export type AutomationJobRow = {
   updated_at: string
 }
 
+export type ClipDraftStatus = 'ready' | 'sent' | 'discarded'
+
+/** One clip's publish request prepared by the pipeline, once per clip of a run, waiting for a person's go (0029). */
+export type ClipDraftRow = {
+  id: string
+  org_id: string
+  run_id: string
+  job_id: string | null
+  clip: number
+  /** the request as the publish window sends it, read again with the server's schema before anything is sent */
+  request: unknown
+  /** whether the writer wrote its words; our plain words stood in otherwise */
+  written: boolean
+  /** what the writer's second reader found the clip touches, which is why it waits for a person */
+  sensitive: string[]
+  status: ClipDraftStatus
+  sent_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
 type Table<Row> = {
@@ -333,6 +354,7 @@ export type Database = {
       channel_videos: Table<ChannelVideoRow>
       automations: Table<AutomationRow>
       automation_jobs: Table<AutomationJobRow>
+      clip_drafts: Table<ClipDraftRow>
     }
     Views: Record<string, never>
     Functions: {
