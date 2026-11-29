@@ -12917,3 +12917,57 @@ entries:
       The composer's sensitive, held and schema guards; the drafts' waiting and once rules; the writer's TikTok rule;
       the schedule's may-go-alone and pasted-link rules; the actions' role and sent rules; each caught.
 ```
+
+## 2026-11-29 · claude/storyx · Phase 2 on production: migration 0029 and the deploy of 103f2cd
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Applied migration 0029 through the Supabase connector with the file's statements between its begin and commit,
+      not the file whole.
+    why: >-
+      The statements are the same either way, and the connector records the migration itself; leaving out the file's
+      own begin and commit keeps an inner commit from cutting the connector's work short. Earlier migrations went whole
+      and also landed, so this was a precaution, not a fix.
+    evidence: >-
+      list_migrations names 0029_pipeline_drafts as version 20261129144642.
+  - kind: measurement
+    what: >-
+      Read production back after the migration: the drafts table's grants, its RLS, the one job already there, the
+      four indexes, the updated_at trigger and which job columns may now be empty.
+    why: >-
+      A migration applied is a claim until the database is read; a grant left to the API roles would make the drafts a
+      public API, and a job refused by the new shape check would stop the automation already running.
+    evidence: >-
+      Grants for service_role and the owner postgres alone, RLS on, no draft, the job still a loop job; CHANGELOG
+      Deployed.
+  - kind: measurement
+    what: >-
+      Run 46274755864 passed every gate in one go and uploaded the Worker; the routes step failed as known; the smoke
+      passed 12 of 12 and Sentry held no unresolved issue.
+    why: >-
+      A deploy is verified by what production answers, not by the run's colour, which has been red on every deploy
+      since INF-19.
+    evidence: >-
+      /api/health naming 103f2cd on both hosts; the smoke script's 12 checks; the UI checks with no finding.
+  - kind: measurement
+    what: >-
+      Traced the deploy's two duplicate-object-key warnings to spreads the minifier inlined before an override, and
+      checked that TypeScript refuses a key written twice in source.
+    why: >-
+      A warning met during a deploy is placed before it is blamed on the change or ignored; the later key wins, so the
+      behaviour is right, and the typecheck gate refuses a real duplicate (TS1117).
+    evidence: >-
+      ISSUES W-149; tsc 5.6.3 on a scratch file, TS1117 on the doubled key and nothing on the spread; the problem
+      warning was already in run 46261566917.
+  - kind: mistake
+    what: >-
+      Reached for the Bash tool to watch the deploy though the session memory says it breaks on this machine, and lost
+      two background watches before moving to the PowerShell tool.
+    why: >-
+      The note was there and was not read before the first shell call of the deploy; the lesson is about this machine,
+      not the repository, so it lives in the session memory and not as an ME row.
+    evidence: >-
+      The memory note shell-limits-on-this-pc, dated 2026-11-29; the PowerShell watch that ended with the run.
+```
