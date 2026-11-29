@@ -25,7 +25,7 @@ import { ClipVideo } from './clip-video';
 import type { ClipsRunView, HooksView } from './clips-actions';
 import { HookStories } from './clips-hooks';
 import { curedBySetUp, failureOf, galleryOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
-import { ClipWent, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
+import { ClipWent, DraftNote, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
 import { PublishStories, storyClipOf } from './clips-stories';
@@ -256,8 +256,8 @@ function ClipCard({
   const locale = useLocale();
   const reduce = useReduce();
   const notesId = useId();
-  const { files } = useClipsSource();
-  const { view } = useWorkspace();
+  const { files, publishing: sending } = useClipsSource();
+  const { view, toast } = useWorkspace();
   const mayPost = can(useRole(), 'publishing.post') && publishable;
   const [playing, setPlaying] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -270,6 +270,13 @@ function ClipCard({
   // the accounts chosen in the setup window, kept with the run (ADR-114 #9)
   const meant = view.data.runs.find((run) => run.id === runId)?.request?.destinations ?? [];
   const mine = state?.publications.filter((publication) => publication.clipNumber === clip.n) ?? [];
+  // the clip's draft, as the pipeline prepared it (ADR-143); a stories run's stories are published from their own window
+  const draft = story ? null : (state?.drafts.find((candidate) => candidate.clip === clip.n) ?? null);
+  const setAside = async (draftId: string): Promise<void> => {
+    const res = await sending.setAside(draftId);
+    if (!res.ok) toast('bad', t(res.key, res.params));
+    await publishing.reload();
+  };
   const cover = useObjectUrl(covers.shared.mode === 'auto' || story ? null : covers.shared.image);
   const which = t(story ? 'clips.story.which' : 'clips.clip.which', { n: clip.n });
   const title = t(story ? 'clips.story.title' : 'clips.clip.title', { n: clip.n });
@@ -371,11 +378,12 @@ function ClipCard({
         </div>
 
         <ClipWent n={clip.n} publishing={publishing} />
+        {draft && mayPost ? <DraftNote draft={draft} context={which} onSetAside={() => void setAside(draft.id)} /> : null}
 
         <div className="mt-auto flex items-center gap-1.5">
           {mayPost && accounts.length > 0 ? (
             <Button size="sm" variant="ink" icon="send" className="min-w-0 flex-1" onClick={() => setPublish('details')}>
-              {t('clips.publish.open')}
+              {t(draft ? 'clips.draft.review' : 'clips.publish.open')}
               <span className="sr-only"> {which}</span>
             </Button>
           ) : mayPost && state && accounts.length === 0 ? (
@@ -414,6 +422,7 @@ function ClipCard({
           covers={covers}
           onCovers={onCovers}
           startAt={publish}
+          draft={draft ? { id: draft.id, request: draft.request } : null}
           onClose={() => setPublish(null)}
           onSent={publishing.reload}
         />

@@ -27,6 +27,7 @@ import {
   readDestinations,
   readMentions,
   readPublishing,
+  setAsideDraft,
   readVimeoViews,
   type PublishOutcome,
   type RunPublishing,
@@ -40,7 +41,10 @@ import {
  */
 export type PublishingSource = {
   readonly read: (runId: string) => Promise<ActionResult<RunPublishing>>;
-  readonly publish: (request: PublishRequest, covers?: FormData) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
+  /** a request the window opened from a clip's draft names it, and the draft is sent once an account takes the clip */
+  readonly publish: (request: PublishRequest, covers?: FormData, draftId?: string) => Promise<ActionResult<{ outcomes: readonly PublishOutcome[] }>>;
+  /** a clip's draft set aside, its words dropped with it (ADR-143) */
+  readonly setAside: (draftId: string) => Promise<ActionResult<{ readonly setAside: boolean }>>;
   readonly advance: (runId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly cancel: (publicationId: string) => Promise<ActionResult<{ publications: readonly Publication[] }>>;
   readonly creator: (accountId: string) => Promise<ActionResult<TikTokCreator>>;
@@ -130,6 +134,7 @@ const LIVE: ClipsSource = {
   publishing: {
     read: readPublishing,
     publish: publishClip,
+    setAside: setAsideDraft,
     advance: advancePublications,
     cancel: cancelPublication,
     creator: readCreator,

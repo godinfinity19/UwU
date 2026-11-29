@@ -238,6 +238,30 @@ const PUBLISHING: RunPublishing = {
       updatedAt: '2026-11-13T11:00:00.000Z',
     },
   ],
+  // clip 3 waits as a draft the pipeline prepared (ADR-143): the writer wrote no words for it, so it took our plain ones
+  drafts: [
+    {
+      id: 'd0000000-0000-4000-8000-000000000003',
+      clip: 3,
+      written: false,
+      sensitive: [],
+      request: {
+        runId: MADE,
+        clip: 3,
+        accountIds: [PAGE_ACCOUNT, INSTAGRAM_ACCOUNT],
+        when: { mode: 'now' },
+        facebook: { title: 'A year of the podcast', description: 'A year of the podcast', hashtags: [], countries: [], minAge: null, aiLabel: false, draft: false, cover: false, abTest: null },
+        instagram: { caption: 'A year of the podcast', hashtags: [], shareToFeed: true, collaborators: [], peopleTags: [], coverAtMs: null, audioName: '', trial: 'off', aiLabel: false },
+        youtube: null,
+        tiktok: null,
+        snapchat: null,
+        x: null,
+        pinterest: null,
+        vimeo: null,
+        stories: null,
+      },
+    },
+  ],
 };
 
 /** The fixture TikTok account's settings: every visibility, and Duet turned off in TikTok, so the window shows a greyed one. */
@@ -422,7 +446,13 @@ function previewSource(writerReady = true): ClipsSource {
     },
     files: (runId, n, version) => ({ ...clipFiles(runId, n, version), poster: STILL, preview: MOVING }),
     publishing: {
-      read: async (runId) => ok({ ...PUBLISHING, publications: PUBLISHING.publications.filter((publication) => publication.runId === runId) }),
+      read: async (runId) =>
+        ok({
+          ...PUBLISHING,
+          publications: PUBLISHING.publications.filter((publication) => publication.runId === runId),
+          drafts: runId === MADE ? PUBLISHING.drafts : [],
+        }),
+      setAside: async () => ok({ setAside: true }),
       // each account answers after a moment, as a platform does, so the window's sending is seen as it goes; the
       // fixture's X account refuses the clip, so a line that did not go and its reason can be seen too
       publish: async (request) => {

@@ -9,6 +9,7 @@ import type { ClipWords } from '@/lib/editor/words';
 import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
+import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
 import { useWorkspace } from '@/lib/workspace/provider';
@@ -99,9 +100,15 @@ export function PublishDialog({
   covers,
   onCovers,
   startAt = 'details',
+  draft: fromDraft = null,
   onClose,
   onSent,
 }: {
+  /**
+   * the clip's draft, when the window opens from it (ADR-143): the accounts and each platform's fields start as the
+   * pipeline prepared them, and every request sent names it, so it leaves the card once an account takes the clip
+   */
+  draft?: { readonly id: string; readonly request: PublishRequest } | null;
   runId: string;
   n: number;
   seconds: number | null;
@@ -140,10 +147,11 @@ export function PublishDialog({
   const accounts = given.map((account) =>
     withVimeoViews(withBoards(withCreator(account, creatorOf(account.id), seconds), boardsOf(account.id)), vimeoViewsOf(account.id)),
   );
+  const seed = fromDraft?.request ?? null;
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     tickedAtOpen(
       given.filter((account) => !account.blocked).map((account) => account.id),
-      meant,
+      seed ? seed.accountIds : meant,
     ),
   );
   const [step, setStep] = useState<StepId>(startAt);
@@ -151,14 +159,15 @@ export function PublishDialog({
   const [view, setView] = useState<View>(() => firstView(accounts, chosen));
   const [viewDirection, setViewDirection] = useState<1 | -1>(1);
   const [when, setWhen] = useState<WhenDraft>({ mode: 'now' });
-  const [facebook, setFacebook] = useState(defaultFacebook);
-  const [instagram, setInstagram] = useState(defaultInstagram);
-  const [youtube, setYouTube] = useState(defaultYouTube);
-  const [tiktok, setTikTok] = useState(defaultTikTok);
-  const [snapchat, setSnapchat] = useState(() => defaultSnapchat(locale));
-  const [x, setX] = useState(defaultX);
-  const [pinterest, setPinterest] = useState(defaultPinterest);
-  const [vimeo, setVimeo] = useState(defaultVimeo);
+  // a draft's fields as the pipeline prepared them; every platform it did not prepare starts as the window starts it
+  const [facebook, setFacebook] = useState(() => seed?.facebook ?? defaultFacebook());
+  const [instagram, setInstagram] = useState(() => seed?.instagram ?? defaultInstagram());
+  const [youtube, setYouTube] = useState(() => seed?.youtube ?? defaultYouTube());
+  const [tiktok, setTikTok] = useState(() => (seed?.tiktok ? { ...seed.tiktok, disclose: false } : defaultTikTok()));
+  const [snapchat, setSnapchat] = useState(() => seed?.snapchat ?? defaultSnapchat(locale));
+  const [x, setX] = useState(() => seed?.x ?? defaultX());
+  const [pinterest, setPinterest] = useState(() => seed?.pinterest ?? defaultPinterest());
+  const [vimeo, setVimeo] = useState(() => seed?.vimeo ?? defaultVimeo());
   const [versionCovers, setVersionCovers] = useState<readonly (Blob | null)[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [sending, setSending] = useState<Sending | null>(null);
@@ -289,7 +298,7 @@ export function PublishDialog({
     try {
       for (const [index, part] of parts.entries()) {
         // no answer at all (the network, a deploy in between): the line says to look before sending again
-        const sent = sentOf(await publishing.publish(part.request, formOf(part)).catch(() => null), part.accountId);
+        const sent = sentOf(await publishing.publish(part.request, formOf(part), fromDraft?.id).catch(() => null), part.accountId);
         setSending((state) => (state ? { ...state, at: index + 1, rows: state.rows.map((row) => (row.account.id === part.accountId ? { ...row, sent } : row)) } : state));
         // the page reads the run again after each answer, so the clip's card and this window say the same
         void onSent();

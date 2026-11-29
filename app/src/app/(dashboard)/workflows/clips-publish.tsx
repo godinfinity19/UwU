@@ -19,7 +19,7 @@ import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import { UndoButton } from '@/components/ui/UndoButton';
 
 import { useClipsSource } from './clips-source';
-import type { RunPublishing } from './publish-actions';
+import type { DraftView, RunPublishing } from './publish-actions';
 import type { DraftAccount } from './publish/draft';
 import { failureWords, isMoving, MOVING, STATE_TONE, stateWords } from './publish/publication-words';
 
@@ -193,6 +193,28 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
           <span className="sr-only"> — {name}</span>
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * A clip's draft, waiting for a person's go (ADR-143): that it is ready, why it waits (the writer wrote it all, or our
+ * plain words stand in for it, or the writer found something sensitive), and the way to set it aside, its words
+ * dropped with it after the five seconds every removal waits. Its send is the card's own button, which opens the
+ * publish window filled from it.
+ */
+export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; context: string; onSetAside: () => void }) {
+  const t = useT();
+  const why = draft.sensitive.length > 0 ? 'clips.draft.sensitive' : draft.written ? 'clips.draft.written' : 'clips.draft.plain';
+  return (
+    <div className="sheet-note flex flex-col gap-1.5 rounded-in p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StatusPill tone={draft.sensitive.length > 0 ? 'warn' : 'info'} icon={draft.sensitive.length > 0 ? 'alert' : 'sparkles'}>
+          {t('clips.draft.ready')}
+        </StatusPill>
+        <UndoButton label={t('clips.draft.setAside')} doneLabel={t('undo.removed')} icon="close" context={context} onCommit={onSetAside} />
+      </div>
+      <p className="text-xs leading-relaxed text-ink-700">{t(why)}</p>
     </div>
   );
 }
