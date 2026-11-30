@@ -12971,3 +12971,33 @@ entries:
     evidence: >-
       The memory note shell-limits-on-this-pc, dated 2026-11-29; the PowerShell watch that ended with the run.
 ```
+
+## 2026-11-30 · claude/storyx · Where the three platform submissions stand
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Read the YouTube quota in Google Cloud and the TikTok review in its portal: the quota is still the default (10,000
+      units and 100 uploads a day) and the TikTok production version is still in review, with no reviewer note.
+    why: >-
+      A submission's state is what the platform shows now, not what the records last said; both answers come from the
+      platforms' own pages.
+    evidence: >-
+      ISSUES W-127 and W-121, notes of 2026-11-30.
+  - kind: decision
+    what: >-
+      Did not send the domain to an outside DNS service to learn where support@ mail is kept.
+    why: >-
+      Knowing the provider would not open the mailbox, and the project's domain is the user's to share; the owner reads
+      that mailbox and sends a screenshot instead.
+    evidence: >-
+      The memory note support-mailbox-not-readable.
+  - kind: measurement
+    what: >-
+      Snap Business Manager shows no notification and no ticket for the allowlist request.
+    why: >-
+      Snap moved the chat to email on support@, so the request's answer can only be read there.
+    evidence: >-
+      ISSUES INF-24, note of 2026-11-30.
+```
