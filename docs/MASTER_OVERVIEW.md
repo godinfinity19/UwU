@@ -88,11 +88,6 @@ contract it shares with the app is `docs/CONTENT_REPOST_SPEC.md`; `npm run media
 of the app's suites read its sources (`engine.test.ts`, `clips-model.test.ts`), so a change under
 `addons/media` runs `npm test` in `app` too.
 
-Also beside the app, and read by nothing in it: `design/` (ADR-144), where a page the owner draws in Penpot
-crosses into the repository as a brief whose first line is its status (`draft`, `approved`, `built`). The drafts
-stay in Penpot; a building session reads a brief only when its task names the page and the brief is approved
-(`design/README.md`). `.graphifyignore` keeps the folder out of the code graph.
-
 Not on `main`: `prototypes/content-repost/` lives only on the branch `prototype/content-repost-clips`
 (2026-11-11). It is a throwaway clip pipeline in Python that ran on customer zero's server to answer one
 question for the `content-repost` plan; nothing in `app/` depends on it and it is never merged. What it

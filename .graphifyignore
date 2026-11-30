@@ -1,4 +1,0 @@
-# Read by graphify on top of .gitignore: these paths never enter the code graph.
-# design/ holds page briefs from the Penpot canvas, not code; a draft in the graph
-# would read as part of the product (ADR-144).
-design/

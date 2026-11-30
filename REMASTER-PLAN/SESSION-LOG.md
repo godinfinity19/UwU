@@ -13054,3 +13054,42 @@ entries:
     evidence: >-
       help.penpot.app/mcp, remote setup.
 ```
+
+## 2026-11-30 · UwU/wix-drag-drop-builder-66f5ae · Penpot withdrawn the same day; the owner moves to Onlook
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Removed everything Penpot added to the repository (design/README.md, .graphifyignore, ADR-144 and the lines in
+      CLAUDE.md, MASTER_OVERVIEW, CHANGELOG and ROADMAP) in a new commit, and burned ADR-144 in the ISSUES banner.
+    why: >-
+      The owner changed his choice to Onlook and asked for Penpot to be removed completely, after each piece and what
+      deleting or keeping it would do was explained to him and he said yes.
+    evidence: >-
+      The owner's words «أيوه امسح»; the ISSUES banner note on ADR-144.
+  - kind: rejected
+    what: >-
+      git revert of e6e475e, which would have restored every file in one step.
+    why: >-
+      A revert also deletes the earlier block of this file, and this file is append only; the reversal is recorded here
+      as its own block instead.
+    evidence: >-
+      The header of REMASTER-PLAN/SESSION-LOG.md; CLAUDE.md §0 and §11.
+  - kind: decision
+    what: >-
+      With Onlook, the isolation the owner asked for is a git branch, not a folder.
+    why: >-
+      Onlook edits the code itself, so there is no draft beside the code to tell apart; its edits stay on their own
+      branch until they are reviewed, mapped to the project's tokens, pass the gates and the owner says yes.
+    evidence: >-
+      The Onlook README (it opens a local Git repository and works on a worktree copy).
+  - kind: measurement
+    what: >-
+      Before the withdrawal, the Penpot connection was checked read-only and worked; nothing was written to his file.
+    why: >-
+      Penpot's own docs warn that agents can delete and restyle, so the first call was a read.
+    evidence: >-
+      execute_code returned the open file "New File 1" with one page, two rectangles and one text; reading the current
+      user was refused (user:read not granted).
+```
