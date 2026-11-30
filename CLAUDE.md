@@ -154,6 +154,10 @@ This platform is an **engine-agnostic automation control plane** — "the automa
   deduplicate it, do not rewrite an old block when a decision is later reversed — append
   the reversal as its own entry with its own `why`. A log you may edit is a log you cannot
   trust as a record of what was believed at the time.
+- **A branch Onlook made (`godinfinity19/<two words>`) is the owner's design in progress (ADR-145).**
+  Never build on it, cite it or merge it, and run nothing in its worktree. When he asks for its
+  review, follow ADR-145: map every value to a token and every word to a key, run the gates, show
+  him before and after, and merge through a pull request at his word.
 
 ## 12) The learning & memory loop
 See §0. This is the most important rule. The memory files (`ISSUES.md`, `CLAUDE.md`,

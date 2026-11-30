@@ -13123,3 +13123,33 @@ entries:
     evidence: >-
       The Onlook transcript: get_project_setup, then npm --prefix app ci, then a permission request.
 ```
+
+## 2026-11-30 · UwU/wix-drag-drop-builder-66f5ae · Onlook runs the site; its branch reaches main only by review
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Onlook's agent started the site with the project's own recipe and has changed no file.
+    why: >-
+      It shows the agent read CLAUDE.md, and that nothing of Onlook's is in the code yet.
+    evidence: >-
+      The running command, UWU_DESIGN_PREVIEW=1 npx next dev -p 3100 in the worktree's app; server-book.json measured
+      port 3100 live; git status of the worktree empty at ae0f71f; settings.json analyticsEnabled false.
+  - kind: decision
+    what: >-
+      ADR-145, a branch Onlook makes reaches main only through a review that maps values to tokens and words to keys,
+      runs the gates and ends with the owner's yes; every session leaves it alone until he asks.
+    why: >-
+      The owner's isolation is the branch itself, and the gates refuse what hand edits tend to write.
+    evidence: >-
+      DECISIONS.md ADR-145; CLAUDE.md section 11.
+  - kind: rejected
+    what: >-
+      Writing ADR-145 before Onlook had run the site.
+    why: >-
+      The Penpot decision was written before it was used and withdrawn the same day; this one waited until the site ran
+      inside Onlook.
+    evidence: >-
+      ADR-144 burned in the ISSUES banner.
+```
