@@ -13001,3 +13001,56 @@ entries:
     evidence: >-
       ISSUES INF-24, note of 2026-11-30.
 ```
+
+## 2026-11-30 · UwU/wix-drag-drop-builder-66f5ae · A canvas to draw pages by hand, walled off from the product
+
+```yaml
+entries:
+  - kind: rejected
+    what: >-
+      Wix, Framer or Webflow hosting the public site.
+    why: >-
+      The site shares one Worker with the dashboard, and its two languages, sign-up links and gates live in the code;
+      a hosted builder would take the site out of all of them.
+    evidence: >-
+      ADR-144, alternatives.
+  - kind: rejected
+    what: >-
+      A code-writing visual editor (Onlook, Builder Code) as the owner's tool.
+    why: >-
+      Their output is arbitrary classes and typed words, which stamp.test.ts, copy-rules.test.ts and
+      check-dead-classes refuse, so what he drew would not ship as drawn.
+    evidence: >-
+      app/src/test/stamp.test.ts; the Onlook README; Subframe's comparison of 2026-01-26.
+  - kind: rejected
+    what: >-
+      Puck inside /platform, which was recommended first.
+    why: >-
+      The owner asked for a free canvas (his own boxes, places and effects), and Puck stacks predefined blocks.
+    evidence: >-
+      The owner's reply of 2026-11-30.
+  - kind: decision
+    what: >-
+      Penpot is the canvas, and design/ at the root is the only place its work enters the repository, as briefs with a
+      status line.
+    why: >-
+      The owner chose Penpot and asked that its work be isolated so a model that builds later is not confused; a status
+      on the first line lets a builder tell a decision from a draft without reading the rest.
+    evidence: >-
+      ADR-144; design/README.md; .graphifyignore.
+  - kind: measurement
+    what: >-
+      Checked what would read a new top-level folder before creating it.
+    why: >-
+      Isolation is real only if no scan picks the folder up.
+    evidence: >-
+      app/tailwind.config.ts reads ./src/** only; the root tsconfig includes src, scripts and config files;
+      graphify/detect.py reads .graphifyignore.
+  - kind: decision
+    what: >-
+      The Penpot connection is left for the owner to add on his machine, not written to .mcp.json.
+    why: >-
+      The remote address carries his key, which only he enters, and .mcp.json is loaded by every session and kept by git.
+    evidence: >-
+      help.penpot.app/mcp, remote setup.
+```

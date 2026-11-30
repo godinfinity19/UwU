@@ -154,6 +154,10 @@ This platform is an **engine-agnostic automation control plane** — "the automa
   deduplicate it, do not rewrite an old block when a decision is later reversed — append
   the reversal as its own entry with its own `why`. A log you may edit is a log you cannot
   trust as a record of what was believed at the time.
+- **`design/` is walled off (ADR-144).** Pages the owner draws by hand in Penpot cross into the
+  repo only as briefs in `design/pages/`, each opening with its status. Read one only when your
+  task names its page and its first line says `status: approved`; otherwise ignore the folder.
+  A draft is never a spec, and no code reads the folder (`design/README.md`).
 
 ## 12) The learning & memory loop
 See §0. This is the most important rule. The memory files (`ISSUES.md`, `CLAUDE.md`,
