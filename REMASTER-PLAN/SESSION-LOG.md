@@ -13093,3 +13093,33 @@ entries:
       execute_code returned the open file "New File 1" with one page, two rectangles and one text; reading the current
       user was refused (user:read not granted).
 ```
+
+## 2026-11-30 · UwU/wix-drag-drop-builder-66f5ae · Onlook opens the project; an install raced its own
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Onlook 2.0.8 cut a worktree of the repository for the owner, on its own branch, and copied app/.env.local into it.
+    why: >-
+      Its own records say so, and the isolation the owner asked for depends on where its edits land.
+    evidence: >-
+      Onlook Studio workspaces.json (branch godinfinity19/violet-osprey from main, sourcePath D:/n8n ERP ZAC CODES/app,
+      copiedEnvFiles app/.env.local); git worktree list; git-status.json (gh signed in as the owner, access granted).
+  - kind: mistake
+    what: >-
+      Ran npm ci in Onlook's worktree while Onlook's own agent was running the same install; both failed and left a
+      partial node_modules.
+    why: >-
+      An empty node_modules was read as nobody installing, without reading the tool's own log and transcript first.
+    evidence: >-
+      ISSUES ME-198; npm debug logs of 21:13:54, 21:14:02 and 21:14:11 UTC (two with argv --prefix app ci, cwd the
+      worktree); the Onlook transcript's permission requests.
+  - kind: decision
+    what: >-
+      Left Onlook's setup to Onlook; the owner approves its steps in its own window.
+    why: >-
+      Two installers in one folder fail on Windows, and Onlook's agent was already detecting how to run the app.
+    evidence: >-
+      The Onlook transcript: get_project_setup, then npm --prefix app ci, then a permission request.
+```
