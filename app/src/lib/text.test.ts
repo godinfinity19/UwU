@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest'
 
 import { signed, signedPct } from './format'
-import { isolate, oneLine, sentencesOf } from './text'
+import { initialOf, isolate, oneLine, sentencesOf } from './text'
+
+describe('initialOf', () => {
+  it('is the first letter, upper-cased', () => {
+    expect(initialOf('Corner Shop TV')).toBe('C')
+    expect(initialOf('  corner shop')).toBe('C')
+    expect(initialOf('قناة الحكايات')).toBe('ق')
+  })
+
+  it('skips what is not a letter or a digit', () => {
+    expect(initialOf('🇪🇬 Egypt Today')).toBe('E')
+    expect(initialOf('_cornershop')).toBe('C')
+    expect(initialOf('@cornershoptv')).toBe('C')
+    expect(initialOf('٣ دقائق')).toBe('٣')
+  })
+
+  it('keeps a letter whole: one beyond the first plane, or one with its mark', () => {
+    expect(initialOf('𝒜lpha')).toBe('𝒜')
+    expect(initialOf('école')).toBe('É')
+  })
+
+  it('is a question mark for a name with no letter or digit', () => {
+    expect(initialOf('')).toBe('?')
+    expect(initialOf('   ')).toBe('?')
+    expect(initialOf('🎬🎬')).toBe('?')
+  })
+})
 
 describe('oneLine', () => {
   it('keeps the first line only', () => {

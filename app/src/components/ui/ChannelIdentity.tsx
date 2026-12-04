@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
-import { isolate } from '@/lib/text';
+import { initialOf, isolate } from '@/lib/text';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import type { SpringOption } from '@/components/ui/SpringSelect';
 
@@ -39,9 +39,6 @@ const FACES: Record<FaceSize, { readonly box: string; readonly px: number; reado
   sm: { box: 'size-8', px: 32, initial: 'text-sm', badge: 'size-3.5' },
   md: { box: 'size-10', px: 40, initial: 'text-card', badge: 'size-4' },
 };
-
-/** The first letter of a name, whole even when it is two code units (an emoji, a letter outside the basic plane). */
-const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase();
 
 /** The channel's face: its picture, else its initial on a quiet disc, with YouTube's logo at its corner. */
 export function ChannelAvatar({ channel, size = 'md' }: { channel: ChannelFace; size?: FaceSize }) {

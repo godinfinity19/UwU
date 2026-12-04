@@ -27,6 +27,23 @@ export function isolate(text: string): string {
   return `${FSI}${text}${PDI}`
 }
 
+/** A name cut into what a reader sees as one character each: a letter with its marks, a flag, an emoji. */
+const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' })
+const LETTER_OR_DIGIT = /^[\p{L}\p{N}]/u
+
+/**
+ * The one character a painted face shows for a name (`data-initial`): its first letter or digit, kept whole (a letter
+ * with its marks, a letter beyond the first plane), upper-cased by the same rule on the server and in every browser
+ * (`toLocaleUpperCase` follows the browser's language, so a Turkish browser would draw another letter than the server
+ * rendered); `?` when the name has no letter or digit.
+ */
+export function initialOf(name: string): string {
+  for (const { segment } of GRAPHEMES.segment(name)) {
+    if (LETTER_OR_DIGIT.test(segment)) return segment.toUpperCase()
+  }
+  return '?'
+}
+
 /**
  * `text` cut into its sentences, each keeping its full stop (or `!`, `?`, `؟`).
  * A heading made of short sentences is laid out one unbreakable sentence at a

@@ -13099,3 +13099,30 @@ entries:
     evidence: >-
       npm run typecheck, npx vitest run, next lint, scripts/check-dead-classes.mjs, in this session.
 ```
+
+## 2026-12-04 · claude/storyx · The graph's stamp, again
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Ran graphify update before committing the change, to write the report's graph findings, so the push stopped on a
+      stamp left at the previous commit.
+    why: >-
+      ISSUES section 3 says to run it after the last code commit, and ME-129 already records the same slip four times;
+      graphify writes nothing when the code's shape has not changed, even with --force, so the stamp cannot move
+      without a new code change.
+    evidence: >-
+      The pre-push gate's failure naming ae0f71f4 against 067ca717; ME-129, its fifth time.
+  - kind: decision
+    what: >-
+      Cleared it the written way, with a code change that was owed: one initialOf in lib/text.ts for the five ways five
+      components worked out a painted initial.
+    why: >-
+      The fifth copy was this branch's own. The others broke a name that opens with an emoji or a flag and showed an
+      underscore for such a handle, and the new one upper-cased by the browser's language, which a Turkish browser
+      would draw differently from the server's render. Writing the stamp by hand or deleting the report would hide the
+      evidence the gate reads.
+    evidence: >-
+      lib/text.test.ts, four new tests red before the function and green after; ISSUES section 3, the graph trap.
+```
