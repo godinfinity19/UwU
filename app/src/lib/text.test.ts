@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
 import { signed, signedPct } from './format'
-import { initialOf, isolate, oneLine, sentencesOf } from './text'
+import { countWords, initialOf, isolate, oneLine, sentencesOf } from './text'
+
+describe('countWords', () => {
+  it('counts the runs between spaces, in either script', () => {
+    expect(countWords('ساب شغله ليه')).toBe(3)
+    expect(countWords('  She quit   suddenly ')).toBe(3)
+    expect(countWords('٣ دقائق')).toBe(2)
+  })
+
+  it('counts no word for a dash, an ellipsis or a lone mark, and one for a joined name', () => {
+    expect(countWords('كلام — جميل …')).toBe(2)
+    expect(countWords('AES-256-GCM, done!')).toBe(2)
+    expect(countWords('')).toBe(0)
+    expect(countWords(' \n ')).toBe(0)
+  })
+})
 
 describe('initialOf', () => {
   it('is the first letter, upper-cased', () => {

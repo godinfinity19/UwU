@@ -15,7 +15,7 @@ import type { PublishingPlatform } from '@/types/db';
 
 import { withWords, type OptionsOf } from './apply';
 import { fit, type Fit } from './guard';
-import { WRITING } from './platforms';
+import { DESCRIPTION_WORDS, WRITING } from './platforms';
 import type { WrittenWords } from './words';
 
 const SAID = 'النهارده هنتكلم عن اللي خانك وإزاي تقوم تاني';
@@ -110,8 +110,23 @@ describe('fit: what a model wrote, made fit for its platform', () => {
   });
 
   it('lets a charged word through only when the clip says it', () => {
-    expect(fit('tiktok', { text: 'لما خانك أقرب الناس', tags: [] }, SAID).ok).toBe(true);
-    expect(holding(fit('tiktok', { text: 'لما خانك أقرب الناس', tags: [] }, 'كلام عن الشغل والفلوس'))).toBe('unsaid');
+    expect(fit('tiktok', { text: 'خانك أقرب الناس', tags: [] }, SAID).ok).toBe(true);
+    expect(holding(fit('tiktok', { text: 'خانك أقرب الناس', tags: [] }, 'كلام عن الشغل والفلوس'))).toBe('unsaid');
+  });
+
+  it('holds a description of more than three words on every platform, and says how many it has', () => {
+    for (const platform of Object.keys(WRITING) as PublishingPlatform[]) {
+      const result = fit(platform, { title: 'عنوان', text: 'إزاي تقوم تاني بعد الوجع', tags: [] }, SAID);
+      expect(holding(result)).toBe('tooLong');
+      expect(result.ok ? '' : result.fix).toContain('5 words');
+      expect(fit(platform, { title: 'عنوان', text: 'إزاي تقوم تاني', tags: [] }, SAID).ok).toBe(true);
+    }
+    expect(DESCRIPTION_WORDS).toBe(3);
+  });
+
+  it('counts no hashtag among a description\'s three words', () => {
+    expect(fitted(fit('instagram', { text: 'إزاي تقوم تاني #تعافي #حب', tags: [] }, SAID)).text).toBe('إزاي تقوم تاني');
+    expect(fitted(fit('youtube', { title: 'عنوان', text: 'إزاي تقوم تاني #تعافي #حب', tags: [] }, SAID)).text).toBe('إزاي تقوم تاني #تعافي #حب');
   });
 
   it('takes anything a model may send in place of words', () => {

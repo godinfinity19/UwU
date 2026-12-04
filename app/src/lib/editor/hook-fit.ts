@@ -1,3 +1,5 @@
+import { countWords } from '@/lib/text';
+
 import { findListed, neverWord, usesUnsaid, wordList } from './lexicon';
 import type { Holding } from './words';
 
@@ -12,10 +14,11 @@ import type { Holding } from './words';
  */
 
 /**
- * How long the writer's line may be, in characters. The burn pass sets it in the 900 pixels between a story's
- * margins in Cairo Bold, two visual lines at most: 48 characters fill both with room to spare, 32 fit on one.
+ * How long the writer's line may be: three words at most, the owner's word (2026-12-04), and in characters what the
+ * burn pass sets in the 900 pixels between a story's margins in Cairo Bold, two visual lines at most: 48 characters
+ * fill both with room to spare.
  */
-export const HOOK = { max: 48, aim: 32 } as const;
+export const HOOK = { max: 48, words: 3 } as const;
 
 /** The languages the room has its own destination words in. Any other spoken language gets the Arabic line (ADR-141 #3). */
 export const HOOK_LANGUAGES = ['ar', 'en'] as const;
@@ -87,7 +90,7 @@ export function burnableHook(raw: unknown): string | null {
   const text = asText(raw);
   if (LINK.test(text)) return null;
   const line = drawn(text);
-  return line !== '' && line.length <= HOOK.max && !neverWord(line) ? line : null;
+  return line !== '' && line.length <= HOOK.max && countWords(line) <= HOOK.words && !neverWord(line) ? line : null;
 }
 
 /**
@@ -109,6 +112,10 @@ export function fitHook(raw: unknown, said: string, language: HookLanguage): Hoo
   }
   if (line.length > HOOK.max) {
     return { ok: false, holding: 'tooLong', fix: `The line is ${line.length} characters and at most ${HOOK.max} are taken. Write a shorter one that is still a whole thought.` };
+  }
+  const words = countWords(line);
+  if (words > HOOK.words) {
+    return { ok: false, holding: 'tooLong', fix: `The line is ${words} words and at most ${HOOK.words} are taken. Write fewer words that still open the gap.` };
   }
   return { ok: true, line };
 }

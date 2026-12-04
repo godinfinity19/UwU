@@ -45,6 +45,15 @@ export function initialOf(name: string): string {
 }
 
 /**
+ * How many words `text` holds as a reader counts them: the runs between spaces that carry a letter or a digit, so a
+ * dash, an ellipsis or a lone mark is no word, and a joined name (AES-256-GCM, «اللي») is one. The same count in
+ * both scripts, on the server and in every browser.
+ */
+export function countWords(text: string): number {
+  return text.split(/\s+/u).filter((run) => /[\p{L}\p{N}]/u.test(run)).length
+}
+
+/**
  * `text` cut into its sentences, each keeping its full stop (or `!`, `?`, `؟`).
  * A heading made of short sentences is laid out one unbreakable sentence at a
  * time, so a line ends between sentences rather than inside one — the hero's

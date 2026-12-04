@@ -27,7 +27,7 @@ function scripted(answers: readonly unknown[], hears = true): Scripted {
 const STORY = { bytes: new Uint8Array([7, 8, 9]) };
 const SAID = 'أنا سبت الشغل في يوم واحد، ومحدش صدق اللي حصل بعدها.';
 const heard = (said = SAID, language = 'ar-EG') => ({ language, said, about: 'واحد ساب شغله فجأة.' });
-const LINE = 'ساب شغله في يوم واحد، ومحدش صدّق';
+const LINE = 'ساب شغله ليه؟';
 const draft = (hook: string, said = SAID, language = 'ar-EG') => ({ heard: heard(said, language), hook });
 const pass = { faithful: true, safe: true, why: 'ok' };
 const PART: StoryPlace = { kind: 'part', n: 3, of: 8 };
@@ -57,13 +57,13 @@ describe('writeStoryHook', () => {
     const model = scripted([draft(LINE), pass]);
     await writeStoryHook(model, { clip: STORY, place: PART });
     expect(model.asks[0]?.instructions).toContain('part 3 of 8');
-    expect(model.asks[0]?.instructions).toContain(`at most ${HOOK.max} characters`);
+    expect(model.asks[0]?.instructions).toContain(`at most ${HOOK.words} words and ${HOOK.max} characters`);
     expect(model.asks[0]?.instructions).toContain('Do not say where to watch next');
   });
 
   it('writes in English, with English words for the destination, when the story is spoken in English', async () => {
     const said = 'I quit my job in one day, and nobody believed what happened next.';
-    const model = scripted([draft('She quit in one day. Nobody saw what came next', said, 'en-US'), pass]);
+    const model = scripted([draft('She quit suddenly', said, 'en-US'), pass]);
     const result = await writeStoryHook(model, { clip: STORY, place: { kind: 'highlight' } });
     if (!result.ok) throw new Error(result.error.kind);
     expect(result.value).toMatchObject({ language: 'en', destination: 'Full episode on the channel' });
@@ -85,8 +85,8 @@ describe('writeStoryHook', () => {
     const cases = [
       { promise: 'اضغط على الرابط وشوف اللي حصل', said: SAID, language: 'ar-EG', cured: LINE },
       { promise: 'تابعونا عشان تعرفوا اللي حصل', said: SAID, language: 'ar-EG', cured: LINE },
-      { promise: 'Tap the link to see what happened', said: english, language: 'en-US', cured: 'She quit in one day' },
-      { promise: 'Swipe up to see what happened', said: english, language: 'en-US', cured: 'She quit in one day' },
+      { promise: 'Tap the link to see what happened', said: english, language: 'en-US', cured: 'She quit suddenly' },
+      { promise: 'Swipe up to see what happened', said: english, language: 'en-US', cured: 'She quit suddenly' },
     ];
     for (const { promise, said, language, cured } of cases) {
       const model = scripted([draft(promise, said, language), { hook: cured }, pass]);
@@ -115,6 +115,15 @@ describe('writeStoryHook', () => {
     expect(result.value.hook).toBe(LINE);
   });
 
+  it('sends back a line of more than three words, with how many it has', async () => {
+    const model = scripted([draft('سبت الشغل في يوم'), { hook: LINE }, pass]);
+    const result = await writeStoryHook(model, { clip: STORY, place: PART });
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(textOf(model.asks[1])).toContain('4 words');
+    expect(result.value.hook).toBe(LINE);
+    expect(HOOK.words).toBe(3);
+  });
+
   it('sends back a charged word the story never says', async () => {
     const model = scripted([draft('أقرب الناس خانه وساب الشغل'), { hook: LINE }, pass]);
     const result = await writeStoryHook(model, { clip: STORY, place: PART });
@@ -132,14 +141,14 @@ describe('writeStoryHook', () => {
   });
 
   it('keeps only what the picture can draw: no emoji, no quotes around the line, one line', async () => {
-    const model = scripted([draft('«ساب شغله 😢\nفي يوم واحد»'), pass]);
+    const model = scripted([draft('«ساب شغله 😢\nليه»'), pass]);
     const result = await writeStoryHook(model, { clip: STORY, place: PART });
-    expect(result.ok ? result.value.hook : null).toBe('ساب شغله في يوم واحد');
+    expect(result.ok ? result.value.hook : null).toBe('ساب شغله ليه');
   });
 
   it('cures the second reader\'s no once with its reason, then with a stricter ask, then takes the plain line', async () => {
     const no = { faithful: false, safe: true, why: 'the story never says nobody believed him' };
-    const model = scripted([draft(LINE), no, { hook: 'ساب الشغل ومحدش صدّقه' }, no, { hook: 'سبت الشغل في يوم واحد' }, no]);
+    const model = scripted([draft(LINE), no, { hook: 'ساب الشغل ليه' }, no, { hook: 'سبت الشغل فجأة' }, no]);
     const result = await writeStoryHook(model, { clip: STORY, place: PART });
     if (!result.ok) throw new Error(result.error.kind);
     expect(model.asks.map((ask) => ask.role)).toEqual(['write', 'review', 'write', 'review', 'write', 'review']);
@@ -198,8 +207,8 @@ describe('writeStoryHook', () => {
 
 describe('burnableHook', () => {
   it('takes a line as the picture will draw it, and refuses one the room would never burn', () => {
-    expect(burnableHook(' «ساب شغله 😢 في يوم واحد» ')).toBe('ساب شغله في يوم واحد');
-    for (const refused of ['', '   ', 'سبت الشغل '.repeat(8), 'this is bullshit', 'شوف www.example.com', 7, null]) {
+    expect(burnableHook(' «ساب شغله 😢 ليه» ')).toBe('ساب شغله ليه');
+    for (const refused of ['', '   ', 'سبت الشغل '.repeat(8), 'ساب شغله في يوم', 'this is bullshit', 'شوف www.example.com', 7, null]) {
       expect(burnableHook(refused)).toBeNull();
     }
   });
