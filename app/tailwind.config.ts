@@ -328,11 +328,11 @@ const config: Config = {
     extend: {
       fontFamily: {
         /**
-         * IBM Plex Sans Arabic, everywhere, both scripts. ONE face.
+         * Rubik, everywhere, both scripts. ONE face (ADR-147; `layout.tsx`
+         * loads it into `--font-ar`).
          *
          * Plus Jakarta Sans is dropped: it carries no Arabic glyphs, so in an
-         * Arabic-only UI it renders nothing visible — IBM Plex Sans Arabic was
-         * already doing all the work through the fallback.
+         * Arabic-only UI it renders nothing visible.
          *
          * `mono` is an alias rather than a deletion: ~100 call sites wear
          * `font-mono` or `text-mono*`, and those classes carry size, tracking and

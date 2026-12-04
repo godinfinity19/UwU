@@ -107,7 +107,7 @@ const CONTRAST_LARGE = 3;
 const CONTRAST_PERCENTILE = 0.05;
 /**
  * What is measured of each line box: its middle, without this share at the top and at the bottom.
- * A line box is the font's whole ascent and descent — about 1.5em for IBM Plex Sans Arabic — and
+ * A line box is the font's whole ascent and descent — about 1.5em for IBM Plex Sans Arabic, where this was measured — and
  * its empty top and bottom reached a count chip's border, rose above a 14px badge's circle, and
  * caught the last row of the dock a line slid under: 120 findings, none of them the words (BUG-15).
  */
