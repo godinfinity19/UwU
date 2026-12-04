@@ -41,9 +41,12 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            publishing/ is the platforms grid with a manage window per connected platform, 13
                            platforms, each drawn by PlatformLogo from its themed file (brand.ts), its owner's
                            mark (src/lib/platforms/marks.ts, ADR-135) or its initial until its file comes;
+                           a connected YouTube channel is drawn by its face, name and handle wherever it is
+                           shown or chosen (src/components/ui/ChannelIdentity.tsx, ADR-146);
                            the first-open tour of a workflow's page is one component, src/components/tour/
     api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105)
     api/clips/[run]/picture  the picture of the run's video, read by the control plane (ADR-114)
+    api/publishing-accounts/[account]/picture  a connected YouTube channel's picture, read by the control plane (ADR-146)
     api/health             liveness + the live commit
     api/auth/signout       clears the session on both hosts
     api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)
@@ -187,7 +190,7 @@ StoryX (ADR-141) lives beside the clips it shares a workflow with: `lib/template
 
 `workflow_runs.progress` (0019, ADR-098): the newest progress report of a run whose workflow reports its stages, with the time it arrived and the highest share reached; null for every other run. Read with the run, written by the server only.
 
-`publishing_accounts` (0020, ADR-108; unique `(org_id, platform, external_id)`; an Instagram row's `parent_id` is its Page, cascade) ← `publications` (unique `(account_id, run_id, clip_number)`, → `workflow_runs`, cascade; since `0023`, ADR-117: `options` per platform, never a token or an image, 16 KB at most; `scheduled_for`, required while `scheduled`; `ab_test_id`; the states `scheduled` · `uploading` · `processing` · `testing` · `published` · `draft` · `failed` · `cancelled`; two partial indexes for the minute's planner). **The server's only:** row-level security on with no policy, and every grant to `anon`/`authenticated` revoked, so not even a member reads them through the API; the actions read and write with the service role, scoped by `org_id`.
+`publishing_accounts` (0020, ADR-108; unique `(org_id, platform, external_id)`; an Instagram row's `parent_id` is its Page, cascade; since `0030`, ADR-146: `picture_url`, a YouTube channel's picture on YouTube's picture hosts only, and `identity_at` and `error_since` for the 30-day refresh, `W-150`) ← `publications` (unique `(account_id, run_id, clip_number)`, → `workflow_runs`, cascade; since `0023`, ADR-117: `options` per platform, never a token or an image, 16 KB at most; `scheduled_for`, required while `scheduled`; `ab_test_id`; the states `scheduled` · `uploading` · `processing` · `testing` · `published` · `draft` · `failed` · `cancelled`; two partial indexes for the minute's planner). **The server's only:** row-level security on with no policy, and every grant to `anon`/`authenticated` revoked, so not even a member reads them through the API; the actions read and write with the service role, scoped by `org_id`.
 
 `engine_connections` (unique `(org_id, engine, base_url)`) ← `workflow_installs` (unique template per install, `engine_workflow_id`) ← `workflow_runs` (unique `(connection_id, engine_run_id)`, `install_id` nullable) · `managed_servers` (→ `connection_id` nullable). All `org_id → organizations`, `updated_at` triggers; RLS lets members read their organization's rows. **Writes are server-only since `0018`** (ADR-068): no client role holds `insert/update/delete` on any of them, and the actions write with the service role after `can()`.
 

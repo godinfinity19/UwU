@@ -13001,3 +13001,101 @@ entries:
     evidence: >-
       ISSUES INF-24, note of 2026-11-30.
 ```
+
+## 2026-12-04 · claude/storyx · A channel shown by its face, and Google's suspended quota review
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Required both YouTube scopes at sign-in, revoking a grant that lacks either before the channel is read.
+    why: >-
+      Full automation's source list and a published clip's processing status need the read scope; a channel connected
+      without it could publish but never be a source, and would fail later where the person cannot see why. Google's
+      reviewer will try exactly these two scopes.
+    evidence: >-
+      lib/publishing/sign-in/youtube.ts; sign-in.test.ts, one case per missing scope, each revoking and keeping nothing.
+  - kind: decision
+    what: >-
+      Kept only YouTube's own picture address and served the picture through a route on this origin, never handing the
+      address to a page.
+    why: >-
+      A page that names a third-party address makes every visitor's browser talk to YouTube's hosts; the route reads
+      only what the organisation kept and bounds what this origin serves (first bytes, size, no redirect), as a clip's
+      video picture already does.
+    evidence: >-
+      lib/publishing/account-picture.ts; the picture route's three tests; the check in migration 0030.
+  - kind: rejected
+    what: >-
+      next/image for the channel's face.
+    why: >-
+      On Workers /_next/image returns the original file, so it bounds nothing that the route does not already bound.
+    evidence: >-
+      CLAUDE.md, the public site's note on the Logomark.
+  - kind: rejected
+    what: >-
+      A YouTube link of its own beside the channel's name.
+    why: >-
+      Two tab stops to the same page; face and name as one link is the larger target, and YouTube's logo stays as a
+      badge on the face.
+    evidence: >-
+      components/ui/ChannelIdentity.tsx.
+  - kind: decision
+    what: >-
+      Added identity_at and error_since now and logged the 30-day refresh pass as W-150 instead of building it.
+    why: >-
+      YouTube's policies (III.E.4) ask for a refresh or a deletion within 30 days; the columns make the pass one query,
+      the pass itself was not in the owner's order, and recording it keeps the gap in front of the reply to Google.
+    evidence: >-
+      supabase/migrations/0030_account_identity.sql; ISSUES W-150.
+  - kind: measurement
+    what: >-
+      Read the quota form's claims against the tree; the cover by thumbnails.set, push notifications and the 30-day
+      refresh are described there and not built.
+    why: >-
+      The reply to Google must say what is built; a claim a reviewer finds unbuilt puts at risk the verification the
+      owner protects.
+    evidence: >-
+      ISSUES W-150, W-151 and W-146.
+  - kind: decision
+    what: >-
+      Left the privacy policy unchanged and drafted the sentence that names a channel's handle and picture for the
+      owner's word; the deploy waits on it.
+    why: >-
+      The policy's publishing-accounts item names an account's id and name but no picture, and legal text changes only
+      at the owner's word, with the sentence quoted before it is changed.
+    evidence: >-
+      app/src/app/(site)/privacy/page.tsx, the English and Arabic items; ISSUES PRD-52.
+  - kind: decision
+    what: >-
+      Numbered the decision ADR-146 and moved the banner past the ids taken on the unmerged Onlook branch.
+    why: >-
+      ADR-144 is burned and ADR-145 and ME-198 are used on UwU/wix-drag-drop-builder-66f5ae; reusing them would collide
+      when that branch merges.
+    evidence: >-
+      The ISSUES banner; that branch's DECISIONS and ISSUES.
+  - kind: deviation
+    what: >-
+      The design skill's context launcher was refused by the shell's allowlist, so the design context was read from the
+      project's own contract instead.
+    why: >-
+      The project keeps no PRODUCT.md or DESIGN.md; its binding design contract is the Liquid Glass section of
+      CLAUDE.md, and the skill's craft floor was read before the UI edits, as its fallback says.
+    evidence: >-
+      The skill's fallback instruction; CLAUDE.md, the design contract.
+  - kind: deviation
+    what: >-
+      The full automation band's source button holding a chosen channel was not seen in the design preview.
+    why: >-
+      The preview's switch and checkbox, pressed from a script, did not save the automation, so the band never showed a
+      channel; the same component and its unlinked form were seen in the settings window's field and the other places.
+    evidence: >-
+      full-clips.tsx and full-storyx.tsx render ChannelIdentity with linked false.
+  - kind: measurement
+    what: >-
+      Typecheck clean, the app's 216 test files and 2,209 tests pass, lint clean, no dead class.
+    why: >-
+      A feature is not done until its tests pass, and the record carries the numbers rather than the word.
+    evidence: >-
+      npm run typecheck, npx vitest run, next lint, scripts/check-dead-classes.mjs, in this session.
+```

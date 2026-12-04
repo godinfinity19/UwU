@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { StatusPill } from '@/components/ui/Pill';
+import { ChannelIdentity, channelOptions } from '@/components/ui/ChannelIdentity';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
@@ -116,20 +117,14 @@ export function FullClipsControls({ installId, onChannel }: { installId: string 
           disabled={view.sources.length === 0}
           className="flex h-12 w-full items-center gap-3 rounded-in bg-white px-3.5 text-start ring-1 ring-ink-150 transition-[box-shadow] duration-150 ease-brand hover:ring-ink-200 disabled:cursor-not-allowed"
         >
-          <PlatformLogo id="youtube" box="size-7 shrink-0 rounded-md" />
           {channel ? (
-            <span className="flex min-w-0 flex-1 items-baseline gap-2">
-              <bdi dir="auto" className="truncate text-body font-semibold text-ink-900">
-                {channel.name}
-              </bdi>
-              {channel.handle ? (
-                <bdi dir="auto" className="truncate text-xs text-ink-600">
-                  {channel.handle}
-                </bdi>
-              ) : null}
-            </span>
+            // the channel as YouTube shows it; not a link here, since the button opens the settings window
+            <ChannelIdentity channel={channel} size="sm" linked={false} className="flex-1" />
           ) : (
-            <span className="min-w-0 flex-1 truncate text-body text-ink-600">{view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}</span>
+            <>
+              <PlatformLogo id="youtube" box="size-8 shrink-0 rounded-full ring-1 ring-ink-150" />
+              <span className="min-w-0 flex-1 truncate text-body text-ink-600">{view.sources.length === 0 ? t('auto.fsx.source.none') : t('auto.fsx.source.pick')}</span>
+            </>
           )}
           <Icon name="settings" size={15} className="shrink-0 text-ink-500" />
           <span className="sr-only">{t('auto.fsx.settings')}</span>
@@ -215,7 +210,7 @@ function ClipsSettingsWindow({
           <SpringSelect
             aria-label={t('auto.fsx.source')}
             value={draft.accountId}
-            options={view.sources.map((source) => ({ value: source.id, label: source.handle ? `${isolate(source.name)} (${isolate(source.handle)})` : isolate(source.name) }))}
+            options={channelOptions(view.sources)}
             onChange={(accountId) => setDraft((before) => ({ ...before, accountId }))}
           />
         </Field>

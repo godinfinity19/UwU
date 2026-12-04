@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'framer-motion';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '@/lib/cn';
 import { springOf } from '@/lib/motion';
@@ -38,8 +38,12 @@ const MOST_ROWS = 7;
 /** letters typed within this long of each other are one search */
 const TYPE_AHEAD_MS = 600;
 
-/** A value the list offers; a `disabled` one is shown and said, and cannot be picked. */
-export type SpringOption<V extends string> = { readonly value: V; readonly label: string; readonly disabled?: boolean };
+/**
+ * A value the list offers; a `disabled` one is shown and said, and cannot be picked. `leading` is a small picture drawn
+ * before its words, in the list and in the field once it is chosen (a channel's face); it is decoration, the label
+ * names the value.
+ */
+export type SpringOption<V extends string> = { readonly value: V; readonly label: string; readonly disabled?: boolean; readonly leading?: ReactNode };
 
 type SpringSelectProps<V extends string> = {
   readonly options: readonly SpringOption<V>[];
@@ -243,6 +247,7 @@ export function SpringSelect<V extends string>({
         )}
         {...aria}
       >
+        {chosenIndex >= 0 ? options[chosenIndex]?.leading : null}
         <span className="relative h-5 min-w-0 flex-1 overflow-hidden">
           {/* the longest value, unseen, gives a field that sizes to its words their width; the shown one rolls over it */}
           <span aria-hidden className="invisible block truncate leading-5">
@@ -300,6 +305,7 @@ export function SpringSelect<V extends string>({
               )}
               style={{ height: ROW }}
             >
+              {option.leading}
               <span dir={dir} className="min-w-0 flex-1 truncate">
                 {option.label}
               </span>

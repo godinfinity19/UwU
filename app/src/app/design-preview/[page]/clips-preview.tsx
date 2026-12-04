@@ -3,7 +3,7 @@
 import type { JSX } from 'react';
 
 import { fail, ok } from '@/lib/action-result';
-import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
+import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
 import type { ClipsSettings, StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
@@ -57,6 +57,15 @@ const PASSAGE_SECONDS = [27.4, 29.1, 24.8, 30, 26.2, 28.7, 22.9, 29.6];
 const STILL = '/brand/eco-hero-640.webp';
 /** And the clip the player plays is the hero's own loop: a real video, with no server to ask. */
 const MOVING = '/brand/eco-hero.webm';
+
+/**
+ * The fixture's two YouTube channels as full automation offers them: the first with a picture (the hero's, since a
+ * channel's own comes through the account's route), the second without one, so both faces can be seen.
+ */
+const PREVIEW_CHANNELS = [
+  { id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot', picture: STILL, link: 'https://www.youtube.com/channel/UCa1b2c3d4e5f6g7h8i9j0kL' },
+  { id: 'a0000000-0000-4000-8000-0000000000y2', name: 'قناة الحكايات', handle: '@hekayat', picture: null, link: 'https://www.youtube.com/channel/UCb2c3d4e5f6g7h8i9j0kLm1' },
+] as const satisfies readonly SourceChoice[];
 
 const view = (status: ClipsRunView['status'], progress: unknown, rest: Partial<ClipsRunView> = {}): ClipsRunView => ({
   status,
@@ -114,7 +123,7 @@ const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
-    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z' },
+    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z', picture: null, link: null },
     {
       id: INSTAGRAM_ACCOUNT,
       platform: 'instagram',
@@ -123,6 +132,8 @@ const PUBLISHING: RunPublishing = {
       parentId: PAGE_ACCOUNT,
       status: 'connected',
       connectedAt: '2026-11-13T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_YOUTUBE_ACCOUNT,
@@ -132,6 +143,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_TIKTOK_ACCOUNT,
@@ -141,6 +154,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_SNAPCHAT_ACCOUNT,
@@ -150,6 +165,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_X_ACCOUNT,
@@ -159,6 +176,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_PINTEREST_ACCOUNT,
@@ -168,6 +187,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-18T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
     {
       id: FIXTURE_VIMEO_ACCOUNT,
@@ -177,6 +198,8 @@ const PUBLISHING: RunPublishing = {
       parentId: null,
       status: 'connected',
       connectedAt: '2026-11-25T09:00:00.000Z',
+      picture: null,
+      link: null,
     },
   ],
   publications: [
@@ -354,7 +377,7 @@ function previewAutomation(): ClipsSource['automation'] {
     account.platform === 'facebook' || account.platform === 'instagram' ? [{ id: account.id, platform: account.platform, name: account.name }] : [],
   );
   let view: StoryAutomationView = {
-    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    sources: [PREVIEW_CHANNELS[0]],
     accounts,
     automation: null,
     recent: [],
@@ -385,10 +408,7 @@ function previewAutomation(): ClipsSource['automation'] {
  */
 function previewChannel(): ClipsSource['channel'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
-  const channels = [
-    { id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' },
-    { id: 'a0000000-0000-4000-8000-0000000000y2', name: 'قناة الحكايات', handle: '@hekayat' },
-  ];
+  const channels = [...PREVIEW_CHANNELS];
   const row = (n: number, title: string, publishedAt: string, more: Partial<SourceVideo> = {}): SourceVideo => ({
     id: `c0000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`,
     videoId: `vid${String(n).padStart(8, '0')}`,
@@ -434,7 +454,7 @@ function previewChannel(): ClipsSource['channel'] {
 function previewClipsAutomation(): ClipsSource['clipsAutomation'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   let view: ClipsAutomationView = {
-    sources: [{ id: 'a0000000-0000-4000-8000-0000000000y1', name: 'Fardous TAROT', handle: '@fardoustarot' }],
+    sources: [PREVIEW_CHANNELS[0]],
     accounts: PUBLISHING.accounts.map((account) => ({ id: account.id, platform: account.platform, name: account.name })),
     automation: null,
     recent: [],

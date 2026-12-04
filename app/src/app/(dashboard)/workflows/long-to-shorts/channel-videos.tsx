@@ -13,6 +13,7 @@ import { isolate } from '@/lib/text';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ChannelFaceLink, channelOptions } from '@/components/ui/ChannelIdentity';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
@@ -129,11 +130,20 @@ export function ChannelVideos({
     <Card flush>
       <section aria-labelledby={titleId}>
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-900/[0.07] px-5 py-3.5">
-          <div className="min-w-[min(100%,16rem)] flex-1">
-            <h2 id={titleId} className="text-card font-semibold text-ink-900">
-              {shown ? t('lts.channel.titleOf', { channel: isolate(shown.name) }) : t('lts.channel.title')}
-            </h2>
-            <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-ink-600">{t('lts.channel.sub')}</p>
+          <div className="flex min-w-[min(100%,16rem)] flex-1 items-start gap-3">
+            {/* the channel's face as YouTube shows it, opening the channel on YouTube */}
+            {shown ? <ChannelFaceLink channel={shown} /> : null}
+            <div className="min-w-0 flex-1">
+              <h2 id={titleId} className="text-card font-semibold text-ink-900">
+                {shown ? t('lts.channel.titleOf', { channel: isolate(shown.name) }) : t('lts.channel.title')}
+              </h2>
+              {shown?.handle ? (
+                <p className="text-xs text-ink-600">
+                  <bdi dir="auto">{shown.handle}</bdi>
+                </p>
+              ) : null}
+              <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-ink-600">{t('lts.channel.sub')}</p>
+            </div>
           </div>
           {page && page.channels.length > 1 ? (
             <SpringSelect
@@ -148,7 +158,7 @@ export function ChannelVideos({
                 setProblem(null);
                 setAsked(accountId);
               }}
-              options={page.channels.map((c) => ({ value: c.id, label: c.handle ? `${isolate(c.name)} (${isolate(c.handle)})` : isolate(c.name) }))}
+              options={channelOptions(page.channels)}
             />
           ) : null}
         </div>

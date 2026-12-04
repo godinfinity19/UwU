@@ -174,9 +174,34 @@ describe('youtubeStateOf', () => {
 });
 
 describe('readOwnChannel', () => {
-  it('names the channel the person signed in with, and none when their account has no channel', async () => {
-    fakeFetch([() => json({ items: [{ id: 'UCa1b2c3d4e5f6g7h8i9j0kL', snippet: { title: 'Corner Shop', customUrl: '@cornershop' } }] }), () => json({ items: [] })]);
-    expect(await readOwnChannel('access-1')).toEqual({ ok: true, value: { id: 'UCa1b2c3d4e5f6g7h8i9j0kL', title: 'Corner Shop', handle: '@cornershop' } });
+  const MEDIUM = 'https://yt3.ggpht.com/ytc/AIdro_abc=s240-c-k-c0x00ffffff-no-rj';
+  const SMALL = 'https://yt3.ggpht.com/ytc/AIdro_abc=s88-c-k-c0x00ffffff-no-rj';
+
+  it('names the channel the person signed in with, its picture from the same answer, and none when their account has no channel', async () => {
+    const calls = fakeFetch([
+      () =>
+        json({
+          items: [{ id: 'UCa1b2c3d4e5f6g7h8i9j0kL', snippet: { title: 'Corner Shop', customUrl: '@cornershop', thumbnails: { default: { url: SMALL }, medium: { url: MEDIUM } } } }],
+        }),
+      () => json({ items: [] }),
+    ]);
+    expect(await readOwnChannel('access-1')).toEqual({ ok: true, value: { id: 'UCa1b2c3d4e5f6g7h8i9j0kL', title: 'Corner Shop', handle: '@cornershop', picture: MEDIUM } });
     expect(await readOwnChannel('access-1')).toEqual({ ok: true, value: null });
+    // one call names the channel and its picture: no second request, no other part asked for
+    expect(calls[0]?.url).toBe('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true');
+  });
+
+  it('keeps the smaller picture when the larger is missing, and none from a host that is not YouTube’s', async () => {
+    fakeFetch([
+      () => json({ items: [{ id: 'UCa1b2c3d4e5f6g7h8i9j0kL', snippet: { title: 'A', thumbnails: { default: { url: SMALL } } } }] }),
+      () => json({ items: [{ id: 'UCa1b2c3d4e5f6g7h8i9j0kL', snippet: { title: 'B', thumbnails: { medium: { url: 'https://evil.example.com/a.jpg' } } } }] }),
+      () => json({ items: [{ id: 'UCa1b2c3d4e5f6g7h8i9j0kL', snippet: { title: 'C', thumbnails: { medium: { url: 42 } } } }] }),
+      () => json({ items: [{ id: 'UCa1b2c3d4e5f6g7h8i9j0kL', snippet: { title: 'D' } }] }),
+    ]);
+    expect(await readOwnChannel('access-1')).toMatchObject({ ok: true, value: { title: 'A', picture: SMALL } });
+    expect(await readOwnChannel('access-1')).toMatchObject({ ok: true, value: { title: 'B', picture: null } });
+    // a picture YouTube described oddly never costs the channel its connection
+    expect(await readOwnChannel('access-1')).toMatchObject({ ok: true, value: { title: 'C', picture: null } });
+    expect(await readOwnChannel('access-1')).toMatchObject({ ok: true, value: { title: 'D', picture: null } });
   });
 });

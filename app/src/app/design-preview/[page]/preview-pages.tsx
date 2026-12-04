@@ -87,6 +87,9 @@ const PUB_PAGE = 'a0000000-0000-4000-8000-000000000001';
  * accounts. Empty: nothing connected and nothing waiting, and the apps of every platform but Meta and Google not set up
  * on this installation.
  */
+/** An account with no picture and no page of its own on its platform, connected before the preview's instant. */
+const NO_FACE = { connectedAt: '2026-10-20T09:00:00.000Z', picture: null, link: null } as const;
+
 function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
   if (empty) {
     return (
@@ -103,14 +106,25 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
   return (
     <PublishingView
       accounts={[
-        { id: PUB_PAGE, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
-        { id: 'a0000000-0000-4000-8000-000000000002', platform: 'instagram', name: 'cornershop', handle: 'cornershop', parentId: PUB_PAGE, status: 'connected' },
-        { id: 'a0000000-0000-4000-8000-000000000003', platform: 'facebook', name: 'Corner Shop Alexandria', handle: null, parentId: null, status: 'error' },
-        { id: 'a0000000-0000-4000-8000-000000000004', platform: 'youtube', name: 'Corner Shop TV', handle: '@cornershoptv', parentId: null, status: 'connected' },
-        { id: 'a0000000-0000-4000-8000-000000000005', platform: 'snapchat', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
-        { id: 'a0000000-0000-4000-8000-000000000006', platform: 'x', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
-        { id: 'a0000000-0000-4000-8000-000000000007', platform: 'pinterest', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
-        { id: 'a0000000-0000-4000-8000-000000000008', platform: 'vimeo', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
+        { ...NO_FACE, id: PUB_PAGE, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
+        { ...NO_FACE, id: 'a0000000-0000-4000-8000-000000000002', platform: 'instagram', name: 'cornershop', handle: 'cornershop', parentId: PUB_PAGE, status: 'connected' },
+        { ...NO_FACE, id: 'a0000000-0000-4000-8000-000000000003', platform: 'facebook', name: 'Corner Shop Alexandria', handle: null, parentId: null, status: 'error' },
+        {
+          id: 'a0000000-0000-4000-8000-000000000004',
+          platform: 'youtube',
+          name: 'Corner Shop TV',
+          handle: '@cornershoptv',
+          parentId: null,
+          status: 'connected',
+          // the channel just connected: written last, with a picture (the hero's, since a channel's own comes through its route)
+          connectedAt: '2026-10-23T08:14:00.000Z',
+          picture: '/brand/eco-hero-640.webp',
+          link: 'https://www.youtube.com/channel/UCa1b2c3d4e5f6g7h8i9j0kL',
+        },
+        { ...NO_FACE, id: 'a0000000-0000-4000-8000-000000000005', platform: 'snapchat', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { ...NO_FACE, id: 'a0000000-0000-4000-8000-000000000006', platform: 'x', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { ...NO_FACE, id: 'a0000000-0000-4000-8000-000000000007', platform: 'pinterest', name: 'Corner Shop', handle: 'cornershop', parentId: null, status: 'connected' },
+        { ...NO_FACE, id: 'a0000000-0000-4000-8000-000000000008', platform: 'vimeo', name: 'Corner Shop', handle: null, parentId: null, status: 'connected' },
       ]}
       choice={[
         { id: '1111', name: 'Corner Shop', instagram: 'cornershop', canPublish: true },
