@@ -21,7 +21,7 @@ const state: { db: FakeDatabase; reach: (orgId: string, accountId: string) => un
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/publishing/accounts', () => ({ reachAccount: async (orgId: string, accountId: string) => state.reach(orgId, accountId) }));
 
-const { chooseSource, listSource, markWorked, READ_HOLD_MS, FIRST_PAGE_EVERY_MS } = await import('./sources');
+const { chooseSource, listSource, markWorked, recheckEveryMs, recheckPending, READ_HOLD_MS, FIRST_PAGE_EVERY_MS } = await import('./sources');
 
 /**
  * A source channel's list at its seam (ISSUES PRD-31, ADR-139 amendment #3): a channel is chosen once per account
@@ -284,5 +284,86 @@ describe('markWorked', () => {
     expect(own).toMatchObject({ run_id: RUN, worked_at: new Date(NOW).toISOString() });
     expect(other).toMatchObject({ run_id: null });
     expect(claimed).toMatchObject({ run_id: 'earlier-run' });
+  });
+});
+
+describe('recheckEveryMs', () => {
+  it('asks again every quarter of an hour in a video’s first day, hourly in its first week, then twice a day', () => {
+    const MINUTE = 60_000;
+    const DAY = 24 * 60 * MINUTE;
+    expect(recheckEveryMs(NOW - 2 * 60 * MINUTE, NOW)).toBe(15 * MINUTE);
+    expect(recheckEveryMs(NOW - 3 * DAY, NOW)).toBe(60 * MINUTE);
+    expect(recheckEveryMs(NOW - 40 * DAY, NOW)).toBe(12 * 60 * MINUTE);
+  });
+});
+
+describe('recheckPending', () => {
+  const HOUR_AGO = new Date(NOW - 3600_000).toISOString();
+  const draft = (videoId: string, overrides: Row = {}): Row =>
+    kept(videoId, HOUR_AGO, { eligibility: 'not-public', privacy: 'private', upload_status: 'processed', facts_at: new Date(NOW - 30 * 60_000).toISOString(), ...overrides });
+
+  it('asks YouTube again about a draft whose facts are due, and lists it to be worked on once it is public', async () => {
+    const madePublicAt = '2026-11-28T11:55:00.000Z';
+    const calls = youtube({}, { d1aaaaaaaaa: facts('d1aaaaaaaaa', madePublicAt) });
+    state.db.tables.source_channels = [source({ first_page_at: new Date(NOW).toISOString() })];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa')];
+    expect(await recheckPending(ORG, SOURCE, NOW)).toBe(1);
+    expect(factCalls(calls)).toHaveLength(1);
+    expect(state.db.tables.channel_videos?.[0]).toMatchObject({
+      eligibility: 'eligible',
+      privacy: 'public',
+      published_at: madePublicAt,
+      list_key: `${madePublicAt}|d1aaaaaaaaa`,
+      facts_at: new Date(NOW).toISOString(),
+    });
+  });
+
+  it('asks nothing while the facts it holds are still fresh', async () => {
+    const calls = youtube({}, {});
+    state.db.tables.source_channels = [source()];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa', { facts_at: new Date(NOW - 5 * 60_000).toISOString() }), kept('e1aaaaaaaaa', HOUR_AGO)];
+    expect(await recheckPending(ORG, SOURCE, NOW)).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('asks nothing about a draft that left the list or one already worked on', async () => {
+    const calls = youtube({}, {});
+    state.db.tables.source_channels = [source()];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa', { state: 'removed' }), draft('d2aaaaaaaaa', { run_id: 'run' })];
+    expect(await recheckPending(ORG, SOURCE, NOW)).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('keeps a draft private while YouTube still says so, with the time it asked', async () => {
+    youtube({}, { d1aaaaaaaaa: facts('d1aaaaaaaaa', HOUR_AGO, 'PT20M', 'private') });
+    state.db.tables.source_channels = [source()];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa')];
+    expect(await recheckPending(ORG, SOURCE, NOW)).toBe(0);
+    expect(state.db.tables.channel_videos?.[0]).toMatchObject({ eligibility: 'not-public', facts_at: new Date(NOW).toISOString() });
+  });
+
+  it('keeps as gone a draft YouTube no longer describes', async () => {
+    youtube({}, {});
+    state.db.tables.source_channels = [source()];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa')];
+    await recheckPending(ORG, SOURCE, NOW);
+    expect(state.db.tables.channel_videos?.[0]).toMatchObject({ eligibility: 'gone' });
+  });
+
+  it('never asks about or changes another organisation’s videos', async () => {
+    const calls = youtube({}, { d2aaaaaaaaa: facts('d2aaaaaaaaa', HOUR_AGO) });
+    state.db.tables.source_channels = [source()];
+    state.db.tables.channel_videos = [draft('d2aaaaaaaaa', { org_id: OTHER_ORG })];
+    expect(await recheckPending(ORG, SOURCE, NOW)).toBe(0);
+    expect(calls).toHaveLength(0);
+    expect(state.db.tables.channel_videos?.[0]).toMatchObject({ eligibility: 'not-public' });
+  });
+
+  it('asks nothing while another request is reading the same list', async () => {
+    const calls = youtube({}, { d1aaaaaaaaa: facts('d1aaaaaaaaa', HOUR_AGO) });
+    state.db.tables.source_channels = [source({ reading_until: new Date(NOW + READ_HOLD_MS).toISOString() })];
+    state.db.tables.channel_videos = [draft('d1aaaaaaaaa')];
+    expect(await recheckPending(ORG, SOURCE, NOW)).toBe(0);
+    expect(calls).toHaveLength(0);
   });
 });

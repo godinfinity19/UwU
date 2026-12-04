@@ -11,11 +11,11 @@ const AUTOMATION = '33333333-3333-4333-8333-333333333333';
 const NOW = Date.parse('2026-11-28T12:00:00.000Z');
 const HOUR = 3600_000;
 
-const state = vi.hoisted(() => ({ list: vi.fn() }));
+const state = vi.hoisted(() => ({ list: vi.fn(), recheck: vi.fn() }));
 const db: { current: FakeDatabase } = { current: fakeDatabase() };
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(db.current, 'admin') }));
-vi.mock('./sources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sources')>()), listSource: state.list }));
+vi.mock('./sources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./sources')>()), listSource: state.list, recheckPending: state.recheck }));
 
 const { planAutomation, DUE_PER_MINUTE, LOOKS_PER_MINUTE } = await import('./watch');
 
@@ -48,6 +48,8 @@ beforeEach(() => {
   db.current.tables.automation_jobs = [];
   state.list.mockReset();
   state.list.mockResolvedValue({ videos: [], cursor: null, more: false });
+  state.recheck.mockReset();
+  state.recheck.mockResolvedValue(0);
 });
 
 const jobsFor = () => (db.current.tables.automation_jobs ?? []).map((row) => row.video_row_id).sort();
@@ -137,7 +139,37 @@ describe('planAutomation', () => {
     db.current.tables.channel_videos = [video('theirs', '2026-11-28T10:00:00.000Z', { org_id: OTHER_ORG })];
     await planAutomation(NOW);
     expect(jobsFor()).toEqual([]);
-    const read = db.current.queries.find((query) => query.table === 'channel_videos');
+    // the queue's read: the eligible videos (the recheck reads the pending ones across sources first)
+    const read = db.current.queries.find((query) => query.table === 'channel_videos' && query.filters.some(([column, op]) => column === 'eligibility' && op === 'eq'));
     expect(read?.filters).toContainEqual(['org_id', 'eq', ORG]);
+  });
+
+  it('asks again about a source’s drafts whose facts are due, before the new videos get their jobs', async () => {
+    db.current.tables.channel_videos = [
+      video('draft', '2026-11-28T09:00:00.000Z', { eligibility: 'not-public', facts_at: new Date(NOW - 2 * HOUR).toISOString() }),
+    ];
+    const order: string[] = [];
+    state.recheck.mockImplementation(async () => {
+      order.push('recheck');
+      return 1;
+    });
+    const plan = await planAutomation(NOW);
+    expect(state.recheck).toHaveBeenCalledWith(ORG, SOURCE, NOW);
+    expect(plan).toMatchObject({ rechecked: 1 });
+    expect(order).toEqual(['recheck']);
+  });
+
+  it('asks nothing about drafts whose facts are still fresh, videos already taken, worked on or gone, nor another organisation’s', async () => {
+    db.current.tables.channel_videos = [
+      video('fresh', '2026-11-28T09:00:00.000Z', { eligibility: 'not-public', facts_at: new Date(NOW - 5 * 60_000).toISOString() }),
+      video('unwatched', '2026-11-28T09:00:00.000Z', { source_id: 'elsewhere', eligibility: 'not-public', facts_at: null }),
+      video('taken', '2026-11-27T09:00:00.000Z', { facts_at: null }),
+      video('worked', '2026-11-28T09:00:00.000Z', { eligibility: 'not-public', facts_at: null, run_id: 'run' }),
+      video('removed', '2026-11-28T09:00:00.000Z', { eligibility: 'not-public', facts_at: null, state: 'removed' }),
+      video('theirs', '2026-11-28T09:00:00.000Z', { org_id: OTHER_ORG, eligibility: 'not-public', facts_at: null }),
+    ];
+    const plan = await planAutomation(NOW);
+    expect(state.recheck).not.toHaveBeenCalled();
+    expect(plan).toMatchObject({ rechecked: 0 });
   });
 });

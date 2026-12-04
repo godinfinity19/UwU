@@ -2,9 +2,9 @@ import 'server-only';
 
 import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { AutomationRow, SourceChannelRow } from '@/types/db';
+import type { AutomationRow, ChannelVideoRow, SourceChannelRow } from '@/types/db';
 
-import { FIRST_PAGE_EVERY_MS, listSource } from './sources';
+import { FIRST_PAGE_EVERY_MS, isRecheckDue, listSource, PENDING_ELIGIBILITY, recheckPending } from './sources';
 
 /**
  * ── Full automation's watch, the minute's half (PRD-31, ADR-139) ─────────────
@@ -19,10 +19,19 @@ import { FIRST_PAGE_EVERY_MS, listSource } from './sources';
  * because a job is one row per automation and video, and once at all because the conductor leaves one a person
  * started. No person is present: the reads here run across organisations, and every step after them is scoped by the
  * row's own organisation.
+ *
+ * A video uploaded as a draft is kept as not public, and the list never describes a kept video again; so before the
+ * new videos get their jobs, each minute asks YouTube again about the drafts, premieres and unprocessed uploads of the
+ * watched sources whose facts are due (`recheckPending`), and one made public since becomes a video the automation
+ * takes, published at the moment it went public (BUG-44).
  */
 
 /** The most sources one minute looks at, the least recently looked at first; the rest go first next minute. */
 export const LOOKS_PER_MINUTE = 5;
+/** The most sources whose waiting videos one minute asks about again, the longest unasked first. */
+export const RECHECKS_PER_MINUTE = 5;
+/** The most waiting videos one minute reads to find the sources due a recheck. */
+const PENDING_READ = 500;
 /** The most jobs one minute names, the oldest due first. */
 export const DUE_PER_MINUTE = 25;
 /** The most videos one automation is given jobs for in one minute. */
@@ -31,20 +40,27 @@ const NEW_JOBS_PER_AUTOMATION = 10;
 const AUTOMATIONS_READ = 200;
 
 export type DueJob = { readonly org: string; readonly id: string };
-export type AutomationPlan = { readonly looked: number; readonly queued: number; readonly due: readonly DueJob[] };
+export type AutomationPlan = {
+  readonly looked: number;
+  /** How many waiting videos were found public since they were last asked about. */
+  readonly rechecked: number;
+  readonly queued: number;
+  readonly due: readonly DueJob[];
+};
 
 type Enabled = Pick<AutomationRow, 'id' | 'org_id' | 'source_id' | 'enabled_at'>;
 
-/** The minute's plan: sources looked at, new videos given jobs, and the due jobs named. */
+/** The minute's plan: sources looked at, waiting videos asked about again, new videos given jobs, and the due jobs named. */
 export async function planAutomation(nowMs: number): Promise<AutomationPlan | Failure> {
   const automations = await enabledAutomations();
   if (isFailure(automations)) return automations;
   const looked = await lookAtSources(automations, nowMs);
+  const rechecked = await recheckSources(automations, nowMs);
   let queued = 0;
   for (const automation of automations) queued += await queueNewVideos(automation);
   const due = await dueJobs(nowMs);
   if (isFailure(due)) return due;
-  return { looked, queued, due };
+  return { looked, rechecked, queued, due };
 }
 
 async function enabledAutomations(): Promise<Enabled[] | Failure> {
@@ -77,6 +93,57 @@ async function lookAtSources(automations: readonly Enabled[], nowMs: number): Pr
     if (isFailure(listed)) console.error(`[automation] source ${source.id} could not be looked at: ${listed.key}`);
   }
   return now.length;
+}
+
+type Waiting = Pick<ChannelVideoRow, 'org_id' | 'source_id' | 'published_at' | 'facts_at'>;
+
+/**
+ * Ask YouTube again about the waiting videos of the watched sources whose facts are due, a few sources a minute, the
+ * longest unasked first; how many were found public. Only a source an automation of its own organisation watches.
+ */
+async function recheckSources(automations: readonly Enabled[], nowMs: number): Promise<number> {
+  const watched = new Set(automations.flatMap((automation) => (automation.source_id === null ? [] : [`${automation.org_id}|${automation.source_id}`])));
+  if (watched.size === 0) return 0;
+  const sourceIds = [...new Set(automations.map((automation) => automation.source_id).filter((id): id is string => id !== null))];
+  const admin = createSupabaseAdminClient();
+  // nosemgrep: no-admin-client-query-without-org-filter — the waiting videos of the watched sources, in every organisation; each source is then asked about within its own
+  const { data, error } = await admin
+    .from('channel_videos')
+    .select('org_id, source_id, published_at, facts_at')
+    .in('source_id', sourceIds)
+    .in('eligibility', [...PENDING_ELIGIBILITY])
+    .eq('state', 'listed')
+    .is('run_id', null)
+    .order('facts_at', { ascending: true })
+    .limit(PENDING_READ);
+  if (error) {
+    console.error(`[automation] the waiting videos could not be read: ${error.code ?? ''} ${error.message}`);
+    return 0;
+  }
+  const due = dueSources((data ?? []) as Waiting[], watched, nowMs);
+  const now = due.slice(0, RECHECKS_PER_MINUTE);
+  // no silent cap: a minute that left sources for the next says so
+  if (due.length > now.length) console.warn(`[automation] the minute asked again about ${now.length} of ${due.length} sources with waiting videos due; the rest go next minute`);
+  let found = 0;
+  for (const source of now) {
+    const rechecked = await recheckPending(source.org, source.id, nowMs);
+    if (typeof rechecked === 'number') found += rechecked;
+    else console.error(`[automation] the waiting videos of source ${source.id} could not be asked about: ${rechecked.key}`);
+  }
+  return found;
+}
+
+/** The watched sources with a waiting video due a recheck, the one whose due video was asked about longest ago first. */
+function dueSources(rows: readonly Waiting[], watched: ReadonlySet<string>, nowMs: number): { org: string; id: string }[] {
+  const oldest = new Map<string, { org: string; id: string; asked: number }>();
+  for (const row of rows) {
+    const key = `${row.org_id}|${row.source_id}`;
+    if (!watched.has(key) || !isRecheckDue(row, nowMs)) continue;
+    const asked = row.facts_at === null ? 0 : Date.parse(row.facts_at);
+    const seen = oldest.get(key);
+    if (seen === undefined || asked < seen.asked) oldest.set(key, { org: row.org_id, id: row.source_id, asked });
+  }
+  return [...oldest.values()].sort((a, b) => a.asked - b.asked).map(({ org, id }) => ({ org, id }));
 }
 
 /**
