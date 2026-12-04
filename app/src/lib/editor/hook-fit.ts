@@ -58,8 +58,8 @@ const DESTINATIONS = wordList(
   [],
   [
     'الستوري الجاية', 'الستوري اللي بعدها', 'الستوري التالية', 'القصة الجاية', 'القصة التالية', 'الجزء الجاي', 'الجزء التالي',
-    'الحلقة كاملة', 'الحلقة الكاملة', 'الفيديو كامل', 'الفيديو الكامل',
-    'next story', 'next part', 'full episode', 'full video', 'whole episode', 'whole video',
+    'التكملة في الجاية', 'الحلقة كاملة', 'الحلقة الكاملة', 'الفيديو كامل', 'الفيديو الكامل', 'كاملة بالقناة',
+    'next story', 'next part', 'to be continued', 'full episode', 'full video', 'whole episode', 'whole video',
   ],
 );
 

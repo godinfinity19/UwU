@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { countWords } from '@/lib/text';
+
+import { fitHook } from './hook-fit';
 import { editorFail, editorOk, type EditorAsk, type EditorError, type EditorModel } from './port';
 import { burnableHook, HOOK, HOOK_RULES_VERSION, plainHook, writeStoryHook, type StoryPlace } from './story-hook';
 
@@ -38,7 +41,7 @@ describe('writeStoryHook', () => {
     const model = scripted([draft(LINE), pass]);
     const result = await writeStoryHook(model, { clip: STORY, place: PART });
     if (!result.ok) throw new Error(result.error.kind);
-    expect(result.value).toMatchObject({ hook: LINE, destination: 'التكملة في الستوري الجاية', language: 'ar', held: null });
+    expect(result.value).toMatchObject({ hook: LINE, destination: 'التكملة في الجاية', language: 'ar', held: null });
     expect(result.value.by).toEqual({ provider: 'gemini', writer: 'write-model', reviewer: 'review-model', rules: HOOK_RULES_VERSION });
     expect(result.value.usage).toEqual({ input: 20, output: 10 });
   });
@@ -48,9 +51,9 @@ describe('writeStoryHook', () => {
       const result = await writeStoryHook(scripted([draft(LINE), pass]), { clip: STORY, place });
       return result.ok ? result.value.destination : null;
     };
-    expect(await destinationOf({ kind: 'part', n: 7, of: 8 })).toBe('التكملة في الستوري الجاية');
-    expect(await destinationOf({ kind: 'part', n: 8, of: 8 })).toBe('الحلقة كاملة على القناة');
-    expect(await destinationOf({ kind: 'highlight' })).toBe('الحلقة كاملة على القناة');
+    expect(await destinationOf({ kind: 'part', n: 7, of: 8 })).toBe('التكملة في الجاية');
+    expect(await destinationOf({ kind: 'part', n: 8, of: 8 })).toBe('الحلقة كاملة بالقناة');
+    expect(await destinationOf({ kind: 'highlight' })).toBe('الحلقة كاملة بالقناة');
   });
 
   it('tells the writer where the story stands, and that the room says where to watch next', async () => {
@@ -66,7 +69,7 @@ describe('writeStoryHook', () => {
     const model = scripted([draft('She quit suddenly', said, 'en-US'), pass]);
     const result = await writeStoryHook(model, { clip: STORY, place: { kind: 'highlight' } });
     if (!result.ok) throw new Error(result.error.kind);
-    expect(result.value).toMatchObject({ language: 'en', destination: 'Full episode on the channel' });
+    expect(result.value).toMatchObject({ language: 'en', destination: 'Watch full episode' });
   });
 
   it('hands the writer the story alone, and the second reader only what was said and the line', async () => {
@@ -156,7 +159,7 @@ describe('writeStoryHook', () => {
     // the third writing is asked more strictly than the second
     expect(model.asks[4]?.instructions).not.toBe(model.asks[2]?.instructions);
     expect(model.asks[4]?.instructions).toContain('plainest');
-    expect(result.value).toMatchObject({ hook: null, held: 'unfaithful', destination: 'التكملة في الستوري الجاية' });
+    expect(result.value).toMatchObject({ hook: null, held: 'unfaithful', destination: 'التكملة في الجاية' });
   });
 
   it('asks a word never published again only the strict way, then takes the plain line', async () => {
@@ -165,7 +168,7 @@ describe('writeStoryHook', () => {
     if (!result.ok) throw new Error(result.error.kind);
     expect(model.asks.map((ask) => ask.role)).toEqual(['write', 'write']);
     expect(model.asks[1]?.instructions).toContain('plainest');
-    expect(result.value).toMatchObject({ hook: null, held: 'banned', destination: 'الحلقة كاملة على القناة' });
+    expect(result.value).toMatchObject({ hook: null, held: 'banned', destination: 'الحلقة كاملة بالقناة' });
   });
 
   it('takes the plain line when a rewrite cannot be had, with the reason the line was first sent back', async () => {
@@ -218,14 +221,28 @@ describe('plainHook', () => {
   it('is our words alone, for the story\'s place and language', () => {
     expect(plainHook({ kind: 'part', n: 1, of: 8 }, 'ar')).toEqual({
       hook: null,
-      destination: 'التكملة في الستوري الجاية',
+      destination: 'التكملة في الجاية',
       language: 'ar',
       held: null,
       by: null,
       usage: { input: 0, output: 0 },
     });
-    expect(plainHook({ kind: 'part', n: 8, of: 8 }, 'en').destination).toBe('Full episode on the channel');
-    expect(plainHook({ kind: 'highlight' }, 'ar').destination).toBe('الحلقة كاملة على القناة');
-    expect(plainHook({ kind: 'part', n: 2, of: 5 }, 'en').destination).toBe('Continued in the next story');
+    expect(plainHook({ kind: 'part', n: 8, of: 8 }, 'en').destination).toBe('Watch full episode');
+    expect(plainHook({ kind: 'highlight' }, 'ar').destination).toBe('الحلقة كاملة بالقناة');
+    expect(plainHook({ kind: 'part', n: 2, of: 5 }, 'en').destination).toBe('To be continued');
+  });
+
+  it('says where to go next in three words at most, the owner’s word of 2026-12-05', () => {
+    const places: readonly StoryPlace[] = [{ kind: 'part', n: 1, of: 2 }, { kind: 'part', n: 2, of: 2 }, { kind: 'highlight' }];
+    for (const language of ['ar', 'en'] as const) {
+      for (const place of places) expect(countWords(plainHook(place, language).destination)).toBeLessThanOrEqual(HOOK.words);
+    }
+  });
+
+  it('sends back a writer’s line that repeats the room’s own words, in either language', () => {
+    expect(fitHook('التكملة في الجاية', SAID, 'ar')).toMatchObject({ ok: false, holding: 'promise' });
+    expect(fitHook('الحلقة كاملة بالقناة', SAID, 'ar')).toMatchObject({ ok: false, holding: 'promise' });
+    expect(fitHook('To be continued', 'he left', 'en')).toMatchObject({ ok: false, holding: 'promise' });
+    expect(fitHook('Watch full episode', 'he left', 'en')).toMatchObject({ ok: false, holding: 'promise' });
   });
 });

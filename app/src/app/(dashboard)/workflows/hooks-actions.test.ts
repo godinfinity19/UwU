@@ -11,8 +11,8 @@ const CONN = '22222222-2222-4222-8222-222222222222';
 const INSTALL = '66666666-6666-4666-8666-666666666666';
 const RUN = '77777777-7777-4777-8777-777777777777';
 const BURN = '88888888-8888-4888-8888-888888888888';
-const NEXT = 'التكملة في الستوري الجاية';
-const FULL = 'الحلقة كاملة على القناة';
+const NEXT = 'التكملة في الجاية';
+const FULL = 'الحلقة كاملة بالقناة';
 
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
@@ -104,7 +104,7 @@ describe('burnHooks', () => {
     state.db.tables.workflow_runs = [run({ request: stories('highlights') })];
     await burnHooks(RUN, [{ n: 2, hook: 'She quit suddenly', language: 'en' }]);
     const sent = state.engine.askToBurn.mock.calls[0]?.[2] as Row[];
-    expect(sent.map((line) => line.destination)).toEqual([FULL, 'Full episode on the channel', FULL]);
+    expect(sent.map((line) => line.destination)).toEqual([FULL, 'Watch full episode', FULL]);
   });
 
   it('refuses a run that is not stories, and a stories run its server made clips of, before anything is burned', async () => {

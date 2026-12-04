@@ -27,7 +27,7 @@ export { burnableHook, HOOK, HOOK_LANGUAGES, type HookHolding, type HookLanguage
  */
 
 /** A change to what the writer or the second reader is told here: raise it with the change. */
-export const HOOK_RULES_VERSION = '2026-12-04.1';
+export const HOOK_RULES_VERSION = '2026-12-05.1';
 
 /** Where a story stands in what its run made: a part of one passage, or a highlight of its own. */
 export type StoryPlace = { readonly kind: 'part'; readonly n: number; readonly of: number } | { readonly kind: 'highlight' };
@@ -47,10 +47,13 @@ export type StoryHook = {
   readonly usage: EditorUsage;
 };
 
-/** The room's own words for where a story sends its viewer, in each language it writes a line in. */
+/**
+ * The room's own words for where a story sends its viewer, in each language it writes a line in: three words at most,
+ * like the line above them (the owner's word of 2026-12-05).
+ */
 const DESTINATIONS: { readonly [L in HookLanguage]: { readonly next: string; readonly full: string } } = {
-  ar: { next: 'التكملة في الستوري الجاية', full: 'الحلقة كاملة على القناة' },
-  en: { next: 'Continued in the next story', full: 'Full episode on the channel' },
+  ar: { next: 'التكملة في الجاية', full: 'الحلقة كاملة بالقناة' },
+  en: { next: 'To be continued', full: 'Watch full episode' },
 };
 
 const goesToNext = (place: StoryPlace): boolean => place.kind === 'part' && place.n < place.of;

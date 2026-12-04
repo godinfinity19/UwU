@@ -285,8 +285,8 @@ describe('askToStart', () => {
 
 describe('askToBurn', () => {
   const LINES = [
-    { n: 1, hook: 'ساب شغله في يوم واحد', destination: 'التكملة في الستوري الجاية' },
-    { n: 2, hook: '', destination: 'الحلقة كاملة على القناة' },
+    { n: 1, hook: 'ساب شغله في يوم واحد', destination: 'التكملة في الجاية' },
+    { n: 2, hook: '', destination: 'الحلقة كاملة بالقناة' },
   ];
 
   it('knocks on the start door for a hooks run of a stories run, with a token for a run and no key', async () => {
