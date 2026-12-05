@@ -189,7 +189,7 @@ function pageUrls(locale) {
  * `returnsTo` names where focus belongs after Escape when that is not the
  * trigger — a dialog opened from a menu item gives focus to the menu's button.
  *
- * `over` says `before` opened a dialog of its own, which this one opens over and leaves open when it closes.
+ * `over` says `before` opened a window of its own, which this one takes the place of (ADR-149) and returns to when it closes.
  *
  * `tab` is a tab of the page to open before anything else, for a control that lives on one that is not shown
  * first. `type` is words to type into a field before the trigger is pressed, for a control that waits for them.
@@ -1462,7 +1462,7 @@ async function checkDialogs(browser) {
           await locate(page, typed.into).fill(typed.text);
         }
         if (dialog.before) await locate(page, dialog.before(locale)).click();
-        // a dialog may open over another one, which `before` opened (`over`): Escape closes the one on top and leaves the rest
+        // a window may open from another one, which `before` opened (`over`): it takes its place, and Escape goes back to it (ADR-149)
         if (dialog.over) await within(page, () => document.querySelector('[role="dialog"]') !== null);
         const under = await page.evaluate(() => document.querySelectorAll('[role="dialog"]').length);
         const trigger = locate(page, dialog.trigger(locale));
