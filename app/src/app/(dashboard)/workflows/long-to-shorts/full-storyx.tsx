@@ -274,9 +274,8 @@ export function AutomationActivity({ heard, kind = 'stories' }: { heard: Automat
             </span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
               <span className="text-ink-600">{fullDate(video.at, locale)}</span>
-              <span aria-hidden className="text-ink-300">
-                ·
-              </span>
+              {/* a painted dot, not a typed one: a glyph is words, and words on glass are ink-600 or darker */}
+              <span aria-hidden className="size-1 shrink-0 rounded-full bg-ink-400" />
               <span className={cn('font-medium', STEP_INK[STEP_TONE[video.step]])}>{t(kind === 'clips' ? CLIPS_STEP[video.step] : STORY_STEP[video.step])}</span>
             </span>
             {video.why && video.step === 'failed' ? <span className="mt-1 block text-xs text-critical-ink">{t(video.why)}</span> : null}
