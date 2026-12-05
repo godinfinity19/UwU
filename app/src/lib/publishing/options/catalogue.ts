@@ -122,8 +122,9 @@ export const PUBLISH_FIELDS: Readonly<Record<SocialPlatformId, readonly PublishF
     built('aiLabel'),
     // a hashtag is words in the title or description; a field of its own is to come
     soon('hashtags'),
-    // a custom thumbnail needs a channel verified by phone (`thumbnails.set`)
-    soon('cover'),
+    // a custom thumbnail, set once YouTube has processed the video (`thumbnails.set`, ADR-151); a channel YouTube has
+    // not let set one keeps the frame YouTube chose
+    built('cover'),
     soon('captions'),
     soon('translations'),
     soon('category'),

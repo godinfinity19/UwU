@@ -18,12 +18,13 @@ import { useClipsSource } from '../clips-source';
 import type { WordsView } from '../editor-actions';
 
 /**
- * ── The writer, in the publish window (ADR-137) ──────────────────────────────
+ * ── The writer, in the publish window (ADR-137, ADR-150) ─────────────────────
  *
- * One control over the accounts' words: pressed, the organisation's writer hears the clip and writes each platform
- * turned on its own words, which land in the same fields a person types in, for them to read and change. Nothing is
- * sent by it. What the writer could not stand behind is named under the control, platform by platform with the one
- * reason, and a clip that touches a sensitive subject says so. An organisation with no key reads where to add one.
+ * One control over the accounts' words: pressed, the writer hears the clip and writes each platform turned on its own
+ * words, which land in the same fields a person types in, for them to read and change. Nothing is sent by it. What the
+ * writer could not stand behind is named under the control, platform by platform with the one reason, and a clip that
+ * touches a sensitive subject says so. The writer is the platform's: on a day it is not there, the window says so and
+ * the fields are the person's, with nothing to set up.
  *
  * A control on content that slides and fades, so it is paper, never glass (ADR-089).
  */
@@ -77,7 +78,7 @@ export function WriterBar({
     if (!editor) return;
     let alive = true;
     void editor.read().then((answer) => {
-      if (alive) setReady(answer.ok && answer.value.connected);
+      if (alive) setReady(answer.ok && answer.value.ready);
     });
     return () => {
       alive = false;
@@ -90,7 +91,7 @@ export function WriterBar({
     return (
       <p className="sheet-note flex items-start gap-2 px-3 py-2.5 text-sm text-ink-700">
         <Icon name="sparkles" size={14} className="mt-[3px] shrink-0 text-ink-600" />
-        {t('pub.write.setup')}
+        {t('pub.write.unavailable')}
       </p>
     );
   }

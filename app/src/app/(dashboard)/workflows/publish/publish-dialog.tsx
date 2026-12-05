@@ -23,9 +23,11 @@ import { tickedAtOpen } from '../clips-model';
 import { useClipsSource } from '../clips-source';
 
 import { useAccountReads } from './account-reads';
+import { useCinematic, useEditorReady } from './cinematic';
 import { ClipPreview, type PreviewHandle, type PreviewOverlay } from './clip-preview';
-import { CoverStep, useObjectUrl } from './cover';
-import { resolveCover, type CoverPlatform, type Covers } from './cover-model';
+import { CoverStep } from './cover';
+import { momentOf, pictureFor, resolveCover, type CoverPlatform, type Covers } from './cover-model';
+import { useObjectUrl } from './object-url';
 import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinations';
 import {
   buildRequest,
@@ -84,9 +86,12 @@ import { YouTubeAdvanced, YouTubeWords } from './youtube-panel';
 const CLOCK_MS = 30_000;
 
 /** The platforms a cover is sent to as a picture, each under its own name in the form beside its request. */
-const PICTURE_FIELD = { facebook: 'cover', pinterest: 'cover-pinterest' } as const satisfies Partial<Record<CoverPlatform, string>>;
+const PICTURE_FIELD = { facebook: 'cover', pinterest: 'cover-pinterest', instagram: 'cover-instagram', youtube: 'cover-youtube' } as const satisfies Partial<
+  Record<CoverPlatform, string>
+>;
 type PicturePlatform = keyof typeof PICTURE_FIELD;
 const PICTURE_PLATFORMS = Object.keys(PICTURE_FIELD) as PicturePlatform[];
+const isPicturePlatform = (platform: PublishingPlatform): platform is PicturePlatform => Object.hasOwn(PICTURE_FIELD, platform);
 
 export function PublishDialog({
   runId,
@@ -171,6 +176,8 @@ export function PublishDialog({
   const [versionCovers, setVersionCovers] = useState<readonly (Blob | null)[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [sending, setSending] = useState<Sending | null>(null);
+  const paintReady = useEditorReady();
+  const cinematic = useCinematic({ runId, clip: n, preview: handle, covers, onCovers });
 
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), CLOCK_MS);
@@ -222,16 +229,16 @@ export function PublishDialog({
 
   /** Each picture a platform is sent: the one ready, or a frame drawn now from the window's one video. */
   const picturesToSend = async (): Promise<Record<PicturePlatform, Blob | null>> => {
-    const pictures: Record<PicturePlatform, Blob | null> = { facebook: null, pinterest: null };
+    const pictures: Record<PicturePlatform, Blob | null> = { facebook: null, pinterest: null, instagram: null, youtube: null };
     for (const platform of PICTURE_PLATFORMS) {
       if (!isOn(platform)) continue;
-      const { pick } = resolveCover(platform, covers, hasPreview);
-      if (pick.mode === 'auto') continue;
-      if (pick.image || pick.mode === 'upload') {
-        pictures[platform] = pick.image;
+      const picture = pictureFor(platform, covers, hasPreview);
+      if (picture !== 'draw') {
+        pictures[platform] = picture;
         continue;
       }
-      pictures[platform] = (await handle.current?.frameAt(pick.atMs / 1000)) ?? null;
+      const { pick } = resolveCover(platform, covers, hasPreview);
+      pictures[platform] = pick.mode === 'frame' ? ((await handle.current?.frameAt(pick.atMs / 1000)) ?? null) : null;
     }
     return pictures;
   };
@@ -239,17 +246,13 @@ export function PublishDialog({
   const sendClip = async (): Promise<void> => {
     if (sending) return;
     const pictures = await picturesToSend();
-    const momentOf = (platform: 'instagram' | 'tiktok'): number | null => {
-      const { pick } = resolveCover(platform, covers, hasPreview);
-      return pick.mode === 'frame' ? pick.atMs : null;
-    };
     const draft = {
       chosen,
       when,
       facebook,
-      instagram: { ...instagram, coverAtMs: momentOf('instagram') },
+      instagram: { ...instagram, coverAtMs: momentOf('instagram', covers, hasPreview) },
       youtube,
-      tiktok: { ...tiktok, coverAtMs: momentOf('tiktok') },
+      tiktok: { ...tiktok, coverAtMs: momentOf('tiktok', covers, hasPreview) },
       snapchat,
       x,
       pinterest,
@@ -271,7 +274,7 @@ export function PublishDialog({
     /** The pictures that go beside one account's request: its platform's cover, and a Reel's test versions' covers. */
     const formOf = (part: AccountRequest): FormData | undefined => {
       const form = new FormData();
-      if (part.platform === 'facebook' || part.platform === 'pinterest') {
+      if (isPicturePlatform(part.platform)) {
         const picture = pictures[part.platform];
         if (picture) form.set(PICTURE_FIELD[part.platform], picture, `${PICTURE_FIELD[part.platform]}.jpg`);
       }
@@ -386,12 +389,15 @@ export function PublishDialog({
   // the words laid over the clip: the account shown in the details, the first one the clip goes to at the last step
   const shownWith = step === 'details' ? (account && accountOn ? account : null) : step === 'publish' ? (going[0] ?? null) : null;
   const overlay: PreviewOverlay | null = shownWith ? { platform: shownWith.platform, name: shownWith.name, ...postWords(shownWith.platform, drafts) } : null;
-  const picture = useObjectUrl(step === 'cover' && covers.shared.mode === 'upload' ? covers.shared.image : null);
+  const shownPicture = covers.shared.mode === 'upload' || covers.shared.mode === 'cinematic' ? covers.shared.image : null;
+  const picture = useObjectUrl(step === 'cover' ? shownPicture : null);
+  // a cinematic cover asked for and still being made goes with the clip, so the clip waits for it
+  const making = covers.shared.mode === 'cinematic' && cinematic.busy;
 
   const action = when.mode === 'schedule' ? t('pub.window.scheduleAll', { n: count }) : t('pub.window.sendAll', { n: count });
   const back = STEPS[at - 1];
   const next = STEPS[at + 1];
-  const held = count === 0 || tiktokStop !== null;
+  const held = count === 0 || tiktokStop !== null || making;
 
   return (
     <Modal
@@ -424,6 +430,10 @@ export function PublishDialog({
           {!next && tiktokStop ? (
             <span role="status" className="min-w-0 text-xs font-medium text-critical-ink max-sm:w-full">
               {t(tiktokStop.key, tiktokStop.params)}
+            </span>
+          ) : !next && making ? (
+            <span role="status" className="min-w-0 text-xs font-medium text-ink-700 max-sm:w-full">
+              {t('pub.cover.cine.busy')}
             </span>
           ) : !next && !held ? (
             // the last step's one action is held, not clicked (ADR-124): said where it is done
@@ -483,7 +493,16 @@ export function PublishDialog({
                 }}
               />
             ) : step === 'cover' ? (
-              <CoverStep accounts={going} covers={covers} onCovers={onCovers} seconds={seconds} hasPreview={hasPreview} preview={handle} inApp={finishedInApp(drafts)} />
+              <CoverStep
+                accounts={going}
+                covers={covers}
+                onCovers={onCovers}
+                seconds={seconds}
+                hasPreview={hasPreview}
+                preview={handle}
+                inApp={finishedInApp(drafts)}
+                cinematic={paintReady && hasPreview ? cinematic : null}
+              />
             ) : (
               <div className="flex flex-col gap-5">
                 <Destinations accounts={accounts} chosen={chosen} view={view} onView={show} panelId={panelId} />

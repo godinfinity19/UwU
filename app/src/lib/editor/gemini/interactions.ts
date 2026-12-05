@@ -26,6 +26,8 @@ export const INTERACTIONS_URL = `${GEMINI_ORIGIN}/v1beta/interactions`;
 
 /** The largest answer read: a clip's words and what was said in it are a few thousand characters. */
 const ANSWER_MAX_BYTES = 2 * 1024 * 1024;
+/** The largest painted answer read: a 1K picture is well under a megabyte as base64 (ADR-151). */
+export const PAINTED_ANSWER_MAX_BYTES = 12 * 1024 * 1024;
 
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -93,11 +95,11 @@ export async function geminiSend(fetcher: Fetch, key: string, call: GeminiCall):
 }
 
 /** A JSON answer read no further than its cap and parsed by `schema`; a refusal read in the port's kinds. */
-export async function geminiJson<T>(fetcher: Fetch, key: string, call: GeminiCall, schema: z.ZodType<T>): Promise<EditorResult<T>> {
+export async function geminiJson<T>(fetcher: Fetch, key: string, call: GeminiCall, schema: z.ZodType<T>, cap: number = ANSWER_MAX_BYTES): Promise<EditorResult<T>> {
   const sent = await geminiSend(fetcher, key, call);
   if (!sent.ok) return sent;
-  const read = await readCappedText(sent.value, ANSWER_MAX_BYTES);
-  if (!read.ok) return editorFail(read.reason === 'tooLarge' ? { kind: 'malformed', detail: 'the answer was larger than 2 MB' } : { kind: 'unavailable', detail: 'the answer was cut off' });
+  const read = await readCappedText(sent.value, cap);
+  if (!read.ok) return editorFail(read.reason === 'tooLarge' ? { kind: 'malformed', detail: `the answer was larger than ${Math.round(cap / 1024 / 1024)} MB` } : { kind: 'unavailable', detail: 'the answer was cut off' });
   if (!sent.value.ok) return editorFail(geminiError(sent.value.status, read.text, key));
   let body: unknown = null;
   if (read.text.trim() !== '') {
@@ -111,27 +113,44 @@ export async function geminiJson<T>(fetcher: Fetch, key: string, call: GeminiCal
   return parsed.success ? editorOk(parsed.data) : editorFail({ kind: 'malformed', detail: oneLine(parsed.error.issues[0]?.message ?? 'unexpected shape') });
 }
 
-const textPart = z.object({ type: z.string(), text: z.string().optional() });
+/** A block of an answer: words, or a picture as base64 with its type (`image` blocks, the image generation page). */
+const contentPart = z.object({ type: z.string(), text: z.string().optional(), data: z.string().optional(), mime_type: z.string().max(60).optional() });
 
 /** An interaction as it answers: its steps (the dated revision's shape), or `outputs` as one of Google's own samples still reads it. */
 export const interactionAnswer = z.object({
   status: z.string().optional(),
   model: z.string().optional(),
-  steps: z.array(z.object({ type: z.string(), content: z.array(textPart).max(200).optional() })).max(200).optional(),
-  outputs: z.array(textPart).max(200).optional(),
+  steps: z.array(z.object({ type: z.string(), content: z.array(contentPart).max(200).optional() })).max(200).optional(),
+  outputs: z.array(contentPart).max(200).optional(),
   usage: z.object({ total_input_tokens: z.number().optional(), total_output_tokens: z.number().optional(), total_thought_tokens: z.number().optional() }).optional(),
   error: z.object({ code: z.string().optional(), message: z.string().optional() }).optional(),
 });
 export type Interaction = z.infer<typeof interactionAnswer>;
+type ContentPart = z.infer<typeof contentPart>;
+
+/** The blocks of the model's last `model_output` step, or the older `outputs`. */
+function lastOutput(interaction: Interaction): readonly ContentPart[] {
+  const outputs = (interaction.steps ?? []).filter((step) => step.type === 'model_output');
+  return outputs.length > 0 ? (outputs[outputs.length - 1]?.content ?? []) : (interaction.outputs ?? []);
+}
 
 /** The model's last words: the text of its last `model_output` step, joined. */
 export function outputText(interaction: Interaction): string {
-  const outputs = (interaction.steps ?? []).filter((step) => step.type === 'model_output');
-  const parts = outputs.length > 0 ? (outputs[outputs.length - 1]?.content ?? []) : (interaction.outputs ?? []);
-  return parts
+  return lastOutput(interaction)
     .filter((part) => part.type === 'text' && typeof part.text === 'string')
     .map((part) => part.text ?? '')
     .join('');
+}
+
+/** The last picture the model painted, as bytes: `interaction.output_image` in Google's own clients. Null when there is none. */
+export function outputImage(interaction: Interaction): Uint8Array | null {
+  const picture = [...lastOutput(interaction)].reverse().find((part) => part.type === 'image' && typeof part.data === 'string' && part.data !== '');
+  if (!picture?.data) return null;
+  try {
+    return new Uint8Array(Buffer.from(picture.data, 'base64'));
+  } catch {
+    return null;
+  }
 }
 
 /** What an interaction cost: what went in, and what came out with the thinking Google bills as output. */

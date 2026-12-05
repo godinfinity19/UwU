@@ -19,7 +19,7 @@ import { useWorkflowViewer } from '../../engines/use-workflow-viewer';
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSteps } from '../clips-run';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
-import { EditorKeyCard } from '../editor-key';
+import { WriterCard } from '../writer-card';
 import { PanelHead } from '../panel-head';
 import { FullClipsControls } from './full-clips';
 import { AutomationActivity, FullStoryXControls, type AutomationHeard } from './full-storyx';
@@ -96,7 +96,7 @@ export function SettingsTab({ connections }: { connections: readonly EngineConne
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <div className="lg:col-span-2">
-        <EditorKeyCard />
+        <WriterCard />
       </div>
       <Card>
         <PanelHead icon="server" title={t('lts.settings.where.title')} sub={t('lts.settings.where.body')} />

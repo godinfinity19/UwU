@@ -1,38 +1,44 @@
 'use server';
 
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
-import { editorLogLine, type EditorError } from '@/lib/editor/port';
-import { editorFor, editorSeat, removeEditorKey, saveEditorKey } from '@/lib/editor/router';
+import { chooseCoverMoment, paintCinematicCover, type CoverHolding } from '@/lib/editor/cover';
+import type { PictureType } from '@/lib/editor/port';
+import { editorFor, editorReady } from '@/lib/editor/router';
 import { writeStoryHook, type HookHolding, type HookLanguage } from '@/lib/editor/story-hook';
 import type { ClipWords, HeldWords, SensitiveTopic } from '@/lib/editor/words';
 import { writeClipWords } from '@/lib/editor/write-words';
-import type { MessageKey } from '@/lib/messages';
+import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { readCappedBytes } from '@/lib/net/capped-body';
-import { askAboutRun, askForClip } from '@/lib/templates/content-repost/engine';
+import { imageTypeOf } from '@/lib/publishing/images';
+import { askAboutRun, askForClip, type Door } from '@/lib/templates/content-repost/engine';
 import { placeOf } from '@/lib/templates/content-repost/hooks';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 import { DEFAULT_STORY_STYLE } from '@/lib/templates/content-repost/stories';
-import type { PublishingPlatform } from '@/types/db';
+import type { PublishingPlatform, WorkflowRunRow } from '@/types/db';
 
-import { paced, session } from '../engines/access';
+import { session, type Session } from '../engines/access';
 
 import { doorFailure, findClipsRun, openDoor } from './clips-access';
+import { editorFailure } from './editor-refusals';
 
 /**
- * ── The editor, from the pages (ADR-137) ─────────────────────────────────────
+ * ── The editor, from the pages (ADR-137, ADR-150, ADR-151) ───────────────────
  *
- * The workflow's settings keep an organisation's Gemini key, and the publish window asks the editor for a clip's
- * words. A key is saved only once Google has taken it, kept sealed, and never read back to a page. A clip's words
- * are asked for one clip at a time: its small copy is fetched from the organisation's own engine, heard once, and
- * kept nowhere; what the editor wrote goes back to the window for the person to read, change and send. The clip is
- * all that leaves for the model (ADR-138), which is what the privacy policy and the settings card say.
+ * The publish window asks the editor for a clip's words and its cinematic cover, and the gallery for a story's hook
+ * line. The editor is the platform's own (ADR-150): no organisation keeps a key, and a page learns only whether it is
+ * there today. A clip's words are asked for one clip at a time: its small copy is fetched from the organisation's own
+ * engine, heard once, and kept nowhere; what the editor wrote goes back to the window for the person to read, change
+ * and send. A cover takes two steps with the page between them, because only the page holds the clip's picture: the
+ * moment is chosen here from the small copy, the page draws that frame and sends it back, and the cover painted from
+ * it goes back to the window like a picture the person chose. The clip is all that leaves for the model (ADR-138),
+ * which is what the privacy policy and the settings card say.
  *
- * Saving and removing a key change what the organisation spends and sends: `settings.write`. Asking for words is
- * part of publishing: `publishing.post`. Anyone in the organisation may see whether an editor is there.
+ * Asking for words or a cover is part of publishing: `publishing.post`. Anyone in the organisation may see whether the
+ * editor is there.
  */
 
-/** What a page may know of the editor: that it is there, and since when. Never anything of its key. */
-export type EditorView = { readonly connected: boolean; readonly savedAt: string | null };
+/** What a page may know of the editor: whether it is there today. */
+export type EditorView = { readonly ready: boolean };
 
 /** What the editor wrote for a clip, as the publish window takes it. */
 export type WordsView = {
@@ -42,77 +48,52 @@ export type WordsView = {
   readonly language: string;
 };
 
+/** The moment a clip's cover is painted from, as the publish window takes it to draw that frame. */
+export type CoverMomentView = { readonly atMs: number; readonly face: boolean; readonly smiling: boolean };
+
+/** A cinematic cover as a picture the window can show and send, or why the room held it. */
+export type CoverView = { readonly image: string } | { readonly held: CoverHolding };
+
 /** The largest small copy heard: about five minutes of one. A longer clip is not heard today. */
 const HEARD_MAX_BYTES = 48 * 1024 * 1024;
+/** The largest frame a cover is painted from: a full-height frame of a clip, as the window draws it, is far smaller. */
+const COVER_FRAME_MAX_BYTES = 1024 * 1024;
+/**
+ * How many covers one organisation may have painted in ten minutes, in this isolate (approximate, like every isolate
+ * limit): each costs us, and each is up to two paintings and two readings.
+ */
+const COVER_ALLOWANCE: RateLimitPolicy = { limit: 10, windowMs: 10 * 60_000 };
 const PLATFORMS: readonly PublishingPlatform[] = ['facebook', 'instagram', 'youtube', 'tiktok', 'snapchat', 'x', 'pinterest', 'vimeo'];
 const smallCopyOf = (clip: number): string => `clip-${clip}-preview.mp4`;
+const isClipNumber = (clip: unknown): clip is number => typeof clip === 'number' && Number.isInteger(clip) && clip >= 1 && clip <= 9;
 
-const REFUSALS = {
-  unauthorized: 'editor.err.key',
-  billing: 'editor.err.billing',
-  forbidden: 'editor.err.forbidden',
-  limit: 'editor.err.limit',
-  blocked: 'editor.err.blocked',
-  unavailable: 'editor.err.unavailable',
-  malformed: 'editor.err.failed',
-  rejected: 'editor.err.failed',
-} as const satisfies Record<EditorError['kind'], MessageKey>;
-
-/** What a person reads when the editor could not answer; the provider's own line goes to the server's log. */
-function editorFailure(doing: string, error: EditorError): Failure {
-  console.error(`[editor] ${doing} failed: ${editorLogLine(error)}`);
-  return fail(REFUSALS[error.kind]);
+/** A clip's small copy, read from the engine no further than the editor hears. */
+async function readSmallCopy(door: Door, engineRunId: WorkflowRunRow['engine_run_id'], clip: number): Promise<Uint8Array | Failure> {
+  const file = await askForClip(door, engineRunId, smallCopyOf(clip));
+  if (!file.ok) return doorFailure(file.error, 'view');
+  const bytes = await readCappedBytes({ headers: new Headers(), body: file.value.body }, HEARD_MAX_BYTES);
+  return bytes === null || bytes.byteLength === 0 ? fail('editor.err.tooLong') : bytes;
 }
 
-/** The vault throws when the database refuses it: the person reads that nothing changed, the log keeps why. */
-async function fromVault<T>(doing: string, work: () => Promise<T>): Promise<T | Failure> {
-  try {
-    return await work();
-  } catch (error) {
-    console.error(`[editor] ${doing} failed:`, error instanceof Error ? error.message : 'unknown');
-    return fail('err.unexpected');
-  }
+/** One clip of a run, found on the organisation's own engine, and its small copy with its length. */
+async function fetchSmallCopy(s: Session, run: WorkflowRunRow, clip: number): Promise<{ readonly bytes: Uint8Array; readonly seconds: number | null } | Failure> {
+  const opened = await openDoor(s, run.connection_id);
+  if (isFailure(opened)) return opened;
+  const view = await askAboutRun(opened.door, run.engine_run_id);
+  if (!view.ok) return doorFailure(view.error, 'view');
+  const made = view.value.clips.find((candidate) => candidate.n === clip);
+  if (!made) return fail('clips.err.notFound');
+  // a run of an older engine kept no small copy, and the clip itself is far too large to hear
+  if (!made.preview) return fail('editor.err.noSmallCopy');
+  const bytes = await readSmallCopy(opened.door, run.engine_run_id, clip);
+  return isFailure(bytes) ? bytes : { bytes, seconds: made.seconds };
 }
 
-async function viewOf(orgId: string): Promise<EditorView | Failure> {
-  const seat = await fromVault('reading the editor', () => editorSeat(orgId));
-  if (seat !== null && isFailure(seat)) return seat;
-  return { connected: seat !== null, savedAt: seat?.savedAt ?? null };
-}
-
-/** Whether this organisation has an editor. */
+/** Whether the editor is there today: never anything of its key, which is the platform's. */
 export async function readEditor(): Promise<ActionResult<EditorView>> {
   const s = await session();
   if (isFailure(s)) return s;
-  const view = await viewOf(s.orgId);
-  return isFailure(view) ? view : ok(view);
-}
-
-/** A Gemini key saved for this organisation, once Google has taken it. A key Google refuses replaces nothing. */
-export async function saveKey(typed: unknown): Promise<ActionResult<EditorView>> {
-  const s = await session('settings.write');
-  if (isFailure(s)) return s;
-  // each try asks Google about a key: paced like every call that leaves for a customer's own account
-  const tooMany = await paced(s);
-  if (tooMany) return tooMany;
-  const refusal = await fromVault('saving a key', () => saveEditorKey(s.orgId, s.userId, typed, Date.now()));
-  if (refusal !== null && isFailure(refusal)) return refusal;
-  if (refusal?.kind === 'shape') return fail('editor.err.keyShape');
-  if (refusal?.kind === 'refused') return editorFailure('checking a key', refusal.error);
-  const view = await viewOf(s.orgId);
-  return isFailure(view) ? view : ok(view);
-}
-
-/** This organisation's key removed. */
-export async function removeKey(): Promise<ActionResult<EditorView>> {
-  const s = await session('settings.write');
-  if (isFailure(s)) return s;
-  const removed = await fromVault('removing a key', async () => {
-    await removeEditorKey(s.orgId);
-    return true as const;
-  });
-  if (removed !== true) return removed;
-  return ok({ connected: false, savedAt: null });
+  return ok({ ready: editorReady() });
 }
 
 function readPlatforms(named: unknown): PublishingPlatform[] {
@@ -129,30 +110,17 @@ export async function writeWords(runId: unknown, clip: unknown, named: unknown):
   if (isFailure(s)) return s;
   const platforms = readPlatforms(named);
   if (platforms.length === 0) return fail('editor.err.noPlatform');
-  if (typeof clip !== 'number' || !Number.isInteger(clip) || clip < 1 || clip > 9) return fail('clips.err.notFound');
+  if (!isClipNumber(clip)) return fail('clips.err.notFound');
 
   const run = await findClipsRun(s, runId);
   if (isFailure(run)) return run;
-  const model = await fromVault('reading the editor', () => editorFor(s.orgId));
-  if (model === null) return fail('editor.err.noKey');
-  if (isFailure(model)) return model;
-
-  const opened = await openDoor(s, run.connection_id);
-  if (isFailure(opened)) return opened;
-  const view = await askAboutRun(opened.door, run.engine_run_id);
-  if (!view.ok) return doorFailure(view.error, 'view');
-  const made = view.value.clips.find((candidate) => candidate.n === clip);
-  if (!made) return fail('clips.err.notFound');
-  // a run of an older engine kept no small copy, and the clip itself is far too large to hear
-  if (!made.preview) return fail('editor.err.noSmallCopy');
-
-  const file = await askForClip(opened.door, run.engine_run_id, smallCopyOf(clip));
-  if (!file.ok) return doorFailure(file.error, 'view');
-  const bytes = await readCappedBytes({ headers: new Headers(), body: file.value.body }, HEARD_MAX_BYTES);
-  if (bytes === null || bytes.byteLength === 0) return fail('editor.err.tooLong');
+  const model = await editorFor(s.orgId);
+  if (model === null) return fail('editor.err.notReady');
+  const copy = await fetchSmallCopy(s, run, clip);
+  if (isFailure(copy)) return copy;
 
   // the clip alone goes: what the run knows of the long video (its title, its channel) stays here (ADR-138)
-  const written = await writeClipWords(model, { platforms, clip: { bytes } });
+  const written = await writeClipWords(model, { platforms, clip: { bytes: copy.bytes } });
   if (!written.ok) return editorFailure('writing a clip\'s words', written.error);
   const { words, held, sensitive, language } = written.value;
   return ok({ words, held, sensitive, language });
@@ -179,7 +147,7 @@ export type HookView = {
 export async function writeHook(runId: unknown, story: unknown): Promise<ActionResult<HookView>> {
   const s = await session('workflows.manage');
   if (isFailure(s)) return s;
-  if (typeof story !== 'number' || !Number.isInteger(story) || story < 1 || story > 9) return fail('clips.err.notFound');
+  if (!isClipNumber(story)) return fail('clips.err.notFound');
 
   const run = await findClipsRun(s, runId);
   if (isFailure(run)) return run;
@@ -194,19 +162,73 @@ export async function writeHook(runId: unknown, story: unknown): Promise<ActionR
   if (!made) return fail('clips.err.notFound');
   const place = placeOf(asked.style ?? DEFAULT_STORY_STYLE, story, view.value.clips.map((candidate) => candidate.n));
 
-  const model = await fromVault('reading the editor', () => editorFor(s.orgId));
+  const model = await editorFor(s.orgId);
   if (model === null) return ok({ n: story, hook: null, language: 'ar', held: null, writer: false });
-  if (isFailure(model)) return model;
   if (!made.preview) return fail('editor.err.noSmallCopy');
-
-  const file = await askForClip(opened.door, run.engine_run_id, smallCopyOf(story));
-  if (!file.ok) return doorFailure(file.error, 'view');
-  const bytes = await readCappedBytes({ headers: new Headers(), body: file.value.body }, HEARD_MAX_BYTES);
-  if (bytes === null || bytes.byteLength === 0) return fail('editor.err.tooLong');
+  const bytes = await readSmallCopy(opened.door, run.engine_run_id, story);
+  if (isFailure(bytes)) return bytes;
 
   // the story alone goes, and its place among the run's stories (ADR-138)
   const written = await writeStoryHook(model, { clip: { bytes }, place });
   if (!written.ok) return editorFailure('writing a story\'s hook', written.error);
   const { hook, language, held } = written.value;
   return ok({ n: story, hook, language, held, writer: true });
+}
+
+/**
+ * The moment a clip's cover is painted from (ADR-151): the editor watches the clip's small copy and names the moment
+ * the speaker smiles. Nothing is kept; the window draws that frame from the clip it plays.
+ */
+export async function pickCoverMoment(runId: unknown, clip: unknown): Promise<ActionResult<CoverMomentView>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  if (!isClipNumber(clip)) return fail('clips.err.notFound');
+
+  const run = await findClipsRun(s, runId);
+  if (isFailure(run)) return run;
+  const model = await editorFor(s.orgId);
+  if (model === null) return fail('editor.err.notReady');
+  const copy = await fetchSmallCopy(s, run, clip);
+  if (isFailure(copy)) return copy;
+
+  // a run that reported no length for the clip gives the room nothing to hold a moment inside: it refuses to choose
+  const moment = await chooseCoverMoment(model, { clip: copy.bytes, seconds: copy.seconds ?? 0 });
+  if (!moment.ok) return editorFailure('choosing a cover\'s moment', moment.error);
+  const { atMs, face, smiling } = moment.value;
+  return ok({ atMs, face, smiling });
+}
+
+/** The frame a cover is painted from, as the window sent it: a JPEG or a PNG by its first bytes, and small. */
+async function frameOf(value: FormDataEntryValue | null): Promise<{ readonly frame: Uint8Array; readonly type: PictureType } | null> {
+  if (!(value instanceof Blob) || value.size === 0 || value.size > COVER_FRAME_MAX_BYTES) return null;
+  const frame = new Uint8Array(await value.arrayBuffer());
+  const type = imageTypeOf(frame);
+  return type ? { frame, type } : null;
+}
+
+/**
+ * A cinematic cover painted from the frame the window drew at the moment (ADR-151), compared with that frame before it
+ * comes back. Only for a run of this organisation's: the painter is never an image service for anything else. The form
+ * carries `run` and `frame`; nothing is kept.
+ */
+export async function paintCover(form: FormData): Promise<ActionResult<CoverView>> {
+  const s = await session('publishing.post');
+  if (isFailure(s)) return s;
+  const run = await findClipsRun(s, form.get('run'));
+  if (isFailure(run)) return run;
+  const frame = await frameOf(form.get('frame'));
+  if (frame === null) return fail('pub.cover.err.frame');
+  const model = await editorFor(s.orgId);
+  if (model === null) return fail('editor.err.notReady');
+  if (!(await withinLimits(`cover:${s.orgId}`, COVER_ALLOWANCE, undefined))) return fail('pub.cover.err.allowance');
+
+  const painted = await paintCinematicCover(model, frame);
+  if (!painted.ok) return editorFailure('painting a cover', painted.error);
+  const cover = painted.value;
+  if (!cover.ok) {
+    // what the reader said describes a person in a customer's clip: the log keeps that it was held, not why
+    console.warn(`[editor] a cover was held (${cover.held}) after two paintings`);
+    return ok({ held: cover.held });
+  }
+  return ok({ image: `data:${cover.type};base64,${Buffer.from(cover.bytes).toString('base64')}` });
 }

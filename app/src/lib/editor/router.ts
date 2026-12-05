@@ -1,54 +1,30 @@
 import 'server-only';
 
-import { deleteSecret, getSecret, getSecretWithMeta, SECRET_KEYS, setSecret } from '@/lib/secrets';
+import { editorModelKey } from '@/lib/env';
 
-import { checkGeminiKey, geminiEditor, geminiKeyShape } from './gemini/model';
-import type { EditorError, EditorModel, EditorProvider } from './port';
+import { geminiEditor } from './gemini/model';
+import type { EditorModel } from './port';
 
 /**
- * ── Who sits in the editor's seat for an organisation (ADR-137) ──────────────
+ * ── Who sits in the editor's seat (ADR-137, ADR-150) ─────────────────────────
  *
- * The one place that knows a provider by name. Today an organisation's editor is Gemini with the key it saved
- * itself, kept in the vault as an AES-256-GCM envelope and decrypted for the one job that needs it. When the
- * product's own model is served, it is named here, ahead of a customer's key or in its place, and nothing else in
- * the room changes.
+ * The one place that knows a provider by name. The seat is the platform's: one model answers for every organisation,
+ * on the platform's own account, and no customer is ever asked for a key or a provider's bill (the owner's word of
+ * 2026-12-05). Today that model is Gemini with the platform's key (`names.ts`); the day the product's own model is
+ * served, it is named here in Gemini's place, and nothing else in the room changes.
  *
- * A key is saved only once Google has taken it, and never read back to a page: a page learns that an editor is
- * there, and when its key was saved.
+ * Every call still names whose work it is: what an organisation may ask of the seat (its plan, its allowance) is
+ * decided here once plans exist, without touching a caller.
  */
 
-export type EditorSeat = { readonly provider: EditorProvider; readonly savedAt: string | null };
-
-/** The model that writes for an organisation, or null when it has none. */
+/** The model that writes for an organisation, or null while the platform's seat is empty (its key not set). */
 export async function editorFor(orgId: string): Promise<EditorModel | null> {
-  const key = await getSecret(orgId, SECRET_KEYS.editorGeminiKey);
+  // work that names no organisation is nobody's, and the seat answers nobody's work
+  const key = orgId ? editorModelKey() : null;
   return key ? geminiEditor(key) : null;
 }
 
-/** Whether an organisation has an editor, and since when: never anything of its key. */
-export async function editorSeat(orgId: string): Promise<EditorSeat | null> {
-  const kept = await getSecretWithMeta(orgId, SECRET_KEYS.editorGeminiKey);
-  if (!kept) return null;
-  const savedAt = typeof kept.meta.savedAt === 'string' ? kept.meta.savedAt : null;
-  return { provider: 'gemini', savedAt };
-}
-
-export type KeyRefusal = { readonly kind: 'shape' } | { readonly kind: 'refused'; readonly error: EditorError };
-
-/**
- * An organisation's Gemini key, saved once Google has taken it: one that Google refuses, or cannot be asked about,
- * replaces nothing. Null when it was saved.
- */
-export async function saveEditorKey(orgId: string, userId: string, typed: unknown, nowMs: number): Promise<KeyRefusal | null> {
-  const key = geminiKeyShape.safeParse(typed);
-  if (!key.success) return { kind: 'shape' };
-  const refused = await checkGeminiKey(key.data);
-  if (refused) return { kind: 'refused', error: refused };
-  await setSecret(orgId, SECRET_KEYS.editorGeminiKey, key.data, { savedAt: new Date(nowMs).toISOString(), savedBy: userId });
-  return null;
-}
-
-/** An organisation's editor key, gone. Words already written stay where they are. */
-export async function removeEditorKey(orgId: string): Promise<void> {
-  await deleteSecret(orgId, SECRET_KEYS.editorGeminiKey);
+/** Whether the seat has a model in it today: all a page may know of the writer. */
+export function editorReady(): boolean {
+  return editorModelKey() !== null;
 }

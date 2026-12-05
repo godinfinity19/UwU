@@ -14,7 +14,18 @@ import type { PublishingPlatform } from '@/types/db';
 
 import { checkClipsReady, readClips, startClips } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer, type StartRequest } from './clips-model';
-import { readEditor, removeKey, saveKey, writeHook, writeWords, type EditorView, type HookView, type WordsView } from './editor-actions';
+import {
+  paintCover,
+  pickCoverMoment,
+  readEditor,
+  writeHook,
+  writeWords,
+  type CoverMomentView,
+  type CoverView,
+  type EditorView,
+  type HookView,
+  type WordsView,
+} from './editor-actions';
 import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import { readChannelVideos, readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
@@ -55,14 +66,17 @@ export type PublishingSource = {
 };
 
 /**
- * Where a page learns whether the organisation has a writer, keeps or removes its key, and asks it for one clip's
- * words (ADR-137). The words come back to the page; nothing is published by asking.
+ * Where a page learns whether the writer is there today and asks it for one clip's words and its cinematic cover
+ * (ADR-137, ADR-150, ADR-151). The writer is the platform's: nothing here keeps a key. The words and the cover come
+ * back to the page; nothing is published by asking.
  */
 export type EditorSource = {
   readonly read: () => Promise<ActionResult<EditorView>>;
-  readonly save: (key: string) => Promise<ActionResult<EditorView>>;
-  readonly remove: () => Promise<ActionResult<EditorView>>;
   readonly write: (runId: string, clip: number, platforms: readonly PublishingPlatform[]) => Promise<ActionResult<WordsView>>;
+  /** the moment the clip's cover is painted from: where the speaker smiles */
+  readonly pick: (runId: string, clip: number) => Promise<ActionResult<CoverMomentView>>;
+  /** the cinematic cover painted from the frame the page drew at that moment (`run`, `frame`) */
+  readonly paint: (form: FormData) => Promise<ActionResult<CoverView>>;
 };
 
 /**
@@ -153,7 +167,12 @@ const LIVE: ClipsSource = {
   start: (installId, request) => startClips(installId, request.link, request),
   destinations: readDestinations,
   picture: videoPicture,
-  editor: { read: readEditor, save: saveKey, remove: removeKey, write: (runId, clip, platforms) => writeWords(runId, clip, platforms) },
+  editor: {
+    read: readEditor,
+    write: (runId, clip, platforms) => writeWords(runId, clip, platforms),
+    pick: (runId, clip) => pickCoverMoment(runId, clip),
+    paint: (form) => paintCover(form),
+  },
   hooks: { write: (runId, story) => writeHook(runId, story), burn: (runId, lines) => burnHooks(runId, lines) },
   automation: { read: readFullStoryX, save: saveFullStoryX },
   clipsAutomation: { read: readFullClips, save: saveFullClips },

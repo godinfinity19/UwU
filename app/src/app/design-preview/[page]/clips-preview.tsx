@@ -362,26 +362,29 @@ const WRITTEN: WrittenWords = {
 };
 
 /**
- * The fixture's writer: a key saved, words that come back after a moment for every platform asked, and X's held as
- * too long, so the control, its waiting and a platform it could not write for can all be seen.
+ * The fixture's writer: there or not, words that come back after a moment for every platform asked, and X's held as
+ * too long, so the control, its waiting and a platform it could not write for can all be seen. Its cinematic cover is
+ * the frame the page drew, handed back after a moment, so the maker's stages and its result can be seen too.
  */
-function previewEditor(connected: boolean): NonNullable<ClipsSource['editor']> {
-  let view: { readonly connected: boolean; readonly savedAt: string | null } = connected ? { connected: true, savedAt: '2026-11-25T09:30:00.000Z' } : { connected: false, savedAt: null };
+function previewEditor(ready: boolean): NonNullable<ClipsSource['editor']> {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   return {
-    read: async () => ok(view),
-    save: async () => {
-      view = { connected: true, savedAt: '2026-11-25T09:30:00.000Z' };
-      return soon(ok(view));
-    },
-    remove: async () => {
-      view = { connected: false, savedAt: null };
-      return ok(view);
-    },
+    read: async () => ok({ ready }),
     write: async (_runId, _clip, platforms) => {
       const words: { [P in PublishingPlatform]?: WrittenWords } = {};
       for (const platform of platforms) if (platform !== 'x') words[platform] = WRITTEN;
       return soon(ok({ words, held: platforms.includes('x') ? { x: 'tooLong' as const } : {}, sensitive: [], language: 'ar-EG' }));
+    },
+    pick: async () => soon(ok({ atMs: 2_000, face: true, smiling: true })),
+    paint: async (form) => {
+      const frame = form.get('frame');
+      if (!(frame instanceof Blob)) return ok({ held: 'likeness' as const });
+      const image = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(frame);
+      });
+      return soon(ok({ image }));
     },
   };
 }

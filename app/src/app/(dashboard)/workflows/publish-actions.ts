@@ -51,7 +51,10 @@ async function coverOf(form: FormData | undefined, field: string): Promise<Uint8
   return imageTypeOf(bytes) ? bytes : 'refused';
 }
 
-/** The covers a request came with: the Reel's, each A/B version's, and the Pin's. A cover that is not an image refuses the request. */
+/**
+ * The covers a request came with: the Reel's, each A/B version's, the Pin's, the Instagram Reel's and the YouTube
+ * video's (ADR-151). A cover that is not an image refuses the request.
+ */
 async function coversOf(form: FormData | undefined, versions: number): Promise<Covers | 'refused'> {
   const main = await coverOf(form, 'cover');
   if (main === 'refused') return 'refused';
@@ -61,9 +64,9 @@ async function coversOf(form: FormData | undefined, versions: number): Promise<C
     if (cover === 'refused') return 'refused';
     rest.push(cover);
   }
-  const pinterest = await coverOf(form, 'cover-pinterest');
-  if (pinterest === 'refused') return 'refused';
-  return { main, versions: rest, pinterest };
+  const [pinterest, instagram, youtube] = [await coverOf(form, 'cover-pinterest'), await coverOf(form, 'cover-instagram'), await coverOf(form, 'cover-youtube')];
+  if (pinterest === 'refused' || instagram === 'refused' || youtube === 'refused') return 'refused';
+  return { main, versions: rest, pinterest, instagram, youtube };
 }
 
 /**

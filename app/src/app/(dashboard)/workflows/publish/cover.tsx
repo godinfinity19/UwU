@@ -12,6 +12,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
 import { ChoiceCards } from './choice-cards';
+import { CinematicMaker, type Cinematic } from './cinematic';
 import type { PreviewHandle } from './clip-preview';
 import {
   AUTO_COVER,
@@ -20,6 +21,8 @@ import {
   isCoverPlatform,
   latestSeconds,
   ownModes,
+  sharedModes,
+  type CoverMeans,
   type CoverPick,
   type CoverPlatform,
   type Covers,
@@ -28,18 +31,20 @@ import {
 import type { DraftAccount } from './draft';
 import { coverFromFile } from './image';
 import { Rise } from './motion';
+import { useObjectUrl } from './object-url';
 
 /**
  * ── A clip's cover: one for the clip, as far as each platform takes it (ADR-117, ADR-118, redrawn by ADR-122) ──
  *
- * The cover is the clip's, chosen once (`cover-model.ts`): each platform chooses its own, a moment of the clip, or a
- * picture of the person's. A moment is chosen on a strip of the clip's own frames, and the window's standing preview
- * shows it as it is chosen; a picture is dropped on its slot or picked. Under the choice, one line for each account
- * the clip goes to says what its platform is given, and why where it is not the clip's cover: Instagram and TikTok
- * take a moment and never a picture, a Pin is refused without a cover, YouTube's is chosen in YouTube for now, a
- * TikTok draft's is chosen in TikTok where it is finished (ADR-126), and Snapchat's and X's APIs take none. Folded
- * under "A cover of its own", one platform can be given a different cover while the others keep the clip's. Nothing
- * is drawn as a control that does nothing (ADR-058).
+ * The cover is the clip's, chosen once (`cover-model.ts`): each platform chooses its own, the cinematic cover the
+ * editor paints from the moment the speaker smiles (`cinematic.tsx`, ADR-151, offered while the editor is there), a
+ * moment of the clip, or a picture of the person's. A moment is chosen on a strip of the clip's own frames, and the
+ * window's standing preview shows it as it is chosen; a picture is dropped on its slot or picked. Under the choice, one
+ * line for each account the clip goes to says what its platform is given, and why where it is not the clip's cover:
+ * TikTok takes a moment and never a picture (the smile's moment, for a cinematic cover), a Pin is refused without a
+ * cover, a TikTok draft's is chosen in TikTok where it is finished (ADR-126), and Snapchat's and X's APIs take none.
+ * Folded under "A cover of its own", one platform can be given a different cover while the others keep the clip's.
+ * Nothing is drawn as a control that does nothing (ADR-058).
  */
 
 type Mode = CoverPick['mode'];
@@ -49,11 +54,12 @@ const SETTLE_MS = 250;
 /** How many small pictures a strip shows. */
 const STRIP_FRAMES = 8;
 
-const MODE_ICON: Record<Mode, IconName> = { auto: 'sparkles', frame: 'film', upload: 'upload' };
+const MODE_ICON: Record<Mode, IconName> = { auto: 'sparkles', frame: 'film', upload: 'upload', cinematic: 'wand' };
 const MODE_WORDS: Record<Mode, { readonly title: MessageKey; readonly hint: MessageKey }> = {
   auto: { title: 'pub.cover.mode.auto', hint: 'pub.cover.mode.auto.hint' },
   frame: { title: 'pub.cover.mode.frame', hint: 'pub.cover.mode.frame.hint' },
   upload: { title: 'pub.cover.mode.upload', hint: 'pub.cover.mode.upload.hint' },
+  cinematic: { title: 'pub.cover.mode.cinematic', hint: 'pub.cover.mode.cinematic.hint' },
 };
 
 /** The words for what a platform is given, by the model's word for it. */
@@ -61,35 +67,29 @@ const SAYINGS: Record<CoverSaying, MessageKey> = {
   'own.auto': 'pub.f.cover.auto',
   'own.frame': 'pub.cover.mode.frame',
   'own.upload': 'pub.cover.mode.upload',
+  'own.cinematic': 'pub.cover.mode.cinematic',
   'shared.auto': 'pub.f.cover.auto',
   'shared.frame': 'pub.cover.mode.frame',
   'shared.upload': 'pub.cover.mode.upload',
+  'shared.cinematic': 'pub.cover.mode.cinematic',
   firstFrame: 'pub.cover.say.firstFrame',
   needsPicture: 'pub.cover.say.needsPicture',
   momentOnly: 'pub.cover.say.momentOnly',
+  smileMoment: 'pub.cover.say.smileMoment',
   inApp: 'pub.cover.say.inApp',
   soon: 'pub.f.cover.soon',
   none: 'pub.f.cover.none',
 };
 
-/** A picture's address for an image, freed when the picture changes or leaves. */
-export function useObjectUrl(blob: Blob | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) {
-      setUrl(null);
-      return undefined;
-    }
-    const next = URL.createObjectURL(blob);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [blob]);
-  return url;
-}
-
-/** A cover as chosen for the first time: nothing, a moment at the clip's start, or a picture not picked yet. */
-function freshPick(mode: Mode): CoverPick {
-  return mode === 'auto' ? AUTO_COVER : mode === 'frame' ? { mode, atMs: 0, image: null } : { mode, image: null };
+/**
+ * A cover as chosen for the first time: nothing, a moment at the clip's start, a picture not picked yet, or the
+ * cinematic cover, the one made already when there is one.
+ */
+function freshPick(mode: Mode, made: Cinematic['made'] = null): CoverPick {
+  if (mode === 'auto') return AUTO_COVER;
+  if (mode === 'frame') return { mode, atMs: 0, image: null };
+  if (mode === 'cinematic') return { mode, atMs: made?.atMs ?? 0, image: made?.image ?? null };
+  return { mode, image: null };
 }
 
 /** The ways a cover can be chosen, as cards (`ChoiceCards`). */
@@ -294,7 +294,7 @@ export function PictureSlot({ image, onChange, legend }: { image: Blob | null; o
   );
 }
 
-/** One way to choose a cover, with what it needs under it: nothing, a moment, or a picture. */
+/** One way to choose a cover, with what it needs under it: nothing, a moment, a picture, or the cinematic cover's maker. */
 function CoverChoice({
   legend,
   modes,
@@ -303,6 +303,7 @@ function CoverChoice({
   preview,
   latest,
   wantsPicture,
+  cinematic = null,
   small = false,
 }: {
   legend: string;
@@ -312,15 +313,21 @@ function CoverChoice({
   preview: { readonly current: PreviewHandle | null };
   latest: number;
   wantsPicture: boolean;
+  /** the clip's cinematic cover, where it can be made: the shared cover alone offers it */
+  cinematic?: Cinematic | null;
   small?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <ModeCards legend={legend} modes={modes} value={value.mode} onChange={(mode) => onChange(freshPick(mode))} small={small} />
+      <ModeCards legend={legend} modes={modes} value={value.mode} onChange={(mode) => onChange(freshPick(mode, cinematic?.made ?? null))} small={small} />
       {value.mode === 'frame' ? (
         <MomentPicker preview={preview} latest={latest} atMs={value.atMs} wantsPicture={wantsPicture} onChange={(atMs, image) => onChange({ mode: 'frame', atMs, image })} />
       ) : null}
       {value.mode === 'upload' ? <PictureSlot image={value.image} onChange={(image) => onChange({ mode: 'upload', image })} /> : null}
+      {value.mode === 'cinematic' && cinematic ? (
+        // a frame that will not do as a cinematic cover can still be the cover itself: the moment it was painted from
+        <CinematicMaker cinematic={cinematic} onUseMoment={(atMs) => onChange({ mode: 'frame', atMs, image: null })} />
+      ) : null}
     </div>
   );
 }
@@ -349,6 +356,7 @@ export function CoverStep({
   hasPreview,
   preview,
   inApp,
+  cinematic,
 }: {
   /** the accounts the clip goes to */
   accounts: readonly DraftAccount[];
@@ -362,6 +370,8 @@ export function CoverStep({
   preview: { readonly current: PreviewHandle | null };
   /** the platforms whose post is finished in their own app this time: their cover is chosen there (ADR-126) */
   inApp: readonly PublishingPlatform[];
+  /** the clip's cinematic cover, while the editor is there to paint one (ADR-151); null otherwise */
+  cinematic: Cinematic | null;
 }) {
   const t = useT();
   const customId = useId();
@@ -369,7 +379,7 @@ export function CoverStep({
   // one line a platform: two accounts of one platform are given the same cover
   const platforms = [...new Set(accounts.map((account) => account.platform))];
   const customisable = platforms.filter(isCoverPlatform).filter((platform) => !inApp.includes(platform));
-  const sharedModes: readonly Mode[] = hasPreview ? ['auto', 'frame', 'upload'] : ['auto', 'upload'];
+  const means = { hasPreview, canPaint: cinematic !== null };
   const setOwn = (platform: CoverPlatform, pick: CoverPick | null): void => {
     const others: Covers['own'] = Object.fromEntries(Object.entries(covers.own).filter(([key]) => key !== platform));
     onCovers({ ...covers, own: pick ? { ...others, [platform]: pick } : others });
@@ -386,13 +396,14 @@ export function CoverStep({
       <Rise index={1}>
         <CoverChoice
           legend={t('pub.cover.mode')}
-          modes={sharedModes}
+          modes={sharedModes(means)}
           value={covers.shared}
           onChange={(shared) => onCovers({ ...covers, shared })}
           preview={preview}
           latest={seconds ?? 0}
           // drawn whenever a moment is chosen: a platform that takes a picture may be turned on later
           wantsPicture
+          cinematic={cinematic}
         />
         {hasPreview ? null : <p className="mt-2 text-xs text-ink-600">{t('pub.f.cover.noFrame')}</p>}
       </Rise>
@@ -475,7 +486,7 @@ export function CoverStep({
                       platform={custom}
                       pick={covers.own[custom] ?? null}
                       onPick={(pick) => setOwn(custom, pick)}
-                      hasPreview={hasPreview}
+                      means={means}
                       seconds={seconds}
                       preview={preview}
                     />
@@ -501,7 +512,7 @@ function OwnCover({
   platform,
   pick,
   onPick,
-  hasPreview,
+  means,
   seconds,
   preview,
 }: {
@@ -509,12 +520,12 @@ function OwnCover({
   /** the cover given to this platform alone; null while it follows the clip's */
   pick: CoverPick | null;
   onPick: (next: CoverPick | null) => void;
-  hasPreview: boolean;
+  means: CoverMeans;
   seconds: number | null;
   preview: { readonly current: PreviewHandle | null };
 }) {
   const t = useT();
-  const modes = ownModes(platform, hasPreview);
+  const modes = ownModes(platform, means);
   const name = platformNameOf(platform);
   if (pick === null) {
     return (
