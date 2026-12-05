@@ -13569,3 +13569,96 @@ entries:
     evidence: >-
       app/src/app/(site)/privacy/page.tsx; ADR-150, ADR-151.
 ```
+
+## 2026-12-05 · claude/storyx · Three deploys, the gate's lanes taken back, focus counted in frames
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Deploy run 47520478351 on 7b85b93 stopped in the UI checks, before shipping, with the gate in two lanes.
+    why: >-
+      Every group slowed by half or more on GitHub's four-core runner (pages 992 to 1482 s, contrast 732 to 1200 s,
+      dialogs 475 to 639 s) and three checks that wait for the page ran out of time; the job saved about eight minutes.
+    evidence: >-
+      gh run view 47520478351; check-run annotations - /community [ar 768] reveal, focus on body for TikTok's panel [en]
+      and for the writer's words [en]; ISSUES W-84.
+  - kind: decision
+    what: >-
+      Reversal of this session's earlier entry - the UI gate runs its groups in one lane by default, two only on a
+      machine with room to spare.
+    why: >-
+      The earlier entry rested on a measurement on the owner's PC; the runner the Deploy uses has four cores and pages
+      and contrast already open four tabs each, so two lanes cost more than they saved there.
+    evidence: >-
+      04b0a61 (UI_CHECK_LANES defaults to 1), 9b730b8; pull request 99.
+  - kind: mistake
+    what: >-
+      Made two lanes the Deploy's default from a measurement on the owner's PC alone.
+    why: >-
+      A machine with more cores says nothing about the runner the Deploy uses; it cost one deploy run of about fifty
+      minutes. A change to how the Deploy's gate runs is measured where the Deploy runs before it is the default.
+    evidence: >-
+      run 47520478351; ISSUES ME-202.
+  - kind: measurement
+    what: >-
+      Deploy run 47524778644 on 00078b5, one lane, stopped on one finding - focus not back on Publish clip 1 after the
+      publish window's writer wrote its words [ar]; the job took 52 of its 55 minutes.
+    why: >-
+      The same face had failed in English in the run before; a face that fails in both languages across two runs is
+      not the runner's noise alone, so it was taken apart before a third dispatch.
+    evidence: >-
+      annotations - pages 704 in 1090 s, contrast 352 in 823 s, dialogs 82 in 587 s with 1 finding, motion 6 in 105 s,
+      wide, menus, sheets clean.
+  - kind: measurement
+    what: >-
+      A loop of that one window on a CPU slowed four times went red 2 of 6, 4 of 8 and 3 of 6, while the same window
+      without the writer, X's panel and the cover step passed 18 of 18.
+    why: >-
+      A log of every focus move after Escape showed focus did come back to the right button, 3.4 to 3.9 s later - the
+      button stayed visibility hidden while the window under came back one tree level a frame, and the check gave 3 s.
+    evidence: >-
+      Emulation.setCPUThrottlingRate 4 in a throwaway filter of checkDialogs, focusin log and a frame sampler (removed);
+      ISSUES BUG-46, W-160.
+  - kind: decision
+    what: >-
+      The gate waits for focus to come back in frames, 90 after Escape (the 60 giveBack tries and 30 for the closing),
+      with a 30-second ceiling, instead of 3 seconds.
+    why: >-
+      The product promises frames because the window under comes back a level a frame (ME-200); a slow runner turns the
+      same frames into more seconds, so a time can only be guessed while the frames are what the code commits to.
+    evidence: >-
+      715b517 focusReturns and countFrames; 10 of 10 on the slowed CPU; RETURN_FRAMES 5 failed both checks; the whole
+      dialogs group 82 checks in 426 s with no finding; ISSUES CL-163.
+  - kind: rejected
+    what: >-
+      Raising FOCUS_TIMEOUT_MS to a larger fixed time.
+    why: >-
+      It would pass today's runner and fail the next slower one for the same reason; the wait has to be counted the way
+      the product counts it.
+    evidence: >-
+      app/scripts/ui-check.mjs RETURN_FRAMES and its comment.
+  - kind: rejected
+    what: >-
+      Hiding the waiting window with content-visibility instead of visibility, so it comes back in one frame, today.
+    why: >-
+      It changes ADR-149's window on a deploy day and needs the whole dialogs group run again; the product already
+      returns focus on the frame it promises, so it is kept as a weak point with its fix.
+    evidence: >-
+      ISSUES W-160.
+  - kind: decision
+    what: >-
+      Did not raise the Deploy job's 55-minute limit, though the last run left 3 minutes.
+    why: >-
+      The last raise, from 40 to 55, was the owner's word (W-84); the limit is his call, and he is told what the run
+      left.
+    evidence: >-
+      .github/workflows/deploy.yml timeout-minutes 55; run 47524778644 13:23:50 to 14:15:56.
+  - kind: measurement
+    what: >-
+      Deploy run 47533888629 on e95db96 passed every gate, the UI checks on the Worker that ships included, and production runs e95db96.
+    why: >-
+      The two earlier stops were the gate's own, a lane setting and a check counting seconds, both fixed and measured before the third dispatch; the routes step failed as known (INF-19), after the upload.
+    evidence: >-
+      wrangler - Uploaded uwumat9-app, triggers deployed; /api/health answers e95db96 on both hosts; smoke by hand 12 of 12; wrangler secret list on production has no EDITOR_GEMINI_KEY yet.
+```
