@@ -13687,3 +13687,25 @@ entries:
       select on storage.buckets and pg_policies (schemaname storage) before and after; get_advisors security - the same
       notices as before, none about storage.
 ```
+
+## 2026-12-05 · claude/storyx · The Deploy job's limit to 75 minutes
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Raised the Deploy job's timeout-minutes from 55 to 75; ui.yml keeps its 40.
+    why: >-
+      The owner's word («أيوه، زوّده») after two runs took 52 of the 55 minutes; a job cut off by its limit deploys
+      nothing, and the gate's own time moves by minutes between runners. The question named the Deploy only, so the
+      manual UI workflow was left as it was.
+    evidence: >-
+      .github/workflows/deploy.yml timeout-minutes 75 and its comment; runs 47524778644 and 47533888629; ISSUES W-84.
+  - kind: rejected
+    what: >-
+      Dispatching a Deploy or a CI run to try the new limit.
+    why: >-
+      No workflow runs without the owner's word for that run, and the limit only matters on the next deploy he asks for.
+    evidence: >-
+      none dispatched; the change waits on main for the next Deploy.
+```
