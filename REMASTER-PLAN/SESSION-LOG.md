@@ -13662,3 +13662,28 @@ entries:
     evidence: >-
       wrangler - Uploaded uwumat9-app, triggers deployed; /api/health answers e95db96 on both hosts; smoke by hand 12 of 12; wrangler secret list on production has no EDITOR_GEMINI_KEY yet.
 ```
+
+## 2026-12-05 · claude/storyx · Migration 0031 on production
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Applied migration 0031, the private bucket covers, to production through the Supabase connector, the file's one
+      statement and nothing else.
+    why: >-
+      The owner's word in this chat («أيوه، طبّقها») after the deploy report asked him; a write to production waits on
+      his word, and the connector had refused the same call earlier in the day without it.
+    evidence: >-
+      apply_migration 0031_covers, success; supabase_migrations.schema_migrations 20261205180425 0031_covers.
+  - kind: measurement
+    what: >-
+      Before the write, storage had one bucket (clips) and no policy at all; after it, covers is private, 2 MiB, JPEG
+      and PNG, empty, and storage.objects keeps RLS on with no policy.
+    why: >-
+      A bucket with no policy is reached by the service role alone, which is what 0031's comment and ADR-151 promise; a
+      policy left on storage by anyone before would have opened it, so it was read first.
+    evidence: >-
+      select on storage.buckets and pg_policies (schemaname storage) before and after; get_advisors security - the same
+      notices as before, none about storage.
+```
