@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ChannelFaceLink, channelOptions } from '@/components/ui/ChannelIdentity';
 import { Icon } from '@/components/ui/Icon';
-import { StatusPill } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
@@ -25,14 +24,16 @@ import type { ProcessRequest } from './add-content';
 import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, watchLink, type ChannelFilter, type NotMadeWhy } from './channel-model';
 
 /**
- * ── The channel's videos: a tab of their own (the owner's critique of 2026-11-29) ──
+ * ── The channel's videos: a tab of their own (the owner's critiques of 2026-11-29 and 2026-12-05) ──
  *
- * Every video of the channel full automation watches (or the one chosen), newest first, fifty at a time: its picture,
- * its title, when it came out and how long it is, a mark on each one that came out after full automation was turned
- * on, what was made of it, and the one control that makes clips or stories of it (the setup window, its link filled).
- * The list is kept by the control plane (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in
- * the last six hours, and a picture comes through the control plane by its row. Drawn as History draws a video, so
- * the two tabs read as one list of the same things.
+ * Every video of the channel full automation watches (or the one chosen), newest first, fifty at a time, as a grid of
+ * cards the way a video site lays out a channel: the picture with its length on it and a "New" mark on each one that
+ * came out after full automation was turned on, the title, when it came out, and under them what the video offers:
+ * the clips made of it, the two ways to make them (clips or stories, each opening the setup window with its link
+ * filled), or why it cannot be made. One filter above the grid, and nothing else: the format is chosen on the video,
+ * not as a mode of the page (the owner read the page's "Make: Clips | Stories" switch as one control too many). The list
+ * is kept by the control plane (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in the last
+ * six hours, and a picture comes through the control plane by its row.
  */
 
 /** Where a video is processed: the install and connection full automation runs on; null where none is set up. */
@@ -47,6 +48,9 @@ const WHY_KEY: Record<NotMadeWhy, MessageKey> = {
 };
 
 const FILTER_KEY: Record<ChannelFilter, MessageKey> = { all: 'lts.channel.f.all', new: 'lts.channel.f.new', unmade: 'lts.channel.f.unmade' };
+
+/** The grid's columns: one on a phone, then as many cards of about 16rem as the card holds, up to four. */
+const GRID = 'grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 min-[1500px]:grid-cols-4';
 
 export function ChannelVideos({
   target,
@@ -66,7 +70,6 @@ export function ChannelVideos({
   const [turn, setTurn] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [filter, setFilter] = useState<ChannelFilter>('all');
-  const [format, setFormat] = useState<RunFormat>('clips');
   const titleId = useId();
   const panelId = useId();
   const tabsId = useId();
@@ -116,7 +119,7 @@ export function ChannelVideos({
   const shown = page?.channels.find((c) => c.id === page.accountId) ?? null;
   const counts = page ? filterCounts(page.videos, page.watchedSince) : { all: 0, new: 0, unmade: 0 };
   const rows = page ? filterVideos(page.videos, filter, page.watchedSince) : [];
-  const process = mayMake && target ? (video: SourceVideo) => onProcess({ ...target, link: watchLink(video.videoId), format }) : null;
+  const process = mayMake && target ? (video: SourceVideo, format: RunFormat) => onProcess({ ...target, link: watchLink(video.videoId), format }) : null;
 
   if (page && page.channels.length === 0) {
     return (
@@ -129,19 +132,21 @@ export function ChannelVideos({
   return (
     <Card flush>
       <section aria-labelledby={titleId}>
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-900/[0.07] px-5 py-3.5">
-          <div className="flex min-w-[min(100%,16rem)] flex-1 items-start gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-900/[0.07] px-5 py-4">
+          <div className="flex min-w-[min(100%,16rem)] flex-1 items-center gap-3">
             {/* the channel's face as YouTube shows it, opening the channel on YouTube */}
             {shown ? <ChannelFaceLink channel={shown} /> : null}
             <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="text-card font-semibold text-ink-900">
-                {shown ? t('lts.channel.titleOf', { channel: isolate(shown.name) }) : t('lts.channel.title')}
-              </h2>
-              {shown?.handle ? (
-                <p className="text-xs text-ink-600">
-                  <bdi dir="auto">{shown.handle}</bdi>
-                </p>
-              ) : null}
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <h2 id={titleId} className="text-card font-semibold text-ink-900">
+                  {shown ? t('lts.channel.titleOf', { channel: isolate(shown.name) }) : t('lts.channel.title')}
+                </h2>
+                {shown?.handle ? (
+                  <span className="text-xs text-ink-600">
+                    <bdi dir="auto">{shown.handle}</bdi>
+                  </span>
+                ) : null}
+              </div>
               <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-ink-600">{t('lts.channel.sub')}</p>
             </div>
           </div>
@@ -174,24 +179,7 @@ export function ChannelVideos({
               items={(['all', 'new', 'unmade'] as const).map((key) => ({ key, label: t(FILTER_KEY[key], { n: String(counts[key]) }) }))}
               panel={{ id: panelId, tabId: (key) => `${tabsId}-${key}` }}
             />
-            {process ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-ink-600">{t('lts.channel.make.label')}</span>
-                <Segmented
-                  size="sm"
-                  grow={false}
-                  value={format}
-                  onChange={setFormat}
-                  label={t('lts.channel.make.label')}
-                  items={[
-                    { key: 'clips', label: t('lts.channel.make.clips') },
-                    { key: 'stories', label: t('lts.channel.make.stories') },
-                  ]}
-                />
-              </div>
-            ) : mayMake ? (
-              <p className="text-xs text-ink-600">{t('lts.channel.notSetUp')}</p>
-            ) : null}
+            {!process && mayMake ? <p className="text-xs text-ink-600">{t('lts.channel.notSetUp')}</p> : null}
           </div>
         ) : null}
 
@@ -211,17 +199,9 @@ export function ChannelVideos({
           ) : rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-body text-ink-600">{t('lts.channel.empty.filter')}</p>
           ) : (
-            <ul>
+            <ul className={GRID}>
               {rows.map((video) => (
-                <ChannelRow
-                  key={video.id}
-                  domId={`${panelId}-${video.id}`}
-                  video={video}
-                  isNew={isNewSince(video, page.watchedSince)}
-                  format={format}
-                  onProcess={process}
-                  onOpen={onOpen}
-                />
+                <VideoTile key={video.id} domId={`${panelId}-${video.id}`} video={video} isNew={isNewSince(video, page.watchedSince)} onProcess={process} onOpen={onOpen} />
               ))}
             </ul>
           )}
@@ -252,79 +232,95 @@ export function ChannelVideos({
 }
 
 /**
- * One video: its picture, its title, when it came out and how long it is, the new mark, and what it offers: the clips
- * made of it, the control that makes them, or why it cannot be made.
+ * One video as a card: its picture with its length and the "New" mark on it, its title, when it came out, and what it
+ * offers: the clips made of it, the two ways to make them, or why it cannot be made. The two ways are one group named
+ * by its word and the video's title, so a screen reader hears "Make, <title>" before "Clips" and "Stories".
  */
-function ChannelRow({
+function VideoTile({
   domId,
   video,
   isNew,
-  format,
   onProcess,
   onOpen,
 }: {
-  /** the row's id, where the focus goes when it is the first video a last page brought */
+  /** the card's id, where the focus goes when it is the first video a last page brought */
   domId: string;
   video: SourceVideo;
   isNew: boolean;
-  format: RunFormat;
-  onProcess: ((video: SourceVideo) => void) | null;
+  onProcess: ((video: SourceVideo, format: RunFormat) => void) | null;
   onOpen: (runId: string) => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const state = rowStateOf(video);
   const name = video.title || t('lts.channel.untitled');
+  const titleId = `${domId}-title`;
+  const makeId = `${domId}-make`;
 
   return (
-    <li id={domId} tabIndex={-1} className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-ink-900/[0.06] px-5 py-3.5 outline-none first:border-t-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600">
-      <ChannelPicture video={video} />
-      {/* narrower than History's 14rem, so a phone keeps the title beside its picture */}
-      <div className="min-w-[min(100%,11rem)] flex-1">
-        <p dir="auto" className="align-page line-clamp-2 text-body font-semibold text-ink-900">
+    <li
+      id={domId}
+      tabIndex={-1}
+      className="glass-tile flex min-w-0 flex-col overflow-clip rounded-in outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
+    >
+      <div className="relative">
+        <ChannelPicture video={video} />
+        {isNew ? (
+          <span className="absolute start-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2 py-0.5 text-xs font-semibold text-ink-900 shadow-hair">
+            <span aria-hidden className="bg-brand-mark size-1.5 rounded-full" />
+            {t('lts.channel.new')}
+          </span>
+        ) : null}
+        {video.seconds !== null ? (
+          // over the picture, so on a scrim of its own
+          <span className="ltr-num tnum absolute bottom-2 end-2 rounded-sm bg-ink-900/80 px-1.5 py-0.5 font-mono text-mono-xs text-white">{duration(video.seconds)}</span>
+        ) : null}
+      </div>
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <p id={titleId} dir="auto" className="align-page line-clamp-2 text-body font-semibold leading-snug text-ink-900">
           {name}
         </p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-ink-600">
-          <span>{fullDate(video.publishedAt, locale)}</span>
-          {video.seconds !== null ? <span className="ltr-num tnum font-mono text-mono-sm text-ink-700">{duration(video.seconds)}</span> : null}
-          {isNew ? (
-            <StatusPill tone="info" icon="sparkles">
-              {t('lts.channel.new')}
-            </StatusPill>
+        <p className="text-xs text-ink-600">{fullDate(video.publishedAt, locale)}</p>
+        <div className="mt-auto pt-2.5">
+          {state.kind === 'made' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-ink">
+                <Icon name="check-circle" size={14} className="shrink-0" />
+                {t('lts.channel.made')}
+              </span>
+              <Button size="sm" variant="tonal" icon="play" onClick={() => onOpen(state.runId)}>
+                {t('lts.channel.view')}
+                <span className="sr-only">
+                  {' — '}
+                  <bdi>{name}</bdi>
+                </span>
+              </Button>
+            </div>
+          ) : state.kind === 'not' ? (
+            <p className="inline-flex items-center gap-1.5 text-xs text-ink-600">
+              <Icon name="info" size={13} className="shrink-0" />
+              {t(WHY_KEY[state.why])}
+            </p>
+          ) : onProcess ? (
+            <div role="group" aria-labelledby={`${makeId} ${titleId}`} className="flex flex-wrap items-center gap-2">
+              <span id={makeId} className="text-xs font-medium text-ink-600">
+                {t('lts.channel.make.label')}
+              </span>
+              <Button size="sm" variant="paper" icon="scissors" onClick={() => onProcess(video, 'clips')}>
+                {t('lts.channel.make.clips')}
+              </Button>
+              <Button size="sm" variant="paper" icon="film" onClick={() => onProcess(video, 'stories')}>
+                {t('lts.channel.make.stories')}
+              </Button>
+            </div>
           ) : null}
         </div>
-      </div>
-      <div className="ms-auto flex shrink-0 items-center gap-3">
-        {state.kind === 'made' ? (
-          <>
-            <StatusPill tone="ok">{t('lts.channel.made')}</StatusPill>
-            <Button size="sm" icon="play" onClick={() => onOpen(state.runId)}>
-              {t('lts.channel.view')}
-              <span className="sr-only">
-                {' — '}
-                <bdi>{name}</bdi>
-              </span>
-            </Button>
-          </>
-        ) : state.kind === 'not' ? (
-          <StatusPill tone="muted" icon="info">
-            {t(WHY_KEY[state.why])}
-          </StatusPill>
-        ) : onProcess ? (
-          <Button size="sm" icon={format === 'stories' ? 'film' : 'scissors'} onClick={() => onProcess(video)}>
-            {t(format === 'stories' ? 'lts.channel.makeStories' : 'lts.channel.makeClips')}
-            <span className="sr-only">
-              {' — '}
-              <bdi>{name}</bdi>
-            </span>
-          </Button>
-        ) : null}
       </div>
     </li>
   );
 }
 
-const PICTURE = 'aspect-video w-16 shrink-0 rounded-md border border-ink-150 sm:w-36';
+const PICTURE = 'aspect-video w-full';
 
 /** A video's picture, read through the control plane by its row; one that cannot be read falls back to a quiet frame. */
 function ChannelPicture({ video }: { video: SourceVideo }) {
@@ -347,7 +343,7 @@ function ChannelPicture({ video }: { video: SourceVideo }) {
       loading="lazy"
       decoding="async"
       onError={() => setMissing(true)}
-      className={`${PICTURE} h-auto bg-ink-50 object-cover`}
+      className={`${PICTURE} block h-auto bg-ink-50 object-cover`}
     />
   );
 }
@@ -355,11 +351,12 @@ function ChannelPicture({ video }: { video: SourceVideo }) {
 function Loading() {
   const t = useT();
   return (
-    <div role="status" aria-label={t('lts.channel.loading')} className="flex flex-col gap-3 px-5 py-4">
+    // a status, not a list: its cards are shapes, read as the one line it is named by
+    <div role="status" aria-label={t('lts.channel.loading')} className={GRID}>
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-4">
-          <div className="skeleton aspect-video w-16 shrink-0 rounded-md sm:w-36" />
-          <div className="flex flex-1 flex-col gap-2">
+        <div key={i} className="glass-tile flex flex-col overflow-clip rounded-in">
+          <div className="skeleton aspect-video w-full" />
+          <div className="flex flex-col gap-2 p-3">
             <div className="skeleton h-3.5 w-3/4 rounded-sm" />
             <div className="skeleton h-3 w-1/3 rounded-sm" />
           </div>

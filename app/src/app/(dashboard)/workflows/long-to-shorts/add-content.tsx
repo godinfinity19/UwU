@@ -289,9 +289,12 @@ function FullAutomation({ installId, onChannel }: { installId: string | null; on
             </li>
           ))}
         </ol>
-        {/* the two automations' own controls, real since ADR-142 and ADR-143 */}
+        {/* the two automations' own controls, real since ADR-142 and ADR-143; held to a column's width wherever the band
+            is wider, so a switch stays beside its words (the owner found them a screen apart, 2026-12-05) */}
         <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-3 lg:border-t lg:border-[color:var(--paper-line)] lg:pt-6 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:border-s min-[1400px]:border-t-0 min-[1400px]:pt-0 min-[1400px]:ps-7">
-          {stories ? <FullStoryXControls installId={installId} onChannel={onChannel} /> : <FullClipsControls installId={installId} onChannel={onChannel} />}
+          <div className="w-full max-w-md min-[1400px]:max-w-none">
+            {stories ? <FullStoryXControls installId={installId} onChannel={onChannel} /> : <FullClipsControls installId={installId} onChannel={onChannel} />}
+          </div>
         </div>
       </div>
       </div>

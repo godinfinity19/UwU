@@ -5,7 +5,7 @@ import type { JSX } from 'react';
 import { fail, ok } from '@/lib/action-result';
 import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
-import type { ClipsSettings, StoriesSettings } from '@/lib/automation/settings';
+import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import type { VimeoPrivacy } from '@/lib/publishing/options/limits';
@@ -402,12 +402,15 @@ function previewHooks(onBurn: () => void): NonNullable<ClipsSource['hooks']> {
   };
 }
 
+/** An automation and its last videos as a source starts from: none until it is saved on, unless one is handed in. */
+type AutomationStart<V extends { automation: unknown; recent: unknown }> = Pick<V, 'automation' | 'recent'>;
+
 /**
  * Full StoryX's automation (ADR-139, ADR-141): one YouTube channel to choose, the fixture's Pages and Instagram
  * accounts to send to, off until it is saved on, and then two videos at two of their steps, so the switch, the window
- * and the list of videos can each be seen.
+ * and the list of videos can each be seen. `start` begins it on instead, with its videos (the Automation tab's preview).
  */
-function previewAutomation(): ClipsSource['automation'] {
+function previewAutomation(start: AutomationStart<StoryAutomationView> = { automation: null, recent: [] }): ClipsSource['automation'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   const accounts = PUBLISHING.accounts.flatMap((account) =>
     account.platform === 'facebook' || account.platform === 'instagram' ? [{ id: account.id, platform: account.platform, name: account.name }] : [],
@@ -415,8 +418,7 @@ function previewAutomation(): ClipsSource['automation'] {
   let view: StoryAutomationView = {
     sources: [PREVIEW_CHANNELS[0]],
     accounts,
-    automation: null,
-    recent: [],
+    ...start,
   };
   return {
     read: async () => soon(ok(view)),
@@ -485,15 +487,14 @@ function previewChannel(): ClipsSource['channel'] {
 
 /**
  * Full automation of clips (ADR-143): the fixture's YouTube channel to choose, every connected account to send to,
- * off until it is saved on, so the switch and its window can be seen.
+ * off until it is saved on, so the switch and its window can be seen. `start` begins it on, with its videos.
  */
-function previewClipsAutomation(): ClipsSource['clipsAutomation'] {
+function previewClipsAutomation(start: AutomationStart<ClipsAutomationView> = { automation: null, recent: [] }): ClipsSource['clipsAutomation'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   let view: ClipsAutomationView = {
     sources: [PREVIEW_CHANNELS[0]],
     accounts: PUBLISHING.accounts.map((account) => ({ id: account.id, platform: account.platform, name: account.name })),
-    automation: null,
-    recent: [],
+    ...start,
   };
   return {
     read: async () => soon(ok(view)),
@@ -583,6 +584,51 @@ export function ChannelVideosPreview(): JSX.Element {
   return (
     <ClipsSourceProvider source={PREVIEW_CLIPS_SOURCE}>
       <LongToShortsView openRun={null} autoTour={false} startTab="channel" />
+    </ClipsSourceProvider>
+  );
+}
+
+const STORY_ACCOUNT_IDS = PUBLISHING.accounts.filter((account) => account.platform === 'facebook' || account.platform === 'instagram').map((account) => account.id);
+
+/**
+ * Both automations on, watching the fixture's first channel, each with the videos it worked on at every step a list
+ * can show: one moving, one done, one stopped with our word for why. `?state=empty` is the same page before either
+ * was ever turned on.
+ */
+const AUTOMATION_SOURCE: ClipsSource = {
+  ...previewSource(),
+  clipsAutomation: previewClipsAutomation({
+    automation: {
+      enabled: true,
+      sourceAccountId: PREVIEW_CHANNELS[0].id,
+      settings: { ...defaultClipsSettings(), destinations: PUBLISHING.accounts.map((account) => account.id) },
+      rightsAt: '2026-11-29T12:00:00.000Z',
+    },
+    recent: [
+      { title: 'سنة كاملة في البودكاست، وده اللي اتعلمته', step: 'make', why: null, at: '2026-11-29T09:20:00.000Z' },
+      { title: 'A whole year of the podcast: what changed', step: 'done', why: null, at: '2026-11-28T20:40:00.000Z' },
+      { title: 'The tower card, explained slowly', step: 'failed', why: 'auto.why.engine', at: '2026-11-24T10:30:00.000Z' },
+    ],
+  }),
+  automation: previewAutomation({
+    automation: {
+      enabled: true,
+      sourceAccountId: PREVIEW_CHANNELS[0].id,
+      settings: { ...defaultStoriesSettings(), destinations: STORY_ACCOUNT_IDS },
+      rightsAt: '2026-11-28T12:00:00.000Z',
+    },
+    recent: [
+      { title: 'أسئلة المتابعين: الحلقة الأولى', step: 'schedule', why: null, at: '2026-11-29T08:00:00.000Z' },
+      { title: 'What the moon card asks of you', step: 'done', why: null, at: '2026-11-27T10:00:00.000Z' },
+    ],
+  }),
+};
+
+/** The Automation tab: each automation's panel, its controls beside the videos it worked on. */
+export function AutomationPreview({ empty }: { empty: boolean }): JSX.Element {
+  return (
+    <ClipsSourceProvider source={empty ? PREVIEW_CLIPS_SOURCE : AUTOMATION_SOURCE}>
+      <LongToShortsView openRun={null} autoTour={false} startTab="automation" />
     </ClipsSourceProvider>
   );
 }

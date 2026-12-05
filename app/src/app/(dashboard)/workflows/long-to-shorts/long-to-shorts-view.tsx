@@ -32,7 +32,7 @@ import { SetupWindow } from './setup-window';
  * the tile pauses it). A band says what the workflow is, with its picture rendered in Blender; five tabs hold
  * the rest: Add content (full automation in its place, one video by its link, how a video goes), Channel videos
  * (every video of the channel full automation watches, fifty at a time, each made into clips or stories from its
- * row), Automation (what full automation worked on), History (every video, the processed ones and the queue,
+ * row), Automation (each automation's controls beside what it worked on), History (every video, the processed ones and the queue,
  * each opening onto its clips), Insights (the last thirty days as a chart, and where the clips went, ADR-148), and
  * Settings (where it runs, what a run does).
  *
@@ -205,7 +205,7 @@ export function LongToShortsView({
               <AddContent key={formTurn} connections={connections} linkField={linkField} onProcess={setSetup} onTour={takeTour} onChannel={() => setTab('channel')} />
             ) : null}
             {tab === 'channel' ? <ChannelVideos target={target} onProcess={setSetup} onOpen={setDetails} /> : null}
-            {tab === 'automation' ? <AutomationTab installId={target?.installId ?? null} /> : null}
+            {tab === 'automation' ? <AutomationTab installId={target?.installId ?? null} onChannel={() => setTab('channel')} /> : null}
             {tab === 'history' ? <History library={library} published={published} tab={libraryTab} onTab={setLibraryTab} onOpen={setDetails} /> : null}
             {tab === 'insights' ? <Insights library={library} published={published} /> : null}
             {tab === 'settings' ? <SettingsTab connections={connections} /> : null}

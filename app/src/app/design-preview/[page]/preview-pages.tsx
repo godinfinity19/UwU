@@ -22,7 +22,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 
 import { ClipsSourceProvider } from '@/app/(dashboard)/workflows/clips-source';
 
-import { ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview } from './clips-preview';
+import { AutomationPreview, ChannelVideosPreview, ClipsPreview, HistoryPreview, InsightsPreview, PREVIEW_CLIPS_SOURCE, WriterPreview } from './clips-preview';
 import type { ClientPreviewPage } from './pages';
 import { ProgressPreview } from './progress-preview';
 import { WorkflowPreview } from './workflow-preview';
@@ -198,6 +198,7 @@ const VIEWS: Record<ClientPreviewPage, (props: { empty: boolean }) => JSX.Elemen
   clips: ClipsPreview,
   writer: WriterPreview,
   'channel-videos': ChannelVideosPreview,
+  automation: AutomationPreview,
   history: HistoryPreview,
   insights: InsightsPreview,
 };

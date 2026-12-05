@@ -556,10 +556,28 @@ const STEP_LOOK: Record<StageState, { readonly icon: IconName; readonly words: M
 };
 
 /**
- * Stages as a row of numbered steps, which wraps on a narrow screen. With `steps` carrying states, each says
- * how it stands, in a badge under its name (never by colour alone); without, it is the order a run goes in.
- * `last` is one more step after the run's own: publishing, which happens when the person chooses. On a page the
- * steps are panes of glass on a band of glass; in a window they are blocks of the sheet (`surface`).
+ * Each stage's mark beside its number, and publishing's after them. A `Map`, since a stage's id can come from the
+ * engine's report: an object's index would read its prototype for an id such as `constructor` (BUG-6). A stage this
+ * does not know keeps its number alone.
+ */
+const STAGE_ICON = new Map<string, IconName>([
+  ['fetch-info', 'search'],
+  ['pick', 'sparkles'],
+  ['fetch', 'download'],
+  ['words', 'captions'],
+  ['frame', 'user'],
+  ['render', 'film'],
+  ['inspect', 'gauge'],
+  ['store', 'save'],
+  ['burn', 'wand'],
+  ['publish', 'send'],
+]);
+
+/**
+ * Stages as a row of numbered steps, which wraps on a narrow screen, each with its mark. With `steps` carrying
+ * states, each says how it stands, in a badge under its name (never by colour alone); without, it is the order a run
+ * goes in. `last` is one more step after the run's own: publishing, which happens when the person chooses. On a page
+ * the steps are panes of glass on a band of glass; in a window they are blocks of the sheet (`surface`).
  */
 export function ClipsSteps({
   steps,
@@ -581,9 +599,17 @@ export function ClipsSteps({
     <ol aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
       {all.map((step, i) => {
         const look = step.state ? STEP_LOOK[step.state] : null;
+        const icon = STAGE_ICON.get(step.id);
         return (
           <li key={step.id} className={cn('flex min-w-0 flex-col items-start gap-1.5 p-3', surface === 'sheet' ? 'sheet-tile' : 'glass-tile rounded-in')}>
-            <span className="ltr-num tnum font-mono text-mono-lg text-ink-600">{String(i + 1).padStart(2, '0')}</span>
+            <span className="flex w-full items-center justify-between gap-2">
+              <span className="ltr-num tnum font-mono text-mono-lg text-ink-600">{String(i + 1).padStart(2, '0')}</span>
+              {icon ? (
+                <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-ink-700 ring-1 ring-inset ring-ink-150">
+                  <Icon name={icon} size={13} />
+                </span>
+              ) : null}
+            </span>
             <span className="text-sm font-medium text-ink-900">{step.name}</span>
             {look ? (
               <StatusPill tone={look.tone} icon={look.icon} live={step.state === 'running'}>

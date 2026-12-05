@@ -27,15 +27,15 @@ import { fromLocalInput, toLocalInput } from '../publish/draft';
 import { GapField } from '../publish/gap-field';
 import { ScheduleWheel } from '../publish/schedule-wheel';
 import { gapMinutesOf } from '../publish/story-model';
-import { Field, gapDraftOf, Note } from './full-storyx';
+import { Field, gapDraftOf, Note, QualityField, useTellHeard, type AutomationHeard } from './full-storyx';
 
 /**
  * ── Full automation of clips, working (ADR-143) ──────────────────────────────
  *
  * The band's clips controls, made real as Full StoryX's were: the switch, the channel watched (a control that opens
  * the window where it is chosen, with the way to the channel's videos tab), and the window of its settings. In the
- * window: the channel, how many clips, the accounts they go to, a YouTube video's visibility, each Pin's board, and a
- * timeline or drafts. On a timeline only the clips the writer wrote and found nothing sensitive in go out by
+ * window: the channel, how many clips, the picture they are made from, the accounts they go to, a YouTube video's
+ * visibility, each Pin's board, and a timeline or drafts. On a timeline only the clips the writer wrote and found nothing sensitive in go out by
  * themselves; the rest wait as drafts on their clips' cards, which the window says. Turning it on takes the person's
  * statement once. Every word the server says comes back as it said it.
  */
@@ -44,13 +44,23 @@ type Draft = { readonly accountId: string; readonly settings: ClipsSettings; rea
 
 const platformName = (account: ClipAccount): string => PLATFORM_REGISTRY[account.platform].name;
 
-export function FullClipsControls({ installId, onChannel }: { installId: string | null; onChannel?: () => void }) {
+export function FullClipsControls({
+  installId,
+  onChannel,
+  onHeard,
+}: {
+  installId: string | null;
+  onChannel?: () => void;
+  /** told what the controls read or saved, for the list beside them (the Automation tab) */
+  onHeard?: (heard: AutomationHeard) => void;
+}) {
   const t = useT();
   const { clipsAutomation: source } = useClipsSource();
   const [view, setView] = useState<ClipsAutomationView | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [windowFor, setWindowFor] = useState<'edit' | 'turn-on' | null>(null);
   const [busy, setBusy] = useState(false);
+  useTellHeard(view, problem, onHeard);
 
   useEffect(() => {
     if (!installId) return;
@@ -222,6 +232,7 @@ function ClipsSettingsWindow({
             onChange={(count) => set({ count: Number(count) })}
           />
         </Field>
+        <QualityField value={settings.quality} onChange={(quality) => set({ quality })} />
         <Field title={t('auto.clips.accounts')}>
           {view.accounts.length === 0 ? (
             <p className="text-xs text-ink-600">{t('auto.clips.accounts.none')}</p>

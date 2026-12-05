@@ -1,14 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
-import { isFailure } from '@/lib/action-result';
-import type { ActionResult } from '@/lib/action-result';
+import { cn } from '@/lib/cn';
 import type { RecentVideo, StoryAutomationView } from '@/lib/automation/automations';
 import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { CLIPS_QUALITIES, type ClipsQuality } from '@/lib/templates/content-repost/quality';
 import { STORY_COUNTS, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
 import type { AutomationStep } from '@/types/db';
@@ -37,8 +37,9 @@ import { useClipsSource } from '../clips-source';
  * control that opens the window where it is chosen, with the way to the channel's videos tab), and the window of its
  * settings. Turning it on from off opens the window when it needs the person's statement or somewhere for the stories
  * to go; turning it off saves at once. What it worked on lives in the Automation tab (`AutomationActivity`), not in
- * the band: the owner read a list of jobs titled "Latest videos" as the channel's list (2026-11-29). Every word the
- * server says comes back as it said it; nothing here pretends a save happened.
+ * the band: the owner read a list of jobs titled "Latest videos" as the channel's list (2026-11-29). There the
+ * controls stand beside that list and hand it what they read (`onHeard`), so the two never disagree and the automation
+ * is read once. Every word the server says comes back as it said it; nothing here pretends a save happened.
  */
 
 const STEP_TONE: Record<AutomationStep, 'neutral' | 'ok' | 'bad' | 'info'> = {
@@ -53,7 +54,43 @@ const STEP_TONE: Record<AutomationStep, 'neutral' | 'ok' | 'bad' | 'info'> = {
 const DAY_MINUTES = 24 * 60;
 
 /** What the Automation tab reads of either automation: whether there is one, and its last videos. */
-type ActivityView = { readonly automation: { readonly enabled: boolean } | null; readonly recent: readonly RecentVideo[] };
+export type ActivityView = { readonly automation: { readonly enabled: boolean } | null; readonly recent: readonly RecentVideo[] };
+
+/** What an automation's controls tell what stands beside them: the automation as last read or saved, or that it could not be read. */
+export type AutomationHeard = { readonly kind: 'read'; readonly view: ActivityView } | { readonly kind: 'failed' };
+
+/**
+ * Hands `onHeard` what the controls hold: the view each time it is read or saved, or the failure when the first read
+ * failed. The callback is read through a ref, so a caller may pass a new function on every render without reading
+ * the automation again.
+ */
+export function useTellHeard(view: ActivityView | null, problem: MessageKey | null, onHeard: ((heard: AutomationHeard) => void) | undefined): void {
+  const tell = useRef(onHeard);
+  useEffect(() => {
+    tell.current = onHeard;
+  });
+  useEffect(() => {
+    if (view) tell.current?.({ kind: 'read', view });
+    else if (problem) tell.current?.({ kind: 'failed' });
+  }, [view, problem]);
+}
+
+/** The picture a run fetches, as the setup window offers it: the three choices and the line that says what each costs. */
+export function QualityField({ value, onChange }: { value: ClipsQuality; onChange: (quality: ClipsQuality) => void }) {
+  const t = useT();
+  return (
+    <Field title={t('clips.quality.label')}>
+      <Segmented
+        label={t('clips.quality.label')}
+        value={value}
+        onChange={onChange}
+        items={CLIPS_QUALITIES.map((quality) => ({ key: quality, label: t(`clips.quality.${quality}`) }))}
+        grow
+      />
+      <p className="mt-2 text-xs text-ink-600">{t(`clips.quality.hint.${value}`)}</p>
+    </Field>
+  );
+}
 
 /** A job's step in words: a stories run's, and a clips run's where the two differ (its clips made, its words written). */
 const STORY_STEP: Record<AutomationStep, MessageKey> = {
@@ -74,13 +111,23 @@ export function gapDraftOf(minutes: number): GapDraft {
 
 type Draft = { readonly accountId: string; readonly settings: StoriesSettings; readonly rights: boolean };
 
-export function FullStoryXControls({ installId, onChannel }: { installId: string | null; onChannel?: () => void }) {
+export function FullStoryXControls({
+  installId,
+  onChannel,
+  onHeard,
+}: {
+  installId: string | null;
+  onChannel?: () => void;
+  /** told what the controls read or saved, for the list beside them (the Automation tab) */
+  onHeard?: (heard: AutomationHeard) => void;
+}) {
   const t = useT();
   const { automation: source } = useClipsSource();
   const [view, setView] = useState<StoryAutomationView | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [windowFor, setWindowFor] = useState<'edit' | 'turn-on' | null>(null);
   const [busy, setBusy] = useState(false);
+  useTellHeard(view, problem, onHeard);
 
   useEffect(() => {
     if (!installId) return;
@@ -196,49 +243,66 @@ export function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' 
 }
 
 /**
- * What Full StoryX worked on, for the Automation tab: each video it picked up, when, the step it is at, and our word
- * for why one stopped. Read with the automation (`readFullStoryX`); the card around it carries the title.
+ * What an automation worked on, for the Automation tab: each video it picked up, when, the step it is at, and our word
+ * for why one stopped. It reads nothing itself: the controls beside it read the automation once and hand it here
+ * (`onHeard`); where they could not read it they say why, and this says nothing. The card around it carries the title.
  */
-export function AutomationActivity({ installId, kind = 'stories' }: { installId: string | null; kind?: 'stories' | 'clips' }) {
+export function AutomationActivity({ heard, kind = 'stories' }: { heard: AutomationHeard | null; kind?: 'stories' | 'clips' }) {
   const t = useT();
   const locale = useLocale();
-  const sources = useClipsSource();
-  // both automations answer with this much: whether there is one, and its last videos
-  const source: { read: (id: string) => Promise<ActionResult<ActivityView>> } = kind === 'clips' ? sources.clipsAutomation : sources.automation;
-  const [view, setView] = useState<ActivityView | null>(null);
-  const [problem, setProblem] = useState<MessageKey | null>(null);
-
-  useEffect(() => {
-    if (!installId) return;
-    let live = true;
-    void source.read(installId).then((answer) => {
-      if (!live) return;
-      if (answer.ok) setView(answer.value);
-      else setProblem(answer.key);
-    });
-    return () => {
-      live = false;
-    };
-  }, [installId, source]);
-
-  if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
-  if (!view) return problem ? <Note words={t(problem)} tone="bad" /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
-  if (!view.automation || view.recent.length === 0) return <p className="text-body text-ink-600">{t('auto.fsx.recent.none')}</p>;
+  if (heard === null) return <div className="skeleton h-24 rounded-in" aria-busy="true" />;
+  if (heard.kind === 'failed') return null;
+  const { view } = heard;
+  if (!view.automation || view.recent.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-in border border-dashed border-ink-200 px-4 py-8 text-center">
+        <span aria-hidden className="grid size-10 place-items-center rounded-full bg-white text-ink-500 ring-1 ring-ink-150">
+          <Icon name="clock" size={18} />
+        </span>
+        <p className="max-w-xs text-body text-ink-600">{t('auto.fsx.recent.none')}</p>
+      </div>
+    );
+  }
   return (
-    <ul className="flex flex-col">
+    <ol className="flex flex-col">
       {view.recent.map((video) => (
-        <li key={`${video.title}-${video.at}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ink-900/[0.06] py-3 first:border-t-0">
-          <span className="min-w-[min(100%,14rem)] flex-1">
+        <li key={`${video.title}-${video.at}`} className="flex items-start gap-3 border-t border-ink-900/[0.06] py-3 first:border-t-0 first:pt-0">
+          <StepMark step={video.step} />
+          <span className="min-w-0 flex-1">
             <span dir="auto" className="align-page block truncate text-body font-semibold text-ink-900">
-              {video.title}
+              {video.title || t('lts.channel.untitled')}
             </span>
-            <span className="text-xs text-ink-600">{fullDate(video.at, locale)}</span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+              <span className="text-ink-600">{fullDate(video.at, locale)}</span>
+              <span aria-hidden className="text-ink-300">
+                ·
+              </span>
+              <span className={cn('font-medium', STEP_INK[STEP_TONE[video.step]])}>{t(kind === 'clips' ? CLIPS_STEP[video.step] : STORY_STEP[video.step])}</span>
+            </span>
+            {video.why && video.step === 'failed' ? <span className="mt-1 block text-xs text-critical-ink">{t(video.why)}</span> : null}
           </span>
-          <StatusPill tone={STEP_TONE[video.step]}>{t(kind === 'clips' ? CLIPS_STEP[video.step] : STORY_STEP[video.step])}</StatusPill>
-          {video.why && video.step === 'failed' ? <span className="w-full text-xs text-critical-ink">{t(video.why)}</span> : null}
         </li>
       ))}
-    </ul>
+    </ol>
+  );
+}
+
+/** A step's words in its state's ink: done, stopped, or on its way. */
+const STEP_INK: Record<'neutral' | 'ok' | 'bad' | 'info', string> = { neutral: 'text-ink-700', ok: 'text-success-ink', bad: 'text-critical-ink', info: 'text-info-ink' };
+
+/** A video's step as a mark beside it: a check once it is done, a cross where it stopped, a clock while it moves on. */
+function StepMark({ step }: { step: AutomationStep }) {
+  const tone = STEP_TONE[step];
+  const look =
+    tone === 'ok'
+      ? { icon: 'check' as const, ring: 'bg-success-wash text-success-ink ring-success-line' }
+      : tone === 'bad'
+        ? { icon: 'close' as const, ring: 'bg-critical-wash text-critical-ink ring-critical-line' }
+        : { icon: 'clock' as const, ring: 'bg-info-wash text-info-ink ring-info-line' };
+  return (
+    <span aria-hidden className={cn('mt-0.5 grid size-7 shrink-0 place-items-center rounded-full ring-1 ring-inset', look.ring)}>
+      <Icon name={look.icon} size={13} strokeWidth={2.5} />
+    </span>
   );
 }
 
@@ -324,6 +388,7 @@ function SettingsWindow({
             />
           </Field>
         </div>
+        <QualityField value={settings.quality} onChange={(quality) => set({ quality })} />
         <label className="flex items-start justify-between gap-4">
           <span>
             <span className="block text-body font-semibold text-ink-900">{t('auto.fsx.hooks')}</span>
