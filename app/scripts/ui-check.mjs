@@ -52,7 +52,7 @@
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
  *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run one group
- *   UI_CHECK_LANES   how many groups run at once (default 2; 1 runs them one after another)
+ *   UI_CHECK_LANES   how many groups run at once (default 1, one after another; 2 on a machine with room to spare)
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
@@ -83,11 +83,12 @@ const HEIGHT = 900;
 const PAGE_CONCURRENCY = 4;
 /**
  * How many groups run at once (`W-84`). A group shares nothing with another but the browser, each in contexts of its
- * own, and prints only when it ends, so lanes shorten the wall time without mixing anyone's lines: one after another
- * they took about 39 of the Deploy job's 55 minutes on 2026-12-05 (run 47475982151). Two lanes, because the pages and
- * contrast groups already open four tabs each and GitHub's runner has four cores.
+ * own, and prints only when it ends, so lanes never mix anyone's lines. One by default: on the owner's PC two lanes
+ * ran the whole gate in 792 s against about 1,370 s, but on GitHub's four-core runner they slowed every group by half
+ * or more (pages 992 to 1,482 s, contrast 732 to 1,200 s), saved about eight minutes, and three checks that wait for
+ * the page to settle ran out of time (run 47520478351, 2026-12-05). `UI_CHECK_LANES=2` on a machine with room to spare.
  */
-const LANES = wholeFrom(process.env.UI_CHECK_LANES) ?? 2;
+const LANES = wholeFrom(process.env.UI_CHECK_LANES) ?? 1;
 const NAVIGATION_TIMEOUT_MS = 90_000;
 const FOCUS_TIMEOUT_MS = 3_000;
 /** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
