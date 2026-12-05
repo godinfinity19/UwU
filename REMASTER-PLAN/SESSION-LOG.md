@@ -13126,3 +13126,146 @@ entries:
     evidence: >-
       lib/text.test.ts, four new tests red before the function and green after; ISSUES section 3, the graph trap.
 ```
+
+## 2026-12-05 · claude/storyx · The owner's eleven points on the Long to Shorts page
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A draft made public later is found by asking YouTube again about a watched source's waiting videos, on a
+      schedule that thins out with the video's age, instead of re-reading the channel's list.
+    why: >-
+      A video first seen as a draft was kept as not public and the source list never described a kept video again,
+      so it was never given a job (BUG-44). videos.list takes fifty ids for one quota unit, and a video goes public
+      mostly in its first hours, so every 15 minutes on its first day, hourly in its first week and twice a day after
+      covers the likely moments at a small cost; five sources a minute keeps one organisation from taking the lane.
+    evidence: >-
+      292c4ae; sources.test.ts and watch.test.ts; ISSUES CL-152.
+  - kind: decision
+    what: >-
+      Full HD 1080 is a third quality a run may ask for (fhd), and the control plane ships before the media service.
+    why: >-
+      The owner asked for it (point 9); it is the lightest download and the shortest wait while every clip stays
+      1080 by 1920. A service older than 0.6.0 reads fhd as unknown and fetches 4K, so shipping the dashboard first
+      breaks nothing; it only runs slower until the install.
+    evidence: >-
+      0207871; addons/media/uwu_media/kinds/clips.py; ISSUES CL-156.
+  - kind: decision
+    what: >-
+      Rubik replaces IBM Plex Sans Arabic as the one face for both scripts, under the same variable and weights.
+    why: >-
+      The owner asked for soft faces in English and Arabic; Rubik draws both as one family, so a mixed line keeps one
+      colour and height, and keeping the variable name meant no call site changed.
+    evidence: >-
+      b1af67d; DECISIONS ADR-147.
+  - kind: rejected
+    what: >-
+      Two faces, a soft Latin beside a soft Arabic.
+    why: >-
+      A line that mixes the scripts would change colour and x-height mid-sentence, and two families cost two
+      downloads.
+    evidence: >-
+      DECISIONS ADR-147, alternatives.
+  - kind: decision
+    what: >-
+      Descriptions, hooks and destination lines hold three words; more words are sent back to be rewritten, never cut.
+    why: >-
+      The owner's point 5 and his later yes for the destination lines. A cut sentence reads broken in front of a
+      viewer, and a provider's schema enforces no length, so the code holds the rule and tells the model.
+    evidence: >-
+      9aa7b55, 949b7d0; guard.ts, hook-fit.ts and their tests; ISSUES CL-155.
+  - kind: decision
+    what: >-
+      History became cards that carry their state on their edge and the route of their clips, and the three figure
+      cards became an Insights tab with a 30-day chart.
+    why: >-
+      The owner read badges, pills and three numbers as slop and asked for the figures gone and a professional graph;
+      the edge says where a video stands without a word on every row, while a dot and a word stay for those who do not
+      see colour.
+    evidence: >-
+      ec013b9, 62bd9da; history-model.test.ts, insights-model.test.ts; DECISIONS ADR-148.
+  - kind: rejected
+    what: >-
+      A page-wide Clips or Stories mode over the channel's videos.
+    why: >-
+      One more mode to remember, on an area the owner called very complicated; the format belongs to the video, so
+      each card offers both.
+    evidence: >-
+      0c35a06; channel-videos.tsx.
+  - kind: decision
+    what: >-
+      A window opened from another takes its place with Back, and a click outside closes them all.
+    why: >-
+      The owner's point 10. Two stacked windows meant two veils and two closes; a stack that replaces keeps the first
+      window as it was, hidden and inert, so Back returns to the person's place.
+    evidence: >-
+      70d8b39; window-stack.test.ts; DECISIONS ADR-149.
+  - kind: decision
+    what: >-
+      The Automation tab's controls read the automation once and hand the list beside them what they read.
+    why: >-
+      Two reads could disagree, a switch saying on beside a list from before; the callback is held in a ref so an
+      inline function causes no second read.
+    evidence: >-
+      0c35a06; full-storyx.tsx useTellHeard.
+  - kind: decision
+    what: >-
+      The cinematic cover (point 6) was not built this round; the plan and the decisions it needs went to the
+      register and the owner.
+    why: >-
+      Keeping a cover with its clip changes the one n8n workflow, which he is told about before it changes; a
+      generated background costs per picture on the customer's key and sends a face to be generated, which needs a
+      privacy sentence; Instagram takes a picture only from a public address. The 540-pixel poster at one second the
+      service already draws is not a cover.
+    evidence: >-
+      ISSUES PRD-32, PRD-33, W-151; docs/research/clip-covers.md.
+  - kind: measurement
+    what: >-
+      Media 0.6.0 could not be installed on customer zero, the SSH door timed out twice while the tunnel answered 200.
+    why: >-
+      The firewall admits the owner's home address only and it changed again; the install and its check go together,
+      so it waits for his step rather than being half done.
+    evidence: >-
+      ssh with ConnectTimeout 15 and 30, both Connection timed out; curl healthz 200; ISSUES INF-37.
+  - kind: decision
+    what: >-
+      INF-20 was closed by what happened on 2026-11-28, not by new work.
+    why: >-
+      Its closing condition was the server reporting 0.3.1; 0.5.0, installed that day, carries the same fix, so the
+      row had been true-closed for a week.
+    evidence: >-
+      git merge-base --is-ancestor df9217d 6bf4ea0; ISSUES CL-157.
+  - kind: measurement
+    what: >-
+      Insights counts only the runs the page loaded, the organisation's newest 200.
+    why: >-
+      An aggregate drawn from a loaded page undercounts once there are more rows than the page holds, and the chart
+      would say nothing; it is registered rather than hidden.
+    evidence: >-
+      app/src/lib/workspace/load.ts LIMITS.runs 200; insights-model.ts insightsOf; ISSUES W-152.
+  - kind: mistake
+    what: >-
+      Ran check-dead-classes without --no-build while the design preview's next dev ran from the same folder.
+    why: >-
+      The script builds into app/.next by default, and the preview then answered HTTP 500 until it was restarted.
+    evidence: >-
+      scripts/check-dead-classes.mjs BUILD_CMD; ISSUES ME-199 and the section 3 trap.
+  - kind: deviation
+    what: >-
+      The memory files were written once, after twelve code commits, and four commit subjects named ids before their
+      rows existed (BUG-44, ADR-147, ADR-148, ADR-149).
+    why: >-
+      The owner asked for everything to be finished and then committed and deployed, so the records were written in
+      one pass; but an id in a commit subject is a claim a parallel session cannot see, which ADR-047 exists to
+      prevent. The lesson went to ROADMAP.
+    evidence: >-
+      git log origin/main..HEAD; memory-check failing ISSUES and CHANGELOG as 12 commits behind before this pass.
+  - kind: measurement
+    what: >-
+      The register's counts after this pass are 67 open and 156 closed, with 120 weak and 190 written lessons.
+    why: >-
+      memory-check derives them from the rows, and the header must match.
+    evidence: >-
+      node scripts/memory-check.mjs on this branch.
+```

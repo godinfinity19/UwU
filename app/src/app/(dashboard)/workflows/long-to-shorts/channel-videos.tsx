@@ -24,7 +24,7 @@ import type { ProcessRequest } from './add-content';
 import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, watchLink, type ChannelFilter, type NotMadeWhy } from './channel-model';
 
 /**
- * ── The channel's videos: a tab of their own (the owner's critiques of 2026-11-29 and 2026-12-05) ──
+ * ── The channel's videos: a tab of their own (the owner's critiques of 2026-11-29 and 2026-12-04) ──
  *
  * Every video of the channel full automation watches (or the one chosen), newest first, fifty at a time, as a grid of
  * cards the way a video site lays out a channel: the picture with its length on it and a "New" mark on each one that

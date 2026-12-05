@@ -27,9 +27,15 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            the pages follow the owner's Miro board (ADR-113, ADR-114): runs/ is Processing
                            (counts, filters, rows with a stage over one thin track); workflows/ is the list of
                            workflows, one row each; workflows/long-to-shorts/ is that workflow's own page (a
-                           band, five tabs, the setup window in five steps, the started state, History with a
-                           window per video, the channel's videos fifty at a time in channel-videos.tsx over
-                           lib/automation/channel-page.ts and /api/channel-videos/[video]/picture;
+                           band, six tabs (add, channel, automation, history, insights, settings), the setup
+                           window in five steps, the started state, History with a card per video that says where
+                           it stands and where its clips went (history.tsx over history-model.ts, ADR-148) and a
+                           window per video, Insights' 30-day chart (insights.tsx over insights-model.ts), the
+                           Automation tab as a panel per automation (other-tabs.tsx, panel-head.tsx), the
+                           channel's videos as a grid of cards fifty at a time in channel-videos.tsx over
+                           lib/automation/channel-page.ts and /api/channel-videos/[video]/picture; a draft made
+                           public is asked about again by the minute's watch (lib/automation/watch.ts,
+                           sources.ts, BUG-44);
                            one pipeline for a pasted link and full automation (ADR-143): a job of the loop or
                            of a pasted link (migration 0029), the clips branch in lib/automation/clips-steps.ts
                            (words by clip-words.ts, requests by compose-clip.ts, drafts in clip-drafts.ts),
@@ -138,7 +144,8 @@ holds the two files to it.
 | `runs/processing.ts` (ADR-113) | the Processing page's rules: its five counts (today in Cairo's calendar), the rows a filter keeps and their order, a row's elapsed time, and what a run is (clips, server check, other) | pure, clock-free; `processing.test.ts` |
 | `templates/content-repost/stages.ts` (ADR-113) | the eight stages of a clips run, and `isClipsProgress` (a clips run is told from a server check by its first stage) | client-safe; its test reads the media service's own `STAGES` |
 | `publishing/platforms.ts` · `publishing/scopes.ts` (ADR-113) | the platforms the Publishing page shows, built or soon, held to the tree like the engine registry; how a platform stands from its accounts; the six Meta permissions in the reader's words | client-safe; `scopes.test.ts` holds the words to `META_SCOPES` |
-| `dialog-stack.ts` (ADR-113) | the dialogs open on a page, in order: only the one on top answers Escape and holds Tab (`useDialog`) | pure; a clip's player and the publish window open over a video's details |
+| `dialog-stack.ts` (ADR-113) | the dialogs open on a page, in order: only the one on top answers Escape and holds Tab (`useDialog`) | pure; a clip's player and the publish window open from a video's details |
+| `window-stack.ts` (ADR-149) | the page's ordered list of open windows: a window opened from another takes its place (the first waits hidden and `inert`), Back and Escape return to it, the close and a click outside close them all, one veil for the stack | pure, `window-stack.test.ts`; `Modal` reads its place on its first render, and focus returns to the opener once the window under it is drawn (`giveBack`) |
 | `tab-stops.ts` (ADR-122) | where Tab stops in a dialog (a group of radios once) and where it turns round: the first stop when none stands after focus, the last when none stands before going backwards | pure; `useDialog` reads the panel (shown, in the tab order, not `inert`) and asks it; the UI gate walks Tab past both ends of every modal dialog |
 | `app/(dashboard)/workflows/publish/*-model.ts` · `cover-shelf.ts` · `publication-words.ts` · `post-words.ts` (ADR-122) | the publish window's rules, apart from its drawing: what each platform is given of the clip's one cover and why (`cover-model`), a clip's covers kept by run and number while the page lives (`cover-shelf`), one request for each account with its own platform's options, how the sending went and one press at a time (`send-model`), how a publication stands in the product's words wherever it is named (`publication-words`), the line a viewer reads first on each platform (`post-words`) | pure and client-safe; `app/(dashboard)/runs/publishing-feed.ts` orders the Processing page's publishing list from the same rows |
 | `app/(dashboard)/workflows/clip-video.tsx` · `clip-video-model.ts` (ADR-134) | a clip played by the product's own controls, the clip's player and the publish window's preview alike: play and pause in the middle of the picture, the sound in its top corner, and under it the page's own range input (a second a step, its place in words for a screen reader) and its clock, left to right in both languages; the model holds the play button's face and the spoken place | client; never a video's `controls` (inside them Chrome keeps every key, so Escape never reached the window, `BUG-41`); `clip-video-model.test.ts`; the UI gate fails a Tab press the page does not hear |
