@@ -47,7 +47,7 @@ grant usage on schema auth to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 
 create schema storage;
-create table storage.buckets (id text primary key, name text, public boolean);
+create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 
 -- Supabase's default privileges on public: every new table, sequence and
 -- function is granted to the three API roles; row-level security is what narrows it.

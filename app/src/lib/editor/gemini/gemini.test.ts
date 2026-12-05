@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { editorModelKey } from '@/lib/env';
 
 import type { EditorAsk } from '../port';
 import { isGeminiAddress } from './files';
 import { geminiError, type Fetch } from './interactions';
-import { checkGeminiKey, geminiEditor, geminiKeyShape } from './model';
+import { geminiEditor } from './model';
 import { GEMINI_MODELS } from './models';
 
 // made up, and built from pieces: the secret gate reads a longer, random-looking literal as a real key
@@ -143,6 +145,76 @@ describe('gemini adapter: one ask', () => {
   });
 });
 
+describe('gemini adapter: a picture to look at, and a picture painted (ADR-151)', () => {
+  const FRAME = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const PAINTED = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 9, 9, 9, 9]);
+  const base64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64');
+  const painted = (bytes: Uint8Array, model = 'gemini-nano-banana-2.1'): Response =>
+    json({ id: 'v1_p', model, status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: 'Here is your cover' }, { type: 'image', mime_type: 'image/jpeg', data: base64(bytes) }] }] });
+  const PAINT = { instructions: 'paint the cover', parts: [{ kind: 'picture' as const, bytes: FRAME, type: 'image/jpeg' as const }], aspect: '9:16' as const };
+
+  it('looks at a picture inline: nothing is uploaded and nothing is left with Google', async () => {
+    const net = scriptedFetch([answer({ smiling: true })]);
+    const result = await geminiEditor(KEY, net).ask({ ...ASK, parts: [{ kind: 'text', text: 'is the speaker smiling?' }, { kind: 'picture', bytes: FRAME, type: 'image/jpeg' }] });
+    expect(result.ok ? result.value.json : null).toEqual({ smiling: true });
+    expect(net.calls.map((call) => new URL(call.url).pathname)).toEqual(['/v1beta/interactions']);
+    expect(sentBody(net.calls[0]).input).toEqual([
+      { type: 'text', text: 'is the speaker smiling?' },
+      { type: 'image', data: base64(FRAME), mime_type: 'image/jpeg' },
+    ]);
+  });
+
+  it('paints from the frame: the instructions first, a JPEG at 9:16 and 1K, nothing stored, read by its first bytes', async () => {
+    const net = scriptedFetch([painted(PAINTED)]);
+    const model = geminiEditor(KEY, net);
+    const result = await model.paint?.(PAINT);
+    expect(result?.ok ? { type: result.value.type, model: result.value.model, bytes: [...result.value.bytes] } : result).toEqual({ type: 'image/jpeg', model: 'gemini-nano-banana-2.1', bytes: [...PAINTED] });
+    const call = net.calls[0];
+    expect(call?.url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
+    expect(call?.url).not.toContain(KEY);
+    expect(call?.headers['x-goog-api-key']).toBe(KEY);
+    expect(sentBody(call)).toEqual({
+      model: 'gemini-nano-banana-2.1',
+      input: [{ type: 'text', text: 'paint the cover' }, { type: 'image', data: base64(FRAME), mime_type: 'image/jpeg' }],
+      response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: '9:16', image_size: '1K' },
+      store: false,
+    });
+  });
+
+  it('refuses an answer that holds no picture, or bytes that are not one', async () => {
+    const words = json({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'I cannot draw that' }] }] });
+    for (const response of [words, painted(new TextEncoder().encode('<html>not a picture</html>'))]) {
+      const result = await geminiEditor(KEY, scriptedFetch([response])).paint?.(PAINT);
+      expect(result?.ok ? null : result?.error.kind).toBe('malformed');
+    }
+  });
+
+  it('reads a picture Google\'s policy stopped as blocked, whether it said so as a refusal or inside the interaction', async () => {
+    const stopped = json({ status: 'failed', error: { code: 'image_safety', message: 'stopped' } });
+    for (const response of [refusal('image_prohibited_content', 400), stopped]) {
+      const result = await geminiEditor(KEY, scriptedFetch([response])).paint?.(PAINT);
+      expect(result?.ok ? null : result?.error.kind).toBe('blocked');
+    }
+  });
+
+  it('asks once more when Google could not answer for a passing reason, and never a third time', async () => {
+    const once = scriptedFetch([refusal('service_unavailable', 503), painted(PAINTED)]);
+    expect((await geminiEditor(KEY, once).paint?.(PAINT))?.ok).toBe(true);
+    expect(once.waits).toEqual([1_500]);
+    const twice = scriptedFetch([refusal('service_unavailable', 503), refusal('service_unavailable', 503)]);
+    const result = await geminiEditor(KEY, twice).paint?.(PAINT);
+    expect(result?.ok ? null : result?.error.kind).toBe('unavailable');
+    expect(twice.calls).toHaveLength(2);
+  });
+
+  it('never puts a clip in front of the painter, and sends nothing when one is handed to it', async () => {
+    const net = scriptedFetch([]);
+    const result = await geminiEditor(KEY, net).paint?.({ ...PAINT, parts: [{ kind: 'clip', bytes: new Uint8Array([1, 2]) }] });
+    expect(result?.ok ? null : result?.error.kind).toBe('rejected');
+    expect(net.calls).toEqual([]);
+  });
+});
+
 describe('gemini adapter: when Google does not answer', () => {
   it('passes over a model the key may not use, for the next one of its role', async () => {
     const net = scriptedFetch([refusal('permission_denied', 403), answer({ ok: true })]);
@@ -210,23 +282,24 @@ describe('geminiError', () => {
   });
 });
 
-describe('a key, checked and shaped', () => {
-  it('says a key works when Google answers with it, and why when it does not', async () => {
-    expect(await checkGeminiKey(KEY, scriptedFetch([answer({ ok: true })]))).toBeNull();
-    expect((await checkGeminiKey(KEY, scriptedFetch([refusal('authentication', 401)])))?.kind).toBe('unauthorized');
+describe('the platform\'s key, and Google\'s host', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
-  it('sends nothing of a customer with the check', async () => {
-    const net = scriptedFetch([answer({ ok: true })]);
-    await checkGeminiKey(KEY, net);
-    expect(sentBody(net.calls[0])).toMatchObject({ store: false, input: [{ type: 'text', text: 'ok?' }] });
+  it('reads the platform\'s key as Google hands one out, and nothing with a space or a line in it (ADR-150)', () => {
+    vi.stubEnv('EDITOR_GEMINI_KEY', `  ${KEY}  `);
+    expect(editorModelKey()).toBe(KEY);
+    for (const value of ['', 'short', `${KEY}\r\nx-injected: 1`, `${KEY} extra`]) {
+      vi.stubEnv('EDITOR_GEMINI_KEY', value);
+      expect(editorModelKey(), JSON.stringify(value)).toBeNull();
+    }
   });
 
-  it('takes a key as Google hands one out, and nothing with a space or a line in it', () => {
-    expect(geminiKeyShape.safeParse(`  ${KEY}  `).success).toBe(true);
-    expect(geminiKeyShape.safeParse('short').success).toBe(false);
-    expect(geminiKeyShape.safeParse(`${KEY}\r\nx-injected: 1`).success).toBe(false);
-    expect(geminiKeyShape.safeParse(`${KEY} extra`).success).toBe(false);
+  it('never reads Google\'s own name for a key, which a developer\'s tools sign in with', () => {
+    vi.stubEnv('EDITOR_GEMINI_KEY', '');
+    vi.stubEnv('GEMINI_API_KEY', KEY);
+    expect(editorModelKey()).toBeNull();
   });
 
   it('knows Google\'s own host from every other', () => {

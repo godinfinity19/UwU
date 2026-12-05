@@ -45,7 +45,12 @@ import { YouTubeAgreement } from './youtube-panel';
  * step, in the window's preview.
  */
 
-const COVER_WORDS: Record<CoverPick['mode'], MessageKey> = { auto: 'pub.f.cover.auto', frame: 'pub.f.cover.frame', upload: 'pub.f.cover.upload' };
+const COVER_WORDS: Record<CoverPick['mode'], MessageKey> = {
+  auto: 'pub.f.cover.auto',
+  frame: 'pub.f.cover.frame',
+  upload: 'pub.f.cover.upload',
+  cinematic: 'pub.f.cover.cinematic',
+};
 
 export function Fact({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center gap-1 rounded-full border border-ink-150 bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-700">{children}</span>;

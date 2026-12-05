@@ -1,14 +1,14 @@
 /**
- * ── The editor's seat: what any model that writes for the product must do (ADR-137) ──
+ * ── The editor's seat: what any model that writes for the product must do (ADR-137, ADR-150, ADR-151) ──
  *
- * The editor is the model that reads or hears a clip and writes its words. The room it works in (its principles,
- * each platform's rules, the checks on what it wrote: this folder) knows nothing of who sits in the seat. A provider
- * is an adapter of this port: Gemini today, with the customer's own key (`gemini/`), the product's own model when it
- * is served (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`). Putting another model in the seat is one adapter and one line of
- * the router (`router.ts`); nothing in the room changes.
+ * The editor is the model that reads or hears a clip and writes its words, and paints a clip's cover when asked. The
+ * room it works in (its principles, each platform's rules, the checks on what it wrote: this folder) knows nothing of
+ * who sits in the seat. A provider is an adapter of this port: Gemini today, on the platform's own key (`gemini/`), the
+ * product's own model when it is served (`REMASTER-PLAN/MODEL-PROGRAM.ar.md`). Putting another model in the seat is one
+ * adapter and one line of the router (`router.ts`); nothing in the room changes.
  *
- * The seat has one move: read what is put in front of it, follow the instructions, answer in the shape asked for.
- * It never throws: an answer or a reason. Types only, no import: every side of the room reads it.
+ * The seat has two moves: read what is put in front of it and answer in the shape asked for, and, where it can, paint
+ * a picture from one. It never throws: an answer or a reason. Types only, no import: every side of the room reads it.
  */
 
 /** Who can sit in the seat. `own` joins this list on the day the product's own model answers. */
@@ -21,8 +21,14 @@ export type EditorProvider = (typeof EDITOR_PROVIDERS)[number];
  */
 export type EditorRole = 'write' | 'review';
 
-/** One thing put in front of the model: words, or a clip it watches and hears (an MP4, held whole). */
-export type EditorPart = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'clip'; readonly bytes: Uint8Array };
+/** The pictures the seat looks at and paints: what a browser draws and every platform takes. */
+export type PictureType = 'image/jpeg' | 'image/png';
+
+/** One thing put in front of the model: words, a clip it watches and hears (an MP4, held whole), or a picture it looks at. */
+export type EditorPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'clip'; readonly bytes: Uint8Array }
+  | { readonly kind: 'picture'; readonly bytes: Uint8Array; readonly type: PictureType };
 
 /** The shape an answer must have, as JSON Schema. Lengths are never left to it: the room checks them itself. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -69,12 +75,27 @@ export function editorFail<T>(error: EditorError): EditorResult<T> {
   return { ok: false, error };
 }
 
+/**
+ * A picture the seat is asked to paint (ADR-151): the instructions, the picture or pictures it paints from, and the
+ * picture's shape. Its size is the provider's to choose: the adapter names the one it paints at, and why.
+ */
+export type PaintAsk = {
+  readonly instructions: string;
+  readonly parts: readonly EditorPart[];
+  readonly aspect: '9:16';
+};
+
+/** What the seat painted: the picture, by its first bytes, and which of the provider's models painted it. */
+export type Painted = { readonly bytes: Uint8Array; readonly type: PictureType; readonly model: string };
+
 /** A model in the seat. */
 export interface EditorModel {
   readonly provider: EditorProvider;
   /** whether it takes a clip to watch and hear; one that does not is given the clip's words instead */
   readonly hears: boolean;
   ask(ask: EditorAsk): Promise<EditorResult<EditorAnswer>>;
+  /** a picture painted from the ones put in front of it; a seat that cannot paint has none, and a cover is the person's */
+  paint?(ask: PaintAsk): Promise<EditorResult<Painted>>;
 }
 
 /**

@@ -56,6 +56,25 @@ export async function coverFromFile(file: File): Promise<Blob | null> {
   }
 }
 
+/**
+ * The cinematic cover the editor painted (ADR-151), handed back as a data address, made a JPEG small enough to send
+ * like any other cover; null when it is not a picture this page can draw.
+ */
+export async function coverFromPainted(address: string): Promise<Blob | null> {
+  const shape = /^data:(image\/(?:jpeg|png));base64,/.exec(address);
+  if (!shape) return null;
+  try {
+    // read here, never fetched: the page's CSP lets `fetch` reach its own origin alone, and a data address is not it
+    const bytes = Uint8Array.from(atob(address.slice(shape[0].length)), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: shape[1] }));
+    const canvas = drawn(bitmap, bitmap.width, bitmap.height);
+    bitmap.close();
+    return await fitted(canvas);
+  } catch {
+    return null;
+  }
+}
+
 /** The frame a video shows now, made small enough to send; null before it shows one. */
 export function coverFromVideo(video: HTMLVideoElement): Promise<Blob | null> {
   if (video.videoWidth === 0 || video.videoHeight === 0) return Promise.resolve(null);

@@ -29,7 +29,7 @@ import { ClipWent, DraftNote, draftAccountsOf, useRunPublishing, type RunPublish
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';
 import { PublishStories, storyClipOf } from './clips-stories';
-import { useObjectUrl } from './publish/cover';
+import { useObjectUrl } from './publish/object-url';
 import { useClipCovers } from './publish/cover-shelf';
 import { PublishDialog } from './publish/publish-dialog';
 import type { StepId } from './publish/stepper';

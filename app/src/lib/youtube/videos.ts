@@ -21,7 +21,8 @@ import { CHANNEL_ID, VIDEO_ID } from './ids';
  *     upload host, its address in `Location`), then the clip's bytes in one request at their declared length;
  *     a vertical clip of 3 minutes or less is a Short by itself (there is no flag);
  *   · where a video stands: `videos.list` `part=status` (`uploadStatus`: uploaded, processed, failed, rejected,
- *     deleted).
+ *     deleted);
+ *   · its thumbnail: `thumbnails.set`, the picture's bytes, once the video is processed (read 2026-12-05, ADR-151).
  * Nothing here schedules or deletes a video: `videos.delete` needs a broader scope than the sign-in asks for, so a
  * video for later is held by the control plane and uploaded at its time (ADR-129, BUG-38).
  * Since 2026-11-02 an unreviewed project's uploads are no longer kept private (the API's revision history), and
@@ -220,6 +221,35 @@ export async function youtubeProgress(videoId: string, token: string): Promise<P
   const answer = await platformCall({ url: `${YOUTUBE_API}/videos?part=status&id=${videoId}`, method: 'GET', headers: bearer(token) }, videoAnswer, googleErrorOf);
   if (!answer.ok) return answer;
   return platformOk(youtubeStateOf(answer.value.items?.[0]?.status));
+}
+
+const THUMBNAIL_SET = 'https://www.googleapis.com/upload/youtube/v3/thumbnails/set';
+const THUMBNAIL_TIMEOUT_MS = 30_000;
+const thumbnailAnswer = z.object({ items: z.array(z.object({}).passthrough()).max(5).optional() });
+
+/**
+ * A video's thumbnail set to a picture (`thumbnails.set`, ADR-151): the picture's own bytes, posted to Google's upload
+ * host under the `youtube.upload` scope the sign-in already asks for. YouTube's page asks a Short's thumbnail to be
+ * set only once the video is processed, so the channel calls this then. A 403 is YouTube's word that this channel may
+ * not set one (an unverified channel, or one YouTube has not opened Shorts thumbnails to): the video keeps the frame
+ * YouTube chose. 50 units of the project's daily quota.
+ */
+export async function setYouTubeThumbnail(videoId: string, token: string, picture: Uint8Array, type: 'image/jpeg' | 'image/png'): Promise<PlatformResult<null>> {
+  if (!VIDEO_ID.test(videoId)) return platformFail({ kind: 'malformed', detail: 'A video id was not one.' });
+  let res: Response;
+  try {
+    res = await fetch(`${THUMBNAIL_SET}?videoId=${videoId}`, {
+      method: 'POST',
+      headers: { ...bearer(token), accept: 'application/json', 'content-type': type },
+      body: picture,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(THUMBNAIL_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return platformFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' });
+  }
+  const answer = await platformAnswer(res, thumbnailAnswer, googleErrorOf);
+  return answer.ok ? platformOk(null) : answer;
 }
 
 /** A video's address on YouTube; a vertical clip opens as a Short from it. */

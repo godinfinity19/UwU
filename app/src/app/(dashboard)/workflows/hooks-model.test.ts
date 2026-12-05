@@ -51,7 +51,7 @@ describe('writeHooks', () => {
   });
 
   it('gives the plain line at once for a refusal that waiting will not change', async () => {
-    const { ask, asked } = scripted({ 1: [fail('editor.err.key')], 2: [fail('editor.err.billing')] });
+    const { ask, asked } = scripted({ 1: [fail('editor.err.notReady')], 2: [fail('editor.err.blocked')] });
     const waits: number[] = [];
     const written = await writeHooks([1, 2], ask, async (ms) => void waits.push(ms));
     expect(asked).toEqual([1, 2]);

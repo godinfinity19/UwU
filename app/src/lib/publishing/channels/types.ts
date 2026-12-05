@@ -41,8 +41,18 @@ export type Clip = {
   readonly seconds: number | null;
 };
 
-/** Cover images the page made (a frame of the clip, or a picture the person picked): the Reel's, each version's, and the Pin's. */
-export type Covers = { readonly main: Uint8Array | null; readonly versions: readonly (Uint8Array | null)[]; readonly pinterest: Uint8Array | null };
+/**
+ * Cover images the page made (a frame of the clip, a picture the person picked, or the cinematic cover the editor
+ * painted, ADR-151): the Reel's, each version's, the Pin's, and the two a platform takes after the send, Instagram's
+ * and YouTube's, which wait as kept covers (`kept-covers.ts`).
+ */
+export type Covers = {
+  readonly main: Uint8Array | null;
+  readonly versions: readonly (Uint8Array | null)[];
+  readonly pinterest: Uint8Array | null;
+  readonly instagram?: Uint8Array | null;
+  readonly youtube?: Uint8Array | null;
+};
 
 /** What one clip is sent with: each platform's own fields, one time for all, and the covers. */
 export type Delivery = {
@@ -77,7 +87,7 @@ export type SettledIds = {
 export type Settle = (status: PublicationStatus, key: MessageKey | null, ids?: SettledIds) => Promise<PublishOutcome>;
 
 /** What a send works with: the organisation, the account and a token it can be used with now, the clip, its row. */
-export type SendStep = { readonly orgId: string; readonly account: ReachableAccount; readonly clip: Clip; readonly settle: Settle };
+export type SendStep = { readonly orgId: string; readonly account: ReachableAccount; readonly clip: Clip; readonly publicationId: string; readonly settle: Settle };
 
 /** A delivery's options for one platform, ready to be claimed and sent. */
 export type Prepared = {
@@ -85,6 +95,8 @@ export type Prepared = {
   readonly words: string;
   /** what was chosen, kept on the row under the platform's own name */
   readonly keep: Readonly<Record<string, unknown>>;
+  /** a cover the platform takes after the send, kept once the publication is claimed (ADR-151) */
+  readonly cover?: Uint8Array | null;
   /** the clip sent now, or, on a platform that holds a clip for a time, held there until `at` */
   readonly send: (step: SendStep, at: number | null) => Promise<PublishOutcome>;
 };

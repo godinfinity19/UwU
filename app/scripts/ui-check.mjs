@@ -52,6 +52,7 @@
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
  *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets — run one group
+ *   UI_CHECK_LANES   how many groups run at once (default 2; 1 runs them one after another)
  *   UI_CHECK_WIDTHS  the page widths, comma-separated (default 1440,1024,768,390);
  *                    dialogs and menus use the first
  *   UI_CHECK_BUILD   the build id the fake server-action answers carry
@@ -80,6 +81,13 @@ const LOCALES = /** @type {const} */ (['en', 'ar']);
 const WIDTHS = widthsFrom(process.env.UI_CHECK_WIDTHS) ?? [1440, 1024, 768, 390];
 const HEIGHT = 900;
 const PAGE_CONCURRENCY = 4;
+/**
+ * How many groups run at once (`W-84`). A group shares nothing with another but the browser, each in contexts of its
+ * own, and prints only when it ends, so lanes shorten the wall time without mixing anyone's lines: one after another
+ * they took about 39 of the Deploy job's 55 minutes on 2026-12-05 (run 47475982151). Two lanes, because the pages and
+ * contrast groups already open four tabs each and GitHub's runner has four cores.
+ */
+const LANES = wholeFrom(process.env.UI_CHECK_LANES) ?? 2;
 const NAVIGATION_TIMEOUT_MS = 90_000;
 const FOCUS_TIMEOUT_MS = 3_000;
 /** How long a hold (`HoldButton`, 1.2 s to fill) is kept down at most for its window to move on: the fill, then the covers drawn before the sending shows. */
@@ -165,6 +173,14 @@ function widthsFrom(raw) {
     throw new Error(`UI_CHECK_WIDTHS must be whole pixel widths between 280 and 3840, comma-separated — got "${raw}"`);
   }
   return widths;
+}
+
+/** `"3"` → `3`; anything but a whole number from 1 to 8 is refused aloud, like the widths. @param {string | undefined} raw */
+function wholeFrom(raw) {
+  if (!raw) return null;
+  const lanes = Number(raw.trim());
+  if (!Number.isInteger(lanes) || lanes < 1 || lanes > 8) throw new Error(`UI_CHECK_LANES must be a whole number from 1 to 8 — got "${raw}"`);
+  return lanes;
 }
 
 // ── what to look at ─────────────────────────────────────────────────────────
@@ -272,6 +288,12 @@ const PUBLISH_FACES = [
     inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.frame'), { name: label(l, 'pub.cover.custom'), expanded: false }],
   },
   { face: 'a picture as the cover', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.upload')] },
+  // the cinematic cover (ADR-151): its panel before anything is asked, then once the fixture's writer has painted it
+  { face: 'a cinematic cover, not made yet', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.cinematic')] },
+  {
+    face: 'a cinematic cover, made',
+    inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), coverWay(l, 'pub.cover.mode.cinematic'), { name: label(l, 'pub.cover.cine.make'), exact: true }],
+  },
   { face: 'the last step', inside: (/** @type {'en' | 'ar'} */ l) => [nextStep(l), nextStep(l)] },
   // a TikTok draft names where its words and cover are chosen, and how the creator finishes it (ADR-126)
   { face: 'the last step, with a TikTok draft', inside: (/** @type {'en' | 'ar'} */ l) => [...tiktokDraft(l), nextStep(l), nextStep(l)] },
@@ -1644,7 +1666,8 @@ async function checkSheets(browser) {
 
 // ── run ─────────────────────────────────────────────────────────────────────
 
-const GROUPS = { pages: checkPages, contrast: checkContrast, motion: checkMotion, wide: checkWide, dialogs: checkDialogs, menus: checkMenus, sheets: checkSheets };
+/** Longest first (pages about 990 s on a runner, contrast 730, dialogs 475, the rest under 110), so the lanes end together. */
+const GROUPS = { pages: checkPages, contrast: checkContrast, dialogs: checkDialogs, motion: checkMotion, wide: checkWide, menus: checkMenus, sheets: checkSheets };
 
 /**
  * On GitHub's runners every group's findings are repeated as a job annotation.
@@ -1713,22 +1736,31 @@ async function main() {
   let failed = 0;
   /** @type {string[]} */
   const summary = [];
-  try {
-    for (const [, run] of chosen) {
+  const queue = [...chosen];
+  // Each lane takes the next group when its own ends; a group's lines are printed whole, when it ends.
+  const lane = async () => {
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const started = Date.now();
-      const { name, count, failures } = await run(browser);
+      const { name, count, failures } = await next[1](browser);
       const seconds = ((Date.now() - started) / 1000).toFixed(0);
       const line = `${failures.length === 0 ? '✔' : '✘'} ${name}: ${count} checked in ${seconds}s, ${failures.length} finding(s)`;
-      console.log(line);
-      for (const failure of failures) console.log(`    ${failure}`);
+      console.log([line, ...failures.map((failure) => `    ${failure}`)].join('\n'));
       annotate('error', `UI check · ${name}`, failures);
       summary.push(line);
       failed += failures.length;
     }
+  };
+  /** @type {PromiseSettledResult<void>[]} */
+  let lanes;
+  try {
+    // settled, not raced: a group that throws leaves the other lane to finish and print before the browser closes
+    lanes = await Promise.allSettled(Array.from({ length: Math.min(LANES, chosen.length) }, lane));
   } finally {
     await browser.close();
   }
   annotate('notice', 'UI check', summary);
+  const stopped = lanes.find((result) => result.status === 'rejected');
+  if (stopped) throw stopped.reason;
   if (failed > 0) process.exitCode = 1;
 }
 

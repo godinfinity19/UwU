@@ -31,3 +31,22 @@
 - **TikTok takes no picture.** Its cover is a frame of the video: the designed cover reaches TikTok only as a frame laid
   in the clip (way 2 above), or TikTok keeps choosing a moment as today.
 - A cover failing never stops a publication: the clip goes out with the platform's own choice, and the page says why.
+
+## What was decided (2026-12-05, ADR-151)
+
+The owner chose a painted scene over a graded frame, and refused Instagram's cover as a moment of the clip ("it shows in
+the first second"). So:
+
+- **The picture is painted by Gemini on the control plane, from the frame where the person smiles**, and compared with
+  that frame by a second reader before it is handed back. It carries no words: the platforms lay theirs on the top and
+  the bottom, and an image model's letters come out wrong. Nothing changes on the customer's server or in n8n.
+- **Instagram takes it by way 1:** an address of our own storage signed for 6 hours (a private bucket, `covers`), JPEG
+  only, passed as `cover_url` on the container. The clip itself still never goes through a public address.
+- **YouTube takes it by `thumbnails.set`** once the Short is processed, before the publication is called published; a
+  refusal (403 for a channel that may not set custom thumbnails) is logged and the video keeps YouTube's cover
+  (ISSUES `W-157`). Read again on 2026-12-05 (*Method: thumbnails.set*, `developers.google.com/youtube/data/reference/rest/v3/thumbnails/set`,
+  last updated 2026-12-03): "including YouTube Shorts", only once `processingDetails.processingStatus` is `succeeded`;
+  JPEG or PNG up to 50 MiB; `youtube.upload` among the scopes. The page now names the host
+  `youtube.googleapis.com/upload/…`; the code posts to `www.googleapis.com/upload/…`, the host the video upload uses.
+- **TikTok takes the smiling moment** (`video_cover_timestamp_ms`), the same frame the cover was painted from.
+- Built from these pages, unmeasured live: ISSUES `W-158`.

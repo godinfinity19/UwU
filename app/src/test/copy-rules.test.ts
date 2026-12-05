@@ -34,6 +34,13 @@ const CUSTOMER_DATA = ['app/design-preview/']
 
 const RETIRED_NAME = [/\bbroker(?:s|ed|age)?\b/i, /سمسار|سمسرة/]
 
+/**
+ * The stories the Long to Shorts workflow makes are StoryX in English and «القصص إكس» in Arabic, the «إكس» the
+ * brand's signature written in Arabic letters (the owner's word of 2026-12-05, ISSUES `W-153`): an Arabic version
+ * never borrows «الستوريز», «ستوري» or the Latin StoryX, which is why StoryX is not among the names below.
+ */
+const BORROWED_STORIES = /ستوري/
+
 /** A platform or a company spelled out in Arabic letters: in an Arabic sentence it is written as its owner writes it. */
 const SPELLED_OUT = /فيسبوك|فيس بوك|[إا]نستجرام|[إا]نستغرام|يوتيوب|تيك ?توك|سناب ?شات|بنترست|فيميو|جوجل/
 
@@ -43,12 +50,12 @@ const SPELLED_OUT_DEBT = new Set(['app/(site)/data-deletion/page.tsx'])
 /** Latin with no Arabic form: brands, companies, products, standards and keyboard keys. */
 const NAMES = new Set([
   'UwUMat9', 'UwU', 'Technologies', 'LLC',
-  // the owner's name for stories made by the Long to Shorts workflow (ADR-141)
-  'StoryX',
   'n8n', 'Make', 'Zapier', 'Albato',
   'Google', 'Microsoft', 'Meta', 'Facebook', 'Instagram', 'TikTok', 'YouTube',
-  // Google's model, whose key a customer saves for the writer (ADR-137)
+  // Google's model, which sits in the writer's seat on our own account for now (ADR-137, ADR-150)
   'Gemini',
+  // Google's watermark on every picture its model paints, named as Google names it (ADR-151)
+  'SynthID',
   // the other platforms clips are meant to be published to (`lib/publishing/platforms.ts`, ADR-114 #8, ADR-135)
   'X', 'LinkedIn', 'Snapchat', 'Pinterest', 'Threads', 'Vimeo', 'Dailymotion', 'Reddit', 'Rumble',
   // the company behind Snapchat, named where the privacy policy says who receives a published clip
@@ -228,6 +235,11 @@ describe('one version, one language', () => {
       .filter(({ file, text }) => SPELLED_OUT.test(text) && !SPELLED_OUT_DEBT.has(file))
       .map(({ file, text }) => `${file}: ${text.slice(0, 60)}`)
     expect(spelled).toEqual([])
+  })
+
+  it('names the stories in an Arabic version «القصص إكس» and «قصة», never a borrowed «ستوري»', () => {
+    const borrowed = VERSIONS.ar.filter(({ text }) => BORROWED_STORIES.test(text)).map(({ file, text }) => `${file}: ${text.slice(0, 60)}`)
+    expect(borrowed).toEqual([])
   })
 
   it('lists no spelled-out page that has already been written again', () => {

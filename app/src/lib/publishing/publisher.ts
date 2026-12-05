@@ -8,6 +8,7 @@ import { askAboutRun } from '@/lib/templates/content-repost/engine';
 import { reachAccount, type ReachableAccount } from './accounts';
 import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
 import { engineLine, settler } from './channels/shared';
+import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
 import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, type InFlight, type Scheduled } from './publications';
 import { openRunDoor } from './run-door';
@@ -56,8 +57,11 @@ export async function publishTo(who: Who, account: ReachableAccount, clip: Clip,
   });
   if (isFailure(claim)) return failed(claim.key);
   if (claim.kind === 'already') return { accountId: account.id, status: claim.status, key: 'pub.err.already' };
+  // a cover the platform takes after the send waits under the publication; one that cannot wait is left to the
+  // platform's own choice, and never stops the clip (ADR-151)
+  if (prepared.cover) await keepCover(who.orgId, claim.id, prepared.cover);
   if (heldHere) return { accountId: account.id, status: 'scheduled', key: null };
-  return prepared.send({ orgId: who.orgId, account, clip, settle: settler(who.orgId, claim.id, account.id) }, at);
+  return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle: settler(who.orgId, claim.id, account.id) }, at);
 }
 
 // ── what a platform holds, moved on ──────────────────────────────────────────
@@ -109,7 +113,7 @@ async function sendClaimed(row: Scheduled, nowMs: number): Promise<PublishOutcom
   if (!prepared) return settle('failed', 'pub.err.noOptions');
   const clip = await scheduledClip(row);
   if (!clip) return settle('failed', 'pub.err.clip');
-  return prepared.send({ orgId: row.org_id, account, clip, settle }, null);
+  return prepared.send({ orgId: row.org_id, account, clip, publicationId: row.id, settle }, null);
 }
 
 /** A scheduled clip's run, opened with no person present: where its engine is, and what the run reported for the clip. */
@@ -150,5 +154,8 @@ export async function cancelPublication(orgId: string, id: string, nowMs: number
   }
   const cancelled = await cancelWaiting(orgId, id);
   if (typeof cancelled !== 'string') return cancelled.key;
-  return cancelled === 'cancelled' ? { runId: row.run_id } : 'pub.err.notWaiting';
+  if (cancelled !== 'cancelled') return 'pub.err.notWaiting';
+  // a clip called off takes no cover anywhere: the one it kept is let go
+  await dropKeptCover(orgId, id);
+  return { runId: row.run_id };
 }

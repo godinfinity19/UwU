@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { CONTABO_SECRET_NAMES, type ContaboSecretName } from '@/lib/contabo/secrets'
+import { EDITOR_KEY_NAME } from '@/lib/editor/names'
 import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } from '@/lib/meta/names'
 import { PINTEREST_REQUIRED_NAMES } from '@/lib/pinterest/names'
 import { SNAPCHAT_REQUIRED_NAMES } from '@/lib/snapchat/names'
@@ -295,4 +296,18 @@ export function pinterestSettings(): OAuthAppSettings {
 /** The Vimeo app a person connects a Vimeo account through (`lib/vimeo/names.ts`). Server-only. */
 export function vimeoSettings(): OAuthAppSettings {
   return oauthApp(VIMEO_REQUIRED_NAMES)
+}
+
+/* ── the model in the editor's seat (ADR-150) ─────────────────────────────── */
+
+/** A key as Google hands one out: letters, digits, the dash, the underscore and the dot, with no space. */
+const EDITOR_KEY_SHAPE = /^[A-Za-z0-9._-]{20,200}$/
+
+/**
+ * The platform's own key for the model in the editor's seat (`lib/editor/names.ts`), or null when it is not set or is
+ * not shaped like a key: a value that is not a key is never sent in a header. Server-only.
+ */
+export function editorModelKey(): string | null {
+  const key = process.env[EDITOR_KEY_NAME]?.trim() ?? ''
+  return EDITOR_KEY_SHAPE.test(key) ? key : null
 }

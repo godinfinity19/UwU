@@ -270,6 +270,11 @@ export type InstagramReelFields = {
   readonly peopleTags?: readonly string[];
   /** the frame of the clip the cover is, in milliseconds */
   readonly coverAtMs?: number | null;
+  /**
+   * a JPEG Meta fetches as the cover while it processes the Reel (`cover_url`, ADR-151); it wins over a frame, so a
+   * frame is not sent beside it
+   */
+  readonly coverUrl?: string | null;
   readonly audioName?: string;
   readonly trial?: 'off' | 'manual' | 'performance';
   readonly aiLabel?: boolean;
@@ -296,7 +301,8 @@ export function instagramContainerParams(caption: string, fields: InstagramReelF
   else params.trial_params = JSON.stringify({ graduation_strategy: GRADUATION[trial] });
   if (fields.collaborators?.length) params.collaborators = JSON.stringify(fields.collaborators);
   if (fields.peopleTags?.length) params.user_tags = JSON.stringify(fields.peopleTags.map((username) => ({ username })));
-  if (fields.coverAtMs !== undefined && fields.coverAtMs !== null) params.thumb_offset = String(fields.coverAtMs);
+  if (fields.coverUrl) params.cover_url = fields.coverUrl;
+  else if (fields.coverAtMs !== undefined && fields.coverAtMs !== null) params.thumb_offset = String(fields.coverAtMs);
   if (fields.audioName) params.audio_name = fields.audioName;
   if (fields.aiLabel) params.is_ai_generated = 'true';
   return params;
