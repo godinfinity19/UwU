@@ -913,6 +913,63 @@
     filter: blur(18px); /* ds-allow-hardcode: the glow's softness, a property of the effect */
   }
 
+  /* ── the VIP card (ADR-148): the one card that offers a person's own work ──
+     Its ring is the logo's own flow (`--brand-flow`) drawn on the border box under a near-white face, sliding as the
+     filled button's does; its seal is the flat logo with the last ask's light behind it. Still under reduced motion. */
+  .vip-card {
+    border-color: transparent;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.84)) padding-box,
+      var(--brand-flow) border-box;
+    background-size:
+      100% 100%,
+      200% 100%;
+    animation: vip-ring 11s linear infinite;
+  }
+  @keyframes vip-ring {
+    to {
+      background-position:
+        0 0,
+        -200% 0;
+    }
+  }
+  .vip-seal::before {
+    content: '';
+    position: absolute;
+    inset: -28%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(247, 182, 173, 0.6), rgba(252, 218, 192, 0.24) 60%, transparent);
+    filter: blur(10px); /* ds-allow-hardcode: the glow's softness, a property of the effect */
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vip-card {
+      animation: none;
+    }
+  }
+
+  /* ── the brand pattern (ADR-148): the logo's salmon as a fine grid of dots, fading out from a container's start
+     corner. Under the words (behind every child of an isolated box) and never their ground: what text sits on is still
+     the container's own surface. ── */
+  .brand-pattern {
+    position: relative;
+    isolation: isolate;
+  }
+  .brand-pattern::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background-image: radial-gradient(circle, color-mix(in oklab, theme('colors.brand.500') 34%, transparent) 1px, transparent 1.6px);
+    background-size: 14px 14px;
+    -webkit-mask-image: radial-gradient(80% 130% at var(--pattern-at, 0% 0%), #000, transparent 70%);
+    mask-image: radial-gradient(80% 130% at var(--pattern-at, 0% 0%), #000, transparent 70%);
+  }
+  [dir='rtl'] .brand-pattern::after {
+    --pattern-at: 100% 0%;
+  }
+
   /* ── the icon tile (ADR-084): an icon on its own pane, drawn as it arrives ──
      Each stroke carries its own length as `--len` (IconTile measures it), so
      one dash runs it in end to end. At rest — before its block arrives, after
