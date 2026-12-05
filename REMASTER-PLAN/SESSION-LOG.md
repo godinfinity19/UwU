@@ -13269,3 +13269,155 @@ entries:
     evidence: >-
       node scripts/memory-check.mjs on this branch.
 ```
+
+## 2026-12-05 · claude/storyx · What the deploy's UI gate found, and the focus bug behind it
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Deploy run 47463498257 on a3bd74a was cancelled at the job's 55-minute limit inside the UI checks, and production
+      stayed on 103f2cd.
+    why: >-
+      Pages (704 checks, 752 s), contrast (352, 554 s, 56 findings), motion and wide had printed; the dialogs group ran
+      for 27 minutes without printing, because a group prints only when it ends.
+    evidence: >-
+      gh run view 47463498257 --log; annotations of the contrast group.
+  - kind: decision
+    what: >-
+      The automation list's separator is a painted dot, not a typed one.
+    why: >-
+      A typed dot is words: the gate measured it in ink-300 at 2.07:1 on glass, and text on glass is ink-600 or darker.
+      As an aria-hidden mark it carries no words, so it has no contrast to meet and still separates the date from the
+      step.
+    evidence: >-
+      app/src/app/(dashboard)/workflows/long-to-shorts/full-storyx.tsx.
+  - kind: decision
+    what: >-
+      The Insights chart's SVG words take their colour from color through fill-current, as HTML words do.
+    why: >-
+      The contrast group erases words by making color transparent and photographs what is behind them; a word painted
+      by its own fill stayed in the photograph and was measured against itself, reported with the inherited ink-900 as
+      its colour. With fill-current the erase reaches it and the measured colour is the one painted.
+    evidence: >-
+      app/scripts/ui-check.mjs CONTRAST_STYLE; insights.tsx; ISSUES section 3 trap.
+  - kind: rejected
+    what: >-
+      Raising the Deploy job's 55-minute limit again.
+    why: >-
+      The passing groups had become faster than on the last deploy that passed; the minutes went to 48 dialog checks
+      waiting 30 seconds each for a control the walk could not find. More time would have printed the failure later,
+      not removed it, and the limit is a workflow change only the owner decides.
+    evidence: >-
+      run 46274755864 dialogs 78 checks in 407 s; run 47463498257 dialogs silent from 02:15 to 02:41.
+  - kind: measurement
+    what: >-
+      The stalled checks were found with a probe that walks the gate's own locators step by step with an 8-second limit.
+    why: >-
+      A bare "Publish" is a case-insensitive substring match, and the clip card's new "Published on Facebook and
+      YouTube" disclosure comes before "Publish clip 1" in the page, so the walk pressed it and no window opened; every
+      publish-window check then waited for controls of a window that was never there.
+    evidence: >-
+      scratchpad dialog-probe.mjs, 6 of 7 publish checks failing at focus inside; clips-publish.tsx ClipWent.
+  - kind: decision
+    what: >-
+      The gate presses a clip's publish button by its whole name (publishClip, exact), and the dialog walk gives up on a
+      missing control after 10 seconds instead of Playwright's 30.
+    why: >-
+      The first removes the ambiguity the way the story check already did; the second makes the same kind of breakage
+      cost a third of the time, so a failing group prints its reasons before the job's limit, which is the loud failure
+      the gate exists for.
+    evidence: >-
+      app/scripts/ui-check.mjs ACTION_TIMEOUT_MS and publishClip; ISSUES W-84 note of 2026-12-05.
+  - kind: measurement
+    what: >-
+      With the 10-second limit the local dialogs group finished in 763 s and printed 48 findings, each a window
+      opened from another, failing to find the trigger after the window opened.
+    why: >-
+      The probe had read the trigger a moment after the second window opened, while the first was still inert but
+      visible; once the swap settles, the first window is hidden (ADR-149), its trigger with it, and a visible match
+      taken then is nothing, or another control with the same name (the cover step's "Cover").
+    evidence: >-
+      scratchpad ui-gate-dialogs.log; app/src/lib/window-stack.ts.
+  - kind: decision
+    what: >-
+      The dialog walk holds what focus returns to before it presses the trigger.
+    why: >-
+      That is the element the person pressed; after the press the window under the new one is hidden, so the
+      element cannot be found by being visible any more, and the check is about where focus goes back to, which is
+      that very element.
+    evidence: >-
+      app/scripts/ui-check.mjs checkDialogs; DECISIONS ADR-149 consequences.
+  - kind: measurement
+    what: >-
+      Once the walk held the opener, all 48 stacked-window checks failed on focus returning to the page body, and a
+      probe logging every focus() call showed why.
+    why: >-
+      The window under the closed one waits with visibility hidden; under reduced motion every element carries a
+      0.01 ms transition, so on its return visibility reached the trigger one tree level a frame, the trigger refused
+      focus seven times and took it on the eighth, and giveBack had stopped after three. A real product bug, not the
+      gate's: a keyboard or screen-reader user with reduced motion lost their place after every Back.
+    evidence: >-
+      scratchpad focus-probe.mjs (the hiding element moving down the tree frame by frame); globals.css MOTION CLAMPS;
+      ISSUES BUG-45 and CL-158.
+  - kind: decision
+    what: >-
+      giveBack tries for up to sixty frames, counted in frames, and never takes focus from where the person put it.
+    why: >-
+      The cascade is one level a frame on any machine, so frames are the unit that matches it; time would have been
+      too short on a slow runner and needlessly long on a fast one. Stopping when focus is anywhere but the closing
+      window's holder or the page keeps a late retry from stealing focus.
+    evidence: >-
+      d107d08; app/src/lib/useDialog.ts triesAgain; useDialog.test.ts, five tests written red first.
+  - kind: rejected
+    what: >-
+      Changing the global reduced-motion clamp, or hiding the waiting window with display instead of visibility.
+    why: >-
+      The clamp's 0.01 ms keeps transitionend firing for everything that listens for it, so narrowing it touches every
+      component; display none would override the tall window's own flex layout when framer writes it back. Both are
+      wider than the defect, which is a retry that gave up too early.
+    evidence: >-
+      app/src/app/globals.css line 1656; app/src/components/ui/Modal.tsx shown and transitionEnd.
+  - kind: decision
+    what: >-
+      A launch configuration for the UI gate on port 3200.
+    why: >-
+      Port 3100, the gate's documented port, was held by Onlook Studio's own next server on the owner's machine, which
+      is not this session's to stop.
+    evidence: >-
+      .claude/launch.json app-ui-gate-3200; Get-NetTCPConnection 3100 owned by Onlook's start-server.js.
+  - kind: mistake
+    what: >-
+      Dispatched the deploy with seven UI commits without running the UI gate locally first.
+    why: >-
+      I leaned on the Deploy running the gate (ADR-128), although ROADMAP already said a gate that was skipped is run
+      before the deploy is asked for (CL-148). It cost an hour of runner time and left production on the old build.
+    evidence: >-
+      ISSUES ME-200; run 47463498257.
+  - kind: measurement
+    what: >-
+      The Arabic copy names stories two ways, «القصص» in 68 strings and «الستوريز» in 13, both on one path.
+    why: >-
+      The owner did not recognise «قصص» when it was said to him; the word for the whole copy is his decision, so it is
+      registered and asked rather than changed.
+    evidence: >-
+      app/src/lib/messages.ts clips.lib.viewStories and clips.story.publishAll; ISSUES W-153.
+  - kind: measurement
+    what: >-
+      Before the deploy is asked for again, the whole UI gate ran on the owner's machine on a build with the CI
+      placeholders and found nothing.
+    why: >-
+      ME-200 is the lesson that the Deploy's gate is the last check, not the first; every group the Deploy runs was
+      run here first, with the typecheck, the tests and the dead-class check.
+    evidence: >-
+      pages 704 checks in 527 s, contrast 352 in 391 s, dialogs 78 in 331 s, motion 6 in 94 s, wide 6 in 6 s, menus
+      and sheets passed; tsc clean; vitest 221 files and 2,259 tests; check-dead-classes --no-build 0 dead.
+  - kind: decision
+    what: >-
+      The 10 s limit's comment names the two breakages instead of a count.
+    why: >-
+      The cancelled run printed nothing, so how many checks paid the 30 s there is not known; the comment had said
+      thirty-four, the number of publish checks, while the local run showed 48 opener misses on their own.
+    evidence: >-
+      878a63a; app/scripts/ui-check.mjs ACTION_TIMEOUT_MS.
+```
